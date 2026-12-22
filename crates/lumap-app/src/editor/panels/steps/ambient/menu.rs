@@ -2,6 +2,7 @@
 //! action buttons on the Ambient card.
 
 use crate::editor::panels::finish_drag;
+use crate::editor::panels::missing::{self, Step};
 use crate::editor::state::spatial_menu::SpatialMenuSnapshot;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
@@ -58,6 +59,8 @@ pub(super) fn section(ui: &mut egui::Ui, editor: &mut Editor) {
                         "Map at least one wall in Design to enable wall controls and menus.",
                     );
             });
+            let step = Step::for_surface(editor);
+            missing::row(ui, editor, step, "use wall controls", Vec::new());
             return;
         }
         let cfg = editor.spatial_menu_config();

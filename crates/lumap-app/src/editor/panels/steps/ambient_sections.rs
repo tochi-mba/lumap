@@ -338,18 +338,23 @@ pub(super) fn add_row(ui: &mut egui::Ui, editor: &mut Editor) {
         .on_hover_text("Adds one piece. Everything already in the ambient scene stays as it is.")
         .clicked()
     {
-        let put = Put {
-            id: String::new(),
-            surface: surface.clone(),
-            content: all[what].1.clone(),
-            opacity: None,
-            blend: None,
-            hours: None,
-            sound: None,
-        };
-        if let Err(why) = editor.ambient_put(put) {
-            editor.status = why;
-        }
+        ambient_put(editor, surface.clone(), all[what].1.clone());
     }
     ui.data_mut(|d| d.insert_temp(key, (surface, what)));
+}
+
+/// Adds one piece showing `content` on `surface`.
+pub(super) fn ambient_put(editor: &mut Editor, surface: String, content: Content) {
+    let put = Put {
+        id: String::new(),
+        surface,
+        content,
+        opacity: None,
+        blend: None,
+        hours: None,
+        sound: None,
+    };
+    if let Err(why) = editor.ambient_put(put) {
+        editor.status = why;
+    }
 }

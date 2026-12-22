@@ -9,7 +9,7 @@ use super::panels::steps::map_views::{apply_choice, SeenFrom};
 use super::panels::steps::{content, map, pet_ledge, roomview};
 use super::panels::{Actions, DesignTab};
 use super::scan::{align, Kind};
-use super::{canvas_menu, levels, LumapApp};
+use super::{canvas_menu, levels, AlignOp, LumapApp};
 use eframe::egui;
 use lumap_core::companion::CompanionCommand;
 
@@ -72,6 +72,12 @@ impl LumapApp {
             &self.panels,
         );
         match step {
+            Step::AddSurface => self.surface_for_whoever_asked(),
+            Step::Unlock(id) => self.editor.set_locked(id, false),
+            Step::CopySurface(id) => {
+                self.canvas.menu.clipboard = self.editor.project.surface(id).cloned();
+            }
+            Step::SelectSurface(id) => self.editor.select_surface(id, false),
             Step::AddProjector => {
                 let was = self.editor.selection.clone();
                 self.editor.add_output();
@@ -95,7 +101,31 @@ impl LumapApp {
                 }
             }
         }
-        self.panels.missing = Some(waiting);
+        // A step with nothing to come after it leaves an earlier offer where it is.
+        if waiting.offers() {
+            self.panels.missing = Some(waiting);
+        }
+    }
+
+    /// Adds a surface on the projector the canvas shows, or the first one, and leaves the
+    /// person in the middle of what they are doing.
+    fn surface_for_whoever_asked(&mut self) {
+        let editor = &mut self.editor;
+        let shown = self.canvas.output.clone();
+        let Some(output) = shown
+            .filter(|id| editor.project.output(id).is_some())
+            .or_else(|| editor.project.outputs.first().map(|o| o.id.clone()))
+        else {
+            return;
+        };
+        let was = (editor.selection.clone(), editor.extra_selected.clone());
+        match editor.add_surface_named(&output, None, None, false) {
+            Ok(id) => {
+                (editor.selection, editor.extra_selected) = was;
+                editor.status = format!("Added {id}. Fit its corners to the wall in Design.");
+            }
+            Err(why) => editor.problem(why),
+        }
     }
 
     fn go_back_and_do(&mut self, i: usize, actions: &mut Actions) {
@@ -179,6 +209,20 @@ impl LumapApp {
             Want::Tile(tile) => {
                 self.panels.design_tab = DesignTab::Library;
                 content::press_tile(editor, canvas, &mut self.panels.library, tile);
+            }
+            Want::Bend { surface, .. } => canvas_menu::bend(editor, &surface),
+            Want::MatchAspect(id) => {
+                editor.align(&id, AlignOp::MatchSourceAspect);
+            }
+            Want::Paste { output, at } => {
+                if let Some(clip) = canvas.menu.clipboard.clone() {
+                    canvas_menu::paste_here(editor, &clip, &output, at);
+                }
+            }
+            Want::CutOut(id) => editor.add_mask(&id),
+            Want::SaveSpot => {
+                let name = editor.project.name.clone();
+                self.panels.open_save_mapping(&name);
             }
             // `ask_the_app` took these.
             Want::LookCloser(_)

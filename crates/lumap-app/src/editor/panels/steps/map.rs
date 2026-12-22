@@ -261,6 +261,13 @@ fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_s
                 editor.add_mask(&id);
             }
         }
+        if let Some(id) = only_surface(editor, current) {
+            let wants = vec![Want::CutOut(id.clone())];
+            let step = Step::SelectSurface(id);
+            if missing::row(ui, editor, step, "cut a shape out of it", wants) {
+                ui.close();
+            }
+        }
         ui.add_enabled_ui(has_scan, |ui| {
             ui.menu_button("Straight screen", |ui| {
                 straight_screen_items(ui, editor, current);
@@ -284,6 +291,18 @@ fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_s
     crate::editor::ghost_overlay::Destination::New.point(&menu.response);
     menu.response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD_MENU));
+}
+
+/// With no surface selected, the one on projector `output` when there is only one: with more,
+/// which one is meant is the person's to say.
+fn only_surface(editor: &Editor, output: Option<&str>) -> Option<String> {
+    if matches!(editor.selection, Selection::Surface { .. }) {
+        return None;
+    }
+    let all = editor.project.surfaces.iter();
+    let mut here = all.filter(|s| Some(s.output.as_str()) == output);
+    let only = here.next()?;
+    here.next().is_none().then(|| only.id.clone())
 }
 
 /// The two straight screens the scan can square up.

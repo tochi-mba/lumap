@@ -3,9 +3,16 @@
 //! on both project sources and ambient-owned pieces.
 
 use super::super::super::Editor;
-use super::super::finish_drag;
+use super::super::{finish_drag, missing};
 use eframe::egui;
 use lumap_core::project::{NowPlayingStyle, SourceKind};
+
+/// The step the colour waits for.
+const OWN_COLOUR: (&str, &str, &str) = (
+    "Its colour follows the style.",
+    "Give it its own colour",
+    "Ticks Now playing colour of its own above.",
+);
 
 /// Renders the Now Playing settings inside the content inspector.
 pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
@@ -45,6 +52,16 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
             );
         });
     });
+    if !own
+        && missing::fix_unless(
+            ui,
+            missing::in_show(editor),
+            OWN_COLOUR,
+            "pick what this panel wears",
+        )
+    {
+        own = true;
+    }
     np.color = own.then_some(c);
     let peak_resp = ui
         .horizontal(|ui| {

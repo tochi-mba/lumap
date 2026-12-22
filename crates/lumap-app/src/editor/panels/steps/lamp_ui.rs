@@ -4,7 +4,7 @@
 //! the motor, pulse-rate and flash lab.
 
 use super::super::super::Editor;
-use super::super::Actions;
+use super::super::{missing, Actions};
 use eframe::egui::{self, RichText};
 use lumap_core::game::{
     day_cycle_rgb, eval_light_bridge, BridgeReadiness, LampEffect, RumblePulse, MAX_RATE_HZ,
@@ -562,6 +562,11 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                     }
                 }
             });
+            if editor.project.game.vibration {
+                missing::blackout(ui, editor, "feel these");
+            } else {
+                missing::vibration(ui, editor, "feel these");
+            }
 
             ui.separator();
             let mut flash_on = editor.project.game.lightbar.flash_on;

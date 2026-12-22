@@ -3,6 +3,7 @@
 //! + Save current room as moment, and a calm 3-step starter for new shows.
 
 use super::{countdown_settings, title, CueDrag};
+use crate::editor::panels::missing::{self, Step};
 use crate::editor::panels::steps::cue_menu;
 use crate::editor::panels::{draft_field, Actions, PanelState};
 use crate::editor::Editor;
@@ -171,12 +172,20 @@ fn starter_card(
                         egui::Button::new("Quick-make from song").min_size(egui::vec2(0.0, TARGET)),
                     )
                     .on_hover_text("Generate a complete storyboard with looks and beat flashes")
-                    .on_disabled_hover_text("Add at least one surface in Design first")
+                    .on_disabled_hover_text(if editor.maker.busy() {
+                        "lumap is making the show now."
+                    } else {
+                        "Add at least one surface in Design first"
+                    })
                     .clicked()
                 {
                     editor.make_show(secs);
                 }
             });
+            if editor.project.surfaces.is_empty() {
+                let step = Step::for_surface(editor);
+                missing::row(ui, editor, step, "make a show for it", Vec::new());
+            }
             ui.add_space(4.0);
             ui.label(
                 RichText::new(

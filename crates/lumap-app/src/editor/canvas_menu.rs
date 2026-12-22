@@ -73,6 +73,8 @@ pub const CHECK_ON_WALL: &str = "Check alignment on the wall";
 /// The surface menu's item that bends four corners into a curve. The inspector's own button
 /// says "Bend it".
 pub const BEND: &str = "Bend into a curve";
+/// The same item on a curved surface.
+pub const FLATTEN: &str = "Back to four corners";
 /// The surface menu's item that sets the surface to the content's own shape.
 pub const MATCH_ASPECT: &str = "Match source aspect";
 /// The surface menu's item that keeps a copy of the surface for pasting.
@@ -258,7 +260,7 @@ fn surface_menu(
     }
     let curved = matches!(s.warp, WarpKind::Bezier(_));
     let (label, hint) = if curved {
-        ("Back to four corners", "A plain four-corner surface again")
+        (FLATTEN, "A plain four-corner surface again")
     } else {
         (BEND, "Bend the surface onto a curved object (Bezier)")
     };
@@ -268,10 +270,7 @@ fn surface_menu(
         .on_disabled_hover_text("Unlock it first (L).")
         .clicked()
     {
-        if let Some(w) = curve_toggled(&s.warp, 2, 2) {
-            editor.set_warp(id, w);
-            editor.commit();
-        }
+        bend(editor, id);
         ui.close();
     }
     if ui
@@ -282,6 +281,19 @@ fn surface_menu(
     {
         editor.align(id, AlignOp::MatchSourceAspect);
         ui.close();
+    }
+    if s.locked {
+        let wants = vec![
+            Want::Bend {
+                surface: id.to_string(),
+                curved,
+            },
+            Want::MatchAspect(id.to_string()),
+        ];
+        let step = Step::Unlock(id.to_string());
+        if missing::row(ui, editor, step, "bend it or match its shape", wants) {
+            ui.close();
+        }
     }
     camera_items(ui, editor, actions, id, &s.output);
     if ui
@@ -295,6 +307,15 @@ fn surface_menu(
     }
     ui.separator();
     surface_context_menu(ui, editor, id, s.locked);
+}
+
+/// Bends a flat surface into a curve, or makes a curved one flat again, as one undo step.
+pub fn bend(editor: &mut Editor, id: &str) {
+    let warp = editor.project.surface(id).map(|s| s.warp.clone());
+    if let Some(w) = warp.and_then(|w| curve_toggled(&w, 2, 2)) {
+        editor.set_warp(id, w);
+        editor.commit();
+    }
 }
 
 /// What the camera can do for surface `id` on projector `output`; without a scan, the way to
@@ -686,11 +707,27 @@ fn here_items(
         .clicked()
     {
         if let Some(clip) = state.menu.clipboard.clone() {
-            if paste(editor, &clip, output, at).is_none() {
-                editor.problem("The surface could not be pasted here.");
-            }
+            paste_here(editor, &clip, output, at);
         }
         ui.close();
+    }
+    // Which surface to copy is known only when one is selected.
+    if let (None, Selection::Surface { id, .. }) = (&state.menu.clipboard, &editor.selection) {
+        let step = Step::CopySurface(id.clone());
+        let wants = vec![Want::Paste {
+            output: output.to_string(),
+            at,
+        }];
+        if missing::row(ui, editor, step, "paste it here", wants) {
+            ui.close();
+        }
+    }
+}
+
+/// [`paste`], saying so when it could not.
+pub fn paste_here(editor: &mut Editor, clip: &Surface, output: &str, at: Vec2) {
+    if paste(editor, clip, output, at).is_none() {
+        editor.problem("The surface could not be pasted here.");
     }
 }
 

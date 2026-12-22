@@ -1,6 +1,7 @@
 //! Modal prompts.
 
 use super::super::{Editor, Pending};
+use super::missing::{self, Step, Want};
 use super::{Actions, LiveCloseAnswer, PanelState, PendingChoice, SHORTCUTS};
 use eframe::egui::{self, RichText};
 
@@ -304,6 +305,16 @@ pub fn dialogs(
                             ),
                         )
                         .on_disabled_hover_text(NO_SCAN_TO_INCLUDE);
+                        if !has_scan {
+                            let step = Step::for_scan(editor, None);
+                            let wants = vec![Want::SaveSpot];
+                            // The scan needs the window, and the dialog is offered again after
+                            // it. A projector is added behind the dialog, which then asks for
+                            // the scan.
+                            let scans = step != Step::AddProjector;
+                            let pressed = missing::row(ui, editor, step, "save it too", wants);
+                            close |= pressed && scans;
+                        }
                         submit_mapping = (name_resp.has_focus() || note_resp.has_focus())
                             && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     });

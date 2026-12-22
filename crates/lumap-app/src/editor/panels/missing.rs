@@ -4,7 +4,8 @@
 //! [`waiting`] draws the control, [`row`] the reason and the button under it. When the step
 //! takes a while, lumap remembers what the person was about to do and where they were
 //! ([`Waiting`]), and [`offer`] offers it again once the step is done. Nothing here ever runs
-//! without a press, and in a live show none of it is drawn.
+//! without a press. In a live show the scans and the new projector are not drawn at all; a
+//! step that would change the show stays in its place, greyed out, and says so ([`in_show`]).
 //!
 //! A press is left on the egui context for the app to take after the frame ([`take`]), as
 //! the greyed controls sit in menus and panels that are never handed `Actions`. The app's half
@@ -16,6 +17,7 @@ use super::steps::map_views::SeenFrom;
 use super::steps::surface_shape::{Fit, FIT_ITEMS};
 use super::{DesignTab, PanelState, SurfaceTab};
 use crate::editor::canvas::{CanvasState, CanvasView};
+use crate::editor::canvas_menu;
 use crate::editor::scan::ScanData;
 use crate::editor::{Editor, Selection};
 use eframe::egui::{self, RichText};
@@ -38,9 +40,35 @@ pub enum Step {
     ScanRoom,
     /// A projector in the show.
     AddProjector,
+    /// A surface on the projector the canvas shows.
+    AddSurface,
+    /// This surface, unlocked.
+    Unlock(String),
+    /// This surface, copied to be pasted.
+    CopySurface(String),
+    /// This surface, selected.
+    SelectSurface(String),
 }
 
 impl Step {
+    /// What a control that needs a mapped wall waits for: a surface sits on a projector.
+    #[must_use]
+    pub const fn for_surface(editor: &Editor) -> Self {
+        if editor.project.outputs.is_empty() {
+            Self::AddProjector
+        } else {
+            Self::AddSurface
+        }
+    }
+
+    /// Whether its button keeps its place in a live show, greyed out.
+    const fn greyed_live(&self) -> bool {
+        matches!(
+            self,
+            Self::AddSurface | Self::Unlock(_) | Self::CopySurface(_) | Self::SelectSurface(_)
+        )
+    }
+
     /// What a control that needs a scan of `projector` (or of any, for `None`) waits for: a
     /// show without a projector has nothing to scan yet.
     #[must_use]
@@ -56,7 +84,7 @@ impl Step {
     pub fn projector(&self) -> Option<&str> {
         match self {
             Self::Scan(id) | Self::ScanAgain(id) => Some(id),
-            Self::ScanRoom | Self::AddProjector => None,
+            _ => None,
         }
     }
 
@@ -68,6 +96,10 @@ impl Step {
             Self::ScanAgain(_) => "Scan this projector again",
             Self::ScanRoom => "Scan the room",
             Self::AddProjector => "Add a projector",
+            Self::AddSurface => "Add a surface",
+            Self::Unlock(_) => "Unlock this surface",
+            Self::CopySurface(_) => "Copy the selected surface",
+            Self::SelectSurface(_) => "Select the surface",
         }
     }
 
@@ -79,6 +111,10 @@ impl Step {
             Self::ScanAgain(_) => "Needs a new scan of this projector.",
             Self::ScanRoom => "Needs a scan of the room.",
             Self::AddProjector => "Needs a projector.",
+            Self::AddSurface => "Needs a surface on the wall.",
+            Self::Unlock(_) => "This surface is locked.",
+            Self::CopySurface(_) => "Nothing is copied yet.",
+            Self::SelectSurface(_) => "Needs a selected surface.",
         }
     }
 
@@ -93,6 +129,13 @@ impl Step {
             Self::AddProjector => {
                 "Adds a projector to the show and keeps you here. Undo takes it out again."
             }
+            Self::AddSurface => {
+                "Adds a surface as large as the projector's picture and keeps you here. Fit its \
+                 corners to the wall in Design. Undo takes it out again."
+            }
+            Self::Unlock(_) => "Its corners can be moved again. Undo locks it again.",
+            Self::CopySurface(_) => "Keeps a copy of it, as Copy surface does.",
+            Self::SelectSurface(_) => "Selects the only surface on this projector.",
         }
     }
 
@@ -102,6 +145,10 @@ impl Step {
         match self {
             Self::Scan(_) | Self::ScanAgain(_) | Self::ScanRoom => "The scan is done.",
             Self::AddProjector => "The projector is added.",
+            Self::AddSurface => "The surface is added.",
+            Self::Unlock(_) => "The surface is unlocked.",
+            Self::CopySurface(_) => "The surface is copied.",
+            Self::SelectSurface(_) => "The surface is selected.",
         }
     }
 
@@ -110,6 +157,10 @@ impl Step {
         match self {
             Self::Scan(_) | Self::ScanAgain(_) | Self::ScanRoom => "now the scan is done",
             Self::AddProjector => "now there is a projector",
+            Self::AddSurface => "now there is a surface",
+            Self::Unlock(_) => "now it is unlocked",
+            Self::CopySurface(_) => "now it is copied",
+            Self::SelectSurface(_) => "now one is selected",
         }
     }
 
@@ -117,7 +168,12 @@ impl Step {
     fn holds(&self, editor: &Editor) -> bool {
         match self {
             Self::Scan(id) | Self::ScanAgain(id) => editor.project.output(id).is_some(),
-            Self::ScanRoom | Self::AddProjector => !editor.project.outputs.is_empty(),
+            Self::ScanRoom | Self::AddProjector | Self::AddSurface => {
+                !editor.project.outputs.is_empty()
+            }
+            Self::Unlock(id) | Self::CopySurface(id) | Self::SelectSurface(id) => {
+                editor.project.surface(id).is_some()
+            }
         }
     }
 }
@@ -182,6 +238,26 @@ pub enum Want {
     ScanRoom,
     /// Put this library tile on the wall.
     Tile(Tile),
+    /// Bend this flat surface into a curve, or make a curved one flat again.
+    Bend {
+        /// The surface.
+        surface: String,
+        /// Whether it is curved now.
+        curved: bool,
+    },
+    /// Give this surface its content's own shape.
+    MatchAspect(String),
+    /// Paste the copied surface at this spot.
+    Paste {
+        /// The projector.
+        output: String,
+        /// Where (normalised output space).
+        at: Vec2,
+    },
+    /// Add a cut-out to this surface.
+    CutOut(String),
+    /// Save the room spot, with the scans.
+    SaveSpot,
 }
 
 impl Want {
@@ -214,12 +290,27 @@ impl Want {
             Self::ReviewWithCopilot => "Review it with Co-Pilot",
             Self::ScanRoom => "Scan the room",
             Self::Tile(_) => "Put it on the wall",
+            Self::Bend { curved: false, .. } => canvas_menu::BEND,
+            Self::Bend { curved: true, .. } => canvas_menu::FLATTEN,
+            Self::MatchAspect(_) => canvas_menu::MATCH_ASPECT,
+            Self::Paste { .. } => canvas_menu::PASTE_HERE,
+            Self::CutOut(_) => "Add cut-out",
+            Self::SaveSpot => "Save the room spot",
         }
     }
 
     /// Whether it takes a scan: a projector alone does not make it possible.
     const fn needs_scan(&self) -> bool {
-        !matches!(self, Self::AddSurface | Self::ScanRoom | Self::Tile(_))
+        !matches!(
+            self,
+            Self::AddSurface
+                | Self::ScanRoom
+                | Self::Tile(_)
+                | Self::Bend { .. }
+                | Self::MatchAspect(_)
+                | Self::Paste { .. }
+                | Self::CutOut(_)
+        )
     }
 
     /// Whether the show still has what it is about.
@@ -227,10 +318,14 @@ impl Want {
     pub fn holds(&self, editor: &Editor) -> bool {
         let project = &editor.project;
         match self {
-            Self::LookCloser(id) | Self::CheckOnWall(id) | Self::SnapPoint { surface: id, .. } => {
-                project.surface(id).is_some()
-            }
+            Self::LookCloser(id)
+            | Self::CheckOnWall(id)
+            | Self::SnapPoint { surface: id, .. }
+            | Self::Bend { surface: id, .. }
+            | Self::MatchAspect(id)
+            | Self::CutOut(id) => project.surface(id).is_some(),
             Self::PickHere { output, .. }
+            | Self::Paste { output, .. }
             | Self::StraightScreen { output, .. }
             | Self::MeasureWhite(output) => project.output(output).is_some(),
             Self::SnapLedge(source) => project.source(source).is_some(),
@@ -315,6 +410,13 @@ impl Waiting {
             Step::Scan(id) | Step::ScanAgain(id) => fresh(id),
             Step::ScanRoom => editor.project.outputs.iter().any(|o| fresh(&o.id)),
             Step::AddProjector => !editor.project.outputs.is_empty(),
+            Step::AddSurface => !editor.project.surfaces.is_empty(),
+            Step::Unlock(id) => !editor.is_locked(id),
+            // The copy is made at once, and stays.
+            Step::CopySurface(_) => true,
+            Step::SelectSurface(id) => {
+                matches!(&editor.selection, Selection::Surface { id: now, .. } if now == id)
+            }
         }
     }
 
@@ -322,6 +424,12 @@ impl Waiting {
     pub fn still_holds(&mut self, editor: &Editor) -> bool {
         self.wants.retain(|want| want.holds(editor));
         !self.wants.is_empty() && self.step.holds(editor)
+    }
+
+    /// Whether anything is to be offered after the step.
+    #[must_use]
+    pub const fn offers(&self) -> bool {
+        !self.wants.is_empty()
     }
 
     /// The `i`th thing on offer.
@@ -420,21 +528,74 @@ pub fn fix(
     if live {
         return false;
     }
+    fix_unless(ui, None, (says, words, does), aim)
+}
+
+/// Why a step that would change the show waits, during a live one.
+pub const IN_SHOW: &str = "The show is live. Leave show mode to do this.";
+
+/// [`IN_SHOW`] while the show is live, for [`fix_unless`].
+#[must_use]
+pub fn in_show(editor: &Editor) -> Option<&'static str> {
+    editor.show_mode.then_some(IN_SHOW)
+}
+
+/// As [`fix`], but the button keeps its place and is greyed out while something has `refused`
+/// the step, and says what.
+pub fn fix_unless(
+    ui: &mut egui::Ui,
+    refused: Option<&str>,
+    (says, words, does): (&str, &str, &str),
+    aim: &str,
+) -> bool {
     ui.label(RichText::new(says).weak().small());
-    button(ui, (says, words, does), aim)
+    button(ui, refused, (says, words, does), aim)
+}
+
+const VIBRATION: (&str, &str, &str) = (
+    "Vibration is off.",
+    "Turn on Vibration",
+    "Ticks Vibration on the controller's card. Undo turns it off again.",
+);
+const BLACKOUT: (&str, &str, &str) = (
+    "Blackout is on.",
+    "End blackout",
+    "The picture comes back on every projector, as with End blackout at the top. B makes it \
+     black again.",
+);
+
+/// While Vibration is off: the button that ticks it.
+pub fn vibration(ui: &mut egui::Ui, editor: &mut Editor, aim: &str) {
+    if !editor.project.game.vibration && fix_unless(ui, in_show(editor), VIBRATION, aim) {
+        editor.game_settings(|g| g.vibration = true);
+    }
+}
+
+/// While Blackout is on: the button that ends it.
+pub fn blackout(ui: &mut egui::Ui, editor: &mut Editor, aim: &str) {
+    if editor.project.blackout && fix_unless(ui, in_show(editor), BLACKOUT, aim) {
+        let now = editor.sources.time();
+        editor.toggle_blackout(now);
+    }
 }
 
 /// As [`fix`], where the reason already stands above in words of its own.
 pub fn fix_button(ui: &mut egui::Ui, live: bool, words: (&str, &str, &str), aim: &str) -> bool {
-    !live && button(ui, words, aim)
+    !live && button(ui, None, words, aim)
 }
 
-fn button(ui: &mut egui::Ui, (says, words, does): (&str, &str, &str), aim: &str) -> bool {
+fn button(
+    ui: &mut egui::Ui,
+    refused: Option<&str>,
+    (says, words, does): (&str, &str, &str),
+    aim: &str,
+) -> bool {
     let height = egui::vec2(0.0, crate::theme::TARGET);
     let r = ui
-        .add(egui::Button::new(words).min_size(height))
-        .on_hover_text(does);
-    describe(&r, &format!("{says} {does}"));
+        .add_enabled(refused.is_none(), egui::Button::new(words).min_size(height))
+        .on_hover_text(does)
+        .on_disabled_hover_text(refused.unwrap_or_default());
+    describe(&r, &format!("{says} {}", refused.unwrap_or(does)));
     crate::theme::named(r, &format!("{words}, to {aim}")).clicked()
 }
 
@@ -442,7 +603,11 @@ fn button(ui: &mut egui::Ui, (says, words, does): (&str, &str, &str), aim: &str)
 /// remembers `wants`. True when it was pressed, for a menu to close itself.
 pub fn row(ui: &mut egui::Ui, editor: &Editor, step: Step, aim: &str, wants: Vec<Want>) -> bool {
     let words = (step.says(), step.words(), step.does());
-    let pressed = fix(ui, editor.show_mode, words, aim);
+    let pressed = if step.greyed_live() {
+        fix_unless(ui, in_show(editor), words, aim)
+    } else {
+        fix(ui, editor.show_mode, words, aim)
+    };
     if pressed {
         post(ui.ctx(), Press::Do { step, wants });
     }

@@ -5,7 +5,7 @@
 
 use super::super::super::scan::beacon::BeaconView;
 use super::super::super::Editor;
-use super::super::Actions;
+use super::super::{missing, Actions};
 use super::locate_ui::{projector_first, CONTROLLER_OFF, PLACE_HELP};
 use super::pad_card::{clear_place, show_runs, CLEAR_PLACE, PLACE_IT};
 use eframe::egui;
@@ -254,6 +254,8 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         }
         ui.close();
     }
+    missing::vibration(ui, editor, "feel it from this menu");
+    missing::blackout(ui, editor, "test it from this menu");
 }
 
 #[cfg(test)]

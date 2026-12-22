@@ -152,7 +152,8 @@ fn selection_chip(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState
 
 /// Why the Projectors rail's "Suggest blends" is greyed out with fewer than two projectors
 /// placed on displays.
-const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap";
+const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap. Add the second one, then \
+     choose the display of each here in Rig.";
 
 /// Workspace-level right rail when no selection takes over in Rig/Design, or always in
 fn rig_inspector(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {

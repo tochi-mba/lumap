@@ -8,7 +8,7 @@ use super::super::super::scan::walkaround::{
 use super::super::super::scan::{walkaround_store, Kind, ScanData};
 use super::super::super::Editor;
 use super::super::shell::Workspace;
-use super::super::{Actions, PanelState};
+use super::super::{missing, Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke};
 use lumap_vision::next_place;
 use lumap_vision::stereo_pose::StereoRoom;
@@ -572,14 +572,7 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
             )
             .changed()
         {
-            wk.toggle_seat(&last_id, is_seat);
-            if is_seat {
-                if let Some(spot) = wk.spots.iter().find(|s| s.id == last_id) {
-                    editor.upsert_viewpoint(viewpoint_from_walkaround_spot(spot));
-                }
-            } else {
-                editor.remove_viewpoint(&last_id);
-            }
+            set_seat(editor, wk, &last_id, is_seat);
         }
         let first_seat = wk.spots.iter().find(|s| s.is_seat).map(|s| s.id.clone());
         let fly = crate::theme::named(
@@ -607,6 +600,28 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
             wk.preview.step_turntable(30.0);
         }
     });
+    if !wk.spots.iter().any(|s| s.is_seat)
+        && missing::fix_unless(ui, missing::in_show(editor), MARK_SEAT, "view from it")
+    {
+        set_seat(editor, wk, &last_id, true);
+    }
+}
+
+/// The step "View from seat" waits for.
+const MARK_SEAT: (&str, &str, &str) = (
+    "No spot is your seat yet.",
+    "Mark the last spot as a seat",
+    "Ticks I watch from here for the photo you took last. Untick it to take it back.",
+);
+
+/// Makes spot `id` a seat, or no longer one, here and in the show.
+fn set_seat(editor: &mut Editor, wk: &mut WalkaroundState, id: &str, is_seat: bool) {
+    wk.toggle_seat(id, is_seat);
+    if !is_seat {
+        editor.remove_viewpoint(id);
+    } else if let Some(spot) = wk.spots.iter().find(|s| s.id == id) {
+        editor.upsert_viewpoint(viewpoint_from_walkaround_spot(spot));
+    }
 }
 
 /// How a legend entry is drawn.
