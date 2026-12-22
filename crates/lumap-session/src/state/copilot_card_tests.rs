@@ -108,6 +108,7 @@ fn a_bare_or_unattributed_card_answer_is_never_taken() {
         (CompanionAsker::Owner, true),
         (CompanionAsker::Phone, true),
         (CompanionAsker::Voice, true),
+        (CompanionAsker::RoomPhone, false),
         (CompanionAsker::GuestPhone, false),
         (CompanionAsker::OutsideAi, false),
         (CompanionAsker::CoPilot, false),

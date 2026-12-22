@@ -379,7 +379,7 @@ fn a_yes_from_a_page_answers_only_the_question_that_was_on_it() {
     };
     e.apply_companion_command(keep_out("Window"));
     let phone =
-        |e: &Editor, path: &str, body: &str| post(e, RemoteRole::Room, Some("phone-r"), path, body);
+        |e: &Editor, path: &str, body: &str| post(e, RemoteRole::Full, Some("phone-o"), path, body);
     let say = |e: &Editor, text: &str, on_page: &serde_json::Value| {
         let id = on_page["id"].as_u64().unwrap_or(0);
         let body = serde_json::json!({ "text": text, "question": id }).to_string();
@@ -465,7 +465,7 @@ fn a_question_of_the_next_show_never_has_the_number_of_the_last_ones() {
 }
 
 #[test]
-fn a_paired_room_phone_on_the_real_route_is_a_phone_and_may_say_yes() {
+fn a_paired_room_phone_on_the_real_route_is_a_room_phone_and_may_only_say_no() {
     let mut e = room();
     e.project.companion.allow_ambient_edits = true;
     e.apply_companion_command(CompanionCommand::AddDeadZone {
@@ -479,17 +479,24 @@ fn a_paired_room_phone_on_the_real_route_is_a_phone_and_may_say_yes() {
     let clear = phone(&e, "/api/companion/dead_zones", r#"{"clear":true}"#);
     assert_eq!(
         asker_of(&clear[0]),
-        (Some(CompanionAsker::Phone), Some("phone-r".into()))
+        (Some(CompanionAsker::RoomPhone), Some("phone-r".into()))
     );
     assert_eq!(run_all(&mut e, clear, 1.0), Ok(false));
     assert_eq!(e.project.companion.dead_zones.len(), 1, "it asks first");
-    let yes = phone(&e, "/api/companion/tell", r#"{"text":"yes"}"#);
-    run_all(&mut e, yes, 2.0).unwrap();
-    assert!(e.bus.companion_ask.is_none());
-    assert!(
-        e.project.companion.dead_zones.is_empty(),
-        "the phone's yes ran it"
-    );
+    // The button of its page, and the same word with no question named: both are told why.
+    let id = question_on_the_page(&e)["id"].clone();
+    let button = format!(r#"{{"text":"yes","question":{id}}}"#);
+    for yes in [button.as_str(), r#"{"text":"yes"}"#] {
+        let yes = phone(&e, "/api/companion/tell", yes);
+        assert_eq!(run_all(&mut e, yes, 2.0), Err(YES_IS_THE_OWNERS.into()));
+        assert!(e.bus.companion_ask.is_some(), "it goes on waiting");
+        assert_eq!(e.project.companion.dead_zones.len(), 1);
+    }
+    let no = format!(r#"{{"text":"no","question":{id}}}"#);
+    let no = phone(&e, "/api/companion/tell", &no);
+    assert_eq!(run_all(&mut e, no, 3.0), Ok(true));
+    assert!(e.bus.companion_ask.is_none(), "its no counts");
+    assert_eq!(e.project.companion.dead_zones.len(), 1);
 
     // Its ambient change goes through the gate as the phone, and tonight's list says so.
     let put = phone(
@@ -499,14 +506,11 @@ fn a_paired_room_phone_on_the_real_route_is_a_phone_and_may_say_yes() {
     );
     assert_eq!(
         asker_of(&put[0]),
-        (Some(CompanionAsker::Phone), Some("phone-r".into()))
+        (Some(CompanionAsker::RoomPhone), Some("phone-r".into()))
     );
-    assert_eq!(run_all(&mut e, put, 3.0), Ok(true));
+    assert_eq!(run_all(&mut e, put, 4.0), Ok(true));
     assert!(e.project.ambient.piece("globe").is_some());
-    assert_eq!(
-        who_asked(&mut e),
-        ["asked from a phone", "asked from a phone"]
-    );
+    assert_eq!(who_asked(&mut e), ["asked from a phone on the Room link"]);
 }
 
 #[test]

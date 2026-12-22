@@ -344,14 +344,16 @@ impl RemoteRole {
         matches!(self, Self::Full | Self::Guest | Self::Game)
     }
 
-    /// Who a companion request sent with this role's token is from. A full or room link is an
-    /// owner or room phone only when it is a remembered (paired) phone; without one it may be
-    /// any program holding the token, so it is an outside AI. A guest's link, and a role that
-    /// may not ask the companion at all, is a guest's phone, the least trusted.
+    /// Who a companion request sent with this role's token is from. A full or room link is the
+    /// owner's or a room phone only when it is a remembered (paired) phone; without one it may be
+    /// any program holding the token, so it is an outside AI. Only the owner's may say yes. A
+    /// guest's link, and a role that may not ask the companion at all, is a guest's phone, the
+    /// least trusted.
     #[must_use]
     pub const fn companion_asker_for(self, remembered_phone: bool) -> CompanionAsker {
         match self {
-            Self::Full | Self::Room if remembered_phone => CompanionAsker::Phone,
+            Self::Full if remembered_phone => CompanionAsker::Phone,
+            Self::Room if remembered_phone => CompanionAsker::RoomPhone,
             Self::Full | Self::Room => CompanionAsker::OutsideAi,
             Self::Guest | Self::Show | Self::Game => CompanionAsker::GuestPhone,
         }
@@ -776,7 +778,7 @@ mod tests {
         let tell = RemoteCommand::CompanionTell("dimmer".into());
         for (role, asker) in [
             (RemoteRole::Full, CompanionAsker::Phone),
-            (RemoteRole::Room, CompanionAsker::Phone),
+            (RemoteRole::Room, CompanionAsker::RoomPhone),
             (RemoteRole::Guest, CompanionAsker::GuestPhone),
             (RemoteRole::Game, CompanionAsker::GuestPhone),
         ] {

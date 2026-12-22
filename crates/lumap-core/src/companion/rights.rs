@@ -85,8 +85,11 @@ pub enum CompanionAsker {
     /// Asked by the room owner inside lumap.
     #[default]
     Owner,
-    /// Asked from an owner or room phone remote.
+    /// Asked from the owner's phone: one that joined with the Full link.
     Phone,
+    /// Asked from a phone that joined with the Room link, a friend's as a rule: it asks like the
+    /// owner's phone, and may say no but never yes.
+    RoomPhone,
     /// Asked from a guest's phone (first group only, at most one change every 20 s).
     GuestPhone,
     /// Spoken aloud in the room.
@@ -104,6 +107,7 @@ impl CompanionAsker {
         match self {
             Self::Owner => "Owner",
             Self::Phone => "Phone",
+            Self::RoomPhone => "Room phone",
             Self::GuestPhone => "Guest phone",
             Self::Voice => "Voice",
             Self::OutsideAi => "Outside AI",
@@ -117,6 +121,7 @@ impl CompanionAsker {
         match self {
             Self::Owner => "asked in lumap",
             Self::Phone => "asked from a phone",
+            Self::RoomPhone => "asked from a phone on the Room link",
             Self::GuestPhone => "asked from a guest's phone",
             Self::Voice => "asked by voice",
             Self::OutsideAi => "asked by an outside AI",
@@ -124,7 +129,7 @@ impl CompanionAsker {
         }
     }
 
-    /// True when this request came from a guest's phone.
+    /// True when this request came from a phone on the Guest link (first group only).
     #[must_use]
     pub const fn is_guest(self) -> bool {
         matches!(self, Self::GuestPhone)
@@ -420,8 +425,8 @@ pub const fn local_intent_changes_room(intent: &LocalIntent) -> bool {
 }
 
 /// Whether `asker` may say yes to something the companion asked first. Only people in charge of
-/// the room may: the owner in lumap, an owner or room phone, or a voice in the room. A guest's
-/// phone, an outside AI and the Co-Pilot may not approve anything.
+/// the room may: the owner in lumap, the owner's phone (the Full link), or a voice in the room. A
+/// phone on the Room or Guest link, an outside AI and the Co-Pilot may not approve anything.
 #[must_use]
 pub const fn may_say_yes(asker: CompanionAsker) -> bool {
     matches!(
@@ -429,6 +434,17 @@ pub const fn may_say_yes(asker: CompanionAsker) -> bool {
         CompanionAsker::Owner | CompanionAsker::Phone | CompanionAsker::Voice
     )
 }
+
+/// Whether `asker` may say no to something the companion asked first: whoever may say yes, and a
+/// phone on the Room link. A no changes nothing in the room.
+#[must_use]
+pub const fn may_say_no(asker: CompanionAsker) -> bool {
+    may_say_yes(asker) || matches!(asker, CompanionAsker::RoomPhone)
+}
+
+/// What a phone on the Room link is told when it says yes to the companion.
+pub const YES_IS_THE_OWNERS: &str = "Nothing was approved: only the owner can say yes, on the \
+     computer or on a phone that joined with the Full link. You can still say no.";
 
 /// Checks whether a natural-language phone message from a guest asks for restricted controls
 /// (`AsksFirst` / `Never`) at the web boundary before room resolution.
@@ -826,9 +842,15 @@ mod tests {
         assert!(may_say_yes(CompanionAsker::Owner));
         assert!(may_say_yes(CompanionAsker::Phone));
         assert!(may_say_yes(CompanionAsker::Voice));
+        assert!(!may_say_yes(CompanionAsker::RoomPhone));
         assert!(!may_say_yes(CompanionAsker::GuestPhone));
         assert!(!may_say_yes(CompanionAsker::OutsideAi));
         assert!(!may_say_yes(CompanionAsker::CoPilot));
+        // A friend's phone may stop it; a link's token, a guest and a program may do neither.
+        assert!(may_say_no(CompanionAsker::Phone) && may_say_no(CompanionAsker::RoomPhone));
+        assert!(!may_say_no(CompanionAsker::GuestPhone));
+        assert!(!may_say_no(CompanionAsker::OutsideAi));
+        assert!(!may_say_no(CompanionAsker::CoPilot));
     }
 
     #[test]

@@ -40,7 +40,8 @@ Plug any external AI agent (a local **LLM**, which is an AI that reads and write
 Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`).
 
 **Who a request is from.** A request with the full or room token from a phone that was paired
-(an invite link or a PIN, so it carries its own phone token) is an owner or room phone. A request
+(an invite link or a PIN, so it carries its own phone token) is the owner's phone (full: its yes
+counts) or a room phone (room: only its no counts). A request
 with the full or room token and no paired phone, which is what a script, an SDK client or an AI
 sends, is an **outside AI**: it gets the companion's first group, its asks-first requests wait for
 the owner's yes, and its own "yes" on `/api/companion/tell` counts for nothing. The same holds for
@@ -158,7 +159,7 @@ the test `every_command_is_in_exactly_one_right_group` checks the table.
 
 `RightContext` can move a `DoesIt` command up to `AsksFirst`: `target_is_person`, or an
 `estimated_cost_cents` over `COST_ASK_ABOVE_CENTS` (1; `spend_right` and `cents_rounded_up`).
-`Actor::Companion(CompanionAsker)` records who asked (`owner`, `phone`, `guest_phone`, `voice`,
+`Actor::Companion(CompanionAsker)` records who asked (`owner`, `phone`, `room_phone`, `guest_phone`, `voice`,
 `outside_ai`, `co_pilot`). `companion_command_right` sorts the HTTP companion commands and
 `local_intent_right` the offline phrases into the same groups: moving, speaking, a card, a mood
 and a keep-out place it just does; turning it on or off, its face and deleting keep-out places it
@@ -205,14 +206,16 @@ selection is the owner's, and the companion has no use for it). The test
 A bus command costs nothing (it runs on this computer), so the bus passes 0 cents; only a Claude
 run spends money. `CompanionAsk` holds the one request waiting for a yes; "yes" or "no" typed or
 spoken, **Yes, do it** under the talk box, or `Editor::approve_companion_ask` answers it, and
-`may_say_yes` lets only `owner`, `phone` and `voice` approve. A question lapses after
+`may_say_yes` lets only `owner`, `phone` (joined with the Full link) and `voice` approve;
+`may_say_no` lets a `room_phone` (joined with the Room link) stop it as well. A `room_phone`'s yes is
+answered with `YES_IS_THE_OWNERS`, to that phone only. A question lapses after
 `ASK_LAPSES_AFTER_SECS` (60 s) and the companion says nothing was done; a late yes runs nothing.
 The remote's trackpad and keyboard arrive in lumap's window like a person's mouse and keys, so
 while a phone's hands are on this computer (`web_page_ui::is_a_phone`, from
 `Editor::look_for_phone_hands`) every control in the window that takes a yes is greyed out, and a
 "yes" typed then in the talk box is not sent (`companion_tell_ui::send_draft`).
-While one waits, a new question from an outside AI or the Co-Pilot is refused with a sentence, and
-one from the owner, a phone or a voice replaces it by saying which question now waits. Each
+While one waits, a new question from a `room_phone`, an outside AI or the Co-Pilot is refused with a sentence, and
+one from `owner`, `phone` or `voice` replaces it by saying which question now waits. Each
 question has an `id`: **Yes, do it** and **No, leave it** answer the question they were drawn for
 (`approve_companion_ask_for`, `decline_companion_ask_for`). Starting or stopping show mode drops a
 waiting question, and a new or opened show starts with none. A phone message that does not say who

@@ -53,6 +53,7 @@ impl Actor {
             Self::Assistant => "Assistant",
             Self::Companion(CompanionAsker::Owner) => "Companion",
             Self::Companion(CompanionAsker::Phone) => "Companion (phone)",
+            Self::Companion(CompanionAsker::RoomPhone) => "Companion (Room phone)",
             Self::Companion(CompanionAsker::GuestPhone) => "Companion (guest)",
             Self::Companion(CompanionAsker::Voice) => "Companion (voice)",
             Self::Companion(CompanionAsker::OutsideAi) => "Companion (outside AI)",
@@ -81,6 +82,7 @@ impl Actor {
                     | Self::Companion(
                         CompanionAsker::Owner
                             | CompanionAsker::Phone
+                            | CompanionAsker::RoomPhone
                             | CompanionAsker::Voice
                             | CompanionAsker::OutsideAi
                             | CompanionAsker::CoPilot

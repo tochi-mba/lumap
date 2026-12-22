@@ -26,3 +26,5 @@ A Room phone may go on asking the companion for things. Only its yes stops count
 ## Docs & ADRs to update
 
 - docs/interactive/phone-remote.md (who may say yes, in three places), docs/developers/companion.md ("Who a request is from"), docs/adr/0007-companion-rights-and-undo-tonight.md, CHANGELOG.md.
+
+Note (2026-12-22, worktree-agent-a178f3c9f1e2b2ddc): Written 2026-12-22, not built or run: see docs/plans/untested/companion-yes-needs-the-owner.md

@@ -15,8 +15,8 @@ use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::companion::ambient::AmbientOp;
 use lumap_core::companion::rights::{
     command_right, command_right_with, companion_command_right, local_intent_changes_room,
-    local_intent_right, may_say_yes, spend_right, CompanionAsker, CompanionRight,
-    GUEST_CHANGE_COOLDOWN_SECS,
+    local_intent_right, may_say_no, may_say_yes, spend_right, CompanionAsker, CompanionRight,
+    GUEST_CHANGE_COOLDOWN_SECS, YES_IS_THE_OWNERS,
 };
 use lumap_core::companion::turn::{says_no, says_yes};
 use lumap_core::companion::understand::LocalIntent;
@@ -288,9 +288,9 @@ impl Editor {
 
     /// Holds `ask` until someone in charge of the room says yes or no, and says the question;
     /// it lapses [`ASK_LAPSES_AFTER_SECS`] after `now`. While another question waits, only the
-    /// owner, a phone or a voice in the room may ask a new one, and the companion says which
-    /// question is now waiting; an outside AI or the Co-Pilot is told to ask again later, and a
-    /// guest never asks. `Err` is the sentence the companion said instead.
+    /// owner, the owner's phone or a voice in the room may ask a new one, and the companion says
+    /// which question is now waiting; a phone on the Room link, an outside AI or the Co-Pilot is
+    /// told to ask again later, and a guest never asks. `Err` is the sentence the companion said instead.
     pub fn ask_companion_first(
         &mut self,
         mut ask: CompanionAsk,
@@ -419,7 +419,7 @@ impl Editor {
             }
             true
         } else if says_no(text) {
-            if may_say_yes(asker) {
+            if may_say_no(asker) {
                 self.decline_companion_ask();
             } else {
                 self.companion_answers(from, "Only the owner can answer that.");
@@ -428,6 +428,26 @@ impl Editor {
         } else {
             false
         }
+    }
+
+    /// A phone on the Room link may stop what waits for a yes, never approve it. Its yes is
+    /// refused to the phone that sent it, not aloud in the room, and the question goes on waiting.
+    fn refuse_a_room_phones_yes(
+        &mut self,
+        text: &str,
+        asker: CompanionAsker,
+        now: f64,
+    ) -> Result<(), String> {
+        if asker != CompanionAsker::RoomPhone || !says_yes(text) {
+            return Ok(());
+        }
+        if self.expire_companion_ask(now) {
+            return Err(LAPSED.into());
+        }
+        if self.bus.companion_ask.is_some() {
+            return Err(YES_IS_THE_OWNERS.into());
+        }
+        Ok(())
     }
 
     /// A message from a page that had the question `on_page` on it (`0`: none). A yes or no
@@ -441,8 +461,9 @@ impl Editor {
         who: Option<&str>,
         now: f64,
     ) -> Result<bool, String> {
+        self.refuse_a_room_phones_yes(text, asker, now)?;
         // Somebody who may not answer is told that, whichever question waits.
-        if may_say_yes(asker) && (says_yes(text) || says_no(text)) {
+        if may_say_no(asker) && (says_yes(text) || says_no(text)) {
             if self.expire_companion_ask(now) {
                 return Err(LAPSED.into());
             }
@@ -629,6 +650,7 @@ impl Editor {
                 self.companion_ambient_as(&op, asker, who.as_deref(), now)
             }
             RemoteCommand::CompanionTell(text) => {
+                self.refuse_a_room_phones_yes(&text, asker, now)?;
                 self.tell_companion_as(&text, TellFrom::Phone, asker, who.as_deref(), now);
                 self.remote_dirty = true;
                 Ok(true)

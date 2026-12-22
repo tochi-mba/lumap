@@ -85,6 +85,7 @@ impl NoticeOrigin {
             Actor::Osc | Actor::Midi => Self::Osc,
             Actor::Companion(asker) => match asker {
                 lumap_core::companion::CompanionAsker::Phone
+                | lumap_core::companion::CompanionAsker::RoomPhone
                 | lumap_core::companion::CompanionAsker::GuestPhone => Self::Phone,
                 lumap_core::companion::CompanionAsker::Owner
                 | lumap_core::companion::CompanionAsker::Voice => Self::Hand,

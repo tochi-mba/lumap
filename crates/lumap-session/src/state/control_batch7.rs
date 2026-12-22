@@ -6,8 +6,8 @@ use super::companion_tell::TellFrom;
 use super::companion_view::redact_screens_in_scene;
 use super::Editor;
 use lumap_control::web::trackpad_keyboard::{
-    cover_actor_for_role, uncover_actor_for_role, CouchAccessPolicy, TrackpadKeyboardCommand,
-    ERR_YES_FROM_A_LINK,
+    cover_actor_for_role, uncover_actor_for_role, why_its_yes_is_none, CouchAccessPolicy,
+    TrackpadKeyboardCommand,
 };
 use lumap_control::web::{RemoteCommand, RemoteScreenSummary, RemoteState};
 use lumap_core::cast_rules::CastKind;
@@ -287,7 +287,7 @@ impl Editor {
             return Err("Enter a message for Companion.".into());
         }
         if says_yes(text) && !may_say_yes(asker) {
-            return Err(ERR_YES_FROM_A_LINK.into());
+            return Err(why_its_yes_is_none(asker).into());
         }
         let _ = self.tell_companion_as(text, TellFrom::Phone, asker, who, now);
         self.remote_dirty = true;

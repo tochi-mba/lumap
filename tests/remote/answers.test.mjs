@@ -50,6 +50,25 @@ test('No says no, and a question lapses after the minute lumap gives it', async 
   assert.deepEqual(answers(late), []);
 });
 
+test('a friend\'s phone, on the Room link, gets No and no Yes, and reads who may say yes', async () => {
+  const h = load();
+  await h.push('state', { ...showState(), role: 'room' });
+  h.tap(h.tab('companion'));
+  await h.push('patch', { set: { companion: waiting(asks()) } });
+  assert.equal(shown(h.$('companion-question')), true, 'it sees what is asked');
+  assert.equal(shown(h.$('companion-yes')), false);
+  assert.equal(shown(h.$('companion-question-owner')), true);
+  assert.match(h.$('companion-question-owner').textContent, /Only the owner can say yes/);
+  await h.clock.advance(900);
+  h.tap(h.$('companion-no'));
+  await settle();
+  assert.deepEqual(answers(h), [['no', 4]]);
+
+  const owner = await asked();
+  assert.equal(shown(owner.$('companion-yes')), true);
+  assert.equal(shown(owner.$('companion-question-owner')), false);
+});
+
 test('words that only look like a question never get a Yes', async () => {
   const h = load();
   await h.push('state', showState());

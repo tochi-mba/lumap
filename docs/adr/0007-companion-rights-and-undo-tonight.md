@@ -79,6 +79,12 @@ it did tonight without losing their own edits made in between.
   it is never taken (`state/copilot_card.rs`). A card is what a companion run's step waits on
   before `dispatch_approved`, so without this a program holding the full token could approve the
   companion's own request.
+- Only the owner says yes (2026-12-22): a phone that joined with the Room link was the same asker
+  as the owner's, so a friend's phone, or a program that had an open Room invitation's code, could
+  approve what the companion asked. It is now an asker of its own, `room_phone`: it asks as before,
+  its no counts (a no changes nothing), its yes is refused to the phone that sent it, and it cannot
+  replace a question that waits. The yes of the owner's phone (the Full link), of the owner in lumap
+  and of a voice is as it was.
 - The tonight list is kept in memory for the session; it is not saved with the show. It holds
   only the current evening, and only its newest 200 lines keep what undoing them needs (two copies
   of the show for a project change); older lines are listed as too old to undo and are never

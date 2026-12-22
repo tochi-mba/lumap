@@ -9,9 +9,7 @@ use super::phones::{
 use super::roles::RemoteRole;
 use super::room_walk::{handle_room_walk_route, RoomWalkAction};
 use super::routes::{self, ParsedWebRequest};
-use super::trackpad_keyboard::{
-    json_err, parse_trackpad_keyboard_route, TrackpadKeyboardCommand, ERR_YES_FROM_A_LINK,
-};
+use super::trackpad_keyboard::{json_err, parse_trackpad_keyboard_route, TrackpadKeyboardCommand};
 use super::{
     cast, intake, mcp_route, send_http_text_opt, unix_secs, RequestMeta, Served, FORBIDDEN,
 };
@@ -347,12 +345,12 @@ pub(super) fn parse_batch7_route(
         )
     };
     if let Some(mut res) = tk_res {
-        if res
+        if let Some(why) = res
             .command
             .as_ref()
-            .is_some_and(|c| c.is_a_yes_it_may_not_say(role, phone_id.is_some()))
+            .and_then(|c| c.why_not_this_yes(role, phone_id.is_some()))
         {
-            res = json_err(403, ERR_YES_FROM_A_LINK);
+            res = json_err(403, why);
         }
         return Some(wrap_tk_result(res.status, res.body, res.command));
     }

@@ -96,8 +96,11 @@ answering for it), the companion follows one set of rights:
   told "That needs a yes at the computer: answer it in lumap, where the question is still
   waiting." and the question stays up for you to answer at the computer.
 
-Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
-you paired (with an invite link or a PIN). A guest's phone and an outside AI cannot. A program or
+Only you can say yes: typed in lumap, spoken in the room, or from your own phone, paired with the
+Full link (an invitation or a PIN). A phone that joined with the Room link, such as a friend's, may
+ask for the same things and may say no, but its yes does not count: the phone is told that only the
+owner can say yes, and the question goes on waiting. While a question waits, it cannot put another
+in its place. A guest's phone and an outside AI can say neither. A program or
 script that uses the full or room link without a paired phone counts as an outside AI. A guest's
 phone may ask for the first group only, at most one change every 20 seconds for each paired phone
 (guests on a link with no paired phone share one 20 seconds); your own phone is never held back.

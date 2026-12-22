@@ -13,7 +13,7 @@
 //!    `trackpad_keyboard::parse_trackpad_keyboard_route`.
 
 use super::roles::RemoteRole;
-use lumap_core::companion::rights::may_say_yes;
+use lumap_core::companion::rights::{may_say_yes, CompanionAsker, YES_IS_THE_OWNERS};
 use lumap_core::companion::turn::says_yes;
 use lumap_core::couch_input::{
     CouchKeyName, KeyRateLimiter, KeyboardTarget, KeystrokeBatch, SanitizedKeyInput, TrackpadPacket,
@@ -47,7 +47,17 @@ pub const ERR_KEYBOARD_BLACKOUT: &str = "Cannot type on the computer during blac
 /// What a link that may be a program is told when it types "yes" to the companion.
 pub const ERR_YES_FROM_A_LINK: &str = "Nothing was approved: this link may be a program, and a \
      program cannot say yes for a person. Say yes on the computer, aloud, or on a phone lumap \
-     knows by name: open an invitation on it, or type a PIN made for it under This phone.";
+     knows by name as the owner's: open a Full remote invitation on it, or type a Full remote \
+     PIN under This phone.";
+
+/// Why the yes of `asker`, who may not say yes, approved nothing.
+#[must_use]
+pub const fn why_its_yes_is_none(asker: CompanionAsker) -> &'static str {
+    match asker {
+        CompanionAsker::RoomPhone => YES_IS_THE_OWNERS,
+        _ => ERR_YES_FROM_A_LINK,
+    }
+}
 
 /// Transient runtime toggles gating OS pointer & keyboard control from phones.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,12 +156,18 @@ impl TrackpadKeyboardCommand {
         }
     }
 
-    /// True when `role`, from a remembered phone or not, may not send this because it is a
-    /// "yes" to the companion and the sender may be a program. The session refuses it too.
+    /// Why `role`, from a remembered phone or not, may not send this: it is a "yes" to the
+    /// companion, and the sender may be a program or is a friend's phone. The session refuses
+    /// it too.
     #[must_use]
-    pub(super) fn is_a_yes_it_may_not_say(&self, role: RemoteRole, remembered_phone: bool) -> bool {
-        self.text_for_the_companion().is_some_and(says_yes)
-            && !may_say_yes(role.companion_asker_for(remembered_phone))
+    pub(super) fn why_not_this_yes(
+        &self,
+        role: RemoteRole,
+        remembered_phone: bool,
+    ) -> Option<&'static str> {
+        let asker = role.companion_asker_for(remembered_phone);
+        let a_yes = self.text_for_the_companion().is_some_and(says_yes);
+        (a_yes && !may_say_yes(asker)).then(|| why_its_yes_is_none(asker))
     }
 }
 

@@ -481,11 +481,15 @@ function renderQuestion() {
   box.hidden = !waits;
   $('companion-dot').hidden = !waits;
   if (!waits) return;
-  // Only a phone lumap knows by name may say yes; lumap decides, this only spares a wasted tap.
+  // Only the owner's phone, known by name, may say yes, and a friend's (the Room link) may say
+  // no; lumap decides, this only spares a wasted tap.
+  const owner = state.role === 'full';
   const known = typeof phoneIsKnown === 'function' ? phoneIsKnown() : null;
   setText($('companion-question-text'), String(asked.text));
   $('companion-question-buttons').hidden = known === false;
-  $('companion-question-why').hidden = known !== false;
+  $('companion-yes').hidden = !owner;
+  $('companion-question-owner').hidden = owner;
+  $('companion-question-why').hidden = known !== false || !owner;
 }
 
 async function answerQuestion(yes) {
