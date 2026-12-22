@@ -6,18 +6,17 @@ use lumap_render::gpu::GpuRenderer;
 impl LumapApp {
     /// Starts the pictures workers asked for this frame, and waits for none: the room view's
     /// and the companion's. The projector windows have been drawn by now, so a scene on a wall
-    /// is read from what its window already composited.
+    /// is read from what its window already composited. Also notes what the graphics card took
+    /// for the pictures it has finished.
     pub(super) fn serve_pictures(&self, frame: &eframe::Frame) {
         let Some(render_state) = frame.wgpu_render_state() else {
             return;
         };
         // Every frame, since opening a show brings a new editor with a new reader.
         self.editor.reader.open();
-        if !self.editor.reader.is_waiting() {
-            return;
-        }
         let mut renderer = render_state.renderer.write();
         if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
+            self.flight.card_took(gpu.card_times());
             gpu.serve(&self.editor.reader);
         }
     }
