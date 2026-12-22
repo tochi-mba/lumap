@@ -267,7 +267,7 @@ const FAR_KERNEL: [f32; 7] = [0.1674, 0.1534, 0.1182, 0.0766, 0.0417, 0.0191, 0.
 /// the light, so what is lit keeps its colour, nothing goes out of range, and a pixel the glow
 /// does not reach stays transparent black.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Bloom {
+pub struct Bloom {
     cols: usize,
     rows: usize,
     near: Vec<Light>,
@@ -280,13 +280,14 @@ impl Bloom {
     /// Lays the glow of the light in `out` round it and turns the frame into straight alpha:
     /// call it in place of [`finish`]. `amount` 1 is a clear glow, 0 none, 2 the most. A glow
     /// spreads up to about 30 px, so what must stay dark (`apply_clutter_mask`) is masked after.
-    pub(crate) fn finish(&mut self, out: &mut Rgba, amount: f32) {
+    pub fn finish(&mut self, out: &mut Rgba, amount: f32) {
         self.spread(out, amount);
         finish(out);
     }
 
     /// The bytes its buffers hold: unchanged from one frame to the next of the same size.
-    pub(crate) fn capacity(&self) -> usize {
+    #[must_use]
+    pub fn capacity(&self) -> usize {
         let cells = self.near.capacity() + self.far.capacity() + self.spare.capacity();
         (cells + self.row.capacity()) * size_of::<Light>()
     }
