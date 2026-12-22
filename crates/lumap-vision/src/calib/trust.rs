@@ -17,10 +17,12 @@
 //! the one left over only says "up" twice. Level edges that are wrong on one face (a slanted
 //! board's taken for the wall's) satisfy them all: that face turns about up and its depth moves.
 //! So depth is known only when each face's level edges agree with where the *other* faces alone
-//! put infinity, which takes a third level direction. A third face along one of the two is not
-//! enough: nothing checks the odd one. Otherwise the answer is [`Knows::FacesUnchecked`].
+//! put infinity. A third face along one of the two is not enough: nothing checks the odd one.
+//! Otherwise the answer is [`Knows::FacesUnchecked`].
 //!
-//! **What this cannot see.** Level edges wrong on two faces at once, in a way that agrees.
+//! **What this cannot see.** Level edges wrong on two faces at once, in a way that agrees. Two
+//! walls that each come as two faces are the case to fear: the halves of a wall check each other,
+//! so the same wrong level edges on both halves are still called [`Knows::Full`].
 
 use super::directions::{CameraIntrinsics, Direction3};
 use crate::correspondence::Correspondence;
@@ -122,7 +124,8 @@ pub struct FaceSeen {
     pub outline: Vec<Vec2>,
     /// Whether upright edges were seen on it, so that the room's up lies in it.
     pub upright: bool,
-    /// The direction of its level edges.
+    /// The direction of its level edges, read from its own lines: faces that share one reading
+    /// would seem to check each other.
     pub level: Option<Direction3>,
 }
 

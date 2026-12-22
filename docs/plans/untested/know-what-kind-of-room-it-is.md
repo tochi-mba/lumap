@@ -173,3 +173,78 @@ Least sure of:
 - The Rust draws other samples for the two-view rule than the copy, so single rooms may differ; the 7
   seeds of the depth test must all be known.
 - `FacesOnly` still claims a shape nothing checks (on the to-do).
+
+## Second reading of the rework
+
+Read 2026-12-22 against the source, the whole branch with care for the rework; not built.
+
+**Can a room with a wrong face still be `Full`? Yes, in one way that matters.** The rule asks that the
+other *faces* check a face, not that another *direction* does. Two walls that each come as two faces
+(a door in a wall is its own face) have four faces and two directions: each half is checked by the other
+half. With the same wrong level edges on both halves of one wall, `judge` says `Full`. The module's text
+said the rule takes a third level direction; it does not.
+
+Worked out in the earlier Python copy (a copy, not the code), rooms drawn fresh from seeds 5000 on:
+
+| Rooms, 80 of each | `Full` | Of those, a face over 3 degrees off |
+| --- | --- | --- |
+| Two walls as four faces, sound | 73 | 0 |
+| The same, one face wrong by 12 to 25 degrees | 0 | 0 |
+| The same, both halves of a wall wrong alike | 71 | 71 (up to 25 degrees) |
+| The same, both halves wrong, each by its own angle | 15 | 15 |
+| Two walls and a board, two of the three wrong | 2 | 2 (23 degrees) |
+| Two walls and a board, one wrong by 3 to 5 degrees | 1 | 1 (3.0 degrees) |
+| Two walls and a board, one wall leaning 3 to 8 degrees | 0 | 0 |
+| Two walls and a board, the room's up wrong by 5 to 15 degrees | 0 | 0 |
+
+So one wrong face is caught, a wrong up is caught, and two that agree are not. A remedy, tried in the copy
+only: in `others_off_deg` leave out, with face `i`, every face whose level ray is within `FACE_OFF_DEG`
+of its own (`dot3(a, b).abs() > FACE_OFF_DEG.to_radians().cos()`), and put them all back after the solve.
+On 40 rooms of a kind: wrong alike goes from 38 `Full` to 0, wrong apart from 9 to 0, one wrong face is
+refused as before, none of the test's 100 rooms or the 12 of the board along a wall changes its answer.
+The price: sound walls in halves go from 38 `Full` to 0. Two wrong of three stays (1 of 40).
+Not put in here: it changes the rule, it needs its own drawn rooms in the tests, and whoever writes it
+should not be the only one to read it. Nothing calls `judge` yet, so no person can meet the gap. It is on
+the to-do as a thing to settle before anything reads `Full`.
+
+Fixed (words only, no code):
+- The module's text, `FaceSeen::level` (each face's level edges must come from its own lines) and
+  `one-scan.md` say the above. The to-do has it as point 6.
+
+Checked:
+- `Knows` is matched in one place, `Knows::says`, and that has the new variant; `depth` uses `matches!`
+  and is right for it. No other crate names it. The one struct literal of `Tested` ends in `..default()`.
+- `others_off_deg`: `Direction3` is `Copy`, so `take` and putting back are fine; the shared borrow for
+  `solve` ends before the write; `Option::filter(Solved::sure)` has the right type; `needless_range_loop`
+  does not fire, as `planes` is also used whole. The level edges are put back before the early return.
+- The casts in the tests are of kinds `Cargo.toml` allows. `rustfmt --check` and `todo.py check` pass.
+  Lines: `trust.rs` under 540, `trust_tests.rs` 708, `homography.rs` 992, `lens.rs` 961.
+- With no level edges on a third face nothing checks the other two, and the answer is `FacesUnchecked`.
+- The new bound in the random-room test is fair, and tighter than the old one. The old asked for 80 of
+  about 100 sound rooms; the new asks for 13 of the 14 whose faces are 15 degrees apart or more. The 14 come
+  from the drawing (the nearest to the line are 13.8 and 15.1 degrees), no two-face room may be `Full`, and
+  with under 50 known "2 %" means none wrong. What it gives up: 11 sound rooms with a board under
+  15 degrees are asked nothing, though 7 of them are known in the copy.
+- In the copy all of these hold: 14 well apart, none missed, 21 known, worst 1.1 degrees; the board along a
+  wall gives no depth in 12 of 12, 3 of them unchecked; 7 of the seeds 1000 to 1009 looked at, all known;
+  seed 4's whole chain of answers; 10 of 10 leaning walls refused.
+- The new sentence is plain and ASCII, and says what to do. No file of another crew was touched, nor
+  `CHANGELOG.md`.
+
+Could not confirm:
+- That the Rust gives the same rooms the same answers: the copy's draws for the two-view rule and its
+  flat-wall fit differ.
+- `FacesUnchecked` is also the answer when two faces do not fit (a guessed focal length turns them too
+  far). The enum's text says the answer fits, and the advice to add a board would then lead to
+  `FacesOnly`, not to depth. Small; decide it with the words of `FacesOnly`.
+
+What the lane should watch:
+- `cargo clippy -p lumap-vision --all-targets -- -D warnings`
+- `cargo nextest run -p lumap-vision calib::trust`. First to look at if red:
+  `depth_that_is_called_known_is_right_up_to_one_scale` (all 7 seeds must be known, none may be missed),
+  then `of_100_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees_off`, also for its time.
+  `well_apart == 14` and `looked_at == 7` depend only on the drawing: if they fail, the drawing changed.
+  Do not loosen a bound to pass: print `trust.tested` for the seed first.
+- `cargo nextest run -p lumap-vision lens homography`
+
+Verdict: ready for the lane, with doubts (two walls seen as four faces, wrong alike on one wall, are still answered `Full`; settle to-do point 6 before anything reads `Full`)

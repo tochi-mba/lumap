@@ -47,7 +47,11 @@ noisy to give depth and a wrong focal length, which turns every slanted face.
    any such check on drawn rooms with wrong level edges before it earns `Full`.
 5. `FacesOnly` still says lumap knows the shape of each surface. That shape comes from the face's own
    photo edges and nothing checks them either: decide its words before a person reads them.
-6. On the wall: aim at one bare wall; lumap says "One flat wall: no depth here." and still makes a
+6. Before anything reads `Full`: two walls that each come as two faces (a door in a wall is its own
+   face) check each other, so the same wrong level edges on both halves of a wall are answered `Full`
+   and wrong. Leave out, with a face, every face whose level edges run within 3 degrees of its own,
+   and draw such rooms. Numbers and the lines: "Second reading of the rework" in the untested file.
+7. On the wall: aim at one bare wall; lumap says "One flat wall: no depth here." and still makes a
    good surface.
 
 `NotKnown` and its `says` (two scans) are in crates/lumap-vision/src/stereo_pose.rs. The trouble
