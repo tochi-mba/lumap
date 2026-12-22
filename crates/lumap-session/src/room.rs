@@ -530,15 +530,10 @@ fn render_room_effect(
             }
         }
         // Drawn before this is reached: by `light_fx`, and by `nature::render` from `render`.
-        RoomEffect::Topography
-        | RoomEffect::RoomArcs
-        | RoomEffect::Kintsugi
-        | RoomEffect::ShadowPortals
-        | RoomEffect::Waterfall
-        | RoomEffect::ShadowVines
-        | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies
-        | RoomEffect::WindTunnel => {}
+        other => debug_assert!(
+            light_fx::draws(other) || nature::owns(other),
+            "nothing draws {other:?}"
+        ),
     }
 }
 

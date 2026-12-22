@@ -10,8 +10,13 @@
 //!
 //! It lights a room with people in it. What is shown never brightens or dims faster than
 //! [`RATE`], whatever the smoke, the music or the camera do, and that is by the clock on the
-//! wall, not the effect's own, so a show at four times the speed is held to it too. Nothing is
-//! brighter than [`PEAK`], half that on a pale wall, and people are left dark.
+//! wall, not the effect's own, so a show at four times the speed is held to it too. A change
+//! of the tint is paid for out of the same [`RATE`]. Nothing is brighter than [`PEAK`], half
+//! that on a pale wall.
+//!
+//! Where the camera shows a person the light goes out at once, and stays out for [`KEEP_OFF`]
+//! after the last picture that showed them. With no camera's picture there is nobody to keep
+//! dark: the effect cannot know.
 
 use super::fx_kit::{ease_in_out, swell, BigMoments};
 use super::light_kit::{allowed, fits, unit, Drive, Rng};
@@ -61,6 +66,15 @@ const EDDY_SPIN: f32 = 0.7;
 /// numbers, and a third of a second in the light they give (which rises up to 1.32 times as
 /// fast at [`PEAK`]), so no place on the wall can flash more than three times a second.
 const RATE: f32 = 0.45;
+/// The fastest a channel of the tint may change, a second. What it moves the light by, at most
+/// this times [`PEAK`], is taken off what the smoke may use of [`RATE`] meanwhile.
+const TINT_RATE: f32 = 0.3;
+/// The fastest light leaves a person: from [`PEAK`] to nothing in a quarter of a second.
+const FALL: f32 = 2.6;
+/// Seconds a place stays dark after a person was last seen there. Light that fell at [`FALL`]
+/// takes this long and a sixth of a second more to be a tenth up again, so a mask that
+/// flickers makes less than two flashes a second.
+const KEEP_OFF: f32 = 0.6;
 /// The brightest a pixel is, of full light; half this where the wall is pale.
 const PEAK: f32 = 0.66;
 /// The wall is mid grey up to this luma, and pale from that much over it.
@@ -407,6 +421,13 @@ pub struct WindTunnel {
     smoke: Vec<f32>,
     /// The light each pixel gives, which follows the smoke no faster than [`RATE`].
     shown: Vec<f32>,
+    /// Seconds each pixel still stays dark for a person who was seen there.
+    kept_off: Vec<f32>,
+    /// The tint as it is drawn, which follows the show's no faster than [`TINT_RATE`]; `None`
+    /// before the first frame.
+    tint: Option<[f32; 3]>,
+    /// This one's part of the light, when several blow on one wall.
+    share: f32,
     streaks: Vec<Streak>,
     /// How many streaks have started, and where down the picture the first did.
     started: u32,
@@ -464,6 +485,9 @@ impl WindTunnel {
             most,
             smoke: vec![0.0; n],
             shown: vec![0.0; n],
+            kept_off: vec![0.0; n],
+            tint: None,
+            share: 1.0,
             streaks,
             started: 0,
             first,
@@ -473,6 +497,13 @@ impl WindTunnel {
             gone: 0.0,
             age: 0.0,
         }
+    }
+
+    /// Gives it `share` (0 to 1) of the light one alone may give, and of how fast that may
+    /// change: with a half each, two on one wall are together no brighter and no faster than
+    /// one.
+    pub fn set_share(&mut self, share: f32) {
+        self.share = unit(share);
     }
 
     /// Moves one frame on and draws it into `out`. `real_dt` is the seconds since the last
@@ -602,29 +633,54 @@ impl WindTunnel {
         }
     }
 
+    /// Moves the tint toward `wanted` over `real` seconds; the most any channel of it moved.
+    fn follow_tint(&mut self, wanted: [f32; 3], real: f32) -> f32 {
+        let most = TINT_RATE * self.share * real;
+        let mut moved = 0.0f32;
+        for (now, to) in self.tint.get_or_insert(wanted).iter_mut().zip(wanted) {
+            let by = (to - *now).clamp(-most, most);
+            *now += by;
+            moved = moved.max(by.abs());
+        }
+        moved
+    }
+
     /// Lets each pixel's light follow the smoke on it, no faster than [`RATE`], and draws it.
     fn show(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>, real: f32) {
         let (w, h) = (self.width, self.height);
         light::begin(out, w, h);
-        let strength = drive.strength() * ease_in_out(self.age / WAY_IN);
-        let [r, g, b] = drive.rgb().map(|c| (c * 255.0).round() as u8);
+        let strength = self.share * drive.strength() * ease_in_out(self.age / WAY_IN);
+        let moved = self.follow_tint(drive.rgb(), real);
+        let [r, g, b] = self
+            .tint
+            .unwrap_or_default()
+            .map(|c| (c * 255.0).round() as u8);
         let people = drive.people_at(w, h);
-        let most = RATE * real;
+        // The light is the tint times the alpha: what the one moved, the other may not.
+        let most = RATE * self.share * real - PEAK * moved;
         for (i, px) in out.data.chunks_exact_mut(4).enumerate() {
             let shown = self.shown[i];
+            let kept_off = &mut self.kept_off[i];
+            *kept_off = if people.is_some_and(|p| p.data[i] > 0) {
+                KEEP_OFF
+            } else {
+                (*kept_off - real).max(0.0)
+            };
+            let person = *kept_off > 0.0;
             let mut to = self.smoke[i] * self.most[i] * strength;
             if to < DARK {
                 if shown <= 0.0 {
                     continue;
                 }
                 to = 0.0;
-            } else if people.is_some_and(|p| p.data[i] > 0) {
+            } else if person {
                 to = 0.0;
             } else {
                 let (x, y) = (i as u32 % w, i as u32 / w);
                 to *= allowed(fields, x, y, drive.respect_clutter);
             }
-            let now = shown + (to - shown).clamp(-most, most);
+            let fall = if person { FALL * real } else { most };
+            let now = shown + (to - shown).clamp(-fall, most);
             self.shown[i] = now;
             let alpha = (unit(now) * 255.0).round() as u8;
             if alpha > 0 {

@@ -39,6 +39,7 @@ impl Calls {
             self.due = asked.filter(|at| now.duration_since(*at) < LATE);
         }
         let signals = &mut inputs.signals;
+        signals.at = Some(now);
         if let Some(at) = self.due {
             // Not over a beat that has only just landed. (A pulse that is no number is none.)
             let beating = signals.beat_pulse > BEAT_FRESH;

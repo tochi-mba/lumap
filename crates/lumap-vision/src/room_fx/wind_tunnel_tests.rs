@@ -210,7 +210,17 @@ fn it_starts_from_black_with_one_streak_and_the_rest_come_after() {
     assert!(lit(&little) < lit(&many) / 2);
 }
 
-/// How many times `light` (a pixel's, of 255, frame by frame) goes up and down again by a
+/// What a pixel of `v` (of 255) gives as light, 0 to 1: the sRGB curve.
+fn luminance(v: f32) -> f32 {
+    let v = v / 255.0;
+    if v <= 0.040_45 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// How many times `light` (a pixel's, 0 to 1, frame by frame) goes up and down again by a
 /// tenth of full light or more, in the one second it does so most.
 fn flashes(light: &[f32]) -> usize {
     let (mut low, mut high) = (light[0], light[0]);
@@ -218,10 +228,10 @@ fn flashes(light: &[f32]) -> usize {
     let mut turns = Vec::new();
     for (i, &v) in light.iter().enumerate() {
         (low, high) = (low.min(v), high.max(v));
-        if rising != Some(true) && v - low >= 25.5 {
+        if rising != Some(true) && v - low >= 0.1 {
             (rising, high) = (Some(true), v);
             turns.push(i);
-        } else if rising != Some(false) && high - v >= 25.5 {
+        } else if rising != Some(false) && high - v >= 0.1 {
             (rising, low) = (Some(false), v);
             turns.push(i);
         }
@@ -241,7 +251,7 @@ fn nothing_flashes_whatever_the_speed_the_music_and_the_camera_do() {
     let f = bare_wall(size, 128);
     let mut wind = WindTunnel::new(&f, 9);
     // The worst a room can do: four times the speed, a hard beat five times a second, and a
-    // camera that takes the right half of the wall for a person every other frame.
+    // camera that takes the right half of the wall for a person now and then, and flickers.
     let crowd = Gray::from_fn(size.0, size.1, |x, _| if x >= 40 { 255 } else { 0 });
     let nobody = Gray::new(size.0, size.1);
     let mut series = vec![Vec::new(); (size.0 * size.1) as usize];
@@ -253,7 +263,11 @@ fn nothing_flashes_whatever_the_speed_the_music_and_the_camera_do() {
             audio: beat,
             raw_beat: beat,
             trigger: beat,
-            people: Some(if i % 2 == 0 { &crowd } else { &nobody }),
+            people: Some(if i % 40 < 8 && i % 2 == 0 {
+                &crowd
+            } else {
+                &nobody
+            }),
             ..full()
         };
         wind.render(&mut out, &f, &drive, FRAME);
@@ -263,20 +277,90 @@ fn nothing_flashes_whatever_the_speed_the_music_and_the_camera_do() {
     }
     // Rounding to 8 bits moves each frame by half a step at most.
     let pace = RATE * FRAME as f32 * 255.0 + 1.0;
-    let mut top = 0.0f32;
-    for s in &series {
+    let mut tops = [0.0f32; 2];
+    for (i, s) in series.iter().enumerate() {
+        let right = i % size.0 as usize >= 40;
         for pair in s.windows(2) {
-            assert!((pair[1] - pair[0]).abs() <= pace + 0.01, "{pair:?}");
+            assert!(pair[1] - pair[0] <= pace + 0.01, "{pair:?}");
+            // Only off a person does light go faster than it comes.
+            assert!(right || pair[0] - pair[1] <= pace + 0.01, "{pair:?}");
         }
-        assert!(flashes(s) <= 3);
-        top = s.iter().copied().fold(top, f32::max);
+        assert!(flashes(&s.iter().map(|v| v / 255.0).collect::<Vec<_>>()) <= 3);
+        assert!(flashes(&s.iter().map(|v| luminance(*v)).collect::<Vec<_>>()) <= 3);
+        let top = &mut tops[usize::from(right)];
+        *top = s.iter().copied().fold(*top, f32::max);
     }
-    assert!(top > 10.0, "there was light to flash: {top}");
+    assert!(tops[0] > 25.5 && tops[1] > 25.5, "light to flash: {tops:?}");
     // The counter counts: a light that blinks five times a second is told.
     let blink: Vec<f32> = (0..90)
-        .map(|i| if i % 6 < 3 { 0.0 } else { 90.0 })
+        .map(|i| if i % 6 < 3 { 0.0 } else { 0.35 })
         .collect();
     assert!(flashes(&blink) > 3);
+}
+
+#[test]
+fn a_tint_and_an_intensity_that_jump_about_never_make_the_picture_jump() {
+    let size = (80, 45);
+    let f = bare_wall(size, 128);
+    let mut wind = WindTunnel::new(&f, 9);
+    let tints = [
+        [1.0, 1.0, 1.0, 1.0],
+        [0.0, 0.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 1.0],
+    ];
+    // What each channel of each pixel puts on the wall.
+    let lights = |out: &Rgba| -> Vec<f32> {
+        let of = |p: &[u8]| [p[0], p[1], p[2]].map(|c| f32::from(c) * f32::from(p[3]) / 255.0);
+        out.data.chunks_exact(4).flat_map(of).collect()
+    };
+    let mut last = vec![0.0; (size.0 * size.1 * 3) as usize];
+    let mut top = 0.0f32;
+    // Six jumps a second, as a controller or a message may send them.
+    for i in 0..360 {
+        let drive = Drive {
+            color: tints[i / 5 % 4],
+            intensity: if i / 5 % 2 == 0 { 0.0 } else { 1.0 },
+            ..full()
+        };
+        let light = lights(&after(&mut wind, &f, &drive, 1));
+        for (now, was) in light.iter().zip(&last) {
+            // The colour and the alpha are each rounded to 8 bits: under 0.85 a frame.
+            let most = RATE * FRAME as f32 * 255.0 + 1.7;
+            assert!((now - was).abs() <= most, "{was} to {now} at {i}");
+        }
+        top = light.iter().copied().fold(top, f32::max);
+        last = light;
+    }
+    assert!(top > 10.0, "there was light to jump: {top}");
+    // Held still, the tint gets there: a whole channel in 3.4 seconds.
+    let red = Drive {
+        color: [1.0, 0.0, 0.0, 1.0],
+        ..full()
+    };
+    let out = after(&mut wind, &f, &red, 110);
+    assert!(lit(&out) > 0);
+    let is_red = |p: &[u8]| p[3] == 0 || p[..3] == [255, 0, 0];
+    assert!(out.data.chunks_exact(4).all(is_red));
+}
+
+#[test]
+fn half_a_share_is_half_the_light_and_half_the_pace() {
+    let f = bare_wall((80, 45), 128);
+    let mut wind = WindTunnel::new(&f, 9);
+    wind.set_share(0.5);
+    let mut last = vec![0.0; 80 * 45];
+    let mut top = 0.0f32;
+    for _ in 0..300 {
+        let out = after(&mut wind, &f, &full(), 1);
+        for (was, px) in last.iter_mut().zip(out.data.chunks_exact(4)) {
+            let now = light_of(px);
+            assert!((now - *was).abs() <= 0.5 * RATE * FRAME as f32 * 255.0 + 1.01);
+            *was = now;
+            top = top.max(now);
+        }
+    }
+    assert!(top > 10.0 && top <= 0.5 * PEAK * 255.0 + 1.0, "{top}");
 }
 
 #[test]
@@ -313,7 +397,7 @@ fn people_and_clutter_stay_dark_and_an_empty_room_is_as_calm_as_no_camera() {
     let mut wind = WindTunnel::new(&f, 5);
     let empty = after(&mut wind, &f, &seen, 240);
     assert_eq!(empty, after(&mut WindTunnel::new(&f, 5), &f, &full(), 240));
-    // Somebody comes in: what lit them has faded two seconds on, and nothing new comes.
+    // Somebody comes in: a quarter of a second on nothing lights them, and nothing new comes.
     let spot = |x: u32, y: u32| (70..=95).contains(&x) && (20..=70).contains(&y);
     let person = Gray::from_fn(SIZE.0, SIZE.1, |x, y| if spot(x, y) { 255 } else { 0 });
     let on_them = |out: &Rgba| {
@@ -327,9 +411,15 @@ fn people_and_clutter_stay_dark_and_an_empty_room_is_as_calm_as_no_camera() {
         people: Some(&person),
         ..full()
     };
-    let around = after(&mut wind, &f, &stood, 60);
+    let around = after(&mut wind, &f, &stood, 8);
     assert_eq!(on_them(&around), 0);
     assert!(lit(&around) > 0, "the smoke goes on round them");
+    // A mask that loses them for half a second does not light them; when they have gone the
+    // smoke comes back.
+    for _ in 0..15 {
+        assert_eq!(on_them(&after(&mut wind, &f, &seen, 1)), 0);
+    }
+    assert!(on_them(&after(&mut wind, &f, &seen, 240)) > 0);
 
     // What the scan marked to keep dark is a thing in the wind, and dark.
     let shelf = [feature(FeatureKind::Clutter, 0.4, 0.4, 0.6, 0.6)];

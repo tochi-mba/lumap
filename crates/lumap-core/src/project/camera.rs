@@ -755,7 +755,8 @@ mod tests {
     #[test]
     fn the_wind_tunnel_runs_from_the_scan_and_answers_to_the_music_but_no_controller() {
         let wind = RoomEffect::WindTunnel;
-        assert!(RoomEffect::ALL.contains(&wind));
+        // Last in the list: an effect added after it needs a test of its own like this one.
+        assert_eq!(&RoomEffect::ALL[15..], &[wind]);
         assert!(!wind.needs_camera() && wind.uses_live_camera_bonus());
         assert!(wind.watches_camera(true) && !wind.watches_camera(false));
         assert!(wind.uses_audio() && !wind.uses_controller());

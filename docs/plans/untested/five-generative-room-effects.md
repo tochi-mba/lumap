@@ -111,3 +111,103 @@ they step in.
 - `wind-tunnel-direction-and-way-out`: the wind's direction, a *New pattern* button, fading out over 2 s
   when it is taken off, and the frame time. The first two need new fields in the show file, so they are
   not for writing first.
+
+## Second reading 2026-12-22
+
+By an agent that did not write the change. Nothing was compiled or run in Rust. The wind, the smoke and
+the light were ported to Python (not in the repository); every "model" number is from that port.
+
+**The flash argument.** A flash needs a place to go up and down by a tenth of full light. At 0.45 a second
+that takes 0.2 / 0.45 = 0.444 s in the frame's numbers, and at `PEAK`, where the sRGB curve is steepest
+(2.4 / 1.055 x ((0.66 + 0.055) / 1.055)^1.4 = 1.32), 0.2 / 0.594 = 0.337 s in light: 2.97 a second. A front that
+sweeps the wall is covered: if every pixel keeps to the pace so does any sum of them, so the whole wall
+rising together is no faster than one pixel. Real time is what counts, so speed 2 or 4 changes nothing; a
+frame of 0.1 s moves 0.045 and one of 1 s no more; a clock that stops, goes back or is no number moves 0.
+
+Its weakest point: a flicker of *less* than a tenth is not held. At 5 a second it can be 4.5 % of full, on
+the whole wall at once if the intensity is swept that fast. The usual rule does not count that as a flash.
+D7 counts "rises": the lead says whether faint ones count.
+
+**Every path**
+
+- *Tint* was not held: from black to white and back it jumped 49 of 255 in one frame in the model. **Fixed**:
+  the tint moves by at most 0.3 a second and what it uses is taken off the smoke's 0.45, so tint times alpha
+  keeps the one limit (3.3 of 255 a frame in the model). Intensity and the tint's alpha were held already.
+- *First frame* and *on and off quickly*: always from black, with two seconds of easing. A tenth of light takes
+  over half a second to come, so pressing the tile fast stays under two a second.
+- *Two on one wall* could reach about 3.5 a second as two layers, more with a layer set to Add. **Fixed**: those
+  drawn for one projector within half a second share the light and the pace (`Wind::share`).
+- *Not this effect's to hold*: a layer hidden, faded or cut by a cue, and Blackout pressed again and again,
+  show the finished picture at once. So does another effect on the same wall. That is the limiter at the output
+  (D7), which does not exist yet.
+
+**Brightness.** 0.66 at most, 0.33 on a pale wall, also for two together. What is under it adds to it. The
+fall-off at the border only takes away.
+
+**People** (D1)
+
+- The mask is the shadow a person casts, seen by the camera and carried through the scan
+  (`shadows::from_camera`), so it is the pixels that hit them. It is only asked for with *Live camera reaction*
+  on, which is off by default. Off, smoke crosses people: lumap does not look.
+- **It does not fail towards dark.** No picture, no scan or no map for that camera: an empty mask, and light on
+  people. A camera that stopped: the last mask stays for ever, dark where they *were*. And with nothing but this
+  effect on a dark wall the camera is told to expect black, so no shadow can be found there. All the effects the
+  camera only adds to have this. It is `camera-finds-nobody-on-a-dark-wall`, not fixed here.
+- **Fixed**: light took 1.5 s to leave a person. It now goes in a quarter of a second and stays out for 0.6 s
+  after the mask last showed them, so a mask that flickers cannot light them between two updates or blink
+  (0.6 + 0.17 s a round: under two a second). Smoke that drifts on to a masked person is never lit. Somebody who
+  moves is lit at their leading edge until the camera's next picture.
+
+**How it ends.** A cut to whatever is under it. To black that is a fall. To a bright picture it is one sudden
+rise. The two-second way out is on the to-do.
+
+**The changed test.** `ALL[11..]` said the list ends with the four nature effects, and that each uses a controller
+and the scan's features. Wind Tunnel uses neither, so it does not belong there: `[11..15]` is right and weakens
+nothing about the four. Its own test now pins `ALL[15..]`, so the next effect has to be placed too.
+
+**Its flash and brightness tests** measure colour times alpha of the effect's finished frame, before the layers and
+the output. The session test measures it after the border's fall-off. The pace check fails without the limiter
+(155 of 255 in one frame in the model, 4 with it). The *count* of flashes does not: it stays at 2 without it, so do
+not lean on it. It now counts in light as well. No all-effects flash test for room effects is in this tree; the
+one in `lumap-sources` is for generators.
+
+**`room.rs`** is at 994 lines, five fewer than before this change was fixed and four fewer than the base. The nine
+names that did nothing are one arm, which fails a debug build when an effect is drawn by nobody.
+
+**Read as the compiler and found right**: every name and type in both new files, the exhaustive matches
+(`label`, `default_color`, `blurb`, `uses_live_camera_bonus`, `uses_audio`, `uses_controller`, `scan_tags`,
+`room_slug`, `render_room_effect`), the tests that loop over `RoomEffect::ALL`, and the UI test's two undos (the tile is
+one `edit_named`, the tick box one edit). The model agrees with every number in the writer's tests.
+
+**A busy scan and a weak projector.** In the model 150 random lines on a wall left 15 % of it solid with wakes,
+not one big thing, but a real shelf of clutter may close up: a person would see a still dark shape and smoke only
+round its outside. A streak's head gives about 12 % of full light at the default intensity and its tail far
+less; the wall as a whole gets under 1 %. In a dark room that is thin smoke. With a lamp on, or on a weak
+projector, it may not show. Both are under "To check on the real rig" below.
+
+**To check on the real rig, added**
+
+- A cluttered shelf: does it become one big dark shape? Send the scan.
+- The weakest projector, dark and with a lamp on: can the smoke be seen from the sofa?
+- *Live camera reaction* with a picture under the smoke and with none: does it find you?
+- *Tint* dragged about, and two Wind Tunnels on one wall: nothing jumps, and two are no brighter than one.
+
+**Not decided by reading**: the frame time (the light's loop now also counts down a number a pixel), the look, and
+whether 0.6 s is long enough for a phone camera that sends few pictures. The fixes were written by the second
+reader, so nobody else has read them.
+
+**For the lane**, in this order:
+
+1. `cargo check -p lumap-core -p lumap-vision -p lumap-session --all-features --all-targets`
+2. `cargo nextest run -p lumap-vision --all-features -E 'test(/wind_tunnel/)'`
+3. `cargo nextest run -p lumap-core --all-features -E 'test(/project::camera|occasions|autoshow/)'`
+4. `cargo nextest run -p lumap-session --all-features -E 'test(/room::/)'`
+5. `cargo nextest run -p lumap-app --all-features -E 'test(/room_fx_tests|room_previews|tuning/)'`
+6. `cargo clippy --workspace --all-features --all-targets -- -D warnings`, then `cargo xtask docs`
+
+Most likely to fail to compile: `follow_tint` and the borrow of `kept_off` in `show` (`wind_tunnel.rs`); the closures
+over tuples in `Wind::share` (`light_fx.rs`); the closures `lights` and `is_red` in `wind_tunnel_tests.rs`.
+
+With the Tesla arcs branch (`worktree-agent-a84f8290395d12e95`): both add the same `LiveSignals::at`; here
+`moments.rs` fills it, there `room.rs` does, and one of the two can go. Expect conflicts in `light_fx.rs` (the
+imports, `render`).

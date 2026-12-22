@@ -18,8 +18,9 @@ use lumap_vision::room_fx::{
     Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography, WindTunnel,
 };
 use lumap_vision::{Gray, Rgba};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The lamps bolts struck since the app last asked, a bit each: what their rumble answers to.
 static STRIKES: AtomicU32 = AtomicU32::new(0);
@@ -36,6 +37,47 @@ pub const ARC_TAP: RumblePulse = RumblePulse {
 /// `n + 1`. The app taps each (it honours blackout and the show's vibration).
 pub fn take_strikes() -> u32 {
     STRIKES.swap(0, Ordering::Relaxed)
+}
+
+/// The Wind Tunnels that are drawn for the wall: each one's number, the projector it is for,
+/// and when it was last drawn. Each draws on a thread of its own, and a wall may have several.
+static BLOWING: Mutex<Vec<(u64, String, Instant)>> = Mutex::new(Vec::new());
+/// The number the next Wind Tunnel gets.
+static NEXT_WIND: AtomicU64 = AtomicU64::new(0);
+/// One not drawn for this long is off the wall.
+const OFF_THE_WALL: Duration = Duration::from_millis(500);
+
+/// A Wind Tunnel and the number it goes by in [`BLOWING`], which it leaves when it is dropped.
+struct Wind {
+    tunnel: WindTunnel,
+    number: u64,
+}
+
+impl Wind {
+    fn new(fields: &RoomFields) -> Self {
+        Self {
+            tunnel: WindTunnel::new(fields, 31),
+            number: NEXT_WIND.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+
+    /// Its even share of the light of all that are drawn for `projector` at `now`: together
+    /// they are no brighter, and change no faster, than one that keeps the flash limit.
+    fn share(&self, projector: &str, now: Instant) -> f32 {
+        let mut all = BLOWING.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|(n, _, at)| {
+            *n != self.number && now.saturating_duration_since(*at) < OFF_THE_WALL
+        });
+        all.push((self.number, projector.to_string(), now));
+        1.0 / all.iter().filter(|(_, p, _)| p == projector).count() as f32
+    }
+}
+
+impl Drop for Wind {
+    fn drop(&mut self) {
+        let mut all = BLOWING.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|(n, _, _)| *n != self.number);
+    }
 }
 
 /// Whether `effect` is one of the light and relief effects drawn here.
@@ -60,7 +102,7 @@ pub(super) struct LightFx {
     arcs: Option<RoomArcs>,
     kintsugi: Option<Kintsugi>,
     portals: Option<ShadowPortals>,
-    wind: Option<WindTunnel>,
+    wind: Option<Wind>,
 }
 
 /// Fields with nothing in them, for a source with no scan yet.
@@ -143,11 +185,17 @@ pub(super) fn render(
             .portals
             .get_or_insert_with(|| ShadowPortals::new(&fields, 29))
             .render(out, &fields, &drive),
-        // How fast its light may change goes by real time, whatever its speed.
-        RoomEffect::WindTunnel => fx
-            .wind
-            .get_or_insert_with(|| WindTunnel::new(&fields, 31))
-            .render(out, &fields, &drive, frame.dt),
+        RoomEffect::WindTunnel => {
+            let wind = fx.wind.get_or_insert_with(|| Wind::new(&fields));
+            // A frame drawn for a file or a test is on no wall, and shares with nobody.
+            if let Some(now) = signals.at {
+                let projector = inputs.scan.as_ref().map_or("", |s| s.projector.as_str());
+                let share = wind.share(projector, now);
+                wind.tunnel.set_share(share);
+            }
+            // How fast its light may change goes by real time, whatever its speed.
+            wind.tunnel.render(out, &fields, &drive, frame.dt);
+        }
         _ => {}
     }
 }
@@ -293,6 +341,55 @@ mod tests {
             assert!(top > 10.0, "it drew: {top}");
             assert!(top <= 0.66 * 255.0 + 1.0, "far from white: {top}");
         }
+    }
+
+    #[test]
+    fn two_wind_tunnels_on_one_wall_are_together_no_brighter_and_no_faster_than_one() {
+        let mut inputs = Inputs {
+            scan: Some(scan()),
+            ..Inputs::default()
+        };
+        let tuning = RoomTuning {
+            intensity: 1.0,
+            ..RoomTuning::default()
+        };
+        let k = kind(RoomEffect::WindTunnel, tuning);
+        // Far from the clock any other test's threads go by.
+        let start = Instant::now() + Duration::from_secs(7200);
+        let mut states = [State::default(), State::default()];
+        let mut last: Vec<f32> = Vec::new();
+        let mut top = 0.0f32;
+        for i in 0..150u32 {
+            let t = f64::from(i) / 30.0;
+            inputs.signals.at = Some(start + Duration::from_secs_f64(t));
+            // The most two layers can give: their light added up.
+            let mut sum = vec![0.0f32; 106 * 60];
+            for state in &mut states {
+                let frame = render_room(&k, &inputs, state, 1.0 / 30.0, t, 0);
+                for (s, p) in sum.iter_mut().zip(frame.rgba.chunks_exact(4)) {
+                    *s += f32::from(p[0].max(p[1]).max(p[2])) * f32::from(p[3]) / 255.0;
+                }
+            }
+            // The first of them drew one frame before it knew of the other: a frame's light.
+            for (now, was) in sum.iter().zip(&last) {
+                assert!((now - was).abs() <= 3.83 + 4.0, "{was} to {now} at {i}");
+            }
+            top = sum.iter().copied().fold(top, f32::max);
+            last = sum;
+        }
+        assert!(top > 10.0 && top <= 0.66 * 255.0 + 2.0, "{top}");
+        // One that is gone, or not drawn for half a second, leaves the other all of it.
+        let at = |ms: u64| start + Duration::from_secs(60) + Duration::from_millis(ms);
+        let fields = empty_fields((16, 16));
+        let (one, two) = (Wind::new(&fields), Wind::new(&fields));
+        assert!((one.share("a wall", at(0)) - 1.0).abs() < 1e-6);
+        assert!((two.share("a wall", at(0)) - 0.5).abs() < 1e-6);
+        assert!((one.share("a wall", at(400)) - 0.5).abs() < 1e-6);
+        assert!((one.share("a wall", at(600)) - 1.0).abs() < 1e-6);
+        assert!((two.share("another", at(600)) - 1.0).abs() < 1e-6);
+        assert!((two.share("a wall", at(700)) - 0.5).abs() < 1e-6);
+        drop(one);
+        assert!((two.share("a wall", at(700)) - 1.0).abs() < 1e-6);
     }
 
     #[test]
