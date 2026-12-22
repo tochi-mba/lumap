@@ -63,3 +63,24 @@ over the real socket:
 ## Left on the to-do
 
 Nothing but the checks above.
+
+## Second reading 2026-12-22
+
+Read, not built. Nothing to fix. Names, types and visibility were looked up; `line` takes `&self`, so
+`.map(LastNightNote::line)` on `Option<&LastNightNote>` fits.
+
+- What the note can say: the show's name (every link is sent that already), projector names, what the
+  position check found, and why it did not run. No file path, picture or person's name, unless
+  somebody named the show or a projector so.
+- **Room may read it**: that link already reads the line about the wall, and the note says why the
+  wall is dark. Guest and Game get `""` from the server, not only from the page.
+- `/show/last_night_noted` is not a parameter: `get_param` and `apply_patch` do not know it, so OSC,
+  MIDI, cues, rules and MCP cannot reach it, and it is in neither undo nor the show file. Only a
+  phone link's `POST /api/param` arrives at the arm in `run_remote_command`.
+- For the lead: a program with a bare Full or Show link can press **Noted** too, with the words it
+  read. Nothing on the wall changes and the check before Go live still finds a moved projector, but
+  the owner may never see the note. D12 does not name this.
+
+For the lane: `cargo nextest run -p lumap-session --all-features -E 'test(/last_night_phone_tests/)'`
+first. Most likely to fail: the key count of 36 in `wire.rs`, the new match arm's place, the test
+module's path in `control_batch7.rs`.

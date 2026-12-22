@@ -46,3 +46,20 @@ browser sends"; it says "may send", because the page cannot know that it does.
 ## Left on the to-do
 
 Nothing but the checks above.
+
+## Second reading 2026-12-22
+
+Read, not built. Nothing to fix. No Rust changed.
+
+- True on each path: with `processLocally` the page sets it and reads it back before `start()`, and a
+  browser that cannot do it on the phone gives an error, it does not send. Without it the page cannot
+  know, and says "may send".
+- Nothing listens before the answer: `start()` is called in one place, after both checks. The answer
+  is a variable of the page, kept nowhere, so no other page can read or set it, and a returning
+  visitor is asked again. A no hides the button. After a missing language the question comes, and a
+  yes is needed before the next hold.
+- A refused microphone is said in a line and nothing listens.
+- Not known by reading: whether a real browser keeps the promise of `processLocally`.
+
+For the lane: nothing compiles here but the two included files; `page_never_builds_markup_from_names`
+reads them.
