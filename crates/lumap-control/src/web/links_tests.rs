@@ -103,7 +103,7 @@ fn a_lesser_link_never_replaces_the_cookie_a_phone_already_has() {
             set.starts_with(&format!("lumap_session={};", token(link))),
             "{set}"
         );
-        assert!(set.contains("HttpOnly") && set.contains("SameSite=Strict"));
+        assert!(set.contains("HttpOnly") && set.contains("SameSite=Lax"));
     }
 
     // A phone with no cookie, or one lumap does not know, takes the link's role.
@@ -148,6 +148,69 @@ fn a_remembered_phone_keeps_its_long_cookie_when_it_scans_a_code() {
     let (status, _, set) = open_link(&server, RemoteRole::Full, &guest_phone);
     assert_eq!(status, 200);
     assert!(set.unwrap().contains(server.token()));
+}
+
+/// The session cookie is `SameSite=Lax`, so a link followed from another site carries it. That
+/// is safe only while no GET runs anything: routes that act, asked for by GET, as every role,
+/// with a body and a query that would do as a POST. (`GET /api/window/picture` alone sends a
+/// command: it asks for a picture to be made, and changes nothing on the wall.)
+#[test]
+fn no_get_runs_anything_whatever_the_role() {
+    let state = show("Links", 1.0);
+    let body = r#"{"address":"/show/blackout","value":true,"id":"c1","enabled":true}"#;
+    for path in [
+        "/api/param",
+        "/api/cue/go",
+        "/api/cue/back",
+        "/api/cue/stop",
+        "/api/put-back",
+        "/api/notify",
+        "/api/light",
+        "/api/room/edge",
+        "/api/room/palette",
+        "/api/ambient/focus",
+        "/api/ambient/style_pack",
+        "/api/ambient/atmospheres/recall",
+        "/api/ambient/atmospheres/save",
+        "/api/companion/hush",
+        "/api/companion/tell",
+        "/api/companion/ambient",
+        "/api/pins",
+        "/api/pins/dismiss",
+        "/api/pocket/pull",
+        "/api/second-screen/clear",
+        "/api/second-screen/privacy",
+        "/api/cast",
+        "/api/cast/undo",
+        "/api/cast/rules",
+        "/api/dock/blackout",
+        "/api/dock/wind_down",
+        "/api/sketch/clear",
+        "/api/soundboard/sfx",
+        "/api/shortcuts",
+        "/api/shortcuts/delete",
+        "/api/window/close",
+        "/api/page/open",
+        "/api/trackpad",
+        "/api/keyboard",
+        "/api/clipboard",
+        "/api/game/input",
+        "/api/game/crowd/vote",
+        "/remote/ask",
+        "/remote/assistant/stop",
+        "/remote/assistant/undo",
+        "/remote/assistant/approve",
+    ] {
+        for role in RemoteRole::ALL {
+            let url = format!("{path}?id=c1&enabled=true");
+            let got = parse_request_as(role, "GET", &url, body, &state);
+            assert!(
+                got.commands.is_empty(),
+                "{role:?} GET {path}: {:?}",
+                got.commands
+            );
+        }
+    }
 }
 
 fn blackout_shortcut() -> RoomShortcut {
@@ -195,6 +258,8 @@ fn opening_a_one_tap_link_runs_nothing_and_its_button_posts() {
         assert_eq!(page.matches("<script").count(), 1, "no inline script");
         assert!(!page.contains("<style") && !page.contains("<form"));
         assert!(page.contains("Nothing has happened yet"), "{page}");
+        // Its address holds the code, so it is never handed to another site.
+        assert!(page.contains("name=\"referrer\" content=\"same-origin\""));
         assert!(!page.contains("triggered") && !page.contains("Done"));
     }
     assert_eq!(triggers(&server), [], "a GET ran the shortcut");

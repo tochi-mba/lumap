@@ -47,7 +47,7 @@ lumap.
 
 **A full room.** Twenty visitors and players can be connected at once; four more places are kept for Room links and four for the owner and the show operator, so a party never shuts them out. A phone that comes after that reads *The room is full - try again in a moment* with **Try again**, and gets in by itself within about 15 seconds of someone leaving.
 
-**Scanning a second code.** A phone keeps what it has when it opens a link for less: the owner's phone that scans the wall's Guest code stays the owner and reads *You are already connected as the owner.* A link for more (a guest who opens the owner's link) raises the phone as before.
+**Scanning a second code.** A phone keeps what it has when it opens a link for less: the owner's phone that scans the wall's Guest code, or follows a guest link from a message or another site, stays the owner and reads *You are already connected as the owner.* A link for more (a guest who opens the owner's link) raises the phone as before.
 
 **What you type stays yours.** A change made somewhere else never replaces the words you are typing, moves a slider under your finger or closes a sheet you are reading. When the same note was changed elsewhere meanwhile, a line under the field says so and **Use the new words** takes them. When it was removed, the sheet says that and **Pin it again** puts your words back on the wall.
 

@@ -31,7 +31,8 @@ arrow key do).
   - `a_room_full_of_guests_leaves_streams_for_the_show_and_for_the_room`
   - changed: `shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu...`
     (it pinned the fault: a GET that ran the shortcut), `page_never_builds_markup_from_names`
-    (`remote-go.js` added; the tally stays 22, as the script is on the `/go/` page only)
+    (`remote-go.js` added; the tally is 23: the base already had 23 and the test
+    said 22; `remote-go.js` is on the `/go/` page only and adds none)
 - `cargo clippy -p lumap-control --all-features --all-targets -- -D warnings`
 - `node --test tests/remote/*.test.mjs` (ran, see above)
 - `cargo xtask docs`, then commit what it writes: `site/docs` is stale until then and
@@ -60,4 +61,44 @@ arrow key do).
 ## Left on the to-do
 
 The Guest code over plain http, "End this link" per role, a guest covering every screen, the
-one-tap page saying what the room did, and a guest link followed from another website.
+one-tap page saying what the room did, streams per address, and a check of the `Host` name.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it. **Read, not compiled.** Every name in the diff and in
+`links_tests.rs` was looked up. The page tests ran again: see the counts in the commit message.
+
+Fixed:
+
+- **The demotion from another website was real, and it stuck.** Reproduced in Chromium against a
+  small stand-in server with lumap's rule: with `SameSite=Strict` the followed link arrives with
+  no cookie and the guest's replaces the owner's for good; with `Lax` the owner's arrives and
+  stays, while a frame and a form POST from the other site still carry no cookie. So
+  `lumap_session` is now `Lax` (`auth.rs`, `phones.rs`); the seat cookie stays `Strict`.
+  New test `no_get_runs_anything_whatever_the_role` holds the rule `Lax` relies on. Four tests
+  that named `Strict` changed.
+- The `<script` tally: the page has 23, the test said 22 and would have failed.
+- `referrer` = `same-origin` on the remote, the shortcut pages and the bedside page.
+- `page_never_builds_markup_from_names` also refuses `eval(`, `new Function` and `srcdoc`.
+
+Read and found sound: the Origin check is an exact host and port match (`null` refused; the scheme
+is not compared, but one port serves one scheme); tokens are 128 bits from the OS and compared in
+constant time; cookies are `HttpOnly`; no log line carries a token; a refused guest is never given a
+Room or owner place; the 403 that shuts the upload first can at worst arrive as a dropped connection.
+
+Not decidable by reading, or left: `Secure` cannot be set on plain http, so anyone who can read
+the Wi-Fi's traffic can read the cookie; items 5 and 6 of the to-do.
+
+For the lane, in this order:
+
+1. The main checkout has the same 22 to 23 change to `web/tests.rs` uncommitted. Commit it or drop
+   it before merging (git refuses to merge over it); both sides say 23, so keep 23.
+2. `cargo check -p lumap-control --all-features --all-targets`
+3. `cargo nextest run -p lumap-control --all-features`, then the clippy line above, then
+   `cargo xtask docs`.
+
+Most likely to fail to compile: `links_tests.rs` `assert_eq!(triggers(&server), [])` (the empty
+array's type is inferred); `batch7_routes.rs` `Response::empty(303)` and its header loop;
+`stream.rs` `claim` (the `taken` closure beside the early returns).
+
+By hand: on the owner's phone, tap a guest link in web mail; it must stay the owner.

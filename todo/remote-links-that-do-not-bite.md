@@ -33,18 +33,23 @@ findings are done and tested (see "Done already" below); these are not.
    by LIVE LOCK is decided later, in `lumap-session` (`run_shortcut_command` in
    `state/control_room_ext.rs`), and the HTTP answer does not wait for it. Wanted: "Done:
    Blackout is on", or "That did not work: a show is running", from the editor's own answer.
-5. **A guest link followed from another website.** The cookie is `SameSite=Strict`, so when the
-   owner's phone follows a guest link from a page on another site (web mail, a web chat) its
-   browser does not send the owner's cookie, and lumap, seeing none, hands out the guest's.
-   A code scanned with the camera is not affected. Reasoned from the cookie's rules, not run.
-   Done: a browser test that a cross-site tap leaves the owner's cookie alone.
+5. **One phone can take most of the guests' live places.** `web/stream.rs` limits streams by
+   role, not by address: one address may hold 16 connections (`MAX_PER_ADDRESS` in
+   `web/intake.rs`), so two phones with the guest link can hold all 20 guest places. They
+   cannot take the Room or owner places. Wanted: a few streams per address, with many phones
+   behind one address still let in. Done: a test that one address cannot fill the room.
+6. **Any Host name is answered.** The Origin check compares with the request's own `Host`
+   (`post_same_origin` in `web/routes.rs`), which a site that points its own name at lumap's
+   address controls. Such a page holds no lumap cookie, so it can only try PINs (10 wrong ones
+   change the PIN). Wanted: refuse a `Host` that is not an address of this machine,
+   `localhost` or its own name. Decide first which names people really use (`.local`, a router's
+   name). Done: an HTTP test that a foreign `Host` is refused.
 
 UI/UX: each new button has an accessible name; states are words; nothing here may put editor
 UI on the projector, and Blackout from a Full phone stays one tap. Guide:
 `docs/interactive/phone-remote.md`; a CHANGELOG line each. Each part touches what a phone may
 do: reviewed by someone who did not write it. One change can finish 1; 2 and 3 are a change
-each; 4 needs the command's answer carried back to the request;
-5 is a change of its own.
+each; 4 needs the command's answer carried back to the request; 5 and 6 are a change each.
 
 ## Done already (2026-12-22, kept so nobody does it twice)
 
@@ -52,6 +57,9 @@ each; 4 needs the command's answer carried back to the request;
   `RemoteRole::kept_over`): the owner's phone that scans the guest code is sent to
   `/?already=1` and reads "You are already connected as the owner."; a remembered phone keeps
   its 180-day cookie. Tests: `web/links_tests.rs`, `tests/remote/links-that-do-not-bite.test.mjs`.
+- A guest link followed from another website keeps the owner's cookie: `lumap_session` is
+  `SameSite=Lax` (`Strict` hid it on that link, so the guest's replaced it). A phone remembered
+  before this keeps its old `Strict` cookie until it pairs again.
 - `GET /go/<id>` runs nothing and shows one button that POSTs (`assets/remote-go.js`).
 - Past the stream limit a page gets a `full` event and says "The room is full - try again in a
   moment" with **Try again**; a Room link has places of its own (`web/stream.rs`).

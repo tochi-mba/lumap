@@ -565,6 +565,7 @@ fn shortcut_page_head(sc: &RoomShortcut) -> String {
     let key_esc = html_escape(&sc.secret_token);
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+         <meta name=\"referrer\" content=\"same-origin\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n\
          <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n\
