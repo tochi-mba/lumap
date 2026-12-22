@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: The round lamp is a carved pumpkin, and it sings along.
 
 The moment: It forgets the words, looks left and right, and hums.
@@ -68,3 +67,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a8ce6f07a0caf3acb): Written 2026-12-22, not built or run: see docs/plans/untested/look-the-singing-pumpkin.md

@@ -299,3 +299,26 @@ fn a_door_with_no_wall_in_the_picture_is_refused_in_plain_words() {
     assert_eq!(state.editor.project.surfaces, before.surfaces);
     assert_eq!(state.editor.status, lumap_core::behind_door::sides::NOWHERE);
 }
+
+#[test]
+fn the_singing_pumpkin_goes_on_the_chosen_surface_with_the_music_on_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "The singing pumpkin");
+    let p = &h.state().editor.project;
+    let left = p.surface("wall-left").unwrap();
+    assert_eq!(left.source, "look-the-singing-pumpkin");
+    assert!(matches!(
+        p.source("look-the-singing-pumpkin").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::SingingPumpkin,
+            audio_reactive: true,
+            ..
+        }
+    ));
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}

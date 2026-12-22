@@ -106,6 +106,8 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
+            // One pumpkin's turn to sing.
+            Self::SingingPumpkin => Some((2.0, 4.0)),
             _ => None,
         }
     }
@@ -155,7 +157,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -219,6 +221,7 @@ impl GeneratorKind {
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
+        Self::SingingPumpkin,
     ];
 
     /// Which menu group the kind belongs to.
@@ -280,9 +283,10 @@ impl GeneratorKind {
             | Self::InkFlow => GeneratorCategory::Nature,
             Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
             Self::Hearts | Self::Candle => GeneratorCategory::Romance,
-            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
-                GeneratorCategory::Seasonal
-            }
+            Self::CherryDrift
+            | Self::AutumnLanterns
+            | Self::FrostCrystal
+            | Self::SingingPumpkin => GeneratorCategory::Seasonal,
         }
     }
 
@@ -353,6 +357,7 @@ impl GeneratorKind {
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
+            Self::SingingPumpkin => "The singing pumpkin",
         }
     }
 }

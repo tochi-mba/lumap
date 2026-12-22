@@ -101,6 +101,9 @@ pub enum GeneratorKind {
     AutumnLanterns,
     /// A six-fold frost crystal growing its branches and melting back.
     FrostCrystal,
+    /// A carved pumpkin lit by a candle that sings along with the music; three on a wide
+    /// shelf take turns, and on a tall door they are stacked.
+    SingingPumpkin,
     /// Light from a window that is not there: a soft slanted patch of four panes with leaf
     /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
     /// street light with a passing car after dark.

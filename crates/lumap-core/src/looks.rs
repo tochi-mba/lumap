@@ -642,6 +642,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.",
     },
     Look {
+        name: "The singing pumpkin",
+        kind: GeneratorKind::SingingPumpkin,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: true,
+        blurb: "A friendly carved pumpkin that sings along with the music. For a round lamp, a shelf or a door.",
+    },
+    Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,
         color: [0.5, 0.8, 1.0, 1.0],
