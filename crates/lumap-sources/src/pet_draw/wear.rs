@@ -10,6 +10,18 @@ use lumap_core::pet::{PetBuild, PetHat, PetNeck};
 const GOLD: V3 = [1.0, 0.78, 0.25];
 const WHITE: V3 = [1.0, 0.97, 0.92];
 
+/// The colour of its clothes: its glow colour, or one a third of the way round the wheel when
+/// that would not show on its coat.
+fn cloth(build: &PetBuild) -> V3 {
+    let ([r, g, b], coat) = (build.glow, build.main);
+    let off = (r - coat[0]).abs() + (g - coat[1]).abs() + (b - coat[2]).abs();
+    if off < 0.75 {
+        [g, b, r]
+    } else {
+        build.glow
+    }
+}
+
 fn part(solids: Vec<Solid>, melt: f32, paint: Paint, place: Place) -> Part {
     Part {
         solids,
@@ -28,7 +40,7 @@ pub fn hat(parts: &mut Vec<Part>, build: &PetBuild, head: &Head) {
         .moved([0.0, head.r[1] * 0.86, 0.02])
         .turned(0.0, 0.0, -0.13);
     let p = |x: f32, y: f32, z: f32| top.point([x, y, z]);
-    let dye = build.glow;
+    let dye = cloth(build);
     match build.hat {
         PetHat::None => {}
         PetHat::Party => {
@@ -106,7 +118,7 @@ pub fn hat(parts: &mut Vec<Part>, build: &PetBuild, head: &Head) {
 
 /// What goes round a neck at `neck`, `r` wide, across its own up.
 pub fn neck(parts: &mut Vec<Part>, build: &PetBuild, hold: &Bearing, neck: Place, r: f32) {
-    let dye = build.glow;
+    let dye = cloth(build);
     match build.neck {
         PetNeck::None => {}
         PetNeck::Scarf => {
@@ -154,7 +166,7 @@ pub fn glasses(parts: &mut Vec<Part>, build: &PetBuild, head: &Head, eyes: Eyes)
     if !build.glasses {
         return;
     }
-    let rim = mix3(build.glow, WHITE, 0.35);
+    let rim = mix3(cloth(build), WHITE, 0.35);
     let mut inner = Vec::new();
     for side in [-1.0_f32, 1.0] {
         let on = head

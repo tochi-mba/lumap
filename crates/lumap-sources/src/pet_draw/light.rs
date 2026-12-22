@@ -291,7 +291,7 @@ impl Dye<'_> {
             }
         };
         let widest = if eye.style == PetEyes::Dreamy { 0.6 } else { 1.0 };
-        let lid = mix(-1.1, 1.15, eye.open.min(widest)) + 0.12 * (1.0 - u * u);
+        let lid = mix(-1.1, 1.15, eye.open.min(widest)) + 0.34 * (0.7 - u * u);
         let shut = step(lid - 0.05, lid + 0.05, v);
         c = mix3(c, coat, shut);
         // The lid throws a thin dark line on the eye.

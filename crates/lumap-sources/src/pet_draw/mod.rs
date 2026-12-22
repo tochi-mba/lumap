@@ -40,8 +40,8 @@ pub(crate) struct Figure {
     lift: f32,
     /// Half the width of the light it stands in, and how bright that is.
     pool: [f32; 2],
-    /// Whether it is cut flat where it rests, like a drop on a table.
-    flat: bool,
+    /// Where it is cut flat, above its lowest point, like a drop on a table; `None` it is not.
+    cut: Option<f32>,
 }
 
 /// The picture a pet is drawn in.
@@ -118,14 +118,30 @@ pub fn portrait(cfg: &PetConfig, t: f64, width: u32, height: u32) -> Frame {
         ..cfg.clone()
     };
     let (width, height) = (width.clamp(16, 1024), height.clamp(16, 1024));
-    let moment = still.moment(t, f64::from(width) / f64::from(height));
-    let unit = width.min(height) as f32 * 0.86 / TALL;
-    let hold = Bearing::of(build.kind, &moment, cfg.mood, t, 0.86 / TALL);
-    let figure = kinds::build(&build, &hold);
+    let at = |t: f64| {
+        let moment = still.moment(t, f64::from(width) / f64::from(height));
+        kinds::build(
+            &build,
+            &Bearing::of(build.kind, &moment, cfg.mood, t, 0.86 / TALL),
+        )
+    };
+    // As large as fits with everything it wears, measured once so that it does not breathe in
+    // and out with the pet.
+    let first = at(0.0);
+    let [left, _, right, top] = first
+        .parts
+        .iter()
+        .flat_map(|p| &p.solids)
+        .fold([0.0; 4], |b, s| join(b, s.bounds()));
+    let (w, h) = (width as f32, height as f32);
+    let unit = (w * 0.92 / (right - left))
+        .min(h * 0.86 / (top + first.lift))
+        .min(w.min(h) * 1.05 / TALL);
+    let figure = at(t);
     let sheet = Sheet {
         width,
         height,
-        feet: [width as f32 * 0.5, height as f32 * 0.93],
+        feet: [w * 0.5 - (left + right) * 0.5 * unit, h * 0.93],
         unit,
         lean: (0.0, 1.0),
     };
@@ -439,8 +455,8 @@ fn point(dye: &Dye<'_>, near: &[Near<'_>], figure: &Figure, x: f32, y: f32, soft
     let mut count = 0;
     for (i, p) in near.iter().enumerate() {
         let mut h = melted(&p.solids, p.part.melt, x, y);
-        if figure.flat && y < figure.lift + 0.2 {
-            h.d = h.d.max(figure.lift - y);
+        if let Some(cut) = figure.cut {
+            h.d = h.d.max(figure.lift + cut - y);
         }
         if h.d < SHADE {
             // Kept in order, nearest first.

@@ -234,18 +234,7 @@ impl Solid {
         match self {
             Self::Egg { at, q, .. } => egg_at(*at, q, x, y),
             Self::Rod { a, b, ra, rb } => rod_at(*a, *b, *ra, *rb, x, y),
-            Self::Chain(p) => {
-                let mut all = AWAY;
-                for w in p.windows(2) {
-                    let h = rod_at(w[0].0, w[1].0, w[0].1, w[1].1, x, y);
-                    let d = all.d.min(h.d);
-                    if h.z > all.z {
-                        all = h;
-                    }
-                    all.d = d;
-                }
-                all
-            }
+            Self::Chain(p) => chain_at(p, x, y),
             Self::Block {
                 place,
                 half,
@@ -341,6 +330,34 @@ fn rod_at(a: V3, b: V3, ra: f32, rb: f32, x: f32, y: f32) -> Hit {
         z: mix(a[2], b[2], h) + rise - d.max(0.0) * FALL,
         n: [dx / edge, dy / edge, rise / r.max(1e-6)],
     }
+}
+
+/// How near in depth two pieces of a bent rod are for their surfaces to run into one another.
+const JOINT: f32 = 0.14;
+
+/// A bent rod: its pieces share their roundness where they meet, so no joint shows.
+fn chain_at(points: &[(V3, f32)], x: f32, y: f32) -> Hit {
+    let pieces = || {
+        points
+            .windows(2)
+            .map(|w| rod_at(w[0].0, w[1].0, w[0].1, w[1].1, x, y))
+    };
+    let mut all = AWAY;
+    for h in pieces() {
+        all.d = all.d.min(h.d);
+        all.z = all.z.max(h.z);
+    }
+    if all.d > 0.1 {
+        // Too far away to be seen: only the distance matters.
+        return all;
+    }
+    let mut n = [0.0; 3];
+    for h in pieces() {
+        let near = ((h.z - all.z) / JOINT + 1.0).max(0.0);
+        n = add(n, scale(h.n, near * near));
+    }
+    all.n = unit(n);
+    all
 }
 
 fn block_at(place: &Place, half: V3, round: f32, drum: bool, x: f32, y: f32) -> Hit {

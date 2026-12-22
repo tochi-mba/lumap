@@ -537,7 +537,7 @@ pub fn build(build: &PetBuild, held: &Bearing) -> Figure {
         shift: hop.0,
         lift: hop.1,
         pool: [1.15, 0.55],
-        flat: false,
+        cut: None,
     };
     let coat = Paint::Coat {
         belly: -body.r[1] * 0.55,

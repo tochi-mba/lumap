@@ -33,7 +33,7 @@ fn empty(pool: [f32; 2]) -> Figure {
         shift: 0.0,
         lift: 0.0,
         pool,
-        flat: false,
+        cut: None,
     }
 }
 
@@ -147,8 +147,8 @@ fn owl(build: &PetBuild, hold: &Bearing) -> Figure {
     ));
     wear::glasses(&mut figure.parts, build, &head, eyes);
     wear::hat(&mut figure.parts, build, &head);
-    let neck = Place { at: add(at, [0.0, -0.42, 0.0]), ..body };
-    wear::neck(&mut figure.parts, build, hold, neck, wide * 0.86);
+    let neck = Place { at: add(at, [0.0, -0.42, 0.0]), ..body.turned(0.0, -0.3, 0.0) };
+    wear::neck(&mut figure.parts, build, hold, neck, wide);
     figure
 }
 
@@ -188,7 +188,7 @@ fn owl_limbs(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Place
 
 fn slime(build: &PetBuild, hold: &Bearing) -> Figure {
     let mut figure = empty([1.35, 0.75]);
-    figure.flat = true;
+    
     let (ahead, up, flat) = hold.hop(1.7);
     // Its trick: it presses itself flat, then shoots up.
     let u = hold.trick_at;
@@ -197,7 +197,11 @@ fn slime(build: &PetBuild, hold: &Bearing) -> Figure {
     let fly = ((u - 0.36) / 0.4).clamp(0.0, 1.0);
     let high = on * 4.0 * fly * (1.0 - fly);
     let land = on * step(0.74, 0.8, u) * step(1.0, 0.82, u);
-    (figure.shift, figure.lift) = (ahead, up * 0.75 + high * 1.3);
+    let up = up * 0.75 + high * 1.3;
+    // In the air it pulls itself into a round drop.
+    let round = step(0.0, 0.4, up);
+    (figure.shift, figure.lift) = (ahead, up + 0.3 * round);
+    figure.cut = Some(-0.6 * round);
     // It is never quite still: it wobbles by itself, and longer after a landing.
     let idle = 0.035 * (hold.t * 2.6 * hold.beat).sin();
     let ring = land * 0.2 * ((u - 0.74) * 60.0).sin();
@@ -217,7 +221,11 @@ fn slime(build: &PetBuild, hold: &Bearing) -> Figure {
     let foot = Place::new([0.0, 0.05, 0.0], yaw, 0.0, 0.0);
     let mut skin = vec![
         head.egg(),
-        egg(&foot, [wide * 1.06, 0.2, wide * 0.9]),
+        egg(&foot, [
+            wide * mix(1.06, 0.6, round),
+            0.2,
+            wide * mix(0.9, 0.5, round),
+        ]),
     ];
     if build.hat == lumap_core::pet::PetHat::None {
         // The tip of the drop bends after it.
@@ -259,17 +267,18 @@ fn ghost(build: &PetBuild, hold: &Bearing) -> Figure {
     let hem = 0.24;
     let mid = [trail * 0.45, tall * 0.55, 0.0];
     skin.push(rod([0.0, tall * 0.95, 0.0], mid, wide * 0.9, wide * 0.94));
-    skin.push(rod(mid, [trail * 0.8, hem + 0.32, 0.0], wide * 0.94, wide * 0.8));
+    skin.push(rod(mid, [trail * 0.8, hem + 0.62, 0.0], wide * 0.94, wide * 0.84));
     for i in 0..7 {
         let a = i as f32 / 7.0 * TAU + yaw;
         let (s, c) = a.sin_cos();
         let wave = 0.1 * (hold.t * 2.4 - i as f32 * 1.7).sin();
-        let r = wide * 0.72;
+        // Flush with the sheet in front, so that they show only below it.
+        let r = wide * 0.7;
         skin.push(rod(
-            [s * r + trail * 0.75, hem + 0.4, c * r],
-            [s * r * 1.1 + trail * 1.05, hem + 0.08 + wave, c * r],
-            0.32,
-            0.2,
+            [s * r + trail * 0.75, hem + 0.5, c * r * 0.5],
+            [s * r * 1.12 + trail * 1.05, hem - 0.06 + wave, c * r * 0.5],
+            0.29,
+            0.16,
         ));
     }
     let lead = if hold.facing < 0.0 { -1.0 } else { 1.0 };
@@ -293,7 +302,7 @@ fn ghost(build: &PetBuild, hold: &Bearing) -> Figure {
     face::ears(&mut figure.parts, &mut figure.lamps, &mut skin, build, hold, &head);
     figure.parts.push(Part {
         solids: skin,
-        melt: 0.3,
+        melt: 0.2,
         paint: Paint::Coat {
             belly: -tall - 9.0,
             marks: true,
@@ -312,8 +321,8 @@ fn ghost(build: &PetBuild, hold: &Bearing) -> Figure {
     ));
     wear::glasses(&mut figure.parts, build, &head, eyes);
     wear::hat(&mut figure.parts, build, &head);
-    let neck = Place { at: [trail * 0.1, tall * 0.62, 0.0], ..body };
-    wear::neck(&mut figure.parts, build, hold, neck, wide * 0.93);
+    let neck = Place { at: [trail * 0.1, tall * 0.62, 0.0], ..body.turned(0.0, -0.3, 0.0) };
+    wear::neck(&mut figure.parts, build, hold, neck, wide * 1.02);
     figure
 }
 

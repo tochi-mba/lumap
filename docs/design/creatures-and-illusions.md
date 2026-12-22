@@ -28,7 +28,7 @@ choice is one step to undo.
   or *Neon line*), *Hat*, *Round its neck* and *Glasses*. Only parts that fit the kind are offered.
   A part you chose is kept when you change the kind, and used again when it fits.
 - **Colours:** *Pet colour*, *Second colour* (belly, marks and ears) and *Glow colour* (its light and
-  its clothes).
+  its clothes; clothes that would not show on the coat take another colour).
 - **Shape:** *Round to long*, and a size from *Baby* to *Giant*.
 - **Pet name:** what lumap calls it in lists.
 

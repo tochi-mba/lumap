@@ -573,5 +573,8 @@ fn render_pet(cfg: &PetConfig, t: f64) -> Frame {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod new_tests;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
