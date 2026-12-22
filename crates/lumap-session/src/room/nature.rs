@@ -140,14 +140,13 @@ pub(super) fn render(
     };
     // A trigger held down goes on counting here, for each lamp its own.
     let lamps = signals.lamps_px(size);
+    let practice = signals.lamps.is_empty();
     let lamps = lamps.iter().map(|l| room_fx::Lamp {
         trigger: l.trigger.max(l.held),
-        // The Practice wall's light has no trigger: it is a hand that always draws.
-        held: if signals.lamps.is_empty() {
-            1.0
-        } else {
-            l.held
-        },
+        // The Practice wall's light has no trigger: it is a hand that always draws, and no
+        // controller's number, so nobody's controller shakes for it.
+        held: if practice { 1.0 } else { l.held },
+        number: if practice { u8::MAX } else { l.number },
         ..*l
     });
     let fields = Arc::clone(&nature.fields);
