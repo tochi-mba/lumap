@@ -94,8 +94,11 @@ After sunset
 Afternoon
 AI View Mode
 AI zones
+Aim by moving the phone
 AIM THE CAMERA
 Aiming
+Aims by moving
+Aims with a finger
 Alert
 Alert kind
 Alert name
@@ -116,6 +119,7 @@ Allow
 Allow AI to access live camera
 Allow closing while a show is running
 Allow internet addresses outside my home network
+Allow internet fetch
 Allow internet fetch (opt-in)
 Allow photos & approve
 Allow remote keyboard
@@ -354,14 +358,18 @@ Chime interval
 Choose a file in the box
 Choose a folder and export the kit
 Choose again
+Choose another
 Choose content
 Choose how the procedural avatar face looks
+Choose its display
+Choose its window
 Choose new places
 Choose piece
 Choose pose
 Choose setting
 Choose surface
 Choose target
+Choose which
 Cinema
 Circle
 Circle / B
@@ -407,6 +415,7 @@ Close output menu
 Close settings
 Close the kit dialog
 Closes this camera and opens it again
+Closes this. Escape does the same
 Coach tips bar
 Colour
 Colour A
@@ -591,7 +600,6 @@ Drawing webcam preview, not live
 Drifting colours
 Drop group to send to back
 Drop here to send to back
-Drop to add to the show
 Duplicate
 Duplicate  (Ctrl+D)
 Duplicate all
@@ -706,6 +714,7 @@ Finishes the video file (R)
 Finishing the recording
 Fire full-power 500ms dual-motor vibration test
 First light
+Fit all to scan
 Fit the view
 Fix it
 Fix it with Claude
@@ -813,7 +822,6 @@ Grid pulse
 Group selected surfaces
 Guess from timezone
 Guest
-Gyro
 Gyro audio volume
 Gyro menu anchor
 Gyro Pointer
@@ -825,7 +833,6 @@ Hand pinch
 Hand selection
 Hand tracking & desk paint
 Hands
-Hands cannot be followed here
 Hands clock
 Happy
 Head bob
@@ -990,6 +997,7 @@ Learn target
 Leave a note on a wall
 Leave blank to match every incoming alert
 Leave game
+Leave it off
 Leave it out
 Leave it where it is
 Leave out blurry zones
@@ -1952,7 +1960,6 @@ Square, with a checkerboard
 Stage Layout
 Stage/Wall
 Standing by
-Stands outside every projector's light
 Start
 Start again
 Start again (R)
@@ -2086,7 +2093,6 @@ The camera did not see
 The camera missed this side
 The camera moved since the scan
 The computer is busy
-The controller
 The copied surface, centred on this spot
 The music has lost a file: ...
 The phone game pad's launch button
@@ -2235,7 +2241,6 @@ Use it as
 Use it for
 Use it now
 Use only my surfaces
-Use only this
 Use that one
 Use the new words
 Use these
@@ -2363,7 +2368,6 @@ Width (px)
 Width of that part
 WifiTools
 Wildfire
-Wind-Down
 Wind-down end edge
 Wind-down schedule
 Wind-down scheduled
@@ -2621,10 +2625,7 @@ Leave it
 More keys and presses
 No, not now
 Open it
-Open it and let this phone work it
-Paste a link, such as a YouTube film
 Put it on
-Put web page on the wall
 Show the link as a QR code
 Stop opening it
 Take the page off the wall
