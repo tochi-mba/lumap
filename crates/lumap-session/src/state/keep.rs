@@ -65,7 +65,8 @@ struct Earlier {
 }
 
 impl Earlier {
-    /// `now` with everything the earlier round had changed and this one has not.
+    /// `now` with what the earlier round had changed and this one has not, value by value. Not
+    /// kept: another order of a list, once anything in that list differs in this round.
     fn and(&self, now: &Project) -> Result<Project, serde_json::Error> {
         let mut both = serde_json::to_value(now)?;
         let copy = serde_json::to_value(&self.copy)?;

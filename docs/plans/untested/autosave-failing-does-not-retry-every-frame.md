@@ -205,3 +205,38 @@ For the lane: the commands of the second reading, then once more
 `cargo nextest run -p lumap-session --all-features -E 'test(/safety_copy|keep_tests|private_here/)'` as root
 and as an ordinary user. Most likely not to compile: the `held` filter in `keep_live_in_own_folder`.
 For the playlist: `cargo nextest run -p lumap-app -E 'test(/playlist/)'`.
+
+## The last reading 2026-12-22
+
+Read only: nothing was compiled or run. Read: commit 7e555b53, every function it touches,
+`assistant_undo::revert_value`, `autosave::recoverable`, and the two ways lumap closes.
+Changed: the comment on `Earlier::and`, which promised everything; it does not keep an order.
+
+Faults found and not fixed, the worst first:
+
+1. Kept nowhere, and not said. A playlist opens its shows without offering a copy left by an
+   earlier evening. That copy is then somebody else's (`keep_in_own_folder`, `safety_copy.rs`), so
+   nothing of this evening is kept beside it. For a show that has left the wall the changes are then
+   in memory only; `write_left` (`keep.rs`) tries once, drops them, and calls `problem`, which does
+   not make the show unsaved. Closing lumap straight from the show (`handle_close_request`,
+   `agree_to_stop_live_show`) therefore closes without a question. The same when the settings folder
+   fails too. The show on the wall does ask.
+2. `Earlier::and` loses an unsaved change of order (surfaces, cues) of the first round:
+   `revert_keyed` merges items by id and never their order. `keep_unsaved` writes that over the first
+   round's copy at the next change of show.
+3. Both rounds changed the same value: the later round wins, and nobody is told. A cue's level
+   counts as a change. A value set live to exactly what the file has is taken for unchanged, and the
+   copy keeps the first round's. Lists without ids are one value.
+4. A surface renamed in the first round and moved by a cue in the second is in the copy twice, under
+   both names. One deleted in the first round comes back in the same way.
+5. The copy holds the levels the cues left, so it differs from the file though nobody edited: it is
+   offered at the next open, and closing asks. *Recover* then brings back the end of the show.
+6. `write_left` says "It is in lumap's safety copy" when a copy existed as the show left the wall,
+   also when the last write to it had failed.
+7. The end of the session reads each waiting show's file twice (`lost_by_saving_over`,
+   `Project::load`) on the draw thread, before any write. A dead share can hold it for two time-outs a
+   show, and the show on the wall adds its own. It ends, unless the system never answers.
+
+Found right: `Kept.left` holds one entry for each file, however long the playlist loops. The tests put
+a folder with something in it where the temporary file and the autosave go; creating a file there and
+renaming over it fail for root too.
