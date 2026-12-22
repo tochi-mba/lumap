@@ -9,7 +9,9 @@
 //!
 //! Set fast, a foot comes down in the same place many times a second. What makes that safe is
 //! how it is drawn: no place ever gives a tenth of full light, so whatever the speed, the dial
-//! or the music does, none of it is a flash ([`GOLD`]).
+//! or the music does, none of it is a flash ([`GOLD`]). Added to a lit picture under it a print
+//! can lift a place by more than that; what holds there is that prints are small, and never light
+//! as much as a quarter of the surface.
 //!
 //! The dancers are worked out with the surface's long side across, whichever way it lies, and
 //! turned a quarter for a tall one: `(along, over)` from the middle, in units of its short side.

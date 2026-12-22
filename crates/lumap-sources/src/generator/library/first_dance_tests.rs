@@ -207,6 +207,7 @@ fn it_shows_four_dim_prints_from_the_very_first_moment() {
     let waiting = footprints(0.0, &DANCES[0], 1.0);
     let still = waiting.iter().filter(|p| p.landed < 0.0).count();
     assert_eq!(still, 4, "two gold and two silver");
+    assert_eq!(waiting.len(), 6, "and the first step of each");
     // As small as a look is ever drawn in the tests that refuse a blank one.
     let f = render_sized(KIND, 0.0, WHITE, 54, 30);
     let seen = f.rgba.chunks_exact(4).filter(|p| p[0] > 4).count();
@@ -266,6 +267,12 @@ fn most_light(f: &Frame) -> f64 {
     f.rgba.chunks_exact(4).map(light).fold(0.0, f64::max)
 }
 
+/// How much of a picture is lit at all. A flash counts when a quarter of the picture does it.
+fn lit_share(f: &Frame) -> f64 {
+    let lit = f.rgba.chunks_exact(4).filter(|p| p[..3] != [0, 0, 0]);
+    lit.count() as f64 / f64::from(f.width * f.height)
+}
+
 /// The look as it comes, at `speed`, with its dial at `dial`.
 fn set_to(speed: f32, dial: f32) -> SourceKind {
     let mut set = lumap_core::looks::defaults_for(KIND);
@@ -312,9 +319,13 @@ fn no_place_gives_a_tenth_of_full_light_at_any_speed_whatever_the_music_does() {
                 beat_phase: (i % 5) as f32 * 0.2,
                 beat_hit: (i / 2 % 2) as f32,
             });
-            let lit = most_light(&g.frame(f64::from(i) * 0.087).unwrap());
+            let f = g.frame(f64::from(i) * 0.087).unwrap();
+            let lit = most_light(&f);
             assert!(lit < 0.1, "{lit} in picture {i}, dial {dial}");
             most = most.max(lit);
+            // Added to a lit picture it can be more: then what counts is that it is small.
+            let share = lit_share(&f);
+            assert!(share < 0.2, "{share} lit in picture {i}, dial {dial}");
         }
         assert!(most > 0.06, "and it can be seen: {most}, dial {dial}");
     }

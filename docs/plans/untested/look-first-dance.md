@@ -95,7 +95,8 @@ And the ones that go over every look: `cargo nextest run -p lumap-core`,
 
 ## To check by hand in the app
 
-- The tile at 96 pixels: four prints, two gold and two silver, that look like shoes, and the music badge.
+- The tile at 96 pixels: a few gold and a few silver prints that look like shoes, and the music badge.
+  The first picture has six: the two pairs waiting, and each dancer's first step.
 - On a square, a door, a shelf and a wide wall: the walk, the meeting (16 s), each dance, and the paws
   (96 s in at speed 1).
 - With a song the show maker listened to, a waltz above all: a step on each beat and the count starting on a one.
@@ -104,6 +105,12 @@ And the ones that go over every look: `cargo nextest run -p lumap-core`,
 
 ## To check on the real rig
 
+- **The prints are dim on purpose: at their brightest under a tenth of full light** (gold 0.082, silver
+  0.068). At a fast speed a foot comes down in one place many times a second, and a rise of less than a
+  tenth is not a flash. Can they be seen in the light the room will have? If not, do not brighten the
+  inks: the to-do `looks-are-told-an-eased-dial-and-hour` is what could let them be brighter later.
+- Over another picture (it comes with "Brighten (add)"): is it calm at speed 1, and at a fast speed? See
+  "Third reading".
 - On a floor: are the prints about a shoe long, and can two people stand on them and dance it?
 - On a door: is it as funny as hoped, and do the paws read as paws?
 
@@ -186,11 +193,57 @@ tried in a new throwaway Python copy, kept out of the repository.
 - The look is much dimmer than it was written: about half the pixel value. Whether it still glows in a
   lit room, and whether silver reads as silver and not blue, is for the rig. Do not brighten the inks
   to cure it: that needs prints that land slowly in real seconds, or the arm back.
-- A show file edited by hand to a negative speed shows the two pairs waiting and never moving, since
-  the time never passes 0. The app and OSC cannot set one.
+- A show file edited by hand to a negative speed shows the two pairs waiting (six prints) and never
+  moving, since the time never passes 0: harmless. The app and OSC cannot set one.
 - `looks_tests.rs` in lumap-core now counts 60 while README, the manual and the site say fifty-nine:
   `check-docs` fails until the lane changes them.
 - A build is most likely to reject: the lifetimes of the `copper` closure given to `filter` in the paws test.
 
 **Verdict:** needs a third reader before the proving lane, because the inks and the safety argument are
 new and were written by the second reader.
+
+## Third reading
+
+Read 2026-12-22 by an agent who wrote none of it. Nothing was built or run; the sums below come from a
+new throwaway Python copy made from the Rust, kept out of the repository.
+
+**The safety argument, checked line by line through `draw`.** For the look's own picture it holds:
+
+- No additive path. The layer starts black (`scratch::take` clears it); `stamp` is its only writer and
+  takes `max` part by part. The halo is `sole(..).max(halo)`, inside the same product, not added.
+- Every factor is at most 1: `glow` (two smooth steps), `gain` (0.7 + 0.3 times a smooth step), `pump`
+  (clamps its own parts, 0.7 to 1), `cover`, the halo (at most 0.14), the vignette. `Ink::of` clamps the
+  tint to 0..1 before use, and the pixel is clamped again.
+- The three inks together are 0.0895 of full light; rounded up with the dither's step, 0.0927.
+- `light` in the tests is the function in `flash_tests.rs`, asked of each pixel, which is stricter than
+  the mean of a place asked there. An ink of 0.12 fails the ink test and, since a print's middle is
+  covered whole even at 64 by 64, both picture tests.
+
+**Where it does not hold, which the second reading did not say.** The bound is on the look's picture, not
+on the wall. The look comes with "Brighten (add)", and adding is done on encoded values, so over a lit
+picture the same print is a bigger step of light: 0.23 over a grey of 64 and 0.41 over a grey of 128, by
+the copy. An output's brightness or gain over 1 lifts it too. At speed 10 single pixels then rise up to
+six times a second. What still holds is the size: at most 13 % of the picture is lit, and lumap's rule
+counts a flash when a quarter does it. Measured as `flash_tests.rs` does (64 by 64, speeds 1, 2.5 and 10,
+three dances, over 0, 64 and 128), no place passed one flash a second and the quarter had none. So the look
+is inside the rule both ways, but "no pixel can ever change by a tenth" is true only over black.
+
+**Changed:**
+
+- `first_dance.rs`: the opening comment says the above. No drawing changed, nothing is brighter.
+- `first_dance_tests.rs`: the speed 10 test also asks that under a fifth of every picture is lit (by the
+  copy 13 % at most); the first picture is asked for all six of its prints.
+- This file: the rig list says the prints are dim and why, and the first picture has six prints, not four.
+
+**The count in `parity_all_content`.** It counts pixels of a 64 by 36 render with red, green or blue over
+4, on a surface 84 % of it each way, and wants more than 20. From the Rust, with the look drawn 341 by 192
+and sampled as the reference renderer does: 37 at the first moment, 35 after 0.2 s. (The second reading's
+32 was low.) A shoe of 0.13 in place of 0.11 gives only 39, so the prints were left as they are.
+
+**Read and found right:** the dial's restart and wait in `GeneratorSource`, and on a song the change on the
+spot; the 30 steps of the drag test, through `FrameSource::configure`; the `copper` closure (its
+parameter's type is written out, it holds nothing and so is `Copy`); the casts, which the workspace allows;
+1.5 beats a second, private to the look, used, and tied to `cycle` by a test; `flashing.rs` and
+`project/mod.rs` the same as the base; 64 kinds, 60 looks, Romance (3), the dial list, the music list.
+
+**Verdict:** ready for the proving lane.
