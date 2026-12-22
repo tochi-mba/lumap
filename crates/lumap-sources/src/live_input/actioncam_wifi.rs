@@ -32,17 +32,6 @@ pub struct WifiAdapter {
     pub gateway: Option<Ipv4Addr>,
 }
 
-/// Discovered `ActionCam_*` / `Sightline_*` Wi-Fi access point from `netsh wlan show networks`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionCamNetwork {
-    /// Broadcast SSID (for example `"ActionCam_4F1A"`).
-    pub ssid: String,
-    /// Reported signal percentage (`0..=100`).
-    pub signal_percent: u8,
-    /// Optional AP BSSID.
-    pub bssid: Option<String>,
-}
-
 /// Any visible Wi-Fi access point parsed from `netsh wlan show networks mode=bssid`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WifiNetwork {
@@ -99,34 +88,6 @@ pub struct JoinPlan {
     pub second_adapter: bool,
     /// The camera's network an adapter is on already, when one is: there is nothing to join.
     pub joined: Option<String>,
-}
-
-/// An action camera's network this computer is on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JoinedCamera {
-    /// Its network, which is the camera's name.
-    pub ssid: String,
-    /// The adapter that is on it.
-    pub adapter: String,
-    /// Why it cannot be added as a camera, when it shares its address with another camera.
-    pub refused: Option<String>,
-}
-
-/// Any connected Wi-Fi camera hotspot detected on a local adapter.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JoinedWifiCamera {
-    /// Connected Wi-Fi SSID.
-    pub ssid: String,
-    /// Adapter name hosting this connection.
-    pub adapter: String,
-    /// Detected or inferred camera gateway IPv4 address.
-    pub gateway: Option<Ipv4Addr>,
-    /// Assigned local IPv4 address on that adapter.
-    pub ipv4: Option<Ipv4Addr>,
-    /// Coarse category hint inferred from the SSID.
-    pub hint: CameraSsidHint,
-    /// Conflict reason if another connected camera shares the exact same `(gateway, ipv4)`.
-    pub refused: Option<String>,
 }
 
 /// True when a `netsh wlan show interfaces` state value indicates an active connection.
@@ -298,21 +259,6 @@ pub fn parse_all_netsh_networks(output: &str) -> Vec<WifiNetwork> {
     }
     flush_wifi_network(current, &mut found);
     found
-}
-
-/// Parses `netsh wlan show networks mode=bssid` output and returns Generalplus / Sightline
-/// action-camera SSIDs.
-#[must_use]
-pub fn parse_netsh_networks(output: &str) -> Vec<ActionCamNetwork> {
-    parse_all_netsh_networks(output)
-        .into_iter()
-        .filter(|n| is_actioncam_ssid(&n.ssid))
-        .map(|n| ActionCamNetwork {
-            ssid: n.ssid,
-            signal_percent: n.signal_percent,
-            bssid: n.bssid,
-        })
-        .collect()
 }
 
 /// Picks the safest free Wi-Fi adapter for joining a Wi-Fi camera, warning before taking an
@@ -498,13 +444,6 @@ where
     }
 }
 
-/// Plans joining a camera's network over `adapters` (those already given to another camera in
-/// `claimed`). Recognizes any known camera-like SSID already connected.
-#[must_use]
-pub fn plan_join(adapters: &[WifiAdapter], claimed: &[String]) -> JoinPlan {
-    plan_wifi_join(adapters, claimed, None, is_camera_like_ssid)
-}
-
 fn is_gateway_key(key: &str) -> bool {
     (key.contains("gateway") || key.contains("passerelle") || key.contains("puerta de enlace"))
         && !key.contains("metric")
@@ -574,16 +513,6 @@ pub fn parse_netsh_interface_addresses(output: &str) -> Vec<(String, AdapterAddr
     found
 }
 
-/// Parses `netsh interface ipv4 show addresses` output into each adapter's name and its first
-/// IPv4 address.
-#[must_use]
-pub fn parse_netsh_addresses(output: &str) -> Vec<(String, Ipv4Addr)> {
-    parse_netsh_interface_addresses(output)
-        .into_iter()
-        .filter_map(|(name, addr)| addr.ipv4.map(|ip| (name, ip)))
-        .collect()
-}
-
 /// Infers the camera AP gateway (`.1` in the adapter's `/24` subnet) from a local IPv4 address
 /// when Windows omits the default gateway line on an isolated camera hotspot.
 #[must_use]
@@ -639,24 +568,6 @@ pub fn pick_interface_address(
     }
 }
 
-/// The address connections to a camera on the adapter called `name` leave from, out of every
-/// adapter's.
-pub fn pick_address(name: &str, all: &[(String, Ipv4Addr)]) -> Result<Option<Ipv4Addr>, String> {
-    let entries: Vec<(String, AdapterAddress)> = all
-        .iter()
-        .map(|(n, ip)| {
-            (
-                n.clone(),
-                AdapterAddress {
-                    ipv4: Some(*ip),
-                    gateway: None,
-                },
-            )
-        })
-        .collect();
-    pick_interface_address(name, &entries)
-}
-
 /// What to say of two adapters that share the exact same `(gateway, ipv4)` route.
 fn same_address(one: &str, other: &str, address: Ipv4Addr) -> String {
     format!(
@@ -701,54 +612,6 @@ pub fn address_of(name: &str) -> Result<Option<Ipv4Addr>, String> {
             Ok(None)
         }
     }
-}
-
-/// Every connected Wi-Fi camera matching `camera_like_ssid` across `adapters`, with detected
-/// gateway and `(gateway, ipv4)` conflict checking.
-#[must_use]
-pub fn joined_wifi_cameras<F>(
-    adapters: &[WifiAdapter],
-    camera_like_ssid: F,
-) -> Vec<JoinedWifiCamera>
-where
-    F: Fn(&str) -> bool,
-{
-    let on: Vec<(&WifiAdapter, &str, Option<Ipv4Addr>)> = adapters
-        .iter()
-        .filter(|a| is_connected_state(&a.state))
-        .filter_map(|a| {
-            let ssid = a.ssid.as_deref().filter(|s| camera_like_ssid(s))?;
-            Some((a, ssid, camera_gateway_for(adapters, &a.name)))
-        })
-        .collect();
-
-    on.iter()
-        .map(|(a, ssid, gw)| JoinedWifiCamera {
-            ssid: (*ssid).to_string(),
-            adapter: a.name.clone(),
-            gateway: *gw,
-            ipv4: a.ipv4,
-            hint: classify_camera_ssid(ssid),
-            refused: a.ipv4.and_then(|address| {
-                on.iter()
-                    .find(|(b, _, b_gw)| b.name != a.name && b.ipv4 == Some(address) && b_gw == gw)
-                    .map(|(b, _, _)| same_address(&a.name, &b.name, address))
-            }),
-        })
-        .collect()
-}
-
-/// Every Generalplus / Sightline action camera's network an adapter is on.
-#[must_use]
-pub fn joined_cameras(adapters: &[WifiAdapter]) -> Vec<JoinedCamera> {
-    joined_wifi_cameras(adapters, is_actioncam_ssid)
-        .into_iter()
-        .map(|cam| JoinedCamera {
-            ssid: cam.ssid,
-            adapter: cam.adapter,
-            refused: cam.refused,
-        })
-        .collect()
 }
 
 /// Lists local Wi-Fi adapters via `netsh wlan show interfaces` on Windows, populating each
@@ -806,19 +669,6 @@ pub fn list_all_networks() -> Result<Vec<WifiNetwork>, String> {
             "Automatic netsh Wi-Fi scanning is Windows-only; {MANUAL_JOIN_FALLBACK}"
         ))
     }
-}
-
-/// Lists visible `ActionCam_*` / `Sightline_*` networks via `netsh wlan show networks mode=bssid`.
-pub fn list_actioncam_networks() -> Result<Vec<ActionCamNetwork>, String> {
-    Ok(list_all_networks()?
-        .into_iter()
-        .filter(|n| is_actioncam_ssid(&n.ssid))
-        .map(|n| ActionCamNetwork {
-            ssid: n.ssid,
-            signal_percent: n.signal_percent,
-            bssid: n.bssid,
-        })
-        .collect())
 }
 
 #[cfg(target_os = "windows")]
@@ -929,11 +779,6 @@ pub fn join_network_with_password(
             "Automatic netsh Wi-Fi joining is Windows-only; {MANUAL_JOIN_FALLBACK}"
         ))
     }
-}
-
-/// Joins `ssid` on `adapter_name` using `netsh wlan connect` (without adding a new password).
-pub fn join_network(adapter_name: &str, ssid: &str) -> Result<String, String> {
-    join_network_with_password(adapter_name, ssid, None)
 }
 
 #[cfg(test)]

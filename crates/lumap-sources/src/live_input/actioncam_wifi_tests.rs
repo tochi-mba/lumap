@@ -55,7 +55,10 @@ fn parses_netsh_interfaces_and_actioncam_networks() {
     assert_eq!(ifaces[1].name, "Wi-Fi 2");
     assert_eq!(ifaces[1].state, "disconnected");
 
-    let nets = parse_netsh_networks(SAMPLE_NETWORKS);
+    let nets: Vec<WifiNetwork> = parse_all_netsh_networks(SAMPLE_NETWORKS)
+        .into_iter()
+        .filter(|n| is_actioncam_ssid(&n.ssid))
+        .collect();
     assert_eq!(nets.len(), 2);
     assert_eq!(nets[0].ssid, "ActionCam_7B12");
     assert_eq!(nets[0].signal_percent, 88);
@@ -168,12 +171,17 @@ fn advisor_picks_spare_adapter_and_refuses_main_camera_adapter() {
     assert!(err.contains("join it in Windows yourself"));
 }
 
+/// The app's own plan when no network is chosen yet.
+fn plan_any_camera(adapters: &[WifiAdapter], claimed: &[String]) -> JoinPlan {
+    plan_wifi_join(adapters, claimed, None, is_camera_like_ssid)
+}
+
 #[test]
 fn a_join_says_what_it_cuts_off_and_never_takes_the_only_adapter() {
     let one = parse_netsh_interfaces(
         "    Name                   : Wi-Fi\n    State                  : connected\n    SSID                   : HomeNet\n",
     );
-    let plan = plan_join(&one, &[]);
+    let plan = plan_any_camera(&one, &[]);
     assert_eq!(plan.adapter, None, "no join is offered on the only adapter");
     assert!(plan.second_adapter);
     assert!(plan.advice.contains("phone remote"), "{}", plan.advice);
@@ -181,7 +189,7 @@ fn a_join_says_what_it_cuts_off_and_never_takes_the_only_adapter() {
     assert!(plan.advice.contains("second USB Wi-Fi adapter"));
 
     let two = parse_netsh_interfaces(SAMPLE_INTERFACES);
-    let plan = plan_join(&two, &[]);
+    let plan = plan_any_camera(&two, &[]);
     assert_eq!(plan.adapter.as_deref(), Some("Wi-Fi 2"));
     assert_eq!(plan.cuts_off, None);
     assert!(!plan.second_adapter);
@@ -189,7 +197,7 @@ fn a_join_says_what_it_cuts_off_and_never_takes_the_only_adapter() {
     let mut busy = two.clone();
     busy[1].state = "connected".into();
     busy[1].ssid = Some("Office".into());
-    let plan = plan_join(&busy, &[]);
+    let plan = plan_any_camera(&busy, &[]);
     assert_eq!(plan.adapter.as_deref(), Some("Wi-Fi 2"));
     let cut = plan.cuts_off.unwrap();
     assert!(
@@ -197,18 +205,18 @@ fn a_join_says_what_it_cuts_off_and_never_takes_the_only_adapter() {
         "{cut}"
     );
 
-    let plan = plan_join(&two, &["Wi-Fi 2".into()]);
+    let plan = plan_any_camera(&two, &["Wi-Fi 2".into()]);
     assert_eq!(plan.adapter, None);
     assert!(plan.second_adapter);
 
-    let plan = plan_join(&[], &[]);
+    let plan = plan_any_camera(&[], &[]);
     assert_eq!(plan.adapter, None);
     assert!(
         plan.advice.contains("No spare Wi-Fi adapter"),
         "{}",
         plan.advice
     );
-    for p in [plan_join(&one, &[]), plan_join(&busy, &[])] {
+    for p in [plan_any_camera(&one, &[]), plan_any_camera(&busy, &[])] {
         assert!(p.advice.is_ascii());
         assert_eq!(p.joined, None);
     }
@@ -219,7 +227,7 @@ fn an_adapter_already_on_the_camera_s_network_is_not_offered_a_join() {
     let on_camera = parse_netsh_interfaces(
         "    Name                   : WiFi\n    State                  : connected\n    SSID                   : ActionCam_ba9876543210\n",
     );
-    let plan = plan_join(&on_camera, &[]);
+    let plan = plan_any_camera(&on_camera, &[]);
     assert_eq!(plan.joined.as_deref(), Some("ActionCam_ba9876543210"));
     assert_eq!(plan.adapter, None, "nothing to join");
     assert_eq!(plan.cuts_off, None);
@@ -232,7 +240,7 @@ fn an_adapter_already_on_the_camera_s_network_is_not_offered_a_join() {
     let mut two = parse_netsh_interfaces(SAMPLE_INTERFACES);
     two[1].state = "connected".into();
     two[1].ssid = Some("Sightline_0A1B".into());
-    let plan = plan_join(&two, &[]);
+    let plan = plan_any_camera(&two, &[]);
     assert_eq!(plan.joined.as_deref(), Some("Sightline_0A1B"));
     assert_eq!(plan.adapter, None);
     assert!(!plan.second_adapter);
@@ -358,35 +366,23 @@ fn parses_localized_addresses_and_default_gateways() {
 
 #[test]
 fn two_joined_adapters_give_two_cameras_and_only_same_gateway_ip_conflicts() {
-    let addresses = parse_netsh_addresses(ADDRESSES);
+    let addresses = parse_netsh_interface_addresses(ADDRESSES);
     let (first, second, third) = (
         Ipv4Addr::new(192, 168, 100, 20),
         Ipv4Addr::new(192, 168, 100, 21),
         Ipv4Addr::new(192, 168, 169, 2),
     );
+    let pick = |name: &str| pick_interface_address(name, &addresses);
+    assert_eq!(pick("Wi-Fi"), Ok(Some(first)));
+    assert_eq!(pick("Wi-Fi 2"), Ok(Some(second)));
+    assert_eq!(pick("Wi-Fi 3"), Ok(Some(third)));
     assert_eq!(
-        addresses,
-        [
-            ("Wi-Fi".to_string(), first),
-            ("Wi-Fi 2".into(), second),
-            ("Wi-Fi 3".into(), third),
-        ],
+        pick("Ethernet"),
+        Ok(None),
         "an adapter with only a gateway has no address"
     );
-    assert_eq!(pick_address("Wi-Fi 2", &addresses), Ok(Some(second)));
-    assert_eq!(pick_address("Wi-Fi 9", &addresses), Ok(None));
+    assert_eq!(pick("Wi-Fi 9"), Ok(None));
 
-    let mut adapters = parse_netsh_interfaces(
-        "    Name                   : Wi-Fi\n    State                  : connected\n    SSID                   : ActionCam_7B12\n\n    Name                   : Wi-Fi 2\n    State                  : connected\n    SSID                   : Sightline_02\n",
-    );
-    (adapters[0].ipv4, adapters[1].ipv4) = (Some(first), Some(second));
-    let joined = joined_cameras(&adapters);
-    assert_eq!(joined.len(), 2);
-    assert_eq!(
-        (joined[1].ssid.as_str(), joined[1].adapter.as_str()),
-        ("Sightline_02", "Wi-Fi 2")
-    );
-    assert!(joined.iter().all(|j| j.refused.is_none()));
     let key = |adapter: &str| {
         lumap_core::project::CameraKind::ActionCam {
             address: lumap_core::project::ACTIONCAM_ADDRESS.into(),
@@ -395,39 +391,32 @@ fn two_joined_adapters_give_two_cameras_and_only_same_gateway_ip_conflicts() {
         }
         .stream_key()
     };
-    assert_ne!(key(&joined[0].adapter), key(&joined[1].adapter));
+    assert_ne!(key("Wi-Fi"), key("Wi-Fi 2"));
 
-    // Identical (gateway, ipv4) conflicts.
-    adapters[1].ipv4 = Some(first);
-    let why = joined_cameras(&adapters)[0].refused.clone().unwrap();
-    assert!(why.contains("\"Wi-Fi 2\"") && why.contains("192.168.100.20"));
-    let same = [("Wi-Fi".to_string(), first), ("Wi-Fi 2".into(), first)];
-    assert!(pick_address("Wi-Fi", &same).is_err());
-
-    // Two cameras on different gateways (e.g. 192.168.100.1 and 192.168.169.1) do not conflict.
-    let diff_gw = vec![
-        WifiAdapter {
-            name: "Wi-Fi".into(),
-            description: String::new(),
-            state: "connected".into(),
-            ssid: Some("ActionCam_1".into()),
-            ipv4: Some(Ipv4Addr::new(192, 168, 100, 2)),
-            gateway: Some(Ipv4Addr::new(192, 168, 100, 1)),
-        },
-        WifiAdapter {
-            name: "Wi-Fi 2".into(),
-            description: String::new(),
-            state: "connected".into(),
-            ssid: Some("ZC_M11_1065".into()),
-            ipv4: Some(Ipv4Addr::new(192, 168, 169, 2)),
-            gateway: Some(Ipv4Addr::new(192, 168, 169, 1)),
-        },
+    // Identical (gateway, ipv4) conflicts, also when Windows leaves one gateway out.
+    let on = |gateway: Option<Ipv4Addr>| AdapterAddress {
+        ipv4: Some(first),
+        gateway,
+    };
+    let camera_gateway = Ipv4Addr::new(192, 168, 100, 1);
+    let same = [
+        ("Wi-Fi".to_string(), on(Some(camera_gateway))),
+        ("Wi-Fi 2".into(), on(None)),
     ];
-    let cameras = joined_wifi_cameras(&diff_gw, is_camera_like_ssid);
-    assert_eq!(cameras.len(), 2);
-    assert!(cameras.iter().all(|c| c.refused.is_none()));
-    assert_eq!(cameras[0].gateway, Some(Ipv4Addr::new(192, 168, 100, 1)));
-    assert_eq!(cameras[1].gateway, Some(Ipv4Addr::new(192, 168, 169, 1)));
+    let why = pick_interface_address("Wi-Fi", &same).unwrap_err();
+    assert!(why.contains("\"Wi-Fi 2\"") && why.contains("192.168.100.20"));
+    assert!(pick_interface_address("Wi-Fi 2", &same).is_err());
+
+    // The same address behind two different gateways does not conflict.
+    let apart = [
+        ("Wi-Fi".to_string(), on(Some(camera_gateway))),
+        (
+            "Wi-Fi 2".into(),
+            on(Some(Ipv4Addr::new(192, 168, 100, 254))),
+        ),
+    ];
+    assert_eq!(pick_interface_address("Wi-Fi", &apart), Ok(Some(first)));
+    assert_eq!(pick_interface_address("Wi-Fi 2", &apart), Ok(Some(first)));
 }
 
 #[test]
