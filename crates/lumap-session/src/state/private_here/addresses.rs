@@ -99,6 +99,7 @@ impl Here {
     pub(super) fn open_gate(&self) {
         refused(self.cameras_scope, &self.book.addresses_refused);
         allow_only(self.cameras_scope, &self.book.addresses);
+        self.tell_places();
     }
 
     /// What this computer says of calling all of `calls`.

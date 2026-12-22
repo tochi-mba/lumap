@@ -1,7 +1,7 @@
 //! Guided Wi-Fi camera UI tests: rename, 2-tab switching, already-connected fast path,
 //! likely-camera grouping + filterable Other Wi-Fi, WPA2 12345678 join & auth retry,
 //! probe preview -> Add Wi-Fi camera (including Main), proprietary-port failure card,
-//! ONVIF LAN discovery, session-only passwords, and + Add camera / Edit & Re-test.
+//! ONVIF LAN discovery, passwords that stay out of the show, and + Add camera / Edit & Re-test.
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 

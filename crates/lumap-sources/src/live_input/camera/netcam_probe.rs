@@ -181,6 +181,9 @@ pub struct ProbeConfig {
     pub generalplus_ports: (u16, u16),
     /// Whose cameras it looks at, for turning them off (`0`, the system's, by default).
     pub scope: u64,
+    /// Asks the address given and no other port of its host: for a password that belongs to
+    /// that address alone.
+    pub only_this_address: bool,
 }
 
 impl Default for ProbeConfig {
@@ -197,6 +200,7 @@ impl Default for ProbeConfig {
             http_cgi_port: 80,
             generalplus_ports: (8080, 8081),
             scope: 0,
+            only_this_address: false,
         }
     }
 }
@@ -333,7 +337,8 @@ pub fn probe_camera_with_config(
         // the wrong one could be the one connection it answers.
         tried.push(ACTION_CAMERA_LEFT.to_string());
     }
-    if working.is_none() && !needs_auth && !action_camera && !off() {
+    let elsewhere = !action_camera && !config.only_this_address;
+    if working.is_none() && !needs_auth && elsewhere && !off() {
         working = probe_stages_cde(
             &parsed.host,
             &open_ports,

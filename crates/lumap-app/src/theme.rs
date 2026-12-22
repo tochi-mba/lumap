@@ -21,7 +21,9 @@ pub use primitives::{
     primary_button_wide, section_header, toast_frame, workspace_tab, PillTone,
     SectionCollapsingHeader,
 };
-pub use switches::{choice, expands, more, named, says_on, section_line, toggle, Switch, TARGET};
+pub use switches::{
+    choice, expands, more, named, says_on, secret, section_line, toggle, Switch, TARGET,
+};
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke,

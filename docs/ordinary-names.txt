@@ -2443,15 +2443,16 @@ Copy probe report
 Detect & connect stream
 Detected camera preview
 Detecting camera stream...
+Draft
 Edit / Re-test
 Enter a stream URL first
 Fill common camera default password 12345678
 Filter by network name...
 Filter Wi-Fi
 Find cameras on this network
+Forget password
 Generalplus
 Generalplus ActionCam
-Hide camera password
 Hide Wi-Fi password
 JPEG Snapshot
 Likely cameras
@@ -2472,13 +2473,13 @@ Probe camera
 Probing camera...
 Protocol
 Re-test stream
+Remember it on this computer
+Remembered
 RTSP
 Save changes
 Scan nearby Wi-Fi
 Scanning Wi-Fi...
 Searching network...
-Session only
-Show camera password
 Show Wi-Fi password
 Stop aiming
 Stream check did not succeed
@@ -2486,8 +2487,10 @@ Stream URL
 Test stream
 Tested stream preview
 Testing stream...
+Try it again
 Use 12345678
 Use this
+Use this password
 Username
 Viidure RTSP
 Wi-Fi adapter

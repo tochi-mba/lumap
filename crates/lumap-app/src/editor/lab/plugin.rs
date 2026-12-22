@@ -6,7 +6,7 @@ use eframe::egui::{
     self, accesskit, Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2,
     TouchPhase, ViewportId,
 };
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// One widget, as the lab's `/lab/ui/tree` reports it.
@@ -205,11 +205,24 @@ impl egui::Plugin for LabPlugin {
     }
 }
 
-/// The labelled widgets of an AccessKit update.
+/// What stands for the text in a field for a password.
+pub const HIDDEN: &str = "(hidden)";
+
+/// The labelled widgets of an AccessKit update. What is typed in a field for a password is not
+/// among them, not even while the person has it shown: [`HIDDEN`] stands for it.
 pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
+    let secret = |node: &accesskit::Node| node.role() == accesskit::Role::PasswordInput;
+    // The lines of its text are widgets of their own under it.
+    let lines: HashSet<accesskit::NodeId> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| secret(node))
+        .flat_map(|(_, node)| node.children().iter().copied())
+        .collect();
     update
         .nodes
         .iter()
+        .filter(|(id, _)| !lines.contains(id))
         .filter_map(|(id, node)| {
             let label = node.label().filter(|s| !s.is_empty()).map_or_else(
                 || {
@@ -225,7 +238,10 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
                 },
                 str::to_owned,
             );
-            let value = node.value().map(str::to_string);
+            let value = match node.value() {
+                Some(text) if secret(node) && !text.is_empty() => Some(HIDDEN.to_string()),
+                text => text.map(str::to_string),
+            };
             if label.is_empty() && value.is_none() {
                 return None;
             }
@@ -485,5 +501,29 @@ mod tests {
             assert!(field(&list, "Show title").is_some());
         }
         assert!(field(&tree, "Missing field").is_none());
+    }
+
+    #[test]
+    fn a_password_is_not_in_the_lab_s_tree_even_while_it_is_shown() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut secret = String::from("made-up-plum-7");
+        let mut open = String::from("porch");
+        for shown in [false, true] {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.text_edit_singleline(&mut open);
+                    let field = ui.add(egui::TextEdit::singleline(&mut secret).password(!shown));
+                    crate::theme::named(crate::theme::secret(field), "Password");
+                });
+            });
+            output.textures_delta.clear();
+            let update = output.platform_output.accesskit_update.take().unwrap();
+            let list = widgets(&update);
+            let told = format!("{list:?}");
+            assert!(told.contains("porch") && !told.contains("plum"), "{told}");
+            let field = field(&list, "Password").unwrap();
+            assert_eq!(field.value.as_deref(), Some(HIDDEN));
+        }
     }
 }

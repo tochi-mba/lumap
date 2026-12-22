@@ -2,7 +2,8 @@
 //! (`multipart/x-mixed-replace`), pure-Rust HTTP JPEG snapshot polling, and bodycam CGI wakeups.
 //!
 //! Passwords are NEVER written to `.lumap.toml`, stream keys, logs, or errors. Callers store
-//! session-only passwords in [`set_stream_credentials`] and every user-facing string runs through
+//! this session's passwords in [`set_stream_credentials`], one this computer remembers is in its
+//! own password store (`remembered.rs`), and every user-facing string runs through
 //! [`redact_url`] / secret scrubbing. Unlike [`super::actioncam::ActionCamBackend`], dropping
 //! watchers cleanly closes the capture so [`super::Reopener`] can reconnect on Wi-Fi blinks.
 
@@ -21,6 +22,7 @@ use super::netcam_wakeup::{
     HttpResponseHead, ParsedHttpUrl, DEFAULT_WAKEUP_TIMEOUT,
 };
 use super::reap::Ending;
+use super::remembered::Login;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::video::Tools;
 use crate::{Frame, SourceError};
@@ -529,10 +531,15 @@ impl NetCamBackend {
             return ActionCamBackend::default().open(&key, settings);
         }
 
-        // The password was typed for `target.url`'s host. `maybe_wakeup` sends it with the
-        // wake-up only to that host and drops an announced RTSP address on any other host, so the
-        // URL opened below (and handed the password) is always the camera's own host.
-        let auth_pair = creds
+        // What this computer remembers belongs to one address, and what the camera refused is
+        // not sent again: both are `Login`'s to know, before anything is called.
+        let mut login =
+            Login::find(scope, &target.url, creds).map_err(|e| camera_error(&display_name, e))?;
+        // A password typed for this session was typed for `target.url`'s host. `maybe_wakeup`
+        // sends it with the wake-up only to that host and drops an announced RTSP address on any
+        // other host, so the URL opened below (and handed it) is always the camera's own host.
+        let wakes_with = login.for_wakeup(device);
+        let auth_pair = wakes_with
             .as_ref()
             .map(|c| (c.username.as_str(), c.password.as_str()));
         if target.wakeup_url.is_some()
@@ -548,6 +555,9 @@ impl NetCamBackend {
                 bind_addr,
                 auth_pair,
             ) {
+                login
+                    .woken(device, wakes_with.as_ref(), outcome.status)
+                    .map_err(|e| camera_error(&display_name, e))?;
                 let named = outcome
                     .discovered_rtsp_url
                     .filter(|_| should_adopt_discovered_rtsp(&target))
@@ -560,13 +570,20 @@ impl NetCamBackend {
                 }
                 if let Some(rtsp_url) = named {
                     target.url = strip_url_credentials(&rtsp_url);
+                    login
+                        .moved_to(&target.url)
+                        .map_err(|e| camera_error(&display_name, e))?;
                 }
             }
         }
 
         let opened = self
-            .open_with_protocol(&target, bind_addr, creds.as_ref(), settings)
-            .map_err(|e| camera_error(&display_name, scrub_secrets(&e, creds.as_ref())))?;
+            .open_with_protocol(&target, bind_addr, login.creds(), settings)
+            .map_err(|e| {
+                let said = login.refused(&e);
+                let said = said.unwrap_or_else(|| scrub_secrets(&e, login.creds()));
+                camera_error(&display_name, said)
+            })?;
         register_metadata(&[device, &target.url], &opened.metadata);
         Ok(opened)
     }
@@ -703,6 +720,9 @@ impl NetCamBackend {
         // be read as whatever it turns out to be.
         if !is_rtsp(url) {
             return Err(NOT_RTSP_MSG.into());
+        }
+        if creds.is_some_and(|c| !c.password.is_empty()) {
+            super::netcam_moves::stays_there(&strip_url_credentials(url))?;
         }
         let tools = self.tools();
         let launch_url = inject_url_credentials(url, creds);

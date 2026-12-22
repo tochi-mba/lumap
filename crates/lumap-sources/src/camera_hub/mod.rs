@@ -542,6 +542,12 @@ impl CameraHub {
         self.wanted.retain(|w| w.camera.device() != device);
     }
 
+    /// A person opens `device` again: a password store that did not give its password is asked
+    /// at once, not after its rest.
+    pub fn ask_for_its_password_again(&self, device: &str) {
+        camera::ask_store_again(self.backend.scope(), device);
+    }
+
     /// Status of a specific `device`, or [`CameraStatus::Off`] when not open.
     #[must_use]
     pub fn status_for(&self, device: &str) -> CameraStatus {

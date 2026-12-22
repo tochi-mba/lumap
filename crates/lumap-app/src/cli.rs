@@ -299,13 +299,14 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
 /// each camera content that is not opened for want of one.
 fn only_allowed_cameras(project: &Project, here: Option<&Path>) -> Vec<String> {
     use lumap_sources::live_input::camera::{
-        allow_only, backend, refusal, refused, WAITING_FOR_YOU,
+        allow_only, backend, kept_places, refusal, refused, WAITING_FOR_YOU,
     };
     let answers = here.map(|dir| lumap_session::this_computer::ThisComputer::load(dir).0);
     let scope = backend().scope();
     let answers = answers.unwrap_or_default();
     refused(scope, &answers.addresses_refused);
     allow_only(scope, &answers.addresses);
+    kept_places(scope, &answers.camera_passwords);
     let mut out = Vec::new();
     for source in &project.sources {
         let SourceKind::Camera { device } = &source.kind else {

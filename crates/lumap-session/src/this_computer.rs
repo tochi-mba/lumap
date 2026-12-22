@@ -124,6 +124,10 @@ pub struct ThisComputer {
     /// has them all in one line, with a space between.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub addresses_refused: BTreeSet<String>,
+    /// Where a camera is whose password this computer remembers: scheme, host and port. The
+    /// password itself is in the computer's own password store, never here.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub camera_passwords: BTreeSet<String>,
     /// What is kept for each show, by [`crate::consents::show_key`].
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shows: BTreeMap<String, ShowHere>,
@@ -139,6 +143,7 @@ impl fmt::Debug for ThisComputer {
             .field("safety_sources", &self.safety_sources)
             .field("tokens", &tokens)
             .field("addresses", &self.addresses.len())
+            .field("camera_passwords", &self.camera_passwords.len())
             .field("shows", &self.shows.len())
             .finish_non_exhaustive()
     }
@@ -149,8 +154,8 @@ const ASIDE_NAME: &str = "this-computer.bad.toml";
 
 /// What is said when the file made no sense and was kept as `{aside}`.
 const SET_ASIDE: &str = "This computer's smart home and safety settings could not be read, so \
-                         they were kept as {aside}: enter your access token and safety alert \
-                         sources again. lumap asks you again about every camera at an address and \
+                         they were kept as {aside}: enter your access token, safety alert \
+                         sources and camera passwords again. lumap asks you again about every camera at an address and \
                          everything else a show wants to call, and calls nothing until you say so.";
 
 /// What is said when the file is there but cannot be read, or cannot be written, just now.

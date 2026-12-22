@@ -353,6 +353,7 @@ fn main() -> ExitCode {
     let kind = matches.subcommand_name().unwrap_or("editor").to_string();
     let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     log_start(log_file.as_deref(), &kind);
+    lumap_session::state::private_here::use_this_computers_password_store();
     let resumed = resumed(&args);
     let came_back = resumed.is_some();
     let result = match args.command {

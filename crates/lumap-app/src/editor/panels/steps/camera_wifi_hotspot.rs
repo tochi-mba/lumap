@@ -471,13 +471,15 @@ fn render_join_drawer(
 
         ui.horizontal_wrapped(|ui| {
             let lbl = ui.label("Wi-Fi password");
-            ui.add(
-                egui::TextEdit::singleline(&mut w.join_password)
-                    .password(!w.show_join_password)
-                    .desired_width(150.0)
-                    .hint_text("Password (or blank if saved)"),
-            )
-            .labelled_by(lbl.id);
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut w.join_password)
+                        .password(!w.show_join_password)
+                        .desired_width(150.0)
+                        .hint_text("Password (or blank if saved)"),
+                )
+                .labelled_by(lbl.id);
+            theme::secret(field);
             let eye_label = if w.show_join_password { "Hide" } else { "Show" };
             let eye_name = if w.show_join_password {
                 "Hide Wi-Fi password"

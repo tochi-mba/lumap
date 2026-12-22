@@ -34,6 +34,7 @@ At the same time, connecting multiple hotspot cameras introduces real networking
 3. **Adapter Binding & Credential Redaction:**
    - Store only the adapter name or local IPv4 address in `CameraKind::WifiCam::adapter` and emit `wificam://open?...&adapter=...` / `bind=...` hub keys so multi-adapter routing stays deterministic across identical camera gateway IPs.
    - Strip inline `user:pass@` segments before creating `CameraKind::WifiCam` or stream keys via `strip_url_credentials`; keep passwords strictly in process memory via `set_stream_credentials` (and clear transient UI password buffers on cancel or add).
+   - Changed 2026-12-22: a person may also have a password remembered on the computer, in the OS password store (`lumap_control::platform`), for one scheme, host and port. It is still never in a show, a settings file or a log; `this-computer.toml` lists only the places. A password that a camera refused is sent once and then waits for a person.
    - Keep `SCHEMA_VERSION` unchanged (`CameraKind::WifiCam` uses optional serde defaults alongside existing `CameraKind::Device` and `CameraKind::ActionCam`).
 
 ## Alternatives Considered

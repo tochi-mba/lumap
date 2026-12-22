@@ -15,10 +15,12 @@
 
 mod addresses;
 mod calls;
+mod camera_passwords;
 mod store;
 mod words;
 
 pub use addresses::AskedAddress;
+pub use camera_passwords::use_this_computers_password_store;
 pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};
@@ -215,6 +217,8 @@ pub struct Here {
     hurry: bool,
     /// The cameras the open show opens (`addresses`).
     cameras_scope: u64,
+    /// The camera passwords the store is keeping or forgetting now.
+    passwords_asked: Vec<camera_passwords::Asked>,
     /// Answers given here that could not be written: they count for as long as this show is open.
     unkept: Vec<Answer>,
     /// An answer was not written, and the person has not been told yet.
@@ -375,6 +379,7 @@ impl Editor {
     /// during the show, once for each, or a file that could not be read.
     pub(super) fn say_held_call(&mut self) {
         self.here.hurry = self.show_mode;
+        self.hear_passwords();
         // A yes to a camera taken back in another window stops the camera here too.
         let old = || self.here.is_old() && !self.show_addresses().is_empty();
         if self.here.unread || self.here.moving.is_some() || old() {

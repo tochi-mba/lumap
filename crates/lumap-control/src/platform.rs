@@ -475,10 +475,14 @@ fn run_win_cred(action_script: &str, target: &str, secret: Option<&str>) -> Resu
 }
 
 /// Saves `secret` under `target` in the OS password store (Windows Credential Manager,
-/// macOS Keychain, or Secret Service on Linux).
+/// macOS Keychain, or Secret Service on Linux). `secret` is one line of text.
 pub fn save_secret(target: &str, secret: &str) -> Result<(), String> {
     if target.trim().is_empty() {
         return Err("Secret target name must not be empty.".into());
+    }
+    // The Keychain tool reads a line of its own words: nothing in either may end it.
+    if target.contains(['"', '\\']) || format!("{target}{secret}").contains(char::is_control) {
+        return Err("The password store takes one line of plain text.".into());
     }
     #[cfg(windows)]
     {
@@ -516,15 +520,14 @@ pub fn save_secret(target: &str, secret: &str) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         use std::io::Write;
+        // What the person reads in the keyring's own window.
+        let label = if target == CLAUDE_KEY_TARGET {
+            "--label=lumap Claude key".to_string()
+        } else {
+            format!("--label={target}")
+        };
         let mut child = std::process::Command::new("secret-tool")
-            .args([
-                "store",
-                "--label=lumap Claude key",
-                "service",
-                "lumap",
-                "key",
-                target,
-            ])
+            .args(["store", &label, "service", "lumap", "key", target])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
@@ -579,8 +582,11 @@ pub fn load_secret(target: &str) -> Result<Option<String>, String> {
                 .trim_end_matches(['\r', '\n'])
                 .to_string();
             Ok((!s.is_empty()).then_some(s))
-        } else {
+        } else if out.status.code() == Some(44) {
+            // errSecItemNotFound, as the tool ends with it: a locked Keychain is another answer.
             Ok(None)
+        } else {
+            Err("macOS Keychain did not answer.".into())
         }
     }
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -595,8 +601,10 @@ pub fn load_secret(target: &str) -> Result<Option<String>, String> {
                 .trim_end_matches(['\r', '\n'])
                 .to_string();
             Ok((!s.is_empty()).then_some(s))
-        } else {
+        } else if out.stderr.is_empty() {
             Ok(None)
+        } else {
+            Err("The system keyring did not answer.".into())
         }
     }
     #[cfg(not(any(windows, unix)))]
@@ -691,6 +699,19 @@ mod tests {
             );
             assert_eq!(delete_secret(&target), Ok(()));
             assert_eq!(load_secret(&target).ok().flatten(), None);
+        }
+    }
+
+    #[test]
+    fn a_secret_that_could_end_its_line_never_reaches_the_store() {
+        let name = format!("lumap/test-line-{}", std::process::id());
+        for (target, secret) in [
+            (name.clone(), "made-up\nadd-generic-password"),
+            (format!("{name}\" -a other"), "made-up"),
+            (format!("{name}\n"), "made-up"),
+        ] {
+            let said = save_secret(&target, secret).unwrap_err();
+            assert!(said.contains("one line") && !said.contains("made-up"));
         }
     }
 

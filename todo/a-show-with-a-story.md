@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/autoshow/mod.rs, crates/lumap-core/src/autoshow/looks.rs, crates/lumap-core/src/cues.rs]
-depends: [the-parts-of-a-song, every-surface-knows-its-part]
+depends: [every-surface-knows-its-part]
 added: 2026-12-15
 ---
 

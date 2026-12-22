@@ -5,13 +5,14 @@
 
 #[path = "camera_slots_wifi.rs"]
 mod wifi_edit;
+pub(super) use wifi_edit::parse_inline_creds;
 pub use wifi_edit::{main_wifi_status_row, WifiSlotEdit};
 
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::scan::times::{How, Timing};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use super::camera_light;
+use super::{camera_light, camera_password};
 use eframe::egui::{self, RichText};
 use lumap_core::camview::CameraView;
 use lumap_core::project::{
@@ -56,6 +57,8 @@ pub struct CamerasUiState {
     pub draft_wifi_protocol: WifiCamProtocol,
     /// Stream URL entered in `+ Add camera` when `"Wi-Fi camera"` is chosen.
     pub draft_wifi_url: String,
+    /// The passwords being typed for cameras that want one.
+    pub passwords: camera_password::Drafts,
     /// Inline `Edit / Re-test` state for a `WifiCam` row under `Additional & role cameras`.
     pub editing_wifi: Option<WifiSlotEdit>,
     /// True while a `Re-test stream` runs, whichever row started it and even after its
@@ -110,6 +113,7 @@ pub fn list_and_add_sheet(
         );
         super::rig_menus::camera_slot(&row.response, editor, hub, state, actions, slot);
     }
+    camera_password::elsewhere(ui, editor);
     add_camera(ui, editor, state, names);
 }
 
@@ -203,7 +207,13 @@ fn slot_row(
             exposure_row(ui, editor, slot);
         } else {
             if !waits {
-                camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
+                if !camera_password::wants_one(editor, hub, slot) {
+                    camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
+                }
+                let cams = &mut state.cameras_ui;
+                let editing = cams.editing_wifi.as_ref();
+                let editing = editing.is_some_and(|e| e.slot_id == slot.id);
+                camera_password::row(ui, editor, hub, &mut cams.passwords, (slot, editing));
             }
             wifi_edit::edit_retest_row(ui, editor, hub, state, slot);
         }
@@ -224,7 +234,15 @@ fn slot_row(
 pub fn remove(editor: &mut Editor, slot: &CameraSlot) {
     let sid = slot.id.clone();
     editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
-    editor.status = format!("{} is off the list. Undo brings it back.", slot.name);
+    let password = if editor.camera_password(&slot.hub_key()).remembered {
+        " This computer still remembers its password: forget it under the list of cameras."
+    } else {
+        ""
+    };
+    editor.status = format!(
+        "{} is off the list. Undo brings it back.{password}",
+        slot.name
+    );
 }
 
 /// The button that shows this camera's picture, with the question an action camera's first

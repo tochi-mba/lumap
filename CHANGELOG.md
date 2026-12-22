@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A network camera's password can be remembered on this computer, so its camera opens by itself next time; it goes to that camera's address only, is never in the show, and can be forgotten.
+- The wall now changes when the song does, and when the big part comes back, its scene comes back too.
 - lumap keeps earlier versions of your show by itself, each with a picture. **Menu > Earlier versions…** puts one back in two clicks, and Undo reverses it.
 - Between 23:00 and 7:00 flashes, notifications, casts and lamps are held to a glow and sounds are off, except safety alerts and the one thing you let through; the Ambient workspace says so and can lift it for tonight.
 - The show opens on its projector, not the laptop, after a restart or on another socket; when lumap is not sure, it asks.

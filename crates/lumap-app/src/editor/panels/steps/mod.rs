@@ -15,6 +15,7 @@ pub mod bus;
 pub mod camera;
 mod camera_aim;
 pub mod camera_light;
+pub mod camera_password;
 mod camera_scan;
 pub mod camera_slots;
 pub mod camera_wifi;

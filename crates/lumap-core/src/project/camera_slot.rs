@@ -170,7 +170,7 @@ pub enum CameraKind {
         /// Optional HTTP GET CGI wakeup URL called before opening the stream.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         wakeup_url: Option<String>,
-        /// Optional username for HTTP/RTSP authentication (passwords stay session-only in memory).
+        /// Optional username for HTTP/RTSP authentication (a password is never in a show).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         username: Option<String>,
     },

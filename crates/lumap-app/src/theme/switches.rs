@@ -149,6 +149,15 @@ pub fn named(response: Response, full_name: &str) -> Response {
     response
 }
 
+/// Says of a field that what is typed in it is a secret, also while it is shown: the lab reads
+/// no text of such a field (`lab::plugin::widgets`).
+pub fn secret(response: Response) -> Response {
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::PasswordInput);
+    });
+    response
+}
+
 /// A "..." that opens a menu: the way to it for who does not right-click, or uses the keyboard.
 /// Heard as "More for `what`".
 pub fn more(ui: &mut Ui, what: &str, menu: impl FnOnce(&mut Ui)) -> Response {
