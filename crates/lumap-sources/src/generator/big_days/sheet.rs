@@ -15,8 +15,9 @@ pub(super) type Rgb = [f32; 3];
 /// A place on a sheet, across and down, in short sides of the picture.
 pub(super) type At = (f32, f32);
 
-/// How many pixels of the picture one of a small sheet covers each way.
+/// How many pixels of the picture one of a small sheet covers each way, and one of a half sheet.
 const SMALL: f32 = 4.0;
+const HALF: f32 = 2.0;
 
 /// A picture with a value `T` at every pixel.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +28,8 @@ pub(super) struct Sheet<T> {
     pub tall: usize,
     /// Pixels to a short side.
     pub short: f32,
+    /// How many pixels of the picture one of its own covers each way.
+    part: f32,
     /// The values, row by row.
     pub at: Vec<T>,
 }
@@ -38,6 +41,7 @@ impl<T: Copy + Send + Sync> Sheet<T> {
             wide: c.w as usize,
             tall: c.h as usize,
             short: c.w.min(c.h) as f32,
+            part: 1.0,
             at: vec![value; c.w as usize * c.h as usize],
         }
     }
@@ -123,28 +127,43 @@ thread_local! {
 }
 
 impl Sheet<Rgb> {
-    fn dark_of(wide: usize, tall: usize, short: f32) -> Self {
+    /// A dark sheet for the canvas, each of whose pixels covers `part` of its own each way.
+    fn dark_of(c: &Canvas, part: f32) -> Self {
+        let size = |n: u32| {
+            if part > 1.0 {
+                n as usize / part as usize + 2
+            } else {
+                n as usize
+            }
+        };
+        let (wide, tall) = (size(c.w), size(c.h));
         let mut at = SPARE.with(|s| s.borrow_mut().pop()).unwrap_or_default();
         at.clear();
         at.resize(wide * tall, [0.0; 3]);
         Self {
             wide,
             tall,
-            short,
+            short: c.w.min(c.h) as f32 / part,
+            part,
             at,
         }
     }
 
     /// A dark sheet of the canvas's size, in spare bytes when there are some.
     pub(super) fn dark(c: &Canvas) -> Self {
-        Self::dark_of(c.w as usize, c.h as usize, c.w.min(c.h) as f32)
+        Self::dark_of(c, 1.0)
     }
 
     /// A dark sheet a quarter of the size each way, for wide soft glows: a sixteenth of the
     /// work, and the same places. Read back with [`Self::soft`].
     pub(super) fn small(c: &Canvas) -> Self {
-        let part = |n: u32| n as usize / SMALL as usize + 2;
-        Self::dark_of(part(c.w), part(c.h), c.w.min(c.h) as f32 / SMALL)
+        Self::dark_of(c, SMALL)
+    }
+
+    /// A dark sheet half the size each way, for flames: they have no hard edge to lose, and it
+    /// is a quarter of the work. Read back with [`Self::soft`].
+    pub(super) fn half(c: &Canvas) -> Self {
+        Self::dark_of(c, HALF)
     }
 
     /// Gives a sheet's bytes back once its frame is drawn, if nothing else holds it.
@@ -159,11 +178,11 @@ impl Sheet<Rgb> {
         }
     }
 
-    /// What a small sheet has at pixel `(x, y)` of the full picture, smoothly between its own.
+    /// What a small or a half sheet has at pixel `(x, y)` of the full picture, smoothly between its own.
     #[inline]
     pub(super) fn soft(&self, x: u32, y: u32) -> Rgb {
         let place = |v: u32, size: usize| {
-            let p = ((v as f32 + 0.5) / SMALL - 0.5).max(0.0);
+            let p = ((v as f32 + 0.5) / self.part - 0.5).max(0.0);
             let i = (p as usize).min(size - 2);
             (i, (p - i as f32).min(1.0))
         };

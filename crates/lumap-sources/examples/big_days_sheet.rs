@@ -50,8 +50,30 @@ fn strip(frames: &[Arc<Frame>], k: u32) -> Frame {
     })
 }
 
+/// `big_days_sheet time LOOK FRAMES`: only draws, 960 by 540, so that the processor time of the
+/// whole program at two numbers of frames gives that of one, however busy the computer is.
+/// `fire` is the plain look they are compared with.
+fn only_draw(look: &str, frames: u32) {
+    let kind = LOOKS
+        .iter()
+        .find(|(_, name)| *name == look)
+        .map_or(GeneratorKind::Fire, |(kind, _)| *kind);
+    let mut g = GeneratorSource::new(kind, 1.0, [1.0; 4]);
+    g.set_shown_aspect(Some(16.0 / 9.0));
+    let start = Instant::now();
+    for i in 0..frames {
+        g.frame(20.0 + f64::from(i) / 60.0).unwrap();
+    }
+    println!("{look} {:?} {frames} in {:?}", g.size(), start.elapsed());
+}
+
 fn main() {
-    let to = std::env::args().nth(1).unwrap();
+    let words: Vec<String> = std::env::args().collect();
+    if words[1] == "time" {
+        only_draw(&words[2], words[3].parse().unwrap());
+        return;
+    }
+    let to = words[1].clone();
     let to = Path::new(&to);
     std::fs::create_dir_all(to).unwrap();
     for (kind, name) in LOOKS {

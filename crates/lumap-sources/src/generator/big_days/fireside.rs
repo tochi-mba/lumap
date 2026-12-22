@@ -8,11 +8,13 @@ use super::sheet::{add, chance, edge, lay, shown, step, swing, turn, At, Cloth, 
 use super::winter_window::flame;
 use super::{kept, Canvas, Scene};
 use crate::Frame;
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 
 /// How wide the ring of stones round the opening is.
 const RING: f32 = 0.105;
+/// How red the thick of a flame is.
+const RED: f32 = 1.15;
 /// How often the logs settle by themselves, and how long that is seen, in seconds.
 const SETTLE: (f64, f64) = (130.0, 7.0);
 
@@ -76,24 +78,57 @@ impl Hearth {
             .collect()
     }
 
+    /// How many piles of logs burn side by side.
+    fn piles(&self) -> usize {
+        ((self.half / 0.42).round() as usize).max(1)
+    }
+
+    /// How far below the arch a place is, straight up from it.
+    fn under_arch(&self, x: f32, y: f32) -> f32 {
+        let u = (x - self.middle) / self.half;
+        y - (self.floor - self.sides - self.arch * (1.0 - u * u).max(0.0).sqrt())
+    }
+
     /// How far inside the opening a place is.
     fn inside(&self, x: f32, y: f32) -> f32 {
-        let u = (x - self.middle) / self.half;
-        let top = self.floor - self.sides - self.arch * (1.0 - u * u).max(0.0).sqrt();
-        let steep = self.arch / self.half * u.abs() / (1.0 - u * u).max(0.05).sqrt();
-        (self.half - (x - self.middle).abs())
-            .min(self.floor - y)
-            .min((y - top) / steep.hypot(1.0))
+        let across = x - self.middle;
+        let up = (self.floor - self.sides - y).max(0.0);
+        let (u, v) = (across / self.half, up / self.arch);
+        // How far a place is from an ellipse, near enough: how far past it, by how fast that
+        // grows there.
+        let k = u.hypot(v);
+        let grows = (u / self.half).hypot(v / self.arch).max(1e-4);
+        (k * (1.0 - k) / grows).min(self.floor - y)
+    }
+
+    /// How far along the rim of the opening a place `u` from its middle is, from its top.
+    fn along(&self, u: f32, y: f32) -> f32 {
+        const PARTS: u8 = 16;
+        let up = self.floor - self.sides - y;
+        let turn = if up > 0.0 {
+            (u.abs() / self.half).atan2(up / self.arch)
+        } else {
+            FRAC_PI_2
+        };
+        let part = turn / f32::from(PARTS);
+        let round: f32 = (0..PARTS)
+            .map(|i| {
+                let (sin, cos) = ((f32::from(i) + 0.5) * part).sin_cos();
+                (self.half * cos).hypot(self.arch * sin) * part
+            })
+            .sum();
+        (round + (-up).max(0.0)).copysign(u)
     }
 }
 
 /// What stands still at one pixel: what it reflects, how much of the fire's light reaches it,
-/// and how much it glows by itself.
+/// how much it glows by itself, and how much of the flames it hides.
 #[derive(Debug, Clone, Copy, Default)]
 struct Still {
     stone: Rgb,
     lit: f32,
     ember: f32,
+    front: f32,
 }
 
 /// Which block of a course or a ring a place is in, how far it is from the block's edge, and
@@ -133,7 +168,7 @@ fn masonry(h: &Hearth, cloth: &Cloth, x: f32, y: f32) -> Still {
         return Still {
             stone: [g, g * 0.50, g * 0.32],
             lit: (-up * 1.9).exp() * (-(u / h.half).powi(2) * 0.8).exp() * 1.5,
-            ember: 0.0,
+            ..Still::default()
         };
     }
     if y > h.floor {
@@ -149,7 +184,7 @@ fn masonry(h: &Hearth, cloth: &Cloth, x: f32, y: f32) -> Still {
         return Still {
             stone: [g, g * 0.80, g * 0.66],
             lit: 1.25 * (-v * 1.5).exp() * (-(u / (h.half * 1.25)).powi(2) * 1.3).exp(),
-            ember: 0.0,
+            ..Still::default()
         };
     }
     let b = if out < RING {
@@ -175,8 +210,8 @@ fn masonry(h: &Hearth, cloth: &Cloth, x: f32, y: f32) -> Still {
     let far = out / 0.36;
     Still {
         stone: [g * 0.98, g * (0.80 + 0.06 * hue), g * (0.64 + 0.14 * hue)],
-        lit: 0.72 / (1.0 + far * far * 1.6) * (0.55 + 0.45 * step(-0.1, h.floor, y)),
-        ember: 0.0,
+        lit: 0.72 / (1.0 + far * far) * (0.55 + 0.45 * step(-0.1, h.floor, y)),
+        ..Still::default()
     }
 }
 
@@ -184,13 +219,7 @@ fn masonry(h: &Hearth, cloth: &Cloth, x: f32, y: f32) -> Still {
 /// middle.
 fn wedge(h: &Hearth, u: f32, y: f32, out: f32) -> Block {
     const LONG: f32 = 0.118;
-    let spring = h.floor - h.sides;
-    let round = if y < spring {
-        (u / h.half).atan2((spring - y) / h.arch) * h.half
-    } else {
-        (FRAC_PI_2 * h.half + (y - spring)).copysign(u)
-    };
-    let along = round / LONG;
+    let along = h.along(u, y) / LONG;
     let which = (along + 0.5).floor();
     let part = along - which;
     Block {
@@ -236,6 +265,7 @@ fn log(all: &mut Sheet<Still>, cloth: &Cloth, a: At, b: At, r: f32, seed: f32) {
             let share = edge(end * r * 0.42, px);
             lay(&mut p.stone, [ring * 0.95, ring * 0.60, ring * 0.32], share);
             p.ember *= 1.0 - share;
+            p.front += (0.80 - p.front) * share;
             return;
         }
         let share = edge(thick - v.abs(), px) * edge(u, px) * edge(long - u, px);
@@ -252,6 +282,8 @@ fn log(all: &mut Sheet<Still>, cloth: &Cloth, a: At, b: At, r: f32, seed: f32) {
         let glow = step(0.44, 0.33, split) * step(-0.75, 0.4, q)
             + 0.55 * step(0.35, 1.0, q) * step(0.38, 0.6, bark);
         p.ember += (glow - p.ember) * share;
+        // The flames lick over it here and there.
+        p.front += (0.62 + 0.36 * bark - p.front) * share;
     });
 }
 
@@ -326,7 +358,7 @@ fn room(c: &Canvas) -> Room {
     for (s, w) in still.at.iter_mut().zip(&wall.at) {
         s.stone = *w;
     }
-    let piles = ((h.half / 0.42).round() as usize).max(1);
+    let piles = h.piles();
     let q = h.half.min(0.42);
     for i in 0..piles {
         let n = i as f32;
@@ -349,30 +381,20 @@ fn room(c: &Canvas) -> Room {
     }
 }
 
-/// The colour of a flame as hot as `v`: dark red, orange, yellow and nearly white.
-#[inline]
-fn heat(v: f32) -> Rgb {
-    [
-        step(0.02, 0.42, v) * 1.05,
-        0.80 * step(0.20, 0.90, v).powf(1.15) + 0.16 * step(0.85, 1.3, v),
-        0.10 * step(0.35, 0.8, v) + 0.52 * step(0.88, 1.45, v),
-    ]
-}
-
 /// How the flames stand at one moment: everything about them that is the same all over.
 #[derive(Debug, Clone, Copy)]
 struct Blaze {
-    /// How high they reach, and how big the fire is, about 0.5 to 1.3.
+    /// How high they reach, and how big the fire is, about 0 to 1.25.
     tall: f32,
     big: f32,
-    /// How bright the fire is now, and which way it leans.
+    /// How bright the fire is now, and which way its light leans.
     flicker: f32,
     lean: f32,
     /// How far the cloth has climbed: the slow bend, the tongues and the fine tears.
     climbed: [f32; 3],
-    /// Slow swings that keep it from ever standing still, and the two that run along it.
-    sway: [f32; 2],
-    along: [f32; 2],
+    /// Slow swings that run along the fire: its swell, where its tongues stand, and the ripple
+    /// of its light.
+    along: [f32; 3],
     /// How hot the coals are, and how far their glow has crept.
     coals: f32,
     crept: (f32, f32),
@@ -381,8 +403,9 @@ struct Blaze {
 impl Blaze {
     fn of(s: &Scene, h: &Hearth, big: f32) -> Self {
         let (t, bass) = (s.t, s.pulse.bass);
+        let round = |rate: f64| (t * rate).rem_euclid(std::f64::consts::TAU) as f32;
         Self {
-            tall: (h.sides + h.arch) * (0.62 + 0.42 * big) * (1.0 + 0.10 * s.pulse.env),
+            tall: (h.sides + h.arch) * (0.50 + 0.40 * big) * (1.0 + 0.12 * s.pulse.env),
             big,
             flicker: 1.0
                 + 0.08 * swing(t, 5.1, 0.0)
@@ -395,48 +418,83 @@ impl Blaze {
                 Cloth::moved(t, 1.55),
                 Cloth::moved(t, 2.7),
             ],
-            sway: [0.10 * swing(t, 1.1, 0.0), 1.2 * swing(t, 0.45, 0.0)],
-            along: [0.9, 2.7].map(|rate: f64| (t * rate).rem_euclid(std::f64::consts::TAU) as f32),
+            along: [round(0.9), 1.6 * swing(t, 0.45, 0.0), round(2.7)],
             coals: 0.9 + 0.3 * bass,
             crept: (Cloth::moved(t, 0.05), Cloth::moved(t, -0.12)),
         }
     }
 
-    /// How hot the flame is at `(x, y)`: tongues that climb, bend what is above them and are
-    /// torn at the top.
-    #[inline]
-    fn at(&self, h: &Hearth, cloth: &Cloth, x: f32, y: f32) -> f32 {
-        let u = (x - h.middle) / h.half;
-        let v = (h.floor - 0.012 - y) / self.tall;
-        if u.abs() >= 0.99 || !(-0.03..1.15).contains(&v) {
-            return 0.0;
-        }
-        let up = v.max(0.0);
-        let bend = cloth.at(x * 2.2 + 3.0, y * 1.6 + self.climbed[0]) - 0.5;
-        let bend = bend * (0.10 + 0.85 * up) * 0.42;
-        let tongue = cloth.at((x + bend) * 4.6, y * 1.55 + self.climbed[1]) - 0.47;
-        let tear = cloth.at((x + bend * 1.4) * 10.5 + 7.0, y * 3.6 + self.climbed[2]) - 0.47;
-        let u2 = u + self.sway[0] * v;
-        let peaks = 0.62 + 0.38 * ((x - h.middle) * 19.0 + self.sway[1]).cos().powi(2);
-        let swell = 0.80 + 0.35 * (self.along[0] + x * 4.0).sin();
-        let high = (1.0 - u2.abs().powf(2.4)).max(0.0) * peaks * swell + 0.02;
-        let f =
-            (1.0 - v / high) * 0.95 + tongue * 1.9 * (0.35 + 0.9 * up) + tear * 0.85 * (0.2 + up);
-        let f = f * step(-0.03, 0.05, v) * step(0.99, 0.90, u.abs());
-        (f.max(0.0) * 1.35).min(1.5) * (0.90 + 0.10 * self.flicker)
+    /// How high the flames stand over each pixel along a sheet `wide` pixels wide with `short`
+    /// to a short side, as a share of how high they reach.
+    fn ridge(&self, h: &Hearth, wide: usize, short: f32) -> Vec<f32> {
+        (0..wide)
+            .map(|i| {
+                let x = (i as f32 + 0.5) / short;
+                let u = (x - h.middle) / h.half;
+                if u.abs() >= 1.0 {
+                    return 0.0;
+                }
+                // Highest over the middle of each pile of logs.
+                let pile = ((u * 0.5 + 0.5) * h.piles() as f32).fract() * 2.0 - 1.0;
+                let swell = 0.88 + 0.16 * (self.along[0] + x * 4.0).sin();
+                let tongues = 0.80 + 0.42 * (x * 13.0 + self.along[1]).cos().powi(2);
+                (1.0 - u.abs().powf(3.2)) * (0.80 + 0.20 * (pile * PI).cos()) * swell * tongues
+            })
+            .collect()
     }
 
-    /// One pixel of the hearth, lit by the fire, with the flames in front of it.
+    /// The light of the flames at `(x, y)`, where they stand `ridge` high: tongues that climb,
+    /// bend what is above them and are torn at the top, dark red at the rim and nearly white
+    /// at the heart.
     #[inline]
-    fn pixel(&self, room: &Room, still: &Still, x: f32, y: f32) -> Rgb {
-        let h = &room.hearth;
-        let u = (x - h.middle) / h.half;
-        // The light on the stones leans the other way from the flames.
-        let ripple = 0.12 * (self.along[1] + x * 3.0).sin();
-        let light = still.lit
-            * self.flicker
-            * (1.0 + ripple - 0.22 * u * self.lean)
-            * (0.55 + 0.75 * self.big);
+    fn at(&self, h: &Hearth, cloth: &Cloth, ridge: f32, x: f32, y: f32) -> Rgb {
+        let v = (h.floor - 0.036 - y) / self.tall;
+        let roof = h.under_arch(x, y);
+        if ridge <= 0.0 || roof <= 0.02 || !(-0.06..2.1).contains(&v) {
+            return [0.0; 3];
+        }
+        let up = v.max(0.0);
+        let bend = (cloth.at(x * 2.0 + 3.0, y * 1.5 + self.climbed[0]) - 0.5) * (0.06 + 0.50 * up);
+        let tongue = cloth.at((x + bend) * 4.2, y * 1.25 + self.climbed[1]);
+        let tear = cloth.at((x + bend * 1.5) * 9.5 + 7.0, y * 2.7 + self.climbed[2]);
+        let rough = (tongue * 0.66 + tear * 0.34 - 0.48) * 2.7;
+        let f = ridge * 1.02 - v + rough * (0.16 + 0.62 * up.min(0.8));
+        if f <= 0.0 {
+            return [0.0; 3];
+        }
+        let side = h.half - (x - h.middle).abs();
+        let f = f
+            * step(-0.06, 0.10, v + 0.05 * (tongue - 0.5))
+            * step(-0.01, 0.05, side)
+            * step(0.02, 0.24, roof);
+        let hot = f * (0.62 + 0.95 * tear) * (1.0 - 0.12 * up);
+        let body = step(0.0, 0.30, f);
+        let l = 0.90 + 0.10 * self.flicker;
+        [
+            RED * step(0.0, 0.34, f) * l,
+            (0.62 * step(0.10, 0.80, hot) + 0.10 * body + 0.16 * step(0.75, 1.2, hot)) * l,
+            (0.05 * body + 0.40 * step(0.62, 1.25, hot)) * l,
+        ]
+    }
+
+    /// How brightly the fire lights what stands over each pixel along canvas `c`: the light on
+    /// the stones leans the other way from the flames, and ripples.
+    fn thrown(&self, h: &Hearth, c: &Canvas) -> Vec<f32> {
+        let short = c.w.min(c.h) as f32;
+        (0..c.w)
+            .map(|i| {
+                let x = (i as f32 + 0.5) / short;
+                let u = (x - h.middle) / h.half;
+                let ripple = 0.12 * (self.along[2] + x * 3.0).sin();
+                self.flicker * (1.0 + ripple - 0.22 * u * self.lean) * (0.55 + 0.75 * self.big)
+            })
+            .collect()
+    }
+
+    /// One pixel of the hearth with `thrown` of the fire's light on it and `flame` before it.
+    #[inline]
+    fn pixel(&self, room: &Room, still: &Still, thrown: f32, flame: Rgb, (x, y): At) -> Rgb {
+        let light = still.lit * thrown;
         let mut p = [
             still.stone[0] * light * 1.75,
             still.stone[1] * light * 1.02,
@@ -449,11 +507,11 @@ impl Blaze {
             let e = still.ember * (0.45 + 0.75 * glow) * self.coals;
             add(&mut p, [1.25, 0.42, 0.08], e);
         }
-        let hot = self.at(h, &room.cloth, x, y);
-        if hot > 0.0 {
-            let hides = 0.75 * (hot * 1.7).min(1.0);
-            let flame = heat(hot);
-            p = std::array::from_fn(|i| p[i] * (1.0 - hides) + flame[i]);
+        if flame[0] > 0.0 {
+            // A log stands dark before the fire behind it.
+            let before = 1.0 - still.front;
+            let hides = 0.70 * (flame[0] / RED).min(1.0) * before;
+            p = std::array::from_fn(|i| p[i] * (1.0 - hides) + flame[i] * before);
         }
         p
     }
@@ -508,6 +566,10 @@ pub(super) fn draw(s: &Scene) -> Frame {
     let mut air = Sheet::dark(&s.c);
     let many = 65.0 * h.half * (0.5 + big) + 30.0 * s.pulse.beat_hit;
     sparks(&mut air, &h, s.t, many as usize, moment.map(|m| m - 0.35));
+    let mut fire = Sheet::half(&s.c);
+    let ridge = blaze.ridge(&h, fire.wide, fire.short);
+    let short = fire.short;
+    fire.redo(|(x, y), _| blaze.at(&h, &room.cloth, ridge[(x * short) as usize], x, y));
     let mut glow = Sheet::small(&s.c);
     let fires = ((h.half / 0.5).round() as usize).max(1);
     for i in 0..fires {
@@ -527,15 +589,21 @@ pub(super) fn draw(s: &Scene) -> Frame {
         glow.light((top.0, top.1 - 0.03), 0.42, [0.62 * l, 0.34 * l, 0.11 * l]);
         flame(&mut air, top, 0.062, s.t, i as f32 * 2.3);
     }
-    let (air, glow) = (Arc::new(air), Arc::new(glow));
+    if h.candles().len() > 1 {
+        // The wreath hangs in the light of the candles on both sides of it.
+        glow.light((h.middle, h.mantel - 0.44), 0.56, [0.34, 0.20, 0.09]);
+    }
+    let thrown = blaze.thrown(&h, &s.c);
+    let (air, glow, fire) = (Arc::new(air), Arc::new(glow), Arc::new(fire));
     let drawn = {
         let (air, glow, c) = (Arc::clone(&air), Arc::clone(&glow), s.c);
+        let fire = Arc::clone(&fire);
         let short = c.w.min(c.h) as f32;
         c.paint(s.color, move |x, y| {
             let i = y as usize * c.w as usize + x as usize;
             let at = ((x as f32 + 0.5) / short, (y as f32 + 0.5) / short);
             let still = &room.still.at[i];
-            let mut p = blaze.pixel(&room, still, at.0, at.1);
+            let mut p = blaze.pixel(&room, still, thrown[x as usize], fire.soft(x, y), at);
             add(&mut p, air.at[i], 1.0);
             // The small lights light the stone and the fir near them, and a little of the air.
             let near = glow.soft(x, y);
@@ -549,5 +617,6 @@ pub(super) fn draw(s: &Scene) -> Frame {
     };
     Sheet::done(air);
     Sheet::done(glow);
+    Sheet::done(fire);
     drawn
 }

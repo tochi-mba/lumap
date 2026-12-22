@@ -3,7 +3,7 @@
 //! chase each other in four patterns that melt into one another; with music they answer the
 //! beat. At the big moment the lights run up from the floor and the star bursts.
 
-use super::sheet::{add, chance, edge, lay, mix, shown, step, swing, times, At, Rgb, Sheet};
+use super::sheet::{chance, edge, lay, mix, shown, step, swing, times, At, Rgb, Sheet};
 use super::{kept, Canvas, Scene};
 use crate::Frame;
 use std::f32::consts::{PI, TAU};
@@ -18,6 +18,8 @@ const COLOURS: [Rgb; 5] = [
     [1.0, 0.16, 0.62],
 ];
 const WARM: Rgb = [1.0, 0.66, 0.26];
+/// The light of the star.
+const GOLD: Rgb = [1.0, 0.76, 0.34];
 /// How many seconds one pattern of the lights is on before it melts into the next.
 const PATTERN: f64 = 16.0;
 /// How often the lights run up by themselves, and how long that takes, in seconds.
@@ -43,6 +45,13 @@ impl Fir {
     fn level(&self, v: f32) -> f32 {
         self.top + self.tall * (0.04 + 0.86 * v.powf(0.95))
     }
+
+    /// The middle of its star and how far the points reach, on a picture `ay` tall: it stands
+    /// on the topmost boughs.
+    fn star(&self, ay: f32) -> (At, f32) {
+        let r = 0.050 * (0.55 + 0.45 * self.size) * if ay < 1.7 { 1.0 } else { 1.25 };
+        ((self.middle, self.level(0.0) - r * 0.60), r)
+    }
 }
 
 /// One light on a tree.
@@ -58,9 +67,11 @@ struct Bulb {
     size: f32,
 }
 
-/// Everything about the trees that stands still: what they reflect, and where the lights hang.
+/// Everything about the trees that stands still: what they reflect, the stars (the rays of each
+/// and its body), and where the lights hang.
 struct Stand {
     fir: Sheet<Rgb>,
+    stars: Sheet<[f32; 2]>,
     trees: Vec<Fir>,
     bulbs: Vec<Bulb>,
 }
@@ -262,6 +273,7 @@ const BAUBLES: [Rgb; 4] = [
 fn stand(c: &Canvas, coloured: bool) -> Stand {
     let (ax, ay) = (c.ax as f32, c.ay as f32);
     let mut fir = Sheet::filled(c, [0.0; 3]);
+    let mut stars = Sheet::filled(c, [0.0; 2]);
     let trees = trees(ax, ay);
     let mut bulbs = Vec::new();
     for (k, tree) in trees.iter().enumerate() {
@@ -276,13 +288,8 @@ fn stand(c: &Canvas, coloured: bool) -> Stand {
             [0.30, 0.17, 0.09],
             1.0,
         );
-        fir.stroke(
-            (middle - wide * 0.10, foot - 0.02),
-            (middle + wide * 0.10, foot - 0.02),
-            (wide * 0.03, wide * 0.03),
-            [0.42, 0.12, 0.08],
-            1.0,
-        );
+        let (at, r) = tree.star(ay);
+        star(&mut stars, at, r);
         boughs(&mut fir, tree, k + 3);
         hang(&mut bulbs, tree, k);
         let count = (6.0 + tree.tall * 17.0) as usize;
@@ -310,7 +317,12 @@ fn stand(c: &Canvas, coloured: bool) -> Stand {
             gift(&mut fir, foot, size, paper, ribbon);
         }
     }
-    Stand { fir, trees, bulbs }
+    Stand {
+        fir,
+        stars,
+        trees,
+        bulbs,
+    }
 }
 
 /// Winds the lights round a tree, `k`th of them, those on its near side.
@@ -392,11 +404,11 @@ fn level(s: &Scene, b: &Bulb, moment: Option<f32>) -> f32 {
     v
 }
 
-/// The star on top of a tree: five points, folded so that it looks solid, and its rays.
-fn star(air: &mut Sheet<Rgb>, at: At, r: f32, shine: f32) {
-    let px = air.px() * 1.2;
+/// The star on top of a tree: its rays, and five points folded so that it looks solid.
+fn star(stars: &mut Sheet<[f32; 2]>, at: At, r: f32) {
+    let px = stars.px() * 1.2;
     let reach = r * 5.0;
-    air.near(at, reach, |p, x, y| {
+    stars.near(at, reach, |p, x, y| {
         let (dx, dy) = (x - at.0, y - at.1);
         let d = dx.hypot(dy);
         if d > reach {
@@ -411,14 +423,14 @@ fn star(air: &mut Sheet<Rgb>, at: At, r: f32, shine: f32) {
         let rim = r * cleft.1 / (cos * cleft.1 - sin * (cleft.0 - r));
         let body = edge(rim - d, px);
         let lit = (a / (PI / 5.0)).rem_euclid(2.0) < 1.0;
-        let fold = 0.77 + if lit { 0.38 * (1.0 - k) } else { 0.0 };
+        let fold = 0.66 + if lit { 0.52 * (1.0 - k) } else { 0.0 };
         let ray = (a * 2.0).cos().max(0.0).powi(24)
             + 0.6 * (-(a * 2.0).cos()).max(0.0).powi(24)
             + 0.5 * (-(a * 4.0).cos()).max(0.0).powi(20);
         let halo = 0.55 * (1.0 - d / (r * 2.6)).max(0.0).powi(2)
             + 0.35 * ray * (1.0 - d / reach).max(0.0).powi(2);
-        let body = body * 1.05 * fold * (0.7 + 0.4 * shine);
-        add(p, [1.0, 0.76, 0.34], shine * halo + body);
+        p[0] += halo;
+        p[1] += body * 1.05 * fold;
     });
 }
 
@@ -463,32 +475,32 @@ pub(super) fn draw(s: &Scene) -> Frame {
     let burst = moment.map_or(0.0, |m| {
         step(2.4, 2.6, m) * (-(m - 2.6).max(0.0) * 0.7).exp() * (1.0 - step(5.5, 7.0, m))
     });
+    let shine = 0.85 + 0.12 * swing(s.t, 1.3, 0.0) + 0.35 * s.pulse.beat_hit * s.pulse.env;
     for tree in &stand.trees {
         // Warm light on the gifts, from the room.
         let foot = (tree.middle, s.c.ay as f32 - 0.10);
         glow.light(foot, tree.wide * 0.60, [0.55, 0.42, 0.28]);
-        let top = (tree.middle, tree.top - 0.012);
-        let shine =
-            0.85 + 0.12 * swing(s.t, 1.3, tree.middle) + 0.35 * s.pulse.beat_hit * s.pulse.env;
+        let (top, _) = tree.star(s.c.ay as f32);
         let light = times([0.80, 0.56, 0.24], shine + 2.2 * burst);
         glow.light(top, 0.26 * tree.size + 0.05, light);
         if let Some(into) = moment.filter(|m| *m > 2.5) {
             dust(&mut air, top, 0.05 * tree.size, into - 2.5, s.t);
         }
-        let tall = if s.c.ay < 1.7 { 1.0 } else { 1.25 };
-        let r = 0.050 * (0.55 + 0.45 * tree.size) * tall;
-        star(&mut air, top, r, shine + 1.6 * burst);
     }
+    let rays = shine + 1.6 * burst;
+    let body = 0.7 + 0.4 * rays;
     let (glow, air) = (Arc::new(glow), Arc::new(air));
     let drawn = {
         let (glow, air, c) = (Arc::clone(&glow), Arc::clone(&air), s.c);
         c.paint(s.color, move |x, y| {
             let i = y as usize * c.w as usize + x as usize;
             let (fir, near, lit) = (stand.fir.at[i], glow.soft(x, y), air.at[i]);
+            let [halo, solid] = stand.stars.at[i];
+            let star = halo * rays + solid * body;
             let (u, v) = c.uv(x, y);
             let ends = step(c.px as f32 * 0.5, 0.03, c.border(u, v) as f32);
             shown(std::array::from_fn(|j| {
-                (fir[j] * (0.30 + 1.20 * near[j]) + 0.05 * near[j] + lit[j]) * ends
+                (fir[j] * (0.30 + 1.20 * near[j]) + 0.05 * near[j] + lit[j] + star * GOLD[j]) * ends
             }))
         })
     };

@@ -254,7 +254,7 @@ fn night(plan: &Plan, px: f32, x: f32, y: f32) -> Rgb {
             cloud(dx / r * 1.3 + 3.0, dy / r * 1.3 + 9.0, 1.0, 4),
         );
         let l =
-            0.86 + 0.14 * cloud(x * 17.0, y * 17.0, 3.0, 3) - 0.24 * seas - 0.18 * (d / r).powi(4);
+            1.04 + 0.14 * cloud(x * 17.0, y * 17.0, 3.0, 3) - 0.24 * seas - 0.18 * (d / r).powi(4);
         lay(&mut p, [l, l * 0.97, l * 0.88], disc);
     } else if k < 0.8 {
         // Stars as big as they look, whatever the picture's size.
