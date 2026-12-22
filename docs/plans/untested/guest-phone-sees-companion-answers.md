@@ -73,3 +73,26 @@ The companion's session side is another writer's (`crates/lumap-session/src/stat
 needed: `Tracked` turns the `Err` into the `done` event the page reads. Test, over the real socket
 as `keyboard_companion_tests` does it: two guests' streams, two asks from one in 20 seconds, the
 sentence on that stream and not on the other.
+
+## Second reading 2026-12-22
+
+**Send back: the guest's box waits for the session half and a decision.** Read, not built.
+
+- What a guest's ask does today (`tell_companion_as`, `local_intent_allowed`): it is not only
+  refused or answered, it **runs**. The first group is `DoesIt` for a guest: put, move or take away
+  scene pieces, brightness, notes and timers, take any note off the wall, end quiet or focus and turn
+  the scene's sound on, move the companion, say any words aloud (written only, in the quiet hours).
+  One change in 20 seconds for each remembered phone; phones not remembered share one. Questions
+  have no limit. A refusal runs nothing, and reaches the phone as done.
+- What it cannot do: say yes, start a Claude run or spend (`handle_not_mine`,
+  `companion_may_spend`), save, scan, go live, undo, or see through the camera. The words do enter
+  the event feed an outside AI reads, with nothing saying that a guest wrote them.
+- None of it is new: the link could send this before. The box makes it easy, so **it is off now**
+  (`GUEST_ASK_BOX` in `wire.rs`); the page's half stays and its page tests turn it on themselves.
+  The guide, the changelog and the to-do say so.
+- The page builds the answer with `textContent` (`setText`); a guest gets no companion turns.
+- The line after an answer on the owner's phone is sound: it says what was pressed, not what was done.
+
+For the lane: `cargo nextest run -p lumap-control --all-features -E 'test(/web::wire/)'` first. Most
+likely to fail: the key counts in `wire.rs`, clippy on a constant `false` in `&&`, the names list
+(`docs/ordinary-names.txt` still has *Ask the companion*, which is still in `remote.html`).

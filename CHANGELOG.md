@@ -10,7 +10,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - The phone remote's `?` keeps its word list on the phone, so it answers at once and with the computer away, and *Words on this page* says what **GO**, **Hold to Blackout** and **Launch** do.
 - The phone remote shows what came back from last night, or which projector is still missing, and **Noted** takes the note away there and in lumap.
-- A guest's phone has a box to ask the companion for something while it is on, and says under it why not when that link may not ask for it. The owner's phone says what became of a question it answered, or that it was too late.
+- The owner's phone says what became of a question from the companion that it answered, or that it was too late.
 - On the phone remote, **Hold to talk** says in the page where your voice goes before it listens, and keeps it on the phone where the browser can.
 - On the phone remote, scanning the guest code no longer turns the owner's phone into a guest, a one-tap link shows a button instead of acting when the page loads or reloads, a full room says *The room is full* instead of *Reconnecting...* for ever, and Master and the show's position move on a drag, not a tap.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.

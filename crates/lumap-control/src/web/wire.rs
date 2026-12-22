@@ -98,7 +98,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "recording": show && state.recording,
         "wall": if show || room { state.wall.as_str() } else { "" },
         "last_night": if show || room { state.last_night.as_str() } else { "" },
-        "guest_ask": role == RemoteRole::Guest && companion_is_on(state),
+        "guest_ask": GUEST_ASK_BOX && role == RemoteRole::Guest && companion_is_on(state),
         "transport": state
             .transport
             .filter(|_| show)
@@ -144,7 +144,13 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
     })
 }
 
-/// Whether a guest's page has a box to ask the companion in: all a guest is told about it.
+/// Whether a guest's page offers its *Ask the companion* box at all. Off: a guest's words run (a
+/// note taken off the wall, quiet ended, words said aloud), and a refusal inside the session still
+/// reaches the phone as done (`todo/guest-phone-sees-companion-answers.md`). It is only the box:
+/// what a guest's link may ask is [`RemoteRole::permits`]'s.
+const GUEST_ASK_BOX: bool = false;
+
+/// Whether the companion is on, so there is somebody to ask: all a guest is told about it.
 fn companion_is_on(state: &RemoteState) -> bool {
     state
         .companion
@@ -731,26 +737,25 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_is_told_only_that_the_companion_can_be_asked() {
+    fn no_page_offers_a_guest_the_companion_yet_and_a_guest_is_told_nothing_of_it() {
         let mut state = busy();
         if let Some(companion) = state.companion.as_mut() {
             companion["turns"] = json!([{ "speaker": "you", "text": "somebody else's words" }]);
         }
         let guest = wire_state(&state, RemoteRole::Guest);
-        assert_eq!(guest["guest_ask"], true);
         assert_eq!(guest["companion"], Value::Null);
         assert!(!guest.to_string().contains("somebody else's words"));
         for role in RemoteRole::ALL {
-            let told = wire_state(&state, role)["guest_ask"] == true;
-            assert_eq!(told, role == RemoteRole::Guest, "{role:?}");
+            assert_eq!(wire_state(&state, role)["guest_ask"], false, "{role:?}");
         }
-        // Off, or not said: no box.
+        assert!(companion_is_on(&state));
+        // Off, or not said: nobody to ask.
         if let Some(companion) = state.companion.as_mut() {
             companion["enabled"] = json!(false);
         }
-        assert_eq!(wire_state(&state, RemoteRole::Guest)["guest_ask"], false);
+        assert!(!companion_is_on(&state));
         state.companion = None;
-        assert_eq!(wire_state(&state, RemoteRole::Guest)["guest_ask"], false);
+        assert!(!companion_is_on(&state));
     }
 
     #[test]

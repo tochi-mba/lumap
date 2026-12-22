@@ -24,9 +24,8 @@ A *Guest remote* may also send the companion a message for everyday room changes
 change every 20 seconds for each paired phone (guests on the link without pairing share one 20
 seconds, however many tabs they open); for a second change sooner the companion says on the wall
 that guests may ask for one change every 20 seconds, and how long is left. A question such as the time is not a change.
-While the companion is on, a guest's page has a box for it, *Ask the companion*. When lumap refuses
-what was asked, that phone alone says so under the box, and after a change too soon **Send** counts
-the seconds until the next one. A guest is never shown what other people asked or were answered.
+The guest's page has no box for such a message yet, and a guest is never shown what other people
+asked or were answered.
 A message with words such as "save", "delete", "scan", "camera", "key", "file", "blackout",
 "go live", "stop show" or "undo" in it is refused before the companion sees it, and anything the
 companion would ask first about is refused for a guest outright. Going live, leaving show mode,
