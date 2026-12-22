@@ -8,7 +8,6 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
-- With *Snap* on, a surface that already lies on a line can be dragged a pixel or two off it: it no longer sticks and then jumps. It catches there again once it has been away, and every other line catches as before.
 - **Who sees what**, on the Camera card in Rig: a small map of each scanned projector shows which part every camera sees, and says in words where no camera looks.
 - The last page of **Light up my wall** says how to see your show again tomorrow, the pill in the top bar says *Wall: on* or *Wall: off*, *Scan my room* on an empty show asks for a projector first, *Go to Rig* on a camera error goes to the camera, and *Start fresh instead* is remembered.
 - A look that is too heavy for your computer is named: the status bar and the show screen say *Aurora is slow here* instead of *Smooth*, and films and cameras keep moving beside it.
@@ -249,6 +248,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- With *Snap* on, a surface that already lies on a line can be dragged a pixel or two off it: it no longer sticks and then jumps. It catches there again once it has been away, and every other line catches as before.
 - While a scan runs, *Camera on* and the scan's window say that photos of your room are kept and where, instead of "Nothing is recorded." The switch that turns the camera off now has one name everywhere, and *Borrow a Colour* no longer says that a show runs after it has ended.
 - A locked surface now stays as it is: Fill the whole picture, Align, the Precise numbers, cut-outs, the arrow keys and Delete leave it alone and say *"wall-left is locked. Press L to unlock it."* Its card shows a padlock and **Unlock this surface**, and clicks and drags on the canvas go through it to what is under it. Its content, opacity, level and cues still change.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
