@@ -286,6 +286,8 @@ pub(super) struct Writer {
     notes: Vec<String>,
     over: bool,
     clock: Arc<dyn Fn() -> Instant + Send + Sync>,
+    /// The date and time that decides how long a leftover has lain untouched.
+    pub(super) today: fn() -> SystemTime,
     /// For another camera's film of a take: its camera's name and the take's number, which the
     /// show's camera claimed (`<show> - take NN - <camera>.mp4`).
     angle: Option<(String, u32)>,
@@ -329,6 +331,7 @@ impl Writer {
             notes: Vec::new(),
             over: false,
             clock,
+            today: SystemTime::now,
             angle: None,
         }
     }
@@ -543,7 +546,7 @@ impl Writer {
         if (self.plan.space)(dir).is_some_and(|free| free < FLOOR) {
             return Err("the disk is almost full".into());
         }
-        let left = files::leftovers(&*self.encoders, dir, SystemTime::now());
+        let left = files::leftovers(&*self.encoders, dir, (self.today)());
         // Said once a take: the other cameras' films go into the same folder.
         if self.angle.is_none() {
             self.notes.extend(left.note());

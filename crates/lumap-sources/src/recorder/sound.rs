@@ -484,6 +484,7 @@ mod tests {
     #[test]
     fn the_film_with_sound_takes_the_silent_ones_place_only_when_it_is_complete() {
         let dir = tempfile::tempdir().unwrap();
+        crate::recorder::mark::needs_made_times(dir.path());
         let fake = FakeEncoders::default();
         let film = |name: &str| {
             let file = dir.path().join(name);

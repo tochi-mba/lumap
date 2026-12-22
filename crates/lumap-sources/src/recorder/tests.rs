@@ -531,21 +531,10 @@ fn held_in(dir: &Path) -> Vec<(String, Vec<u8>)> {
     files
 }
 
-/// Makes every file of `dir` two hours old.
-fn age(dir: &Path) {
-    let then = SystemTime::now() - Duration::from_hours(2);
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let file = std::fs::File::options()
-            .write(true)
-            .open(entry.unwrap().path())
-            .unwrap();
-        file.set_modified(then).unwrap();
-    }
-}
-
 #[test]
 fn a_new_recording_finishes_only_what_lumap_left_and_touches_nobody_elses_film() {
     let dir = tempfile::tempdir().unwrap();
+    super::mark::needs_made_times(dir.path());
     let cam = Cam::new("camera over a folder of films (record test)");
     cam.show(room(90));
     // lumap stops under a recording: its writer goes without finishing the film.
@@ -577,9 +566,12 @@ fn a_new_recording_finishes_only_what_lumap_left_and_touches_nobody_elses_film()
     let theirs = "Night - take 05.recording.mp4";
     put(theirs);
     let night = FileMark::put(&dir.path().join(theirs)).unwrap();
-    age(dir.path());
 
+    // Two hours on. The writer is told so, and the files are not made to look older: on a Mac
+    // that would change when they were made as well, which their marks go by.
+    let hours_on = || SystemTime::now() + Duration::from_hours(2);
     let mut rig = Rig::new(&[dir.path()]);
+    rig.writer.today = hours_on;
     rig.feed(Some(&cam.stream));
     assert!(rig.run(0));
     let said = |name: &str| (name.to_string(), name.as_bytes().to_vec());
@@ -611,6 +603,7 @@ fn a_new_recording_finishes_only_what_lumap_left_and_touches_nobody_elses_film()
     // The other lumap is gone: the next recording finishes its film, and still nothing else.
     drop(night);
     let mut next = Rig::new(&[dir.path()]);
+    next.writer.today = hours_on;
     next.feed(Some(&cam.stream));
     assert!(next.run(0));
     let files = held_in(dir.path());

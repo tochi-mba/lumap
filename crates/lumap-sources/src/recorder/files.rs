@@ -584,6 +584,7 @@ mod tests {
     #[test]
     fn a_persons_film_put_where_a_marked_one_was_is_left_alone_and_told_of() {
         let dir = tempfile::tempdir().unwrap();
+        mark::needs_made_times(dir.path());
         let fake = FakeEncoders::default();
         let name = "Dream - take 01.recording.mp4";
         let film = dir.path().join(name);
@@ -607,8 +608,35 @@ mod tests {
     }
 
     #[test]
+    fn a_film_whose_mark_does_not_say_when_it_was_made_is_left_alone() {
+        // What a drive that keeps no such time leaves, on whatever drive the test runs.
+        let dir = tempfile::tempdir().unwrap();
+        let silent = dir.path().join("Dream - take 02.mp4");
+        std::fs::write(&silent, b"silent").unwrap();
+        let name = "Dream - take 01.recording.mp4";
+        let marked = [dir.path().join(name), sound_temp(&silent)];
+        for file in &marked {
+            std::fs::write(file, b"film").unwrap();
+            drop(FileMark::put(file).unwrap());
+            let mark = mark::path_for(file);
+            let text = std::fs::read_to_string(&mark).unwrap();
+            let words = text.lines().next().unwrap();
+            std::fs::write(&mark, format!("{words}\n")).unwrap();
+        }
+        let later = SystemTime::now() + Duration::from_mins(2);
+        let left = leftovers(&FakeEncoders::default(), dir.path(), later);
+        assert_eq!((left.finished, left.untouched), (0, vec![name.to_string()]));
+        for file in &marked {
+            assert_eq!(std::fs::read(file).unwrap(), b"film");
+        }
+        // The silent film, the two files and their marks.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 5);
+    }
+
+    #[test]
     fn interrupted_recordings_are_finished_the_next_time() {
         let dir = tempfile::tempdir().unwrap();
+        mark::needs_made_times(dir.path());
         let fake = FakeEncoders::default();
         let part = |name: &str| dir.path().join(format!("{name}{PART_SUFFIX}"));
         std::fs::write(part("Dream - take 01"), b"one").unwrap();
@@ -678,6 +706,7 @@ mod tests {
     #[test]
     fn a_film_that_is_being_written_is_not_a_leftover_however_old_it_looks() {
         let dir = tempfile::tempdir().unwrap();
+        mark::needs_made_times(dir.path());
         let fake = FakeEncoders::default();
         let part = dir.path().join("Dream - take 01.recording.mp4");
         std::fs::write(&part, b"film").unwrap();

@@ -188,3 +188,57 @@ Risks left:
   beat cut; `multicam::record_multi_angle_take` (called by its own test only) writes with `-y`.
 
 Verdict: needs a third reader, then ready for the proving lane.
+
+## Third reading
+
+Read 2026-12-22 by someone who wrote neither part. Read only: nothing was built or run.
+
+Changed:
+
+- **The writer's big test would have failed on a Mac, and perhaps on Windows.** It made files two
+  hours old with `File::set_modified`. A Mac moves the time a file was made back with it, so no
+  mark would have fitted its film. On Windows a handle that wrote to a mark may set its time again
+  when it closes (the "Night" film). Both are from knowledge of those systems, not tried. The test
+  no longer touches the files: `Writer` has a field `today` (the system's clock, `writer.rs`) and
+  the test's writers are told it is two hours later. The risk about "Night" above is gone with it.
+- **Drives that do not say when a file was made** (some temporary folders in memory). The tests
+  that have lumap finish a film fail there at once and say why (`mark::needs_made_times`); they do
+  not skip. A new test proves the other half on any drive:
+  `recorder::files::tests::a_film_whose_mark_does_not_say_when_it_was_made_is_left_alone`.
+- Two to-dos: `a-card-pull-replaces-no-film` and `a-finished-film-is-on-the-disk`.
+
+Walked, and left as it is:
+
+- Between claiming the finished name and writing over it nothing looks again. The rename follows
+  at once. ffmpeg opens the file as soon as it has read the start of the part file, usually well
+  under a second. Another lumap cannot take the name (`create_new`), and a person's copy finds a
+  file there and is asked. A look just before starting ffmpeg would not narrow that.
+- The part file goes only after ffmpeg ended well and the film it wrote, by the name it was really
+  given, is not empty. A timeout or a bad ending removes only the claimed file and keeps the part.
+- lumap ending between the claim and the end of the write leaves an empty or half film at the
+  plain name for good. It is never taken for finished: the next recording makes `(recovered)` from
+  the part file. If that happens twice, both names are taken and the part file stays, marked, with
+  a line in the log only; the recording's result does not name it.
+- Every `None` and error of the creation time ends in "does not fit", and that returns before any
+  remove, rename or write. `make_temp` then finds the name taken and the film stays silent.
+- What is found by listing is looked at with `symlink_metadata` before it is opened, finished or
+  removed; a link is refused. `create_new` does not follow one. A link swapped in between the look
+  and the act is not guarded against.
+- `File::try_lock`, `TryLockError`, `created`, `from_mins`, the error conversions and the changed
+  signatures were read against their callers; none is outside `recorder/`.
+
+Ways left in which a person's film is taken for lumap's:
+
+- Windows gives a file the creation time of one of the same name that left the folder less than
+  15 seconds before. A film put under an interrupted recording's exact part name that quickly fits
+  its mark. So does one copied over the part file itself, on any system.
+- What happens then: it is copied into `<take>.mp4` without encoding it again and the part name
+  goes. The pictures are kept; a second sound track would not be. It needs lumap's part name and
+  a crash first, so it is left.
+
+For the lane, on Windows: if ffmpeg's `-y` did not keep the creation time, no test here would fail,
+since the tests use stand-in encoders. Interrupted films would be named and never finished. Only
+the hand check with the real ffmpeg shows it. If writing over a file with `std::fs::write` did not
+keep it, `a_mark_knows_the_file_it_was_put_for_from_one_put_in_its_place` would fail.
+
+Verdict: ready for the proving lane.

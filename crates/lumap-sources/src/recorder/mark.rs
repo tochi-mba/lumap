@@ -177,6 +177,18 @@ impl FileMark {
     }
 }
 
+/// Fails a test that has lumap finish a film where the drive does not say when files were made:
+/// there lumap leaves every film alone, and the test would fail further on without saying why.
+#[cfg(test)]
+pub(super) fn needs_made_times(dir: &Path) {
+    assert!(
+        made_at(dir).is_some(),
+        "the drive of {} does not say when a file was made: run this test with the temporary \
+         folder on one that does",
+        dir.display()
+    );
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -210,6 +222,7 @@ mod tests {
     #[test]
     fn a_mark_knows_the_file_it_was_put_for_from_one_put_in_its_place() {
         let dir = tempfile::tempdir().unwrap();
+        needs_made_times(dir.path());
         let film = dir.path().join("Dream - take 01.recording.mp4");
         std::fs::write(&film, b"").unwrap();
         drop(FileMark::put(&film).unwrap());
