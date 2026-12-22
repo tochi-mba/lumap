@@ -29,6 +29,7 @@ Break
 + Show surface
 + Someone comes in
 A colour for each app
+A depth picture of the room
 A desk
 A film plays or is held
 A film starts again at its end
@@ -1056,6 +1057,7 @@ Link stays open
 List hits too
 LISTEN
 Listen again
+Listen to other programs
 Listen to the songs again
 Listen to this song again
 Listening
@@ -1546,6 +1548,7 @@ Purpose
 Put content
 Put everything back right now
 Put it back
+Put it in
 Put it over the whole room
 Put on a display
 Put on...
@@ -2041,6 +2044,7 @@ Still face
 Still to do
 Stop
 Stop allowing
+Stop sending what other programs play
 Stop clip
 Stop game
 Stop game mode
@@ -2145,6 +2149,7 @@ The copied surface, centred on this spot
 The line
 The music has lost a file: ...
 The phone game pad's launch button
+The photo of the room
 The phone game pad's restart button
 The phone game pad's stick
 The projector is gone
