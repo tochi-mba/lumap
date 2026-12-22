@@ -318,7 +318,43 @@ impl WeatherFeed {
     }
 }
 
-/// The widget's text for its weather: what was fetched, a plain sentence when fetching
+/// What each place's weather is waiting for or why it did not come, for the inspector: nothing of
+/// it is said on the wall.
+static WAITING: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// The words a widget draws for `place` when `answer` is what came of asking: the weather, or
+/// none, and then the inspector can say why (see [`waiting_for`]).
+pub(super) fn on_the_wall(place: &str, answer: Option<Result<String, String>>) -> String {
+    let mut all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let place = place.trim();
+    all.retain(|(of, _)| of != place);
+    match answer {
+        Some(Ok(text)) => text,
+        other => {
+            // More places than anyone types: the oldest goes.
+            if all.len() >= 32 {
+                all.remove(0);
+            }
+            all.push((place.to_string(), shown_text(place, other)));
+            String::new()
+        }
+    }
+}
+
+/// What the weather for `place` is waiting for, or why it did not come; `None` once it is there
+/// or before anything asked.
+#[must_use]
+pub fn waiting_for(place: &str) -> Option<String> {
+    if place.trim().is_empty() {
+        return Some(shown_text(place, None));
+    }
+    let all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+    all.iter()
+        .find(|(of, _)| of == place.trim())
+        .map(|(_, said)| said.clone())
+}
+
+/// What is said of a place's weather: what was fetched, a plain sentence when fetching
 /// failed, or a word that it is on its way.
 #[must_use]
 pub fn shown_text(place: &str, answer: Option<Result<String, String>>) -> String {
@@ -396,7 +432,7 @@ mod tests {
         assert!(parse_forecast(r#"{"current":{}}"#).is_err());
         let text = f.as_text("Lagos");
         assert_eq!(text, "28 C Light rain in Lagos\n28 29 30 30");
-        let drawn = crate::widget::kinds::weather(&text);
+        let drawn = crate::widget::weather(&text);
         assert_eq!(drawn.temp.as_deref(), Some("28 C"));
         assert_eq!(drawn.sky, "Light rain in Lagos");
         assert_eq!(drawn.hourly.len(), 4);
@@ -437,6 +473,7 @@ mod tests {
         let fake = Arc::new(Fake::default());
         let mut cfg = WidgetConfig::preset(WidgetKind::WeatherLocal);
         cfg.place = "Lagos".into();
+        cfg.text = "14 C Clear sky".into();
         // Internet off: the typed weather, and nothing asked.
         let mut src =
             crate::widget::WidgetSource::with_weather(cfg.clone(), WeatherFeed::new(fake.clone()));
@@ -447,6 +484,10 @@ mod tests {
         cfg.allow_internet = true;
         crate::FrameSource::configure(&mut src, &lumap_core::project::SourceKind::Widget(cfg));
         let waiting = crate::FrameSource::frame(&mut src, 1.0).unwrap();
+        assert!(
+            waiting_for("Lagos").is_some_and(|s| s.contains("Fetching")),
+            "said in the inspector, not on the wall"
+        );
         src.wait_for_weather();
         let fetched = crate::FrameSource::frame(&mut src, 1.0).unwrap();
         assert_eq!(fake.calls.load(Ordering::SeqCst), 2);

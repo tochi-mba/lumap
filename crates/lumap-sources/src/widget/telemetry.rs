@@ -2,7 +2,8 @@
 //! sparklines. The readings come from [`crate::live_input::telemetry`]; the frame rate is the
 //! widget's own count of how often it is asked for a frame.
 
-use super::draw::Ctx;
+use super::ctx::{Ctx, GAP, SECOND, SMALL};
+use super::layout::{Area, Arrangement};
 use crate::live_input::telemetry::Reading;
 use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -118,79 +119,81 @@ impl HudHistory {
     }
 }
 
-/// Four rings of three-quarter arcs on the left, a row each on the right: name, value and a
-/// sparkline of the last minute.
+/// Four rings of three-quarter arcs, and for each its name, its value and a sparkline of the last
+/// minute. With no reading, the empty rings alone.
 pub(crate) fn system_hud(c: &mut Ctx<'_, '_>) {
     let live = c.live;
     let none = HudHistory::default();
     let hud = live.hud.as_ref().unwrap_or(&none);
     let gauges = hud.gauges();
-    let (gx, gy, side) = c.graphic();
+    let at = c.parts();
+    let blank = hud.is_empty() || hud.silent();
+    let place = if blank {
+        c.body().square()
+    } else {
+        at.graphic
+    };
+    let (gx, gy) = place.at(0.5, 0.5);
     let s = c.look.stroke;
-    let outer = side * 0.46;
-    let band = outer / 5.2;
+    let outer = place.w * 0.46;
+    let band = outer / 4.8;
     let from = FRAC_PI_2 + PI / 4.0;
     let sweep = PI * 1.5;
     for (i, g) in gauges.iter().enumerate() {
         let r = outer - band * i as f32;
-        let width = (band * 0.42).max(2.0) * s.min(1.5);
+        let width = (band * 0.5).max(2.0) * s.min(1.5);
         c.canvas
             .arc(gx, gy, r, width, from, sweep, c.soft_ink(0.16));
-        if let Some(v) = g.share {
+        let share = c.eased(("gauge", i), g.share.unwrap_or(0.0));
+        if g.share.is_some() {
             let alpha = 0.95 - 0.15 * i as f32;
-            c.canvas.arc(
-                gx,
-                gy,
-                r,
-                width,
-                from,
-                sweep * v.max(0.01),
-                c.accent_ink(alpha).glow(0.3, 5.0),
-            );
+            let ink = c.accent_ink(alpha).glow(0.3, 6.0);
+            c.canvas
+                .arc(gx, gy, r, width, from, sweep * share.max(0.01), ink);
         }
     }
-    let (x, w) = c.column();
-    if hud.is_empty() || hud.silent() {
-        let size = (c.b.body_h() * 0.1).clamp(9.0, 20.0);
-        let note = if hud.is_empty() {
-            "Reading this computer..."
-        } else {
-            "This system gives no readings yet"
-        };
-        let h = c.b.body_h();
-        c.block(note, (x, c.b.body[1], w, h), (size, 8.0), c.soft_ink(0.85));
+    if blank {
         return;
     }
-    let row = c.b.body_h() / 4.0;
-    let size = (row * 0.34).clamp(8.0, 20.0);
-    for (i, g) in gauges.iter().enumerate() {
-        let top = c.b.body[1] + row * i as f32;
-        let mid = top + row * 0.3;
-        let name_w = w * 0.3;
-        c.line(g.name, (x, mid), size, name_w, 0.0, c.accent_ink(0.85));
-        c.line(
-            &g.words,
-            (x + w, mid),
-            size,
-            w * 0.45,
-            1.0,
-            c.text_ink(0.95),
-        );
-        if !c.look.fine || g.history.len() < 2 {
-            continue;
-        }
-        let (y0, y1) = (top + row * 0.62, top + row * 0.92);
-        let step = w / (SAMPLES - 1) as f32;
-        let start = x + w - step * (g.history.len() - 1) as f32;
-        let pts: Vec<(f32, f32)> = g
-            .history
-            .iter()
-            .enumerate()
-            .map(|(k, v)| (start + step * k as f32, y1 - (y1 - y0) * v))
-            .collect();
-        for p in pts.windows(2) {
-            c.canvas.line(p[0], p[1], 1.2 * s, c.soft_ink(0.75));
-        }
+    let rows = Area {
+        w: at.second.x + at.second.w - at.main.x,
+        h: at.second.y + at.second.h - at.main.y,
+        ..at.main
+    };
+    let cells = if c.arrangement() == Arrangement::Strip {
+        rows.cells(4, 1.6, GAP)
+    } else {
+        rows.cells_down(4, 5.0)
+    };
+    for ((i, g), cell) in gauges.iter().enumerate().zip(cells) {
+        gauge_row(c, i, g, cell);
+    }
+}
+
+/// One gauge in words: its name on the left, its value on the right, its last minute under
+/// them where there is room.
+fn gauge_row(c: &mut Ctx<'_, '_>, i: usize, g: &Gauge, cell: Area) {
+    let drawn = c.look.fine && g.history.len() >= 2 && cell.h > SECOND * 1.2;
+    let (top, line) = cell.split_down(if drawn { 0.62 } else { 1.0 }, 2.0);
+    let (name, value) = top.split_across(0.42, 4.0);
+    let ink = c.accent_ink(0.95);
+    c.line(g.name, name.at(0.0, 0.5), SMALL, name.w, 0.0, ink);
+    let ink = c.text_ink(0.96);
+    c.value(("value", i), &g.words, value, SECOND * 1.3, 1.0, ink);
+    if !drawn {
+        return;
+    }
+    let step = line.w / (SAMPLES - 1) as f32;
+    let start = line.x + line.w - step * (g.history.len() - 1) as f32;
+    let pts: Vec<(f32, f32)> = g
+        .history
+        .iter()
+        .enumerate()
+        .map(|(k, v)| (start + step * k as f32, line.y + line.h * (1.0 - v)))
+        .collect();
+    let (wide, ink) = (c.stroke(1.8), c.soft_ink(0.75));
+    for p in pts.windows(2) {
+        c.canvas.line(p[0], p[1], wide, ink);
     }
 }
 

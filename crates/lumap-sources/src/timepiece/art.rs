@@ -175,11 +175,23 @@ pub(super) fn is_art(face: ClockFace) -> bool {
 pub(super) fn draw_art(
     look: Look,
     s: f64,
-    (w, h): (u32, u32),
+    size: (u32, u32),
     fine: bool,
     stroke: f32,
     sun: Option<SunTimes>,
 ) -> Frame {
+    paint_art(look, s, size, fine, stroke, sun).into_frame(1.0)
+}
+
+/// The light of [`draw_art`]'s picture, before it becomes one.
+pub(super) fn paint_art(
+    look: Look,
+    s: f64,
+    (w, h): (u32, u32),
+    fine: bool,
+    stroke: f32,
+    sun: Option<SunTimes>,
+) -> Canvas {
     let p = Paint::new(look, (w, h), fine, stroke);
     let mut canvas = Canvas::new(w, h);
     match look.face {
@@ -189,7 +201,7 @@ pub(super) fn draw_art(
         ClockFace::Bauhaus => super::poster::bauhaus(&mut canvas, &p, look, s),
         _ => {}
     }
-    canvas.into_frame(1.0)
+    canvas
 }
 
 /// Whether a face's picture changes only when the minute does (so a source redraws it once a
@@ -333,10 +345,33 @@ pub(super) fn minute_dot(u: f32, i: usize) -> (f32, f32) {
     ][i % 4]
 }
 
+/// The words of the time in one line, as on a shelf too low for the board.
+fn word_line(c: &mut Canvas, p: &Paint, t: Hms) {
+    let words: Vec<&str> = phrase(t.h, t.m)
+        .into_iter()
+        .map(|w| &GRID[w.row][w.col..w.col + w.len])
+        .collect();
+    let line = words.join(" ");
+    let size = (p.h * 0.62).min(p.w * 0.92 / p.measure(&line, 1000.0).max(1.0) * 1000.0);
+    p.text(c, &line, (p.w / 2.0, p.h * 0.46), size, 0.5, p.lit(1.0));
+    let r = p.h * 0.022 * p.stroke;
+    for i in 0..4 {
+        let x = p.w / 2.0 + (i as f32 - 1.5) * p.h * 0.16;
+        let ink = if i < t.m % 5 { p.lit(1.0) } else { p.dim(GHOST) };
+        if i < t.m % 5 || p.fine {
+            c.disc(x, p.h * 0.9, r, ink);
+        }
+    }
+}
+
 /// The word clock: the words of the time lit, the other letters faint (gone in a bright room),
 /// and a dot in a corner for each minute past the five.
 fn word(c: &mut Canvas, p: &Paint, s: f64) {
     let t = hms(s);
+    if p.w > p.h * 2.5 {
+        word_line(c, p, t);
+        return;
+    }
     let lit = phrase(t.h, t.m);
     let u = p.short();
     let (ox, oy) = ((p.w - u) / 2.0, (p.h - u) / 2.0);
