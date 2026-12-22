@@ -674,8 +674,9 @@ impl Stage<'_> {
             if !self.is_lit(c) {
                 continue;
             }
+            // By size, not by part: the biggest thing of a projector shows a scene's main looks.
             let (main, output) = (
-                self.canvases[c].main,
+                self.canvases[c].big,
                 self.canvases[c].surface.output.clone(),
             );
             if main {

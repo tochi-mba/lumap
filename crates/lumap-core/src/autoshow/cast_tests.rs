@@ -356,3 +356,36 @@ fn a_refusal_names_the_surfaces_that_are_kept_dark() {
         "{why}"
     );
 }
+
+#[test]
+fn a_door_that_is_the_biggest_thing_shows_the_looks_a_main_surface_shows() {
+    // The door is bigger than the box, which is the main surface: as the biggest thing of its
+    // projector it takes a scene's main looks, never the accent ones, which are brighter in
+    // some scenes. So in every cue no look is brighter on the door than on the box.
+    let mut p = room(&[("door", [0.3, 0.05, 0.7, 0.95]), FRAME_1, FRAME_2, BOX]);
+    build(&mut p, 64.0, Some(&score(false))).unwrap();
+    let mut looks = 0;
+    for cue in &p.cues {
+        for (address, value) in &cue.values {
+            let Some(look) = address.strip_prefix("/surface/show-door-") else {
+                continue;
+            };
+            let ParamValue::Number(on_door) = value else {
+                continue;
+            };
+            if *on_door <= 0.0 {
+                continue;
+            }
+            looks += 1;
+            let on_box = match cue.values.get(&format!("/surface/show-box-{look}")) {
+                Some(ParamValue::Number(level)) => *level,
+                _ => 0.0,
+            };
+            assert!(
+                *on_door <= on_box + 1e-9,
+                "{look} is at {on_door} on the door and {on_box} on the main surface"
+            );
+        }
+    }
+    assert!(looks > 0, "the door is lit");
+}
