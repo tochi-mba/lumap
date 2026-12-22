@@ -333,7 +333,7 @@ fn controllers(ui: &mut egui::Ui, editor: &mut Editor, id: &str, light: LightSet
     if !on {
         return;
     }
-    let lamps = editor.game.pads.pads.iter().any(|p| p.state.connected);
+    let lamps = !editor.game.pads.pads.is_empty();
     let says = match editor.light_match() {
         Some(MatchState::Matching) if !lamps => "Connect a controller and it takes this light.",
         Some(MatchState::Matching) => "The controllers glow with this light.",

@@ -336,7 +336,9 @@ mod tests {
     #[test]
     fn a_new_shape_keeps_the_borrowed_colour() {
         use crate::borrow_colour_src::mark_borrow_colour_source;
-        use lumap_core::borrow_colour::{read_borrow_colour_state, write_borrow_colour_state};
+        use lumap_core::borrow_colour::{
+            read_borrow_colour_state, write_borrow_colour_state, BorrowOrigin, BorrowedSwatch,
+        };
 
         let mut project = Project::default();
         project.sources.push(Source {
@@ -345,7 +347,10 @@ mod tests {
         });
         mark_borrow_colour_source(&mut project, "borrow-1");
         let mut state = read_borrow_colour_state(&project);
-        state.primary = Some([0.1, 0.2, 0.9]);
+        state.primary = Some(BorrowedSwatch::new(
+            [0.1, 0.2, 0.9],
+            BorrowOrigin::ManualPick,
+        ));
         write_borrow_colour_state(&mut project, &state);
         let picture = |reshape: bool| {
             let mut src = SoftSolidSource::new("borrow-1".into(), [1.0; 4]);

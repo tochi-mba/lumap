@@ -1,5 +1,5 @@
-//! Step 3, Content: the library. Tiles for built-in looks, media, live inputs, Light (White,
-//! warm/soft solids, Last Light), and Set up calibration tools (pixel-for-pixel Tool stage).
+//! Step 3, Content: the library. Tiles for built-in looks, media, live inputs, Light (the lamps,
+//! Last Light), and Set up calibration tools (pixel-for-pixel Tool stage).
 
 use super::super::super::canvas::CanvasState;
 use super::super::super::outputs_paint::{
