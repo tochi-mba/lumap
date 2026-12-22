@@ -80,3 +80,34 @@ the middle of the picture.
 ## Changelog line
 
 A scan that could only read coarse stripes no longer mistakes them for a lens whose bend is off the middle of the picture.
+
+## Second reading
+
+By an agent that did not write it. Nothing was compiled, and no code was changed.
+
+- **The statistics.** Shared errors make both the gain and its chance size grow by about the number that err together, so
+  dividing the count by it is the right correction. The count goes in as `n`: the second degrees of freedom are `n - 11`.
+  `f_test_1pct` refuses `n <= 15` before it subtracts, so a count of 0 or below the number of parameters means "do not move",
+  never an underflow, a division by zero or a NaN. `together` is held at 1 or more, so the count never exceeds the readings;
+  misses that are all 0 give the full count and the test then refuses `rss_ext <= 1e-12`. `fit_joint_room` wants
+  24 readings first; with so few, a smaller count only makes the centre stay.
+- **`count_apart(..)?`** cannot newly lose a fit: the same fit at the same centre already succeeded in `rss`.
+- **Rows and columns.** The larger of the two is taken, so a camera on its side is covered (the second half of the first
+  test). Readings are thinned in picture order, which leaves many in every row and column. A slant between the two is covered
+  only in part, as said above.
+- **The first test is red on the old code** by the copy's numbers, which came out the same when run again: F 4.92 in rows
+  (narrow) and 8.0 in columns, against 4.61. After: 0.88 and 1.32.
+- **The second test is a real guard, but a coarse one.** A centre that stays is 17.9 px off and the limit is 14.3; the copy
+  finds one 11.2 px off, with `k1` -0.1065 (limit 0.02 from -0.1). It goes red if the centre
+  is never moved. F is 80.7 where 4.61 is needed, so a count up to about 17 times too small would still pass.
+- **The cost is as stated**: with a slight bend (0.03) a centre really off is found in 9 of 24 rooms, not 16. At that bend the
+  old test moved it about as often by stripes alone, so little that could be trusted is lost.
+- `lens.rs` is 987 lines. No signature changed; `exposure::solve`, `Solver`, `GrayCode::axes` and `Decoder::finish` are not touched.
+
+Existing tests whose result could change, because they fit a lens to a room and could keep a bend: in `lens::tests`,
+`multi_plane_room_and_plumb_edges_recover_k1_0_03_and_relief`, `eight_px_bands_do_not_move_the_centre_of_a_real_bend`,
+`eight_px_bands_and_five_percent_misreads_give_the_rule_within_0_3_px_and_flag_95_percent` and
+`eight_px_bands_alone_add_no_second_bend_term_to_a_straight_lens`. Outside it, whatever scans a room with depth: run all of
+`lumap-vision`, and `cargo nextest run -p lumap-session scan::`.
+
+Verdict: ready for the lane, with doubts (the first half of the first test is red on the old code by a narrow margin in a Python copy; the lane should do that red run)
