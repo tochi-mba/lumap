@@ -12,8 +12,8 @@ use crate::project::Project;
 use std::collections::HashMap;
 
 /// How far down a fader must come, from the highest it stood since it last had hold, before it
-/// is a hand pulling it and not a fader that trembles where it rests.
-const CLEAR_PULL: u8 = 2;
+/// is a hand pulling it and not a fader that trembles where it rests: one step either way is two.
+const CLEAR_PULL: u8 = 3;
 
 /// One control on one parameter.
 type Spot = (MidiKey, String);
@@ -51,6 +51,8 @@ pub struct Meet {
     pub value: f64,
     /// Moving it the other way dims the light at once, without meeting anything.
     pub or_dim: bool,
+    /// It cannot meet it: the level of light is above the fader's range, and only dimming takes hold.
+    pub out_of_reach: bool,
 }
 
 /// Whether two values of a parameter are the same.
@@ -68,6 +70,11 @@ impl MidiMapping {
     /// `now`, or the end of the range nearest to it.
     fn within(&self, now: f64) -> f64 {
         now.max(self.min.min(self.max)).min(self.min.max(self.max))
+    }
+
+    /// Whether `now` is above everything the fader can give.
+    fn below(&self, now: f64) -> bool {
+        self.within(now) < now - 1e-9
     }
 
     /// One step of the controller, in value.
@@ -157,7 +164,8 @@ impl Touch {
     }
 
     /// Where the fader of `m`, gone from `was` to `at`, takes its value, which is `now`. `None`
-    /// while it waits.
+    /// while it waits, and for the first message after the port is opened, which only says where the
+    /// fader stands: some controllers send every place when they are plugged in.
     fn follows(
         &mut self,
         m: &MidiMapping,
@@ -167,18 +175,21 @@ impl Touch {
         now: f64,
         light: bool,
     ) -> Option<f64> {
-        let here = m.value_at(at);
-        let before = was.map(|was| m.value_at(was));
-        let held = before.is_some_and(|before| self.has_hold(&spot, before, now));
+        let was = was?;
+        let (here, before) = (m.value_at(at), m.value_at(was));
+        let held = self.has_hold(&spot, before, now);
         let pulled = light && self.is_pulled(m, &spot, was, at, now);
-        if !(held || pulled || m.reaches(was, at, now)) {
+        // The top of a range below the value is no meeting: a fader that trembles there would dim
+        // the light to it.
+        let met = m.reaches(Some(was), at, now) && !(light && m.below(now));
+        if !(held || pulled || met) {
             return None;
         }
         let mut to = here;
         if light && here > now {
             // Brighter by no more than the fader itself went up. It stands higher than its value
             // when its range starts above it: from there they go up and down together.
-            let moved = before.map_or(0.0, |before| here - before);
+            let moved = here - before;
             if moved <= 0.0 && !held {
                 return None;
             }
@@ -194,16 +205,9 @@ impl Touch {
 
     /// Whether the fader, below the level of light `now`, is clearly being pulled down. Up and
     /// down are the light's: on a range that is upside down that is the other way on the desk.
-    fn is_pulled(
-        &mut self,
-        m: &MidiMapping,
-        spot: &Spot,
-        was: Option<u8>,
-        at: u8,
-        now: f64,
-    ) -> bool {
+    fn is_pulled(&mut self, m: &MidiMapping, spot: &Spot, was: u8, at: u8, now: f64) -> bool {
         let here = m.value_at(at);
-        let mut top = self.tops.get(spot).copied().or(was).unwrap_or(at);
+        let mut top = self.tops.get(spot).copied().unwrap_or(was);
         // Above its value it is not under a pull: what counts is measured from where it goes below.
         if here >= now || here > m.value_at(top) {
             top = at;
@@ -243,10 +247,12 @@ impl Touch {
         // Read first: what was typed may be spelled another way than the address it means.
         let address = ParamAddress::parse(&m.address).ok()?;
         let spot = (m.key, address.to_string());
-        if self.has_hold(&spot, here, *now) || m.reaches(None, at, *now) {
+        let light = Project::is_light_level(&address);
+        let out_of_reach = light && m.below(*now);
+        if self.has_hold(&spot, here, *now) || (m.reaches(None, at, *now) && !out_of_reach) {
             return None;
         }
-        let below = m.within(*now) > here;
+        let below = *now > here && (out_of_reach || m.within(*now) > here);
         let top = self.tops.get(&spot).copied().unwrap_or(at);
         let darkest = if m.max > m.min { 0 } else { 127 };
         Some(Meet {
@@ -254,10 +260,8 @@ impl Touch {
             up: below == (m.max > m.min),
             value: *now,
             // Not when it stands so near its end that it cannot be clearly pulled any more.
-            or_dim: Project::is_light_level(&address)
-                && below
-                && at != darkest
-                && top.abs_diff(darkest) >= CLEAR_PULL,
+            or_dim: light && below && at != darkest && top.abs_diff(darkest) >= CLEAR_PULL,
+            out_of_reach,
         })
     }
 }
@@ -332,6 +336,7 @@ mod tests {
             up: true,
             value: 0.6,
             or_dim: true,
+            out_of_reach: false,
         };
         assert_eq!(d.to_meet(), Some(up));
         assert_eq!(d.send(40), 0.6);
@@ -346,8 +351,9 @@ mod tests {
     fn pulled_down_below_a_level_of_light_it_dims_at_once_and_has_hold() {
         let mut d = Desk::new(LIGHT, 0.9);
         assert_eq!(d.send(40), 0.9, "the first touch says no direction");
-        assert_eq!(d.send(39), 0.9, "one step may be a tremble");
-        assert_eq!(d.send(38), 38.0 / 127.0);
+        assert_eq!(d.send(39), 0.9);
+        assert_eq!(d.send(38), 0.9, "two steps may be a tremble");
+        assert_eq!(d.send(37), 37.0 / 127.0);
         assert_eq!(d.to_meet(), None);
         assert_eq!(d.send(41), 41.0 / 127.0, "from there it goes up as well");
         // At its very end it cannot be pulled further, and the words do not say so.
@@ -400,10 +406,17 @@ mod tests {
     #[test]
     fn a_fader_that_trembles_where_it_rests_changes_nothing() {
         let mut d = Desk::new(LIGHT, 0.8);
-        for at in [50, 49, 50, 49, 50, 49] {
+        for at in [50, 51, 50, 49, 50, 51, 49] {
             assert_eq!(d.send(at), 0.8, "{at}");
         }
-        assert_eq!(d.send(48), 48.0 / 127.0, "two steps are a hand");
+        assert_eq!(d.send(48), 48.0 / 127.0, "three steps are a hand");
+        // Wherever it rests away from its value.
+        for rest in (1..=98).chain(105..=126) {
+            let mut d = Desk::new(LIGHT, 0.8);
+            for up in [0, 1, 2, 0, 2, 1, 1, 0].into_iter().cycle().take(200) {
+                assert_eq!(d.send(rest - 1 + up), 0.8, "at {rest}");
+            }
+        }
         // It stood above its value, which a cue then raised over it: its old height is no pull.
         let mut d = Desk::new(LIGHT, 0.2);
         d.send(120);
@@ -416,14 +429,39 @@ mod tests {
     }
 
     #[test]
+    fn a_range_that_ends_below_the_light_dims_it_by_a_pull_only() {
+        let mut d = Desk::ranged(LIGHT, 1.0, 0.2, 0.8, 100);
+        for at in [127, 126, 127, 125, 127] {
+            assert_eq!(d.send(at), 1.0, "a tremble at the top, {at}");
+        }
+        let meet = d.to_meet().unwrap();
+        assert!(meet.out_of_reach && meet.or_dim);
+        assert!((d.send(100) - d.map.mappings[0].value_at(100)).abs() < 1e-9);
+        assert_eq!(d.to_meet(), None);
+        assert!((d.send(127) - 0.8).abs() < 1e-9, "it has hold now");
+    }
+
+    #[test]
     fn at_the_very_end_the_words_promise_only_what_happens() {
         let mut d = Desk::new(LIGHT, 0.9);
-        d.send(1);
-        assert!(!d.to_meet().unwrap().or_dim, "one step is all that is left");
-        assert_eq!(d.send(0), 0.9);
         d.send(2);
+        assert!(
+            !d.to_meet().unwrap().or_dim,
+            "two steps are all that is left"
+        );
+        assert_eq!(d.send(0), 0.9);
+        d.send(3);
         assert!(d.to_meet().unwrap().or_dim);
         assert_eq!(d.send(0), 0.0);
+    }
+
+    #[test]
+    fn the_first_message_of_a_controller_never_acts() {
+        // Every place there is, sent when it is plugged in: 0 too, and one beside the value.
+        for at in 0..=127 {
+            assert_eq!(Desk::new(LIGHT, 0.8).send(at), 0.8, "{at}");
+            assert_eq!(Desk::new(OTHER, 0.8).send(at), 0.8, "{at}");
+        }
     }
 
     #[test]

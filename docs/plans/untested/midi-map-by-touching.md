@@ -139,3 +139,47 @@ For the lane, first: `cargo check -p lumap-core -p lumap-control -p lumap-sessio
 then `cargo nextest run -p lumap-core --all-features -E 'test(/midimap/)'`. Most likely not to compile:
 `Touch::patches` (the tuple in `if let`), `say_a_fader_waits` (`?` inside `find_map`), the random test
 `no_message_raises_the_light_by_more_than_the_fader_went_up` (casts). To make again: `cargo xtask docs`.
+
+### The lead's decisions after the second reading
+
+`CLEAR_PULL` is 3 steps, there is no exception at the end of the travel, and the first message after
+the port is opened never sets a value a fader has to meet. The table above was made with 2 steps;
+these rows are different now: 50, 51, 50, 49 stays at 0.8; a slow pull from 50 dims at 47; a fader at
+2 or lower pulled to 0 does nothing.
+
+The model again. The same 20,000 random runs: the light rose by at most the fader's own movement plus
+one step. Of 10,003 random pulls to the dark end 4 did not reach 0, each a pull of under three steps.
+
+Tremble of one step either way, 200 messages at every place from 0 to 127, for the values 0, 0.1, 0.3,
+0.5, 0.8 and 1, on the ranges 0 to 1, 1 to 0 and 0.2 to 0.8 (2,304 runs): **nothing changed where the
+fader rests more than three steps from its value.** At the 3 or 4 places beside the value it does
+change, by at most three steps: there the fader has met the value and follows its own tremble, as any
+fader that has hold does. So "never changes" is not met at those places.
+
+That run found one more fall, fixed here: a range that ends below the light (0.2 to 0.8, Master at 1).
+A fader trembling at the top of it "met" the value there and dropped the wall to 0.8 by itself. Now
+only a pull takes hold there, and the row says "To dim, pull it down: the value is above this fader's
+range". Two tests expected the drop on a push up and now pull first
+(`a_control_is_learned_with_a_range_and_forgotten_alone`, and the ranged fader in
+`ui_tests/control_tests.rs`).
+
+### For the next reader
+
+Mine, all in `crates/lumap-core/src/midimap/touch.rs`: `patches` (line 138), `follows`
+(169: hold, pull, meeting, and the cap on going brighter), `is_pulled`
+(208), `landed` (220), `has_hold` (229), `to_meet`
+(238), and `MidiMapping::below` (76). In
+`crates/lumap-session/src/state/control_midi.rs`: `midi_waits_for` and `say_a_fader_waits`.
+
+How they could still be wrong:
+
+1. **Hold is lost or kept wrongly around `landed`.** `follows` writes the hold with `kept: None` and
+   only `landed` completes it. If a message is accepted and `landed` is not reached, or the show keeps
+   another number than `get_param` gives back, the fader falls out of hold and stops in a hand.
+2. **`tops` is only looked at when a message comes.** A value moved by a cue between two messages is
+   seen late: the highest place is then from before the move. I reasoned that it is never more than two
+   steps above the fader while it waits; if that is false, a move up or a tremble could count as a pull.
+3. **The cap when the fader stands above its value** (range starts above it, or a value the show
+   clamps, such as a range up to 2 on Master). There it goes by steps from where the light is, not by
+   place. Look for a way it could climb without the fader ending higher, or stay lit with the fader at
+   the bottom.

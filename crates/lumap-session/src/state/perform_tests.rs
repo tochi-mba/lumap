@@ -189,6 +189,14 @@ fn a_control_is_learned_with_a_range_and_forgotten_alone() {
     );
     let m = &e.project.midi.mappings[0];
     assert_eq!((m.min, m.max), (0.2, 0.8));
+    // Master is above that range: pushing the fader up does not dim it, a pull does.
+    e.handle_midi_event(cc(7, 127), 0.0);
+    assert!((e.project.master - 1.0).abs() < 1e-9);
+    assert_eq!(
+        e.midi_waits_for(0).as_deref(),
+        Some("To dim, pull it down: the value is above this fader's range")
+    );
+    e.handle_midi_event(cc(7, 100), 0.0);
     e.handle_midi_event(cc(7, 127), 0.0);
     assert!((e.project.master - 0.8).abs() < 1e-9);
     e.handle_midi_event(cc(7, 0), 0.0);

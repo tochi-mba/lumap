@@ -92,7 +92,24 @@ impl Editor {
     pub fn midi_waits_for(&self, index: usize) -> Option<String> {
         let m = self.project.midi.mappings.get(index)?;
         let now = self.get_param(&m.address);
-        let Meet { up, value, or_dim } = self.midi_touch.to_meet(m, now.as_ref())?;
+        let Meet {
+            up,
+            value,
+            or_dim,
+            out_of_reach,
+        } = self.midi_touch.to_meet(m, now.as_ref())?;
+        if out_of_reach {
+            let (first, pull) = if up {
+                ("up", "pull it down")
+            } else {
+                ("down", "push it up")
+            };
+            return Some(if or_dim {
+                format!("To dim, {pull}: the value is above this fader's range")
+            } else {
+                format!("To dim, move the fader {first} a little, then {pull}")
+            });
+        }
         let (way, other) = if up {
             ("up", "pull it down")
         } else {
@@ -244,7 +261,7 @@ mod tests {
             Some("Move the fader up to meet 80 %, or pull it down to dim")
         );
         knob(&mut e, 7, 49);
-        assert_eq!(e.project.master, 0.8, "one step may be a tremble");
+        assert_eq!(e.project.master, 0.8, "it may be a tremble");
         assert_eq!(
             e.status,
             "Master did not move, so that it does not jump. Move the fader up to meet 80 %, or \
@@ -253,8 +270,8 @@ mod tests {
         e.status.clear();
         knob(&mut e, 7, 50);
         assert_eq!(e.status, "", "said once");
-        knob(&mut e, 7, 48);
-        assert_eq!(e.project.master, 48.0 / 127.0);
+        knob(&mut e, 7, 47);
+        assert_eq!(e.project.master, 47.0 / 127.0);
         assert_eq!(e.midi_waits_for(0), None);
         knob(&mut e, 7, 0);
         assert_eq!(e.project.master, 0.0);
@@ -354,8 +371,8 @@ mod tests {
         ));
         knob(&mut e, 7, 31);
         assert_eq!(e.project.master, 0.9, "up waits");
-        knob(&mut e, 7, 29);
-        assert_eq!(e.project.master, 29.0 / 127.0, "down does not");
+        knob(&mut e, 7, 28);
+        assert_eq!(e.project.master, 28.0 / 127.0, "down does not");
     }
 
     #[test]

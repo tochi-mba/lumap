@@ -100,10 +100,12 @@ to dim*, and a message says so the first time. From then on it moves the value, 
 does (a cue, the phone, the screen): then it has to meet it again. Making it darker does not wait:
 pull a fader down that stands below Master, an opacity, a surface's level, a projector's brightness or
 colour, the ambient brightness, a lamp's brightness, or a source's peak, intensity or glow, and the
-light follows from the second step down. One step is taken for a fader that trembles, so a fader one
-step from its end has to go up a little first. The first touch after lumap starts or the port is
-opened only tells it where the fader stands. A fader whose range starts above the value raises it
-from where it is, by as much as you move the fader. Less opacity on a dark layer shows more of what is
+light follows from the third step down. Less than that is taken for a fader that trembles, so a fader
+that stands at its end, or two steps from it, has to go up a little first. To go dark at once, use
+Blackout (`B`, or a Blackout button on the controller): a fader dims by being pulled. The first touch
+after lumap starts or the port is opened only tells it where the fader stands. A fader whose range
+starts above the value raises it from where it is, by as much as you move the fader; one whose range
+ends below the value takes hold only when you pull it down. Less opacity on a dark layer shows more of what is
 behind it, which can be brighter. The faders of older shows do the same.
 
 Knobs that turn round and round without an end, and faders that send pitch bend, are not supported

@@ -443,7 +443,9 @@ fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
         assert_eq!(map.len(), 1);
         assert_eq!((map[0].min, map[0].max), (0.2, 0.8));
     }
-    // The fader all the way up is the top of its range, not 1.
+    // The fader all the way up is the top of its range, not 1, once a pull has given it hold.
+    h.state_mut().editor.handle_midi_event(cc(7, 127), 0.0);
+    h.state_mut().editor.handle_midi_event(cc(7, 100), 0.0);
     h.state_mut().editor.handle_midi_event(cc(7, 127), 0.0);
     settle(&mut h);
     let level = h
