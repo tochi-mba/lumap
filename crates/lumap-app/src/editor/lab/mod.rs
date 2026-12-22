@@ -20,6 +20,7 @@ mod images;
 pub(crate) mod lint;
 #[cfg(test)]
 mod live_safety_tests;
+mod pause;
 #[cfg(test)]
 mod perf_tests;
 pub(crate) mod photo;
@@ -183,6 +184,8 @@ pub struct LabCore {
     plugin: Arc<Mutex<plugin::Shared>>,
     plugin_installed: bool,
     waits: Vec<Wait>,
+    /// Other programs were paused when this was last looked at.
+    paused: bool,
     /// Queued `POST /lab/preview` requests, drained serially one at a time.
     preview_queue: VecDeque<(Pending, String, Vec<u8>, f64)>,
 }
@@ -204,6 +207,7 @@ impl LabCore {
             plugin: Arc::new(Mutex::new(plugin::Shared::default())),
             plugin_installed: false,
             waits: Vec::new(),
+            paused: false,
             preview_queue: VecDeque::new(),
         }
     }
@@ -298,6 +302,9 @@ impl LabCore {
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
         // Every frame, or a dialog the lab opened would be seen too late to know it by.
         self.plugin_state(|s| guard::watch_dialogs(app, s, now));
+        activity::note_outside(app, now);
+        // Before anything waiting is moved on, so not one step more of it is done.
+        self.stop_what_is_paused(app, now);
         let has_http = self.core.server.is_some();
         if has_http {
             app.panels.lab.active = true;
@@ -361,11 +368,26 @@ impl LabCore {
         }
     }
 
+    /// While other programs are paused: stops what the lab still has under way.
+    fn stop_what_is_paused(&mut self, app: &mut LumapApp, now: Instant) {
+        let before = std::mem::replace(&mut self.paused, app.editor.outside_paused());
+        if !self.paused {
+            return;
+        }
+        if !before {
+            pause::stop_its_scan(app);
+        }
+        let previews = self.preview_queue.drain(..).map(|(p, ..)| p).collect();
+        let hands = Arc::clone(&self.plugin);
+        let mut hands = hands.lock().unwrap_or_else(PoisonError::into_inner);
+        pause::stop_everything(&mut self.waits, previews, &mut hands, app, now);
+    }
+
     #[allow(clippy::too_many_lines)]
     fn handle(&mut self, app: &mut LumapApp, ctx: &egui::Context, pending: Pending, now: Instant) {
-        if app.panels.lab.paused && pending.request.is_mutating() {
-            let _ = activity::before_handle(app, &pending, now);
-            pending.reply(Reply::Error(423, "Paused at the editor".into()));
+        if app.editor.outside_paused() && pending.request.is_mutating() {
+            activity::refused(app, &pending, pause::PAUSED, now);
+            pending.reply(Reply::Error(423, pause::PAUSED.into()));
             return;
         }
         let busy = self.plugin_state(|s| guard::holds_up(app, s, &pending.request, now));
@@ -379,10 +401,7 @@ impl LabCore {
             });
             return;
         }
-        if !activity::before_handle(app, &pending, now) {
-            pending.reply(Reply::Error(423, "Paused at the editor".into()));
-            return;
-        }
+        activity::before_handle(app, &pending, now);
         match pending.request.clone() {
             LabRequest::State => pending.reply(Reply::Json(images::state(app))),
             LabRequest::Act(actions) => self.waits.push(Wait::Act {
@@ -694,7 +713,7 @@ impl LabCore {
                     .spawn(move || pending.reply(crate::logging::read::lab_reply(run.as_deref())));
             }
             LabRequest::Activity { since } => {
-                pending.reply(activity::activity_reply(&app.panels.lab, since));
+                pending.reply(activity::activity_reply(app, since));
             }
             LabRequest::AmbientLint { surface, png } => {
                 pending.reply(lint::handle_request(app, &surface, png.as_deref()));

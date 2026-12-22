@@ -26,6 +26,19 @@ pub const BUS_TIMEOUT: Duration = Duration::from_secs(3);
 pub const BUS_NO_ANSWER: &str = "lumap did not answer within 3 seconds: the editor is busy or \
                                  not running. Try again.";
 
+/// What a program is told when the person at the computer has paused other programs.
+pub const PAUSED: &str = "Paused at the editor: you can look, but nothing you ask for changes \
+                          anything until the person there presses Resume.";
+
+/// Whether the published state says the person has paused other programs. The editor refuses
+/// what still arrives; this is for answering truthfully the calls that do not wait for it.
+pub(crate) fn paused(state: &RemoteState) -> bool {
+    state
+        .companion
+        .as_ref()
+        .is_some_and(|c| c["paused_at_editor"] == json!(true))
+}
+
 static NEXT_BUS_ID: AtomicU64 = AtomicU64::new(1);
 
 /// A bus command waiting for the editor thread: answer it with [`BusRequest::reply`].

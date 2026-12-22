@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-22
 related: [companion.md, ../developers/mcp.md]
 ---
 # Co-Pilot
@@ -71,6 +71,8 @@ they are ignored. Read them there, and press *Use these notes* if you want the C
 Notes kept before this version of lumap are treated the same way the first time, so press *Use
 these notes* once for your own shows.
 
-Another program can change the show too, through the [lab](../developers/lab.md). *Pause Lab
-automation* in the command palette stops it from changing anything while you work, and *Resume Lab
-automation* lets it go on.
+Other programs can change the show too, through the [lab](../developers/lab.md) or as an AI
+[connected over MCP](../developers/mcp.md). When one does, a pill in the top bar says who is
+working here. Click it and press *Pause other programs*: what they are doing stops before its next
+step, and they can look but not change anything until you press *Resume*. The command palette has
+the same switch, called *Other programs*. It does not pause the Co-Pilot, which has its own *Stop*.

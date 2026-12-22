@@ -140,6 +140,7 @@ fn lock_bar(
                     }
                     recorder(ui, editor, state);
                     put_back(ui, editor, actions);
+                    super::lab_pill::pill_and_popover(ui, editor, state, now);
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });

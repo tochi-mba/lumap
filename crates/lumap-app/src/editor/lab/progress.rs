@@ -26,31 +26,11 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
         let mut kept = Vec::with_capacity(waits.len());
         let mut stopped_any = false;
         for w in waits.drain(..) {
-            match w {
-                Wait::Scan { pending } => {
-                    app.cancel_scan();
-                    pending.reply(Reply::Error(409, "Stopped at the editor".into()));
-                    stopped_any = true;
-                }
-                Wait::Beacon { pending } => {
-                    app.live.beacon = None;
-                    app.editor.game.beacon_view = None;
-                    pending.reply(Reply::Error(409, "Stopped at the editor".into()));
-                    stopped_any = true;
-                }
-                Wait::Act { pending, .. }
-                | Wait::Closeup { pending, .. }
-                | Wait::Placed { pending, .. }
-                | Wait::Glare { pending, .. }
-                | Wait::Preview { pending, .. }
-                | Wait::PreviewClip { pending, .. }
-                | Wait::Proof { pending, .. }
-                | Wait::Check { pending, .. }
-                | Wait::Record { pending, .. } => {
-                    pending.reply(Reply::Error(409, "Stopped at the editor".into()));
-                    stopped_any = true;
-                }
-                other => kept.push(other),
+            let (pending, left) = take_off(w, app);
+            kept.extend(left);
+            if let Some(pending) = pending {
+                pending.reply(Reply::Error(409, "Stopped at the editor".into()));
+                stopped_any = true;
             }
         }
         *waits = kept;
@@ -89,6 +69,31 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
         }
         _ => None,
     });
+}
+
+/// Ends a long task: its request, still to be answered, or the wait back when it is none.
+pub(super) fn take_off(wait: Wait, app: &mut LumapApp) -> (Option<Pending>, Option<Wait>) {
+    match wait {
+        Wait::Scan { pending } => {
+            app.cancel_scan();
+            (Some(pending), None)
+        }
+        Wait::Beacon { pending } => {
+            app.live.beacon = None;
+            app.editor.game.beacon_view = None;
+            (Some(pending), None)
+        }
+        Wait::Act { pending, .. }
+        | Wait::Closeup { pending, .. }
+        | Wait::Placed { pending, .. }
+        | Wait::Glare { pending, .. }
+        | Wait::Preview { pending, .. }
+        | Wait::PreviewClip { pending, .. }
+        | Wait::Proof { pending, .. }
+        | Wait::Check { pending, .. }
+        | Wait::Record { pending, .. } => (Some(pending), None),
+        other => (None, Some(other)),
+    }
 }
 
 /// Advances one tick of `POST /lab/record`, writing new camera frames cleanly.

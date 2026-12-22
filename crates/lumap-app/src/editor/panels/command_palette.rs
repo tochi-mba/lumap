@@ -304,20 +304,21 @@ fn collect_items(
         )
         .disabled_when(no_scan),
     );
-    let lab_off = (!state.lab.active).then(|| "Lab automation is not active".into());
-    let lab_lbl = if state.lab.paused {
-        "Lab automation: paused"
+    let paused = editor.outside_paused();
+    let lab_off = (!state.lab.seen() && !paused).then(|| "No other program is at work here".into());
+    let lab_lbl = if paused {
+        "Other programs: paused"
     } else {
-        "Lab automation: running"
+        "Other programs: running"
     };
     items.push(
         CommandItem::new(
             "Lab",
             lab_lbl,
-            "lab automation pause resume agent",
+            "lab automation pause resume agent mcp ai claude",
             ToggleLabPause,
         )
-        .with_hint(if state.lab.paused { "resume" } else { "pause" })
+        .with_hint(if paused { "resume" } else { "pause" })
         .disabled_when(lab_off.clone()),
     );
     items.push(
@@ -601,7 +602,13 @@ fn execute(
                 actions.fix_scan_with_claude = Some(id);
             }
         }
-        CommandOp::ToggleLabPause => state.lab.paused = !state.lab.paused,
+        CommandOp::ToggleLabPause => {
+            let paused = editor.outside_paused();
+            // Only a person lets other programs go on.
+            if !paused || !crate::editor::lab::plugin::refuse_the_lab(ctx) {
+                editor.pause_outside(!paused);
+            }
+        }
         CommandOp::OpenLabActivity => state.lab.popover_open = true,
         CommandOp::ToggleUiMode => {
             let next = match state.ui_mode {

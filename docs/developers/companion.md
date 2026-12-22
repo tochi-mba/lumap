@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [companion-clients.md, mcp.md, ../interactive/companion.md]
 ---
 # The companion API
@@ -38,6 +38,11 @@ Plug any external AI agent (a local **LLM**, which is an AI that reads and write
 ### Phone Remote / Local HTTP API (`lumap.companion.v1`)
 
 Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`).
+
+**Paused.** When the person at the computer presses *Pause other programs*, nothing an outside AI
+asks for is done until they press *Resume*, and `paused_at_editor` in `GET /api/companion` is
+`true`. The MCP tools answer with that. The HTTP routes still answer `200` when they have taken a
+request, so read `paused_at_editor` to know. A paired phone is never paused.
 
 **Who a request is from.** A request with the full or room token from a phone that was paired
 (an invite link or a PIN, so it carries its own phone token) is an owner or room phone. A request

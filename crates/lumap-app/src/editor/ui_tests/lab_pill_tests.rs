@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::{click, harness, settle};
+use crate::editor::panels::lab_pill::PAUSE;
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_control::lab::{Action, LabRequest, Pending, Reply};
@@ -45,17 +46,17 @@ fn lab_pill_client_name_pause_423_toasts_and_show_mode_line_work() {
         });
     settle(&mut h);
 
-    // Working pill shows "Claude working" (within 3s linger).
+    // Working pill shows "Claude is working here" (within 3s linger).
     assert!(
-        h.query_by_label("Claude working").is_some(),
+        h.query_by_label("Claude is working here").is_some(),
         "expected working pill for X-Lumap-Lab-Client"
     );
-    click(&mut h, "Claude working");
-    assert!(h.query_by_label("Pause the lab").is_some());
+    click(&mut h, "Claude is working here");
+    assert!(h.query_by_label(PAUSE).is_some());
 
     // Pausing makes subsequent mutating LabRequests return HTTP 423 while reads stay 200.
-    click(&mut h, "Pause the lab");
-    assert!(h.state().panels.lab.paused);
+    click(&mut h, PAUSE);
+    assert!(h.state().editor.outside_paused());
     assert!(h.query_by_label("Claude paused").is_some());
 
     let rx_mut = h
@@ -78,7 +79,7 @@ fn lab_pill_client_name_pause_423_toasts_and_show_mode_line_work() {
 
     // Resuming lets mutating requests proceed again.
     click(&mut h, "Resume");
-    assert!(!h.state().panels.lab.paused);
+    assert!(!h.state().editor.outside_paused());
 
     let rx_resumed = h
         .state_mut()

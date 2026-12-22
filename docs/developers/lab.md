@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [mcp.md, logs.md, ../reference/cli.md]
 ---
 # The lab
@@ -318,9 +318,14 @@ action list.
   end of its id is enough; this run's own id reads the run under way). `verdict` is what
   `lumap logs why --json` prints; [The logs](logs.md) has the fields.
 - `GET /lab/activity?since=N` returns the last 50 recorded automation actions, the active
-  `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the operator has
-  clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
-  `423` while read endpoints keep working).
+  `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the person at the
+  computer has clicked **Pause other programs** on the pill (in the top bar, and on the lock bar
+  of a live show). While paused, calls that change something answer HTTP `423` and read
+  endpoints keep working. What was under way stops too: a list of actions ends before its next
+  step and answers `423` with where it stopped (`Paused at the editor before step 3 of 4 (go):
+  the rest was not done`), and a scan, a check, a preview or a recording of the lab's ends. The
+  steps already done stay done. Nothing is picked up again on **Resume**: send the rest again.
+  Only a person can press **Resume**, never the lab.
 - `GET /lab/rig`: reports current rig ownership (`busy`, `holder`: `idle`, `lab`, `operator`, or `manual`, detailed `holds` flags, `hold_remaining_secs`) and camera readiness (`configured`, `frames_seen`, `fresh`, `last_frame_age_ms`) so callers can inspect or wait cleanly without guessing.
 - `POST /lab/lint` (`?projector=<id>` + raw PNG body, or `{"projector", "png_base64"}`): inspects a candidate projector PNG frame against edge blends, scanned depth steps/unseen gaps, pale overdrive caps, scanned room edges, and focus sharpness without modifying the show.
 

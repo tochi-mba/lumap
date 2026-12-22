@@ -320,6 +320,8 @@ pub struct Editor {
     pub stage: stage::StageArbiter,
     /// Centralized typed command dispatch bus, audit log, and event stream.
     pub bus: command_bus::CommandBus,
+    /// Other programs (MCP, the companion API, the lab): paused or not, and what they asked.
+    pub outside: outside::OutsidePrograms,
     /// IFTTT rules & incoming notification runtime state.
     pub rules: rules::RuleRuntime,
     /// The one notification road's memory: what came lately, for de-duplication and floods.
@@ -605,6 +607,7 @@ impl Editor {
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),
             bus: command_bus::CommandBus::default(),
+            outside: outside::OutsidePrograms::default(),
             rules: rules::RuleRuntime::default(),
             notices: notify::NoticeGate::default(),
             companion: companion::CompanionRuntime::default(),
@@ -825,6 +828,7 @@ pub mod newer_file;
 pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
+pub mod outside;
 pub mod own_games;
 mod owner_only;
 pub mod pad_book;

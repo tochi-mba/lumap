@@ -1,23 +1,34 @@
-//! Top-bar Lab status pill (`Lab` / `Lab working` / `Lab paused`) and its activity popover
-//! with Pause / Resume control and recent history.
+//! The pill for other programs at work here (`Claude` / `Claude is working here` / `Claude
+//! paused`), in the top bar and on a live show's lock bar, and its popover with Pause / Resume
+//! and recent history.
 
+use super::super::lab::plugin::refuse_the_lab;
+use super::super::Editor;
 use super::PanelState;
 use eframe::egui::{self, RichText, Stroke};
 use std::time::{Duration, Instant};
 
-/// Renders the top-bar Lab pill (using `SIGNAL` tone) and, when clicked open, the activity
+/// Stops every other program within one step; they can still look.
+pub const PAUSE: &str = "Pause other programs";
+
+/// Renders the pill (using `SIGNAL` tone) and, when clicked open, the activity
 /// popover with Pause/Resume and the last 50 recorded lab entries.
 #[allow(clippy::too_many_lines)]
-pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant) {
-    if !state.lab.active {
+pub fn pill_and_popover(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    now: Instant,
+) {
+    let paused = editor.outside_paused();
+    if !state.lab.seen() && !paused {
         return;
     }
     let working = state.lab.is_working(now);
-    let paused = state.lab.paused;
     if working {
         ui.ctx().request_repaint_after(Duration::from_millis(250));
     }
-    let label = state.lab.pill_label(now);
+    let label = state.lab.pill_label(now, paused);
     let text = if working && !paused {
         format!("● {label}")
     } else {
@@ -43,9 +54,9 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
     .fill(fill)
     .stroke(Stroke::new(1.0, stroke_color));
 
-    let resp = ui
-        .add(btn)
-        .on_hover_text("Automation status & history. Click to view or pause/resume the lab.");
+    let resp = ui.add(btn).on_hover_text(
+        "What other programs did here. Click to see it, pause them or let them go on.",
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let btn_rect = resp.rect;
     if resp.clicked() {
@@ -73,18 +84,27 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                         if ui.small_button("Close").clicked() {
                             state.lab.popover_open = false;
                         }
-                        if state.lab.paused {
-                            if crate::theme::primary_button(ui, "Resume").clicked() {
-                                state.lab.paused = false;
+                        if paused {
+                            // Only a person lets them go on.
+                            if crate::theme::primary_button(ui, "Resume").clicked()
+                                && !refuse_the_lab(ui.ctx())
+                            {
+                                editor.pause_outside(false);
                             }
-                        } else if crate::theme::danger_button(ui, "Pause the lab").clicked() {
-                            state.lab.paused = true;
+                        } else if crate::theme::danger_button(ui, PAUSE)
+                            .on_hover_text(
+                                "Stops the lab and any AI connected over the network before \
+                                 their next step. They can still look.",
+                            )
+                            .clicked()
+                        {
+                            editor.pause_outside(true);
                         }
                     });
                 });
-                if state.lab.paused {
+                if paused {
                     ui.label(
-                        RichText::new("Paused: Claude can look, but not change anything.")
+                        RichText::new("Paused: other programs can look, but not change anything.")
                             .small()
                             .color(crate::theme::LIVE),
                     );
@@ -114,11 +134,7 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                 ui.separator();
                 ui.add_space(4.0);
                 if state.lab.entries.is_empty() {
-                    ui.label(
-                        RichText::new("No lab activity recorded yet.")
-                            .weak()
-                            .small(),
-                    );
+                    ui.label(RichText::new("Nothing was asked for yet.").weak().small());
                 } else {
                     let max_h = (ctx.content_rect().height() - 160.0).clamp(120.0, 320.0);
                     egui::ScrollArea::vertical()

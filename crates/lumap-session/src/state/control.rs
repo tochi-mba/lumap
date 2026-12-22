@@ -302,6 +302,8 @@ impl Editor {
         // The pages stay open too, and may still show the old show's question: its number is
         // never given again, so their yes answers nothing here.
         self.bus.next_ask_id = self.bus.next_ask_id.max(old.bus.next_ask_id);
+        // Paused programs stay paused, whichever show is next.
+        self.outside = std::mem::take(&mut old.outside);
         // The remote that came along lets phones in by that list, and what a phone still has
         // waiting for the pointer's helper stays known.
         self.set_phone_store(old.phone_store());
@@ -510,8 +512,9 @@ impl Editor {
     /// Executes one queued [`RemoteCommand`] through the command bus and returns whether it
     /// changed live state (`Ok(true)`), succeeded without changing state (`Ok(false)`), or was
     /// refused with a plain-language reason (`Err(reason)`).
+    /// [`Self::run_remote_command`] holds what comes from another program first.
     #[allow(clippy::too_many_lines)]
-    pub(crate) fn run_remote_command(
+    pub(super) fn carry_out_remote_command(
         &mut self,
         command: RemoteCommand,
         now: f64,
@@ -853,10 +856,12 @@ impl Editor {
         params
     }
 
-    fn build_remote_state(&mut self, now: f64) -> RemoteState {
+    pub(super) fn build_remote_state(&mut self, now: f64) -> RemoteState {
         let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
+            let mut companion = self.companion_api_json();
+            companion["paused_at_editor"] = self.outside_paused().into();
             (
-                Some(self.companion_api_json()),
+                Some(companion),
                 Some(self.cached_companion_zones_json()),
                 Some(self.cached_companion_events_json()),
             )

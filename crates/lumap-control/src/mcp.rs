@@ -399,6 +399,10 @@ fn handle_tools_call(
         Err(why) => Err(why),
     };
     match called {
+        // It would change something, and the person has paused other programs.
+        Ok((_, commands)) if !commands.is_empty() && crate::mcp_tools::paused(state) => {
+            tool_error_outcome(id_val, crate::mcp_tools::PAUSED)
+        }
         Ok((result, commands)) => McpOutcome {
             status: 200,
             response: Some(rpc_ok(id_val, &result)),

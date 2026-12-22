@@ -418,7 +418,7 @@ fn top_controls_items(
     }
 
     super::steps::record::pill(ui, &state.record);
-    super::lab_pill::pill_and_popover(ui, state, Instant::now());
+    super::lab_pill::pill_and_popover(ui, editor, state, Instant::now());
 
     if vp_w >= 1520.0 {
         // Perform has Master on its safety bus, right under this bar: one fader, not two.

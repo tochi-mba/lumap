@@ -1,4 +1,5 @@
-//! Visible lab activity log, pause/resume gate, and top-bar pill / toast summaries.
+//! Visible activity log of other programs (the lab, and an AI over the network), and the
+//! top-bar pill / toast summaries.
 
 use lumap_control::lab::{Action, LabRequest, Pace};
 use serde::Serialize;
@@ -28,14 +29,18 @@ pub struct ActivityEntry {
     pub error: Option<String>,
 }
 
-/// Shared UI & gate state for the top-bar Lab pill, pause button, toasts, and show-mode line.
+/// Who a request over MCP or the companion API is said to be from.
+const OUTSIDE_AI: &str = "Outside AI";
+
+/// Shared UI state for the top-bar pill, toasts, and show-mode line. Whether other programs are
+/// paused is the editor's (`Editor::outside_paused`).
 #[derive(Debug, Default, Clone)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct LabUiState {
     /// True once `--lab` is active or any lab request has arrived in-process.
     pub active: bool,
-    /// True while the user clicked `"Pause the lab"` (`423` on mutating requests).
-    pub paused: bool,
+    /// True once an outside AI asked for a change over the network (MCP, the companion API).
+    pub outside_seen: bool,
     /// Last sanitized `X-Lumap-Lab-Client` header seen (e.g. `"Claude"`).
     pub client_name: Option<String>,
     /// True while any async `LabCore` wait is currently in flight.
@@ -63,10 +68,21 @@ pub struct LabUiState {
 }
 
 impl LabUiState {
-    /// Display name for this lab session (`X-Lumap-Lab-Client`, or `"Lab"`).
+    /// True once another program has been at work here, so the pill is there to pause it.
+    #[must_use]
+    pub fn seen(&self) -> bool {
+        self.active || self.outside_seen
+    }
+
+    /// Who is at work: `X-Lumap-Lab-Client` or `"Lab"`, or the outside AI when there is no lab.
     #[must_use]
     pub fn display_name(&self) -> &str {
-        self.client_name.as_deref().unwrap_or("Lab")
+        let other = if self.outside_seen && !self.active {
+            OUTSIDE_AI
+        } else {
+            "Lab"
+        };
+        self.client_name.as_deref().unwrap_or(other)
     }
 
     /// True while a request is running or finished within the last 3 seconds.
@@ -78,14 +94,14 @@ impl LabUiState {
                 .is_some_and(|at| now.saturating_duration_since(at) < WORKING_LINGER)
     }
 
-    /// Accessible label shown on the top-bar Lab pill (`idle`, `working`, or `paused`).
+    /// Accessible label shown on the top-bar pill (idle, at work, or `paused`).
     #[must_use]
-    pub fn pill_label(&self, now: Instant) -> String {
+    pub fn pill_label(&self, now: Instant, paused: bool) -> String {
         let who = self.display_name();
-        if self.paused {
+        if paused {
             format!("{who} paused")
         } else if self.is_working(now) {
-            format!("{who} working")
+            format!("{who} is working here")
         } else {
             who.to_string()
         }
@@ -190,39 +206,56 @@ pub(super) fn describe_action_text(action: &Action) -> String {
     describe_action(action)
 }
 
-/// Records incoming lab activity onto `app.panels.lab` and pushes `'Lab: ...'` toasts outside
-/// Show Mode. Returns `false` when the lab is paused and a mutating request must reply `423`.
-pub(super) fn before_handle(
-    app: &mut crate::editor::LumapApp,
-    pending: &lumap_control::lab::Pending,
-    now: Instant,
-) -> bool {
+/// Shows what came over the network from an outside AI since the last frame in the same list as
+/// the lab's. It opens no lab, so nothing says that a program may ask for pictures through one.
+pub(super) fn note_outside(app: &mut crate::editor::LumapApp, now: Instant) {
+    for heard in app.editor.take_outside_heard() {
+        let lab = &mut app.panels.lab;
+        let active = lab.active;
+        let ok = heard.refused.is_none();
+        lab.record(OUTSIDE_AI, heard.says, ok, heard.refused, now);
+        lab.active = active;
+        lab.outside_seen = true;
+    }
+}
+
+/// Whose request `pending` is, remembered as who is at work.
+fn who_asks(app: &mut crate::editor::LumapApp, pending: &lumap_control::lab::Pending) -> String {
     app.panels.lab.active = true;
     if let Some(name) = pending.client.clone() {
         app.panels.lab.client_name = Some(name);
     }
-    let who = pending
-        .client
-        .as_deref()
-        .or(app.panels.lab.client_name.as_deref())
-        .unwrap_or("Lab")
-        .to_string();
-    let mutating = pending.request.is_mutating();
-    if app.panels.lab.paused && mutating {
-        let summary = describe_request(&pending.request);
-        let msg = app.panels.lab.record(
-            &who,
-            summary,
-            false,
-            Some("Paused at the editor".into()),
-            now,
-        );
-        if !app.editor.show_mode {
-            push_toast(&mut app.panels.toasts, msg, now);
-        }
-        return false;
+    app.panels.lab.display_name().to_string()
+}
+
+/// Records a lab request that was refused, or stopped part way, and says so in a toast outside
+/// Show Mode.
+pub(super) fn refused(
+    app: &mut crate::editor::LumapApp,
+    pending: &lumap_control::lab::Pending,
+    why: &str,
+    now: Instant,
+) {
+    let who = who_asks(app, pending);
+    let summary = describe_request(&pending.request);
+    let msg = app
+        .panels
+        .lab
+        .record(&who, summary, false, Some(why.into()), now);
+    if !app.editor.show_mode {
+        push_toast(&mut app.panels.toasts, msg, now);
     }
-    if mutating {
+}
+
+/// Records incoming lab activity onto `app.panels.lab` and pushes `'Lab: ...'` toasts outside
+/// Show Mode.
+pub(super) fn before_handle(
+    app: &mut crate::editor::LumapApp,
+    pending: &lumap_control::lab::Pending,
+    now: Instant,
+) {
+    let who = who_asks(app, pending);
+    if pending.request.is_mutating() {
         let summary = describe_request(&pending.request);
         if summary == "wait" {
             app.panels.lab.last_activity_at = Some(now);
@@ -233,7 +266,6 @@ pub(super) fn before_handle(
             }
         }
     }
-    true
 }
 
 fn push_toast(toasts: &mut Vec<crate::editor::panels::shell::Toast>, text: String, now: Instant) {
@@ -243,14 +275,18 @@ fn push_toast(toasts: &mut Vec<crate::editor::panels::shell::Toast>, text: Strin
 }
 
 /// Builds the JSON reply for `GET /lab/activity?since=N`.
-pub(super) fn activity_reply(lab: &LabUiState, since: Option<u64>) -> lumap_control::lab::Reply {
+pub(super) fn activity_reply(
+    app: &crate::editor::LumapApp,
+    since: Option<u64>,
+) -> lumap_control::lab::Reply {
+    let lab = &app.panels.lab;
     let entries: Vec<&ActivityEntry> = lab
         .entries
         .iter()
         .filter(|e| since.is_none_or(|s| e.seq > s))
         .collect();
     lumap_control::lab::Reply::Json(serde_json::json!({
-        "paused": lab.paused,
+        "paused": app.editor.outside_paused(),
         "client": lab.client_name,
         "entries": entries,
     }))

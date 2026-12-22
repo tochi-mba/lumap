@@ -94,7 +94,8 @@ pub fn connect_tab(
     ui.label(
         RichText::new(
             "The set-up holds a key that lets an AI do only what you chose above. Share it only \
-             with your own AI, and copy it again after you change the choice.",
+             with your own AI, and copy it again after you change the choice or start lumap \
+             again: the key is new each time.",
         )
         .weak()
         .small(),

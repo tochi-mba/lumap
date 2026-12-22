@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [companion.md, ../reference/cli.md]
 ---
 # MCP
@@ -18,4 +18,12 @@ what it asks for. The studio's Connect AI tab copies the set-up with the key of 
 chosen under *What the AI may do*. A `?profile=` (or `--profile`) may ask for a narrower
 profile than the key allows; asking for a wider one is refused with `403`. The key opens the
 MCP endpoint and no other route, and the phone remote's own tokens (the full one included)
-do not open the MCP endpoint. Stopping the remote makes new keys, so copy the set-up again.
+do not open the MCP endpoint. Stopping the remote makes new keys, so copy the set-up again. So
+does starting lumap again: the old set-up stops working then.
+
+**Pause.** Once an outside AI has asked for a change, a pill in the top bar (and on the lock bar
+of a live show) says *Outside AI is working here*. Click it and press *Pause other programs*:
+from then on every tool that changes something is refused with `Paused at the editor`, and the
+tools that only read keep working, `lumap_preview` included. It pauses the
+[lab](lab.md) and the [companion API](companion.md) at the same time. *Resume* lets them go on,
+and only a person at the computer can press it. Phones are not paused, and Blackout always works.
