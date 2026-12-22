@@ -145,3 +145,77 @@ New tests: `two_computers_never_give_two_rooms_the_same_id`,
 `a_friends_show_writes_no_room_of_this_computer_until_one_is_chosen`, and in lumap-app
 `a_friends_show_is_put_in_a_room_from_the_menu`. Most likely not to compile here: the `holds_it` closure
 and the `begun` borrow in `bring_old_file`, and `remove_temp::<String>` in `room_ask::sheet`.
+
+## Third reading 2026-12-22
+
+By a third agent, who wrote none of it. Read only: nothing was compiled or run, but rustfmt and `todo.py check`.
+
+**The move, step by step (`bring_old_file`).** Nothing in it deletes or writes over the old file: it is
+read, and at the end renamed to a name `free_name` found unused (`-2`, `-3`, and so on). What a power
+cut leaves after each operation, against the table above:
+
+| After | On the disk | The next start |
+|---|---|---|
+| reading; making `rooms/`; making `rooms/my-room-xxxxxx/` | the old file | uses the folder already begun, or a new one |
+| writing or flushing the temporary copy | the old file, a stray `.tmp` in the room | copies again into the same room; the stray stays |
+| renaming the copy to `ambient-room.toml` | the old file and a whole copy | the same bytes: finishes the files beside it, then renames |
+| each file beside it | the same | copies what the room lacks, then renames |
+| renaming the old file | the room, the original as `before-rooms` | nothing to move; `rooms.toml` is written again from the folders |
+
+Two rows the table did not have:
+
+- **The old file cannot be renamed** (Windows, another program holds it) and the room is then
+  edited: the next start sees two different scenes and says "An older lumap left a room's scene".
+  The words are wrong; the room and the original are both kept.
+- **The worst row: a power cut just after both renames, on a file system that keeps the second and not the
+  first.** The folders are not flushed. The original is whole as `before-rooms`, but the room is empty and
+  nothing says so. Nothing is lost; the person has to know where to look.
+
+A read-only folder, a full disk and an unreadable old file leave the old file in use or untouched and say
+so. An old file that is not TOML is copied as it is, set aside in the room, and the last good copy is
+taken; the original bytes stay as `before-rooms`. If only the files beside it cannot be copied, they
+stay beside the settings and are not tried again.
+
+**Faults found and fixed**
+
+- **Two lumaps starting together:** one that found the old file gone between looking and reading took it for a
+  failed move, and went on writing a new single file. The old file is now read once, first; gone means done.
+- **"Put this show in ..." was not an undo step.** Undo took back the edit before it as well, and for a show
+  that names no room, Undo left the room's file open for writing: it could write the show's scene there.
+  The choice and the scene that came in with it are now one step, and undoing it makes the show wait again
+  (`RoomsHere::chosen`, cleared by saving).
+- **A damaged room file could be written over** when a show came to the room without reading it (playlist, First
+  light, the lab: `adopt_services` only). `keep_room_ambient`, which every writer of the scene goes through,
+  now sets a damaged file aside and leaves one it cannot read alone.
+- Saving a show that waited puts it in the room without looking at the room's file. It now looks first, so the
+  room's scene is copied to `ambient-room.last.toml`.
+- A recovered draft that still waits for a room says so, not only a friend's.
+
+**Read and found right:** ids are lower-case letters, digits and hyphens, at most 55 long; `..`, slashes, device
+names, trailing dots and capitals are refused from a show and from `rooms.toml`, so none leaves the folder or
+meets another on a disk that ignores case. An empty, Arabic or emoji name gives `room-xxxxxx`. Two rooms in
+one millisecond differ by the count and by `RandomState`. With no room chosen `room_file` is `None`, and
+the scene, the override and kept casts all start from it. `room` is optional with a default: no schema bump.
+lumap 0.12 and later keep it as an unknown field; 0.10 and earlier drop it when they save, and the show
+then names no room. egui 0.37: every id in the change is `Id::unique`; `remove_temp` needs only `Default`.
+The `begun` and `holds_it` borrows read as sound. The "cannot be made" tests put a folder where `rooms.toml`
+goes, which root cannot read or replace either.
+
+**Tests.** The crash test lacked two real stops and had one that is not a power cut (`SceneAndList`: the failed
+rename); `FilesBeside` and `Renamed` are added. New: a third old file is `-3`;
+`a_damaged_old_file_is_kept_and_the_last_good_scene_comes_into_the_room`,
+`a_damaged_file_of_a_room_come_to_unread_is_not_written_over`,
+`undoing_the_choice_of_a_room_takes_it_back_and_writes_no_file`. No older test was found loosened. There is no
+test of two lumaps at once, nor of an older lumap reading `room` (only the general unknown-field test,
+`migrates_v1_to_v2_and_preserves_unknown_fields_round_trip`).
+
+**For the lead**
+
+- A show with a scene of its own that is put, or saved, in a room replaces that room's scene at the first edit
+  there. The room's own is then only in `ambient-room.last.toml`, until the next start or opening reads
+  the room again. Should lumap ask first (to-do point 1), or keep a dated copy?
+- Whether the worst row above is worth flushing the folders, or a line at start when `before-rooms` is there and no
+  room has a scene.
+
+**For the lane:** the commands of the second reading stand. Most likely not to compile here: moving
+`safety_sources` out of the boxed room in `keep_room_ambient`, and the `read` match in `bring_old_file`.

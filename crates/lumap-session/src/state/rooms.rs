@@ -8,13 +8,14 @@
 //!
 //! (A phone link's *Room* role and *Room Mode* are other things with the same word.)
 
-use super::Editor;
+use super::{Editor, Snapshot};
 use crate::scan::folders::is_plain_name;
 use crate::settings::write_whole_bytes;
 use lumap_core::project::Project;
 use serde::{Deserialize, Serialize};
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// What the first room is called until its person names it.
 pub const FIRST_ROOM: &str = "My room";
@@ -49,6 +50,9 @@ pub struct RoomsHere {
     /// or it names one this computer does not know (a friend's). Its ambient scene goes to no
     /// room's file. `room` is then only the room lumap is in.
     pub waits: bool,
+    /// The room was chosen by hand and the show is not saved since: undoing the choice makes
+    /// the show wait again.
+    pub chosen: bool,
     /// The new room that could not be made (its name, and why), for the sheet that asked.
     pub refused: Option<(String, String)>,
 }
@@ -268,9 +272,12 @@ fn bring_old_file(dir: &Path) -> Result<Option<PathBuf>, String> {
         return Ok(None);
     };
     let old = beside.join(SCENE);
-    if !old.exists() {
-        return Ok(None);
-    }
+    // Looked at once: another lumap started in the same moment may move it at any time, and
+    // then there is nothing left to do here.
+    let read = match std::fs::read(&old) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        read => read,
+    };
     // Rooms that cannot be looked at are not taken for no rooms.
     match std::fs::read_dir(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -283,7 +290,7 @@ fn bring_old_file(dir: &Path) -> Result<Option<PathBuf>, String> {
     for room in &index.rooms {
         kept |= holds_scene(&dir.join(&room.id))?;
     }
-    let bytes = match std::fs::read(&old) {
+    let bytes = match read {
         Ok(bytes) => bytes,
         Err(e) if kept => {
             log::warn!("rooms: {}: {e}", old.display());
@@ -430,13 +437,26 @@ impl Editor {
         let Some(room) = Index::load(dir).room(id).cloned() else {
             return false;
         };
+        self.stop_trying();
+        let before = Arc::new(self.project.clone());
         self.project.room = Some(room.id);
         self.go_to_the_shows_room();
-        self.dirty = true;
+        self.rooms.chosen = true;
         self.status.clear();
         if let Some(file) = self.scene_here() {
             self.use_room_file(file);
         }
+        // The choice and the scene that came in with it are one step to undo.
+        self.history.commit();
+        self.history.push_applied(
+            Some(format!("Put this show in {}", room.name)),
+            Box::new(Snapshot {
+                before,
+                after: Arc::new(self.project.clone()),
+            }),
+        );
+        self.history.commit();
+        self.dirty = true;
         self.say_as_well(&format!("This show is in {} now.", room.name));
         true
     }
@@ -482,15 +502,26 @@ impl Editor {
             return;
         }
         let was = self.rooms.room.clone();
+        let waited = self.rooms.waits;
         self.go_to_the_shows_room();
-        if self.from_elsewhere() {
+        // The choice of a room for a show that names none was undone: it waits as before. (A
+        // show that was saved here stays, whatever step of it is undone.)
+        if self.rooms.chosen {
+            self.wait_for_a_room();
+        }
+        if self.from_elsewhere() || (self.rooms.waits && !waited) {
             self.say_it_waits();
         }
         if self.rooms.room == was {
             return;
         }
+        self.look_at_the_room_file();
+    }
+
+    /// Reads the room's file for its trouble only, before a show that has a scene of its own
+    /// goes on writing it: a damaged one is set aside, a good one is copied as the last good one.
+    pub(super) fn look_at_the_room_file(&mut self) {
         if let Some(file) = self.room_file.clone() {
-            // Read for its trouble only: a damaged one is set aside before it is written.
             let (_, free) = self.read_room_file(&file);
             self.room_file = free.then_some(file);
         }

@@ -130,7 +130,12 @@ impl Editor {
         // what is on here. What it held before is kept as an earlier version.
         self.write_show(path, &project)?;
         // Saved here, it names its room: its scene goes to that room's file from now on.
+        let waited = self.rooms.waits;
         self.go_to_the_shows_room();
+        self.rooms.chosen = false;
+        if waited {
+            self.look_at_the_room_file();
+        }
         // Copies of this editor's work set aside beside the file it had are saved here now.
         if let Some(old) = self.path.as_deref().filter(|old| *old != path) {
             self.drop_own_asides(old);
@@ -595,7 +600,7 @@ impl Editor {
                 for more in off.into_iter().chain(self.here_opening()) {
                     self.status = format!("{}. {more}", self.status.trim_end_matches('.'));
                 }
-                if self.from_elsewhere() {
+                if self.rooms.waits {
                     self.status.push('.');
                     self.say_it_waits();
                 }

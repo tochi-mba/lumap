@@ -139,7 +139,7 @@ in, and the scene only carries between shows of the same room.
 - **A friend's show**, or one from your other computer, names a room this computer does not know.
   lumap says so, chooses no room, and keeps changes to the show's ambient scene in the show only:
   none of your rooms is touched. To give it a room here, choose **Menu > Put this show in My
-  room** (the Menu has one line for each of your rooms).
+  room** (the Menu has one line for each of your rooms). Undo takes the choice back.
 - **A show from before rooms** names no room. With only one room it joins that one. Once there
   are several it may be another room's, so lumap says *This show names no room yet* and keeps
   the changes to its ambient scene out of every room's file until you save it. Saving puts it in

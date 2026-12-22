@@ -240,6 +240,96 @@ fn the_single_room_file_of_an_older_lumap_becomes_the_first_room_and_is_kept() {
     assert!(back.status.contains("older lumap"), "{}", back.status);
     assert!(back.status.contains("before-rooms-2"), "{}", back.status);
     assert_eq!(back.known_rooms().len(), 1);
+    // And again: every one of them is kept, under the next number.
+    let third = b"[ambient]\nenabled = false\n";
+    std::fs::write(&old, third).unwrap();
+    assert!(Editor::new(demo_project(), None).use_rooms(tmp.path().join("rooms")));
+    let aside = tmp.path().join("ambient-room.before-rooms-3.toml");
+    assert_eq!(std::fs::read(&aside).unwrap(), third);
+    assert_eq!(std::fs::read(&second).unwrap(), theirs);
+    assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+}
+
+#[test]
+fn a_damaged_old_file_is_kept_and_the_last_good_scene_comes_into_the_room() {
+    let tmp = tempfile::tempdir().unwrap();
+    let old = tmp.path().join("ambient-room.toml");
+    let mut before = Editor::new(demo_project(), None);
+    before.use_room_file(old.clone());
+    let wall = before.project.surfaces[0].id.clone();
+    before.ambient_put(clock(&wall, "hall-clock")).unwrap();
+    assert!(Editor::new(demo_project(), None).use_room_file(old.clone()));
+    let torn = [0_u8, 0xff, 0xfe, 0];
+    std::fs::write(&old, torn).unwrap();
+
+    let mut now = Editor::new(demo_project(), None);
+    assert!(now.use_rooms(tmp.path().join("rooms")));
+    assert_eq!(pieces(&now), ["hall-clock"]);
+    assert!(now.status.contains("damaged"), "{}", now.status);
+    let kept = tmp.path().join("ambient-room.before-rooms.toml");
+    assert_eq!(std::fs::read(kept).unwrap(), torn);
+}
+
+#[test]
+fn a_damaged_file_of_a_room_come_to_unread_is_not_written_over() {
+    let tmp = tempfile::tempdir().unwrap();
+    let rooms = tmp.path().join("rooms");
+    let mut bedroom = started_with_a_clock(tmp.path(), "bedside-clock");
+    let file = scene_file(&rooms, &id(&bedroom));
+    let bedroom_room = id(&bedroom);
+    let mut attic = new_room(&mut bedroom, "Attic");
+    let torn = [0_u8, 0xff, 0xfe, 0];
+    std::fs::write(&file, torn).unwrap();
+    // A playlist's next show goes through `adopt_services` only: the room's file is not read.
+    let mut show = demo_project();
+    show.room = Some(bedroom_room);
+    let mut next = Editor::new(show, None);
+    next.adopt_services(&mut attic);
+    assert_eq!(next.room_file.as_deref(), Some(file.as_path()));
+    next.ambient_settings(|a| a.enabled = true);
+    let aside = file.with_extension("unreadable.toml");
+    assert_eq!(std::fs::read(aside).unwrap(), torn);
+    assert!(RoomAmbient::load_from_path(&file).unwrap().ambient.enabled);
+}
+
+#[test]
+fn undoing_the_choice_of_a_room_takes_it_back_and_writes_no_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let rooms = tmp.path().join("rooms");
+    let mut bedroom = started_with_a_clock(tmp.path(), "bedside-clock");
+    let my_room = id(&bedroom);
+    new_room(&mut bedroom, "Attic");
+    let scenes = |dir: &Path| {
+        let mut all = files(dir);
+        all.retain(|path, _| path.ends_with("ambient-room.toml"));
+        all
+    };
+    let before = scenes(&rooms);
+    // One from a friend, and one from before rooms; neither has a scene of its own.
+    for room in [Some("garage-7f3k2a".to_string()), None] {
+        let path = tmp.path().join("show.lumap.toml");
+        let mut show = demo_project();
+        show.room.clone_from(&room);
+        show.save(&path).unwrap();
+        let mut e = Editor::open(&path).unwrap();
+        e.adopt_services(&mut bedroom);
+        assert!(e.rooms.waits, "{room:?}");
+        let steps = e.history.undo_len();
+        assert!(e.put_show_in(&my_room));
+        assert_eq!(e.history.undo_len(), steps + 1, "{room:?}");
+        assert_eq!(pieces(&e), ["bedside-clock"], "{room:?}");
+        assert_eq!(scenes(&rooms), before, "{room:?}: the choice wrote a room");
+        assert!(e.undo());
+        assert_eq!(e.project.room, room);
+        assert!(pieces(&e).is_empty(), "{room:?}");
+        assert!(e.rooms.waits && e.room_file.is_none(), "{room:?}");
+        e.ambient_settings(|a| a.enabled = true);
+        assert_eq!(
+            scenes(&rooms),
+            before,
+            "{room:?}: undone, and still written"
+        );
+    }
 }
 
 #[test]
@@ -250,12 +340,17 @@ fn a_move_the_power_cut_short_is_finished_at_the_next_start() {
         Folder,
         PartOfTheCopy,
         Scene,
+        FilesBeside,
+        Renamed,
+        /// Not a power cut: the old file could not be renamed (Windows, a program holding it).
         SceneAndList,
     }
     for done in [
         Done::Folder,
         Done::PartOfTheCopy,
         Done::Scene,
+        Done::FilesBeside,
+        Done::Renamed,
         Done::SceneAndList,
     ] {
         let tmp = tempfile::tempdir().unwrap();
@@ -276,7 +371,14 @@ fn a_move_the_power_cut_short_is_finished_at_the_next_start() {
                 let part = scene.with_file_name(".ambient-room.toml.1.tmp");
                 std::fs::write(part, &bytes[..bytes.len() / 2]).unwrap();
             }
-            Done::Scene | Done::SceneAndList => std::fs::write(&scene, &bytes).unwrap(),
+            _ => std::fs::write(&scene, &bytes).unwrap(),
+        }
+        if matches!(done, Done::FilesBeside | Done::Renamed) {
+            let beside = scene.with_file_name("ambient-override.toml");
+            std::fs::write(beside, "why = \"x\"\n").unwrap();
+        }
+        if done == Done::Renamed {
+            std::fs::rename(&old, tmp.path().join("ambient-room.before-rooms.toml")).unwrap();
         }
         if done == Done::SceneAndList {
             let list = "here = \"my-room-7f3k2a\"\n\n[[room]]\nid = \"my-room-7f3k2a\"\n\

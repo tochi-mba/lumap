@@ -530,8 +530,32 @@ impl Editor {
             return;
         };
         // An older lumap's safety alert sources are kept on this computer before they leave it.
-        let listed = RoomAmbient::load_from_path(&path).map(|r| r.focus.safety_sources);
-        if !self.offer_safety_sources(&listed.unwrap_or_default()) {
+        // A file that is no room is never written over, however this show came to the room.
+        let listed = match Kept::read(&path) {
+            Kept::Nothing => Vec::new(),
+            Kept::Room(room) => room.focus.safety_sources,
+            Kept::Broken => {
+                let aside = unreadable(&path);
+                if let Err(e) = std::fs::rename(&path, &aside) {
+                    self.status = format!("The room's ambient scene could not be kept: {e}");
+                    return;
+                }
+                let says = format!(
+                    "The room's saved scene was damaged. The damaged file is kept as {}.",
+                    aside.display()
+                );
+                log::warn!("ambient room: {says}");
+                self.status.clone_from(&says);
+                self.rules.watch.room_note = Some(says);
+                Vec::new()
+            }
+            Kept::Refused(e) => {
+                log::warn!("ambient room: {e}");
+                self.status = format!("The room's ambient scene could not be kept: {e}");
+                return;
+            }
+        };
+        if !self.offer_safety_sources(&listed) {
             return;
         }
         let room = RoomAmbient::capture(&self.project).unwrap_or_default();
