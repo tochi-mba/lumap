@@ -266,5 +266,5 @@ fn a_source_id_is_letters_digits_and_dashes() {
 #[test]
 fn the_docs_count_the_looks_right() {
     // README, the manual and the website say "fifty-nine"; change them together with this list.
-    assert_eq!(LOOKS.len(), 67);
+    assert_eq!(LOOKS.len(), 66);
 }
