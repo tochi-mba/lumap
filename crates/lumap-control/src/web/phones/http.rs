@@ -100,12 +100,18 @@ pub fn handle_phones_http(
                 Err(e) => err(400, e),
             },
         ),
-        _ => handle_phones_admin(store, role, method, path, &req, now),
+        _ => handle_phones_admin(store, caller, role, method, path, &req, now),
     }
 }
 
+/// What a link with no remembered phone is told when it lets another phone in.
+const A_LINK_LETS_NOBODY_IN: &str =
+    "Nobody was let in: this link may be a program. Press Allow on \
+     the computer, or send it from a phone that joined with the Full link.";
+
 fn handle_phones_admin(
     store: &PhoneStore,
+    caller: Option<&KnownPhoneSummary>,
     role: Option<RemoteRole>,
     method: &str,
     path: &str,
@@ -126,6 +132,10 @@ fn handle_phones_admin(
             &json!({ "ok": true, "revoked": store.party_over(now) }),
             None,
         ),
+        // A yes for the owner: a program that holds the link's token cannot give it.
+        ("POST", "/api/phones/allow") if caller.is_none() => {
+            jresp(403, &json!({ "error": A_LINK_LETS_NOBODY_IN }), None)
+        }
         ("POST", "/api/phones/allow") => match store.approve_pending(&req.pending_id, now) {
             Ok(p) => jresp(200, &json!({ "ok": true, "phone": p }), None),
             Err(e) => jresp(404, &json!({ "error": e }), None),

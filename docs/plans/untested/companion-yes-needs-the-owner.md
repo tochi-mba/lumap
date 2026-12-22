@@ -84,3 +84,37 @@ Nothing of its own.
 
 - A yes said aloud by anybody in the room: `spoken-yes-answers-only-a-spoken-ask`, not touched.
 - What a guest's phone sees of the companion's answers: `guest-phone-sees-companion-answers`.
+
+## Second reading 2026-12-22
+
+By somebody who did not write it. Read, not compiled or run; `node --test tests/remote/*.mjs`: 228 pass, 0 fail.
+
+**The three changed tests** are what the rulings ask: two of them joined, or posted, with the Room link and
+expected its yes to count; the third needs a phone that may say yes and replace a question, so it moved to
+the Full link, and what it checks is the same.
+
+**Who the owner's phone is**: the request's own token (cookie, `Authorization` or `X-Lumap-Token`) is that of
+a remembered phone (`PhoneStore::verify_token`) whose stored role is Full. The link's token, and the pairing
+PIN behind **Hold to show PIN**, give the Full role with no remembered phone, so neither says yes.
+
+**Fixed, older than this change**: `POST /api/phones/allow` took the bare Full link. A program that holds it could
+let in a phone that waits, its own request for a Full invitation included, and then say yes as the owner. It now
+needs a remembered phone (403 in words otherwise). `only_the_owner_may_manage_known_phones_over_the_real_socket`
+**changed**: it expected the bare link's Allow to work; now it is refused, and the owner's own phone may. Deny and
+Remove still take the link: they give nothing.
+
+**Can a Room phone read the Full PIN or QR?** Nothing serves the editor's window. `/api/companion/view.png` is the
+wall with shared screens redacted; as the live camera, once the owner allowed that, it is the room, so a
+computer screen that the camera sees is in it. **Hold to show PIN** is short, but a ten-minute PIN and the QR
+stay on the screen. Not changed.
+
+**A friend's no**: it ends the question that waits, also when it names none (`/api/keyboard`). It leaves nothing
+behind, so a new ask can be approved. But a program that joined by an open Room invitation could say no to each
+one as it comes; what stops it is **Remove** beside that phone, or answering first. A decision for the lead, not a
+fault of this change. That a Room phone cannot replace a waiting question is right: it could swap it under
+the owner's yes.
+
+For the lane, first: `cargo clippy -p lumap-core -p lumap-control -p lumap-session --all-targets -- -D warnings`, then
+`cargo nextest run -p lumap-control -E 'test(/phones/) + test(/roles/)'` and the commands above.
+Most likely to fail to compile: `joined` in `keyboard_companion_tests.rs` (its imports and patterns);
+`why_its_yes_is_none` as a `const fn`; the guard arm in `phones/http.rs`.

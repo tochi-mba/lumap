@@ -101,13 +101,23 @@ fn only_the_owner_may_manage_known_phones_over_the_real_socket() {
         .any(|p| p.id == guest_phone.id));
     assert!(!store.is_revoked(&guest_phone.id));
 
-    // The owner's link does each of them.
+    // The owner's link does each of them but Allow: with no phone of its own it may be a program.
     let owner = bearer(server.token());
     let (status, _, list) = http(addr, "GET", "/api/phones", &owner, "");
     assert_eq!(status, 200, "{list}");
     let list: Value = serde_json::from_str(&list).unwrap();
     assert_eq!(list["pending"][0]["pending_id"], pending_id.as_str());
     let (status, _, text) = http(addr, "POST", "/api/phones/allow", &owner, &by_pending);
+    assert_eq!(status, 403, "{text}");
+    assert!(text.contains("may be a program"), "{text}");
+    assert_eq!(store.list_pending(unix_secs()).len(), 1, "it still waits");
+    // The owner's own phone may.
+    let pin = store.issue_role_pin(RemoteRole::Full, unix_secs());
+    let (_, _, set_cookie) = store
+        .redeem_pin(&pin.pin, Some("Owner"), unix_secs(), false)
+        .unwrap();
+    let phone = cookie_pair(&set_cookie);
+    let (status, _, text) = http(addr, "POST", "/api/phones/allow", &phone, &by_pending);
     assert_eq!(status, 200, "{text}");
     assert!(store.list_pending(unix_secs()).is_empty());
     let invite = store.create_invite(
