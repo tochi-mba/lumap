@@ -166,6 +166,8 @@ pub struct ArcadeInput {
     pub quiet: bool,
     /// What somebody last pressed something on, so that the wall names the right button.
     pub held: Held,
+    /// Nobody plays as Player 1: those who joined have other places.
+    pub first_out: bool,
 }
 
 /// What was last played with.
@@ -255,6 +257,8 @@ pub struct ArcadeHud {
     pub seconds_left: Option<u32>,
     /// How the night stands, when the rounds add up.
     pub night: Option<super::NightHud>,
+    /// Who is in so far, while the wall still asks who plays.
+    pub joining: Option<super::JoinHud>,
 }
 
 impl ArcadeHud {
@@ -277,6 +281,7 @@ impl ArcadeHud {
             against_computer: false,
             seconds_left: None,
             night: None,
+            joining: None,
         }
     }
 }

@@ -1,9 +1,7 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [each-game.md, game-mode.md, players.md, game-night.md, own-game.md]
 ---
-
-In multiplayer games the keyboard and first controller share Player 1 until both are used together. Hold one and press the other, or press them within 180 milliseconds. The first stays Player 1 and the second joins as Player 2 until the game restarts.
 
 # The built-in room games
 
@@ -26,6 +24,32 @@ of Room Breaker bounces on them on its way down. Whatever a game draws, it never
 scan found. Tick *Use only my surfaces* on the Game Mode card, then start the game again, to leave all
 of that out.
 
+## Who plays?
+
+A game you choose first asks on the wall who plays. Nobody has to be at the computer for it.
+
+1. Press any button on a controller. Your colour, your shape, your number and your controller's name
+   appear on the wall, and the light on the controller takes your colour. The first one in is
+   Player 1. Circle (B) leaves again.
+2. With a phone, scan the code in the corner and press **Play**. The code is there while the
+   [Phone remote](phone-remote.md) runs, on a wall with room to draw it large enough to scan. At the
+   computer, `Space` joins.
+3. Hold Cross (A), all of you. A ring fills, and the game starts. A phone and the keyboard press once
+   instead: that counts for four seconds.
+
+Somebody who is alone holds nothing: the game starts two seconds after they joined. It does not while
+another controller is switched on whose player has pressed nothing yet. *Start now* on the
+Game Mode card starts at once with those who are in.
+
+No two have the same colour. A phone that has a controller's place moves to a free one, and the
+number and the shape say who is who as well as the colour does. A controller that is a lamp or runs the show does
+not join, and the wall says so. One that goes out of reach is drawn hollow for five seconds, then its
+place is free; the game does not wait for it. Whoever comes later joins the running game with a press.
+
+When nobody comes for a minute the question dims. During a show the wall goes back to the show after two
+minutes with nobody in, and two minutes after the end of a game that nobody plays on. A game you change
+or start again while it plays does not ask again.
+
 ## How they are played
 
 | To | Controller | Keyboard | Also |
@@ -34,8 +58,10 @@ of that out.
 | Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
 | Start again | Options / Start, or Cross / A once it is over | R | *Restart game* |
 
-Up to eight play together, each with a controller. Press any button and you are in: one that is only
-switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their
+Up to eight play together, each with a controller, a phone or the keyboard. Press any button and you are
+in: one that is only switched on is nobody. When the question on the wall was skipped, the keyboard and
+the first controller are one player until both are used within 180 milliseconds; then the second is a
+player of their own. Everybody has a colour and a shape in the middle of their ring, and their
 score is at the top in that colour, after that shape where there is room. The wall names the buttons
 of whatever was pressed last: keys, a controller or the phone. Over things that stay dark nothing is lit, so
 somebody who stops there sees their ring wait at the nearest edge. Against others every way of steering is as fast, and two who

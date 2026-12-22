@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [room-games.md, players.md, ../rig/controllers.md, ../developers/game-kit.md]
 ---
 # Game Mode and Room Breaker
@@ -9,6 +9,10 @@ Play a built-in game on your wall.
 ## Playing the built-in games from the editor
 
 What each game is and how to move and press in it: [the built-in room games](room-games.md).
+
+Choosing a game puts a question on the wall first: [who plays?](room-games.md#who-plays). While it
+stands there, the button on the card is *Start now*, and *Start the game* in the bar over the
+canvas: both start with those who are in.
 
 **Interactive -> Game Mode** opens with the Arcade launcher: a tile for each game (*Play Room
 Breaker*, *Play Light Chase* and so on, and *Connect your own game* for a Unity or other engine

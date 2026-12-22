@@ -1,7 +1,9 @@
 use super::*;
-use crate::editor::panels::steps::arcade_banner::{EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME};
+use crate::editor::panels::steps::arcade_banner::{
+    EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME, START,
+};
 use crate::editor::panels::steps::game::{
-    CONNECT_OWN_GAME, DEV_SECTION, SPOUT_TOGGLE, STREAM_VISION,
+    CONNECT_OWN_GAME, DEV_SECTION, SPOUT_TOGGLE, START_NOW, STREAM_VISION,
 };
 use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
 use crate::editor::panels::steps::game_kit::{
@@ -112,6 +114,15 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_ki
     assert!(!h.state().editor.project.game.fallback_to_ambient);
 }
 
+/// Starts the game that asks who plays, with whoever is in.
+fn start_now(h: &mut Harness<'static, LumapApp>) {
+    click(h, START_NOW);
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(!h.state().editor.room_game_asks());
+}
+
 #[test]
 fn the_game_card_plays_restarts_and_stops_room_breaker() {
     let _settings = settings_guard();
@@ -121,6 +132,7 @@ fn the_game_card_plays_restarts_and_stops_room_breaker() {
     click(&mut h, "Play Room Breaker");
     assert!(h.state().editor.builtin_game_active());
     assert!(h.query_by_label("Live").is_some());
+    start_now(&mut h);
     assert!(h.query_by_label_contains("Score 0").is_some());
 
     click(&mut h, "Restart game");
@@ -143,15 +155,17 @@ fn the_game_card_plays_light_chase_from_its_own_tile() {
         Some(GameKind::LightChase)
     );
     assert!(h.query_by_label("Live").is_some());
+    // The wall asks who plays, and the card and the banner say who is in.
+    assert!(h.state().editor.room_game_asks());
+    let nobody = "Nobody is in yet";
+    assert!(h.query_all_by_label_contains(nobody).next().is_some());
+    assert!(h.query_by_label(START).is_some());
+
+    start_now(&mut h);
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
     assert!(h.query_all_by_label_contains("Caught 0").next().is_some());
     // The card and the Active Play banner both show the round's clock.
-    assert!(h.query_all_by_label_contains("1:00 left").next().is_some());
-
-    click(&mut h, GameKind::LightChase.launch_label());
-    for _ in 0..3 {
-        h.step();
-    }
-    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+    assert!(h.query_all_by_label_contains(" left").next().is_some());
     assert!(
         h.query_by_label(GameKind::LightChase.launch_label())
             .is_none(),
@@ -327,12 +341,19 @@ fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
 
     click(&mut h, "Play Room Breaker");
     assert!(h.state().editor.builtin_game_active());
-    assert!(h.query_by_label("Launch ball").is_some());
+    assert!(h.query_by_label(START_NOW).is_some());
     assert!(h.query_by_label(EXIT).is_some());
 
-    // Pressing Space launches the ball instead of activating a focused button (like Stop game).
+    // Pressing Space joins, and pressing it again starts the game and launches the ball,
+    // instead of activating a focused button (like Stop game).
     h.key_press(Key::Space);
     settle(&mut h);
+    let hud = h.state().editor.builtin_game_hud().unwrap();
+    assert!(hud.joining.is_none_or(|join| join.players == 1));
+    if hud.joining.is_some() {
+        h.key_press(Key::Space);
+        settle(&mut h);
+    }
     assert!(
         h.state().editor.builtin_game_active(),
         "Space must not stop the game"
@@ -363,6 +384,7 @@ fn the_play_banner_pauses_mutes_and_gives_the_wall_back() {
     assert!(h.query_by_label(CONNECT_OWN_GAME).is_some());
     click(&mut h, PLAY_ROOM_BREAKER);
     assert_eq!(h.state().editor.stage_state().owner, WallOwner::Arcade);
+    start_now(&mut h);
     assert!(h.query_by_label_contains("Wave: 1").is_some());
 
     click(&mut h, MUTE_SFX);
@@ -402,6 +424,7 @@ fn dragging_on_the_canvas_steers_the_paddle() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     click(&mut h, PLAY_ROOM_BREAKER);
+    start_now(&mut h);
     let paddle = |h: &Harness<'static, LumapApp>| {
         h.state()
             .editor

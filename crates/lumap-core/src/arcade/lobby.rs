@@ -54,6 +54,8 @@ pub struct ArcadeLobby {
     seats: Vec<LobbySeatEntry>,
     /// Phones waiting for a seat, in the order they came, each with when it was last heard.
     crowd: Vec<Waiting>,
+    /// The seats controllers are played with in, and those of controllers only switched on.
+    pads: [[bool; MAX_PLAYERS]; 2],
 }
 
 impl Default for ArcadeLobby {
@@ -72,7 +74,38 @@ impl ArcadeLobby {
             opened_at_s: Some(opened_at_s),
             seats: Vec::new(),
             crowd: Vec::new(),
+            pads: [[false; MAX_PLAYERS]; 2],
         }
+    }
+
+    /// No phone takes a seat of `played`, where somebody plays with a controller, and those of
+    /// `lying`, whose controllers are only switched on, are taken last.
+    pub fn keep_for_pads(&mut self, played: [bool; MAX_PLAYERS], lying: [bool; MAX_PLAYERS]) {
+        self.pads = [played, lying];
+    }
+
+    /// The seat the next phone gets.
+    fn next_seat(&self) -> Option<u8> {
+        let has = |pads: &[bool; MAX_PLAYERS], n: u8| pads.get(usize::from(n) - 1) == Some(&true);
+        let [played, lying] = &self.pads;
+        let free = |n: &u8| !has(played, *n) && self.seats.iter().all(|s| s.seat != *n);
+        (1..=self.max_players)
+            .find(|n| free(n) && !has(lying, *n))
+            .or_else(|| (1..=self.max_players).find(free))
+    }
+
+    /// The phone in the seat `from` changes to the free seat `to`. False when it cannot.
+    pub fn move_seat(&mut self, from: u8, to: u8) -> bool {
+        let taken = self.seats.iter().any(|s| s.seat == to);
+        if taken || to == 0 || to > self.max_players {
+            return false;
+        }
+        let Some(entry) = self.seats.iter_mut().find(|s| s.seat == from) else {
+            return false;
+        };
+        entry.seat = to;
+        self.seats.sort_by_key(|s| s.seat);
+        true
     }
 
     /// Resets seats and timers for a newly started `kind`.
@@ -111,7 +144,7 @@ impl ArcadeLobby {
             }
             return outcome_for_entry(existing, pad);
         }
-        let next_seat = (1..=self.max_players).find(|&n| !self.seats.iter().any(|s| s.seat == n));
+        let next_seat = self.next_seat();
         let in_crowd = self.crowd.iter().position(|w| w.seat_id == seat_id);
         match in_crowd {
             Some(pos) => self.crowd[pos].last_seen_s = now_s,
@@ -373,6 +406,25 @@ fn entry_to_info(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_takes_no_seat_of_somebody_who_plays_with_a_controller() {
+        let mut lobby = ArcadeLobby::new(GameKind::LightChase, 0.0);
+        let at = |seats: &[usize]| std::array::from_fn(|n| seats.contains(&(n + 1)));
+        lobby.keep_for_pads(at(&[1, 3]), at(&[2]));
+        let seats: Vec<u8> = (0..7)
+            .map(|n| lobby.join(&format!("p{n}"), false, 1.0).seat)
+            .collect();
+        // The seat of the controller nobody has touched is the last one given away.
+        assert_eq!(seats, [4, 5, 6, 7, 8, 2, 0]);
+        assert!(lobby.is_crowd("p6"));
+
+        assert!(!lobby.move_seat(4, 5), "taken");
+        assert!(!lobby.move_seat(1, 3), "no phone sits there");
+        assert!(lobby.leave("p1") && lobby.move_seat(4, 5));
+        assert_eq!(lobby.seat_of("p0").map(|s| s.seat), Some(5));
+        assert!(!lobby.move_seat(5, 9));
+    }
 
     #[test]
     fn up_to_eight_phones_join_and_ninth_overflows_to_crowd() {

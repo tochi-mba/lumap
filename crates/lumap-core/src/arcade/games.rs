@@ -5,7 +5,7 @@
 use super::crowd::Choice;
 use super::{
     ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, GameSound,
-    LightChase, MoteFetch, OwnGame, OwnPlay, PaintTheRoom, RoomBreaker,
+    JoinList, LightChase, MoteFetch, OwnGame, OwnPlay, PaintTheRoom, RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -76,6 +76,10 @@ pub trait RoomGame: Send + std::fmt::Debug {
     /// Applies the crowd's winning choice (`0` or `1` from [`Self::crowd_choice`]). Invalid or
     /// stale choices are ignored so the crowd never breaks rules or picks a winner.
     fn apply_crowd_choice(&mut self, _choice: &Choice) {}
+    /// Hears who is in, once a step, while the wall asks who plays ([`super::Join`]).
+    fn meet(&mut self, _who: &JoinList) {}
+    /// Starts with those who are in, without waiting for the others ([`super::Join`]).
+    fn begin_now(&mut self) {}
 }
 
 /// The built-in games the picker offers.

@@ -386,7 +386,7 @@ impl LightChase {
             return;
         }
         if self.phase != Phase::Over {
-            for p in 1..MAX_PLAYERS {
+            for p in 0..MAX_PLAYERS {
                 let before = std::mem::replace(&mut self.cursors[p].joined, input.plays(p));
                 if self.cursors[p].joined && !before {
                     self.queue_sfx(ArcadeSfx::PowerUp.by(p));

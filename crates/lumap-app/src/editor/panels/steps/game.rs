@@ -50,8 +50,13 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
         let title = hud.game.title();
         ui.horizontal_wrapped(|ui| {
             if hud.waiting_launch {
-                let label = hud.game.launch_label();
-                let hover = format!("{label} (Space or Enter)");
+                let (label, hover) = if hud.joining.is_some() {
+                    let hover = "Starts with those who are in, without waiting for the others";
+                    (START_NOW, hover.to_string())
+                } else {
+                    let label = hud.game.launch_label();
+                    (label, format!("{label} (Space or Enter)"))
+                };
                 if crate::theme::primary_button(ui, label)
                     .on_hover_text(hover)
                     .clicked()
@@ -119,8 +124,20 @@ pub const ONLY_SURFACES: &str = "Use only my surfaces";
 /// Lets a hand or a light the camera sees play the built-in games. Off until ticked.
 pub const CAMERA_PLAYS: &str = "Steer with the camera";
 
+/// Starts the game with those who are in, while the wall asks who plays.
+pub const START_NOW: &str = "Start now";
+
 /// The running game's score and what the player is to do next.
 fn score_card(ui: &mut egui::Ui, hud: &ArcadeHud) {
+    if let Some(join) = hud.joining {
+        ui.label(
+            RichText::new(join.words())
+                .family(crate::theme::strong_family())
+                .color(crate::theme::SIGNAL),
+        );
+        ui.label(RichText::new(hud.prompt()).weak().small());
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         ui.label(
             RichText::new(hud.headline())
@@ -325,7 +342,7 @@ fn play_button(
     };
     if button.on_hover_text(kind.blurb()).clicked() {
         // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
-        editor.start_room_game(kind);
+        editor.open_room_game(kind);
         if editor.open_outputs.is_empty() {
             actions.open_placed_outputs = true;
         }

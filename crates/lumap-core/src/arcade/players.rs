@@ -32,6 +32,23 @@ pub fn player_rgb(seat: u8) -> [u8; 3] {
     })
 }
 
+/// What the colour of the player in seat `seat` (from 1) is called, for those who cannot tell
+/// it by eye and for a player with no name of their own.
+#[must_use]
+pub const fn colour_name(seat: u8) -> &'static str {
+    match seat {
+        0 | 1 => "Orange",
+        2 => "Blue",
+        3 => "Green",
+        4 => "Pink",
+        5 => "Lime",
+        6 => "Rose",
+        7 => "Aqua",
+        8 => "Amber",
+        _ => "Player",
+    }
+}
+
 /// How many can play `kind` at once, each with a controller of their own.
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
@@ -60,11 +77,15 @@ impl ArcadeInput {
         }
     }
 
-    /// Whether `player` is in the game: Player 1 always is, the others while they have a
-    /// controller that they have pressed.
+    /// Whether `player` is in the game: Player 1 is unless nobody took that place when the wall
+    /// asked who plays, the others while they have a controller that they have pressed.
     #[must_use]
     pub fn plays(&self, player: usize) -> bool {
-        player == 0 || self.aim(player).is_some()
+        if player == 0 {
+            !self.first_out
+        } else {
+            self.aim(player).is_some()
+        }
     }
 
     /// Whether `player` pressed Launch since the last step.
@@ -195,6 +216,8 @@ mod tests {
             assert!(all[..i].iter().all(|b| a != b), "{all:?}");
         }
         assert_eq!(player_rgb(0), PLAYER_COLOURS[0]);
+        let names: std::collections::BTreeSet<_> = (1..=8).map(colour_name).collect();
+        assert_eq!(names.len(), MAX_PLAYERS, "and a name for it");
     }
 
     #[test]
@@ -218,6 +241,8 @@ mod tests {
         assert_eq!(input.aim(0), None);
         input.player2 = Some(PadAim::default());
         assert!(input.plays(1) && !input.pressed(1));
+        input.first_out = true;
+        assert!(!input.plays(0) && input.plays(1), "nobody is Player 1");
     }
 
     #[test]

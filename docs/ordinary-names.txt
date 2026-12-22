@@ -1960,9 +1960,11 @@ Start from a saved spot
 Start from the demo
 Start hour
 Start listening
+Start now
 Start or stop recording
 Start remote
 Start remote address
+Start the game
 Start timer
 Start with Windows
 Start without saving

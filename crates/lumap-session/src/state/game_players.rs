@@ -12,6 +12,9 @@ use lumap_core::arcade::{most_players, player_rgb, ArcadeInput, Held, MAX_PLAYER
 use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadState};
 use std::time::{Duration, Instant};
 
+#[path = "join.rs"]
+mod join;
+
 /// Gone for less than this is a hiccup of the radio.
 const MISSED: Duration = Duration::from_millis(400);
 /// From when they are back until the game goes on: time to take it in both hands.
@@ -134,6 +137,14 @@ pub struct GamePlayers {
     waiting: Option<AwayPlayers>,
     /// What somebody used last, when anything was.
     held: Option<Held>,
+    /// Who joins the game that is about to start.
+    asking: join::Asking,
+    /// The place of whoever plays with the keys, when it is not Player 1's.
+    pub(super) keys_place: Option<u8>,
+    /// Several play and none of them is Player 1.
+    pub(super) first_out: bool,
+    /// Since when a game has been left alone in a running show.
+    alone_since: Option<Instant>,
 }
 
 impl GamePlayers {
@@ -352,6 +363,10 @@ impl Editor {
     /// Holds the running game still while a player's controller is away. Called once a frame,
     /// before the game's step; `launch`: somebody pressed Launch this frame.
     pub(super) fn mind_the_players(&mut self, now: Instant, launch: bool) {
+        if self.room_game_asks() {
+            self.mind_who_is_in(now);
+            return;
+        }
         if self.game.players.waiting.is_some() {
             self.wait_for_players(now, launch);
             return;

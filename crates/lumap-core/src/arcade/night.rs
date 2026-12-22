@@ -142,7 +142,7 @@ fn without_presses(mut input: ArcadeInput) -> ArcadeInput {
 /// Where the table is written, `[x, y, width, height]` of the stage: inside one surface when
 /// one is big enough to read it on, else well inside the projector's picture, beside the
 /// clutter.
-fn page(kit: &StageKit) -> [f32; 4] {
+pub(super) fn page(kit: &StageKit) -> [f32; 4] {
     let span = words_span(kit);
     let shape = super::picture_shape(kit);
     let dark: Vec<[f32; 4]> = dark_boxes(kit);

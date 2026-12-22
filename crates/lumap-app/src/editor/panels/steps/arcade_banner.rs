@@ -11,6 +11,8 @@ use lumap_core::arcade::GameKind;
 
 /// Launches the waiting ball.
 pub const LAUNCH: &str = "Launch";
+/// Starts the game with those who are in, while the wall asks who plays.
+pub const START: &str = "Start the game";
 /// Holds the game still.
 pub const PAUSE: &str = "Pause game";
 /// Lets a paused game go on.
@@ -62,7 +64,9 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         return;
     };
     let breaker = hud.game == GameKind::RoomBreaker;
-    let (score, details) = if breaker {
+    let (score, details) = if let Some(join) = hud.joining {
+        ("Who plays?".into(), join.words())
+    } else if breaker {
         (
             format!("Score: {}", hud.score),
             format!("Wave: {} | {} lives", hud.wave, hud.lives),
@@ -77,8 +81,18 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     );
     ui.label(RichText::new(details).small());
     if hud.waiting_launch && !paused {
-        let launch = crate::theme::primary_button(ui, LAUNCH)
-            .on_hover_text("Launch the ball, or start the round's clock (Space or Enter)");
+        let (label, hover) = if hud.joining.is_some() {
+            (
+                START,
+                "Start with those who are in, without waiting for the others",
+            )
+        } else {
+            (
+                LAUNCH,
+                "Launch the ball, or start the round's clock (Space or Enter)",
+            )
+        };
+        let launch = crate::theme::primary_button(ui, label).on_hover_text(hover);
         if launch.clicked() {
             editor.launch_builtin_game();
             editor.game.release_focus = true;
@@ -127,6 +141,11 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         Some(away) if away.is_back() => away.words(),
         Some(away) => waiting_hint(&away.name, away.place),
         None if paused => "Paused: Resume game to play on, or Exit to wall to edit surfaces".into(),
+        None if hud.joining.is_some() => {
+            "Any button on a controller joins | Circle (B) leaves | everybody holds Cross (A) to \
+             start | Esc stop"
+                .into()
+        }
         None if breaker => {
             "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop".into()
         }

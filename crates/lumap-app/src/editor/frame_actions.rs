@@ -473,7 +473,8 @@ impl LumapApp {
             self.panels.workspace = panels::shell::Workspace::Interactive;
             self.editor.selection = super::Selection::None;
             self.editor.extra_selected.clear();
-            self.editor.start_builtin_game();
+            self.editor
+                .open_room_game(lumap_core::arcade::GameKind::RoomBreaker);
             if self.editor.open_outputs.is_empty() {
                 self.open_placed_output_windows();
             }
