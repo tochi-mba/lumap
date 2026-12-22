@@ -13,7 +13,7 @@ pub enum PadKind {
     Paddle,
     /// Two-dimensional touch pad and action button (Light Chase, Cool Wall, Paint, Mote, Echo).
     Stick,
-    /// Rhythm / action tap pad with optional lane steering (Beat Catch).
+    /// Rhythm / action tap pad with optional lane steering (Beat Catch, Pass it on).
     Tap,
 }
 
@@ -23,7 +23,7 @@ impl PadKind {
     pub const fn for_game(kind: GameKind) -> Self {
         match kind {
             GameKind::RoomBreaker => Self::Paddle,
-            GameKind::BeatCatch => Self::Tap,
+            GameKind::BeatCatch | GameKind::PassItOn => Self::Tap,
             GameKind::LightChase
             | GameKind::EchoTheRoom
             | GameKind::CoolWall
@@ -202,6 +202,7 @@ mod tests {
     fn pad_kinds_match_games_and_parse() {
         assert_eq!(PadKind::for_game(GameKind::RoomBreaker), PadKind::Paddle);
         assert_eq!(PadKind::for_game(GameKind::BeatCatch), PadKind::Tap);
+        assert_eq!(PadKind::for_game(GameKind::PassItOn), PadKind::Tap);
         assert_eq!(PadKind::for_game(GameKind::LightChase), PadKind::Stick);
         assert_eq!(PadKind::for_game(GameKind::CoolWall), PadKind::Stick);
         assert_eq!(PadKind::for_game(GameKind::PaintTheRoom), PadKind::Stick);

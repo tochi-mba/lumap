@@ -5,7 +5,7 @@
 use super::crowd::Choice;
 use super::{
     ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, GameSound,
-    LightChase, MoteFetch, OwnGame, OwnPlay, PaintTheRoom, RoomBreaker,
+    LightChase, MoteFetch, OwnGame, OwnPlay, PaintTheRoom, PassItOn, RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -94,6 +94,8 @@ pub enum GameKind {
     PaintTheRoom,
     /// Notes fall down the surfaces in time with the song; be there when they land.
     BeatCatch,
+    /// One controller goes round, ticking; whoever holds it at the bang is out.
+    PassItOn,
     /// Throw a ball of light onto the ledges; Mote runs and brings it back.
     MoteFetch,
     /// A game somebody made, kept with the show ([`OwnGame`]). It is none of [`Self::ALL`].
@@ -102,13 +104,14 @@ pub enum GameKind {
 
 impl GameKind {
     /// Every game, in the picker's order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::RoomBreaker,
         Self::LightChase,
         Self::EchoTheRoom,
         Self::CoolWall,
         Self::PaintTheRoom,
         Self::BeatCatch,
+        Self::PassItOn,
         Self::MoteFetch,
     ];
 
@@ -131,6 +134,7 @@ impl GameKind {
             Self::CoolWall => "cool_wall",
             Self::PaintTheRoom => "paint_the_room",
             Self::BeatCatch => "beat_catch",
+            Self::PassItOn => "pass_it_on",
             Self::MoteFetch => "mote_fetch",
             Self::OwnGame => "own_game",
         }
@@ -146,6 +150,7 @@ impl GameKind {
             Self::CoolWall => "Cool Wall",
             Self::PaintTheRoom => "Paint the Room",
             Self::BeatCatch => "Beat Catch",
+            Self::PassItOn => "Pass it on",
             Self::MoteFetch => "Mote Fetch",
             Self::OwnGame => "Your own game",
         }
@@ -175,6 +180,10 @@ impl GameKind {
                 "Notes fall down your surfaces in time with the song: be under them when they \
                  land, press on the beat for double."
             }
+            Self::PassItOn => {
+                "One controller goes round and ticks faster and faster: whoever holds it at the \
+                 bang is out."
+            }
             Self::MoteFetch => {
                 "Throw a ball of light onto the tops of your surfaces: Mote runs along the \
                  ledges and brings it back."
@@ -203,6 +212,10 @@ impl GameKind {
             Self::BeatCatch => {
                 "Space to start, A/D, Left and Right or the stick to get under the notes, Space \
                  or Cross on the beat for double"
+            }
+            Self::PassItOn => {
+                "Left and Right for how many you are, Space to start, then whoever is handed the \
+                 controller presses Space or Cross to take it"
             }
             Self::MoteFetch => {
                 "Arrows, WASD or the stick to aim, Space or Cross to throw so the ball lands on \
@@ -234,6 +247,7 @@ impl GameKind {
             Self::CoolWall => at(CoolWall::from_stage_kit(kit), difficulty),
             Self::PaintTheRoom => at(PaintTheRoom::from_stage_kit(kit), difficulty),
             Self::BeatCatch => at(BeatCatch::from_stage_kit(kit), difficulty),
+            Self::PassItOn => at(PassItOn::from_stage_kit(kit), difficulty),
             Self::MoteFetch => at(MoteFetch::from_stage_kit(kit), difficulty),
             Self::OwnGame => at(OwnPlay::new(kit, &OwnGame::default()), difficulty),
         }
