@@ -183,6 +183,22 @@ impl NightModeConfig {
         (elapsed < span).then_some(span - elapsed)
     }
 
+    /// Hours from local `hour` until a room asleep in the night gets up: the morning
+    /// ([`Self::hours_to_morning`]) or `wake`, the hour somebody set to be woken at, whichever
+    /// comes first. `None` outside the night's hours, and once `wake` has passed in this night:
+    /// for whoever set it the night is over.
+    #[must_use]
+    pub fn hours_to_waking(&self, hour: f64, wake: Option<f64>) -> Option<f64> {
+        let left = self.hours_to_morning(hour)?;
+        let Some(wake) = wake.filter(|w| w.is_finite()) else {
+            return Some(left);
+        };
+        let s = self.sanitised();
+        let night = (f64::from(s.end_hour) - f64::from(s.start_hour)).rem_euclid(24.0);
+        let since = (hour - wake).rem_euclid(24.0);
+        (since > night - left).then_some(left.min(24.0 - since))
+    }
+
     /// Smoothly interpolated wind-down strength (`0.0..=1.0`) at local `hour` (`0.0..24.0`).
     ///
     /// Manual `enabled` returns `1.0`. Otherwise, when `schedule_enabled` is true, ramps smoothly
@@ -320,5 +336,18 @@ mod tests {
             ..Default::default()
         };
         assert!(!never.in_night_hours(3.0), "no hours, no night");
+    }
+
+    #[test]
+    fn a_room_asleep_gets_up_in_the_morning_or_at_the_wake_time_if_that_is_sooner() {
+        let cfg = NightModeConfig::default();
+        assert_eq!(cfg.hours_to_waking(3.0, None), Some(4.0));
+        assert_eq!(cfg.hours_to_waking(3.0, Some(5.5)), Some(2.5));
+        assert_eq!(cfg.hours_to_waking(23.0, Some(5.5)), Some(6.5));
+        assert_eq!(cfg.hours_to_waking(3.0, Some(8.0)), Some(4.0), "later");
+        assert_eq!(cfg.hours_to_waking(5.5, Some(5.5)), None, "it is time");
+        assert_eq!(cfg.hours_to_waking(6.5, Some(5.5)), None, "and has been");
+        assert_eq!(cfg.hours_to_waking(12.0, Some(5.5)), None, "by day");
+        assert_eq!(cfg.hours_to_waking(3.0, Some(f64::NAN)), Some(4.0));
     }
 }

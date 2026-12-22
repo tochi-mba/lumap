@@ -101,7 +101,9 @@ fn scene_at(
     preview: Option<f64>,
 ) -> Option<lumap_render::Scene> {
     let game = editor.game_standing();
-    if preview.is_none() && game.phase == super::state::game::GamePhase::Live {
+    let game_plays =
+        game.phase == super::state::game::GamePhase::Live && !editor.kept_dark_from_start();
+    if preview.is_none() && game_plays {
         return live_game_scene(editor, output, game.builtin_active);
     }
     // The ambient scene is mixed in on a copy; the show itself is never changed by it. Room

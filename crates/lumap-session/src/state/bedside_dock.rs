@@ -216,6 +216,33 @@ impl Editor {
         (id, preset.note)
     }
 
+    /// The name of an automation somebody added that turns the Path Light on when a person moves
+    /// (*Night stand-up path light*): it does so in a room asleep too, whatever *Movement wakes
+    /// the room at night* says. `None` when there is none, or it is off.
+    #[must_use]
+    pub fn standup_light_rule(&self) -> Option<&str> {
+        use lumap_core::rules::{RuleAction, RuleTrigger};
+        let moves = |t: &RuleTrigger| {
+            matches!(
+                t,
+                RuleTrigger::CameraZone { .. }
+                    | RuleTrigger::Presence { .. }
+                    | RuleTrigger::RoomActive
+            )
+        };
+        let lights = |a: &RuleAction| match a {
+            RuleAction::PathLight { .. } => true,
+            RuleAction::Param { address, value } => {
+                address == "/ambient/path_light" && value.as_bool() != Some(false)
+            }
+            _ => false,
+        };
+        let mut rules = self.project.rules.iter();
+        rules
+            .find(|r| r.enabled && moves(&r.trigger) && r.actions.iter().any(lights))
+            .map(|r| r.name.as_str())
+    }
+
     /// Current Nightstand Dock snapshot at frame-clock `now`.
     #[must_use]
     pub fn dock_snapshot(&self, now: f64) -> DockSnapshot {

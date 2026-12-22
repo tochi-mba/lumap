@@ -6,10 +6,12 @@
 //! now kept in `room-night.toml` in this computer's settings folder, never in the show: a show
 //! copied to another room is not asleep there. A room that fell asleep in its night hours stays
 //! asleep until the morning (the end of Evening wind-down's hours), through a restart and
-//! through somebody turning over in bed. A person at the controls wakes it as before.
+//! through somebody turning over in bed. A person at the controls wakes it as before, and so does
+//! the time somebody set to be woken at (*Wake me*), which nothing here may keep dark.
 
 use super::{with_night, with_night_mut, WAKE_FADE_SECS};
 use crate::state::Editor;
+use lumap_core::last_light::LastLightConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -23,6 +25,9 @@ pub const MORNING_FADE_SECS: f64 = 60.0;
 /// No night is longer: an "asleep until" further off (the clock was wrong when it was written)
 /// is not believed.
 const LONGEST_NIGHT_SECS: f64 = 24.0 * 3600.0;
+
+/// Hours from the wake time somebody set in which the room does not fall asleep again.
+const UP_HOURS: f64 = 1.0;
 
 /// Seconds of dim Path Light that movement gets when *Movement wakes the room at night* is on.
 const MOVEMENT_GLOW_SECS: f64 = 60.0;
@@ -86,6 +91,10 @@ pub(super) struct Decided {
     pub kept_changed: bool,
     /// Somebody moved in a room that stays asleep and may have a dim light for it.
     pub glow: bool,
+    /// Somebody was at the controls.
+    pub touched: bool,
+    /// Seconds since the last tick.
+    pub dt: f64,
 }
 
 /// What the night's hours say at this tick.
@@ -93,8 +102,11 @@ pub(super) struct Decided {
 pub(super) struct Hours {
     /// Now, in seconds since 1970.
     pub utc: f64,
-    /// When this night's morning comes, inside the night's hours; `None` by day.
+    /// When a room asleep now gets up, inside the night's hours: the morning, or the wake time
+    /// somebody set when that is sooner. `None` by day.
     pub morning: Option<f64>,
+    /// The wake time somebody set came less than [`UP_HOURS`] ago.
+    pub up: bool,
     /// *Movement wakes the room at night* is on.
     pub movement_wakes: bool,
 }
@@ -114,9 +126,11 @@ impl super::NightRuntime {
         self.asleep && self.asleep_until.is_some_and(|until| utc < until)
     }
 
-    /// The morning has come for a room kept asleep: it wakes, slowly.
-    pub(super) fn morning_came(&mut self, utc: f64, out: &mut Decided) {
-        if self.asleep_until.is_some_and(|until| utc >= until) {
+    /// The morning has come for a room kept asleep, or the wake time for one asleep at any hour:
+    /// it wakes, slowly.
+    pub(super) fn morning_came(&mut self, hours: Hours, out: &mut Decided) {
+        let over = self.asleep_until.is_some_and(|until| hours.utc >= until);
+        if over || hours.up {
             self.wake(Awake::Hours, out);
         }
     }
@@ -134,13 +148,19 @@ impl super::NightRuntime {
         out.kept_changed |= self.asleep_until.take().is_some();
     }
 
-    /// A room asleep in its night hours is asleep until the morning.
+    /// A room asleep in its night hours is asleep until the morning, which moves when somebody
+    /// sets another wake time or other hours (by more than a minute: the clock's own jitter is
+    /// not written down).
     pub(super) fn hold_until_morning(&mut self, hours: Hours, out: &mut Decided) {
-        if self.asleep && self.asleep_until.is_none() {
-            if let Some(morning) = hours.morning {
-                self.asleep_until = Some(morning);
-                out.kept_changed = true;
-            }
+        let Some(morning) = hours.morning.filter(|_| self.asleep) else {
+            return;
+        };
+        if self
+            .asleep_until
+            .is_none_or(|until| (until - morning).abs() > 60.0)
+        {
+            self.asleep_until = Some(morning);
+            out.kept_changed = true;
         }
     }
 
@@ -165,13 +185,20 @@ impl Editor {
     /// The night's hours now, for [`Editor::tick_night_mode`].
     pub(super) fn night_hours(&self, cfg: &lumap_core::night::NightModeConfig) -> Hours {
         let utc = self.unix_now();
-        let morning = self
-            .known_hour()
-            .and_then(|hour| cfg.hours_to_morning(hour))
+        let hour = self.known_hour();
+        let wake = LastLightConfig::from_project_extra(&self.project)
+            .wake_me
+            .map(lumap_core::last_light::ClockTime::decimal_hour);
+        let morning = hour
+            .and_then(|hour| cfg.hours_to_waking(hour, wake))
             .map(|hours| utc + hours * 3600.0);
+        let up = hour
+            .zip(wake)
+            .is_some_and(|(hour, wake)| (hour - wake).rem_euclid(24.0) < UP_HOURS);
         Hours {
             utc,
             morning,
+            up,
             movement_wakes: cfg.movement_wakes,
         }
     }
@@ -185,6 +212,56 @@ impl Editor {
         if decided.glow && self.path_light_remaining_secs(now) < MOVEMENT_GLOW_SECS / 2.0 {
             self.trigger_path_light(now, MOVEMENT_GLOW_SECS, 0.10, 0.92, Vec::new());
         }
+    }
+
+    /// Moves [`Editor::presence_lift`]. The wake time somebody set lights the room over a minute
+    /// though presence holds it dark (whoever lies still in bed is not seen), for an hour. A
+    /// room that started dark and has no camera to say who is there comes up in the morning, or
+    /// at once for somebody at the controls, and is then run by hand.
+    pub(super) fn tick_presence_lift(&mut self, hours: Hours, out: Decided) {
+        let hour = self.scene_hour();
+        let night = hour.is_none_or(|h| self.project.night_mode.in_night_hours(h));
+        let unsure = with_night(self.session_id, |rt| rt.hour_unsure);
+        if unsure && hour.is_some() {
+            with_night_mut(self.session_id, |rt| rt.hour_unsure = false);
+            if !night {
+                self.start_presence_by_day();
+            }
+        }
+        let waits = self.presence_waits_for_camera();
+        let before = self.presence_lift();
+        let lift = with_night_mut(self.session_id, |rt| {
+            if waits && out.touched {
+                rt.lift_secs = WAKE_FADE_SECS;
+            } else if !waits && !hours.up {
+                rt.lift_secs = 0.0;
+            } else if (hours.up || !night) && rt.lift_secs <= 0.0 {
+                rt.lift_secs = MORNING_FADE_SECS;
+            }
+            rt.lift = if rt.lift_secs > 0.0 {
+                (rt.lift + out.dt / rt.lift_secs).min(1.0)
+            } else {
+                (rt.lift - out.dt / MORNING_FADE_SECS).max(0.0)
+            };
+            rt.lift
+        });
+        if waits && lift >= 1.0 {
+            self.stop_waiting_for_camera();
+        }
+        if (lift - before).abs() > 0.0 {
+            self.invalidate_frame_scenes();
+        }
+    }
+
+    /// How far the room is lit whatever presence holds, 0 to 1.
+    pub(in crate::state) fn presence_lift(&self) -> f64 {
+        with_night(self.session_id, |rt| rt.lift)
+    }
+
+    /// True while a room that was asleep when lumap started is not up yet: it is dark whatever
+    /// lumap opened, a live show or a game included.
+    pub(crate) fn kept_dark_from_start(&self) -> bool {
+        with_night(self.session_id, |rt| rt.from_start)
     }
 
     /// Writes "asleep until" as it is now where a restart finds it.
@@ -223,9 +300,34 @@ impl Editor {
         })
     }
 
-    /// A room that was asleep when lumap stopped is asleep now: called when lumap goes live by
-    /// itself, or comes back as it was in the editor (the computer started, or lumap started
-    /// itself again), never when a person opens it. True when the wall stays dark.
+    /// lumap has opened its show, `by_itself` (the computer started, or lumap started itself
+    /// again) or because a person opened it: what the night left dark stays dark, and the
+    /// status line says so.
+    pub fn opened_in_the_night(&mut self, by_itself: bool) {
+        if by_itself {
+            self.come_back_dark();
+        }
+        if self.stay_asleep_after_restart() {
+            let until = self.asleep_until_line().unwrap_or_else(|| "Asleep".into());
+            let said = self.status.trim_end_matches('.');
+            let stop = if said.is_empty() { "" } else { ". " };
+            self.status = format!("{said}{stop}{until}: the wall stays dark.");
+        }
+    }
+
+    /// lumap came back by itself: in the night's hours room presence starts dark
+    /// ([`Editor::start_presence_dark`]).
+    pub(crate) fn come_back_dark(&mut self) {
+        if self.start_presence_dark() {
+            let hour_unsure = self.known_hour().is_none();
+            with_night_mut(self.session_id, |rt| rt.hour_unsure = hour_unsure);
+            self.invalidate_frame_scenes();
+        }
+    }
+
+    /// A room that was asleep when lumap stopped is asleep now, however lumap started and
+    /// whatever it opened, until its time or until a person does something. True when the wall
+    /// stays dark.
     pub fn stay_asleep_after_restart(&mut self) -> bool {
         let Some((dir, key)) = self.night_file() else {
             return false;
@@ -241,6 +343,7 @@ impl Editor {
         let now = self.sources.time();
         with_night_mut(self.session_id, |rt| {
             rt.asleep = true;
+            rt.from_start = true;
             rt.asleep_until = Some(until);
             rt.sleep_fade = 1.0;
             // Long still: it is asleep, not falling asleep.

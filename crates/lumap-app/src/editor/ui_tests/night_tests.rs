@@ -84,3 +84,72 @@ fn the_card_says_until_when_and_has_the_movement_switch() {
     assert!(h.state_mut().editor.undo(), "one step back");
     assert!(!h.state().editor.project.night_mode.movement_wakes);
 }
+
+#[test]
+fn the_card_wakes_the_room_by_hand_and_names_a_light_somebody_asked_for() {
+    let _settings = settings_guard();
+    let mut h = live_and_asleep();
+    let e = &mut h.state_mut().editor;
+    e.exit_show_mode();
+    let (_, _) = e.add_night_standup_path_light_preset(None);
+    workspace(&mut h, "Ambient");
+    let says = "Your automation \"Night stand-up path light\" still gives a dim light when \
+                somebody stands up.";
+    click(&mut h, "Wind-down schedule");
+    h.get_by_label(says);
+    for rule in &mut h.state_mut().editor.project.rules {
+        rule.enabled = false;
+    }
+    settle(&mut h);
+    assert!(h.query_by_label(says).is_none(), "off, it lights nothing");
+
+    let e = &mut h.state_mut().editor;
+    let now = e.sources.time();
+    let _ = e.tick_night_mode(now, Some(21.0));
+    let _ = e.tick_night_mode(now + 1.0, Some(21.0));
+    assert!(e.tick_night_mode(now + 200.0, Some(21.0)).asleep);
+    settle(&mut h);
+    click(&mut h, "Wake room");
+    assert!(!h.state().editor.night_status().asleep);
+}
+
+#[test]
+fn a_show_opened_in_the_night_by_hand_or_for_a_live_show_sleeps_on() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("room.lumap.toml");
+    demo_project().save(&show).unwrap();
+    let key = lumap_session::consents::show_key(&show);
+    let day = lumap_sources::timepiece::FIXED_DATE_UNIX.div_euclid(86_400) * 86_400;
+    for live in [false, true] {
+        let until = day + 7 * 3600;
+        let kept = format!("[shows.{key:?}]\nasleep_until = {until}\n");
+        std::fs::write(dir.path().join("room-night.toml"), kept).unwrap();
+        let cameras = std::sync::Arc::new(lumap_sources::live_input::camera::FakeCamera::solid(
+            "Test camera",
+            64,
+            36,
+            [0; 4],
+        ));
+        let mut e = Editor::open_in(&show, cameras, Some(dir.path().to_path_buf())).unwrap();
+        e.fixed_clock_secs = Some(3.0 * 3600.0);
+        let launch = Launch {
+            project: None,
+            new_show: false,
+            open_show: false,
+            check_updates: false,
+            osc_port: Some(0),
+            show: live,
+            restart_on_stall: None,
+            remote_port: None,
+            lab: None,
+            resumed: None,
+            start_up: false,
+        };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let app = LumapApp::new(e, &launch, monitors(), format);
+        assert_eq!(app.editor.show_mode, live);
+        assert!(app.editor.night_status().asleep, "live {live}");
+        assert!(app.editor.status.contains("Asleep until 7:00"));
+    }
+}

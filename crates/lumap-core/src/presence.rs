@@ -204,6 +204,8 @@ pub struct PresenceFlow {
     last_pos: Option<[f64; 2]>,
     /// Since when motion strong enough to wake has lasted, while asleep (the debounce).
     wake_since: Option<f64>,
+    /// Dark from the start ([`Self::starting_dark`]) until somebody is seen.
+    dark_until_seen: bool,
 }
 
 impl Default for PresenceFlow {
@@ -217,11 +219,25 @@ impl Default for PresenceFlow {
             greet_dur: 3.0,
             last_pos: None,
             wake_since: None,
+            dark_until_seen: false,
         }
     }
 }
 
 impl PresenceFlow {
+    /// A room that starts `Dark` and stays so until somebody is seen by the usual rules: what
+    /// a restart in the night comes back as. The quiet spell counts from the start, so nothing
+    /// that waits for an empty room hears of minutes nobody watched.
+    #[must_use]
+    pub fn starting_dark() -> Self {
+        Self {
+            state: PresenceState::Dark,
+            level: 0.0,
+            dark_until_seen: true,
+            ..Self::default()
+        }
+    }
+
     /// Advances the presence flow at timestamp `now` (seconds) with camera motion magnitude
     /// `motion` (`0..=1`) and optional normalized room position `pos`.
     pub fn tick(
@@ -239,6 +255,7 @@ impl PresenceFlow {
             // The quiet spell starts again once it is switched back on (or the camera returns).
             self.last_motion_at = None;
             self.wake_since = None;
+            self.dark_until_seen = false;
             return PresenceOutput::default();
         }
         let dt = self
@@ -263,6 +280,7 @@ impl PresenceFlow {
             }
             let was_asleep = matches!(self.state, PresenceState::Resting | PresenceState::Dark);
             self.last_motion_at = Some(now);
+            self.dark_until_seen = false;
             if was_asleep {
                 let dur = cfg.greet_secs.clamp(0.5, 15.0);
                 self.greet_dur = dur;
@@ -275,7 +293,7 @@ impl PresenceFlow {
         } else {
             let last = *self.last_motion_at.get_or_insert(now);
             let quiet = (now - last).max(0.0);
-            if quiet >= dark_after {
+            if self.dark_until_seen || quiet >= dark_after {
                 self.greet_until = None;
                 self.state = PresenceState::Dark;
             } else if quiet >= rest_after {
@@ -429,6 +447,26 @@ mod tests {
             fade_secs: 1.0,
             ..PresenceConfig::default()
         }
+    }
+
+    #[test]
+    fn a_room_that_starts_dark_waits_for_somebody_and_counts_no_quiet_before_it() {
+        let cfg = quick();
+        let mut flow = PresenceFlow::starting_dark();
+        for t in 0..30 {
+            let o = flow.tick(f64::from(t), 0.0, None, &cfg);
+            assert_eq!((o.state, o.shown_level()), (PresenceState::Dark, 0.0));
+        }
+        assert_eq!(flow.quiet_for(29.0), 29.0, "from the start on");
+        assert_eq!(flow.tick(30.0, 0.5, None, &cfg).state, PresenceState::Dark);
+        let woke = flow.tick(31.0, 0.5, None, &cfg);
+        assert_eq!(woke.state, PresenceState::Greeting);
+        // From then on it is a room like any other.
+        let _ = flow.tick(40.0, 0.0, None, &cfg);
+        assert_eq!(
+            flow.tick(42.0, 0.0, None, &cfg).state,
+            PresenceState::Resting
+        );
     }
 
     #[test]

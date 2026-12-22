@@ -243,6 +243,18 @@ impl Flow {
         self.presence_out
     }
 
+    /// Room presence begins again: `dark` until somebody is seen
+    /// ([`crate::presence::PresenceFlow::starting_dark`]), or as in any room that starts.
+    pub fn restart_presence(&mut self, dark: bool) {
+        self.presence = crate::presence::PresenceFlow::default();
+        self.presence_out = crate::presence::PresenceOutput::default();
+        if dark {
+            self.presence = crate::presence::PresenceFlow::starting_dark();
+            self.presence_out.state = crate::presence::PresenceState::Dark;
+            self.presence_out.level_scale = 0.0;
+        }
+    }
+
     /// The camera is busy with something else: presence holds still ([`crate::presence::PresenceFlow::pause`]).
     pub fn pause_presence(&mut self, now: f64) {
         self.presence.pause(now);

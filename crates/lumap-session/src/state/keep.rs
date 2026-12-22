@@ -209,6 +209,7 @@ impl Editor {
         // and lights it when the clock reaches a part of the day it has a piece for.
         self.ambient.show();
         self.status = "started with the computer: live".into();
+        self.come_back_dark();
         // A room that was asleep stays asleep: a restart in the night never lights the wall.
         if self.stay_asleep_after_restart() {
             let until = self.asleep_until_line().unwrap_or_else(|| "Asleep".into());

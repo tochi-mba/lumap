@@ -29,7 +29,8 @@ the whole picture, and the badge beside the switch says what it decided:
 - **Presence: Manual only**: there is no fresh camera picture (none is set up, it would not
   open, or its pictures stopped coming for three seconds, as a phone webcam's do). With no
   camera at all, presence decides nothing: the scene stays as bright as it is set and the room
-  is run by hand. Pictures that stop after presence has had some are a gap, below.
+  is run by hand (after a restart in the night, from the morning or the first touch of a control on:
+  see [Keep the room running](after-a-restart.md)). Pictures that stop after presence has had some are a gap, below.
 
 When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
 people, and estimates the phone camera's exposure per frame, so a moving look or blinking clock

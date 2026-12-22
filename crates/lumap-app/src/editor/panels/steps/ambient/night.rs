@@ -252,6 +252,11 @@ fn schedule_section(ui: &mut egui::Ui, editor: &mut Editor) {
     {
         editor.set_movement_wakes(movement);
     }
+    if let Some(name) = editor.standup_light_rule() {
+        let says =
+            format!("Your automation \"{name}\" still gives a dim light when somebody stands up.");
+        ui.label(RichText::new(says).weak().small());
+    }
 
     let mut sliver = cfg.orientation_sliver;
     if theme::toggle(ui, &mut sliver, "Soft floor sliver when asleep")

@@ -78,6 +78,7 @@ pub struct NightStatus {
 }
 
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)]
 struct NightRuntime {
     still_since: Option<f64>,
     asleep: bool,
@@ -111,6 +112,15 @@ struct NightRuntime {
     /// The countdown pins that have rung, read from this computer's file when first asked, and
     /// the show they are of.
     rung: Option<(String, std::collections::BTreeMap<String, u64>)>,
+    /// lumap started with the room asleep: until it is up again no show takes the wall from the
+    /// night, however lumap started and whatever it opened.
+    from_start: bool,
+    /// Presence started dark before the hour was known.
+    hour_unsure: bool,
+    /// How far the room is lit whatever presence holds, 0 to 1, and the seconds that takes (`0.0`:
+    /// it is on its way back to presence).
+    lift: f64,
+    lift_secs: f64,
 }
 
 /// What the night does to the ambient scene alone.
@@ -429,6 +439,7 @@ impl Editor {
         let arriving = matches!(phase, Phase::FadingIn | Phase::On);
         let scene_up = phase == Phase::On;
         let allow_sleep = cfg.sleep_after_minutes > 0
+            && !hours.up
             && !in_non_bed_zone
             && (appearance.is_active() || in_bed_zone);
 
@@ -441,6 +452,7 @@ impl Editor {
             rt.last_appearance = appearance;
 
             let touched = std::mem::take(&mut rt.person_touched);
+            (out.dt, out.touched) = (dt, touched);
             let prev_hold = rt.show_hold;
             let still_crossing = !show_has_wall && rt.scene_still_crossing(phase, live);
             if show_has_wall {
@@ -464,7 +476,7 @@ impl Editor {
                 rt.show_hold = (rt.show_hold - dt.min(0.5) / NIGHT_RETURN_SECS).max(0.0);
             }
 
-            rt.morning_came(hours.utc, &mut out);
+            rt.morning_came(hours, &mut out);
             // A room asleep in the night stays asleep: through a restart, and through somebody
             // turning over in bed or crossing the room. A person at the controls wakes it.
             let held = rt.held(hours.utc) && cfg.sleep_after_minutes > 0;
@@ -516,6 +528,8 @@ impl Editor {
                 };
                 rt.sleep_fade = (rt.sleep_fade - step).max(0.0);
             }
+            // Up again, all the way: from here on a show has the wall as always.
+            rt.from_start &= rt.asleep || rt.sleep_fade > 0.0;
 
             let changed = (rt.sleep_fade - prev_fade).abs() > 1e-6
                 || rt.last_appearance != prev_app
@@ -545,6 +559,7 @@ impl Editor {
             self.invalidate_frame_scenes();
         }
         self.night_decided(out, now);
+        self.tick_presence_lift(hours, out);
         self.tick_quiet(now);
         self.tick_notice_manners();
         status
@@ -618,7 +633,8 @@ impl Editor {
     /// True while a show, not the room, has the wall: a show plays, or a game is played or an
     /// effect tried while editing. The night then does nothing: it plays as it was made.
     fn a_show_has_the_wall(&self) -> bool {
-        self.a_show_plays() || self.trying().is_some() || self.game_is_being_played()
+        !self.kept_dark_from_start()
+            && (self.a_show_plays() || self.trying().is_some() || self.game_is_being_played())
     }
 
     /// True while a show plays on the wall: the wind-down waits for its end and no Path Light
@@ -626,8 +642,11 @@ impl Editor {
     /// ([`Self::ambient_scene_has_the_wall`]: a held last cue, a one-cue show and one performed
     /// by hand are shows too), a list is part way through or a game is played. While editing it
     /// is a rehearsal: the list running or fading, or a song of the show playing.
+    /// A room that lumap started asleep is no show until it is up.
     pub(crate) fn a_show_plays(&self) -> bool {
-        if self.show_mode {
+        if self.kept_dark_from_start() {
+            false
+        } else if self.show_mode {
             !self.ambient_scene_has_the_wall()
                 || self.show_has_the_room()
                 || self.game_is_being_played()

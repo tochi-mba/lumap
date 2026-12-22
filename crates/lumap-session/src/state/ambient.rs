@@ -266,10 +266,10 @@ impl Editor {
             self.sources.set_time(held);
         }
         let before = self.ambient.look();
-        let before_night = self.night_status();
+        let before_night = (self.night_status(), self.presence_lift());
         self.tick_ambient(now);
         let presence = usize::from(self.presence_moved());
-        let night_moved = usize::from(self.night_status() != before_night);
+        let night_moved = usize::from((self.night_status(), self.presence_lift()) != before_night);
         moved + usize::from(self.ambient.look() != before) + scan_landed + presence + night_moved
     }
 

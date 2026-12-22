@@ -2,11 +2,13 @@
 //! clock held by the test: a restart at 3 am, somebody turning over in bed, the morning.
 
 use super::FILE_NAME;
+use crate::state::ambient_presence::PresenceReading;
 use crate::state::Editor;
 use lumap_core::geom::Vec2;
+use lumap_core::last_light::{ClockTime, LastLightConfig};
 use lumap_core::memory_pins::SpatialMemoryPin;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_core::project::{demo_project, Piece, Zone, ZoneKind};
+use lumap_core::project::{demo_project, Piece, Project, Zone, ZoneKind};
 use lumap_sources::live_input::camera::FakeCamera;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -440,4 +442,249 @@ fn a_night_file_that_cannot_be_read_or_written_costs_nothing() {
     run(&mut e, 10.0, 200.0);
     assert!(e.night_status().asleep);
     assert_eq!(light(&mut e, &room.output), 0.0);
+}
+
+impl Room {
+    /// The show with its file changed while lumap is not running.
+    fn change(&self, f: impl FnOnce(&mut Project)) {
+        let mut p = Project::load(&self.show).unwrap();
+        f(&mut p);
+        p.save(&self.show).unwrap();
+    }
+
+    /// The show opened with the clock at `hour`, and nothing started yet.
+    fn open(&self, hour: f64) -> Editor {
+        let nobody = Arc::new(FakeCamera::stepped(
+            Vec::new(),
+            Arc::new(|_| lumap_sources::Frame::solid(4, 4, [255; 4])),
+        ));
+        let mut e = Editor::open_in(&self.show, nobody, Some(self.settings.clone())).unwrap();
+        e.fixed_clock_secs = Some(hour * HOUR);
+        e
+    }
+}
+
+/// The brightest red on the wall of `output`, 0 to 255, as it is drawn now.
+fn brightest(e: &mut Editor, output: &str) -> u8 {
+    let scene = crate::helpers::scene_for_companion(e, output, false).unwrap();
+    let wall = lumap_render::software::render_at(&scene, 64, 36);
+    wall.pixels().map(|p| p.0[0]).max().unwrap()
+}
+
+/// Runs the room as the app does, presence fed `reading` on every frame, and says how bright the
+/// wall got at most and how bright it is at the end.
+fn watch(
+    e: &mut Editor,
+    output: &str,
+    (from, to): (f64, f64),
+    reading: Option<PresenceReading>,
+) -> (u8, u8) {
+    let (mut most, mut last) = (0, 0);
+    let mut t = from;
+    while t <= to {
+        e.sources.set_time(t);
+        e.feed_presence(t, reading);
+        e.tick_show(t);
+        last = brightest(e, output);
+        most = most.max(last);
+        t += 0.5;
+    }
+    (most, last)
+}
+
+const STILL: Option<PresenceReading> = Some(PresenceReading {
+    motion: 0.0,
+    at: None,
+});
+const MOVING: Option<PresenceReading> = Some(PresenceReading {
+    motion: 0.5,
+    at: None,
+});
+
+#[test]
+fn a_restart_at_3_am_leaves_a_room_that_presence_kept_dark_black_until_it_sees_somebody() {
+    let room = room();
+    room.change(|p| p.ambient.presence.enabled = true);
+    let mut e = room.open(27.0);
+    e.start_up();
+    assert!(!e.night_status().asleep, "it was not asleep: presence is");
+    // The phone camera takes its time, its first pictures find their exposure, nobody is there.
+    assert_eq!(watch(&mut e, &room.output, (0.0, 20.0), None).0, 0);
+    assert_eq!(watch(&mut e, &room.output, (20.5, 22.5), MOVING).0, 0);
+    assert_eq!(watch(&mut e, &room.output, (23.0, 33.0), STILL).0, 0);
+    // Somebody gets up: presence says so, by its own rules.
+    assert!(watch(&mut e, &room.output, (33.5, 40.0), MOVING).1 > 20);
+
+    // The watchdog's restart is the same.
+    let mut e = room.open(27.0);
+    let resumed = crate::resume::Resumed {
+        show: true,
+        ..crate::resume::Resumed::default()
+    };
+    crate::resume::resume(&mut e, &resumed);
+    resumed.go_live(&mut e);
+    assert_eq!(watch(&mut e, &room.output, (0.0, 20.0), None).0, 0);
+
+    // By day the room starts as it always did.
+    let mut e = room.open(12.0);
+    e.start_up();
+    assert!(watch(&mut e, &room.output, (0.0, 5.0), None).1 > 20);
+}
+
+#[test]
+fn a_dark_start_without_a_camera_ends_with_a_person_or_in_the_morning() {
+    let room = room();
+    room.change(|p| p.ambient.presence.enabled = true);
+    let mut e = room.open(27.0);
+    e.start_up();
+    assert_eq!(watch(&mut e, &room.output, (0.0, 10.0), None).0, 0);
+    e.person_touched();
+    assert!(watch(&mut e, &room.output, (10.5, 15.0), None).1 > 20);
+
+    let mut e = room.open(27.0);
+    e.start_up();
+    assert_eq!(watch(&mut e, &room.output, (0.0, 10.0), None).0, 0);
+    e.fixed_clock_secs = Some(31.0 * HOUR);
+    let _ = watch(&mut e, &room.output, (10.5, 15.0), None);
+    let early = e.presence_look().shown_level();
+    assert!(early > 0.0 && early < 0.2, "over a minute: {early}");
+    let _ = watch(&mut e, &room.output, (15.5, 75.0), None);
+    assert_eq!(e.presence_look().shown_level(), 1.0);
+}
+
+/// Goes live with the show `e` in one of the ways lumap starts.
+type Start = fn(&mut Editor);
+
+#[test]
+fn a_sleeping_room_is_black_however_lumap_starts_and_whatever_it_opens() {
+    let starts: [(&str, Start); 4] = [
+        ("with the computer", Editor::start_up),
+        ("with `lumap show`", |e| {
+            e.enter_show_mode();
+            e.opened_in_the_night(true);
+        }),
+        ("opened by hand", |e| e.opened_in_the_night(false)),
+        ("by the watchdog, a cue on the wall", |e| {
+            let resumed = crate::resume::Resumed {
+                show: true,
+                cue: Some(e.project.cues.last().unwrap().id.clone()),
+                ..crate::resume::Resumed::default()
+            };
+            crate::resume::resume(e, &resumed);
+            resumed.go_live(e);
+            assert!(e.cues.since.is_none(), "its music would sound");
+        }),
+    ];
+    for (how, start) in starts {
+        for ambient in [true, false] {
+            let room = room();
+            drop(room.asleep_at_eleven());
+            if !ambient {
+                room.change(|p| p.ambient.pieces.clear());
+            }
+            let mut e = room.open(27.0);
+            e.store_cue("look", 0.0);
+            start(&mut e);
+            assert!(
+                e.status.contains("Asleep until 7:00"),
+                "{how}: {}",
+                e.status
+            );
+            black_all_the_way(&mut e, &room.output, 0.0, 20.0);
+            // A cue nobody pressed (a rule, the clock) does not light it either.
+            assert!(e.cue_go(0, 20.0));
+            black_all_the_way(&mut e, &room.output, 20.5, 40.0);
+            assert!(e.night_status().asleep, "{how}, ambient {ambient}");
+
+            e.person_touched();
+            run(&mut e, 40.5, 50.0);
+            let lit = light(&mut e, &room.output);
+            assert!(lit > 0.2, "{how}, ambient {ambient}: {lit}");
+        }
+    }
+}
+
+#[test]
+fn a_live_show_that_started_asleep_comes_up_over_a_minute_in_the_morning() {
+    let room = room();
+    drop(room.asleep_at_eleven());
+    room.change(|p| p.ambient.pieces.clear());
+    let mut e = room.open(27.0);
+    e.start_up();
+    black_all_the_way(&mut e, &room.output, 0.0, 10.0);
+    e.fixed_clock_secs = Some(31.0 * HOUR);
+    run(&mut e, 10.5, 12.5);
+    assert!(light(&mut e, &room.output) < 0.1, "not at once");
+    run(&mut e, 13.0, 80.0);
+    assert!(light(&mut e, &room.output) > 0.99);
+}
+
+/// Has the show wake whoever sleeps in the room at `hour`:`minute`.
+fn wake_me(p: &mut Project, hour: u8, minute: u8) {
+    let config = LastLightConfig {
+        wake_me: Some(ClockTime::new(hour, minute)),
+        ..LastLightConfig::default()
+    };
+    config.save_to_project_extra(p);
+}
+
+#[test]
+fn a_wake_time_before_the_morning_wakes_the_room_then_and_nothing_wakes_it_sooner() {
+    let room = room();
+    room.change(|p| wake_me(p, 5, 30));
+    let mut e = room.asleep_at_eleven();
+    assert_eq!(e.asleep_until_line().as_deref(), Some("Asleep until 5:30"));
+    e.fixed_clock_secs = Some(29.49 * HOUR);
+    e.presence.seeing_someone = true;
+    black_all_the_way(&mut e, &room.output, 200.5, 215.0);
+    e.presence.seeing_someone = false;
+
+    e.fixed_clock_secs = Some(29.5 * HOUR);
+    run(&mut e, 215.5, 218.0);
+    assert!(!e.night_status().asleep);
+    assert!(light(&mut e, &room.output) < 0.1, "over a minute");
+    // And whoever lies still a while longer is not left in the dark again.
+    run(&mut e, 218.5, 600.0);
+    assert!(!e.night_status().asleep);
+    assert!(light(&mut e, &room.output) > 0.2);
+    drop(e);
+
+    // A restart in between keeps the wake time, not the morning.
+    drop(room.asleep_at_eleven());
+    let mut e = room.start(28.0);
+    assert_eq!(e.asleep_until_line().as_deref(), Some("Asleep until 5:30"));
+    // One set anew while the room sleeps moves it.
+    wake_me(&mut e.project, 6, 15);
+    run(&mut e, 10.5, 12.0);
+    assert_eq!(e.asleep_until_line().as_deref(), Some("Asleep until 6:15"));
+}
+
+#[test]
+fn a_wake_time_wakes_a_room_asleep_by_day_and_one_that_presence_keeps_dark() {
+    // Eight in the morning, the night's hours over at seven, somebody still in bed.
+    let room = room();
+    room.change(|p| {
+        wake_me(p, 8, 0);
+        p.camera.zones.push(zone("lit", ZoneKind::Bed));
+    });
+    let mut e = room.start(31.9);
+    e.enter_follower_zone("lit", 10.0);
+    run(&mut e, 10.5, 200.0);
+    assert!(e.night_status().asleep);
+    e.fixed_clock_secs = Some(32.0 * HOUR);
+    run(&mut e, 200.5, 270.0);
+    assert!(!e.night_status().asleep);
+    assert!(light(&mut e, &room.output) > 0.99);
+
+    // Presence does not see whoever lies still: the wake time lights the room all the same.
+    room.change(|p| {
+        p.ambient.presence.enabled = true;
+        p.night_mode.sleep_after_minutes = 0;
+    });
+    let mut e = room.open(27.0);
+    e.start_up();
+    assert_eq!(watch(&mut e, &room.output, (0.0, 20.0), STILL).0, 0);
+    e.fixed_clock_secs = Some(32.0 * HOUR);
+    assert!(watch(&mut e, &room.output, (20.5, 22.0), STILL).1 < 60);
+    assert!(watch(&mut e, &room.output, (22.5, 85.0), STILL).1 > 60);
 }
