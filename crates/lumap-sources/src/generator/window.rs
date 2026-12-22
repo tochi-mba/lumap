@@ -9,14 +9,16 @@
 //! between the panes and the leaf shadows keep a little light in them, and the patch never
 //! comes near the frame of the picture.
 //!
-//! It lights a room with people in it, so what stirs is slow enough, and what jumps small
-//! enough, that no place on the wall brightens by a tenth of full light more than three times
-//! in a second, at speed 10 or -10, whatever the music does. A look cannot ease the music, so
-//! the bass never moves the leaf shadows: it only thins them, by less than a tenth.
+//! It lights a room with people in it, so at any one hour what stirs is slow enough, and what
+//! jumps small enough, that no place on the wall brightens by a tenth of full light more than
+//! three times in a second, at speed 10 or -10, whatever the music does. A look cannot ease the
+//! music, so the bass never moves the leaf shadows: it only thins them, by less than a tenth.
+//! Nor can it ease the hour: one that is changed many times a second still can pass that
+//! (`todo/window-light-hour-eased.md`).
 //!
 //! What it costs: one inverse slant (a handful of multiplications) and a test for every pixel;
 //! inside the patch, a few smooth steps and one lookup in a [`Lattice`] hashed once a frame.
-//! The patch lights two fifths of the picture at most and the rest is black and skipped.
+//! The patch lights about two fifths of the picture at most and the rest is black and skipped.
 
 use super::canvas::{smoothstep, Canvas};
 use super::{hash, Lattice};

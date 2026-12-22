@@ -265,6 +265,14 @@ fn the_leaves_stir_with_the_wind_and_thin_with_the_bass() {
         total(&thinned) > total(&now),
         "more light comes through the leaves on the bass"
     );
+    // The shadows are thinner where they lie, not moved: no place is darker for the bass, and
+    // none lighter by more than the bass can thin them (0.06 of 255, and the rounding).
+    for (still, on_bass) in now.rgba.iter().zip(&thinned.rgba) {
+        assert!(
+            (*still..=still.saturating_add(17)).contains(on_bass),
+            "{still} to {on_bass}"
+        );
+    }
     assert_eq!(thinned, render_live(kind, 4.0, WHITE, 128, 128, bass));
 }
 
@@ -460,9 +468,11 @@ fn no_place_brightens_more_than_three_times_a_second_at_full_speed_whatever_the_
 }
 
 #[test]
-fn the_hour_dragged_through_a_day_in_a_second_brightens_no_place_more_than_three_times() {
-    // From wherever the wind and the cars are, at speed 10 with the worst music: a second of
-    // following the clock at ten, a day in twenty steps, and a second held at the end.
+fn the_drags_of_the_hour_tried_here_brighten_no_place_more_than_three_times() {
+    // A sample, not a proof: some drags from other hours and moments reach four, and an hour
+    // sent to and fro reaches more (`todo/window-light-hour-eased.md`). From wherever the wind
+    // and the cars are, at speed 10 with the worst music: a second of following the clock at
+    // ten, a day in twenty steps, and a second held at the end.
     for (w, h) in SMALL {
         for start in 0..12 {
             let n = most_rises(3 * RATE, |i| {

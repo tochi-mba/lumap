@@ -3,6 +3,11 @@
 Written, not built or run. The numbers below come from a throwaway copy of the drawing maths in C,
 not from lumap.
 
+**The dragged hour is NOT proved safe.** Held at any one hour the look keeps the flash rule; an hour
+changed many times a second can still brighten a place more than three times in that second. A look
+cannot cure that; the to-do that does is `window-light-hour-eased`, with
+`looks-are-told-an-eased-dial-and-hour` and `held-hour-changes-are-never-a-flash`.
+
 This is a **dangerous kind**: light in a room with people. It wants a reader who did not write it.
 
 What changed for a person: the slanted patch of window light is 1.8 times as wide and as long, bars
@@ -45,7 +50,7 @@ All: `cargo nextest run -p lumap-sources generator::window`
 - `the_window_is_1_8_times_its_old_size_and_the_same_shape_on_any_surface` (16:9, 4:1, 1:1, 1:2)
 - `at_every_hour_the_whole_window_fits_and_is_larger_than_it_was`
 - `no_place_brightens_more_than_three_times_a_second_at_full_speed_whatever_the_music` (10 and -10)
-- `the_hour_dragged_through_a_day_in_a_second_brightens_no_place_more_than_three_times`
+- `the_drags_of_the_hour_tried_here_brighten_no_place_more_than_three_times` (a sample of 36 drags)
 - `nothing_the_window_lights_is_pure_white`
 
 The copy, run over the same moments as the two counting tests, gave 1 and 3 for the new drawing and
@@ -86,11 +91,8 @@ crates/lumap-render docs/images` finds nothing).
 
 ## Least sure of
 
-- **The dragged hour is not proved safe.** In wider counts (thousands of drags, three shapes) about
-  one lit place in 100,000 rose a fourth time in the second of a whole-day drag at speed 10, never a
-  fifth. The passing test uses 36 drags where the count is three. Reversed and shorter drags gave
-  three at most. A look sees one instant and cannot ease a jump; the cure is in `generator/mod.rs`
-  (`window-light-hour-eased`).
+- **The dragged hour is not proved safe.** The passing test uses 36 drags where the count is three;
+  wider counts reach four, and an hour sent to and fro six (numbers under Second reading).
 - "1.8 times larger" was read as 1.8 times across and 1.8 times down. If the audit meant area,
   `LARGER` is 1.34.
 - The counting tests draw about 17,000 small pictures; in a debug build they may take some seconds.
@@ -101,19 +103,25 @@ crates/lumap-render docs/images` finds nothing).
 - Everything about Breathing bricks, Night windows and Tetris: they are drawn in
   `generator/looks.rs`, which this change was not allowed to touch. Each has its own to-do now.
 - `generator/mod.rs`, held by another crew: `GeneratorSource` should draw an eased hour. In `frame`,
-  the `dial` given to `helpers::Tuning` for `GeneratorKind::WindowLight` should follow the set one at
-  no more than a day in about four seconds.
+  the hour drawn for `GeneratorKind::WindowLight` should follow the set one; how, and how slowly, is
+  in `window-light-hour-eased`.
 
 ## Lines the lane must add
 
 - `CHANGELOG.md`: "*Window light* is 1.8 times larger where the surface has the room, and old shows
   show the larger one. Its leaves stir more gently and the bass lets a little more light through them
-  instead of shaking them, so nothing in it flashes at any speed; a passing car is fainter."
+  instead of shaking them, so at any one hour it does not flash at any speed; a passing car is
+  fainter." (Not "never flashes": see the dragged hour.)
 - `docs/design/library.md`, near line 38: "with *Move with the music* the branches sway with the
   bass" becomes "with *Move with the music* the bass lets a little more light through the leaves".
 - `tryout/window-light-reads-as-real-light.md`, "What good looks like": "at 3 they toss; with music
   the branches sway with the bass" becomes "at 3 they stir plainly; with music a little more light
   comes through the leaves on the bass".
+- The same sheet, "Edge cases to poke": "A very wide or very tall surface: the patch still fits
+  inside with a margin and keeps its slant." becomes "A very wide or very tall surface: the patch
+  still fits inside with a margin. On a tall one a low sun's patch stands up straighter." Nothing
+  else in the sheet needs changing: its status is `untested` and `last_tested` is empty. Run
+  `python scripts/tryout.py check` after, and `cargo xtask docs` for the library page.
 - No name, label, blurb or dial changed.
 
 ## Claims in the to-do that were false
@@ -124,3 +132,71 @@ crates/lumap-render docs/images` finds nothing).
   `looks-fire-water-and-sky`.
 - `door.rs` is not involved: Somebody's in there is measured from its door's own shape and has no
   grid.
+
+## Second reading
+
+Read, not built or run, by someone who did not write it. Numbers are from a second copy of the
+drawing maths in C, written from the Rust and not from the writer's copy.
+
+**Verdict: ready for the proving lane**, with the dragged hour known and open. The change makes the
+look safer than the one it replaces in every count; it does not make the dragged hour safe.
+
+**1. Flash, at a held hour: holds.** Shapes 1:2, 1:1 and 16:9; hours 6, 7, 13, 17, 18, 18.2 and 23;
+speeds 1, 4, 10 and -10; no bass, bass jumping on every picture, bass jumping every eight. The most
+rises of a tenth in any second: 2 for a pixel, 1 for a place of `flash_tests.rs` (an eighth of the
+picture each way). The old drawing gave 4 at midday and at least 8 with the bass. At speed 10 the
+leaves drift about a quarter of the short side a second, under one leaf's width.
+
+**Flash, when the hour is changed: does not hold.** In the copy:
+
+| The hour | Most rises in a second at one pixel |
+|---|---|
+| The test's 36 drags | 3 |
+| 450 whole-day drags forward from any hour, speed 10 | 4, in 7 of them (9 of 120,978 lit places) |
+| The same backward | 4, in 9 |
+| The same at speed 1 | 4, in 12, so a slow look does not avoid it |
+| 7 and 17 in turn, every 0.1 s | 6, over 14 % of the picture |
+| 10 and 14 in turn, every 0.1 s | 5, over 8 % |
+
+No small cure exists in `window.rs`. One step of a 20-step day can lift a place by 0.9 of full light.
+To keep each step under a tenth, the step from dark to lit would have to be spread over nine or more
+steps, eleven hours of the day: no patch that moves, and no dusk. So nothing was drawn differently.
+Also found: a glide alone does not cure an hour sent to and fro. `window-light-hour-eased` says what
+did in the copy, and is kept because the two general to-dos do not say it.
+
+**2. White: holds.** The brightest byte is 255, but only in red at midday, where blue stays under
+235; the most light any pixel gives is 0.91. The largest share of a picture lit at all is 0.41.
+
+**3. Easing: holds.** Nothing loops. Minute by minute the patch's size, place and slant move without a
+step at 16:9, 4:1, 1:1, 1:2 and 1:4: where the full size gives way to the shrunk one, both rules give
+the same patch. Nothing is cut at any of 5,760 hours of the day. A car is at nothing at both ends;
+its two patches are two small swells at a place, each under a tenth. The two closest cars of 10,000
+(0.32 s apart) gave 1 rise.
+
+**4. Tests over every look:** read; the writer's list stands. At 32 by 32, 86 bytes differ between
+1.25 s and 2.3 s, so the determinism test has room.
+
+**The tests that changed.**
+
+- `patch()`: only its moments moved. Its one user keeps every assert, and each holds in the copy:
+  middles 20.7, -7.2, -18.6; leans 30.1, -2.6, -28.3; rows 155, 119, 157; the colours inside bounds.
+- `the_leaves_stir_...`: "the same clock" and "the leaves stir" (4.0 s against 4.5 s) are unchanged,
+  so the wind is still guarded (1,477 bytes differ). "The branches sway with the bass" (`!=`) is now
+  more light in all, which is stricter than `!=` but passed by shadows that also move. Added: no
+  byte is darker on the bass, and none lighter by more than 17. "The same again" is unchanged.
+- `now_and_then_a_car_passes_in_the_night` is unchanged and needs 1.5 times the light; the fainter
+  car gives 2.8.
+
+**Size.** 1.8 is the side. The to-do says "1.8 times larger" and "1.8 times its old size", of a patch
+whose size is written as a width and a length. A door and a square get 1.35 at sunrise and sunset.
+
+**True as said:** the leaf shadows are placed by the wall and the clock alone, so a dragged hour does
+not move them.
+
+**Fixed here:** the module's comment and the change-log line no longer claim that nothing flashes;
+the drag test is named and commented as the sample it is (its assert is untouched); the bass assert
+above; a missing try-out line; `window-light-hour-eased` has the counts and names the two general
+to-dos; `looks-bricks-laid-to-fit` says where that work now belongs.
+
+**What a build is most likely to reject:** nothing seen. If the drag test counts 4 on another
+machine's maths, that is the known fault: do the to-do, do not loosen the test.
