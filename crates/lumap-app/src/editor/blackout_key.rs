@@ -1,10 +1,10 @@
 //! Blackout's key, `B`, in every lumap window of a live show.
 //!
-//! On a lit wall it always darkens at once, a repeat of a held key too. A `B` that would bring
-//! the light back is ignored for [`HOLD`] after the wall went dark, so a key that bounces ends
-//! dark, and so is one whose key-up never came: that is a held key which another lumap window
-//! goes on hearing. Only the key is held back: the button, a phone, OSC, MIDI and a rule lift a
-//! blackout at once.
+//! On a lit wall it always darkens at once, a repeat of a held key too, but for the repeats of the
+//! very press that brought the light back. A `B` that would bring the light back is ignored for
+//! [`HOLD`] after the wall went dark, so a key that bounces ends dark, and so is one whose key-up
+//! never came: that is a held key which another lumap window goes on hearing. Only the key is held
+//! back: the button, a phone, OSC, MIDI and a rule lift a blackout at once.
 
 use super::shortcuts::consume_press;
 use super::Editor;
@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 /// stands still for seconds while a film or a song is waited for.
 const HOLD: Duration = Duration::from_millis(300);
 
+/// A held key repeats sooner than this. After a longer silence it was let go, heard or not.
+const LET_GO: Duration = Duration::from_secs(2);
+
 /// What is known of the key, shared by the windows.
 #[derive(Clone, Copy, Default)]
 struct Heard {
@@ -24,6 +27,9 @@ struct Heard {
     lit: bool,
     /// When the wall was seen to go dark.
     dark_since: Option<Instant>,
+    /// Set while the key is still held from the press that brought the light back: when it was
+    /// last heard. Its repeats do not take the light away again.
+    lifting: Option<Instant>,
 }
 
 impl Heard {
@@ -32,6 +38,9 @@ impl Heard {
         if dark && self.lit {
             self.dark_since = Some(now);
         }
+        if dark {
+            self.lifting = None;
+        }
         self.lit = !dark;
     }
 }
@@ -39,44 +48,60 @@ impl Heard {
 /// Reads `B` in the window that is being drawn, and acts on it. Every frame of a live show calls
 /// this for the editor's window, which is how it knows when something else darkened the wall.
 ///
-/// All that is remembered only ever keeps a dark wall dark: on a lit one it is not asked, and
-/// every key-down darkens, whether egui takes it for a repeat or not. So a `B` that is held on
-/// after it brought the light back takes it away again.
+/// On a lit wall a fresh press always darkens, whatever is remembered. So does what egui takes for
+/// a repeat, unless the key is still held from the press that brought the light back.
 pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
     let id = egui::Id::unique("lumap-blackout-key");
     let mut heard = ctx.data(|d| d.get_temp::<Heard>(id)).unwrap_or_default();
     let live = editor.show_mode;
-    let (key_down, presses, held_on) = ctx.input_mut(|i| {
+    let (presses, repeated, held_on, left) = ctx.input_mut(|i| {
         // A window that loses the focus is sent a key-up for a key that is still down.
         let left = i.events.contains(&Event::WindowFocused(false));
-        // Any key-down, and those from the first that is not a repeat on.
-        let mut key_down = false;
         let mut presses = 0_usize;
+        // A repeat that is not one of the press that brought the light back.
+        let mut repeated = false;
         // Whether the key was still down from before when the first press came.
         let mut held_on = false;
         for event in &i.events {
-            if let Event::Key {
-                key: Key::B,
-                pressed,
-                repeat,
-                modifiers,
-                ..
-            } = event
-            {
-                if *pressed {
+            match event {
+                Event::Key {
+                    key: Key::B,
+                    pressed: true,
+                    repeat,
+                    modifiers,
+                    ..
+                } => {
                     if modifiers.matches_logically(Modifiers::NONE) {
-                        key_down = true;
-                        if presses > 0 {
+                        if !*repeat {
+                            if presses == 0 {
+                                held_on = heard.down;
+                            }
                             presses += 1;
-                        } else if !*repeat {
-                            held_on = heard.down;
-                            presses = 1;
+                            heard.lifting = None;
+                        } else if heard
+                            .lifting
+                            .is_some_and(|last| now.saturating_duration_since(last) < LET_GO)
+                        {
+                            heard.lifting = Some(now);
+                        } else {
+                            // After a press in the same frame it is that press, held.
+                            repeated |= presses == 0;
                         }
                     }
                     heard.down = true;
-                } else if !left {
-                    heard.down = false;
                 }
+                Event::Key {
+                    key: Key::B,
+                    pressed: false,
+                    ..
+                } => {
+                    heard.lifting = None;
+                    if !left {
+                        heard.down = false;
+                    }
+                }
+                Event::WindowFocused(_) => heard.lifting = None,
+                _ => {}
             }
         }
         if live {
@@ -85,24 +110,28 @@ pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
                 .retain(|e| !matches!(e, Event::Text(t) if t.eq_ignore_ascii_case("b")));
         }
         consume_press(i, Modifiers::NONE, Key::B);
-        (key_down, presses, held_on)
+        (presses, repeated, held_on, left)
     });
     heard.look(editor, now);
     let just_dark = heard
         .dark_since
         .is_some_and(|since| now.saturating_duration_since(since) < HOLD);
+    let dark = editor.project.blackout;
     let acts = if !live {
         presses > 0
-    } else if editor.project.blackout {
+    } else if dark {
         // Of two presses in one slow frame the first lifts and the second darkens: it stays dark.
         presses == 1 && !held_on && !just_dark
     } else {
-        key_down
+        presses > 0 || repeated
     };
     if acts {
         let clock = editor.sources.time();
         editor.toggle_blackout(clock);
         heard.look(editor, now);
+        if dark && heard.down && !left {
+            heard.lifting = Some(now);
+        }
     }
     ctx.data_mut(|d| d.insert_temp(id, heard));
 }
@@ -294,11 +323,55 @@ mod tests {
         // Let go and pressed once, it lifts.
         assert!(!room.editor_at(4.7, vec![key(true)]));
         assert!(!room.editor_at(4.8, vec![key(false)]));
-        // Held on after lifting, it darkens: every key-down does on a lit wall.
-        assert!(room.editor_at(5.5, vec![key(true), key(false)]));
-        assert!(!room.editor_at(6.0, vec![key(true)]));
-        assert!(room.editor_at(6.5, vec![key(true)]), "the first repeat");
-        assert!(room.editor_at(7.5, vec![key(true)]), "and no strobe");
+    }
+
+    /// A live show that is dark, and `B` pressed at 2 s to lift that, and not let go.
+    fn lifting() -> Room {
+        let mut room = Room::live();
+        assert!(room.editor_at(1.0, vec![key(true), key(false)]));
+        assert!(!room.editor_at(2.0, vec![key(true)]));
+        room
+    }
+
+    #[test]
+    fn a_long_press_that_lifts_stays_lit_and_the_next_press_darkens_at_once() {
+        let mut room = lifting();
+        for repeat in 0..10 {
+            let time = 3.0 + f64::from(repeat) / 30.0;
+            assert!(!room.editor_at(time, vec![key(true)]), "at {time}");
+        }
+        assert!(!room.editor_at(3.4, vec![key(false)]));
+        assert!(room.editor_at(3.41, vec![key(true)]));
+        assert!(room.editor_at(3.5, vec![key(false)]));
+        // The press and its first repeat in one slow frame are one long press.
+        assert!(!room.editor_at(5.0, vec![key(true), key(true)]));
+        assert!(!room.editor_at(5.1, vec![key(true)]));
+    }
+
+    #[test]
+    fn the_press_that_lifted_is_forgotten_and_never_stops_a_darkening_for_good() {
+        // The focus leaves and comes back with the key held: egui takes it for a fresh press.
+        let mut room = lifting();
+        assert!(!room.editor_at(2.5, vec![key(false), Event::WindowFocused(false)]));
+        assert!(room.editor_at(3.0, vec![Event::WindowFocused(true), key(true)]));
+
+        // Another lumap window takes the focus.
+        let mut room = lifting();
+        assert!(!room.editor_at(2.5, vec![key(false), Event::WindowFocused(false)]));
+        let projector = egui::ViewportId::from_hash_of("a projector window");
+        assert!(room.at(2.53, projector, vec![key(true)]));
+
+        // Its key-up was lost and the focus kept: silence tells that it was let go.
+        let mut room = lifting();
+        assert!(room.editor_at(4.5, vec![key(true)]));
+
+        // Something else darkened the wall and lit it again: that light is not this press's.
+        let mut room = lifting();
+        room.sent(true, 2.1);
+        assert!(room.editor_at(2.1, Vec::new()));
+        room.sent(false, 2.2);
+        assert!(!room.editor_at(2.2, Vec::new()));
+        assert!(room.editor_at(2.3, vec![key(true)]));
     }
 
     #[test]

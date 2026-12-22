@@ -194,8 +194,8 @@ was found: the lead keeps it so. Everything else that is typed in live is a numb
 ### The key-up that is never heard
 
 - **It cannot delay or stop a darkening.** `held_on`, the 0.3 s and the two-presses rule meet in one
-  branch of `heed`, taken only when `project.blackout` is true already. On a lit wall any key-down
-  darkens in the frame it arrives in, whatever is remembered and whether or not it is a repeat.
+  branch of `heed`, taken only when `project.blackout` is true already. On a lit wall a
+  fresh press darkens in the frame it arrives in, whatever is remembered.
 - **Light can always be got back.** Normal case: a second `B`, 0.3 s or more after the wall went dark.
 - **Key-up lost once** (B down, then Alt+Tab, let go in the other program): back in lumap the first
   `B` is taken for the held key and does nothing; its own key-up is heard, and the second `B` lifts.
@@ -207,11 +207,25 @@ was found: the lead keeps it so. Everything else that is typed in live is a numb
   try, no strobe). Letting go and pressing once lifts. Another program in front stops it too.
 - **A key that bounces on every press** ends dark on every press, by the lead's rule: use the button.
 
-**The lead's decision: a `B` on a lit wall always darkens, repeat or not.** Repeats and unheard
-key-ups are ignored for lifting only. It has a consequence in ordinary use: a `B` held on past the
-keyboard's repeat delay (0.25 to 1 s in Windows) after it brought the light back takes it away again,
-once. A tap lifts. The held-key test in `live_safety_tests.rs` expected light after such a hold and now
-expects dark, then light after a tap. Ctrl+B is not Blackout, as before.
+**The lead's decision: a `B` on a lit wall darkens, repeat or not, but for the repeats of the very
+press that lifted the blackout.** So a long press that lifts stays lit, and a `B` held while somebody
+presses *End blackout* darkens again. Ctrl+B is not Blackout, as before.
+
+**"This press lifted it" (`Heard::lifting`) is not remembered for ever.** It only makes `heed` ignore
+what egui calls a repeat; a fresh press darkens whatever is remembered. It is forgotten on any key-up
+of `B`, a fresh press, any change of focus a lumap window hears, a wall that went dark, and 2 s without
+a key-down (`LET_GO`; Windows waits 1 s at most before the first repeat).
+
+- *Only key-downs ever:* press 1 darkens. Press 2 is a repeat, or fresh after a change of focus with
+  the key still thought down: neither lifts. The lift is the button's, nothing is remembered, and the
+  next key-down darkens.
+- *The focus leaves and comes back with `B` held:* leaving forgets it, and egui forgets the key too, so
+  the first key-down after coming back is a fresh press and darkens. The same in another lumap window.
+- *The window that had the key is closed:* in any other window the first key-down is fresh.
+- *What is left:* a tool that sends the key-up before the press that lifts and not the one after it,
+  with the focus kept. Its next `B` is ignored if it comes within 2 s of the last one heard, and every
+  one that does starts the 2 s again; after 2 s of silence `B` darkens. Nothing in the events tells
+  this from a held key. A keyboard does not do it.
 
 ### Paths and state
 

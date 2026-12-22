@@ -407,13 +407,11 @@ fn a_held_key_blacks_out_once_goes_once_and_cannot_leave_the_show() {
         "one change, not a strobe"
     );
     later(&mut h);
-    // Held on after it lifts, its first repeat darkens again: a B on a lit wall always does.
     hold_key(&mut h, Key::B, 61);
-    assert!(h.state().editor.project.blackout, "dark, not a strobe");
-    later(&mut h);
+    assert!(!h.state().editor.project.blackout);
     h.key_press(Key::B);
     settle(&mut h);
-    assert!(!h.state().editor.project.blackout, "one press lifts");
+    assert!(h.state().editor.project.blackout, "a fresh press, at once");
 
     hold_key(&mut h, Key::Space, 40);
     assert_eq!(h.state().editor.cues.current, Some(0), "one GO");
