@@ -285,16 +285,6 @@ fn curve() -> WarpKind {
     WarpKind::Bezier(flat.to_bezier(2, 2).unwrap())
 }
 
-/// Clicks at `at`.
-fn press(h: &mut Harness<'static, LumapApp>, at: egui::Pos2) {
-    h.hover_at(at);
-    settle(h);
-    h.drag_at(at);
-    h.run_steps(1);
-    h.drop_at(at);
-    settle(h);
-}
-
 fn bend_handles(h: &Harness<'static, LumapApp>) -> usize {
     h.query_all_by_label_contains("Bend handle, point").count()
 }
@@ -304,13 +294,13 @@ fn only_the_chosen_point_of_a_curve_shows_its_bend_handles_and_tab_walks_them_al
     let _settings = settings_guard();
     let (mut h, map) = fitting(curve(), false);
     assert_eq!(bend_handles(&h), 0, "no point is chosen");
-    press(&mut h, map.to_screen(points(&h)[24]));
+    click_at(&mut h, map.to_screen(points(&h)[24]));
     assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(24)));
     assert_eq!(bend_handles(&h), 8);
     let right = "Bend handle, point 26 of wall-left";
     assert!(h.query_by_label(right).is_some());
 
-    press(&mut h, map.to_screen(points(&h)[0]));
+    click_at(&mut h, map.to_screen(points(&h)[0]));
     assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(0)));
     assert_eq!(bend_handles(&h), 3, "a corner has three");
     assert!(h.query_by_label(right).is_none());
@@ -346,7 +336,7 @@ fn a_bend_handle_is_dragged_only_while_it_shows() {
         assert!(is.distance(*was + far) < 1e-9, "all of it moved");
     }
 
-    press(&mut h, map.to_screen(whole[24]));
+    click_at(&mut h, map.to_screen(whole[24]));
     let from = map.to_screen(whole[25]);
     drag(&mut h, from, from + by);
     let after = points(&h);

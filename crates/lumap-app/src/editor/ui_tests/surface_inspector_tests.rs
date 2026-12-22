@@ -671,6 +671,9 @@ fn apply_patches_twice_leaves_a_bent_picture_where_it_is() {
     let mean = |a, b| lumap_render::compare::diff(a, b, 8).unwrap().mean;
     let (moved, bend) = (mean(&before, &after), mean(&before, &unbent));
     assert!(bend > 0.0, "the bend shows on the wall");
+    // The surface is the same, but it is drawn in four times as many triangles each way, which
+    // moves edges by a part of a pixel: 0.8 % of the bend, worked out with the renderer's own
+    // steps. Taking places on the curve for its control points, as before, gives 10 %.
     assert!(
         moved < 0.03 * bend,
         "the picture moved: {moved}, against {bend} for the bend itself"

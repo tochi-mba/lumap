@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [room-effects.md, ../interactive/audience-view.md]
 ---
 # Design on the room

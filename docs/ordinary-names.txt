@@ -132,6 +132,7 @@ Allow photos & approve
 Allow remote keyboard
 Allow sending room photos to Claude
 Allowed
+Already this size
 Also called
 Also locate controller light
 Alt+[ / Alt+]
@@ -469,7 +470,6 @@ Controller shaken
 Controller stick / buttons
 Controllers and roles
 Controllers may vibrate
-Convert to Quad
 Cool Daylight
 Cool mist
 Copied the rule's trace line
@@ -1035,6 +1035,7 @@ Let assistants see photos and media
 Let external AI override view filters
 Let it fill its whole surface again
 Let it go
+Let me move it myself
 Let phones move the pointer
 Let through
 Letters rise

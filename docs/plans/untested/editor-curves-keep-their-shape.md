@@ -45,7 +45,6 @@ each press. The other three claims hold.
 
 - The limit in `apply_patches_twice` (the picture may differ by 3 % of what the bend changes) is
   worked out on paper, not measured. The places on the surface are held to one pixel separately.
-- That `press` in `handle_drag_tests.rs` counts as a click in the harness.
 - From 2 x 2 to 3 x 3, or to fewer points, no net can keep the shape exactly, so the hover line says
   "fewer points follow it less closely" instead of only "The shape stays".
 - After a curve, a four-corner surface's two numbers go back to 2 x 2 so that a 16 x 16 curve looked
@@ -53,4 +52,57 @@ each press. The other three claims hold.
 
 ## Left on the to-do
 
-Nothing to write. It is open until the tests above pass and someone who did not write it has read it.
+The camera and whole-room views still draw every bend handle (see the second reading). Otherwise
+nothing to write: it is open until the tests above pass.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read against the source; nothing built, no test run.
+
+Checked:
+
+- The maths. A cubic through `a, b, c, d` at 0, 1/3, 2/3 and 1 has control points
+  `(18b - 5a - 9c + 2d) / 6` and its mirror, which is what `bend_through` does, across and then down.
+  A copy of `resampled` in Python on the core test's own mesh: 2 x 2 to 4 x 4 equals de Casteljau
+  halving to 3e-16 on the top edge, and the 200 places differ by 1e-12 pixels (then 8 x 12: 1e-12;
+  back to 2 x 2: 3e-15 on the points). The 1e-6 pixel and 1e-9 limits are safe. The old way moves that
+  mesh 9 pixels, and the one in the UI test 15, so both tests fail without the change.
+- The 3 % limit, which was a guess: a Python copy of the software renderer's triangle and sampling
+  steps, without the projector's soft right edge, gives 0.8 % for the new way and 10 % for the old,
+  the same at three source sizes. 3 % sits between them.
+- Core coverage by reading: every line and both error returns of `resampled` are used by the tests.
+- *Edit on the wall*: the same outline, white marks and line colour as before, and fewer of them. The
+  names for a screen reader paint nothing. Lines to bend handles are gone from surfaces that are not
+  chosen, from locked ones and while a cut-out is edited.
+- On the projector canvas and in the output windows drawing, the pointer, clicks, drags and the
+  right-click all use the list `shown` makes, so a hidden bend handle cannot be hit. Tab and the
+  arrow keys use the whole list on purpose, and what Tab stops at shows.
+- `FIT_NEEDS_SCAN` and its test are untouched. Names, types, imports, egui 0.37 and kittest 0.5 calls,
+  every caller of `hit`, `tell` and `draw_wireframe`, file lengths, `rustfmt` (edition 2021).
+
+Fixed:
+
+- `docs/ordinary-names.txt`: *Already this size* and *Let me move it myself* added and *Convert to
+  Quad* taken out; `cargo xtask check-site-docs` would have failed on all three.
+- `press` in `handle_drag_tests.rs` was a copy of `click_at`: it is used instead.
+- Where the 3 % comes from is said beside it; the `updated` day of `design-on-the-room.md`.
+
+Doubts:
+
+- `crates/lumap-app/src/editor/panels/steps/map_views.rs:672` (`draw_surface_view_handles`): seen from
+  the camera, a seat or in the whole room, a curve still shows and takes hold of every bend handle, up
+  to 2401. That view keeps no chosen point, so it is a change of its own. Until then the changelog and
+  the guide are true of the projector's own view only.
+- *Apply patches*, Undo and *Back to four corners* leave `HandleState::active` as a number in the old
+  net, so another point is then the chosen one and the arrow keys move that. This was so before, but
+  the bend handles now jump to it where it can be seen. Out of range it does nothing.
+- `crates/lumap-app/src/editor/lab/editor_ops.rs:122` bends with the panel's two numbers, which now
+  follow the last curve looked at: the lab's curve action can make a 16 x 16 curve after one was
+  open in the inspector.
+- `site/` is stale until `cargo xtask docs` is run.
+
+Class: written-first is fine by what it does (it adds nothing on the wall and no save, undo or file
+format changes; `objects.rs` only renames an undo step). It does touch drawing shared with the output
+windows, so build it and look at *Edit on the wall* once before it lands.
+
+Verdict: ready to build.
