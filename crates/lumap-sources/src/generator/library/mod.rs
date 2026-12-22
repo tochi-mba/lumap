@@ -2,6 +2,8 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
+mod who_lives_in_the_wardrobe;
+
 use super::canvas::Canvas;
 use super::helpers::Tuning;
 use crate::{AudioPulse, Frame};
@@ -16,6 +18,9 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
+        GeneratorKind::WhoLivesInTheWardrobe => {
+            who_lives_in_the_wardrobe::draw(t, c, color, pulse, None)
+        }
         _ => return None,
     })
 }
@@ -48,9 +53,13 @@ pub(super) fn render_told(
     pulse: AudioPulse,
     tuning: Tuning,
 ) -> Option<Frame> {
-    // No look here reads the hour yet: the first puts a `match kind` round this, with this
-    // line as its `_` arm.
-    tuning
-        .dial
-        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
+    match kind {
+        GeneratorKind::WhoLivesInTheWardrobe => {
+            let hour = super::window::hour_for(kind.dial(), tuning.dial, tuning.hour);
+            Some(who_lives_in_the_wardrobe::draw(t, c, color, pulse, hour))
+        }
+        _ => tuning
+            .dial
+            .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial)),
+    }
 }

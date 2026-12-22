@@ -106,6 +106,8 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
+            // Everybody in the house comes round in eight bars of four.
+            Self::WhoLivesInTheWardrobe => Some((16.0, 32.0)),
             _ => None,
         }
     }
@@ -129,7 +131,7 @@ impl GeneratorKind {
                 default: 8.0 / 23.0,
                 whole: true,
             }),
-            Self::WindowLight => Some(Dial {
+            Self::WindowLight | Self::WhoLivesInTheWardrobe => Some(Dial {
                 label: "Time of day, 0 follows the clock",
                 range: (0.0, 24.0),
                 default: 0.0,
@@ -160,11 +162,14 @@ impl GeneratorKind {
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(self, Self::SunShafts | Self::WindowLight)
+        matches!(
+            self,
+            Self::SunShafts | Self::WindowLight | Self::WhoLivesInTheWardrobe
+        )
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -221,6 +226,7 @@ impl GeneratorKind {
         Self::WindowLight,
         Self::CrtPhosphor,
         Self::KineticMoire,
+        Self::WhoLivesInTheWardrobe,
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
@@ -279,7 +285,8 @@ impl GeneratorKind {
             | Self::SunShafts
             | Self::WindowLight
             | Self::CrtPhosphor
-            | Self::KineticMoire => GeneratorCategory::Facade,
+            | Self::KineticMoire
+            | Self::WhoLivesInTheWardrobe => GeneratorCategory::Facade,
             Self::Water
             | Self::Fire
             | Self::Aurora
@@ -355,6 +362,7 @@ impl GeneratorKind {
             Self::SomebodysInThere => "Somebody's in there",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
+            Self::WhoLivesInTheWardrobe => "Who lives in the wardrobe",
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",

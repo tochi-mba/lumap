@@ -73,7 +73,7 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["kids", "kid", "children", "child", "playroom"],
-        looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet"],
+        looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet", "Who lives in the wardrobe"],
         effects: &["Marble run", "Bouncing light", "Letters"],
     },
     Occasion {

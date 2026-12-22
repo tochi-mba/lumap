@@ -108,6 +108,10 @@ pub enum GeneratorKind {
     /// Somebody's in there: light leaking out all round a closed door, strongest at the gap
     /// along the floor, and the shadows of feet going past under it. With music, a party.
     SomebodysInThere,
+    /// Who lives in the wardrobe: its front cut away and small people living inside, each room's
+    /// lamp on while its resident is home and awake at the hour of the show. With music they
+    /// bob, and the man downstairs bangs on his ceiling with a broom.
+    WhoLivesInTheWardrobe,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.

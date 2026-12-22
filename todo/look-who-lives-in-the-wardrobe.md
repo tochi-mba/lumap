@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: The front of the wardrobe is cut away and small people are living inside it, on your time.
 
 The moment: Put music on and every floor dances, except the man downstairs, who bangs on his
@@ -110,3 +109,5 @@ The to-do says large, so three changes:
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-ad2401a19f4f70db4): Written 2026-12-22, not built or run: see docs/plans/untested/look-who-lives-in-the-wardrobe.md

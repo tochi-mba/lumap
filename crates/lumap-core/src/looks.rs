@@ -536,6 +536,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.",
     },
     Look {
+        name: "Who lives in the wardrobe",
+        kind: GeneratorKind::WhoLivesInTheWardrobe,
+        color: [1.0, 0.8, 0.52, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: true,
+        blurb: "Small people live inside it on your time. Best on a wardrobe, a door or a wide cupboard front.",
+    },
+    Look {
         name: "Rain on glass",
         kind: GeneratorKind::Water,
         color: [0.35, 0.7, 1.0, 1.0],
