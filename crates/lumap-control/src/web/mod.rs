@@ -422,11 +422,7 @@ fn handle_early_static_or_upload(
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            let cookie = served
-                .auth
-                .query_role(&meta.url)
-                .map(|role| served.auth.session_cookie_for(role));
-            send_static(request, mime, text, cookie);
+            batch7_routes::send_page_asset(request, served, meta, mime, text);
             return None;
         }
         if let Some((mime, bytes)) = batch7_routes::static_binary_asset(path) {

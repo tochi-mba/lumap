@@ -144,12 +144,27 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
     assert_eq!(bad.status, 403);
     assert!(act.is_none());
 
-    // Valid /go/<id>?k=<secret> returns lightweight HTML without inline JS/CSS and emits Trigger.
+    // Valid /go/<id>?k=<secret> returns lightweight HTML without inline JS/CSS: the button
+    // page. Opening it runs nothing (a reload must not toggle a blackout back).
     let (good, act) =
         handle_shortcut_public_route("GET", "/go/bedtime?k=nfc-secret-xyz", &[], "", &shortcuts);
     assert_eq!(good.status, 200);
-    assert!(!good.body.contains("<script"));
+    assert!(good
+        .body
+        .contains("<script src=\"/remote-go.js\" defer></script>"));
+    assert_eq!(good.body.matches("<script").count(), 1);
     assert!(!good.body.contains("<style"));
+    assert!(good.body.contains("id=\"go-do\""));
+    assert_eq!(act, None);
+    // The button's POST is what runs it.
+    let (posted, act) = handle_shortcut_public_route(
+        "POST",
+        "/api/shortcut/bedtime",
+        &[],
+        r#"{"k":"nfc-secret-xyz"}"#,
+        &shortcuts,
+    );
+    assert_eq!(posted.status, 200);
     assert_eq!(
         act,
         Some(ShortcutRouteAction::Trigger {
@@ -157,6 +172,17 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
             secret: "nfc-secret-xyz".into(),
         })
     );
+    // The pin page still only explains.
+    let (pin, act) = handle_shortcut_public_route(
+        "GET",
+        "/api/shortcut/bedtime/pin?k=nfc-secret-xyz",
+        &[],
+        "",
+        &shortcuts,
+    );
+    assert_eq!(pin.status, 200);
+    assert!(pin.body.contains("Pin to Home Screen") && !pin.body.contains("<script"));
+    assert_eq!(act, None);
 
     // Revoked shortcut is rejected.
     let mut revoked = sc;

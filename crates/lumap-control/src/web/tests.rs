@@ -337,6 +337,7 @@ fn page_never_builds_markup_from_names() {
         ("remote-sketchpad.js", assets::PAGE_SKETCHPAD_JS),
         ("remote-soundboard.js", assets::PAGE_SOUNDBOARD_JS),
         ("remote-shortcuts.js", assets::PAGE_SHORTCUTS_JS),
+        ("remote-go.js", assets::PAGE_GO_JS),
         ("remote-trackpad.js", assets::PAGE_TRACKPAD_JS),
         ("remote-room-walk.js", assets::PAGE_ROOM_WALK_JS),
         ("remote-crowd.js", assets::PAGE_CROWD_JS),
