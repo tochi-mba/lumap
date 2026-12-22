@@ -211,10 +211,13 @@ fn command_writer(mut out: impl Write + Send + 'static) -> Option<Commands> {
     let writer = std::thread::Builder::new()
         .name("lumap-gamepad-commands".into())
         .spawn(move || {
+            let doing = lumap_core::flight::thread("controller commands", "waiting for a command");
             for cmd in rx {
+                doing.now("writing to the controller helper");
                 if out.write_all(cmd.as_bytes()).is_err() || out.flush().is_err() {
                     return;
                 }
+                doing.now("waiting for a command");
             }
         })
         .ok()?;

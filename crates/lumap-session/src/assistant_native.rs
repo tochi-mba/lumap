@@ -9,6 +9,7 @@ use super::assistant_loop::{
     AgentLoop, Effort, LoopConfig, ModelClient, ModelTurn, PromptMode, ToolCall, ToolExecutor,
     ToolPreview, ToolResult, TurnMessage,
 };
+use lumap_core::flight::{self, Doing};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
@@ -70,9 +71,17 @@ pub fn anthropic_factory() -> ClientFactory {
     anthropic_factory_with_slot(Arc::new(Mutex::new(None)))
 }
 
+/// What the run's thread is doing, for the log of a hang.
+const ASKING: &str = "talking to Claude";
+/// The same while the app looks at a step or takes it.
+const STEPPING: &str = "waiting for lumap to take a step";
+/// The same while the approval card is up.
+const APPROVING: &str = "waiting for a yes or no";
+
 struct ChannelExecutor {
     jobs: Sender<ToolJob>,
     tools: Vec<Value>,
+    doing: Arc<Doing>,
 }
 
 const EDITOR_GONE: &str = "The Co-Pilot was stopped before this step ran.";
@@ -83,17 +92,21 @@ impl ToolExecutor for ChannelExecutor {
     }
 
     fn preview(&mut self, call: &ToolCall) -> ToolPreview {
+        self.doing.now(STEPPING);
         let (reply, rx) = channel();
         let sent = self.jobs.send(ToolJob::Preview {
             call: call.clone(),
             reply,
         });
-        sent.ok()
+        let preview = sent
+            .ok()
             .and_then(|()| rx.recv().ok())
             .unwrap_or_else(|| ToolPreview {
                 refused: Some(EDITOR_GONE.into()),
                 ..ToolPreview::default()
-            })
+            });
+        self.doing.now(ASKING);
+        preview
     }
 
     fn is_mutating(&self, call: &ToolCall) -> bool {
@@ -101,19 +114,23 @@ impl ToolExecutor for ChannelExecutor {
     }
 
     fn execute(&mut self, call: &ToolCall) -> ToolResult {
+        self.doing.now(STEPPING);
         let (reply, rx) = channel();
         let sent = self.jobs.send(ToolJob::Execute {
             call: call.clone(),
             reply,
         });
-        sent.ok()
+        let result = sent
+            .ok()
             .and_then(|()| rx.recv().ok())
             .unwrap_or_else(|| ToolResult {
                 tool_use_id: call.id.clone(),
                 content: EDITOR_GONE.into(),
                 is_error: true,
                 attachment: None,
-            })
+            });
+        self.doing.now(ASKING);
+        result
     }
 }
 
@@ -270,12 +287,17 @@ impl NativeSidecar {
         std::thread::Builder::new()
             .name("lumap-copilot".into())
             .spawn(move || {
+                let doing = Arc::new(flight::thread("Co-Pilot", ASKING));
                 let mut exec = ChannelExecutor {
                     jobs: job_tx,
                     tools: worker_tools,
+                    doing: Arc::clone(&doing),
                 };
                 let approve = |_: &str, _: &str, _: bool| {
-                    !stop.load(Ordering::Relaxed) && ap_rx.recv().unwrap_or(false)
+                    doing.now(APPROVING);
+                    let yes = !stop.load(Ordering::Relaxed) && ap_rx.recv().unwrap_or(false);
+                    doing.now(ASKING);
+                    yes
                 };
                 let sink = ev_tx;
                 AgentLoop::new(config).run_streaming(

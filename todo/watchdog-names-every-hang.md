@@ -8,7 +8,11 @@ files: [crates/lumap-session/src/watchdog.rs, crates/lumap-app/src/editor/frame.
 depends: [freeze-after-telling-the-companion]
 added: 2026-12-22
 ---
-Found 2026-12-22 by reading, not run, while looking for the cause of freeze-after-telling-the-companion. Three gaps in what lumap writes when it stands still. (a) It restarts itself only after 20 s and only in a live show (or when started with the restart-on-stall option): a freeze while editing is logged but lumap stays frozen until the person ends it; decide whether to offer 'lumap stood still: restart it?' through the small helper process outside a show, never by itself when there are unsaved edits it cannot keep. (b) A hang BETWEEN the event loop's callbacks has no part name, so neither the 2 s line nor the 5 s line is written; the only sign is heartbeat lines with no frames and an empty part, thinning to one in ten, which reads like an idle app. Done: a hang with no part is written as 'lumap stood still between frames' with how long, as loudly as any other. (c) The 'other threads' list names only the camera reader, content, recorder, heartbeat and log writer; the voice, microphone, Co-Pilot and sound mixer threads never appear, though they are the ones that talk to helper processes. Done: each long-lived thread reports where it is, the same way. Tests: a fake frame loop that stalls between callbacks gets the new line; a fake helper thread that stalls is named. Nothing here may itself wait on the frame thread or write to disk from it. UI/UX: the line a person reads after a freeze (lumap logs, and the notice at the next start) says in plain words what lumap was doing and for how long, not thread names.
+What is left after the change of 2026-12-22 (see `docs/plans/untested/watchdog-names-every-hang.md`), which names a hang between frames, in the event loop, and the voice, Co-Pilot, sound mixer and controller threads:
+
+- A notice at the next start that says in plain words what lumap was doing when it stood still and for how long. Today only `lumap logs` says it.
+- The microphone helper's reading threads in `crates/lumap-session/src/state/companion_mic.rs` enter themselves with `lumap_core::flight::thread`. The companion's crew holds that file.
+- For the owner: outside a show lumap only writes a hang down and never offers to restart, since a hung app cannot say what is unsaved. Should a small helper offer it?
 
 ## Docs & ADRs to update
 
@@ -16,3 +20,5 @@ Found 2026-12-22 by reading, not run, while looking for the cause of freeze-afte
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, watchdog-names-every-hang): Written 2026-12-22, not built or run: see docs/plans/untested/watchdog-names-every-hang.md

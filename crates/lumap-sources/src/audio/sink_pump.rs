@@ -18,6 +18,11 @@ use std::time::{Duration, Instant};
 /// `ffplay` that will not run must not be started over and over.
 const RETRY: Duration = Duration::from_secs(1);
 
+/// What the mixer's thread is doing with nothing playing, for the log of a hang.
+const RESTING: &str = "waiting for something to play";
+/// The same while it lets a sink go, which waits for what was written to be heard.
+const CLOSING: &str = "closing the sound output";
+
 /// Opens the sink for a speaker topology and output device.
 pub(crate) type OpenSink<'a> =
     dyn Fn(SpeakerTopology, Option<&str>) -> Result<Box<dyn OutSink>, String> + 'a;
@@ -174,6 +179,7 @@ fn feed_until_stopped(
     let mut pcm = Vec::new();
     let mut bytes = Vec::with_capacity(BLOCK_FRAMES * CHANNELS * 2);
     let mut applied_ver = u64::MAX;
+    let doing = lumap_core::flight::thread("sound mixer", RESTING);
     while !stop.load(Ordering::Relaxed) {
         let ver = lumap_core::room_sound::active_speaker_setup_version();
         let (active, topology, device) = {
@@ -189,7 +195,11 @@ fn feed_until_stopped(
             )
         };
         if !active {
-            feeding = None;
+            if feeding.is_some() {
+                doing.now(CLOSING);
+                feeding = None;
+            }
+            doing.now(RESTING);
             std::thread::sleep(Duration::from_millis(12));
             continue;
         }
@@ -197,10 +207,16 @@ fn feed_until_stopped(
             .as_ref()
             .is_some_and(|f| f.topology != topology || f.device != device)
         {
+            doing.now(CLOSING);
             feeding = None;
         }
-        let fed = feeding.get_or_insert_with(|| Feeding::open(open, topology, device, watch));
+        let fed = feeding.get_or_insert_with(|| {
+            doing.now("opening the sound output");
+            Feeding::open(open, topology, device, watch)
+        });
+        doing.now("sending sound to the output");
         if !fed.feed(engine, &mut pcm, &mut bytes) {
+            doing.now(CLOSING);
             feeding = None;
         }
         std::thread::sleep(WAKE);

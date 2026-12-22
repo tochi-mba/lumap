@@ -407,6 +407,21 @@ fn a_helper_that_stopped_reading_never_holds_up_the_app() {
 }
 
 #[test]
+fn a_hang_names_the_controller_helper_s_pipe_when_nobody_reads_it() {
+    let (let_go, stuck) = std::sync::mpsc::channel();
+    let hub = GamepadHub::start_inner(None, false);
+    *hub.commands.lock().unwrap() = command_writer(Stuck(stuck));
+    hub.rumble(1.0, 1.0, 100);
+    let said = || lumap_core::flight::threads_line(&lumap_core::flight::threads(Instant::now()));
+    let until = Instant::now() + Duration::from_secs(20);
+    while !said().contains("controller commands: writing to the controller helper (") {
+        assert!(Instant::now() < until, "{}", said());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(let_go);
+}
+
+#[test]
 fn closing_still_tells_the_helper_to_stop_every_motor() {
     struct Heard(std::sync::mpsc::Sender<String>);
     impl Write for Heard {

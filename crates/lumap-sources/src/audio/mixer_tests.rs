@@ -388,3 +388,20 @@ fn letting_go_of_the_mixer_never_waits_for_a_sink_that_stopped_reading() {
     );
     assert!(deaf.stopped());
 }
+
+#[test]
+fn a_hang_names_the_mixer_while_its_output_takes_no_sound() {
+    let deaf = DeafState::new(0);
+    let held = Arc::clone(&deaf);
+    let _out = pumping(move |_| Box::new(Deaf(Arc::clone(&held))));
+    until(
+        "a mixer that says so",
+        std::time::Duration::from_secs(20),
+        || {
+            let says = lumap_core::flight::threads(std::time::Instant::now());
+            deaf.holding.load(Ordering::SeqCst)
+                && lumap_core::flight::threads_line(&says)
+                    .contains("sound mixer: sending sound to the output (")
+        },
+    );
+}

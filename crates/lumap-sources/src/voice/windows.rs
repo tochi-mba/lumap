@@ -22,6 +22,7 @@
 use super::{drain_rx, format_worker_line, lock_unpoisoned, Speaker, SpeechOutput, LINE_ENDED};
 use crate::live_input::input_inject::{Ender, HelperStarter, LineHelper};
 use crate::live_input::os::windows_speech_command;
+use lumap_core::flight::{self, Doing};
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -41,6 +42,8 @@ const SILENT: Duration = Duration::from_secs(20);
 const PER_CHAR: Duration = Duration::from_millis(100);
 /// How long a helper that would not start, or that went, is left before it is started again.
 const REST: Duration = Duration::from_secs(2);
+/// What the helper's thread is doing with nothing to say, for the log of a hang.
+const RESTING: &str = "waiting for something to say";
 /// Said when the helper has stopped answering.
 const STOPPED: &str = "The speech helper stopped answering.";
 
@@ -389,8 +392,10 @@ fn run(
     start: &HelperStarter,
     helper: &mut Option<Box<dyn LineHelper>>,
     link: &Link,
+    doing: &Doing,
 ) -> Result<String, String> {
     if helper.is_none() {
+        doing.now("starting the speech helper");
         let started = start()?;
         let mut shared = link.lock();
         shared.ender = started.ender();
@@ -401,7 +406,10 @@ fn run(
         return Err("speech helper is not running".into());
     };
     match work {
-        Work::Speak(job) => running.exchange(&job.line),
+        Work::Speak(job) => {
+            doing.now("waiting for the speech helper to say a line");
+            running.exchange(&job.line)
+        }
         Work::Warm => Ok(String::new()),
     }
 }
@@ -417,11 +425,12 @@ fn serve(
     pending: &Pending,
     tx: &Sender<SpeechOutput>,
 ) {
+    let doing = flight::thread("companion's voice", RESTING);
     let mut helper: Option<Box<dyn LineHelper>> = None;
     let mut rest_until: Option<Instant> = None;
     let mut told = false;
     while let Some(work) = next_work(link, base, rest_until, helper.is_none()) {
-        let mut result = run(&work, start, &mut helper, link);
+        let mut result = run(&work, start, &mut helper, link, &doing);
         let ended = {
             let mut shared = link.lock();
             shared.busy_since = None;
@@ -452,7 +461,9 @@ fn serve(
         if let Work::Speak(job) = work {
             settle(job.id, result, pending, tx);
         }
+        doing.now(RESTING);
     }
+    doing.now("ending the speech helper");
     drop(helper);
     let leftover: Vec<PendingWav> = lock_unpoisoned(pending).drain().map(|(_, v)| v).collect();
     for entry in leftover {

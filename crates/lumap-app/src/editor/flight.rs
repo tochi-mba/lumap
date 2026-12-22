@@ -10,7 +10,7 @@
 use super::pace::{self, Part};
 use super::LumapApp;
 use crate::logging::machine::{Load, Machine};
-use crate::watchdog::{Hang, Heartbeat, Watchdog, HANG};
+use crate::watchdog::{place, Hang, Heartbeat, Watchdog, HANG};
 use lumap_core::flight;
 use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
 use lumap_session::missed::refresh_of;
@@ -51,15 +51,25 @@ fn refresh_mhz(name: &str) -> Option<u32> {
 /// the frame is back. Neither does anything about it; `Watchdog::guard` does, for a live show.
 pub(super) fn freeze_log(heartbeat: &Heartbeat) -> [Watchdog; 2] {
     let frozen = heartbeat.clone();
-    let freeze = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
-        if let Some(part) = frozen.stuck_in(FREEZE) {
-            log::error!(
-                "lumap has stopped answering: {since:?} in {part}; {}",
-                came_through(&frozen.trail())
-            );
+    let freeze = Watchdog::hang(heartbeat.clone(), FREEZE, move |hang| {
+        if let Hang::Began { part, since } = hang {
+            log::error!("{}", stopped_answering(part, since, frozen.trail()));
         }
     });
     [freeze, Watchdog::hang(heartbeat.clone(), HANG, said_hang)]
+}
+
+/// The freeze log's line: how long, where, and the parts of the frame before that. `trail` ends
+/// with `part`, unless lumap hangs outside a frame.
+fn stopped_answering(part: &'static str, since: Duration, mut trail: Vec<&'static str>) -> String {
+    if trail.last() != Some(&part) {
+        trail.push(part);
+    }
+    format!(
+        "lumap has stopped answering: {since:?} {}; {}",
+        place(part),
+        came_through(&trail)
+    )
 }
 
 /// How many of the parts before the one a frame hangs in the freeze log names.
@@ -88,8 +98,9 @@ fn said_hang(hang: Hang) {
                 part = part,
                 for_ms = since.as_millis() as u64,
                 threads = threads.as_str();
-                "lumap has stood still for {:.1} s in {part}; the other threads: {}",
+                "lumap has stood still for {:.1} s {}; the other threads: {}",
                 since.as_secs_f32(),
+                place(part),
                 if threads.is_empty() { "none said" } else { &threads }
             );
         }
@@ -98,8 +109,9 @@ fn said_hang(hang: Hang) {
             event = flight::RUN_HANG_ENDED,
             part = part,
             lasted_ms = lasted.as_millis() as u64;
-            "lumap is back after standing still for about {:.1} s in {part}",
-            lasted.as_secs_f32()
+            "lumap is back after standing still for about {:.1} s {}",
+            lasted.as_secs_f32(),
+            place(part)
         ),
     }
 }
@@ -568,7 +580,7 @@ fn beat(
     idle: &mut Idle,
 ) -> bool {
     let second = stats.second();
-    let stuck = heartbeat.stuck_in(HEARTBEAT_EVERY);
+    let stuck = heartbeat.standing_still(HEARTBEAT_EVERY);
     if !idle.write(second.frames, stuck.is_some()) {
         return false;
     }
@@ -596,8 +608,8 @@ fn beat(
         free_mb = load.free_mb,
         q_content = q_content.load(Ordering::Relaxed),
         log_dropped = crate::logging::dropped(),
-        stuck_part = stuck.unwrap_or(""),
-        stuck_ms = if stuck.is_some() { heartbeat.since_last().as_millis() as u64 } else { 0 };
+        stuck_part = stuck.map_or("", |(part, _)| part),
+        stuck_ms = stuck.map_or(0, |(_, since)| since.as_millis() as u64);
         "{} frames, median {:.1} ms, slowest {:.1} ms; lumap {:.0} % of the processors, \
          everything else {:.0} %; {} MB",
         second.frames,
@@ -636,6 +648,33 @@ mod tests {
             came_through(&["a", "b", "c", "d", "e", "stuck here"]),
             "it came there through b, then c, then d, then e"
         );
+    }
+
+    #[test]
+    fn the_freeze_log_says_between_frames_and_keeps_the_whole_way_there() {
+        use crate::watchdog::BETWEEN_FRAMES;
+        let five = Duration::from_secs(5);
+        assert_eq!(
+            stopped_answering("b", five, vec!["a", "b"]),
+            "lumap has stopped answering: 5s in b; it came there through a"
+        );
+        assert_eq!(
+            stopped_answering(BETWEEN_FRAMES, five, vec!["a", "b"]),
+            "lumap has stopped answering: 5s between frames; it came there through a, then b"
+        );
+    }
+
+    #[test]
+    fn a_second_with_a_frame_owed_is_not_thinned_like_an_app_at_rest() {
+        let (stats, heartbeat) = (Stats::default(), Heartbeat::new());
+        let (q, load, mut idle) = (AtomicUsize::new(0), Load::default(), Idle::default());
+        heartbeat.rests_until(None);
+        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle), "the first");
+        assert!(!beat(&stats, &heartbeat, &load, &q, &mut idle), "at rest");
+        heartbeat.rests_until(Some(Instant::now()));
+        std::thread::sleep(HEARTBEAT_EVERY + Duration::from_millis(50));
+        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle));
+        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle), "every one");
     }
 
     #[test]

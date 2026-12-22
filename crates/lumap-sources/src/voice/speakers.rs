@@ -51,6 +51,10 @@ impl Speaker for PosixSpeaker {
         std::thread::Builder::new()
             .name("lumap-posix-voice".into())
             .spawn(move || {
+                let _doing = lumap_core::flight::thread(
+                    "companion's voice",
+                    "waiting for the speech program to say a line",
+                );
                 let mut ok = false;
                 let commands = match std::fs::create_dir_all(&dir) {
                     Ok(()) => posix_speech_commands(&wav_path),

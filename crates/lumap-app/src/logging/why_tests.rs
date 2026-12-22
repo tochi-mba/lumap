@@ -468,3 +468,23 @@ fn the_last_minute_only_and_the_first_error_s_lead_up() {
         v.last_events[0]
     );
 }
+
+#[test]
+fn a_hang_between_frames_is_told_as_one_and_not_as_a_part_of_a_frame() {
+    let mut lines = show(10);
+    lines.push(line(
+        12_000,
+        "ERROR",
+        flight::RUN_HANG,
+        "lumap has stood still for 2.5 s between frames",
+        &json!({"part": crate::watchdog::BETWEEN_FRAMES, "for_ms": 2500, "threads": ""}),
+    ));
+    let v = read(&lines, false);
+    assert_eq!(v.ending, Ending::HangThenKilled);
+    assert!(
+        v.summary.contains("lumap stood still between frames from"),
+        "{}",
+        v.summary
+    );
+    assert!(!v.text().contains("in between frames"), "{}", v.text());
+}

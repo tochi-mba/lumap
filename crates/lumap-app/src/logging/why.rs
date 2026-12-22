@@ -5,6 +5,7 @@
 //! so "check the logs" gives the same answer whoever asks. What the file cannot show is said
 //! too ([`Verdict::cannot_tell`]): a verdict that guesses is worse than none.
 
+use crate::watchdog::place;
 use lumap_core::flight;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -584,9 +585,11 @@ impl Verdict {
             ),
             Ending::HangThenKilled => match &self.hang {
                 Some(h) if !h.came_back => format!(
-                    "The run hung: a frame stood still in {} from {} for at least {:.0} s, never \
+                    "The run hung: lumap stood still {} from {} for at least {:.0} s, never \
                      came back, and the run was ended from outside (its last line is at {at}).",
-                    h.part, h.at, h.seconds
+                    place(&h.part),
+                    h.at,
+                    h.seconds
                 ),
                 _ => format!(
                     "The run hung: its last heartbeat, at {at}, shows a frame standing still, \
@@ -773,10 +776,10 @@ impl Verdict {
             let _ = writeln!(out);
             let _ = writeln!(
                 out,
-                "Hang ({} in this run): at {} in {}, {:.1} s, {}",
+                "Hang ({} in this run): at {} {}, {:.1} s, {}",
                 self.hangs,
                 h.at,
-                h.part,
+                place(&h.part),
                 h.seconds,
                 if h.came_back {
                     "then it came back"

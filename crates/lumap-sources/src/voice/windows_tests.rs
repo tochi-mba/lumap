@@ -401,3 +401,19 @@ fn the_card_says_the_voice_is_starting_again_and_the_next_line_is_heard() {
     assert_eq!(sent.recv_timeout(PATIENCE).unwrap(), 2);
     assert!(sent.recv_timeout(Duration::from_millis(200)).is_err());
 }
+
+#[test]
+fn a_hang_names_the_voice_while_its_helper_holds_a_line() {
+    let mut h = held();
+    h.speaker.say(1, "Hello there.").unwrap();
+    h.start.send(Ok(())).unwrap();
+    // The helper has the line and does not answer: this is what a hang's line lists.
+    h.sent.recv_timeout(PATIENCE).unwrap();
+    let line = flight::threads_line(&flight::threads(Instant::now()));
+    assert!(
+        line.contains("companion's voice: waiting for the speech helper to say a line ("),
+        "{line}"
+    );
+    h.answers.send("1\r\n".into()).unwrap();
+    assert_eq!(outputs(&mut h.speaker, 1).len(), 1);
+}

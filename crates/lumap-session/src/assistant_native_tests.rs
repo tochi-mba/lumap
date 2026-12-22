@@ -121,3 +121,21 @@ fn a_request_stopped_before_it_started_costs_nothing() {
     assert!(client.take_spent().is_none());
     assert!(client.transport.bodies.is_empty(), "nothing was sent");
 }
+
+#[test]
+fn a_hang_names_the_co_pilot_while_claude_holds_its_answer() {
+    let mut s = AssistantState::default();
+    let ended = Arc::new(AtomicBool::new(false));
+    s.set_sidecar(Box::new(NativeSidecar::new(held_factory(ended))));
+    let settings = AssistantSettings {
+        enabled: true,
+        max_budget_usd: 5.0,
+        ..AssistantSettings::default()
+    };
+    let editor = Editor::new(demo_project(), None);
+    s.start_run(&editor, &settings, "Tell me about the stage.".into());
+    wait_for(&mut s, |a| a.streaming.contains("long answer"));
+    let line = flight::threads_line(&flight::threads(Instant::now()));
+    assert!(line.contains("Co-Pilot: talking to Claude ("), "{line}");
+    s.stop();
+}

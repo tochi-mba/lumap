@@ -14,10 +14,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
+use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
 use winit::event::{DeviceEvent, DeviceId, StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
 /// Where the pointer was last seen in each window, in that window's physical pixels.
@@ -77,6 +78,17 @@ pub struct Told {
     pub closing: Rc<Cell<bool>>,
 }
 
+/// When a loop left with `flow` is to wake by itself; `None` when it waits for something to
+/// happen. eframe always leaves the time of the next frame it was asked for (or of one that
+/// has not come), so a time long past means the loop hangs.
+fn wakes_at(flow: ControlFlow, now: Instant) -> Option<Instant> {
+    match flow {
+        ControlFlow::Poll => Some(now),
+        ControlFlow::WaitUntil(at) => Some(at),
+        ControlFlow::Wait => None,
+    }
+}
+
 /// eframe's handler, told where the pointer is before a click it would drop.
 struct Loop<'a> {
     inner: eframe::EframeWinitApplication<'a>,
@@ -85,10 +97,18 @@ struct Loop<'a> {
 }
 
 impl Loop<'_> {
-    /// Whatever was asked of the app is done: it rests.
-    fn rests(&self) {
+    /// The app is asked for `what`: named, so that a hang in it, outside any frame, is too.
+    fn wakes(&self, what: &'static str) {
         if let Some(told) = self.told.borrow().as_ref() {
-            told.heartbeat.doing("");
+            told.heartbeat.wakes(what);
+        }
+    }
+
+    /// Whatever was asked of the app is done: it rests until its next frame is due.
+    fn rests(&self, event_loop: &ActiveEventLoop) {
+        if let Some(told) = self.told.borrow().as_ref() {
+            told.heartbeat
+                .rests_until(wakes_at(event_loop.control_flow(), Instant::now()));
         }
     }
 
@@ -118,42 +138,49 @@ impl Loop<'_> {
 
 impl ApplicationHandler<UserEvent> for Loop<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.wakes("opening the window");
         self.inner.resumed(event_loop);
-        self.rests();
+        self.rests(event_loop);
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, window: WindowId, event: WindowEvent) {
+        self.wakes("an event for a window");
         if let Some(moved) = self.missing_move(window, &event) {
             log::debug!("the pointer came back without moving: its place is said again");
             self.inner.window_event(event_loop, window, moved);
         }
         self.inner.window_event(event_loop, window, event);
-        self.rests();
+        self.rests(event_loop);
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        self.wakes("asking for the next frame");
         self.inner.new_events(event_loop, cause);
-        self.rests();
+        self.rests(event_loop);
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+        self.wakes("a call to draw again");
         self.inner.user_event(event_loop, event);
-        self.rests();
+        self.rests(event_loop);
     }
 
     fn device_event(&mut self, event_loop: &ActiveEventLoop, device: DeviceId, event: DeviceEvent) {
+        self.wakes("a movement of the mouse");
         self.inner.device_event(event_loop, device, event);
-        self.rests();
+        self.rests(event_loop);
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.wakes("coming to rest");
         self.inner.about_to_wait(event_loop);
-        self.rests();
+        self.rests(event_loop);
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.wakes("closing the window");
         self.inner.suspended(event_loop);
-        self.rests();
+        self.rests(event_loop);
     }
 
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
@@ -255,6 +282,15 @@ mod tests {
         p.left(&editor);
         p.moved(editor, PhysicalPosition::new(10.0, 10.0));
         assert_eq!(p.used(&editor), None);
+    }
+
+    #[test]
+    fn a_loop_that_waits_for_a_person_owes_no_frame_and_any_other_does() {
+        let now = Instant::now();
+        let later = now + std::time::Duration::from_millis(16);
+        assert_eq!(wakes_at(ControlFlow::Wait, now), None);
+        assert_eq!(wakes_at(ControlFlow::WaitUntil(later), now), Some(later));
+        assert_eq!(wakes_at(ControlFlow::Poll, now), Some(now));
     }
 
     #[test]

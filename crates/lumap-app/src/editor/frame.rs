@@ -58,8 +58,9 @@ impl LumapApp {
         self.attach_input_wakes(ctx);
         self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);
-        self.part("the companion's microphone and the phone remote");
+        self.part("the companion's microphone");
         self.editor.poll_companion_mic(&mut self.live.companion_mic);
+        self.part("the phone remote");
         let live_ro = !self.editor.wall_can_be_borrowed();
         let can_undo = self.live.assistant.can_undo(&self.editor);
         let next_asst = Some(self.live.assistant.phone_snapshot(

@@ -19,8 +19,21 @@ pub const LIVE_LIMIT: Duration = Duration::from_secs(20);
 /// ordinary slow frame is not one.
 pub const HANG: Duration = Duration::from_secs(2);
 /// Checks in a row that must find the app stuck, so a computer that slept in the middle of a
-/// frame is not taken for one that hangs.
+/// frame, or between two, is not taken for one that hangs.
 const IN_A_ROW: u32 = 2;
+/// The part a hang is given when no frame was under way: one was due, and the event loop never
+/// came round to it.
+pub const BETWEEN_FRAMES: &str = "between frames";
+
+/// Where lumap stood still, as it follows "stood still": `in the panels`, or `between frames`.
+#[must_use]
+pub fn place(part: &str) -> String {
+    if part == BETWEEN_FRAMES {
+        part.to_string()
+    } else {
+        format!("in {part}")
+    }
+}
 
 /// File boxes that are open, and when the last one closed.
 static WAITING: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
@@ -59,13 +72,25 @@ fn for_a_person(after: Duration) -> bool {
     waiting.0 > 0 || waiting.1.is_some_and(|closed| closed.elapsed() < after)
 }
 
+/// What the frame loop is at.
+#[derive(Debug, Clone, Copy)]
+struct Doing {
+    /// The part under way; empty while the loop rests.
+    part: &'static str,
+    since: Instant,
+    /// The part belongs to a frame, not to the event loop around it.
+    in_frame: bool,
+    /// While the loop rests: when it asked to be woken. `None` when it waits for a person.
+    due: Option<Instant>,
+}
+
 /// Shared "last frame" timestamp in milliseconds since the heartbeat was created.
 #[derive(Debug, Clone)]
 pub struct Heartbeat {
     start: Instant,
     last_ms: Arc<AtomicU64>,
-    /// The part of the frame under way, and since when.
-    doing: Arc<Mutex<(&'static str, Instant)>>,
+    /// What is under way, and since when.
+    doing: Arc<Mutex<Doing>>,
     /// The last parts begun, oldest first (at most [`TRAIL`]).
     trail: Arc<Mutex<VecDeque<&'static str>>>,
 }
@@ -85,7 +110,12 @@ impl Heartbeat {
         Self {
             start: Instant::now(),
             last_ms: Arc::new(AtomicU64::new(0)),
-            doing: Arc::new(Mutex::new(("", Instant::now()))),
+            doing: Arc::new(Mutex::new(Doing {
+                part: "",
+                since: Instant::now(),
+                in_frame: false,
+                due: None,
+            })),
             trail: Arc::new(Mutex::new(VecDeque::with_capacity(TRAIL))),
         }
     }
@@ -107,12 +137,12 @@ impl Heartbeat {
     /// it took.
     pub fn doing(&self, what: &'static str) -> (&'static str, Duration) {
         let now = Instant::now();
-        let mut doing = self
-            .doing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (ended, since) = std::mem::replace(&mut *doing, (what, now));
-        drop(doing);
+        let ended = self.set(Doing {
+            part: what,
+            since: now,
+            in_frame: !what.is_empty(),
+            due: None,
+        });
         if !what.is_empty() {
             let mut trail = self
                 .trail
@@ -123,17 +153,72 @@ impl Heartbeat {
             }
             trail.push_back(what);
         }
-        (ended, now.saturating_duration_since(since))
+        (ended.part, now.saturating_duration_since(ended.since))
     }
 
-    /// What a frame that has gone on for longer than `limit` is stuck in.
-    #[must_use]
-    pub fn stuck_in(&self, limit: Duration) -> Option<&'static str> {
-        let (what, _) = *self
+    /// The event loop was woken to do `what`, which may or may not draw a frame.
+    pub fn wakes(&self, what: &'static str) {
+        self.beat();
+        self.set(Doing {
+            part: what,
+            since: Instant::now(),
+            in_frame: false,
+            due: None,
+        });
+    }
+
+    /// The event loop is done and rests until `due`; `None` when it waits for a person, for as
+    /// long as that takes.
+    pub fn rests_until(&self, due: Option<Instant>) {
+        let now = Instant::now();
+        self.set(Doing {
+            part: "",
+            since: now,
+            in_frame: false,
+            // What was due before it came to rest is due from now on.
+            due: due.map(|due| due.max(now)),
+        });
+    }
+
+    fn get(&self) -> Doing {
+        *self
+            .doing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn set(&self, next: Doing) -> Doing {
+        let mut doing = self
             .doing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        (!what.is_empty() && stalled(self.since_last(), limit)).then_some(what)
+        std::mem::replace(&mut *doing, next)
+    }
+
+    /// What a frame that has gone on for longer than `limit` is stuck in. Only a frame: this is
+    /// what a live show is started again for ([`Watchdog::guard`]).
+    #[must_use]
+    pub fn stuck_in(&self, limit: Duration) -> Option<&'static str> {
+        let doing = self.get();
+        (doing.in_frame && stalled(self.since_last(), limit)).then_some(doing.part)
+    }
+
+    /// Where the app has stood still for longer than `limit`, and for how long: in a part of a
+    /// frame, in the event loop's own work, or [`BETWEEN_FRAMES`] when the loop was due to wake
+    /// and did not. An app that rests until a person does something never stands still.
+    #[must_use]
+    pub fn standing_still(&self, limit: Duration) -> Option<(&'static str, Duration)> {
+        let doing = self.get();
+        let (part, since) = if doing.part.is_empty() {
+            let due = doing.due?;
+            (
+                BETWEEN_FRAMES,
+                Instant::now().saturating_duration_since(due),
+            )
+        } else {
+            (doing.part, self.since_last())
+        };
+        stalled(since, limit).then_some((part, since))
     }
 
     /// Records a frame.
@@ -157,9 +242,9 @@ pub fn stalled(since_last: Duration, limit: Duration) -> bool {
 /// What the hang watch has to tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hang {
-    /// A frame has stood still in `part` for `since`.
+    /// lumap has stood still in `part` for `since`.
     Began {
-        /// The part of the frame it is in.
+        /// The part of the frame it is in, or [`BETWEEN_FRAMES`].
         part: &'static str,
         /// How long since the frame loop last beat.
         since: Duration,
@@ -211,23 +296,6 @@ pub struct Watchdog {
 }
 
 impl Watchdog {
-    /// Starts checking `heartbeat` every `limit / 4`; calls `on_stall` once per stall.
-    pub fn spawn(
-        heartbeat: Heartbeat,
-        limit: Duration,
-        on_stall: impl Fn(Duration) + Send + 'static,
-    ) -> Self {
-        let mut reported = false;
-        Self::every(limit / 4, move || {
-            let since = heartbeat.since_last();
-            let stall = stalled(since, limit);
-            if stall && !reported {
-                on_stall(since);
-            }
-            reported = stall;
-        })
-    }
-
     /// Calls `on_stuck` once with the part a frame has been stuck in for longer than `limit`,
     /// while `armed`. An app that rests between frames, or waits for a person in a file box,
     /// is not stuck.
@@ -253,10 +321,10 @@ impl Watchdog {
         })
     }
 
-    /// Tells `on` when a frame has stood still in one part for longer than `limit`, and again
-    /// when it has come back. Unlike [`Watchdog::guard`] it does nothing about it: it is the
-    /// evidence. An app that rests between frames, or waits for a person in a file box, does
-    /// not hang.
+    /// Tells `on` when lumap has stood still for longer than `limit`, in a part of a frame or
+    /// between two ([`Heartbeat::standing_still`]), and again when it has come back. Unlike
+    /// [`Watchdog::guard`] it does nothing about it: it is the evidence. An app that rests with
+    /// no frame due, or waits for a person in a file box, does not hang.
     pub fn hang(heartbeat: Heartbeat, limit: Duration, on: impl Fn(Hang) + Send + 'static) -> Self {
         Self::hang_unless(heartbeat, limit, for_a_person, on)
     }
@@ -270,11 +338,20 @@ impl Watchdog {
         on: impl Fn(Hang) + Send + 'static,
     ) -> Self {
         let mut watch = HangWatch::default();
+        let mut late = 0_u32;
         Self::every(limit / 4, move || {
-            let stuck = heartbeat
-                .stuck_in(limit)
+            let still = heartbeat
+                .standing_still(limit)
                 .filter(|_| !waiting_for_a_person(limit));
-            if let Some(hang) = watch.check(stuck, heartbeat.since_last()) {
+            // A computer that slept wakes with its next frame long due: that frame comes at
+            // once, so only a second check in a row that finds none is a hang.
+            late = match still {
+                Some((BETWEEN_FRAMES, _)) => late.saturating_add(1),
+                _ => 0,
+            };
+            let still = still.filter(|_| late == 0 || late >= IN_A_ROW);
+            let since = still.map_or_else(|| heartbeat.since_last(), |(_, since)| since);
+            if let Some(hang) = watch.check(still.map(|(part, _)| part), since) {
                 on(hang);
             }
         })
@@ -412,11 +489,19 @@ mod tests {
         let limit = Duration::from_millis(600);
         let stall = Duration::from_millis(1500);
         let hb = Heartbeat::new();
+        hb.doing("the panels");
         let fired = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&fired);
-        let dog = Watchdog::spawn(hb.clone(), limit, move |d| {
-            sink.lock().unwrap().push(d);
-        });
+        let dog = Watchdog::hang_unless(
+            hb.clone(),
+            limit,
+            |_| false,
+            move |hang| {
+                if let Hang::Began { since, .. } = hang {
+                    sink.lock().unwrap().push(since);
+                }
+            },
+        );
         // Keep beating: no stall.
         for _ in 0..10 {
             hb.beat();
@@ -563,9 +648,86 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_that_was_due_and_never_came_is_told_as_a_hang_between_frames() {
+        let limit = Duration::from_millis(100);
+        let hb = Heartbeat::new();
+        hb.beat();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&told);
+        let _dog = Watchdog::hang_unless(
+            hb.clone(),
+            limit,
+            |_| false,
+            move |hang| sink.lock().unwrap().push(hang),
+        );
+        // At rest until a person does something, and until a time still to come: no hang.
+        hb.rests_until(None);
+        std::thread::sleep(limit * 4);
+        hb.rests_until(Some(Instant::now() + Duration::from_mins(1)));
+        std::thread::sleep(limit * 4);
+        assert!(told.lock().unwrap().is_empty(), "resting");
+        // A frame was due at once, and the loop does not come round to it.
+        hb.rests_until(Some(Instant::now()));
+        assert!(
+            until(Duration::from_secs(10), || !told.lock().unwrap().is_empty()),
+            "the hang was never told"
+        );
+        assert!(
+            matches!(
+                told.lock().unwrap()[0],
+                Hang::Began { part: BETWEEN_FRAMES, since } if since > limit
+            ),
+            "{told:?}"
+        );
+        assert_eq!(hb.stuck_in(limit), None, "nothing starts lumap again");
+        // It comes round at last.
+        hb.wakes("an event for a window");
+        hb.rests_until(None);
+        assert!(
+            until(Duration::from_secs(10), || told.lock().unwrap().len() >= 2),
+            "its end was never told"
+        );
+        assert!(matches!(
+            told.lock().unwrap()[1],
+            Hang::Ended {
+                part: BETWEEN_FRAMES,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn work_of_the_event_loop_is_named_when_it_hangs_but_starts_nothing_again() {
+        let limit = Duration::from_millis(10);
+        let hb = Heartbeat::new();
+        hb.beat();
+        // A long rest before it does not count against the event that ends the rest.
+        std::thread::sleep(Duration::from_millis(600));
+        hb.wakes("an event for a window");
+        assert_eq!(hb.standing_still(Duration::from_millis(500)), None);
+        std::thread::sleep(Duration::from_millis(30));
+        let still = hb.standing_still(limit);
+        assert!(
+            matches!(still, Some(("an event for a window", since)) if since > limit),
+            "{still:?}"
+        );
+        assert_eq!(hb.stuck_in(limit), None, "no frame was under way");
+        assert!(hb.trail().is_empty(), "it is no part of a frame");
+        // A frame begins inside it.
+        hb.doing("the panels");
+        assert_eq!(hb.stuck_in(limit), Some("the panels"));
+    }
+
+    #[test]
+    fn where_it_stood_still_reads_as_a_sentence() {
+        assert_eq!(place("the panels"), "in the panels");
+        assert_eq!(place(BETWEEN_FRAMES), "between frames");
+    }
+
+    #[test]
     fn watchdog_drops_immediately_even_on_long_limits() {
         let hb = Heartbeat::new();
-        let dog = Watchdog::spawn(hb, Duration::from_secs(30), |_| {});
+        let dog = Watchdog::hang(hb, Duration::from_secs(30), |_| {});
         let start = Instant::now();
         drop(dog);
         assert!(

@@ -51,7 +51,9 @@ holds everywhere, platform code stays in its three modules, and nothing may leav
    existing heartbeat watchdog thread writes `run.hang` with the part under way and what every
    registered thread last said it was doing (`lumap_core::flight::thread`, a registry of
    `&'static str`). A wait marked `ForAPerson` is not a hang. `Watchdog::guard` and `recover.rs`
-   are unchanged in what they do.
+   are unchanged in what they do. Since 2026-12-22 the event loop also says when its next frame
+   is due (eframe leaves that time with the loop): a frame that is 2 s late is a hang *between
+   frames*, and an editor with none due is at rest. Such a hang is written, never acted on.
 8. **One reader** (`logging/why.rs`, pure): JSON lines in, a `Verdict` out, as text and as JSON,
    with a `cannot_tell` list. `lumap logs why|list|report`, `GET /lab/why` and Help, Save a report
    all call it.

@@ -156,9 +156,9 @@ you use it.
 | `run.ended` | The run ended the way it should | `ok`, `lasted_ms` |
 | `run.previous_ended_unclean` | An earlier run left its marker: it died | `previous_run`, `text_file`, `json_file` |
 | `run.panic` | A thread panicked; on disk before the process ends | `panicked_thread`, `place`, `threads` |
-| `run.hang` | A frame has stood still for 2 seconds; on disk at once | `part`, `for_ms`, `threads` |
-| `run.hang_ended` | That frame came back | `part`, `lasted_ms` |
-| `log` *lumap has stopped answering* | A frame has stood still for 5 seconds: the part it is in, then the four parts it came through. Once the companion was told something, its answer has parts of its own: *the Co-Pilot's steps*, *the companion's answer and its voice*, *saving what the Co-Pilot spent today* (which only hands the spend to the thread `lumap-spend-keep` that writes it, so the frame never waits for the disk there) | none |
+| `run.hang` | lumap has stood still for 2 seconds; on disk at once. `part` is the part of the frame, the work of the event loop around it (*an event for a window*), or `between frames`: a frame was due and never came | `part`, `for_ms`, `threads` |
+| `run.hang_ended` | It came back | `part`, `lasted_ms` |
+| `log` *lumap has stopped answering* | lumap has stood still for 5 seconds: the part it is in, or *between frames*, then the four parts it came through. Once the companion was told something, its answer has parts of its own: *the Co-Pilot's steps*, *the companion's answer and its voice*, *saving what the Co-Pilot spent today* (which only hands the spend to the thread `lumap-spend-keep` that writes it, so the frame never waits for the disk there) | none |
 | `run.restarting` | lumap starts itself again | `why`, `stuck_in` |
 | `heartbeat` | Once a second (JSON file only) | see below |
 | `frame.slow` | A frame took more than two refreshes of the display; at most one line a second | `part`, `part_ms`, `took_ms`, `budget_ms`, `work_ms`, the parts in ms, `source1` to `source3` with `_ms`, `passed_over`, `on_air` |
@@ -189,7 +189,7 @@ stands still, which is how a hang shows.
 | `mem_mb`, `free_mb` | lumap's memory and the computer's free memory |
 | `q_content` | Pictures the content thread still owes |
 | `log_dropped` | Log lines dropped so far |
-| `stuck_part`, `stuck_ms` | The part of the frame under way when no frame ended, and for how long |
+| `stuck_part`, `stuck_ms` | Where lumap has stood still for a second or more, as in `run.hang`, and for how long. An editor at rest, with no frame due, has none |
 
 With nothing on a wall and no show running, only every tenth heartbeat is written.
 
@@ -234,7 +234,10 @@ log::warn!(
   the files.
 - A thread that can wait on something outside lumap says what it is doing:
   `let doing = lumap_core::flight::thread("camera reader", "starting");` and then
-  `doing.now("waiting for a picture");`. A hang's `threads` value is made from these.
+  `doing.now("waiting for a picture");`. A hang's `threads` value is made from these. The camera
+  reader, the content, the recorder, the heartbeat, the log writer, the companion's voice, the
+  Co-Pilot, the sound mixer and the controller commands do. The companion's microphone is spoken
+  to by the frame itself, as a part of its own: *the companion's microphone*.
 
 ## Related
 
