@@ -787,9 +787,9 @@ More about it: [The content library](../design/library.md).
 Used on: [The window](../get-started/window.md), [Test patterns](../rig/test-patterns.md), [Scan the room](../rig/scan.md), [Controllers](../rig/controllers.md), [Surfaces](../design/surfaces.md), [Focus map and room realism](../design/focus-map.md).
 
 <details>
-<summary>and 19 more</summary>
+<summary>and 20 more</summary>
 
-[Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Light round a closed door](../design/somebodys-in-there.md), [Widgets](../design/widgets.md), [Clocks](../design/clocks.md), [Device status and now playing](../design/status-and-now-playing.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md), [The camera as content](../design/camera-as-content.md), [Screens and windows](../design/screens.md), [Last Light and the night](../ambient/last-light.md), [Automations, tries and Undo](../ambient/automation-undo.md), [Paint and grab with your hand](../interactive/hands.md), [Looks right from the audience's seat](../interactive/audience-view.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.12](whats-new/0-12.md), [The lab](../developers/lab.md), [Platforms](platforms.md).
+[Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Light round a closed door](../design/somebodys-in-there.md), [Widgets](../design/widgets.md), [Clocks](../design/clocks.md), [Device status and now playing](../design/status-and-now-playing.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md), [The camera as content](../design/camera-as-content.md), [Screens and windows](../design/screens.md), [Last Light and the night](../ambient/last-light.md), [Automations, tries and Undo](../ambient/automation-undo.md), [Paint and grab with your hand](../interactive/hands.md), [Looks right from the audience's seat](../interactive/audience-view.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.12](whats-new/0-12.md), [The lab](../developers/lab.md), [Platforms](platforms.md).
 
 </details>
 
@@ -1894,6 +1894,18 @@ A look. Flowing indigo ripples that pause beside an amber dot to trigger an upwa
 
 More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
+### Wheels that turn
+
+A look. Still wheels that seem to turn until you look straight at them. A film of it stands still.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
+### Colours you made up
+
+A look. Stare at the dot, and a grey picture turns to colour that is not there. For a plain pale wall.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Edge chase
 
 A look. A light running round the edge of a box, a door or a screen.
@@ -1990,6 +2002,12 @@ A look. Two sets of fine rings drifting past each other in a slow moire. Best on
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
+### The lift
+
+A look. A lift whose doors open on somewhere else every time, and now and then on somebody already standing there. For a door or a tall panel.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Rain on glass
 
 A look. Faint blue rings spreading on the dark, as if rain fell on still water. Calm on a wall or a floor.
@@ -2038,6 +2056,12 @@ A look. Luminous tendrils of ink unfurling and sinking slowly through black wate
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
+### Two birds on a wire
+
+A look. Two birds on a wire, far apart at dusk and asleep on each other later. For the top of a panel or a window.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Disco floor
 
 A look. Coloured tiles that change twice a second, or on the beat of the song that plays.
@@ -2058,6 +2082,18 @@ A look. Laser ribbons tracing turning Lissajous figures over a fan of rays that 
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
+### Mirror ball spots
+
+A look. What a turning mirror ball throws: soft spots of warm light sweeping slowly over a wall or a door.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
+### The door is a loudspeaker
+
+A look. The door turns into a stack of speakers, and the cones move with the bass. For a door or a cupboard front.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Anniversary
 
 A look. Soft hearts drifting up the wall, beating together. For an anniversary or a first dance.
@@ -2069,6 +2105,12 @@ More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 A look. One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
+
+### Written in the steam
+
+A look. A finger nobody has draws a heart, a smile and a flower on fogged glass. For a mirror, a window or a door.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
 
 ### Cherry blossoms
 
