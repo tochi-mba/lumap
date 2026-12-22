@@ -414,3 +414,19 @@ fn an_unsaved_change_goes_along_and_the_open_show_stays_as_it_is() {
     assert!(e.dirty);
     assert_eq!(std::fs::read(&file).unwrap(), on_disk);
 }
+
+#[test]
+fn a_scan_that_names_the_shows_own_folder_takes_nothing_along() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    put(&dir.path().join("scan.toml"), "scan");
+    put(&home.join("scan.toml"), "scan");
+    put(&home.join("diary.txt"), "private");
+    for name in [".", "..", "../home"] {
+        let mut project = demo_project();
+        project.outputs[0].scan = Some(name.into());
+        let plan = Plan::of(&show(project, &home.join("gala.lumap.toml")), true);
+        assert_eq!(plan.files, [], "{name}");
+        assert_eq!(plan.missing.len(), 1, "{name}: {:?}", plan.missing);
+    }
+}

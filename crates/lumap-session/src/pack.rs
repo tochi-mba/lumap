@@ -534,7 +534,12 @@ impl Look {
             };
             let at = lumap_sources::resolve(&name, &self.base);
             let what = format!("the scan of {}", output.id);
-            if !at.join("scan.toml").is_file() {
+            // A folder that holds the show itself holds more than a scan.
+            let holds_the_show = match (at.canonicalize(), self.base.canonicalize()) {
+                (Ok(at), Ok(base)) => base.starts_with(at),
+                _ => false,
+            };
+            if holds_the_show || !at.join("scan.toml").is_file() {
                 if with_scan {
                     self.missing.push(format!("{what} (not found)"));
                 }
