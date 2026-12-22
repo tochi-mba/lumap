@@ -250,6 +250,14 @@ impl RemoteRole {
                     command: Box::new(command),
                 }
             }
+            // Left bare, these count as a program's, so only a person's phone is named.
+            _ if asker == CompanionAsker::Phone && command.needs_a_person() => {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
             other => other,
         }
     }

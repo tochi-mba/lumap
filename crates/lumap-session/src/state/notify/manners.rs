@@ -8,6 +8,9 @@
 use super::{Moment, NoticeGate, NoticeOrigin, Route};
 use crate::state::quiet::draws_notices;
 use crate::state::Editor;
+use lumap_control::web::{friends_refusal, ERR_WORDS_FROM_A_LINK};
+use lumap_core::command::{Actor, Command, CommandEnvelope};
+use lumap_core::companion::rights::{may_say_yes, CompanionAsker};
 use lumap_core::notice_manners::{
     app_key, holds_code, may_be_code, speaks_of_code, without_codes, Shows,
 };
@@ -288,8 +291,49 @@ impl Editor {
         true
     }
 
+    /// *Friends are here* set over a phone link by `asker`: anybody may turn it on, only a person
+    /// off ([`friends_refusal`]). A refusal is for its sender: nothing changed, so the status
+    /// line says nothing.
+    pub(in crate::state) fn friends_from_a_phone(
+        &mut self,
+        value: &ParamValue,
+        asker: CompanionAsker,
+    ) -> Result<bool, String> {
+        if let Some(why) = friends_refusal(value, asker) {
+            return Err(why.into());
+        }
+        let here = value.as_bool().unwrap_or(!self.friends_here());
+        self.person_touched();
+        Ok(self.set_friends_here(here))
+    }
+
+    /// Words typed for the wall, sent over a phone link by `asker`. While friends are here, words
+    /// that may be a program's go the way of every other program's: the name at most. A safety
+    /// alert always keeps its words.
+    pub(in crate::state) fn words_from_a_phone(
+        &mut self,
+        topic: String,
+        title: String,
+        body: String,
+        asker: CompanionAsker,
+        now: f64,
+    ) -> Result<bool, String> {
+        if self.friends_here()
+            && !may_say_yes(asker)
+            && !self.focus_config().is_safety_source(&topic)
+        {
+            let notice = Notification::new(&topic, &title, &body);
+            let _ = self.receive_notice(NoticeOrigin::Web, notice, None, now);
+            self.remote_dirty = true;
+            return Err(ERR_WORDS_FROM_A_LINK.into());
+        }
+        let command = Command::DispatchNotification { topic, title, body };
+        self.dispatch(CommandEnvelope::new(Actor::PhoneRemote, command), now)
+            .map(|o| o.changed)
+    }
+
     /// `/ambient/friends` from a rule, a fader or a program: 1 turns it on. Only a person at
-    /// this computer or on the phone's Room page turns it off, so nothing automatic puts words
+    /// this computer or on a phone lumap knows turns it off, so nothing automatic puts words
     /// back on a wall with people in front of it.
     pub(in crate::state) fn friends_control(&mut self, value: &ParamValue) -> bool {
         match value.as_bool() {

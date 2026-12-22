@@ -42,3 +42,7 @@ program may do). `docs/ambient/notifications.md` and `docs/interactive/phone-rem
 - docs/ambient/notifications.md
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D12 decided: a program is not a person; it cannot end 'Friends are here', approve an ask or say yes for the owner. Title changed from 'Owner decides'. This to-do owns the rule; companion-view-waits-for-a-person, spoken-yes-answers-only-a-spoken-ask, guest-phone-sees-companion-answers and a-sent-shows-widget-files-ask-first cite it.
+
+Note (2026-12-22, party-and-friends): Written 2026-12-22, not built or run: see docs/plans/untested/friends-are-here-cannot-be-ended-by-a-program.md. Only a remembered phone or the computer ends it; a link's token is refused in words, and its written words show their name only while friends are here.
+
+Note (2026-12-22, party-and-friends): Left, from another reader: a program holding a phone link's token counts as a phone for waking a room that started dark in the night (note_phone and note_person in state/ambient_night.rs count it as a touch). This change does NOT cover that door; it only makes sure that a refused end of Friends are here wakes nothing. The cure would use the same RemoteCommand::Asked. Also left: Keep personal on phone still sends whole messages, codes included, to Full and Room links.

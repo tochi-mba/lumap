@@ -190,6 +190,17 @@ test('Friends are here is one press on the Room tab, says until when, and one pr
   assert.equal(friends.hidden, true, 'no ambient scene, no switch');
 });
 
+test('a phone lumap does not know is told why it cannot end Friends are here', async () => {
+  const h = load();
+  await h.push('state', showState({ ambient: { ...showState().ambient, friends: 'until 6:00' } }));
+  const error = 'Only a person can end Friends are here, and this link may be a program.';
+  h.net.replies.set('/api/param', { status: 403, body: { error } });
+  h.tap(h.$('ambient-friends'));
+  await settle();
+  assert.deepEqual(h.toasts(), [error]);
+  assert.equal(h.$('ambient-friends').getAttribute('aria-pressed'), 'true', 'it is still on');
+});
+
 test('Companion One-Box sends /api/companion/tell, renders turns, and fires quick chips', async () => {
   const h = load();
   await h.push('state', showState({

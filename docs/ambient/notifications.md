@@ -46,9 +46,11 @@ down. It is at the top of **Ambient**, under the room in Perform, and on the pho
 
 It says until when it lasts, and ends by itself at 6:00 the next morning (after twelve hours when
 lumap does not know the time). It stays on when you open another show or start lumap again. A
-rule, a controller or another program can turn it on with `/ambient/friends`; only a person at the computer or on
-the phone turns it off. Words you type on the phone to show on the wall still go up, and so do
-safety alerts. With two lumaps open on one computer, the other one follows within a few seconds.
+rule, a controller or another program can turn it on with `/ambient/friends`; only a person turns it off: at the
+computer, or on a phone lumap knows by name (see [Known phones](../interactive/phone-remote.md#known-phones)).
+A phone that came in by a plain link can turn it on but not off, because a program could hold the
+same link; the phone says so. Words you type on a phone lumap knows still go up on the wall, and so do
+safety alerts. Words sent with a plain link show their name only until the friends have gone. With two lumaps open on one computer, the other one follows within a few seconds.
 
 ## What you missed
 

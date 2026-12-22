@@ -160,7 +160,8 @@ async function post(url, body, quiet, target) {
   }
   if (quiet) return false;
   if (res.status === 403) {
-    toast('This link is not allowed to do that', 'bad');
+    const told = await res.json().then((b) => b.error, () => '');
+    toast(told ? told[0].toUpperCase() + told.slice(1) : 'This link is not allowed to do that', 'bad');
     return false;
   }
   let why = '';

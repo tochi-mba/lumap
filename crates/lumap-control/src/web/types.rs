@@ -3,6 +3,7 @@
 #[path = "wall_types.rs"]
 mod wall_types;
 
+use lumap_core::companion::rights::{may_say_yes, CompanionAsker};
 use lumap_core::params::{ParamPatch, ParamValue};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -605,6 +606,49 @@ impl RemoteCommand {
             other => other,
         }
     }
+
+    /// True for what a person may do and a program may not, or not as much: *Friends are here*
+    /// and words typed for the wall. [`super::RemoteRole::asked`] names the person who sent
+    /// one; one left bare counts as a program's.
+    #[must_use]
+    pub fn needs_a_person(&self) -> bool {
+        match self {
+            Self::Param(patch) => patch.address.to_string() == "/ambient/friends",
+            Self::Notify {
+                written: true,
+                color: None,
+                ..
+            } => true,
+            _ => false,
+        }
+    }
+
+    /// Why `asker` may not send this at all, when they may not: only a person ends *Friends are
+    /// here*. The session asks [`friends_refusal`] again.
+    pub(in crate::web) fn refused_to(&self, asker: CompanionAsker) -> Option<&'static str> {
+        match self {
+            Self::Param(patch) if self.needs_a_person() => friends_refusal(&patch.value, asker),
+            _ => None,
+        }
+    }
+}
+
+/// What a link that may be a program is told when it ends *Friends are here*.
+pub const ERR_FRIENDS_FROM_A_LINK: &str = "Only a person can end Friends are here, and this link \
+     may be a program. End it on the computer, or on a phone lumap knows by name: open an \
+     invitation on it, or type a PIN made for it under This phone.";
+
+/// What a link that may be a program is told when it sends words for the wall while friends are
+/// here.
+pub const ERR_WORDS_FROM_A_LINK: &str = "Friends are here, so these words stay off the wall: this \
+     link may be a program. Send them from a phone lumap knows by name: open an invitation on it, \
+     or type a PIN made for it under This phone.";
+
+/// Why `asker` may not set *Friends are here* to `value`, if they may not. Anybody may turn it
+/// on; anything else could end it, which only a person may do.
+#[must_use]
+pub fn friends_refusal(value: &ParamValue, asker: CompanionAsker) -> Option<&'static str> {
+    (value.as_bool() != Some(true) && !may_say_yes(asker)).then_some(ERR_FRIENDS_FROM_A_LINK)
 }
 
 #[derive(Debug, Deserialize)]

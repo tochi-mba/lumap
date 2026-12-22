@@ -51,7 +51,8 @@ pub(super) fn friends(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.horizontal_wrapped(|ui| {
         let mut on = editor.friends_here();
         let switch = theme::toggle(ui, &mut on, FRIENDS);
-        let more = "It ends by itself the next morning. OSC: /ambient/friends 1";
+        let more = "It ends by itself the next morning. A phone can end it only when lumap knows \
+                    it by name. OSC: /ambient/friends 1";
         if with_term_extra(switch, FRIENDS, more).changed()
             && (on || !refuse_all_but_a_person(ui.ctx()))
         {

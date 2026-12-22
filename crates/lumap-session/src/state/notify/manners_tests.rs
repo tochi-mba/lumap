@@ -4,7 +4,8 @@
 use super::*;
 use crate::state::notify::{Verdict, FLOOD_MAX};
 use crate::this_computer::FILE_NAME;
-use lumap_control::web::RemoteCommand;
+use lumap_control::web::phones::{InviteLifetime, InviteOutcome};
+use lumap_control::web::{RemoteCommand, RemoteRole, ERR_FRIENDS_FROM_A_LINK};
 use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::{demo_project, BannerLook, PictureFrame, Project, Source, SourceKind};
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
@@ -254,9 +255,151 @@ fn anything_may_say_friends_are_here_and_only_a_person_that_they_left() {
     assert!(r.e.friends_here());
     assert!(!r.e.handle_control(&set(false), 2.0), "OSC, a rule, MIDI");
     assert!(r.e.friends_here());
-    r.e.run_remote_command(RemoteCommand::Param(set(false)), 3.0)
-        .unwrap();
+    let bare = RemoteCommand::Param(set(false));
+    assert_eq!(
+        r.e.run_remote_command(bare.clone(), 3.0),
+        Err(ERR_FRIENDS_FROM_A_LINK.into()),
+        "nobody is named for it: it may be a program's"
+    );
+    assert!(r.e.friends_here());
+    let named = RemoteCommand::Asked {
+        asker: CompanionAsker::Phone,
+        who: Some("phone-r".into()),
+        command: Box::new(bare),
+    };
+    assert_eq!(r.e.run_remote_command(named, 4.0), Ok(true));
     assert!(!r.e.friends_here(), "a person on the phone");
+}
+
+/// Every way a program can show `role`'s own token.
+fn token_headers(r: &Room, role: RemoteRole) -> [String; 3] {
+    let token = r.e.remote.as_ref().unwrap().role_token(role);
+    [
+        format!("Authorization: Bearer {token}\r\n"),
+        format!("X-Lumap-Token: {token}\r\n"),
+        format!("Cookie: lumap_session={token}\r\n"),
+    ]
+}
+
+/// The proof of a phone that joined the room by an invitation.
+fn joined_phone(r: &mut Room) -> String {
+    let invite =
+        r.e.create_phone_invite(RemoteRole::Room, InviteLifetime::UntilClosed);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let InviteOutcome::Granted { set_cookie, .. } =
+        r.e.phone_store()
+            .redeem_invite(&invite.code, Some("Sofa"), now, false)
+            .unwrap()
+    else {
+        panic!("a room invitation lets the phone in at once")
+    };
+    format!("Cookie: {}\r\n", set_cookie.split(';').next().unwrap())
+}
+
+impl Room {
+    /// A room with its phone remote running; its list of phones is never this machine's.
+    fn with_remote() -> Self {
+        let mut r = Self::new();
+        r.e.use_phone_store_dir(r.computer.path());
+        r.e.start_ephemeral_remote();
+        r
+    }
+
+    /// `POST path` over the real socket with `who` as its proof, then the editor's next look at
+    /// what came in: the answer the sender got.
+    fn post(&mut self, path: &str, who: &str, body: &serde_json::Value) -> (u16, String) {
+        use std::io::{Read, Write};
+        let port = self.e.remote.as_ref().unwrap().addr().port();
+        let body = body.to_string();
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            s,
+            "POST {path} HTTP/1.1\r\nHost: x\r\n{who}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        self.at += 20.0;
+        self.e.poll_remote(self.at);
+        let status = resp.split_whitespace().nth(1).unwrap().parse().unwrap();
+        (status, resp.split_once("\r\n\r\n").unwrap().1.to_string())
+    }
+
+    fn post_friends(&mut self, who: &str, value: &serde_json::Value) -> (u16, String) {
+        let body = serde_json::json!({ "address": "/ambient/friends", "value": value });
+        self.post("/api/param", who, &body)
+    }
+
+    /// Posts words typed for the wall and returns what went up under `topic`.
+    fn post_words(&mut self, who: &str, topic: &str) -> Vec<Notice> {
+        let before = notices::newest();
+        let body = serde_json::json!({ "topic": topic, "title": "Sam", "body": "A secret", "written": true });
+        let (status, said) = self.post("/api/notify", who, &body);
+        assert_eq!(status, 200, "{said}");
+        let mut up = notices::since(before);
+        up.retain(|n| n.app == topic);
+        up
+    }
+}
+
+#[test]
+fn a_program_with_a_links_token_cannot_end_friends_are_here_and_is_told_why() {
+    let mut r = Room::with_remote();
+    assert!(r.e.set_friends_here(true));
+    let status_line = r.e.status.clone();
+    for role in [RemoteRole::Full, RemoteRole::Room] {
+        for who in token_headers(&r, role) {
+            // Off in every spelling, and a word that would flip a switch.
+            for off in [
+                serde_json::json!(false),
+                serde_json::json!(0),
+                serde_json::json!(" OFF "),
+                serde_json::json!("toggle"),
+            ] {
+                let (status, said) = r.post_friends(&who, &off);
+                assert_eq!(status, 403, "{role:?} {off}: {said}");
+                assert!(said.contains(ERR_FRIENDS_FROM_A_LINK), "{said}");
+                assert!(r.e.friends_here(), "{role:?} {off}");
+            }
+        }
+    }
+    assert_eq!(r.e.status, status_line, "nothing changed: nothing is said");
+}
+
+#[test]
+fn a_link_may_still_say_friends_are_here_and_a_phone_that_joined_ends_it() {
+    let mut r = Room::with_remote();
+    let phone = joined_phone(&mut r);
+    for who in token_headers(&r, RemoteRole::Room) {
+        let (status, said) = r.post_friends(&who, &serde_json::json!(true));
+        assert_eq!(status, 200, "{said}");
+        assert!(r.e.friends_here());
+        let (status, said) = r.post_friends(&phone, &serde_json::json!(false));
+        assert_eq!(status, 200, "{said}");
+        assert!(!r.e.friends_here());
+    }
+}
+
+#[test]
+fn while_friends_are_here_a_program_cannot_pass_its_words_off_as_typed() {
+    let mut r = Room::with_remote();
+    let phone = joined_phone(&mut r);
+    let [program, ..] = token_headers(&r, RemoteRole::Full);
+    let up = r.post_words(&program, "note L1");
+    assert_eq!(words(&up[0]), ("note L1", "Sam", "A secret"), "no friends");
+
+    assert!(r.e.set_safety_sources(&["Smoke L".into()]));
+    assert!(r.e.set_friends_here(true));
+    let up = r.post_words(&program, "note L2");
+    assert_eq!(words(&up[0]), ("note L2", "", ""), "its name at most");
+    let up = r.post_words(&program, "Smoke L");
+    assert_eq!(words(&up[0]), ("Smoke L", "Sam", "A secret"), "safety");
+    let up = r.post_words(&phone, "note L3");
+    assert_eq!(words(&up[0]), ("note L3", "Sam", "A secret"), "a person");
 }
 
 #[test]
