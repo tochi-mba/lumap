@@ -37,6 +37,7 @@ file holds that name. No other `match` over `GeneratorKind` lacks a `_` arm.
 - `no_colour_follows_another_with_a_tenth_of_full_light_more`
 - `a_whole_train_going_by_lights_a_place_up_once`
 - `as_fast_as_it_goes_with_music_and_its_dial_dragged_it_never_flashes`
+- `started_again_over_and_over_it_never_flashes`
 - `the_bulbs_glow_with_the_bass_and_a_beat_alone_does_nothing`
 - `held_on_a_song_a_lap_is_whole_bars_and_the_drop_lands_on_a_first_beat`
 - `it_has_a_beginning_and_comes_still_without_music`
@@ -141,3 +142,63 @@ and `cargo nextest run -p lumap-render --test parity_all_content`.
 ## Line for the looks page
 
 **Rollercoaster**: A little train climbs one side of the frame, hangs at the top corner with its arms up, and drops down the other side.
+
+## Second reading
+
+Read, not built or run. The numbers are from the reader's own throwaway numpy copy of the drawing
+(five shapes; 60 pictures a second), not from this code. Where this differs from *Safety* above,
+this is what the code now does.
+
+### Fixed
+
+- **Two faults the copy showed.**
+  1. *Dial dragged to and fro at speed 10.* A car more or less twenty times a second made one pixel
+     rise by a tenth up to 8 times in a second (about 60 pixels of 96x96 at once, 0.7 %): the tail
+     grows back as fast as the train runs on, so it stands still and flickers. The writer's test
+     moved seven steps a second and could not see it. *Start again* pressed five times a second did
+     the same, 6 times. Mended in the colours (`CARS`, `rollercoaster.rs`): each car is now 0.095 to
+     0.097 of full light instead of 0.10 to 0.12, so by itself no car is a rise at all.
+  2. *A test that would have failed.* The hat crosses a lit bulb at 8 s on a square and a door, and
+     the two together had every part at 128 of 255: `..._never_white` allows 100. The hat now floats
+     behind the bulbs (three lines in `draw`); the most is 77. The test is as it was.
+- `rollercoaster_tests.rs`: the counting takes the size of a rise. One lap is counted at 0.08, which
+  is stricter than a tenth and still sees every car. The drag is now twenty cars a second to and fro.
+  New: `started_again_over_and_over_it_never_flashes`. Every car is also held under a tenth over black.
+
+### The four checks
+
+1. **FLASH**: no part of the train is a tenth of full light over black: cars 0.097, riders with the hat
+   0.096, gap 0.030, a car over a gap 0.067. A white tint is the worst: red, blue, green and dim gave
+   no rise. The head is a hard edge a pixel wide and the tail another, but neither is a tenth, at any
+   speed, on the drop too. The one place that adds up is the falling hat over a car (0.12): 8 pixels
+   of 64x64, once a fall. Bulbs with bass going from nothing to all in one picture: 0.062. Counted at a
+   tenth at speed 10: the dial to and fro at most 1 rise a pixel in four seconds, Start again none.
+2. **WHITE**: the lowest part of any pixel is at most 77 and the highest 217, of 255; 88 to 94 % black.
+3. **EASING**: at 12 s and 20 s the change is no more than just before it (0.33 against 0.39 and 0.27
+   on a square). The lap's end is not a seam: the train runs on, only its speed changes. A song that jumps,
+   *Start again* and a dial step are cuts of the train, each under a tenth; none is a fade. *Start again*
+   lands on a mostly black picture with its bulbs lit and the train at the foot of the climb. Joining
+   a song goes to the nearest lap of 12 s, so a hat in the air may jump: it is dim.
+4. **LOOPS**: each test in the list above was read against the look and the pinned counts agree. No list
+   pins how many Edges looks there are (`content_tests.rs` counts the best twelve only).
+
+### Looked at and left
+
+- The `static`: the same as `TimedLayer` in `helpers.rs`. It holds four sizes, takes a poisoned lock as it
+  is, never leaves the list half changed, and gives what working it out again gives. More than four sizes
+  in turn work out a track every frame, behind one lock: slow, not wrong. Not timed.
+- Compiler doubts: `.0 .1` is how rustfmt writes it; closures that capture nothing go in as `fn`; a private
+  field is seen by every module under `generator`. No name, type or lint was found wrong.
+- Time of the counting tests: `lumap-sources` is built at level 1 for tests, and there are 1,320 pictures at
+  64x64, 480 at 96x96 and 240 more. Guessed at a few seconds in all, so nothing was trimmed.
+
+### Most likely to be rejected by a build
+
+- A clippy lint under `-D warnings` in the tests; the UI test's scroll to the tile or to the dial.
+
+### Still to see
+
+- The cars are dimmer by a tenth to a fifth than the writer chose. Whether they show on the wall is
+  the first thing to look at. Do not brighten one past a tenth: the test says which.
+
+Verdict: ready for the proving lane, after a short third look at the two changes in `rollercoaster.rs`.

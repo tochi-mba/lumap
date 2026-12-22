@@ -8,11 +8,12 @@
 //! each moment is worked out once for a shape ([`timetable`]). It is drawn in the track's own
 //! measure (how far along, how far out), so it bends round the corners by itself.
 //!
-//! Many cars pass one place in a moment, and each would be a flash if the gaps between them were
-//! black. So the gaps are lit too: by [`GAP`], which is darker than every car but by less than a
-//! tenth of full light, for any tint. Riders, their arms and the hat are under a tenth of full
-//! light altogether. A place is therefore lit up once as the train comes, however many cars it
-//! has: once a lap, which is under once a second even at speed 10.
+//! Many cars pass one place in a moment, and a rise of a tenth of full light counts towards a
+//! flash. So every car is under a tenth of full light, for any tint, and so are the riders, their
+//! arms and the hat altogether: neither the train going by at any speed, nor a car coupled on or
+//! off by the dial, nor Start again lights a place up by that much. Only where the hat floats
+//! across a car do two add up to more, once a fall. The gaps between the cars are lit too, by
+//! [`GAP`], so that the train is one light going by and not a flicker.
 
 use super::super::canvas::{cover, off_line, smoothstep, Canvas};
 use super::super::scratch;
@@ -60,15 +61,15 @@ const HAT_LAPS: f64 = 3.0;
 /// The bulbs, and how much brighter loud music makes them: by itself too little to be a flash.
 const WARM: [f64; 3] = [0.7, 0.45, 0.2];
 const SWELL: f64 = 0.12;
-/// The gaps between the cars. No car is darker than this in any part, and none is brighter by a
-/// tenth of full light: see the top of this file before changing a colour.
+/// The gaps between the cars: no car is darker than this in any part.
 const GAP: [f64; 3] = [0.35, 0.1, 0.15];
-/// The cars, over and over from the front.
+/// The cars, over and over from the front. Each is under a tenth of full light: see the top of
+/// this file before changing a colour.
 const CARS: [[f64; 3]; 4] = [
-    [0.7, 0.2, 0.3],
-    [0.35, 0.32, 0.6],
-    [0.6, 0.15, 0.72],
-    [0.35, 0.2, 0.9],
+    [0.6, 0.2, 0.3],
+    [0.35, 0.3, 0.6],
+    [0.53, 0.15, 0.68],
+    [0.35, 0.2, 0.85],
 ];
 /// The riders and the hat: the brightest of both together is under a tenth of full light.
 const RIDER: [f64; 3] = [0.46, 0.24, 0.2];
@@ -440,9 +441,14 @@ pub(super) fn draw(
     let glow = 1.0 + SWELL * f64::from(pulse.bass);
 
     let mut dots = c.dots();
+    let (at, turn) = track.hat(t);
+    hat(&mut dots, &c, at, turn);
     for spot in &track.spots {
         let dot = &mut dots[spot.at as usize];
-        light(dot, WARM, glow * f64::from(spot.lamp));
+        let lamp = f64::from(spot.lamp);
+        // The hat floats down behind the bulbs: the two together would be nearly white.
+        *dot = dot.map(|part| part * (1.0 - lamp));
+        light(dot, WARM, glow * lamp);
         let mut behind = (front - f64::from(spot.along)).rem_euclid(lap);
         if behind > lap - NOSE {
             behind -= lap;
@@ -451,8 +457,6 @@ pub(super) fn draw(
             train(dot, (behind, f64::from(spot.out)), long, &arms, c.px);
         }
     }
-    let (at, turn) = track.hat(t);
-    hat(&mut dots, &c, at, turn);
 
     let dots = Arc::new(dots);
     let wide = c.w as usize;

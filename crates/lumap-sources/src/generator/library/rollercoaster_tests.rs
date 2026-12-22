@@ -253,7 +253,10 @@ fn no_colour_follows_another_with_a_tenth_of_full_light_more() {
     for car in CARS {
         assert!(car.iter().zip(GAP).all(|(c, g)| *c >= g), "{car:?}");
         let more = gain(GAP, car);
-        assert!((0.05..0.1).contains(&more), "{car:?}: {more}");
+        assert!((0.05..0.08).contains(&more), "{car:?}: {more}");
+        // Nor over black, so that coupling a car on or off is none either.
+        let more = gain([0.0; 3], car);
+        assert!((0.09..0.1).contains(&more), "{car:?} over black: {more}");
     }
     let brightest = std::array::from_fn(|i| RIDER[i].max(HAT[i]));
     let more = gain([0.0; 3], brightest);
@@ -263,9 +266,9 @@ fn no_colour_follows_another_with_a_tenth_of_full_light_more() {
 }
 
 /// Counts, for the pictures `draw` gives at 60 a second for `seconds`, how often a pixel gets
-/// brighter by a tenth of full light: how often in all, the most of any one pixel, and how many
+/// brighter by `by` of full light (a tenth counts towards a flash): how often in all, the most of any one pixel, and how many
 /// are the fourth of their pixel within one second.
-fn rises(seconds: i64, mut draw: impl FnMut(f64) -> Frame) -> (usize, usize, usize) {
+fn rises(seconds: i64, by: f64, mut draw: impl FnMut(f64) -> Frame) -> (usize, usize, usize) {
     const RATE: i64 = 60;
     let light: [f64; 256] = std::array::from_fn(|i| linear(i as f64 / 255.0));
     let given = |p: &[u8]| -> f64 { (0..3).map(|i| WEIGHTS[i] * light[usize::from(p[i])]).sum() };
@@ -280,12 +283,12 @@ fn rises(seconds: i64, mut draw: impl FnMut(f64) -> Frame) -> (usize, usize, usi
             let v = given(p);
             if *up {
                 *mark = mark.max(v);
-                if *mark - v >= 0.1 {
+                if *mark - v >= by {
                     (*mark, *up) = (v, false);
                 }
             } else {
                 *mark = mark.min(v);
-                if v - *mark >= 0.1 {
+                if v - *mark >= by {
                     (*mark, *up) = (v, true);
                     all += 1;
                     *own += 1;
@@ -301,9 +304,11 @@ fn rises(seconds: i64, mut draw: impl FnMut(f64) -> Frame) -> (usize, usize, usi
 
 #[test]
 fn a_whole_train_going_by_lights_a_place_up_once() {
-    // One lap, a little short of coming round, with one car and with all eight.
+    // One lap, a little short of coming round, with one car and with all eight. A car is under
+    // a tenth of full light, so the count is of less than that: enough to see each go by, and
+    // more than there is between a car and a gap.
     for dial in [0.0, 1.0] {
-        let (all, most, _) = rises(11, |t| {
+        let (all, most, _) = rises(11, 0.08, |t| {
             draw(t, Canvas::new(64, 64), WHITE, AudioPulse::QUIET, Some(dial))
         });
         assert!(all > 200, "the count sees the train go by: {all}");
@@ -313,41 +318,61 @@ fn a_whole_train_going_by_lights_a_place_up_once() {
 
 #[test]
 fn as_fast_as_it_goes_with_music_and_its_dial_dragged_it_never_flashes() {
-    // Minutes into a show at speed 10: one car to eight in a second, a second of rest and back,
-    // with loud music coming and going twelve times a second.
+    // Minutes into a show at speed 10: a car more or less twenty times a second, one to eight
+    // and back over and over, with loud music coming and going twelve times a second.
     let start = 107.0;
-    let told = |dial: f32| {
+    let told = |cars: usize| {
         let mut kind = defaults_for(KIND);
         let SourceKind::Generator {
             speed,
             audio_reactive,
-            dial: set,
+            dial,
             ..
         } = &mut kind
         else {
             panic!("a generator");
         };
-        (*speed, *audio_reactive, *set) = (10.0, true, Some(dial));
+        let at = KIND.dial().unwrap().at(cars as f64);
+        (*speed, *audio_reactive, *dial) = (10.0, true, Some(at));
         kind
     };
-    let mut g = GeneratorSource::new(KIND, 10.0, WHITE);
-    g.size = (96, 96);
-    g.frame(start).unwrap();
-    let mut seen = Vec::new();
-    let (all, _, crowded) = rises(4, |t| {
-        let along = if t < 2.0 { t } else { 3.0 - t };
-        let dial = (along.clamp(0.0, 1.0) * 7.0).floor() / 7.0;
-        if seen.last() != Some(&dial) {
-            seen.push(dial);
-        }
-        FrameSource::configure(&mut g, &told(dial as f32));
-        let loud = ((t * 24.0) as u32).is_multiple_of(2);
-        g.set_audio_pulse(if loud { LOUD } else { AudioPulse::QUIET });
-        (*g.frame(start + t).unwrap()).clone()
-    });
-    assert_eq!(seen.len(), 15, "every number of cars, there and back");
-    assert!(all > 1000, "the count sees the train go by: {all}");
-    assert_eq!(crowded, 0, "of {all}");
+    let dragged = |by: f64| {
+        let mut g = GeneratorSource::new(KIND, 10.0, WHITE);
+        g.size = (96, 96);
+        g.frame(start).unwrap();
+        rises(4, by, |t| {
+            let step = (t * 20.0) as usize % 14;
+            FrameSource::configure(&mut g, &told(1 + step.min(14 - step)));
+            let loud = ((t * 24.0) as u32).is_multiple_of(2);
+            g.set_audio_pulse(if loud { LOUD } else { AudioPulse::QUIET });
+            (*g.frame(start + t).unwrap()).clone()
+        })
+    };
+    // Counting less than a tenth sees the cars come and go; counting a tenth, no place has
+    // more than the one where the hat floats across a car.
+    let (all, _, crowded) = dragged(0.08);
+    assert!(all > 1000 && crowded > 0, "{all} seen, {crowded} crowded");
+    let (all, most, _) = dragged(0.1);
+    assert!(most <= 1 && all < 100, "{all}, {most} in one place");
+}
+
+#[test]
+fn started_again_over_and_over_it_never_flashes() {
+    // Pressed five times a second at speed 10, with all eight cars: a fifth of a second is
+    // two of the climb, and each press puts the train back at the bottom.
+    let press = |t: f64| (t % 0.2) * 10.0;
+    let shown = |t| {
+        draw(
+            press(t),
+            Canvas::new(96, 96),
+            WHITE,
+            AudioPulse::QUIET,
+            Some(1.0),
+        )
+    };
+    let (seen, _, _) = rises(2, 0.08, shown);
+    assert!(seen > 1000, "the count sees it go back: {seen}");
+    assert_eq!(rises(2, 0.1, shown).0, 0);
 }
 
 #[test]
