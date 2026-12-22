@@ -127,7 +127,15 @@ fn troubles(editor: &Editor, monitors: &[MonitorInfo]) -> Vec<Trouble> {
     if project.blackout {
         all.push(Trouble {
             fix: tool.then_some(WallFix::EndBlackout),
-            ..Trouble::new("The wall is black.", "Blackout is on.")
+            ..Trouble::new(
+                "The wall is black.",
+                if editor.wall_held_black() {
+                    "lumap stopped without being closed. Only somebody at the computer can bring \
+                     the light back."
+                } else {
+                    "Blackout is on."
+                },
+            )
         });
     } else if editor.stage.wall_held && !tool {
         all.push(Trouble::new(
@@ -441,6 +449,14 @@ mod tests {
             wall_says(&e, &m).whole(),
             "The wall is black. Blackout is on."
         );
+        // Held since lumap stopped: a phone is told who can end it.
+        let held = crate::held_black::Held {
+            why: crate::held_black::Why::Show,
+            stopped: 0,
+            asks: false,
+        };
+        e.hold_black(held, false);
+        assert!(wall_says(&e, &m).why.starts_with("lumap stopped"));
     }
 
     #[test]

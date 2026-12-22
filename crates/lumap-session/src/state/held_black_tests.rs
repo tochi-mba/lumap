@@ -1,9 +1,15 @@
 //! The black a start holds the wall in: only a person at this computer ends it.
 
 use super::*;
+use crate::jukebox::Jukebox;
+use lumap_control::web::dock::DockAction;
+use lumap_control::web::phones::PhoneStore;
+use lumap_control::web::RemoteCommand;
 use lumap_core::command::{Command, CommandEnvelope};
 use lumap_core::project::demo_project;
 use lumap_core::shortcuts::ShortcutTarget;
+use lumap_sources::audio::player::FakeOut;
+use std::sync::Arc;
 
 fn held() -> Held {
     Held {
@@ -91,6 +97,7 @@ fn a_person_lifts_it_once_and_blackout_is_ordinary_again() {
     // The lab's key, or that of a phone that has the pointer, arrives like a person's.
     e.keep_held_black(true);
     assert!(!e.toggle_blackout(1.0));
+    assert_eq!(e.status, NOT_YOU);
     assert_black(&mut e, "a program's key");
     assert!(e.toggle_blackout(1.0));
     assert!(!e.wall_held_black() && !e.project.blackout);
@@ -142,4 +149,52 @@ fn a_live_show_and_a_blackout_are_what_the_next_start_is_told() {
     assert_eq!(e.black_after_a_stop(), None);
     e.hold_black(held(), false);
     assert_eq!(e.black_after_a_stop(), Some(Why::Blackout), "stopped twice");
+}
+
+#[test]
+fn undo_a_recovered_draft_and_the_dock_leave_it_black() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.set_param(BLACKOUT, ParamValue::Bool(true)));
+    e.commit();
+    e.hold_black(held(), false);
+    assert!(e.undo());
+    assert!(!e.project.blackout, "Undo took the show's own off");
+    assert_black(&mut e, "Undo");
+
+    let dir = tempfile::tempdir().unwrap();
+    let draft = dir.path().join("draft.lumap.toml.autosave");
+    demo_project().save(&draft).unwrap();
+    e.recovery = Some(draft);
+    assert!(e.recover());
+    assert_black(&mut e, "a recovered draft");
+
+    let off = RemoteCommand::Dock(DockAction::Blackout(false));
+    assert_ne!(e.run_remote_command(off, 1.0), Ok(true));
+    assert_black(&mut e, "the dock");
+}
+
+#[test]
+fn a_party_begins_and_ends_black() {
+    let mut e = Editor::new(demo_project(), None);
+    e.jukebox = Jukebox::new(Arc::new(FakeOut::new(0.0)));
+    e.set_phone_store(Arc::new(PhoneStore::new_in_memory()));
+    e.hold_black(held(), false);
+    let room = crate::party::room_of(&e.project, &e.base_dir()).unwrap();
+    e.begin_party(room, &[]).unwrap();
+    assert_black(&mut e, "a party");
+    assert!(e.end_party());
+    assert_black(&mut e, "the show after it");
+}
+
+#[test]
+fn nothing_is_heard_while_it_is_held_whatever_blackout_does_to_music() {
+    let mut e = dark();
+    e.jukebox = Jukebox::new(Arc::new(FakeOut::new(0.0)));
+    // Not by the show's Blackout: by the held black alone.
+    e.project.blackout = false;
+    e.sync_music_mute();
+    assert!(e.jukebox.muted());
+    e.keep_held_black(false);
+    assert!(e.toggle_blackout(1.0));
+    assert!(!e.jukebox.muted());
 }

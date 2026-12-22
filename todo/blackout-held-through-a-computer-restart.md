@@ -18,3 +18,5 @@ Found 2026-12-22 by the second reader of night-a-restart-does-not-wake-the-room,
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-a0b354132bdf401eb): Written 2026-12-22, not built or run: see docs/plans/untested/blackout-held-through-a-computer-restart.md
+
+Note (2026-12-22, second reading): FOR THE OWNER: should a room that was only live (not in Blackout) come back by itself after a power cut? Now it stays black until somebody presses B at the computer, for days if nobody looks. To hold for Blackout only: return `None` for `show_mode` in `black_after_a_stop` (state/held_black.rs) and drop the `r.show` arm in `Held::at_start` (held_black.rs). Still owed: a build, a run and the rig checks in the plan.

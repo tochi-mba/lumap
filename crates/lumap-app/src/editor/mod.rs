@@ -230,6 +230,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             *tell.borrow_mut() = Some(event_loop::Told {
                 heartbeat: app.heartbeat.clone(),
                 closing: Rc::clone(&app.closing),
+                nothing_owed: Rc::clone(&app.nothing_owed),
             });
             // The settings read once at the start: a second read could tell another story.
             app.apply_settings(settings);
@@ -259,8 +260,11 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             Ok(Box::new(app))
         }),
     )?;
-    // Only a lumap somebody closed gets here: one that lost its window is an error above.
-    lumap_session::held_black::closed_by_hand(black_mark.as_deref());
+    // One that lost its window is an error above. A close that nobody answered for keeps the mark.
+    let nothing_owed = |t: &event_loop::Told| t.nothing_owed.get();
+    if told.borrow().as_ref().is_some_and(nothing_owed) {
+        lumap_session::held_black::closed_by_hand(black_mark.as_deref());
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -350,6 +354,10 @@ pub struct LumapApp {
     last_night: crate::recover::LastNightRecorder,
     /// Says on this computer that a show is live or Blackout is on, for a start after a crash.
     black_mark: lumap_session::held_black::Keeper,
+    /// A person at this computer answered that lumap may close.
+    closed_by_hand: bool,
+    /// Closing now leaves nothing for the next start to hold the wall black for.
+    nothing_owed: Rc<Cell<bool>>,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
     /// used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize, bool),
@@ -439,6 +447,8 @@ impl LumapApp {
             last_resume: None,
             last_night: crate::recover::LastNightRecorder::default(),
             black_mark: lumap_session::held_black::Keeper::default(),
+            closed_by_hand: false,
+            nothing_owed: Rc::default(),
             last_prune_key: (0, 0, 0, 0, false),
             settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
@@ -649,6 +659,7 @@ impl LumapApp {
             Pending::Close => {
                 self.leave_lights_on();
                 self.close_confirmed = true;
+                self.closed_by_hand = !self.editor.pressed_by_a_program();
                 self.editor.osc = None;
                 true
             }

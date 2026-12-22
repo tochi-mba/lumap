@@ -17,6 +17,10 @@ use lumap_core::project::Project;
 pub const REFUSED: &str = "The wall is held black since lumap stopped. Only somebody at this \
                            computer can bring the light back.";
 
+/// Said when a phone or the lab may have been the one that pressed.
+pub const NOT_YOU: &str = "A phone or the lab used this computer a moment ago, so that does not \
+                           count. Wait a second, then press it again.";
+
 const BLACKOUT: &str = "/show/blackout";
 
 /// The held black of an editor.
@@ -60,6 +64,12 @@ impl Editor {
         }
     }
 
+    /// True while a key or click of this frame may be the lab's or a phone's.
+    #[must_use]
+    pub fn pressed_by_a_program(&self) -> bool {
+        self.black.by_program
+    }
+
     fn darken_held(&mut self) {
         if self.project.blackout {
             return;
@@ -79,7 +89,7 @@ impl Editor {
             return false;
         }
         if self.black.by_program {
-            self.status = REFUSED.into();
+            self.status = NOT_YOU.into();
             return false;
         }
         self.black.held = None;

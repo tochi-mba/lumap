@@ -729,6 +729,7 @@ impl LumapApp {
             self.settings.save();
         }
         self.live.close_of_show = super::live::CloseOfShow::Agreed;
+        self.closed_by_hand = !self.editor.pressed_by_a_program();
         if self.record.active() {
             let now = Instant::now();
             self.record.stop(std::time::Duration::ZERO, now);

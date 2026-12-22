@@ -815,6 +815,8 @@ impl LumapApp {
         if !self.editor.open_outputs.is_empty() {
             self.textures.hold(&ctx);
         }
+        // On the disk before a projector is lit: a crash after this comes back black.
+        self.mark_the_black(&ctx, now);
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,
@@ -828,7 +830,6 @@ impl LumapApp {
                 0
             },
         );
-        self.mark_the_black(&ctx, now);
         // Freed with the main window's own pass, once it has been painted.
         self.textures.release(&ctx);
         self.editor.frame_scenes = None;

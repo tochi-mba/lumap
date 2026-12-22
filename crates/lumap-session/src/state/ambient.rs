@@ -418,13 +418,14 @@ impl Editor {
         // Its sounds follow visual mix (including GO leave fade, blackout, presence, wind-down,
         // asleep, and Focus) smoothly.
         let base = self.base_dir();
+        let dark = self.project.blackout || self.wall_held_black();
         self.ambient_sound
             .set_presence(presence_out.shown_level(), self.ambient.presence_pos());
         self.ambient_sound.tick_mix(
             &self.project,
             &base,
             heard,
-            self.project.blackout,
+            dark,
             a.leave_seconds(),
             drawn_hour,
             sun,

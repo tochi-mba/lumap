@@ -1,8 +1,9 @@
 //! The wall held black after lumap stopped without being closed.
 //!
 //! While a show is live, or Blackout is on, a small file beside this computer's settings says so
-//! ([`Mark`], written by [`Keeper`]). Closing lumap by hand removes it. A crash, a power cut or a
-//! restart of the computer does not, so a start that finds it holds the wall black
+//! ([`Mark`], written by [`Keeper`]). A person who closes lumap and answers its question removes
+//! it. A crash, a power cut, a restart of the computer or a close that another program may have
+//! asked for does not, so a start that finds it holds the wall black
 //! ([`Held`], see `state/held_black.rs`) until somebody at the computer brings the light back.
 //! The mark is never in a show's file: a show sent to somebody else does not arrive blacked out.
 //!
@@ -26,6 +27,11 @@ const REFRESH: Duration = Duration::from_secs(600);
 /// The pause before a mark is changed, taken away or tried again after a failure: a Blackout
 /// that a controller switches many times a second does not write to the disk each time.
 pub const SETTLE: Duration = Duration::from_secs(2);
+
+/// Said on the laptop while the mark cannot be written: the promise is not kept then.
+pub const NOT_KEPT: &str = "lumap cannot write to its settings folder. If it stops now, the wall \
+                            lights by itself at the next start. Free some disk space, or let \
+                            lumap write there.";
 
 /// What was on when lumap stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,7 +94,7 @@ fn clear(path: &Path) -> Result<(), String> {
     }
 }
 
-/// lumap was closed by hand: the next start owes the wall nothing.
+/// A person closed lumap, or nothing was on: the next start owes the wall nothing.
 pub fn closed_by_hand(path: Option<&Path>) {
     if let Some(Err(e)) = path.map(clear) {
         log::warn!("the mark that keeps the wall black could not be removed: {e}");
@@ -114,14 +120,24 @@ impl Keeper {
         }
     }
 
-    /// Makes the file say `want` (`None`: no file). A first mark is written at once; the rest
-    /// waits [`SETTLE`]. `unix` is the time in seconds since 1970. Returns how soon to call
-    /// again when something waits.
+    /// What to tell the person at the computer: the wall is lit or blacked out, and nothing on
+    /// the disk says so.
+    #[must_use]
+    pub fn trouble(&self) -> Option<&'static str> {
+        (self.failed && self.on_disk.is_none()).then_some(NOT_KEPT)
+    }
+
+    /// Makes the file say `want` (`None`: no file). A first mark and a Blackout are on the disk
+    /// when this returns; the rest waits [`SETTLE`]. `unix` is the time in seconds since 1970.
+    /// Returns how soon to call again when something waits.
     pub fn keep(&mut self, want: Option<Why>, now: Instant, unix: u64) -> Option<Duration> {
         let path = self.path.as_deref()?;
         let wait = match (self.on_disk, want) {
             (None, None) => return None,
-            (None, Some(_)) if !self.failed => Duration::ZERO,
+            // Blackout ends only after SETTLE, so one that flickers is written once in that time.
+            (None, Some(_)) | (Some(Why::Show), Some(Why::Blackout)) if !self.failed => {
+                Duration::ZERO
+            }
             (Some(is), Some(want)) if is == want => REFRESH,
             _ => SETTLE,
         };
@@ -129,7 +145,7 @@ impl Keeper {
             .tried
             .map_or(wait, |at| now.saturating_duration_since(at));
         if gone < wait {
-            return (wait == SETTLE).then(|| wait.saturating_sub(gone));
+            return Some(wait.saturating_sub(gone));
         }
         self.tried = Some(now);
         let done = match want {
@@ -140,7 +156,7 @@ impl Keeper {
             Ok(()) => {
                 self.on_disk = want;
                 self.failed = false;
-                None
+                want.map(|_| REFRESH)
             }
             Err(e) => {
                 if !self.failed {
@@ -187,20 +203,16 @@ impl Held {
 
     /// Why the wall is black, and `how` to bring the light back, or the question.
     pub fn says(&self, how: &str, now: u64) -> String {
-        let when = if self.asks {
-            format!(" {}", format_time_ago(self.stopped, now))
-        } else {
-            String::new()
-        };
+        let when = format_time_ago(self.stopped, now);
         let why = match self.why {
             _ if self.stopped == 0 => {
                 "lumap stopped without being closed, so the wall is black.".to_string()
             }
             Why::Blackout => {
-                format!("Blackout was on when lumap stopped{when}, so the wall is still black.")
+                format!("Blackout was on when lumap stopped {when}, so the wall is still black.")
             }
             Why::Show => {
-                format!("The show was running when lumap stopped{when}, so the wall is black.")
+                format!("The show was running when lumap stopped {when}, so the wall is black.")
             }
         };
         if self.asks {
@@ -239,6 +251,37 @@ mod tests {
         // Lifted and left so: gone.
         assert_eq!(keeper.keep(None, t + REFRESH + SETTLE, NOW), None);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_blackout_in_a_live_show_is_on_the_disk_at_once_and_flickers_onto_it_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        let mut keeper = Keeper::new(Some(path.clone()), None);
+        let t = Instant::now();
+        keeper.keep(Some(Why::Show), t, NOW);
+        let soon = t + Duration::from_millis(100);
+        keeper.keep(Some(Why::Blackout), soon, NOW + 1);
+        assert_eq!(Mark::read(&path).unwrap().why, Why::Blackout);
+        keeper.keep(Some(Why::Show), soon + Duration::from_millis(100), NOW + 1);
+        assert_eq!(Mark::read(&path).unwrap().why, Why::Blackout, "it waits");
+    }
+
+    #[test]
+    fn a_mark_that_cannot_be_written_is_said_until_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        // A file where the settings folder should be.
+        let folder = dir.path().join("settings");
+        std::fs::write(&folder, "").unwrap();
+        let mut keeper = Keeper::new(Some(folder.join(FILE)), None);
+        let t = Instant::now();
+        assert_eq!(keeper.trouble(), None);
+        assert_eq!(keeper.keep(Some(Why::Show), t, NOW), Some(SETTLE));
+        assert_eq!(keeper.trouble(), Some(NOT_KEPT));
+        std::fs::remove_file(&folder).unwrap();
+        keeper.keep(Some(Why::Show), t + SETTLE, NOW);
+        assert_eq!(keeper.trouble(), None);
+        assert!(folder.join(FILE).exists());
     }
 
     #[test]
@@ -283,7 +326,7 @@ mod tests {
         };
         assert_eq!(
             at(NOW - 60).says("Press B.", NOW),
-            "Blackout was on when lumap stopped, so the wall is still black. Press B."
+            "Blackout was on when lumap stopped 1 minute ago, so the wall is still black. Press B."
         );
         assert_eq!(
             at(NOW - 3 * OLD).says("Press B.", NOW),

@@ -22,9 +22,10 @@ and the room comes back on its own:
   live as it is.
 - **Black first, if it was live when the computer stopped.** After a power cut, a crash or a
   restart that Windows made while the room was running, the room comes back live but its wall is
-  held black until somebody presses `B` or **Bring the light back** at the computer: see
+  held black until somebody presses `B` or **Bring the light back** at the computer. If nobody
+  does, the room stays dark for days: see
   [The wall comes back black](../perform/when-something-fails.md#the-wall-comes-back-black). To
-  have it come back lit, close lumap yourself before you restart the computer.
+  have it come back lit, close lumap with **Stop show & close** before you restart the computer.
 - **Each projector on its display.** Every enabled output opens on the display it was placed
   on. A projector often wakes after Windows has signed in: until its display is there the
   window waits, closed, and lumap looks for the display every two seconds and opens the window

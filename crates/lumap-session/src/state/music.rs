@@ -475,9 +475,11 @@ impl Editor {
 
     /// Takes the music down for a blackout and brings it back after it: over a short ramp when
     /// the player can do that to a song that plays (the music runs on, so it comes back where
-    /// the show is). A player that cannot is stopped, as it always was.
+    /// the show is). A player that cannot is stopped, as it always was. While a start holds the
+    /// wall black nothing is heard, whatever Blackout itself does to the music.
     pub(super) fn sync_music_mute(&mut self) {
-        if !self.jukebox.set_muted(self.project.blackout) {
+        let quiet = self.project.blackout || self.wall_held_black();
+        if !self.jukebox.set_muted(quiet) {
             self.jukebox.stop();
         }
     }

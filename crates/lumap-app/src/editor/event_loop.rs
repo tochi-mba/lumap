@@ -75,6 +75,8 @@ pub struct Told {
     pub heartbeat: Heartbeat,
     /// The app leaves this frame to be closed, as somebody asked.
     pub closing: Rc<Cell<bool>>,
+    /// The next start need not hold the wall black (see `held_black.rs`).
+    pub nothing_owed: Rc<Cell<bool>>,
 }
 
 /// eframe's handler, told where the pointer is before a click it would drop.

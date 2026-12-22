@@ -4,7 +4,7 @@ use super::*;
 use crate::editor::held_black::{KEEP, LIGHT};
 use crate::recover::now_unix_secs;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_session::held_black::{closed_by_hand, Mark, FILE, OLD};
+use lumap_session::held_black::{closed_by_hand, Keeper, Mark, FILE, NOT_KEPT, OLD};
 use std::path::Path;
 
 /// Leaves the mark a lumap that stopped `ago` seconds ago left.
@@ -67,8 +67,8 @@ fn a_blackout_held_through_a_restart_is_dark_from_the_first_frame_until_b() {
     let mut h = run(app);
     assert!(h
         .query_by_label(
-            "Blackout was on when lumap stopped, so the wall is still black. Press B to bring \
-             the light back."
+            "Blackout was on when lumap stopped 1 minute ago, so the wall is still black. Press \
+             B to bring the light back."
         )
         .is_some());
     // What a desk or a phone sends.
@@ -135,4 +135,58 @@ fn a_black_of_days_ago_asks_and_stays_black_meanwhile() {
     settle(&mut h);
     assert!(!is_black(h.state_mut()));
     assert!(!h.state().editor.project.blackout);
+}
+
+/// What the window's X does, and what another program that asks for a close does: lumap is told
+/// the same of both.
+fn asked_to_close(h: &mut Harness<'static, LumapApp>) {
+    h.input_mut()
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(egui::ViewportEvent::Close);
+    h.step();
+    settle(h);
+}
+
+#[test]
+fn only_a_close_a_person_answered_for_takes_the_mark_of_a_live_show_away() {
+    let _settings = settings_guard();
+    let path = crate::settings::settings_path().unwrap();
+    crate::settings::Settings::default().save_to(&path).unwrap();
+    let live = || {
+        let mut h = harness(Editor::new(demo_project(), None));
+        assert!(h.state().nothing_owed.get(), "nothing is on");
+        h.state_mut().editor.enter_show_mode();
+        settle(&mut h);
+        assert!(!h.state().nothing_owed.get());
+        h
+    };
+    // Asked twice, which ends the show, with no answer to lumap's question.
+    let mut h = live();
+    asked_to_close(&mut h);
+    assert!(h.state().panels.live_close_open);
+    asked_to_close(&mut h);
+    assert!(!h.state().panels.live_close_open, "it closes");
+    assert!(!h.state().nothing_owed.get(), "and the mark stays");
+
+    let mut h = live();
+    asked_to_close(&mut h);
+    click(&mut h, "Stop show & close");
+    assert!(h.state().close_confirmed);
+    assert!(h.state().nothing_owed.get());
+}
+
+#[test]
+fn a_mark_that_cannot_be_written_is_said_on_the_laptop() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = start(dir.path(), true);
+    // A file where the settings folder should be.
+    let folder = dir.path().join("settings");
+    std::fs::write(&folder, "").unwrap();
+    app.black_mark = Keeper::new(Some(folder.join(FILE)), None);
+    let h = run(app);
+    assert!(h.query_by_label(NOT_KEPT).is_some());
 }

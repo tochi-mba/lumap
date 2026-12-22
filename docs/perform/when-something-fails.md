@@ -43,18 +43,28 @@ show's own name beside the show you opened last, or in `lumap` among your docume
 
 When lumap stopped without being closed (a crash, a power cut, a restart of the computer) while a
 show was live or Blackout was on, the projectors stay black at the next start. A line across the
-top of lumap's window on the laptop says why, for example *Blackout was on when lumap stopped, so
-the wall is still black. Press B to bring the light back.*
+top of lumap's window on the laptop says why, for example *Blackout was on when lumap stopped
+20 minutes ago, so the wall is still black. Press B to bring the light back.* The phone page says
+that only somebody at the computer can.
 
 - **To bring the light back**, press `B`, **Blackout** or **Bring the light back** at the
   computer. That is one press, and Blackout is ordinary again from then on.
 - **Nothing else lights the wall.** Not a phone, OSC, MIDI, a cue, a rule, a shortcut, the
-  playlist or an AI. The show itself goes on behind the black, without its music.
+  playlist or an AI. The show itself goes on behind the black, and nothing is heard.
 - **After more than a day** lumap asks instead: **Keep it black** or **Bring the light back**. The
   wall is black until you answer.
 
 lumap keeps this in `held-black.toml` beside `settings.toml` on this computer, never in the show,
-so a show you send to somebody does not arrive blacked out. Closing lumap yourself clears it.
+so a show you send to somebody does not arrive blacked out.
+
+**What clears it.** Closing lumap while a show is live clears it only when you answer lumap's
+question with **Stop show & close**, or its question about unsaved work. Windows does not tell lumap
+who asked for a close, so one with no answer counts as not yours: `X` twice, `X` with **Allow
+closing while a show is running** on, *End task*, an installer, Windows shutting down. The next start
+is black then. With no show live and no Blackout on, the next start is never held.
+
+If lumap cannot write that file (a full disk, a folder it may not write to), a line across the top
+says so: the next start would then light the wall by itself.
 
 `--restart-on-stall 5` makes that guard act after five seconds, and outside a live show too.
 Autosaves go next to the project; on the next open lumap offers to recover one.
