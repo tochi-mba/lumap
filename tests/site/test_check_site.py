@@ -157,6 +157,28 @@ class CheckSiteTests(unittest.TestCase):
             check_site.check(self.site(sitemap=partial), "Thing"),
         )
 
+    def test_a_folder_may_keep_its_own_sitemap_when_robots_names_it(self) -> None:
+        root = self.site()
+        address = "https://tochi-mba.github.io/lumap/shelf/"
+        (root / "shelf").mkdir()
+        (root / "shelf" / "index.html").write_text(OTHER, encoding="utf-8")
+        self.assertEqual(["sitemap.xml does not list shelf/."], check_site.check(root, "Thing"))
+        (root / "shelf" / "sitemap.xml").write_text(f"<urlset><url><loc>{address}</loc></url></urlset>", encoding="utf-8")
+        self.assertEqual(["robots.txt does not name shelf/sitemap.xml."], check_site.check(root, "Thing"))
+        (root / "robots.txt").write_text(f"User-agent: *\nSitemap: {address}sitemap.xml\n", encoding="utf-8")
+        self.assertEqual([], check_site.check(root, "Thing"))
+
+    def test_a_folders_sitemap_cannot_stand_in_for_the_sites_own(self) -> None:
+        address = "https://tochi-mba.github.io/lumap/"
+        root = self.site(sitemap=f"<urlset><url><loc>{address}</loc></url></urlset>")
+        (root / "shelf").mkdir()
+        (root / "shelf" / "sitemap.xml").write_text(f"<urlset><url><loc>{address}other.html</loc></url></urlset>", encoding="utf-8")
+        (root / "robots.txt").write_text(f"Sitemap: {address}shelf/sitemap.xml\n", encoding="utf-8")
+        self.assertEqual(
+            ["shelf/sitemap.xml lists other.html, which is not in its folder.", "sitemap.xml does not list other.html."],
+            check_site.check(root, "Thing"),
+        )
+
     def test_pages_starting_with_an_underscore_are_skipped(self) -> None:
         root = self.site()
         (root / "_draft.html").write_text("<html></html>", encoding="utf-8")

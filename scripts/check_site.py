@@ -10,7 +10,8 @@ owner) with the stricter rules other REX sites added: a language, one h1, a desc
 only, unique ids, safe new-tab links, no inline handlers, pictures with a size, tables that scroll in
 their own box, named navigations, heading levels that do not skip, a 404 page that works below the site
 root, links between pages that resolve, and a sitemap that lists every page. Pages in folders
-(`site/docs/`, made by `cargo xtask docs`) are held to the same rules as those at the top.
+(`site/docs/`, made by `cargo xtask docs`, and `site/shelf/`, by `cargo xtask shelf`) are held to the
+same rules as those at the top.
 
 Standard library only, on purpose: the workflow should not install anything to verify a page
 that has no build step.
@@ -252,12 +253,28 @@ def _check_link(site: Path, name: str, parsed: dict[str, PageParser], href: str)
 
 
 def _check_sitemap(site: Path, pages: Iterable[str]) -> list[str]:
-    sitemap = site / "sitemap.xml"
-    if not sitemap.exists():
+    """Every page is in a sitemap. A part of the site that makes its own pages keeps its own list
+    (`site/shelf/sitemap.xml`) of what is in its folder, which is all a search engine takes from it, and
+    robots.txt names each, or nobody would find it."""
+    if not (site / "sitemap.xml").exists():
         return ["sitemap.xml is missing."]
-    listed = set(re.findall(r"<loc>https://tochi-mba\.github\.io/lumap/([^<]*)</loc>", sitemap.read_text(encoding="utf-8")))
-    expected = {"" if name == "index.html" else name for name in pages if name != "404.html"}
-    problems = [f"sitemap.xml does not list {name or 'index.html'}." for name in sorted(expected - listed)]
+    address = "https://tochi-mba.github.io/lumap/"
+    robots = (site / "robots.txt").read_text(encoding="utf-8") if (site / "robots.txt").exists() else ""
+    listed: set[str] = set()
+    problems: list[str] = []
+    for sitemap in sorted(site.rglob("sitemap.xml")):
+        name = sitemap.relative_to(site).as_posix()
+        folder = name.removesuffix("sitemap.xml")
+        for page in re.findall(rf"<loc>{re.escape(address)}([^<]*)</loc>", sitemap.read_text(encoding="utf-8")):
+            if page.startswith(folder):
+                listed.add(page)
+            else:
+                problems.append(f"{name} lists {page or 'index.html'}, which is not in its folder.")
+        if name != "sitemap.xml" and f"Sitemap: {address}{name}" not in robots.splitlines():
+            problems.append(f"robots.txt does not name {name}.")
+    # Pages serves a folder's index.html at the folder's own address.
+    expected = {re.sub(r"(^|/)index\.html$", r"\1", name) for name in pages if name != "404.html"}
+    problems.extend(f"sitemap.xml does not list {name or 'index.html'}." for name in sorted(expected - listed))
     problems.extend(f"sitemap.xml lists {name}, which does not exist." for name in sorted(listed - expected))
     return problems
 
