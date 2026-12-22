@@ -55,8 +55,6 @@ const MOON: [f32; 3] = [0.32, 0.5, 0.95];
 #[derive(Debug, Clone, Copy)]
 struct Target {
     hit: [f32; 2],
-    /// Whether it is a controller's place.
-    lamp: bool,
     sun: Sun,
     shape: u32,
 }
@@ -207,7 +205,6 @@ impl Thunderstorm {
             };
             return Target {
                 hit: l.pos,
-                lamp: true,
                 sun,
                 shape,
             };
@@ -224,12 +221,7 @@ impl Thunderstorm {
             at: [hit[0], hit[1] * 0.45],
             height: 0.9,
         };
-        Target {
-            hit,
-            lamp: false,
-            sun,
-            shape,
-        }
+        Target { hit, sun, shape }
     }
 
     /// Works out the next strike and a share of its shadows, and lets it fall when it is asked
@@ -416,7 +408,7 @@ impl Strike {
     /// How long since each flash that has come, and how bright it is.
     fn flashes(&self) -> impl Iterator<Item = (f32, f32)> + '_ {
         let all = std::iter::once((0.0, 1.0)).chain(self.second);
-        all.map(|(at, power)| (self.age - at, power))
+        all.map(move |(at, power)| (self.age - at, power))
     }
 
     /// How bright the flash is at depth `z` now.

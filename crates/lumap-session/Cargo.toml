@@ -41,5 +41,9 @@ tempfile.workspace = true
 name = "room_fx_sheets"
 required-features = ["test-sandbox"]
 
+[[example]]
+name = "wonder_film"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

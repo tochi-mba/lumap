@@ -668,7 +668,7 @@ impl Drawn {
             let out_by = u.hypot(w / TILT);
             if (1.3..3.6).contains(&out_by) && !(behind && r < 1.0) {
                 add(
-                    self.gas(out_by, (w / TILT).atan2(u), spin, seed),
+                    Self::gas(out_by, (w / TILT).atan2(u), spin, seed),
                     1.25 - 0.25 * out_by,
                 );
             }
@@ -706,7 +706,7 @@ impl Drawn {
     }
 
     /// How bright the disc's gas is `out_by` from the middle, at `angle` round it.
-    fn gas(&self, out_by: f32, angle: f32, spin: f32, seed: u32) -> f32 {
+    fn gas(out_by: f32, angle: f32, spin: f32, seed: u32) -> f32 {
         // It turns faster the nearer it is.
         let turned = angle - spin * 2.2 / out_by.powf(1.5);
         let round = [turned.cos() * 1.6, turned.sin() * 1.6];

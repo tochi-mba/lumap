@@ -71,9 +71,9 @@ pub(super) fn missing(effect: RoomEffect, scan: &ScanData) -> Option<&'static st
         RoomEffect::Cobwebs if !shelf && !has(&[FeatureKind::Corner]) => {
             Some("The scan found no corner or shelf to spin a web in. A new scan may find one.")
         }
-        RoomEffect::Peekaboo if !shelf && !has(&[FeatureKind::Upright]) => {
-            Some("The scan found few places to hide, so few creatures will show. A new scan may help.")
-        }
+        RoomEffect::Peekaboo if !shelf && !has(&[FeatureKind::Upright]) => Some(
+            "The scan found few places to hide, so few creatures will show. A new scan may help.",
+        ),
         RoomEffect::WindowLight if flat => {
             Some("This scan has no depth, so only the shelves throw a shadow.")
         }
