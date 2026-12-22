@@ -171,3 +171,56 @@ Risks left:
   the list of songs in the flash test.
 
 Verdict: not to be merged until a third agent has read the new logic; then ready for the proving lane.
+
+## Third reading
+
+By an agent that wrote neither part, on 2026-12-22. Read, not built or run. Compiled by eye
+against `render_told`, `Tuning`, `Canvas`, `AudioPulse`, `ShowHour`, the sheet cache and the test
+helpers: nothing found that a build should reject.
+
+The sums were made again from the Rust in a throwaway C copy (the real scenes, digits, dither and
+rounding to bytes, 60 by 120, every pixel, 30 pictures a second and 60 at speed 10). The copy is not
+the Rust. Rises were counted three ways: 12 of 255 in the mean of the colours (the repository's own
+test), a tenth in that mean, and a tenth of relative luminance (what `flash_tests.rs` measures).
+
+| What | Worst second, 12 of 255 | A tenth, per pixel | A tenth, per place (8 by 8) |
+|---|---|---|---|
+| Started every quarter or half second round an hour strike, speeds 1, 4, 10 | 2 | 2 | 1 (2 at 60 pictures a second) |
+| The strike while it runs, speeds 1, 4, 10 | 1 | 1 | 1 |
+| Midnight into the 1st, 15th, 25th and 26th, running | 1 | 1 | 1 |
+| Started in the first nine seconds after midnight | 2 | 2 | 1 |
+| The hour told late, up to 2 s after the start | 3 (speed 10) | 2 | 1 |
+| Music alone (210 a minute, jumping, random every picture, every other picture) | 0 | 0 | 0 |
+
+The first row was run silent and with each of those four kinds of music; it made no difference.
+
+- "What brightens never goes back" is so in the code within one round. `open`, `upper` and `lower` of
+  the start only rise, those of the hour only rise after its three seconds of shutting, and the
+  smaller of two rising things rises; `draw` takes the larger of ajar and turned. A pixel comes up,
+  may lose its number or its glow, and is uncovered: two rises. The strike shuts it over 3 s of the
+  clock at any speed, and its knocks and opening keep the clock too.
+- The 25th shuts them all over 8 s of the clock, not of the look: speed does not shorten it.
+- The dial: dragged end to end the relative luminance of a pixel moves by 0.076 at the most, and by
+  0.007 in one of 20 steps, so it is never a counted rise. The plain mean of the colours moves by up
+  to 0.127 in tomorrow's gap (blue against amber): thrown from end to end many times a second it is
+  a change of colour there, and no rise of a tenth of luminance even with a jumping pulse.
+- The lowered limit at 0 s only says the first frame is not blank: the brightest part is 14 or 15 of
+  255 at every size tested. `parity_all_content` wants more than 20 pixels over 4: at 64 by 36 the
+  copy has about 940 to 1140 of the surface's 1620, on any date.
+- The beat: with the real scenes the picture's light changes by 3.4 %, not 2.6 %, against the 2 %
+  the test asks for. The margin is fair, so neither the look nor the test was changed. Music moves a
+  pixel by at most 10 of 255 on an open scene; in a lit gap (the peep outside December, the 25th as
+  it shuts) by 13 of 255, 0.083 of relative luminance: under a tenth.
+
+Changed:
+
+- `advent_door.rs`, `shutters`: at midnight into 1 December the first shutter lit a crack at once, as
+  if it had stood ajar the day before. It stays shut now. `nothing_cuts_at_the_hour_or_at_midnight`
+  asks for it: the most a pixel may brighten there is 40 of 255 (100 before, 19 now in the copy: the
+  soft last pixel of each shut shutter's free edge is a little lighter outside December).
+- The comment on `SWELL` said under a twentieth of full light; that is not so in a lit gap.
+
+Not settled here: Start again pressed three times in a second at a speed near 10 is still three or
+more rises. It is written up as the to-do `start-again-is-never-a-flash`, on another branch.
+
+Verdict: ready for the proving lane.

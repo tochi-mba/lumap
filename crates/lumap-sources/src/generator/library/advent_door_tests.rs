@@ -337,6 +337,12 @@ fn nothing_cuts_at_the_hour_or_at_midnight() {
         let next = told(300.0, size, on(m1, d1, 0.01));
         let apart = step(&last, &next);
         assert!(apart < 1.5, "{apart} from {d0}/{m0} to {d1}/{m1}");
+        // Before the first no shutter stands off, so none lights up as the first begins.
+        if d1 == 1 {
+            let (was, now) = (lum(&last), lum(&next));
+            let most = was.iter().zip(&now).map(|(a, b)| b - a).fold(0.0, f64::max);
+            assert!(most < 40.0, "{most} as December begins");
+        }
     }
     // The hour does shut it and open it again.
     let knocking = told(300.0, size, on(12, 15, hour + 3.5));

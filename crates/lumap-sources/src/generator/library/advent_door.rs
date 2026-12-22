@@ -76,7 +76,7 @@ const HOUR_OPENS: f64 = 7.6;
 /// How long the things that change with the date take after midnight, in seconds.
 const SETTLES: f64 = 8.0;
 /// How much of the open scenes' light comes and goes, with their breath and with the music
-/// together: under a twentieth of full light even on the palest part of a scene.
+/// together: under a tenth of full light even in the brightest gap, where the lamp's glow is.
 const SWELL: f64 = 0.06;
 /// How long one breath of the scenes takes, how long the lamp behind tomorrow's shutter takes to
 /// flicker once, and how long one peep does.
@@ -550,9 +550,11 @@ fn shutters(t: f64, pulse: AudioPulse, hour: Option<ShowHour>) -> [Shutter; SHUT
     let (first, first_up, first_low) = at_the_start(t);
     let (again, again_up, again_low) = hour.map_or((1.0, 1.0, 1.0), |h| on_the_hour(h.seconds));
     let knocked = first_up.min(again_up);
+    // Yesterday it was tomorrow's and stood off a little; before the first, none did.
+    let stood_off = if day == Some(1) { 0.0 } else { CRACK };
     let today = Shutter {
         open: first.min(again),
-        crack: CRACK * (1.0 - settled),
+        crack: stood_off * (1.0 - settled),
         upper: KNOCK * knocked,
         lower: KNOCK * first_low.min(again_low),
         lamp: 1.0,
