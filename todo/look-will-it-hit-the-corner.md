@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: A smiling badge bounces round inside the door's real edges, and nobody can stop watching
 for the corner.
 
@@ -103,3 +102,5 @@ needs the real wall is a card in `tryout/`, never a claim.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-ac1168f2dacf8f0fb): Written 2026-12-22, not built or run: see docs/plans/untested/look-will-it-hit-the-corner.md

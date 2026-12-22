@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// A smiling badge bouncing inside the surface's edges, going exactly into a corner once
+    /// every few minutes: light runs out along both edges and confetti falls.
+    WillItHitTheCorner,
 }
 
 /// Built-in test patterns.
