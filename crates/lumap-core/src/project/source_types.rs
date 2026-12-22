@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// What a turning mirror ball throws: soft spots of light sweeping across the wall, racing
+    /// and stretching towards its ends and dimming as they do.
+    MirrorBallSpots,
 }
 
 /// Built-in test patterns.

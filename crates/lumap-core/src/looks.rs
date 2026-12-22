@@ -615,6 +615,14 @@ pub const LOOKS: &[Look] = &[
         blend: BlendMode::Add, audio_reactive: true,
         blurb: "Laser ribbons tracing turning Lissajous figures over a fan of rays that flares on the beat when it moves with the music.",
     },
+    Look {
+        name: "Mirror ball spots",
+        kind: GeneratorKind::MirrorBallSpots,
+        color: [1.0, 0.86, 0.66, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "What a turning mirror ball throws: soft spots of warm light sweeping slowly over a wall or a door.",
+    },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, audio_reactive: false, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
     Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, audio_reactive: false, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
     Look {
