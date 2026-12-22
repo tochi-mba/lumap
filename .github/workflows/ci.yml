@@ -243,12 +243,12 @@ jobs:
           tool: cargo-llvm-cov,nextest
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
       - name: Measure
-        run: cargo llvm-cov nextest --workspace --all-features --json --summary-only --output-path coverage.json
+        run: cargo llvm-cov nextest --workspace --all-features --json --skip-functions --output-path coverage.json
         env:
           LUMAP_REQUIRE_GPU: "1"
           LUMAP_REQUIRE_FFMPEG: "1"
           WGPU_BACKEND: vulkan
-      - name: Enforce the coverage floors (workspace lines and regions)
+      - name: Enforce the coverage floors (production code, and the workspace with its tests)
         shell: bash
         run: |
           set -o pipefail

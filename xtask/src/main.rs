@@ -184,7 +184,7 @@ fn coverage() -> anyhow::Result<()> {
             "--workspace",
             "--all-features",
             "--json",
-            "--summary-only",
+            "--skip-functions",
         ])
         .current_dir(root())
         .output()
@@ -193,7 +193,7 @@ fn coverage() -> anyhow::Result<()> {
         eprintln!("{}", String::from_utf8_lossy(&output.stderr));
         bail!("cargo llvm-cov failed");
     }
-    coverage::check(&String::from_utf8_lossy(&output.stdout))
+    coverage::check(&String::from_utf8_lossy(&output.stdout), &root())
 }
 
 /// First of `names` that runs with `--version`, so `python3` on Linux and `python` on Windows
@@ -658,7 +658,7 @@ fn main() -> anyhow::Result<()> {
                 .nth(2)
                 .context("usage: xtask check-coverage <llvm-cov.json>")?;
             let json = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
-            coverage::check(&json)
+            coverage::check(&json, &root())
         }
         "licences" | "licenses" => {
             let arg2 = std::env::args().nth(2);
