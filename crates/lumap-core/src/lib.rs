@@ -60,6 +60,7 @@ pub mod mask;
 pub mod memory_pins;
 pub mod midimap;
 pub mod night;
+pub mod notice_manners;
 pub mod optics;
 pub mod pad_pointer;
 pub mod params;
