@@ -148,7 +148,10 @@ fn save_as_over_another_show_keeps_that_show_apart() {
     save_as_name(&mut e, "mine, later");
     let all = Store::of(&other).listed().unwrap();
     let told: Vec<(String, bool)> = all.iter().map(|(v, f)| (named(v), *f)).collect();
-    assert_eq!(told, [("mine".into(), false), ("theirs".into(), true)]);
+    assert_eq!(
+        told,
+        [("mine".to_string(), false), ("theirs".to_string(), true)]
+    );
     // The show saved elsewhere keeps the versions of its old file there.
     assert_eq!(listed(&path).len(), 1);
 }

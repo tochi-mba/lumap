@@ -80,7 +80,7 @@ impl Editor {
     /// Writes `project` to `path` as the show's file, after a copy of what that file holds now.
     /// A copy that cannot be made is said and stops nothing. During a show the copy is made on
     /// a thread, from what was read before the file was written.
-    pub(super) fn write_show(&mut self, path: &Path, project: &Project) -> Result<(), String> {
+    pub(super) fn write_show(&self, path: &Path, project: &Project) -> Result<(), String> {
         let file = self.for_the_file(project);
         let new = file.to_toml().map_err(|e| e.to_string())?;
         let arrives = self.path.as_deref() != Some(path);
