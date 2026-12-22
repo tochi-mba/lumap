@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [pieces.md, automations.md]
 ---
 # Parts of the day
@@ -64,9 +64,9 @@ between day parts as the clock crosses boundaries.
 ## Last Light and bedside path light
 
 Add **Last Light** from *Light* in Design (or control its wake time from the
-[Bedside Nightstand Dock](../interactive/phone-remote.md#bedside-nightstand-dock)) for a calm sunset
-climb up to bedtime, an optional faint floor night glow (capped safely below `15 %`), and a reversed
-*Sunrise Wake* transition in the morning. When someone gets up after dark, the **Night stand-up path
+[Bedside Nightstand Dock](../interactive/phone-remote.md#bedside-nightstand-dock)) for a light to fall
+asleep by: a soft wash by day, a sunset that goes down by bedtime, a small amber night glow (`15 %` at
+most) and a slow morning. When someone gets up after dark, the **Night stand-up path
 light** rule preset ([Automations](automations.md)) or Nightstand Dock can bring up a dim warm amber
 60-second glow over whatever the room has on the wall; choosing the floor or doorway surfaces it
 lights is planned.
@@ -105,12 +105,31 @@ a song of the show plays.
   as being played for two minutes after its last input, and the room can count as asleep once nobody plays it.
 - **Blackout:** a Blackout you press always stays black, Path Light or not.
 
-Last Light goes by the computer's local time, the same clock as the parts of the day, so its climb
-comes at the bedtime you set wherever the room is and through summer time.
+Last Light goes by the computer's local time, the same clock as the parts of the day, so its evening
+comes at the bedtime you set wherever the room is and through summer time. Its card, in the library
+while the show has a Last Light, says what tonight will be in real times and shows it in six small
+pictures. They are only pictures: looking at them never changes the wall.
 
-Once the projector Last Light is on has been scanned, its sunset follows the room: the shelves and
-ledges the scan found stay lit longest, the highest last, while the plain wall darkens from the floor
-up. Without a scan the light climbs a plain wall. With [presence](presence.md) on and a camera
-watching, an empty room brings the evening forward: after half an hour with nobody seen the sunset
-starts early, a minute earlier for every further empty minute, and it goes back to the clock as soon
-as somebody comes in.
+- **The evening:** with *Clock*, it is dark at the time you set and starts to go down *Takes* minutes
+  before. With *Real sunset*, it starts when the sun sets outside. Without your own place the sunset is
+  guessed from the time zone, and where the sun does not set today it counts as 18:00; the card says
+  which.
+- **The night:** it stays dark, but for the night glow. Without *Wake me* it never brightens before
+  sunrise or 08:00, whichever is later, and then takes as long as the sunset did. A bedtime after
+  01:00, or one by day, has its morning seven hours later at the earliest.
+- **Wake me:** the light starts to come up *Takes* minutes before the time you set, and is all the way
+  up at that time.
+- **No jumps:** after a start, a change of the settings, an hour looked at or a show, the light comes up
+  over a minute from the dark, never at once.
+
+Once the projector Last Light is on has been scanned, its sunset follows the room: the plain wall
+darkens from the floor up, and the shelves and ledges the scan found hold the last of the light, the
+highest longest. Without a scan the light goes down a plain wall, over the whole time. With
+[presence](presence.md) on and a camera watching, an empty room brings the evening forward: in the three
+hours before its time, half an hour with nobody seen starts the sunset. When somebody comes in, the
+light is back to the clock's within a minute.
+
+Last Light in a live show goes on by the clock, and its settings are locked. With
+[Evening wind-down](#the-day-on-one-strip) on as well, the two make one night: the wall is never dimmed
+twice, and when the wind-down has put the room to sleep, the light waits and then comes up from the
+dark. The [OSC addresses](../reference/osc.md#ambient) under `/ambient/last_light` set its times.

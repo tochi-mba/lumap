@@ -17,7 +17,7 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
 - **Light:** *White* and solid colours default to soft edges (`Soft edge`, `0` to `40 %` of the
   shorter side, default `15 %`) and Kelvin **Warmth** (`1800` to `6500` K, default `3000` K) so
   projected light feathers smoothly to black instead of drawing a sharp rectangle edge. **Last
-  Light** sets an evening wind-down sunset that climbs softly and runs in reverse to wake you
+  Light** is a sunset to fall asleep by, which stays dark until morning or until the time you ask
   ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)), and **Borrow a
   Colour** samples colours from a real object or photo into a spilled-paint room flood (also
   drivable from the phone remote's *Match object* camera sampler).

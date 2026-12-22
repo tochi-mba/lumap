@@ -15,7 +15,6 @@ use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
 use lumap_session::state::tool_stage::ToolKind;
-use lumap_sources::last_light_src::LastLightParams;
 #[cfg(test)]
 use lumap_sources::solid_soft::SolidLightSettings;
 use std::sync::Arc;
@@ -243,10 +242,10 @@ fn render_light_group(
     });
     if matches!(state.library.filter, Filter::All | Filter::Light) {
         super::roomview::hidden_strip_controls(ui, editor);
+        super::last_light_ui::last_light_controls(ui, editor);
     }
     if state.library.filter == Filter::Light {
         super::roomview::solid_light_controls(ui, editor);
-        last_light_controls(ui, editor);
         super::borrow_colour_ui::borrow_colour_controls(ui, editor);
     }
     (true, clicked)
@@ -296,9 +295,9 @@ fn render_light_tiles(
             clicked,
             Tile::LastLight,
             "Last Light",
-            "Sunset climbs your scanned ledges and runs backwards to wake you (whole projector)",
+            "A sunset to fall asleep by: it goes down at bedtime and rests last on your shelves (whole projector)",
             TAG_WHOLE_PROJECTOR,
-            |_| None,
+            |ctx| Some((super::last_light_ui::tile_picture(ctx).id(), (96, 54))),
         );
     }
     if show_borrow {
@@ -374,94 +373,6 @@ fn render_setup_group(
         }
     });
     (true, clicked)
-}
-
-fn last_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
-    let mut params = LastLightParams::from_project(&editor.project);
-    let mut changed = false;
-    let mut done_drag = false;
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.label(RichText::new("Last Light settings").small().strong());
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Bedtime");
-            for (is_real, text) in [(false, "Clock"), (true, "Real sunset")] {
-                if crate::theme::choice(ui, params.real_sunset == is_real, text).clicked() {
-                    params.real_sunset = is_real;
-                    changed = true;
-                }
-            }
-        });
-        if !params.real_sunset {
-            changed |= edit_hhmm(
-                ui,
-                "Bed ",
-                &mut params.bedtime_hour,
-                &mut params.bedtime_minute,
-            );
-        }
-        let mut takes = params.takes_minutes as i32;
-        let tr = ui
-            .add(egui::Slider::new(&mut takes, 5..=90).text("Takes (min)"))
-            .on_hover_text(
-                "How many minutes sunset takes to climb from the floor onto upper ledges.",
-            );
-        if tr.changed() {
-            params.takes_minutes = takes.clamp(5, 90) as u32;
-            changed = true;
-        }
-        done_drag |= tr.drag_stopped() || tr.lost_focus();
-        let mut wake_on = params.wake_me.is_some();
-        if crate::theme::toggle(ui, &mut wake_on, "Wake me").changed() {
-            params.wake_me = wake_on.then_some((7, 0));
-            changed = true;
-        }
-        if let Some((mut wh, mut wm)) = params.wake_me {
-            if edit_hhmm(ui, "Wake ", &mut wh, &mut wm) {
-                params.wake_me = Some((wh, wm));
-                changed = true;
-            }
-        }
-        let gr = ui
-            .add(egui::Slider::new(&mut params.night_glow_pct, 0.0..=15.0).text("Night glow (%)"))
-            .on_hover_text("Low warm amber glow (up to 15%) near the floor overnight.");
-        if gr.changed() {
-            changed = true;
-        }
-        done_drag |= gr.drag_stopped() || gr.lost_focus();
-    });
-    if changed {
-        editor.edit_named("Edit Last Light settings", |p| params.write_to_project(p));
-        editor.sync_live_sources();
-    }
-    if done_drag {
-        editor.commit();
-    }
-    ui.add_space(4.0);
-}
-
-fn edit_hhmm(ui: &mut egui::Ui, prefix: &str, hour: &mut u8, minute: &mut u8) -> bool {
-    let (mut h, mut m) = (i32::from(*hour), i32::from(*minute));
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        let lbl = ui.label(prefix.trim());
-        let hr = ui
-            .add(egui::DragValue::new(&mut h).range(0..=23))
-            .labelled_by(lbl.id)
-            .on_hover_text("Hour (0 to 23)");
-        if hr.changed() {
-            *hour = h.clamp(0, 23) as u8;
-            changed = true;
-        }
-        let mr = ui
-            .add(egui::DragValue::new(&mut m).range(0..=59).prefix(":"))
-            .labelled_by(lbl.id)
-            .on_hover_text("Minute (0 to 59)");
-        if mr.changed() {
-            *minute = m.clamp(0, 59) as u8;
-            changed = true;
-        }
-    });
-    changed
 }
 
 /// Renders Project Media and Live input sections.

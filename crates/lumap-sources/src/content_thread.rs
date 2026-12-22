@@ -14,6 +14,7 @@ use crate::{
     Standby,
 };
 use lumap_core::illusion::IllusionViewpoint;
+use lumap_core::last_light::LastLightConfig;
 use lumap_core::project::{Output, Project, Source, SourceKind, Surface};
 use lumap_core::sun::SunLocation;
 use meta::SourceMeta;
@@ -46,6 +47,8 @@ pub(crate) struct SyncStamp {
     outputs: Vec<Output>,
     viewpoints: Vec<IllusionViewpoint>,
     location: Option<SunLocation>,
+    /// Which sources are a Last Light, and its settings: both kept beside the show's own fields.
+    last_light: Option<(Vec<bool>, LastLightConfig)>,
 }
 
 impl SyncStamp {
@@ -57,8 +60,16 @@ impl SyncStamp {
             outputs: project.outputs.clone(),
             viewpoints: project.viewpoints.clone(),
             location: project.ambient.location,
+            last_light: last_light_of(project),
         }
     }
+}
+
+fn last_light_of(project: &Project) -> Option<(Vec<bool>, LastLightConfig)> {
+    let is = |s: &Source| crate::last_light_src::is_last_light_source(project, &s.id);
+    let which: Vec<bool> = project.sources.iter().map(is).collect();
+    let config = || LastLightConfig::from_project_extra(project);
+    which.contains(&true).then(|| (which, config()))
 }
 
 #[derive(Clone)]

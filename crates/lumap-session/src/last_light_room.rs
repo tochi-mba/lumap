@@ -1,8 +1,10 @@
 //! What Last Light reads of the room, told to the show's sources once a frame from the
 //! ambient tick: how many whole minutes the camera has seen the room empty (which starts the
 //! sunset early, see [`lumap_core::last_light::LastLightConfig::evaluate_at`]) and, for each
-//! Last Light source, the scan of the projector it is shown on, whose shelves hold the light
-//! longest as the sunset climbs.
+//! Last Light source, the scan of the projector it is shown on, whose shelves hold the last of
+//! the light. And what the room's night (Evening wind-down, its sleep, the Path Light) does to
+//! the wall at this moment, so that the two make one night: nothing is dimmed twice, and a wall
+//! that sleep kept black comes back dark, not lit.
 //!
 //! A Last Light fills its projector (the Design tile puts it on a surface over the whole
 //! picture), so the scan's room fields, in the projector's pixels, are its own `[0, 1]^2`.
@@ -11,8 +13,10 @@ use crate::room::fields::fields_for;
 use crate::room::source_size;
 use crate::scan::ScanData;
 use crate::Editor;
-use lumap_core::last_light::{LastLightScan, LedgeSpan};
+use lumap_core::last_light::{LastLightScan, LedgeSpan, NightOver};
+use lumap_core::project::Project;
 use lumap_sources::last_light_src::{is_last_light_source, LastLightRoom};
+use lumap_sources::live_input::localtime;
 use lumap_vision::room_fields::RoomFields;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
@@ -62,11 +66,64 @@ impl Editor {
                 scans.insert(source.id.clone(), last_light_scan(&scan));
             }
         }
+        let shown = self.last_light_in_the_show();
+        let (asleep, over) = if shown {
+            self.night_over_the_wall()
+        } else {
+            (false, NightOver::default())
+        };
         let room = LastLightRoom {
             empty_minutes: self.empty_room_minutes(),
+            clock_waits: self.known_hour().is_none() && !localtime::unknown(),
+            asleep,
+            over,
             scans,
         };
         self.sources.set_last_light_room(room);
+    }
+
+    /// True while the show has a Last Light, on the wall or not.
+    #[must_use]
+    pub fn last_light_in_the_show(&self) -> bool {
+        let sources = &self.project.sources;
+        sources
+            .iter()
+            .any(|s| is_last_light_source(&self.project, &s.id))
+    }
+
+    /// Whether the room's night keeps the wall black now, and what it does to a picture on it:
+    /// read off what it lays over an empty show, by the one rule it has.
+    fn night_over_the_wall(&self) -> (bool, NightOver) {
+        let mut wall = Project {
+            night_mode: self.project.night_mode.clone(),
+            master: 1.0,
+            ..Project::default()
+        };
+        let laid = self.lay_night_over(&mut wall);
+        let night = wall.night_mode.sanitised();
+        let cap = if night.enabled {
+            night.max_luminance
+        } else {
+            1.0
+        };
+        let path_light = if laid && night.enabled {
+            self.path_light_level(self.sources.time())
+        } else {
+            0.0
+        };
+        // Sleep fades the whole picture out, and the picture lets it. A Path Light lifts it
+        // again, to just the light it asks for.
+        let dims_to = if path_light > 0.0 {
+            cap * wall.master as f32
+        } else {
+            cap
+        };
+        let asleep = wall.blackout || wall.master < 0.5;
+        let over = NightOver {
+            dims_to,
+            path_light,
+        };
+        (asleep, over)
     }
 }
 

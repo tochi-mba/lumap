@@ -1,19 +1,23 @@
 //! Frame source for the Last Light scenery effect.
 //!
-//! What Last Light shows at an hour is decided in one place, [`lumap_core::last_light`]: a
-//! daylight cool-to-warm wash, an evening sunset shadow line climbing from the floor toward
-//! upper scanned ledges, a small low amber night glow (`0..=15` %), and a reverse morning wake
-//! from the highest edge downward. This source only asks it, at the hour of the show
-//! ([`ShowHour`]: the room's local time from the editor's room clock, never UTC), and puts the
-//! answer on a frame.
+//! What Last Light shows at an hour is decided in one place, [`lumap_core::last_light`]. This
+//! source asks it at the hour of the show ([`ShowHour`]: the room's local time from the editor's
+//! room clock, never UTC), lets it move no faster than a sleeper may meet
+//! ([`lumap_core::last_light::Settle`]: it starts dark, and takes a minute to all the light),
+//! and puts the answer on a frame. Told no hour (a render, a preview), it draws the hour it is
+//! asked for at once.
 //!
 //! What it reads of the room comes in one [`LastLightRoom`] that the editor hands every source
 //! each frame ([`SourceSet::set_last_light_room`]): how many whole minutes nobody has been seen,
-//! which starts the sunset early in an empty room, and the scan of the projector each Last
-//! Light source is shown on, whose ledges hold the light longest.
+//! which starts the sunset early in an empty room, the scan of the projector each Last Light
+//! source is shown on, whose ledges hold the light longest, and what the room's night does to
+//! the wall.
 
 use crate::{Frame, FrameSource, ShowHour, SourceSet};
-use lumap_core::last_light::{Bedtime, LastLightConfig, LastLightScan, LedgeSpan};
+use lumap_core::last_light::{
+    Bedtime, LastLightConfig, LastLightMoment, LastLightScan, LedgeSpan, NightOver, Settle,
+    DEFAULT_NIGHT_GLOW_PCT,
+};
 use lumap_core::project::Project;
 use lumap_core::sun::SunLocation;
 use std::collections::HashMap;
@@ -24,7 +28,12 @@ pub const LAST_LIGHT_SOURCES_EXTRA_KEY: &str = "last_light_sources";
 /// Key under [`Project::extra`] storing Last Light settings.
 pub use lumap_core::last_light::LAST_LIGHT_EXTRA_KEY;
 
-const FRAME_BASE_SIZE: u32 = 192;
+const FRAME_BASE_SIZE: u32 = 288;
+/// Seconds between two pictures while the light moves at its own pace, and while it catches up.
+const REDRAW_SECS: f64 = 0.25;
+const REDRAW_CATCHING_UP_SECS: f64 = 0.1;
+/// The smallest change of darkness worth a new picture: well under one step of a byte.
+const SEEN_CHANGE: f32 = 0.000_4;
 
 /// Ledge span in normalised `[0, 1]^2` coordinates (derived from `RoomFields::anchors.ledges`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,7 +57,7 @@ pub struct LastLightParams {
     pub takes_minutes: u32,
     /// Optional morning wake time `(hour, minute)`.
     pub wake_me: Option<(u8, u8)>,
-    /// Night glow percentage (`0..=15`, default `5`).
+    /// Night glow percentage (`0..=15`, default `12`).
     pub night_glow_pct: f32,
     /// Normalised `[x, y]` position of the low amber night glow.
     pub night_glow_pos: [f32; 2],
@@ -64,7 +73,7 @@ impl Default for LastLightParams {
             bedtime_minute: 0,
             takes_minutes: 30,
             wake_me: None,
-            night_glow_pct: 5.0,
+            night_glow_pct: DEFAULT_NIGHT_GLOW_PCT,
             night_glow_pos: [0.5, 0.90],
             location: None,
         }
@@ -154,6 +163,14 @@ pub struct LastLightRoom {
     /// Whole minutes the room has been seen empty (0 while someone is there, or while no
     /// camera watches it).
     pub empty_minutes: u32,
+    /// True while the computer has not said its time zone yet: the hour may be another one, so
+    /// the light stays dark.
+    pub clock_waits: bool,
+    /// True while the room sleeps under Evening wind-down, which keeps the wall black: the light
+    /// waits too, so that what comes back is never a wall already bright.
+    pub asleep: bool,
+    /// What the room's night does to the picture after it is drawn.
+    pub over: NightOver,
     /// The scan each Last Light source is drawn over, by source id, in the source's own
     /// `[0, 1]^2`; a source missing here draws on a plain wall.
     pub scans: HashMap<String, Arc<LastLightScan>>,
@@ -221,8 +238,15 @@ pub struct LastLightSource {
     told: Option<ShowHour>,
     hour_override: Option<f64>,
     empty_minutes: u32,
+    /// When the empty minutes last changed, on the sources' clock; `None` until a frame saw it.
+    empty_since: Option<f64>,
+    waits: bool,
+    over: NightOver,
+    settle: Settle,
     aspect: Option<f64>,
-    last_render_t: Option<f64>,
+    last_frame_t: Option<f64>,
+    /// When the picture was drawn, and what it shows; `None` when it has to be drawn again.
+    drawn: Option<(f64, LastLightMoment)>,
     frame: Arc<Frame>,
 }
 
@@ -233,7 +257,7 @@ impl Default for LastLightSource {
 }
 
 impl LastLightSource {
-    /// Creates a new Last Light source with default settings and plain wall fallback.
+    /// Creates a new Last Light source with default settings and a plain wall.
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -242,13 +266,14 @@ impl LastLightSource {
             told: None,
             hour_override: None,
             empty_minutes: 0,
+            empty_since: None,
+            waits: false,
+            over: NightOver::default(),
+            settle: Settle::default(),
             aspect: None,
-            last_render_t: None,
-            frame: Arc::new(Frame::solid(
-                FRAME_BASE_SIZE,
-                FRAME_BASE_SIZE,
-                [0, 0, 0, 255],
-            )),
+            last_frame_t: None,
+            drawn: None,
+            frame: Arc::new(Frame::solid(16, 16, [0, 0, 0, 255])),
         }
     }
 
@@ -265,77 +290,116 @@ impl LastLightSource {
                 .collect(),
             relief,
         });
-        self.last_render_t = None;
+        self.drawn = None;
     }
 
-    /// Takes what it reads of the room for the source `source_id`: the empty minutes and that
-    /// source's scan (a plain wall when the room has none for it).
+    /// Takes what it reads of the room for the source `source_id`: the empty minutes, the
+    /// room's night and that source's scan (a plain wall when the room has none for it).
     pub fn take_room(&mut self, room: &LastLightRoom, source_id: &str) {
         self.set_presence_empty_minutes(room.empty_minutes);
+        self.waits = room.clock_waits || room.asleep;
+        self.over = room.over;
         let scan = room
             .scans
             .get(source_id)
             .map_or_else(|| Arc::new(LastLightScan::plain()), Arc::clone);
         if !Arc::ptr_eq(&scan, &self.scan) && *scan != *self.scan {
             self.scan = scan;
-            self.last_render_t = None;
+            self.drawn = None;
         }
     }
 
-    /// Overrides the local decimal hour (`0.0..24.0`), useful for previews and tests.
+    /// Overrides the local decimal hour (`0.0..24.0`), for previews and tests: drawn at once.
     pub fn set_hour_override(&mut self, hour: Option<f64>) {
         self.hour_override = hour;
-        self.last_render_t = None;
     }
 
     /// Updates continuous room-empty duration from `presence.rs`.
     pub fn set_presence_empty_minutes(&mut self, empty_minutes: u32) {
         if self.empty_minutes != empty_minutes {
             self.empty_minutes = empty_minutes;
-            self.last_render_t = None;
+            self.empty_since = None;
         }
     }
 
     /// Updates the settings directly (for tests or preview rendering).
     pub fn set_config(&mut self, config: &LastLightConfig) {
-        let config = config.sanitised();
-        if self.config != config {
-            self.config = config;
-            self.last_render_t = None;
-        }
+        self.config = config.sanitised();
     }
 
-    /// The local hour and today's sun it draws for: an hour overridden for a preview, else the
-    /// hour of the show it was told, else [`ShowHour::UNTOLD`] (a render, a preview).
-    fn hour_and_sun(&self) -> (f64, lumap_core::sun::SunTimes) {
-        let told = self.told.unwrap_or(ShowHour::UNTOLD);
-        (self.hour_override.unwrap_or_else(|| told.hour()), told.sun)
-    }
-
-    fn render_now(&self) -> Frame {
-        let (hour, sun) = self.hour_and_sun();
-        let moment = self.config.evaluate_at(hour, Some(sun), self.empty_minutes);
-        let (w, h) = match self.aspect {
-            Some(a) if a.is_finite() && a > 0.0 => crate::size_at_aspect(a, FRAME_BASE_SIZE),
-            _ => (FRAME_BASE_SIZE, FRAME_BASE_SIZE),
+    /// The empty minutes with the part of the next one that has passed, so that an early sunset
+    /// goes down as smoothly as any other.
+    fn empty_minutes_at(&mut self, t: f64) -> f64 {
+        let since = *self.empty_since.get_or_insert(t);
+        let part = if self.empty_minutes == 0 {
+            0.0
+        } else {
+            ((t - since) / 60.0).clamp(0.0, 1.0)
         };
-        let (width, height) = (w.max(1), h.max(1));
+        f64::from(self.empty_minutes) + part
+    }
+
+    /// What to show at `t`, and whether the light is still on its way to where it should be.
+    fn moment_at(&mut self, t: f64) -> (LastLightMoment, bool) {
+        let dt = self.last_frame_t.map_or(0.0, |before| t - before);
+        self.last_frame_t = Some(t);
+        let empty = self.empty_minutes_at(t);
+        let told = self.told.unwrap_or(ShowHour::UNTOLD);
+        let hour = self.hour_override.unwrap_or_else(|| told.hour());
+        let mut moment = self.config.evaluate_at(hour, Some(told.sun), empty);
+        moment.over = self.over;
+        if self.told.is_none() || self.hour_override.is_some() {
+            return (moment, false);
+        }
+        let target = if self.waits { 1.0 } else { moment.progress };
+        moment.progress = self.settle.step(target, dt);
+        // A Path Light comes and goes in seconds: drawn as often as the light that catches up.
+        let hurries = self.over.path_light > 0.0;
+        (
+            moment,
+            hurries || (moment.progress - target).abs() > SEEN_CHANGE,
+        )
+    }
+
+    fn render(&self, moment: &LastLightMoment) -> Frame {
+        let (width, height) = crate::size_at_aspect(self.aspect.unwrap_or(1.0), FRAME_BASE_SIZE);
         Frame {
             width,
             height,
-            rgba: self.scan.render_rgba(&moment, width, height),
+            rgba: self.scan.render_rgba(moment, width, height),
         }
     }
 }
 
+/// True when the two would give the same picture, to the eye.
+fn looks_the_same(a: &LastLightMoment, b: &LastLightMoment) -> bool {
+    let ends = |m: &LastLightMoment| (m.progress <= 0.0, m.progress >= 1.0);
+    (a.progress - b.progress).abs() < SEEN_CHANGE
+        && ends(a) == ends(b)
+        && (0..3).all(|k| (a.day_rgb[k] - b.day_rgb[k]).abs() < 0.002)
+        && (a.night_glow_level - b.night_glow_level).abs() < 1e-6
+        && a.night_glow_pos == b.night_glow_pos
+        && (a.over.dims_to - b.over.dims_to).abs() < 0.002
+        && (a.over.path_light - b.over.path_light).abs() < 0.000_5
+}
+
 impl FrameSource for LastLightSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
-        let refresh = self
-            .last_render_t
-            .is_none_or(|prev| (t - prev).abs() >= 1.0);
-        if refresh {
-            self.frame = Arc::new(self.render_now());
-            self.last_render_t = Some(t);
+        let (moment, catching_up) = self.moment_at(t);
+        let every = if self.told.is_none() || self.hour_override.is_some() {
+            0.0
+        } else if catching_up {
+            REDRAW_CATCHING_UP_SECS
+        } else {
+            REDRAW_SECS
+        };
+        let stale = self
+            .drawn
+            .as_ref()
+            .is_none_or(|(at, shown)| (t - at).abs() >= every && !looks_the_same(shown, &moment));
+        if stale {
+            self.frame = Arc::new(self.render(&moment));
+            self.drawn = Some((t, moment));
         }
         Some(Arc::clone(&self.frame))
     }
@@ -345,7 +409,9 @@ impl FrameSource for LastLightSource {
     }
 
     fn rests(&self) -> bool {
-        true
+        // Kept going while a show has its place: a picture kept from the evening would flash up
+        // when the show ends in the night.
+        false
     }
 
     fn configure_project(&mut self, project: &Project) {
@@ -353,7 +419,6 @@ impl FrameSource for LastLightSource {
     }
 
     fn set_hour(&mut self, hour: Option<ShowHour>) {
-        // Drawn afresh within a second, like every other frame: the hour moves on slowly.
         self.told = hour;
     }
 
@@ -362,7 +427,7 @@ impl FrameSource for LastLightSource {
             return false;
         }
         self.aspect = aspect;
-        self.last_render_t = None;
+        self.drawn = None;
         true
     }
 }

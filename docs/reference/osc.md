@@ -63,7 +63,11 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/follower/zone` | Switch the follower screens to a zone's layout, or leave it | a zone's name; empty or 0 leaves | `/ambient/follower/zone "desk"` | no |
 | `/ambient/focus` | Focus / Do Not Disturb on or off | 0 or 1; nothing toggles | `/ambient/focus 1` | no |
 | `/ambient/path_light` | Start the night Path Light glow; 0 ends it | 1 or 0 | `/ambient/path_light 1` | no |
-| `/ambient/last_light/wake` | Set the nightstand dock's sunrise wake time; anything but a number turns it off | minutes after midnight, 0 to 1439 | `/ambient/last_light/wake 420` | no |
+| `/ambient/last_light/wake` | When Last Light is all the way up in the morning; anything but a number turns it off | minutes after midnight, 0 to 1439 | `/ambient/last_light/wake 420` | no |
+| `/ambient/last_light/bedtime` | When Last Light is dark, in minutes after midnight; turns Real sunset off | 0 to 1439 | `/ambient/last_light/bedtime 1380` | no |
+| `/ambient/last_light/real_sunset` | Last Light starts to go down when the sun sets outside | 0 or 1 | `/ambient/last_light/real_sunset 1` | no |
+| `/ambient/last_light/takes` | How many minutes Last Light takes to go down, and to come up | 5 to 90 | `/ambient/last_light/takes 30` | no |
+| `/ambient/last_light/glow` | How bright its night glow is, in percent | 0 to 15 | `/ambient/last_light/glow 12` | no |
 | `/ambient/grab` | Enable or disable room grab-and-snap movement | 0 or 1 | `/ambient/grab 1` | no |
 | `/ambient/active` | Only sent back: 1 while the scene is on the wall | not answered | `/ambient/active 1` | no |
 | `/ambient/enabled` | Comes on between shows by itself | 0 or 1 | `/ambient/enabled 1` | no |

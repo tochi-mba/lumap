@@ -198,9 +198,29 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/ambient/last_light/wake",
-        "Set the nightstand dock's sunrise wake time; anything but a number turns it off",
+        "When Last Light is all the way up in the morning; anything but a number turns it off",
         "minutes after midnight, 0 to 1439",
         "/ambient/last_light/wake 420",
+    ),
+    value(
+        "/ambient/last_light/bedtime",
+        "When Last Light is dark, in minutes after midnight; turns Real sunset off",
+        "/ambient/last_light/bedtime 1380",
+    ),
+    value(
+        "/ambient/last_light/real_sunset",
+        "Last Light starts to go down when the sun sets outside",
+        "/ambient/last_light/real_sunset 1",
+    ),
+    value(
+        "/ambient/last_light/takes",
+        "How many minutes Last Light takes to go down, and to come up",
+        "/ambient/last_light/takes 30",
+    ),
+    value(
+        "/ambient/last_light/glow",
+        "How bright its night glow is, in percent",
+        "/ambient/last_light/glow 12",
     ),
     command(
         "/ambient/grab",

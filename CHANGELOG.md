@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Last Light no longer brightens the room at 06:30: it stays dark until sunrise or 08:00, whichever is later, or your wake time. It goes down as a real sunset over the whole time you choose, with a glow you can set, and never jumps.
 - A Set up pattern left on the wall no longer gets into a scan: it comes off by itself, with Esc, or with *Take it off*, which every page of lumap now shows while one is up.
 - Evening wind-down, sleep and the Path Light now work in a room started live, whenever the ambient scene has the wall. A show or a live game is never warmed, dimmed or slept on, the wind-down says when it is waiting for a show to end, and only a person, not a notification, wakes a sleeping room.
 - New look *Somebody's in there*: put it on a closed door and the door goes black while warm light leaks out round it, with somebody walking past inside and a party when music plays; it lights only the sides your projector can reach, and you can switch each side off.

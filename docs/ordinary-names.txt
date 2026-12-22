@@ -111,6 +111,7 @@ All on: light every edge
 All Projectors (Main Camera)
 All round
 All surfaces (stage)
+All the way up at
 Allow
 Allow AI to access live camera
 Allow closing while a show is running
@@ -504,6 +505,7 @@ Cyan
 Cycle through stacked surfaces under the pointer
 Dark
 Dark after quiet
+Dark at
 Dawn
 Day strip marker
 Daylight

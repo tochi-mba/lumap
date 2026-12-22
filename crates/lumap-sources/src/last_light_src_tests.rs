@@ -32,52 +32,142 @@ fn middle(frame: &Frame, ny: f32) -> [u8; 4] {
     )
 }
 
+/// The picture after `seconds` more of a show told `hour` all along, frame by frame, from `t`.
+fn after(
+    src: &mut dyn FrameSource,
+    t: &mut f64,
+    seconds: f64,
+    hour: impl Fn(f64) -> ShowHour,
+) -> Arc<Frame> {
+    let end = *t + seconds;
+    let from = *t;
+    while *t < end {
+        *t += 0.25;
+        src.set_hour(Some(hour(*t - from)));
+        let _ = src.frame(*t);
+    }
+    src.frame(*t).unwrap()
+}
+
+/// The same with the hour held.
+fn held(src: &mut dyn FrameSource, t: &mut f64, seconds: f64, hour: ShowHour) -> Arc<Frame> {
+    after(src, t, seconds, |_| hour)
+}
+
+/// How bright the middle of the wall is, away from the night glow.
+fn wall(frame: &Frame) -> u8 {
+    middle(frame, 0.45)[0]
+}
+
 #[test]
-fn last_light_source_shrinks_monotonically_to_night_glow() {
+fn a_preview_hour_is_drawn_at_once_with_the_light_on_its_ledges() {
     let mut src = LastLightSource::new();
-    src.set_scan(
-        vec![
-            LastLightLedge {
-                a: [0.2, 0.70],
-                b: [0.8, 0.70],
-            },
-            LastLightLedge {
-                a: [0.2, 0.22],
-                b: [0.8, 0.22],
-            },
-        ],
-        None,
-    );
-    src.set_hour_override(Some(22.90));
+    let ledge = |y: f32| LastLightLedge {
+        a: [0.2, y],
+        b: [0.8, y],
+    };
+    src.set_scan(vec![ledge(0.70), ledge(0.22)], None);
+    src.set_hour_override(Some(22.95));
     let late = src.frame(0.0).unwrap();
-    let upper = middle(&late, 0.22);
-    let lower = middle(&late, 0.70);
-    assert!(upper[0] > 180, "upper ledge bright: {upper:?}");
-    assert_eq!(lower, [0, 0, 0, 255], "lower ledge already dark");
+    assert!(middle(&late, 0.22)[0] > 25, "the high ledge holds light");
+    assert!(middle(&late, 0.60)[0] < 5, "the low one has let go");
 
     src.set_hour_override(Some(23.50));
-    let night = src.frame(2.0).unwrap();
+    let night = src.frame(0.0).unwrap();
     assert_eq!(middle(&night, 0.22), [0, 0, 0, 255]);
-    let glow = middle(&night, 0.90);
-    assert!(glow[0] > 0 && glow[2] == 0);
+    let glow = middle(&night, 0.84);
+    assert!(glow[0] > 20 && glow[2] == 0, "{glow:?}");
 }
 
 #[test]
 fn last_light_goes_by_the_local_hour_of_the_show_not_utc() {
     // 18:30 UTC is 23:30 five hours east: after the 23:00 bedtime there, daylight in London.
     let mut src = LastLightSource::new();
-    src.set_hour(Some(show_hour(18.5, 5)));
-    let east = src.frame(0.0).unwrap();
-    assert_eq!(middle(&east, 0.3), [0, 0, 0, 255], "night, five hours east");
-
-    src.set_hour(Some(show_hour(18.5, 0)));
-    let london = src.frame(5.0).unwrap();
-    assert!(middle(&london, 0.3)[0] > 180, "still day in London");
-
+    let mut t = 0.0;
+    let east = held(&mut src, &mut t, 70.0, show_hour(18.5, 5));
+    assert_eq!(wall(&east), 0, "night, five hours east");
+    let london = held(&mut src, &mut t, 70.0, show_hour(18.5, 0));
+    assert!(wall(&london) > 120, "still day in London");
     // 23:30 UTC is 18:30 five hours west: day there, though UTC is past bedtime.
-    src.set_hour(Some(show_hour(23.5, -5)));
-    let west = src.frame(10.0).unwrap();
-    assert!(middle(&west, 0.3)[0] > 180, "day, five hours west");
+    let west = held(&mut src, &mut t, 70.0, show_hour(23.5, -5));
+    assert!(wall(&west) > 120, "day, five hours west");
+}
+
+#[test]
+fn a_start_in_the_night_never_lights_the_wall_not_for_a_frame() {
+    // 02:00 local, the way the app opens a show: made from its kind, then told the project.
+    let mut project = Project::default();
+    mark_last_light_source(&mut project, "ll");
+    project.sources.push(lumap_core::project::Source {
+        id: "ll".into(),
+        kind: lumap_core::project::SourceKind::Solid { color: [1.0; 4] },
+    });
+    let (mut set, errors) = SourceSet::open(&project, std::path::Path::new("."));
+    assert!(errors.is_empty());
+    set.set_hour(Some(show_hour(2.0, 0)));
+    for i in 0..40 {
+        set.set_time(f64::from(i) * 0.1);
+        set.poll_now();
+        let frame = set.frame("ll").unwrap();
+        assert!(wall(frame) == 0, "lit at frame {i}: {}", wall(frame));
+    }
+}
+
+#[test]
+fn a_new_bedtime_in_the_night_comes_up_over_a_minute() {
+    let mut src = LastLightSource::new();
+    let mut t = 0.0;
+    let two = show_hour(2.0, 0);
+    let night = held(&mut src, &mut t, 5.0, two);
+    assert_eq!(wall(&night), 0);
+    // Somebody sets a bedtime of 04:00: by the clock it is day again.
+    src.set_config(&LastLightConfig {
+        bedtime: Bedtime::Clock(ClockTime::new(4, 0)),
+        ..LastLightConfig::default()
+    });
+    let mut before = 0;
+    for second in 0..60 {
+        let now = wall(&held(&mut src, &mut t, 1.0, two));
+        assert!(now.abs_diff(before) < 40, "{before} to {now} at {second} s");
+        before = now;
+        if second == 10 {
+            assert!(now < 60, "ten seconds in it is still dim: {now}");
+        }
+    }
+    assert!(wall(&held(&mut src, &mut t, 5.0, two)) > 120);
+}
+
+#[test]
+fn the_clock_unknown_or_the_room_asleep_keep_it_dark() {
+    let noon = show_hour(12.0, 0);
+    for room in [
+        LastLightRoom {
+            clock_waits: true,
+            ..LastLightRoom::default()
+        },
+        LastLightRoom {
+            asleep: true,
+            ..LastLightRoom::default()
+        },
+    ] {
+        let mut src = LastLightSource::new();
+        let mut t = 0.0;
+        src.take_room(&room, "ll");
+        assert_eq!(wall(&held(&mut src, &mut t, 30.0, noon)), 0);
+        // Let go, it comes up from the dark, not at once.
+        src.take_room(&LastLightRoom::default(), "ll");
+        assert!(wall(&held(&mut src, &mut t, 2.0, noon)) < 40);
+        assert!(wall(&held(&mut src, &mut t, 60.0, noon)) > 120);
+    }
+}
+
+#[test]
+fn it_keeps_going_while_a_show_has_its_place() {
+    let mut project = Project::default();
+    mark_last_light_source(&mut project, "ll");
+    let mut src = SoftSolidSource::new("ll".into(), [1.0; 4]);
+    src.configure_project(&project);
+    assert!(src.is_live() && !src.rests(), "no picture kept from before");
 }
 
 #[test]
@@ -86,12 +176,11 @@ fn the_hour_reaches_last_light_through_the_solid_source_that_hosts_it() {
     mark_last_light_source(&mut project, "ll");
     let mut src = SoftSolidSource::new("ll".into(), [1.0; 4]);
     src.configure_project(&project);
-    src.set_hour(Some(show_hour(18.5, 5)));
-    let night = src.frame(0.0).unwrap();
-    assert_eq!(middle(&night, 0.3), [0, 0, 0, 255], "23:30 local: night");
-    src.set_hour(Some(show_hour(9.0, 5)));
-    let day = src.frame(5.0).unwrap();
-    assert!(middle(&day, 0.3)[0] > 180, "14:00 local: day");
+    let mut t = 0.0;
+    let night = held(&mut src, &mut t, 5.0, show_hour(18.5, 5));
+    assert_eq!(wall(&night), 0, "23:30 local: night");
+    let day = held(&mut src, &mut t, 70.0, show_hour(9.0, 5));
+    assert!(wall(&day) > 120, "14:00 local: day");
 }
 
 #[test]
@@ -110,18 +199,14 @@ fn the_source_draws_exactly_what_the_one_rule_says() {
     // 45 minutes empty is under this room's 60: the sunset does not start early.
     src.set_presence_empty_minutes(45);
     // Sunset at 20:00 and 20:36, the wake ramp at 06:00, daylight at 10:00, local.
-    for (t, utc, offset) in [
-        (0.0, 19.0, 1),
-        (5.0, 20.6, 0),
-        (10.0, 3.0, 3),
-        (15.0, 12.0, -2),
-    ] {
+    let mut t = 0.0;
+    for (utc, offset) in [(19.0, 1), (20.6, 0), (3.0, 3), (12.0, -2)] {
         let hour = show_hour(utc, offset);
-        src.set_hour(Some(hour));
-        let frame = src.frame(t).unwrap();
-        let moment = config.evaluate_at(hour.hour(), Some(hour.sun), 45);
+        let frame = held(&mut src, &mut t, 70.0, hour);
+        let moment = config.evaluate_at(hour.hour(), Some(hour.sun), 45.0);
         let rule = LastLightScan::plain().render_rgba(&moment, frame.width, frame.height);
-        assert_eq!(frame.rgba, rule, "at {} local", hour.hour());
+        let most = frame.rgba.iter().zip(&rule).map(|(a, b)| a.abs_diff(*b));
+        assert!(most.max().unwrap() <= 2, "at {} local", hour.hour());
     }
 }
 
@@ -156,24 +241,42 @@ fn the_settings_written_by_the_design_panel_are_the_ones_last_light_reads() {
 
 #[test]
 fn a_room_told_before_the_solid_became_last_light_still_reaches_it() {
-    // 22:00 is daylight for a 23:00 bedtime; an hour empty brings the sunset half way up.
+    // 22:00 is daylight for a 23:00 bedtime; an hour empty brought all of the sunset forward.
     let mut src = SoftSolidSource::new("ll".into(), [1.0; 4]);
     let room = Arc::new(LastLightRoom {
         empty_minutes: 60,
-        scans: HashMap::new(),
+        ..LastLightRoom::default()
     });
     src.set_last_light_room(&room);
     let mut project = Project::default();
     mark_last_light_source(&mut project, "ll");
     src.configure_project(&project);
-    src.set_hour(Some(show_hour(22.0, 0)));
-    let early = src.frame(0.0).unwrap();
-    let floor = early.pixel(0, i64::from(early.height) - 1);
-    assert_eq!(floor, [0, 0, 0, 255], "the floor went dark early");
+    let mut t = 0.0;
+    let ten = show_hour(22.0, 0);
+    assert_eq!(wall(&held(&mut src, &mut t, 70.0, ten)), 0, "dark early");
 
+    // Somebody comes back: a minute to all the light, not a frame.
     src.set_last_light_room(&Arc::new(LastLightRoom::default()));
-    let day = src.frame(0.0).unwrap();
-    assert!(day.pixel(0, i64::from(day.height) - 1)[0] > 150, "daylight");
+    assert!(wall(&held(&mut src, &mut t, 1.0, ten)) < 40, "not at once");
+    assert!(wall(&held(&mut src, &mut t, 60.0, ten)) > 120, "daylight");
+}
+
+#[test]
+fn new_settings_reach_the_light_on_the_content_thread() {
+    // The stamp that decides whether the thread is told of a changed show.
+    let mut project = Project::default();
+    project.sources.push(lumap_core::project::Source {
+        id: "ll".into(),
+        kind: lumap_core::project::SourceKind::Solid { color: [1.0; 4] },
+    });
+    mark_last_light_source(&mut project, "ll");
+    let before = crate::content_thread::SyncStamp::of(&project);
+    LastLightParams {
+        bedtime_hour: 21,
+        ..LastLightParams::default()
+    }
+    .write_to_project(&mut project);
+    assert!(before != crate::content_thread::SyncStamp::of(&project));
 }
 
 #[test]

@@ -304,9 +304,10 @@ impl FrameSource for SoftSolidSource {
     }
 
     fn rests(&self) -> bool {
-        self.has_light
-            || self.last_light.as_ref().is_some_and(FrameSource::rests)
-            || self.borrow_colour.as_ref().is_some_and(FrameSource::rests)
+        if let Some(ll) = &self.last_light {
+            return ll.rests();
+        }
+        self.has_light || self.borrow_colour.as_ref().is_some_and(FrameSource::rests)
     }
 
     fn configure(&mut self, kind: &SourceKind) {

@@ -34,15 +34,27 @@ fn last_light_room(hour: f64) -> Editor {
 /// room), the project handed to the live sources (the frame's `sync_live_sources`, which is
 /// what turns the marked solid into a Last Light), then every source drawn.
 fn frame(e: &mut Editor) -> Arc<Frame> {
-    let _ = e.tick_ambient(1.0);
+    let now = e.sources.time().max(1.0);
+    let _ = e.tick_ambient(now);
     e.sync_live_sources();
     e.poll_sources_now(true);
     Arc::clone(e.sources.frame("ll").unwrap())
 }
 
-/// The bottom-left corner, far from the night glow at the floor's middle.
-fn corner(f: &Frame) -> [u8; 4] {
-    f.pixel(0, i64::from(f.height) - 1)
+/// The picture `seconds` later, frame by frame: the light eases to where it should be.
+fn later(e: &mut Editor, seconds: f64) -> Arc<Frame> {
+    let end = e.sources.time() + seconds;
+    while e.sources.time() < end {
+        let t = e.sources.time() + 0.5;
+        e.sources.set_time(t);
+        let _ = frame(e);
+    }
+    frame(e)
+}
+
+/// The middle of the wall, above the night glow.
+fn wall(f: &Frame) -> u8 {
+    f.pixel(i64::from(f.width / 2), i64::from(f.height / 2))[0]
 }
 
 fn brightest_red(f: &Frame) -> u8 {
@@ -58,7 +70,7 @@ fn see(motion: f64) -> Option<PresenceReading> {
 }
 
 #[test]
-fn an_empty_room_brings_last_light_s_sunset_forward_and_somebody_coming_back_puts_it_back() {
+fn an_empty_room_starts_the_sunset_early_and_somebody_coming_back_gets_the_light_back() {
     // 22:00 is daylight for a 23:00 bedtime with a 30-minute sunset.
     let mut e = last_light_room(22.0);
     assert!(
@@ -66,17 +78,16 @@ fn an_empty_room_brings_last_light_s_sunset_forward_and_somebody_coming_back_put
         "Last Light on the wall wants presence"
     );
     e.feed_presence(0.0, see(0.6));
-    let day = frame(&mut e);
-    assert!(corner(&day)[0] > 150, "daylight wash: {:?}", corner(&day));
+    let day = later(&mut e, 70.0);
+    assert!(wall(&day) > 120, "daylight wash: {}", wall(&day));
 
-    // An hour with nobody seen: 45 minutes early, the sunset runs 21:45 to 22:15, half way
-    // up at 22:00, so the floor is dark.
+    // An hour with nobody seen: the sunset started after half of it, and is over.
     e.feed_presence(5.0, see(0.0));
     e.feed_presence(3605.0, see(0.0));
     assert_eq!(e.empty_room_minutes(), 60);
-    let early = frame(&mut e);
+    let early = later(&mut e, 30.0);
     assert_eq!(e.sources.last_light_room().empty_minutes, 60);
-    assert_eq!(corner(&early), [0, 0, 0, 255], "the floor went dark early");
+    assert_eq!(wall(&early), 0, "dark early");
 
     // Somebody walks in: the room is not empty, and the evening is the clock's again. A dark
     // room wakes only to motion that lasts `wake_secs` (one frame of light is nobody), so
@@ -85,12 +96,10 @@ fn an_empty_room_brings_last_light_s_sunset_forward_and_somebody_coming_back_put
     e.feed_presence(3606.0, see(0.6));
     e.feed_presence(3606.0 + wake + 0.1, see(0.6));
     assert_eq!(e.empty_room_minutes(), 0);
-    let back = frame(&mut e);
-    assert!(
-        corner(&back)[0] > 150,
-        "daylight again: {:?}",
-        corner(&back)
-    );
+    let first = later(&mut e, 1.0);
+    assert!(wall(&first) < 40, "not at once: {}", wall(&first));
+    let back = later(&mut e, 65.0);
+    assert!(wall(&back) > 120, "daylight again: {}", wall(&back));
 }
 
 #[test]
@@ -100,26 +109,64 @@ fn without_presence_the_room_is_never_counted_empty() {
     assert!(!e.presence_wants_camera());
     e.feed_presence(0.0, see(0.0));
     e.feed_presence(3600.0, see(0.0));
-    let f = frame(&mut e);
+    let f = later(&mut e, 70.0);
     assert_eq!(e.sources.last_light_room().empty_minutes, 0);
+    assert!(wall(&f) > 120, "the clock's daylight: {}", wall(&f));
+}
+
+#[test]
+fn evening_wind_down_and_last_light_make_one_night() {
+    // 02:00, the wind-down on by hand: the night glow is as bright on the wall as without it.
+    let mut e = last_light_room(2.0);
+    e.project.night_mode.max_luminance = 0.3;
+    let alone = brightest_red(&later(&mut e, 5.0));
+    e.project.night_mode.enabled = true;
+    let drawn = brightest_red(&later(&mut e, 5.0));
+    let over = e.sources.last_light_room().over;
+    assert!((over.dims_to - 0.3).abs() < 1e-6, "{over:?}");
+    let on_the_wall = f32::from(drawn) * over.dims_to;
     assert!(
-        corner(&f)[0] > 150,
-        "the clock's daylight: {:?}",
-        corner(&f)
+        (on_the_wall - f32::from(alone)).abs() < 3.0,
+        "{on_the_wall} on the wall, {alone} by itself"
     );
+    // A Path Light finds something to light where this light is black.
+    let now = e.sources.time();
+    assert!(e.trigger_path_light(now, 60.0, 0.1, 0.9, Vec::new()));
+    let lit = later(&mut e, 5.0);
+    let seen = f32::from(wall(&lit)) * e.sources.last_light_room().over.dims_to;
+    assert!((seen - 25.5).abs() < 4.0, "a tenth of the light: {seen}");
+}
+
+#[test]
+fn a_room_asleep_wakes_to_a_dark_wall_not_to_a_bright_one() {
+    // By day, asleep under the wind-down since a minute without anybody moving.
+    let mut e = last_light_room(12.0);
+    e.project.ambient.presence.enabled = false;
+    e.project.night_mode.enabled = true;
+    e.project.night_mode.sleep_after_minutes = 1;
+    let _ = later(&mut e, 90.0);
+    assert!(e.night_status().asleep);
+    assert!(e.sources.last_light_room().asleep);
+    // The wall comes back in two seconds; the light on it takes its minute.
+    e.project.night_mode.sleep_after_minutes = 0;
+    let first = later(&mut e, 3.0);
+    assert!(!e.night_status().asleep);
+    assert!(wall(&first) < 60, "not at once: {}", wall(&first));
+    assert!(wall(&later(&mut e, 65.0)) > 120);
 }
 
 #[test]
 fn the_projector_s_scan_gives_last_light_its_ledges() {
-    // 22:48: the sunset is 60 % up, past everything a plain wall holds; only a ledge stays lit.
+    // 22:48: three fifths down. A plain wall has a little light at its top, none in its middle;
+    // a ledge there still holds some.
     let mut e = last_light_room(22.8);
-    let plain = frame(&mut e);
-    assert!(
-        brightest_red(&plain) < 40,
-        "a plain wall is dark but for the night glow: {}",
-        brightest_red(&plain)
-    );
+    let plain = later(&mut e, 70.0);
     assert!(e.sources.last_light_room().scans.is_empty());
+    let on_the_ledge = |f: &Frame| {
+        let x = f64::from(f.width) * 0.35;
+        f.pixel(x as i64, i64::from(f.height / 2) - 1)[0]
+    };
+    assert!(on_the_ledge(&plain) < 60, "{}", on_the_ledge(&plain));
 
     let mut scan = crate::scan::leaning_scan("left");
     scan.features = vec![RoomFeature {
@@ -137,7 +184,7 @@ fn the_projector_s_scan_gives_last_light_its_ledges() {
         )
     }];
     e.scans.put(scan);
-    let shaped = frame(&mut e);
+    let shaped = later(&mut e, 2.0);
     let told = e
         .sources
         .last_light_room()
@@ -147,9 +194,9 @@ fn the_projector_s_scan_gives_last_light_its_ledges() {
         .unwrap();
     assert_eq!(told.ledges.len(), 1, "the scan's shelf");
     assert!(
-        brightest_red(&shaped) > 150,
+        on_the_ledge(&shaped) > 90,
         "the shelf holds the light: {}",
-        brightest_red(&shaped)
+        on_the_ledge(&shaped)
     );
     // The same scan is worked out once.
     let again = last_light_scan(&e.scans.get("left").unwrap());

@@ -223,6 +223,12 @@ impl SourceCore {
         src.set_room_light(self.room_light);
         src.set_last_light_room(&self.last_light_room);
         src.set_shown_aspect(crate::shown_aspect(project, id));
+        if crate::last_light_src::is_last_light_source(project, id) {
+            // At once, not at the next sync: until it is told, it is a plain solid, and a lamp
+            // that lights a dark bedroom for a frame wakes whoever sleeps there.
+            src.configure_project(project);
+            src.set_hour(self.hour);
+        }
         self.sources.insert(id.to_string(), src);
     }
 
@@ -264,12 +270,11 @@ impl SourceCore {
             }
         }
         src.configure_project(project);
-        if matches!(
+        let shaped = matches!(
             s.kind,
             SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
-        ) && src.set_shown_aspect(crate::shown_aspect(project, id))
-            && !src.is_live()
-        {
+        ) || crate::last_light_src::is_last_light_source(project, id);
+        if shaped && src.set_shown_aspect(crate::shown_aspect(project, id)) && !src.is_live() {
             if let Some(frame) = src.frame(time) {
                 cache.insert(id.to_string(), frame);
             }
