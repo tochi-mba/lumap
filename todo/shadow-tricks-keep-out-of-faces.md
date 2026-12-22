@@ -97,3 +97,5 @@ The test in the task (no pixel inside the mask brighter than the backlight, both
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: 'Head guard as in 4' pointed at a lost list number; it now names somebody-is-in-the-light, which owns the rule that light stays off people (D1). The only light meant for a face is face-follow-a-face-with-light.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U3: four to-dos change Shadow monsters / Shadow fill in crates/lumap-vision/src/shadowplay.rs: shadow-tricks-keep-out-of-faces (safety, first), roomfx-pops-and-whites, roomfx-first-seven-hear-the-room, roomfx-the-rest-to-4-7. Take them in that order, one at a time.
+
+Note (2026-12-22, crew4-shadow-tricks-keep-out-of-faces): Written 2026-12-22, not built or run: see docs/plans/untested/shadow-tricks-keep-out-of-faces.md. Split: shadow-monsters-grow-and-copy-you, shadow-light-knows-delay-and-blind-spots.

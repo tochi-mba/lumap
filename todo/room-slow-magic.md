@@ -1,88 +1,53 @@
 ---
 id: room-slow-magic
-title: Four room effects made for a camera that is seconds late
+title: Warm trail: where you walked, the wall glows like embers and cools over seconds
 status: open
 priority: 3
 area: vision
-files: [crates/lumap-vision/src/paint/mod.rs]
+files: [crates/lumap-session/src/room/nature.rs]
 depends: []
 added: 2026-12-15
 ---
+The first of four effects made for a camera that is 1 to 4 s late, so that lateness is the charm.
+The other three are tasks of their own: `room-leans-to-people`, `room-hold-to-wake`,
+`room-echo-line`.
 
-The plan: Slow magic.
+**Where it stands (2026-12-22).** The arithmetic is written and not built or run:
+`crates/lumap-vision/src/warm_trail.rs` (`WarmTrail`, `Watch`), with its tests; see
+`docs/plans/untested/room-slow-magic.md`. Nothing calls it: no person can reach it yet.
 
-**What:** A handful of things made for a camera that is 1 to 4 s late, so that lateness is the
-charm.
-**Why the user would notice:** The room answers people beautifully with the phone they already
-own.
-**How:** Four that use only what exists after proposals 1 to 3, and that I did not find on the
-to-do list:
-- **Warm trail:** where you walked, the wall glows like embers and cools over 20 s. Late by
-  nature.
-- **Echo line:** draw a line in the air; three seconds later the wall draws it back in light,
-  smoothed, with a pencil's sound from the laptop. The whole stroke is known by then, so it can be
-  made perfect: no shake, no lag to see.
-- **The room leans to you:** whatever is on the wall brightens by a quarter on the side where
-  people are, over 4 s.
-- **Hold to wake:** a ring of light breathes slowly as an invitation. A still hand for 2 s opens
-  it. It was moving already, so nobody sees the moment when the camera caught up. Rule for all:
-  change over seconds, never in a blink; never put the light *on* a moving hand; show at once what
-  lumap knows at once (sound, a ring), and bring what the camera knows later.
-**Files:** `vision/room_fx/`, `vision/paint/mod.rs`; the library.
-**Needs:** `what-the-camera-should-see` (done); a scan.
-**Risk and fallback:** No camera: each has a quiet version that wanders by itself.
-**Done when:** Each is judged on the wall with the pictures held 2 s late on purpose, and nothing
-on the wall looks like a mistake.
-**Size:** medium. **Value:** 4. **Sure:** 3.
+**This puts light where people are.** It is never written first: what is left is built, tested and
+read by a second agent before it lands. Do not loosen the four promises at the top of that file.
 
-Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on.
-Read from the code on 2026-12-15, not run: line numbers may have moved.
+What is left, one change:
 
-## Checked against the bar (2026-12-22)
+1. A `RoomEffect::WarmTrail` in `crates/lumap-core/src/project/camera.rs` (`ALL`, `label` "Warm
+   trail", `blurb`, `default_color` about `[1.0, 0.45, 0.15, 1.0]`, and an arm in each `const fn`),
+   `room_slug` in `crates/lumap-core/src/autoshow/mod.rs`, an arm in `render_room_effect` in
+   `crates/lumap-session/src/room.rs`, and a tile picture in `room_previews.rs` (glowing footprints
+   cooling to dark).
+2. The caller. `crates/lumap-session/src/room/nature.rs` is the nearest model, with these traps:
+   - `shadows::from_camera` returns the last mask for ever and never asks `Seen::stale`; a frozen
+     one would let light come up on somebody who has moved. When `seen.stale(now, vision.delay())`,
+     give a mask of no size (`Gray::new(0, 0)`): the trail stays dark. `None` is only for a show
+     with no camera, since it starts the spot that wanders by itself.
+   - `late` is all of it: now less `Seen::taken`, while `Seen::delay_known`; else `None`.
+   - The Simulated Wall's shadow is a `Watch` with `late: Some(0.0)`.
+   - `apply_clutter_mask` after `render`, as the others do.
+3. **A dark wall shows no shadows.** `shadow::mask` counts a place as shadowed only where the
+   projector should make it lighter, and `Runtime::shadow_watchers` leaves the effect's own light
+   out. Over black this effect finds nobody. Shadow fill answers that with a backlight pool
+   (`backlit` in `room.rs`, `shadowplay::pool`), which itself falls on people. Warm trail either
+   does the same, with the same steady pool, or says "Needs something light on the wall". Decide,
+   and write why.
+4. "Cools over" (5 to 60 s, 20 to start with) under the Effect list, with a parameter address. An
+   optional field with a default, but it is the show file: a built change.
+5. With no camera the panel says "With a camera this answers to people". A test that holds the
+   pictures 2 s late: `FakeCamera::stepped_timed` can delay them already.
 
-Where it plugs in (seen by grep, 2026-12-22): a room effect is a variant of `RoomEffect` in
-`crates/lumap-core/src/project/camera.rs` (`ALL`, `label`, `blurb`, `default_color`,
-`needs_camera`). Being in `ALL` puts it in the Effect list and among the Room FX tiles
-(`library_section` in `crates/lumap-app/src/editor/panels/steps/room.rs`), in the command
-palette (`panels/command_palette.rs`) and on the contact sheets
-(`crates/lumap-session/examples/room_fx_sheets.rs`). The drawing is a file in
-`crates/lumap-vision/src/room_fx/` built on `fx_kit.rs` (edges round a point, afterglow,
-easing, big moments); `crates/lumap-session/src/room.rs` runs it on the room thread at a third
-of the projector's size, 30 times a second (`room/nature.rs` is the model for a simulation with
-state). What it may read live is `LiveSignals` in `crates/lumap-session/src/room/signals.rs`
-(lamps and controllers, trigger, beat, bar energy, the Simulated Wall's pointer) and the
-camera's `Seen` in `crates/lumap-session/src/vision.rs`. Its tile picture is a drawing in
-`crates/lumap-app/src/editor/panels/steps/room_previews.rs`, whose test wants one of its own
-for every effect.
-
-Tiles: "Warm trail" (picture: glowing footprints cooling to dark), "Echo line" (a wobbly line
-beside a smooth bright copy), "Hold to wake" (a ring that breathes). "The room leans to you" is
-a switch, not a tile (see below).
-
-On a real bedroom wall: Warm trail: where someone walked, the wall glows like embers and cools over 20
-s. Echo line: a line drawn in the air comes back three seconds later, smoothed, in light, with
-a pencil's sound from the laptop. The room leans to you: whatever is on the wall is a quarter
-brighter on the side where people are, changing over 4 s. Hold to wake: a ring breathes slowly;
-a still hand for 2 s opens it. Each starts when put on and fades out over a second. All of them
-change over seconds, never in a blink, and never put light on a moving hand. With no camera each
-has a quiet version that wanders by itself.
-
-UI/UX for this effect:
-- These are four things. "The room leans to you" is not a tile of its own picture: it
-  changes whatever else is on the wall, so it is a switch ("Lean towards people") on the
-  room's settings, not a Room FX tile. "Hold to wake" opens something: say what (the task does
-  not): the simplest is that it brings the wall out of dark, the same as the existing wake.
-  Decide with the owner before building.
-- No camera: each tile still runs its quiet version, and the panel says "With a camera this
-  answers to people".
-- The camera's lag is the design: test each with the pictures held 2 s late on purpose (the
-  task's "done when"). The fake camera in the tests must be able to delay frames.
-- Echo line's pencil sound obeys the master volume and quiet hours.
-- Suggested settings: Warm trail "Cools over" (5 to 60 s); Echo line "Answers after" (1 to
-  5 s); Lean "How much" (0 to 0.5); Hold to wake "Hold for" (1 to 4 s).
-
-Safety, this effect: nothing here may flash by its nature (seconds, never a blink). Warm trail lights
-where people just were, not where they are: keep it behind them by at least the camera's lag.
+On a real wall: judge it with the pictures held 2 s late. The trail then shows only once people are
+far off or gone, because somebody may have turned back since the last picture. If that is too
+little to be worth having, the answer is a quicker camera, not a smaller distance.
 
 The same for every room effect, and so for this one:
 - Found in Design, Library, filter "Room FX"; one click on the tile puts it on the whole wall
@@ -119,15 +84,6 @@ Done looks like, by the real way in (besides what the task already lists):
 - the contact sheet looked at by a person, and the frame time written down;
 - on the real wall, the task's own "on the wall" line.
 
-Split when taken:
-One change each, in this order (cheapest and most forgiving first):
-1. Warm trail.
-2. The room leans to you (a switch, with a parameter address).
-3. Hold to wake (after the owner says what it opens).
-4. Echo line (needs the stroke smoothing and a sound).
-`crates/lumap-vision/src/paint/mod.rs` is the only file in the front matter; each part adds
-its own file under `crates/lumap-vision/src/room_fx/`.
-
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -136,6 +92,8 @@ its own file under `crates/lumap-vision/src/room_fx/`.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, w4/room-slow-magic): Written 2026-12-22, not built or run: see docs/plans/untested/room-slow-magic.md
