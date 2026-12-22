@@ -396,6 +396,7 @@ impl LumapApp {
         } else if launch.show {
             editor.enter_show_mode();
         }
+        editor.tell_what_waits_live();
         let heartbeat = Heartbeat::new();
         let freeze_log = flight::freeze_log(&heartbeat);
         Self {

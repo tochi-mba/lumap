@@ -507,6 +507,10 @@ fn apply_free_fix(
             state.settings_open = true;
             state.looks_wrong.open = false;
         }
+        CameraFreeFix::Readiness(Fix::AnswerNow) => {
+            editor.ask_here_now();
+            state.looks_wrong.open = false;
+        }
         CameraFreeFix::Readiness(Fix::Save) => actions.save = true,
         CameraFreeFix::Readiness(Fix::StoreCue) => {
             editor.store_cue("", state.cue_fade);

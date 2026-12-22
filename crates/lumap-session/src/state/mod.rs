@@ -291,6 +291,8 @@ pub struct Editor {
     pub recording: bool,
     /// What this computer agreed to for this show: camera view, microphone, internet.
     pub consents: crate::consents::Keeper,
+    /// What belongs to this computer and not to the show (see [`private_here`]).
+    here: private_here::Here,
     /// When the projectors' sync flash for a recording began, while it shows
     /// (`lumap_sources::recorder::multicam::flash_lit`).
     pub sync_flash: Option<Instant>,
@@ -548,6 +550,7 @@ impl Editor {
         content: Opening,
     ) -> Self {
         static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let here = private_here::Here::open(&mut project, path.as_deref(), consent_dir.as_deref());
         let file_said = crate::consents::ShowConsents::of(&project);
         let opening = crate::consents::gate(&mut project, path.as_deref(), consent_dir.as_deref());
         let consents = crate::consents::Keeper {
@@ -606,6 +609,7 @@ impl Editor {
             record_ask: None,
             recording: false,
             consents,
+            here,
             sync_flash: None,
             remote: None,
             scans: super::scan::ScanStore::default(),
@@ -763,6 +767,7 @@ impl Editor {
         said.extend(hooks_without_secret(&editor.project));
         // What the file turns on that this computer has not agreed to for this show.
         said.extend(editor.consents.opening.take());
+        said.extend(editor.here_opening());
         if !said.is_empty() {
             editor.status = said.join(" ");
         }
@@ -859,6 +864,7 @@ pub mod palette_sampler;
 pub mod phone_pointer;
 pub mod phones;
 pub mod player_seats;
+pub mod private_here;
 mod readiness;
 mod rebuild_song;
 pub mod reconcile;

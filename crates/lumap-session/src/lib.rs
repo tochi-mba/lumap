@@ -49,6 +49,7 @@ pub mod square;
 pub mod stage_kit;
 pub mod startup_plan;
 pub mod state;
+pub mod this_computer;
 pub mod update;
 pub mod vision;
 pub mod watchdog;

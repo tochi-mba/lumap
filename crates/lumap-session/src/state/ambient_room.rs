@@ -380,6 +380,9 @@ impl Editor {
     pub fn use_room_file(&mut self, path: PathBuf) -> bool {
         let kept = RoomAmbient::load_from_path(&path);
         self.room_file = Some(path);
+        if let Some(room) = &kept {
+            self.offer_safety_sources(&room.focus.safety_sources);
+        }
         kept.is_some_and(|room| self.take_room_ambient(&room))
     }
 
@@ -389,6 +392,11 @@ impl Editor {
         let Some(path) = self.room_file.clone() else {
             return;
         };
+        // An older lumap's safety alert sources are kept on this computer before they leave it.
+        let listed = RoomAmbient::load_from_path(&path).map(|r| r.focus.safety_sources);
+        if !self.offer_safety_sources(&listed.unwrap_or_default()) {
+            return;
+        }
         let room = RoomAmbient::capture(&self.project).unwrap_or_default();
         if let Err(e) = room.save_to_path(&path) {
             log::warn!("ambient room: {e}");

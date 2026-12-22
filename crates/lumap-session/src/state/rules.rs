@@ -369,6 +369,7 @@ impl Editor {
 
     /// Drains completed background outbound webhook results into `rules.webhook_status` without blocking.
     pub fn poll_webhooks(&mut self) -> usize {
+        self.say_held_call();
         let Some(dispatcher) = &self.rules.webhook else {
             return 0;
         };
@@ -729,7 +730,7 @@ impl Editor {
                 let address = "/show/blackout".to_string();
                 self.rule_param(address, ParamValue::Bool(*on), now_s, notes);
             }
-            _ => self.execute_room_action(action, now_s, notes),
+            _ => self.execute_room_action(action, &fired.rule_name, now_s, notes),
         }
     }
 
@@ -783,7 +784,13 @@ impl Editor {
 
     /// The actions that change the room's pictures: surfaces, flashes, atmospheres, pieces
     /// and the pet.
-    fn execute_room_action(&mut self, action: &RuleAction, now_s: f64, notes: &mut Vec<String>) {
+    fn execute_room_action(
+        &mut self,
+        action: &RuleAction,
+        from: &str,
+        now_s: f64,
+        notes: &mut Vec<String>,
+    ) {
         match action {
             RuleAction::ShowSurface { surface, visible } => {
                 let id = surface.trim().to_string();
@@ -877,7 +884,7 @@ impl Editor {
                 target_id,
                 service,
                 payload_json,
-            } => self.execute_webhook_action(target_id, service, payload_json, notes),
+            } => self.execute_webhook_action(from, (target_id, service, payload_json), notes),
             RuleAction::PathLight { .. } if self.night_status().asleep => {
                 self.trigger_path_light_from_rule(action, now_s);
             }
@@ -885,32 +892,32 @@ impl Editor {
         }
     }
 
+    /// Sends one call through the gate every call passes ([`Editor::target_for_call`]).
     fn execute_webhook_action(
         &mut self,
-        target_id: &str,
-        service: &str,
-        payload_json: &str,
+        from: &str,
+        (target_id, service, payload_json): (&str, &str, &str),
         notes: &mut Vec<String>,
     ) {
-        let tid = target_id.trim();
-        let Some(target) = self.project.smart_home.target(tid).cloned() else {
-            notes.push(format!("there is no smart home target called \"{tid}\""));
-            return;
-        };
         let allow_non_lan = self.project.smart_home.allow_non_lan;
-        let dispatcher = self
-            .rules
-            .webhook
-            .get_or_insert_with(lumap_control::webhook::WebhookDispatcher::new);
-        if let Err(err) = dispatcher.enqueue(
-            target,
-            service.to_string(),
-            payload_json.to_string(),
-            allow_non_lan,
-        ) {
-            self.rules
-                .webhook_status
-                .insert(tid.to_string(), (false, err.clone(), Instant::now()));
+        let sent = self
+            .target_for_call(from, target_id, service, payload_json)
+            .and_then(|target| {
+                self.rules
+                    .webhook
+                    .get_or_insert_with(lumap_control::webhook::WebhookDispatcher::new)
+                    .enqueue(
+                        target,
+                        service.to_string(),
+                        payload_json.to_string(),
+                        allow_non_lan,
+                    )
+            });
+        if let Err(err) = sent {
+            self.rules.webhook_status.insert(
+                target_id.trim().to_string(),
+                (false, err.clone(), Instant::now()),
+            );
             notes.push(err);
         } else {
             self.rules.sent_out = self.rules.sent_out.wrapping_add(1);

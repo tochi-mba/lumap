@@ -657,6 +657,10 @@ impl Editor {
         if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
             return;
         }
+        if !self.settle_private().safe {
+            self.status = format!("autosave failed: {}", super::private_here::NOT_SAFE_YET);
+            return;
+        }
         match crate::autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id) {
             Ok(()) => {
                 self.autosaved = Some(auto);

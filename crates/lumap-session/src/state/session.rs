@@ -103,6 +103,11 @@ impl Editor {
         // A rule still being tried is ended first: the file never keeps what was only tried as
         // the clean show (`rule_tries.rs`).
         let try_ended = self.settle_try_for_saving();
+        // What belongs to this computer is on its disk before the file is written without it.
+        let settled = self.settle_private();
+        if !settled.safe {
+            return Err(super::private_here::NOT_SAFE_YET.into());
+        }
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
         // Another file's autosave is not this window's to delete: it is checked against that
@@ -164,10 +169,18 @@ impl Editor {
         self.dirty = false;
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());
+        let here_kept = self.here_saved_as(path) && settled.kept;
         if !left_behind.is_empty() {
             let what = left_behind.join(", ");
             log::warn!("not brought beside the show: {what}");
             self.status = format!("saved {}. Still in its old place: {what}", path.display());
+        }
+        if !here_kept {
+            self.status = format!(
+                "saved {}. {}",
+                path.display(),
+                crate::this_computer::NOT_NOW
+            );
         }
         if let Some(ended) = try_ended {
             self.status = format!("{}. {ended}", self.status.trim_end_matches('.'));
@@ -314,6 +327,9 @@ impl Editor {
         // One still on offer is somebody's unsaved work until they have said what to do with it.
         if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
             return Ok(false);
+        }
+        if !self.settle_private().safe {
+            return Err(super::private_here::NOT_SAFE_YET.into());
         }
         autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id)
             .map_err(|e| e.to_string())?;
@@ -526,6 +542,7 @@ impl Editor {
             Ok(mut p) => {
                 // A draft is a show's file like any other: it turns on only what this computer
                 // agreed to for the show, and what it says is what saving writes back.
+                self.take_in_private(&mut p);
                 let said = crate::consents::ShowConsents::of(&p);
                 let off = crate::consents::gate(
                     &mut p,
@@ -544,8 +561,8 @@ impl Editor {
                 self.autosave_adopted = Some((auto.clone(), autosave::written_by(&auto)));
                 self.autosaved = Some(auto);
                 self.status = "recovered autosave; save to keep it".into();
-                if let Some(off) = off {
-                    self.status = format!("{}. {off}", self.status);
+                for more in off.into_iter().chain(self.here_opening()) {
+                    self.status = format!("{}. {more}", self.status.trim_end_matches('.'));
                 }
                 true
             }
@@ -562,6 +579,9 @@ impl Editor {
         // in the settings folder.
         if let Some(auto) = self.recovery.take() {
             autosave::remove(&auto);
+            if autosave::draft_autosave_path().as_ref() == Some(&auto) {
+                self.here_draft_gone();
+            }
         }
     }
 
@@ -572,6 +592,9 @@ impl Editor {
         if let Some(auto) = self.autosaved.take() {
             if self.recovery.as_ref() != Some(&auto) && self.wrote_autosave(&auto) {
                 autosave::remove(&auto);
+                if self.path.is_none() {
+                    self.here_draft_gone();
+                }
             }
         }
         if let Some(path) = self.path.clone() {

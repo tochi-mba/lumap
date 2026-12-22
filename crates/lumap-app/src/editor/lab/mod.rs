@@ -519,6 +519,7 @@ impl LabCore {
             }
             LabRequest::UiInput(event) => {
                 self.ensure_plugin(ctx);
+                plugin::was_refused(ctx);
                 match self.queue_input(&event) {
                     Ok(()) => self.waits.push(Wait::Input { pending }),
                     Err(e) => pending.reply(Reply::Error(404, e)),
@@ -888,8 +889,12 @@ impl LabCore {
                 None
             }
             Wait::Input { pending } => {
-                if self.plugin_state(|s| s.queue.is_empty()) {
-                    pending.reply(Reply::Json(serde_json::json!({ "ok": true })));
+                if self.plugin_state(|s| s.queue.is_empty() && s.settled_frames > 0) {
+                    pending.reply(if plugin::was_refused(ctx) {
+                        Reply::Error(403, plugin::ONLY_A_PERSON.into())
+                    } else {
+                        Reply::Json(serde_json::json!({ "ok": true }))
+                    });
                     None
                 } else {
                     ctx.request_repaint();

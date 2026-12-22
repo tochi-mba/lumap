@@ -54,8 +54,10 @@ pub struct FocusConfig {
     /// The sources the owner marked as safety: the topics or app names a smoke alarm, a carbon
     /// monoxide sensor or the doorbell sends its notifications under. Only a notification from
     /// one of these counts as a safety alert (it breaks through Focus and *Keep personal on
-    /// phone*); what a notification says never makes it one.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// phone*); what a notification says never makes it one. The list is this computer's: it is
+    /// read from an older show's file only to ask the person about it, and never written there
+    /// (see [`crate::private_parts`]).
+    #[serde(default, skip_serializing)]
     pub safety_sources: Vec<String>,
 }
 
@@ -394,9 +396,7 @@ mod tests {
         assert!(!cfg.is_safety_source("Messages"));
         let encoded = toml::to_string(&cfg).unwrap();
         let back: FocusConfig = toml::from_str(&encoded).unwrap();
-        assert_eq!(back, cfg);
-        assert!(!toml::to_string(&FocusConfig::default())
-            .unwrap()
-            .contains("safety_sources"));
+        assert_eq!(back, FocusConfig::default(), "the list is never written");
+        assert!(!encoded.contains("safety_sources"));
     }
 }

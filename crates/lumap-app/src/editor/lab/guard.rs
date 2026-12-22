@@ -62,6 +62,15 @@ pub fn watch_dialogs(app: &LumapApp, shared: &mut Shared, now: Instant) {
     shared.golive = seen(shared.golive, app.panels.golive);
     shared.settings = seen(shared.settings, app.panels.settings_open);
     shared.prompt = seen(shared.prompt, app.editor.pending.is_some());
+    shared.asks = seen(shared.asks, asks(app));
+}
+
+/// True while the show's own questions stand over the editor.
+fn asks(app: &LumapApp) -> bool {
+    crate::editor::panels::steps::smart_home_calls::stands_open(
+        &app.editor,
+        app.panels.golive || app.panels.settings_open,
+    )
 }
 
 /// True when the person at the editor interacted within [`NO_STEAL_WINDOW`].
@@ -105,6 +114,9 @@ fn hands_busy(app: &LumapApp, shared: &Shared, now: Instant) -> Option<&'static 
     }
     if theirs(app.editor.pending.is_some(), shared.prompt) {
         return Some("answering a prompt");
+    }
+    if theirs(shared.asks.is_some(), shared.asks) {
+        return Some("answering what the show asks");
     }
     None
 }

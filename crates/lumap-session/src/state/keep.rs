@@ -114,6 +114,21 @@ impl Editor {
         if !settled {
             return false;
         }
+        if let Some(path) = self.path.clone() {
+            // Both files are read and written again below: what either still holds that belongs
+            // to this computer is on its disk first, or they stay as they are for now.
+            self.take_in_file(&path);
+            self.take_in_file(&crate::autosave::autosave_path(&path));
+            if !self.settle_private().safe {
+                self.kept.last = Some(self.sources.time());
+                self.status = format!(
+                    "what was changed live was not saved: {}",
+                    super::private_here::NOT_SAFE_YET
+                );
+                log::warn!("{}", self.status);
+                return false;
+            }
+        }
         let patches = std::mem::take(&mut self.kept.patches);
         let ambient = std::mem::take(&mut self.kept.ambient);
         let rules = std::mem::take(&mut self.kept.rules);
@@ -123,6 +138,7 @@ impl Editor {
         };
         let put_into = |file: &Path| {
             Project::load(file).and_then(|mut show| {
+                show.take_private();
                 for patch in &patches {
                     if let Err(e) = show.apply_patch(patch) {
                         log::warn!("not kept in the show: {e}");

@@ -351,3 +351,102 @@ fn the_labs_go_keeps_the_go_guard_and_the_countdown() {
     let audit = h.state().editor.bus.recent_audit();
     assert_eq!(audit.back().unwrap().actor, Actor::Lab);
 }
+
+/// A show with a rule that calls a webhook, opened with this computer's settings in `dir`.
+fn a_show_that_asks(dir: &std::path::Path) -> Editor {
+    let show = dir.join("sent.lumap.toml");
+    let mut project = demo_project();
+    project.smart_home.targets = vec![lumap_core::smart_home::SmartHomeTarget {
+        id: "hook".into(),
+        name: "Lamp".into(),
+        url: "http://127.0.0.1:9/hook".into(),
+        bearer_token: String::new(),
+        is_home_assistant: false,
+    }];
+    project.rules = vec![lumap_core::rules::Rule {
+        id: "ring".into(),
+        name: "Ring".into(),
+        enabled: true,
+        trigger: lumap_core::rules::RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: true,
+        actions: vec![lumap_core::rules::RuleAction::CallWebhook {
+            target_id: "hook".into(),
+            service: String::new(),
+            payload_json: "{}".into(),
+        }],
+        cooldown_seconds: 0.0,
+    }];
+    project.save(&show).unwrap();
+    Editor::open_in(
+        &show,
+        lumap_sources::live_input::camera::backend(),
+        Some(dir.join("computer")),
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_lab_cannot_answer_what_a_show_asks_the_person() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = lab(a_show_that_asks(dir.path()));
+    assert!(ask(&mut h, LabRequest::UiTree).is_some());
+    let press = |h: &mut Ui, label: &str| {
+        // The window is the lab's to go on with here, so that nothing but the refusal is seen.
+        person(h, |p| {
+            p.asks = Some(plugin::Opened {
+                at: Instant::now(),
+                by_lab: true,
+            });
+        });
+        let click = UiEvent::Click {
+            label: label.into(),
+            nth: None,
+        };
+        ask(h, LabRequest::UiInput(click)).unwrap()
+    };
+    let refused = |reply: Reply| match reply {
+        Reply::Error(403, why) => assert_eq!(why, plugin::ONLY_A_PERSON),
+        other => panic!("a click answered {other:?}"),
+    };
+    refused(press(&mut h, "Send a message to Lamp"));
+    refused(press(&mut h, "Save my choices"));
+    let calls = h.state().editor.show_calls();
+    assert_eq!(
+        calls[0].say,
+        lumap_session::state::private_here::Say::Unanswered
+    );
+    assert!(!dir.path().join("computer/this-computer.toml").exists());
+    // A person's own click on the same buttons answers.
+    h.get_by_label_contains("Send a message to Lamp. ").click();
+    h.run_steps(4);
+    h.get_by_label("Save my choices").click();
+    h.run_steps(4);
+    let calls = h.state().editor.show_calls();
+    assert_eq!(calls[0].say, lumap_session::state::private_here::Say::Yes);
+}
+
+#[test]
+fn a_start_straight_into_the_show_leaves_a_notice_of_what_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    super::config_dir();
+    let launch = super::Launch {
+        project: None,
+        new_show: false,
+        open_show: false,
+        check_updates: false,
+        osc_port: Some(0),
+        show: true,
+        restart_on_stall: None,
+        remote_port: None,
+        lab: None,
+        resumed: None,
+        start_up: false,
+    };
+    let editor = a_show_that_asks(dir.path());
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let app = LumapApp::new(editor, &launch, super::monitors(), format);
+    assert!(app.editor.show_mode);
+    let waits = lumap_session::state::private_here::WAITS_LIVE;
+    assert_eq!(app.editor.problem.as_deref(), Some(waits));
+}

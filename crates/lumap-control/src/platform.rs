@@ -36,6 +36,41 @@ pub(crate) fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
     options.open(path)
 }
 
+/// Writes `text` to `path` whole or not at all, in a file only this user can read from the
+/// moment it exists (see [`folder_is_private`] for Windows): a file beside it first, then
+/// renamed over it. The old file is never removed before the rename has worked; one refused for
+/// a moment (an antivirus holding the file) is tried again a few times.
+///
+/// # Errors
+/// The folder or file could not be made, written or renamed; the old file is as it was.
+pub fn write_owner_only(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let mut file = create_owner_only(&tmp)?;
+    let mut done = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
+    drop(file);
+    if done.is_ok() {
+        for attempt in 0..4u64 {
+            std::thread::sleep(std::time::Duration::from_millis(25 * attempt));
+            done = std::fs::rename(&tmp, path);
+            if done.is_ok() {
+                return Ok(());
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    done
+}
+
 /// True when files this user makes in `dir` are readable by this user only, as far as can be
 /// told simply. On Unix that is the file's own mode (`create_owner_only`), so always true.
 /// On Windows a file takes its folder's permissions, and only the user's profile folder
@@ -631,6 +666,17 @@ pub fn delete_claude_key() -> Result<(), String> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_owner_only_file_is_written_over_whole_with_nothing_left_beside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("made").join("kept.toml");
+        write_owner_only(&file, "a longer first text").unwrap();
+        write_owner_only(&file, "second").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "second");
+        let beside = std::fs::read_dir(dir.path().join("made")).unwrap().count();
+        assert_eq!(beside, 1);
+    }
 
     #[test]
     fn os_secret_store_roundtrip_under_test_target() {

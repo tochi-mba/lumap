@@ -46,6 +46,46 @@ pub struct Opened {
     pub by_lab: bool,
 }
 
+/// Said to the lab when its click or typing met a control only a person may answer.
+pub const ONLY_A_PERSON: &str = "Refused: only a person at this computer may answer that. The \
+                                 lab can press Ask me later and go on.";
+
+/// Whether the lab's events are what the editor is acting on this frame.
+#[derive(Clone, Copy)]
+struct LabHand(bool);
+
+/// A control refused the lab since its last request.
+#[derive(Clone, Copy)]
+struct Refused;
+
+/// True while what happens in the editor is the lab's doing: its events came this frame, or were
+/// the last thing pressed here.
+#[must_use]
+pub fn is_the_lab(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<LabHand>(egui::Id::NULL))
+        .is_some_and(|hand| hand.0)
+}
+
+/// For a control that takes a yes: true when the lab pressed it, which is refused and said in
+/// the lab's answer.
+#[must_use]
+pub fn refuse_the_lab(ctx: &egui::Context) -> bool {
+    let lab = is_the_lab(ctx);
+    if lab {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL, Refused));
+    }
+    lab
+}
+
+/// Whether a control refused the lab since this was last asked.
+pub fn was_refused(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| {
+        let refused = d.get_temp::<Refused>(egui::Id::NULL).is_some();
+        d.remove::<Refused>(egui::Id::NULL);
+        refused
+    })
+}
+
 /// What the plugin and the lab share.
 #[derive(Default)]
 pub struct Shared {
@@ -68,6 +108,10 @@ pub struct Shared {
     pub settings: Option<Opened>,
     /// The question about unsaved changes, while it is asked.
     pub prompt: Option<Opened>,
+    /// What the show asks the person about, while it is asked.
+    pub asks: Option<Opened>,
+    /// Frames since the lab's last events reached the editor: what they did is known after one.
+    pub settled_frames: u8,
     /// True while a platform primary/secondary/middle pointer button is currently held down.
     pub pointer_down: bool,
     /// True when egui reported a focused text field wanting keyboard input on the last frame.
@@ -91,7 +135,7 @@ impl egui::Plugin for LabPlugin {
         "lumap-lab"
     }
 
-    fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         if input.viewport_id != ViewportId::ROOT {
             return;
         }
@@ -128,8 +172,17 @@ impl egui::Plugin for LabPlugin {
         }
         if let Some(batch) = s.queue.pop_front() {
             s.lab_at = Some(now);
+            s.settled_frames = 0;
             input.events.extend(batch);
+        } else {
+            s.settled_frames = s.settled_frames.saturating_add(1);
         }
+        // A frame with both is the lab's: a person's key never lends it a hand.
+        let lab = s.settled_frames == 0 && s.lab_at.is_some()
+            || s.lab_at
+                .is_some_and(|at| s.pressed_at.is_none_or(|p| p < at));
+        drop(s);
+        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL, LabHand(lab)));
     }
 
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {

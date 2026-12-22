@@ -47,6 +47,7 @@ A surface shown or hidden
 A tile's menu
 Above
 Accent colour
+Access token (kept on this computer)
 Across the room
 Action
 Active
@@ -120,6 +121,7 @@ Allow internet fetch (opt-in)
 Allow photos & approve
 Allow remote keyboard
 Allow sending room photos to Claude
+Allowed
 Also called
 Also locate controller light
 Alt+[ / Alt+]
@@ -135,6 +137,7 @@ AND IF
 Android
 Animated face
 Animation speed
+Answer now
 Any alert
 Any camera zone
 Any change
@@ -167,6 +170,7 @@ Ask
 Ask about this room, scan, or layout...
 Ask Claude
 Ask first
+Ask me later
 Asset browser
 Assistant budget
 Assistant name
@@ -755,6 +759,7 @@ Forget centre
 Forget it
 Forget its place
 Forget this control
+Forget token
 FR
 Frame colour
 Frame notification pictures
@@ -1252,6 +1257,7 @@ Noise
 None
 None active
 Normal
+Not allowed
 NOT FULL SCREEN
 Not great here - see below
 Not heard yet
@@ -1355,6 +1361,7 @@ Participating cameras
 Party
 Passes
 Paste & Send Clipboard
+Paste another to replace it
 Paste surface here
 Path
 Path to folder or file
@@ -1675,6 +1682,7 @@ Save as...
 Save camera
 Save clip with the show
 Save current spot...
+Save my choices
 Save name
 Save room spot...
 Save show
@@ -1961,6 +1969,7 @@ Stereo
 Still face
 Still to do
 Stop
+Stop allowing
 Stop clip
 Stop game
 Stop game mode
@@ -2076,6 +2085,7 @@ This file is missing
 This list
 This piece's style, backdrop dimming and sound
 This projector, fading out
+This show asks for your say
 This system gives no readings yet
 THROUGH THE PROJECTOR
 Thunder
@@ -2218,6 +2228,7 @@ Waiting for a control
 Waiting for audio...
 Waiting for the camera...
 Waiting for wall
+Waiting for you
 Waiting to join
 Waiting: not triggered yet
 Wake after motion for
@@ -2267,6 +2278,7 @@ What the camera sees
 What the countdown is for
 What the habit is
 What the projector sees
+What this show may call
 What to put up
 What went wrong
 What your AI sees
@@ -2558,5 +2570,4 @@ The projector
 It never does it
 Read more
 Projector Follow is checking the projector
-Change safety alert sources
 Smoke alarm, Doorbell

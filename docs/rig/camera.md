@@ -169,6 +169,10 @@ Saving never takes a yes out of the show's file just because this computer has n
 it: the file keeps saying what it said when you opened it, so the person who made the show
 still has it on at home. Only a switch you change here is saved as you set it.
 
+The addresses a show's rules may call are agreed to in the same way, and kept in
+`this-computer.toml` beside `consents.toml`: see
+[Automations](../ambient/automations.md#what-a-show-may-call-from-your-computer).
+
 ## Standard webcam vs optional dark-room depth sensors
 
 Standard RGB webcams are what lumap uses, and they need no extra drivers, adapters, or sidecars on

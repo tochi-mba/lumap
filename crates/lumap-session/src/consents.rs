@@ -425,7 +425,10 @@ fn read_book(dir: &Path) -> Found {
 }
 
 /// Takes the lock on the marker at `path`, trying again for `wait`.
-fn wait_for_lock(path: &Path, wait: std::time::Duration) -> Result<std::fs::File, String> {
+pub(crate) fn wait_for_lock(
+    path: &Path,
+    wait: std::time::Duration,
+) -> Result<std::fs::File, String> {
     let start = std::time::Instant::now();
     loop {
         match crate::folders::hold_lock(path) {

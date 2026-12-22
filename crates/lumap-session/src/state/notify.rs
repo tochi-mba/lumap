@@ -474,7 +474,10 @@ impl Editor {
     /// Current Focus / Do Not Disturb settings.
     #[must_use]
     pub fn focus_config(&self) -> FocusConfig {
-        with_focus(self.session_id, |st| st.config.clone())
+        let mut config = with_focus(self.session_id, |st| st.config.clone());
+        // The list is this computer's, whatever the show or an undone step says.
+        config.safety_sources = self.safety_sources().to_vec();
+        config
     }
 
     /// True when Focus / Do Not Disturb is active.
@@ -541,11 +544,20 @@ impl Editor {
 
     /// Updates Focus / Do Not Disturb settings cleanly, syncing freeze and voice state.
     pub fn edit_focus(&mut self, label: &str, f: impl FnOnce(&mut FocusConfig)) -> bool {
-        let before = self.focus_config();
+        let mut before = self.focus_config();
         let mut after = before.clone();
         f(&mut after);
         if after == before {
             return false;
+        }
+        // The safety alert sources are this computer's, not the show's: kept at once, no step.
+        let listed = std::mem::take(&mut after.safety_sources);
+        if listed != std::mem::take(&mut before.safety_sources) && !self.set_safety_sources(listed)
+        {
+            return false;
+        }
+        if after == before {
+            return true;
         }
         if after.enabled == before.enabled {
             with_focus_mut(self.session_id, |st| st.config = after.clone());

@@ -116,6 +116,57 @@ Home Assistant, a phone shortcut or any other service can tell lumap that someth
   in the status line, and a call to it is refused with the same reason in the status line. *Notification* webhooks are under *Connect other
   things*.
 
+### What a show may call from your computer
+
+A show someone sent you can hold rules and wall buttons that call an address on your home network.
+lumap makes none of those calls until you say yes on this computer. This is about **Call webhook /
+Home Assistant** actions only. Other things in a show can still reach out by themselves: a network
+camera a show names is connected to when its picture is needed, and a widget's *Allow internet
+fetch* has [its own tick](../rig/camera.md#agreed-to-on-this-computer-for-this-show). Open shows
+only from people you trust.
+
+- Opening such a show asks once, in one window: *This show asks for your say*. Each call has a box:
+  what it does, what it acts on or sends, whether your saved access token goes with it, which rules
+  want it and the address. Every box starts off. Tick what you want and press **Save my choices**;
+  what you leave unticked stays off and is not asked again. **Ask me later** keeps everything off
+  until you answer.
+- A yes is for that address (its scheme, host, port and path), that Home Assistant service and
+  exactly what is sent. If the show's file later names another door, another address or another
+  message, lumap asks again. lumap sends the words in the rule as they are, so a rule that fires
+  many times is asked about once.
+- A rule that waits says *Waiting for you* on its card, with **Answer now** to open the window again.
+  One you said no to says that instead. The check before going live has a line for it too.
+- An address you type here yourself, or an action you change here for an address you already allowed,
+  counts as a yes. Shows you made before this version are asked about once too, because lumap cannot
+  tell who made them.
+- During a show lumap never asks. The call is not sent, the status line says so once, and the
+  question comes when the show is over. A held call is never sent late. A show that starts with the
+  computer leaves a notice on the editor's screen when something waits.
+- *What this show may call*, under **Smart home & webhooks**, lists every call with **Allow** and
+  **Stop allowing**. Only the host and path are shown, never what follows a `?`.
+- Only a person at the computer can answer: the lab's clicks on these controls, and on **Test
+  connection**, are refused.
+- If your access token would go to an address outside your home network, the question says that it
+  travels unencrypted, so others on the way could read it.
+- lumap does not follow a redirect: an answer that sends the call elsewhere counts as a failure.
+
+### Your access token stays on this computer
+
+The Home Assistant access token is kept in `this-computer.toml` in the settings folder and never in
+a show. It is plain text. In the usual settings folder only your user account can read it; if you
+moved that folder outside your user folder (`LUMAP_CONFIG_DIR`) on Windows, others may be able to,
+and the card says so. A token belongs to the one address you pasted it for. A Home Assistant address
+that says which home it is (such as your own internet name) is kept there too, so on another computer
+you type it again. **Forget token** takes the token off this computer.
+
+A show saved by an older lumap may still hold a token. Opening it asks whether to keep the token on
+this computer: tick it if the show is yours. The token leaves the show's file the next time the show
+is saved, whatever you answer; until you answer, lumap holds it on this computer without using it,
+and if it cannot, it leaves the file as it is and tells you. Every copy you already shared still
+holds it: make a new token in Home Assistant and delete the old one. `lumap migrate` and
+`lumap import-mapping` leave the token out as well and say so. They do not write over a show that
+holds one, as it would be lost: give them another file with `--out`.
+
 ## Conditions
 
 *Between hours*, *Ambient is on*, *Show is running*, and *Sun is up* (untick it for *After

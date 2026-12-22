@@ -66,8 +66,8 @@ impl Project {
     /// [`Project::repair`]).
     pub fn from_toml_repaired(text: &str) -> Result<(Self, Vec<String>), ProjectError> {
         let text = super::widget::repair_widget_sources(text);
-        let mut doc: toml::Table =
-            toml::from_str(&text).map_err(|e| ProjectError::Parse(e.to_string()))?;
+        let mut doc: toml::Table = toml::from_str(&text)
+            .map_err(|e| ProjectError::Parse(crate::private_parts::parse_words(&text, &e)))?;
         super::migrate(&mut doc)?;
         let mut project: Self = doc
             .try_into()

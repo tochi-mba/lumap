@@ -307,6 +307,8 @@ mod focus_tests {
         let mut e = Editor::new(demo_project(), None);
         let now = Instant::now();
         assert!(e.set_focus_enabled(true));
+        let computer = tempfile::tempdir().unwrap();
+        e.use_this_computer_in(computer.path());
         e.edit_focus("Mark safety", |c| c.safety_sources = vec!["safety".into()]);
         assert_eq!(
             e.dispatch_wall_toast("mail", "Sam sent a photo", [90, 180, 255], 3000, now),
@@ -340,6 +342,8 @@ mod focus_tests {
     fn receive_notice_softens_casual_wall_toast_and_preserves_safety_alert_in_focus() {
         let mut e = Editor::new(demo_project(), None);
         assert!(e.set_focus_enabled(true));
+        let computer = tempfile::tempdir().unwrap();
+        e.use_this_computer_in(computer.path());
         e.edit_focus("Mark safety", |c| c.safety_sources = vec!["alarm".into()]);
         let before = notices::newest();
         e.receive_notice(
@@ -367,6 +371,8 @@ mod focus_tests {
     fn words_never_make_a_personal_notification_a_safety_alert() {
         let mut e = Editor::new(demo_project(), None);
         e.set_keep_personal_on_phone(true);
+        let computer = tempfile::tempdir().unwrap();
+        e.use_this_computer_in(computer.path());
         e.edit_focus("Mark safety", |c| {
             c.safety_sources = vec!["Smoke alarm".into()];
         });

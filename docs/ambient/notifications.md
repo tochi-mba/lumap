@@ -93,7 +93,10 @@ remote, a notification stays off the wall (a quiet corner dot, or your phone's p
 Only a safety alert still reaches the wall, and lumap decides what is one by where it came from,
 never by what it says. List those sources in *Safety alert sources* on the Focus card: the app
 names or topics your smoke alarm, carbon monoxide sensor or doorbell send under, separated by
-commas (for example `Smoke alarm, Doorbell`; `focus.safety_sources` in the show file). Nothing is
-listed at first, so nothing breaks through until you list it. A message whose words say
+commas (for example `Smoke alarm, Doorbell`). The list is kept on this computer
+(`this-computer.toml` in the settings folder), for every show, and is never in a show you send.
+Nothing is listed at first, so nothing breaks through until you list it. A show saved by an older
+lumap may hold a list: opening it asks once whether to add those names to this computer's list, and
+none of them counts until you tick the box and save. A message whose words say
 "security code", "urgent" or "fire" is still personal unless its source is on that list, so a
 one-time code is never projected for the room to read.

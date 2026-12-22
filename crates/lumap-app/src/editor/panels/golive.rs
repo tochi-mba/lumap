@@ -33,6 +33,7 @@ pub fn sheet(
     checks.extend(editor.preflight_placed(placed, placed_checking));
     offer_scan_after_put_back(&mut checks, scan_again, drift, placed);
     checks.extend(editor.preflight_wall());
+    checks.extend(editor.preflight_here());
     checks.extend(Editor::preflight_recording(&state.record));
     // A controller the show counts on is looked for while the check is open.
     if editor.midi.is_some() || !editor.project.midi.mappings.is_empty() {
@@ -357,6 +358,10 @@ fn apply(
             go_to(Workspace::Perform, None, state);
         }
         Fix::Ambient => go_to(Workspace::Ambient, None, state),
+        Fix::AnswerNow => {
+            editor.ask_here_now();
+            state.golive = false;
+        }
     }
 }
 

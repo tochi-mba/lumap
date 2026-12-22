@@ -351,6 +351,7 @@ struct CardOps {
     put_back: Option<String>,
     replace: Option<Rule>,
     menu: Option<(String, super::rule_menu::Pick)>,
+    answer: bool,
 }
 
 fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -371,7 +372,14 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
         editor.put_back_rule(&id, Instant::now());
     }
     if let Some(edited) = ops.replace {
+        let lab = crate::editor::lab::plugin::is_the_lab(ui.ctx());
+        if let Some(before) = rules.iter().find(|r| r.id == edited.id && !lab) {
+            editor.typed_rule_calls(before, &edited);
+        }
         editor.replace_rule(edited);
+    }
+    if ops.answer {
+        editor.ask_here_now();
     }
     if let Some(id) = ops.remove {
         editor.remove_rule(&id);
@@ -412,6 +420,7 @@ fn rule_card(
             ui.push_id(&rule.id, |ui| {
                 card_header(ui, editor, rule, just_fired, ops);
                 sentence_lanes(ui, rule);
+                ops.answer |= super::smart_home_calls::rule_notice(ui, editor, rule);
                 trace_line(ui, editor, rule, ops);
                 cooldown_chips(ui, rule, ops);
 

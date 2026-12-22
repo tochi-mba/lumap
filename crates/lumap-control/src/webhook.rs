@@ -8,6 +8,9 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+mod address;
+pub use address::{address_of, call_address, CallAddress};
+
 /// Strict connect, write, and read timeout for outbound webhook calls.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -495,7 +498,20 @@ pub fn send_target_with_policy(
             resp.status
         ))
     } else {
-        Err(format!("Target returned HTTP {}.", resp.status))
+        Err(refused(resp.status))
+    }
+}
+
+/// What an answer that is neither a yes nor a refused token means. A redirect is an answer like
+/// any other: it is never followed, so a yes to one address is never a yes to where it points.
+fn refused(status: u16) -> String {
+    if (300..400).contains(&status) {
+        format!(
+            "Target pointed to another address (HTTP {status}); lumap does not follow it. Enter \
+             the address it moved to."
+        )
+    } else {
+        format!("Target returned HTTP {status}.")
     }
 }
 
@@ -552,7 +568,7 @@ pub fn test_connection_with_timeout(
     } else if resp.status == 401 || resp.status == 403 {
         Err(format!("Access token was rejected (HTTP {}).", resp.status))
     } else {
-        Err(format!("Target returned HTTP {}.", resp.status))
+        Err(refused(resp.status))
     }
 }
 
@@ -637,7 +653,9 @@ impl WebhookDispatcher {
                             message: format!("Sent (HTTP {status})"),
                         },
                         Err(err) => {
-                            log::warn!("smart home webhook {target_id:?} failed: {err}");
+                            // The reason may name the home's address, which the log never does:
+                            // it is on the target's card.
+                            log::warn!("smart home webhook {target_id:?} failed");
                             WebhookResult {
                                 target_id,
                                 target_name,
@@ -870,6 +888,43 @@ mod tests {
         assert!(captured[1].starts_with("POST /api/services/scene/turn_on HTTP/1.1\r\n"));
         assert!(captured[1].contains("Authorization: Bearer tok-123\r\n"));
         assert!(captured[1].ends_with(r#"{"entity_id":"scene.movie"}"#));
+    }
+
+    #[test]
+    fn a_redirect_is_never_followed() {
+        let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
+        elsewhere.set_nonblocking(true).unwrap();
+        let to = elsewhere.local_addr().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 512];
+            while !raw.ends_with(b"\r\n\r\n{}") {
+                let n = sock.read(&mut chunk).unwrap();
+                assert!(n > 0, "unexpected EOF");
+                raw.extend_from_slice(&chunk[..n]);
+            }
+            let resp = format!(
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{to}/\r\nContent-Length: 0\r\n\r\n"
+            );
+            sock.write_all(resp.as_bytes()).unwrap();
+        });
+        let target = SmartHomeTarget {
+            id: "moved".into(),
+            url: format!("http://127.0.0.1:{port}/hook"),
+            bearer_token: "tok-123".into(),
+            ..SmartHomeTarget::default()
+        };
+        let err = send_target(&target, "", "{}").unwrap_err();
+        server.join().unwrap();
+        assert!(err.contains("does not follow"), "{err}");
+        assert_eq!(
+            elsewhere.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "nobody called where it pointed"
+        );
     }
 
     #[test]

@@ -4,6 +4,7 @@
 
 use anyhow::{bail, Context};
 use clap::Args;
+use lumap_core::private_parts::PrivateParts;
 use lumap_core::project::{demo_project, Project};
 use lumap_core::words::count;
 use lumap_render::gpu::{GpuContext, GpuRenderer};
@@ -105,14 +106,46 @@ pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
     })
 }
 
+/// Refuses to write `target` when it is the show `from` itself and that file holds what lumap
+/// never writes in a show: nothing else may have it.
+fn refuse_to_lose(private: &PrivateParts, from: &Path, target: &Path) -> anyhow::Result<()> {
+    let one_file = match (from.canonicalize(), target.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => from == target,
+    };
+    if private.is_empty() || !one_file {
+        return Ok(());
+    }
+    let held: Vec<&str> = [
+        (!private.tokens.is_empty(), "a smart home access token"),
+        (
+            !private.homes.is_empty(),
+            "your Home Assistant's own address",
+        ),
+        (!private.safety_sources.is_empty(), "safety alert sources"),
+    ]
+    .into_iter()
+    .filter_map(|(holds, what)| holds.then_some(what))
+    .collect();
+    bail!(
+        "{} holds {}, which lumap no longer writes in a show, so writing over it would lose \
+         that. Nothing was written. Give another file with --out, or open the show in lumap and \
+         save it there: lumap keeps that on this computer first",
+        from.display(),
+        held.join(" and ")
+    );
+}
+
 /// `lumap migrate`. It writes the file as the editor would open it, so each repair it writes
 /// is said first.
 pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
-    let (project, repaired) = load_repaired(path)?;
-    for sentence in &repaired {
+    let (mut project, repaired) = load_repaired(path)?;
+    let private = project.take_private();
+    let target = out.unwrap_or(path);
+    refuse_to_lose(&private, path, target)?;
+    for sentence in repaired.into_iter().chain(private.left_out()) {
         println!("{sentence}");
     }
-    let target = out.unwrap_or(path);
     project
         .save(target)
         .with_context(|| format!("writing {}", target.display()))?;
@@ -438,10 +471,16 @@ pub fn import_mapping(
 ) -> anyhow::Result<ExitCode> {
     let mut p = load(project)?;
     let target = out.unwrap_or(project);
+    // Before anything is copied beside the show.
+    let private = p.take_private();
+    refuse_to_lose(&private, project, target)?;
     let (m, rep) = crate::mappings::apply_to_project(&mut p, Some(target), mapping)
         .map_err(anyhow::Error::msg)?;
     p.save(target)
         .with_context(|| format!("writing {}", target.display()))?;
+    for sentence in private.left_out() {
+        println!("{sentence}");
+    }
     println!(
         "applied \"{}\" to {} ({projectors}, {surfaces}, {} preserved, {scans})",
         m.name,

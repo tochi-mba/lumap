@@ -67,6 +67,7 @@ pub mod pet;
 pub mod piece_audio;
 pub mod playlist;
 pub mod presence;
+pub mod private_parts;
 pub mod project;
 pub mod room_clock;
 pub mod room_sound;

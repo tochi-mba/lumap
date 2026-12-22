@@ -95,6 +95,7 @@ impl Editor {
             n += 1;
         }
         target.id.clone_from(&id);
+        self.split_private_target(&mut target);
         let label = format!("Add smart home target {id}");
         if self.edit_named(label, move |p| p.smart_home.targets.push(target)) {
             Some(id)
@@ -109,10 +110,15 @@ impl Editor {
     }
 
     /// Updates an existing smart home target, coalescing live typing until `commit`.
-    pub fn update_smart_home_target_live(&mut self, commit: bool, target: SmartHomeTarget) -> bool {
+    pub fn update_smart_home_target_live(
+        &mut self,
+        commit: bool,
+        mut target: SmartHomeTarget,
+    ) -> bool {
         let Some(before) = self.project.smart_home.target(&target.id).cloned() else {
             return false;
         };
+        self.split_private_target(&mut target);
         if before == target {
             if commit {
                 self.history.commit();

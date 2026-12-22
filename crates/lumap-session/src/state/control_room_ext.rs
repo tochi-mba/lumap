@@ -451,13 +451,8 @@ impl Editor {
                 service,
                 payload_json,
             } => {
-                let tid = target_id.trim();
-                let target = self
-                    .project
-                    .smart_home
-                    .target(tid)
-                    .cloned()
-                    .ok_or_else(|| format!("Unknown smart home target \"{tid}\""))?;
+                let target =
+                    self.target_for_call("A wall button", target_id, service, payload_json)?;
                 let lan = self.project.smart_home.allow_non_lan;
                 super::spatial_menu::enqueue_wall_webhook(
                     self.session_id,

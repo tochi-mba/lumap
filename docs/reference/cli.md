@@ -95,7 +95,7 @@ lumap validate show.lumap.toml
 
 ## lumap migrate
 
-Rewrite a project file in the current schema, as lumap opens it, saying what it put right.
+Rewrite a project file in the current schema, as lumap opens it, saying what it put right. A show that holds a smart home access token, a home address or safety alert sources is not written over: give --out, and they stay out of the new file.
 
 ```text
 lumap migrate [OPTIONS] <PROJECT>
@@ -208,7 +208,7 @@ lumap export-mapping show.lumap.toml -o hall.lumap-map.toml --name Hall
 
 ## lumap import-mapping
 
-Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content.
+Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content. A show that holds a smart home access token, a home address or safety alert sources is not written over: give --out, and they stay out of the new file.
 
 ```text
 lumap import-mapping [OPTIONS] <PROJECT> <MAPPING>

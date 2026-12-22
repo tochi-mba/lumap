@@ -724,13 +724,16 @@ mod smart_home_hook_tests {
         });
 
         let mut e = Editor::new(demo_project(), None);
-        e.add_smart_home_target(SmartHomeTarget {
+        let computer = tempfile::tempdir().unwrap();
+        e.use_this_computer_in(computer.path());
+        e.add_typed_smart_home_target(SmartHomeTarget {
             id: "ha_main".into(),
             name: "Home Assistant".into(),
             url: format!("http://127.0.0.1:{port}"),
-            bearer_token: "ha-tok".into(),
+            bearer_token: String::new(),
             is_home_assistant: true,
         });
+        assert!(e.keep_smart_home_token("ha_main", "ha-tok"));
         e.add_rule(Rule {
             id: "call_ha".into(),
             name: "Turn off lights".into(),
@@ -745,6 +748,7 @@ mod smart_home_hook_tests {
             }],
             cooldown_seconds: 0.0,
         });
+        assert!(e.allow_call(&e.show_calls()[0].clone()));
 
         let count = e.dispatch_notification(Notification::new("show", "Movie", ""), 5.0);
         assert_eq!(count, 1);

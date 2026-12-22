@@ -120,6 +120,8 @@ pub enum Fix {
     Control,
     /// Open the ambient room, where its sounds are.
     Ambient,
+    /// Ask what the show wants the person's say about.
+    AnswerNow,
 }
 
 impl Fix {
@@ -142,6 +144,7 @@ impl Fix {
             Self::MasterFull => "Master to full",
             Self::Control => "Open Control",
             Self::Ambient => "Open Ambient",
+            Self::AnswerNow => "Answer now",
         }
     }
 }

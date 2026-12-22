@@ -133,6 +133,8 @@ enum Command {
         project: PathBuf,
     },
     /// Rewrite a project file in the current schema, as lumap opens it, saying what it put right.
+    /// A show that holds a smart home access token, a home address or safety alert sources is not
+    /// written over: give --out, and they stay out of the new file.
     Migrate {
         /// Project file.
         project: PathBuf,
@@ -192,6 +194,8 @@ enum Command {
         no_scans: bool,
     },
     /// Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content.
+    /// A show that holds a smart home access token, a home address or safety alert sources is not
+    /// written over: give --out, and they stay out of the new file.
     ImportMapping {
         /// Target show `.lumap.toml`.
         project: PathBuf,
