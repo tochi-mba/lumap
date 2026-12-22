@@ -38,18 +38,23 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["birthday", "celebration"],
-        looks: &["Disco floor", "Kaleido", "Sky lanterns", "Laser lissajous", "Neon outline"],
+        looks: &["Disco floor", "Kaleido", "Sky lanterns", "Laser lissajous", "Sing to the door", "Neon outline"],
         effects: &["Bouncing light"],
     },
     Occasion {
         words: &["party", "club", "rave", "dance", "dancing", "dj"],
-        looks: &["Disco floor", "Laser lissajous", "Kaleido", "Neon outline", "Somebody's in there", "Plasma"],
+        looks: &["Disco floor", "Laser lissajous", "Kaleido", "Neon outline", "Somebody's in there", "Sing to the door", "Plasma"],
         effects: &["Tesla arcs", "Bouncing light"],
     },
     Occasion {
         words: &["concert", "gig", "band", "stage"],
         looks: &["Laser lissajous", "Scanner", "Neon outline", "Disco floor", "Plasma"],
         effects: &["Tesla arcs"],
+    },
+    Occasion {
+        words: &["singing", "karaoke", "voice", "choir", "whistle"],
+        looks: &["Sing to the door"],
+        effects: &[],
     },
     Occasion {
         words: &["wedding", "engagement", "proposal", "marriage"],
@@ -73,7 +78,7 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["kids", "kid", "children", "child", "playroom"],
-        looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet"],
+        looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet", "Sing to the door"],
         effects: &["Marble run", "Bouncing light", "Letters"],
     },
     Occasion {

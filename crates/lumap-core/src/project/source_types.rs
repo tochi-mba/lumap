@@ -95,6 +95,9 @@ pub enum GeneratorKind {
     InkFlow,
     /// Laser ribbons tracing turning three-dimensional Lissajous figures over a fan of rays.
     LissajousLaser,
+    /// Sing to the door: grains of light gathering into the pattern of the note that is sung in
+    /// the room (Chladni's figures), and bursting into the next one.
+    SingToTheDoor,
     /// Cherry blossom petals tumbling across the picture.
     CherryDrift,
     /// Sky lanterns rising at three depths, their flames flickering.

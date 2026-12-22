@@ -354,6 +354,7 @@ mod setlist_recent_tests;
 mod setup_tests;
 mod shortcut_tests;
 mod show_tests;
+mod sing_tests;
 mod slider_tests;
 mod soundtrack_tests;
 mod spend_keep_tests;

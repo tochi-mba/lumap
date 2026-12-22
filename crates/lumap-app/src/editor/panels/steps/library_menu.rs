@@ -164,6 +164,11 @@ pub(super) fn source_to_tile(project: &Project, surface_id: &str, source_id: &st
     }
     let src = project.source(source_id)?;
     match &src.kind {
+        // Each surface has a source of its own for this look.
+        kind if lumap_session::room_ear::listens(kind) => LOOKS
+            .iter()
+            .position(|l| l.kind == lumap_core::project::GeneratorKind::SingToTheDoor)
+            .map(Tile::Look),
         SourceKind::Pet(_) => Some(Tile::Pet),
         SourceKind::Illusion(c) => Some(Tile::Illusion(c.shape)),
         SourceKind::Camera { .. } => Some(Tile::Camera),

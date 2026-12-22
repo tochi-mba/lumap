@@ -92,6 +92,7 @@ pub mod setup;
 mod setup_blend;
 mod setup_checks;
 pub mod show;
+pub mod sing_ui;
 pub(in crate::editor) mod smart_home_calls;
 pub mod snow_dome_ui;
 pub mod soundtrack;

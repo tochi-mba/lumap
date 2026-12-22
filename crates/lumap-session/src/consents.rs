@@ -1,7 +1,8 @@
 //! What this computer has agreed to, show by show: the companion looking through the camera,
-//! listening through the microphone and a widget fetching from the internet.
+//! listening through the microphone, a look that is sung to hearing the room and a widget
+//! fetching from the internet.
 //!
-//! A show file still says yes or no to each (`companion.allow_camera_view`, `companion.mic.enabled`,
+//! A show file still says yes or no to each (`companion.allow_camera_view`, `companion.mic.enabled`, `room_ear`,
 //! a widget's `allow_internet`), but a file someone sent must not arrive with consent given. So
 //! each is on only when the file says yes and this computer said yes for that show. What this
 //! computer said is kept in `consents.toml` beside the settings, keyed by the show file's full
@@ -73,7 +74,7 @@ fn write_book(path: &Path, text: &str) -> Result<(), String> {
     Err(last.map_or_else(|| "not renamed".into(), |e| e.to_string()))
 }
 
-/// The three consents of one show.
+/// The consents of one show.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ShowConsents {
@@ -81,6 +82,9 @@ pub struct ShowConsents {
     pub camera_view: bool,
     /// The companion may listen through the microphone.
     pub microphone: bool,
+    /// The looks that are sung to may hear the room through the microphone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub room_ear: bool,
     /// The widgets, by source id, that may fetch from the internet.
     pub internet: BTreeSet<String>,
 }
@@ -92,6 +96,7 @@ impl ShowConsents {
         Self {
             camera_view: project.companion.allow_camera_view,
             microphone: project.companion.mic.enabled,
+            room_ear: project.room_ear,
             internet: project
                 .sources
                 .iter()
@@ -106,7 +111,7 @@ impl ShowConsents {
     /// True when nothing is turned on.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        !self.camera_view && !self.microphone && self.internet.is_empty()
+        !self.camera_view && !self.microphone && !self.room_ear && self.internet.is_empty()
     }
 
     /// What `self` turns on that `given` does not.
@@ -115,6 +120,7 @@ impl ShowConsents {
         Self {
             camera_view: self.camera_view && !given.camera_view,
             microphone: self.microphone && !given.microphone,
+            room_ear: self.room_ear && !given.room_ear,
             internet: self.internet.difference(&given.internet).cloned().collect(),
         }
     }
@@ -125,6 +131,7 @@ impl ShowConsents {
         Self {
             camera_view: self.camera_view || other.camera_view,
             microphone: self.microphone || other.microphone,
+            room_ear: self.room_ear || other.room_ear,
             internet: self.internet.union(&other.internet).cloned().collect(),
         }
     }
@@ -137,7 +144,8 @@ impl ShowConsents {
         self.without(&before.without(now)).and(&now.without(before))
     }
 
-    /// The name of each switch `self` turns on (`camera_view`, `microphone`, `internet/<id>`).
+    /// The name of each switch `self` turns on (`camera_view`, `microphone`, `room_ear`,
+    /// `internet/<id>`).
     #[must_use]
     pub fn switches(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -146,6 +154,9 @@ impl ShowConsents {
         }
         if self.microphone {
             out.push("microphone".to_string());
+        }
+        if self.room_ear {
+            out.push("room_ear".to_string());
         }
         out.extend(self.internet.iter().map(|id| format!("internet/{id}")));
         out
@@ -157,6 +168,7 @@ impl ShowConsents {
         Self {
             camera_view: self.camera_view && keep("camera_view"),
             microphone: self.microphone && keep("microphone"),
+            room_ear: self.room_ear && keep("room_ear"),
             internet: self
                 .internet
                 .iter()
@@ -174,6 +186,9 @@ impl ShowConsents {
         if self.microphone {
             project.companion.mic.enabled = false;
         }
+        if self.room_ear {
+            project.room_ear = false;
+        }
         for s in &mut project.sources {
             if let SourceKind::Widget(w) = &mut s.kind {
                 if self.internet.contains(&s.id) {
@@ -190,6 +205,9 @@ impl ShowConsents {
         }
         if self.microphone {
             project.companion.mic.enabled = true;
+        }
+        if self.room_ear {
+            project.room_ear = true;
         }
         for s in &mut project.sources {
             if let SourceKind::Widget(w) = &mut s.kind {
@@ -219,6 +237,12 @@ impl ShowConsents {
                 and_list(&companion_switches)
             ));
         }
+        if self.room_ear {
+            places.push(format!(
+                "{} in the settings of Sing to the door",
+                crate::room_ear::LISTEN
+            ));
+        }
         if !self.internet.is_empty() {
             places.push("Allow internet fetch (opt-in) in the widget's settings".to_string());
         }
@@ -239,6 +263,9 @@ impl ShowConsents {
         }
         if self.microphone {
             what.push("listening through the microphone".to_string());
+        }
+        if self.room_ear {
+            what.push("listening for singing through the microphone".to_string());
         }
         if !self.internet.is_empty() {
             let ids: Vec<&str> = self.internet.iter().map(String::as_str).collect();

@@ -5,6 +5,7 @@
 use crate::project::{BlendMode, GeneratorCategory, GeneratorKind, Project, Source, SourceKind};
 
 pub mod occasions;
+mod own;
 
 /// One ready-made look.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -101,7 +102,11 @@ impl Look {
         let Some(shown) = project.surface(surface).map(|s| s.source.clone()) else {
             return false;
         };
-        let id = self.put_source(project);
+        let id = if own::is_own(self) {
+            own::put_source(self, project, surface)
+        } else {
+            self.put_source(project)
+        };
         project.put_on(surface, &id);
         if shown != id {
             if let Some(s) = project.surface_mut(surface) {
@@ -615,6 +620,14 @@ pub const LOOKS: &[Look] = &[
         blend: BlendMode::Add, audio_reactive: true,
         blurb: "Laser ribbons tracing turning Lissajous figures over a fan of rays that flares on the beat when it moves with the music.",
     },
+    Look {
+        name: "Sing to the door",
+        kind: GeneratorKind::SingToTheDoor,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "Grains of light draw the pattern of the note you sing, and burst into the next one. Put it on a door, a round table or a poster.",
+    },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, audio_reactive: false, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
     Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, audio_reactive: false, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
     Look {
@@ -751,6 +764,7 @@ mod tests {
                 "Disco floor",
                 "Kaleido",
                 "Laser lissajous",
+                "Sing to the door",
                 "Plasma"
             ]
         );

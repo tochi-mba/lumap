@@ -42,6 +42,7 @@ pub mod record;
 pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
+pub mod room_note;
 pub mod sequence;
 pub mod sequence_late;
 pub mod showcase;
@@ -293,6 +294,10 @@ pub trait FrameSource: Send {
     fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
         false
     }
+    /// Told its own id in the show and whether the place it is shown in is round ([`shown_round`]).
+    /// Only *Sing to the door* listens: it asks for what is sung and plucked under that id, and
+    /// a round table has other figures than a door. Every other source ignores it.
+    fn set_place(&mut self, _id: &str, _round: bool) {}
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
@@ -529,7 +534,7 @@ pub fn open_source_with(
 }
 
 mod shape;
-pub use shape::{shown_aspect, size_at_aspect};
+pub use shape::{shown_aspect, shown_round, size_at_aspect};
 mod source_set;
 mod source_set_late;
 mod source_set_sync;

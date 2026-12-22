@@ -86,7 +86,8 @@ impl Plate {
 
     /// Shakes it at `step`.
     pub(super) fn sing(&mut self, step: i32) {
-        let lines = LINES * (step as f32 / 12.0 * LINES_AN_OCTAVE).exp2() / (self.ax * self.ay).sqrt();
+        let lines =
+            LINES * (step as f32 / 12.0 * LINES_AN_OCTAVE).exp2() / (self.ax * self.ay).sqrt();
         self.gap = 1.0 / lines;
         if self.round {
             self.petals(step, lines);
@@ -121,7 +122,8 @@ impl Plate {
             for m in 0..across {
                 let (kx, ky) = ((2 * m) as f32 / self.ax, (2 * n) as f32 / self.ay);
                 let off = kx * kx + ky * ky - lines * lines;
-                let push = drive[0] * sign(m + n) + drive[1] * sign(m) + drive[2] * sign(n) + drive[3];
+                let push =
+                    drive[0] * sign(m + n) + drive[1] * sign(m) + drive[2] * sign(n) + drive[3];
                 let weight = push * doubled(m) * doubled(n) * off / (off * off + blur * blur);
                 for (v, c) in row.iter_mut().zip(&wide[m * self.gx..]) {
                     *v += weight * c;
@@ -142,13 +144,16 @@ impl Plate {
         const TABLE: usize = 240;
         /// The table runs a little past the corner of the square round the plate.
         const REACH: f32 = 0.75;
-        let petals = PETALS[step.rem_euclid(12) as usize].min((lines * 1.5) as usize).max(3);
+        let petals = PETALS[step.rem_euclid(12) as usize]
+            .min((lines * 1.5) as usize)
+            .max(3);
         let sign = if step.rem_euclid(2) == 1 { 1.0 } else { -1.0 };
         self.ways.clear();
         for order in [0, petals, 2 * petals] {
-            self.ways.extend((0..=TABLE).map(|i| {
-                bessel(order as f32, i as f32 / TABLE as f32 * REACH * PI * lines)
-            }));
+            self.ways.extend(
+                (0..=TABLE)
+                    .map(|i| bessel(order as f32, i as f32 / TABLE as f32 * REACH * PI * lines)),
+            );
         }
         let table = |which: usize, r: f32| {
             let at = (r / REACH).min(0.999) * TABLE as f32;
@@ -215,9 +220,11 @@ impl Plate {
         }
     }
 
-    /// Where a grain of sand dropped at `p` comes to lie, and the way across the line it lies
-    /// on; `None` when it would leave the plate or find no line.
-    pub(super) fn sand(&self, mut p: [f32; 2]) -> Option<([f32; 2], [f32; 2])> {
+    /// Where a grain of sand dropped at `p` comes to lie, the way across the line it lies on,
+    /// and how broad that line is there (1 for most): sand lies broad where the plate hardly
+    /// moves on either side, as where two lines meet. `None` when it would leave the plate or
+    /// find no line.
+    pub(super) fn sand(&self, mut p: [f32; 2]) -> Option<([f32; 2], [f32; 2], f32)> {
         let most = 0.2 * self.gap;
         for _ in 0..7 {
             let [u, gx, gy] = self.at(p);
@@ -232,7 +239,8 @@ impl Plate {
         }
         let [u, gx, gy] = self.at(p);
         let slope = gx.hypot(gy).max(1e-6);
-        (u.abs() < 0.10 && self.holds(p)).then_some((p, [gx / slope, gy / slope]))
+        let broad = (3.2 / (self.gap * slope)).clamp(0.7, 2.0);
+        (u.abs() < 0.10 && self.holds(p)).then_some((p, [gx / slope, gy / slope], broad))
     }
 
     /// Where fine powder dropped at `p` gathers: the nearest place that moves the most; `None`
@@ -241,7 +249,8 @@ impl Plate {
         for _ in 0..9 {
             let [u, gx, gy] = self.at(p);
             let slope = gx.hypot(gy).max(1e-6);
-            let far = (0.13 * self.gap).min(slope * 0.05 * self.gap * self.gap) * u.signum() / slope;
+            let far =
+                (0.13 * self.gap).min(slope * 0.05 * self.gap * self.gap) * u.signum() / slope;
             let next = [p[0] + gx * far, p[1] + gy * far];
             if !self.holds(next) {
                 break;

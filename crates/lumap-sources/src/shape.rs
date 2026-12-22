@@ -67,10 +67,81 @@ pub fn shown_aspect(project: &Project, source: &str) -> Option<f64> {
         .map(|(_, aspect)| aspect)
 }
 
+/// Whether the place the source `source` is shown in is round: the largest surface that shows it
+/// has a window cut in it (a mask that hides what is outside) that is close to a circle or an
+/// oval filling the surface. A round table, a plate or a clock is mapped that way.
+pub fn shown_round(project: &Project, source: &str) -> bool {
+    project
+        .surfaces
+        .iter()
+        .filter(|surface| surface.source == source)
+        .filter_map(|surface| Some((shape_of(project, surface)?.0, surface)))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .is_some_and(|(_, surface)| {
+            surface
+                .masks
+                .iter()
+                .any(|mask| !mask.subtract && is_oval(&mask.points))
+        })
+}
+
+/// Whether a closed outline is close to an oval that fills most of its unit square.
+fn is_oval(points: &[lumap_core::Vec2]) -> bool {
+    if points.len() < 8 {
+        return false;
+    }
+    let range = |of: fn(&lumap_core::Vec2) -> f64| {
+        points
+            .iter()
+            .map(of)
+            .fold((f64::MAX, f64::MIN), |(low, high), v| {
+                (low.min(v), high.max(v))
+            })
+    };
+    let ((left, right), (top, low)) = (range(|p| p.x), range(|p| p.y));
+    let (rx, ry) = (0.5 * (right - left), 0.5 * (low - top));
+    rx > 0.3
+        && ry > 0.3
+        && points.iter().all(|p| {
+            let r = ((p.x - left - rx) / rx).hypot((p.y - top - ry) / ry);
+            (0.9..1.1).contains(&r)
+        })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_round_window_makes_a_place_round_and_a_square_one_does_not() {
+        let ring = |n: u32, r: f64| -> Vec<Vec2> {
+            (0..n)
+                .map(|i| {
+                    let (sin, cos) =
+                        (f64::from(i) / f64::from(n) * std::f64::consts::TAU).sin_cos();
+                    Vec2::new(0.5 + r * cos, 0.5 + r * sin)
+                })
+                .collect()
+        };
+        let mut p = one_wall();
+        assert!(!shown_round(&p, "grid"));
+        let mut mask = lumap_core::mask::Mask::hole(ring(24, 0.49));
+        p.surfaces[0].masks = vec![mask.clone()];
+        assert!(
+            !shown_round(&p, "grid"),
+            "a round hole is not a round place"
+        );
+        mask.subtract = false;
+        p.surfaces[0].masks = vec![mask.clone()];
+        assert!(shown_round(&p, "grid"));
+        assert!(!shown_round(&p, "radar"), "another surface's window");
+        for points in [ring(4, 0.49), ring(24, 0.1)] {
+            mask.points = points;
+            p.surfaces[0].masks = vec![mask.clone()];
+            assert!(!shown_round(&p, "grid"));
+        }
+    }
     use lumap_core::project::{demo_project, Crop};
     use lumap_core::warp::Quad;
     use lumap_core::Vec2;

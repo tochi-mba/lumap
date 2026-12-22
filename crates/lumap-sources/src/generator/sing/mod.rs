@@ -17,11 +17,13 @@
 //! [`FASTEST`] apart, so the picture never flashes.
 
 mod plate;
+#[doc(hidden)]
+pub mod sheet;
 
 use super::{canvas::smoothstep, hash, scratch};
 use crate::bands::{band_centre, Bands};
 use crate::room_note::{Ear, Told};
-use crate::{AudioPulse, Frame};
+use crate::{room_note, AudioPulse, Frame};
 use plate::{step_of, Plate};
 use std::f32::consts::TAU;
 use std::time::{Duration, Instant};
@@ -239,17 +241,19 @@ impl Sing {
                 if g.powder {
                     let (sin, cos) = (share(9) * TAU).sin_cos();
                     let heap = gap * 0.16 * share(10).sqrt();
-                    self.plate.powder(p).map(|p| (p, [cos, sin], heap))
+                    self.plate.powder(p).map(|p| (p, [cos, sin], heap, 0.0))
                 } else {
                     // Two shares make a bell: most of the sand lies in the middle of its line.
                     let bell = share(9) + share(10) + share(11) - 1.5;
-                    self.plate.sand(p).map(|(p, n)| (p, n, bell * gap * 0.062))
+                    self.plate
+                        .sand(p)
+                        .map(|(p, n, broad)| (p, n, bell * gap * 0.078 * broad, bell))
                 }
             });
-            let Some((to, across, off)) = landed.or(last_good) else {
+            let Some((to, across, off, bell)) = landed.or(last_good) else {
                 continue;
             };
-            last_good = Some((to, across, off));
+            last_good = Some((to, across, off, bell));
             let away = [from[0] - self.origin[0], from[1] - self.origin[1]];
             let far = away[0].hypot(away[1]).max(1e-4);
             let push = self.kick * (0.07 + 0.17 * own) / far;
@@ -262,7 +266,7 @@ impl Sing {
                 self.step
             };
             let own_ink = ink(note as f32 / 51.0 + 0.10 * (middle - 0.4) + 0.05 * (own - 0.5));
-            let ridge = (off / (gap * 0.03)).clamp(-1.0, 1.0);
+            let ridge = (bell * 1.6).clamp(-1.0, 1.0);
             let lit = if g.powder {
                 0.40
             } else {
@@ -292,7 +296,11 @@ impl Sing {
         // Off with a jump, down softly.
         let e = 1.0 - left * left * left.sqrt();
         let loose = 1.0 - sharp;
-        let spread = if g.powder { 1.0 + 0.7 * loose } else { 1.0 + 3.0 * loose };
+        let spread = if g.powder {
+            1.0 + 0.7 * loose
+        } else {
+            1.0 + 2.2 * loose
+        };
         let mut off = g.off * spread * e;
         if self.loud > 0.01 {
             // The sand dances on a plate that is sung to loudly.
@@ -384,7 +392,8 @@ impl Sing {
                 }
             }
         }
-        let block = at[1].max(0.0) as usize / BLOCK * w.div_ceil(BLOCK) + at[0].max(0.0) as usize / BLOCK;
+        let block =
+            at[1].max(0.0) as usize / BLOCK * w.div_ceil(BLOCK) + at[0].max(0.0) as usize / BLOCK;
         let share = r * r * 3.0 / (BLOCK * BLOCK) as f32;
         for (g, l) in self.glow[block].iter_mut().zip(light) {
             *g += l * share;
@@ -481,16 +490,55 @@ fn hum(n: i64) -> i32 {
 /// The look at `t` with nobody singing and nothing playing: its own melody, the same picture
 /// for the same time, and the same again when the melody comes round.
 pub(super) fn render(t: f64, size: (u32, u32), color: [f32; 4]) -> Frame {
-    let n = (t / HUMS).floor();
-    let into = t - n * HUMS;
     let mut look = Sing::new(size, false);
-    let all = look.grains.len();
-    look.turn(step_of(hum(n as i64 - 1)), -HUMS);
-    look.send(-HUMS, all);
-    look.loud = 0.18;
-    look.turn(step_of(hum(n as i64)), 0.0);
-    look.send(0.0, all);
-    look.draw(into, color)
+    look.begin(t);
+    look.draw(t, color)
+}
+
+/// What a source keeps for the look: what it is told, where it is shown, and its grains.
+#[derive(Default)]
+pub(super) struct Singer {
+    id: String,
+    round: bool,
+    pub(super) bands: Option<Bands>,
+    look: Option<Box<Sing>>,
+}
+
+impl Singer {
+    /// Told its source's id and whether the place it is shown in is round.
+    pub(super) fn set_place(&mut self, id: &str, round: bool) {
+        if self.id != id {
+            self.id = id.to_string();
+        }
+        self.round = round;
+    }
+
+    /// The frame at `t`, on the look's own clock running at `speed`.
+    pub(super) fn frame(
+        &mut self,
+        t: f64,
+        speed: f32,
+        pulse: AudioPulse,
+        size: (u32, u32),
+        color: [f32; 4],
+    ) -> Frame {
+        let round = self.round;
+        if !self.look.as_ref().is_some_and(|l| l.fits(size, round)) {
+            self.look = Some(Box::new(Sing::new(size, round)));
+        }
+        let told = room_note::told(&self.id);
+        let now = Now {
+            t,
+            speed,
+            told: &told,
+            pulse: pulse.clamped(),
+            bands: self.bands,
+        };
+        match &mut self.look {
+            Some(look) => look.frame(&now, color),
+            None => Frame::solid(2, 2, [0, 0, 0, 255]),
+        }
+    }
 }
 
 /// What the look is told each frame.
@@ -514,6 +562,9 @@ impl Sing {
         }
         let dt = self.last.map_or(0.0, |last| (t - last).min(0.25));
         self.last = Some(t);
+        if self.step == i32::MIN {
+            self.begin(t);
+        }
         if self.pluck_seen.is_none() {
             // What happened before it was on the wall is over.
             self.pluck_seen = Some(now.told.pluck.map_or(0, |p| p.count));
@@ -523,6 +574,19 @@ impl Sing {
         self.answer_a_moment(now, Instant::now());
         self.send(t, SENT_A_FRAME);
         self.draw(t, color)
+    }
+
+    /// Lays out what the melody shows at `t`: the note before this one, and the flight to it.
+    fn begin(&mut self, t: f64) {
+        let n = (t / HUMS).floor();
+        let all = self.grains.len();
+        self.loud = 0.18;
+        for back in [1.0, 0.0] {
+            let due = (n - back) * HUMS;
+            self.turn(step_of(hum((n - back) as i64)), due);
+            self.send(due, all);
+        }
+        self.hummed = Some(n as i64);
     }
 
     /// The least time between two figures, in the look's own time.
@@ -541,7 +605,7 @@ impl Sing {
             self.quiet = Some(t);
             loud = 0.12 + 0.88 * note.loud;
             let step = step_of(note.key);
-            if step != self.step && (self.last.is_none() || since >= Self::fastest(now)) {
+            if step != self.step && since >= Self::fastest(now) {
                 self.turn(step, t);
             }
         } else if let Some(alone) = self.quiet.map(|at| t - at).filter(|s| *s < ALONE_AFTER) {
@@ -553,8 +617,10 @@ impl Sing {
         } else if now.pulse.is_quiet() {
             loud = 0.18;
             let n = (t / HUMS).floor() as i64;
-            if self.hummed != Some(n) {
-                self.turn(step_of(hum(n)), t);
+            if self.hummed != Some(n) && since >= Self::fastest(now) {
+                // On the melody's own beat, so a slow computer draws what a fast one does.
+                let due = n as f64 * HUMS;
+                self.turn(step_of(hum(n)), if t - due < 0.1 { due } else { t });
                 self.hummed = Some(n);
             }
         } else {
@@ -571,7 +637,8 @@ impl Sing {
     fn play_along(&mut self, now: &Now<'_>, since: f64) {
         let beat = now.pulse.beat_hit > self.beat_was + 0.3;
         let pace = f64::from(now.speed.abs()).max(1.0);
-        if !(beat && since >= MUSIC * pace || since >= NO_BEAT * pace) && self.step != i32::MIN {
+        let due = if beat { MUSIC } else { NO_BEAT };
+        if since < due * pace {
             return;
         }
         self.beats += 1;
@@ -590,7 +657,14 @@ impl Sing {
             },
         );
         let step = step_of(key);
-        self.turn(if step == self.step { (step + 5) % 52 } else { step }, now.t);
+        self.turn(
+            if step == self.step {
+                (step + 5) % 52
+            } else {
+                step
+            },
+            now.t,
+        );
         // When the music stops the melody goes on with its next note, not in the middle of one.
         self.hummed = Some((now.t / HUMS).floor() as i64);
     }
@@ -605,13 +679,16 @@ impl Sing {
         if now.t - self.turned < Self::fastest(now) {
             return;
         }
-        let at = pluck.at.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 });
+        let at = pluck.at.map(|v| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        });
         let step = (4.0 + 44.0 * (1.0 - at[1])).round() as i32;
         self.turn(if step == self.step { step + 1 } else { step }, now.t);
-        self.origin = [
-            (at[0] - 0.5) * self.plate.ax,
-            (at[1] - 0.5) * self.plate.ay,
-        ];
+        self.origin = [(at[0] - 0.5) * self.plate.ax, (at[1] - 0.5) * self.plate.ay];
         (self.kick, self.given) = (1.35, Some(pluck.ink));
         self.loud = self.loud.max(0.7);
         self.held_until = now.t + PLUCK_HOLDS;

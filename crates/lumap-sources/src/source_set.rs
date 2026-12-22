@@ -227,6 +227,7 @@ impl SourceCore {
         src.set_room_light(self.room_light);
         src.set_last_light_room(&self.last_light_room);
         src.set_shown_aspect(crate::shown_aspect(project, id));
+        src.set_place(id, crate::shown_round(project, id));
         if crate::last_light_src::is_last_light_source(project, id)
             || crate::borrow_colour_src::is_borrow_colour_source(project, id)
         {
@@ -276,6 +277,7 @@ impl SourceCore {
             }
         }
         src.configure_project(project);
+        src.set_place(id, crate::shown_round(project, id));
         let shaped = matches!(
             s.kind,
             SourceKind::Generator { .. } | SourceKind::TestPattern { .. }

@@ -181,6 +181,7 @@ impl Editor {
     /// show real frequency bands, and locked looks hold the beat once 8 beats agree.
     /// Silent when nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
+        self.tend_room_ear();
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
         self.sources.listen_outside(self.project.outside_music);
         let outside = self.sources.hear_outside_detail();

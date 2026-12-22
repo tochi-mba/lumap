@@ -145,6 +145,7 @@ pub(in crate::editor::panels) fn source_settings(
             );
             beat_toggle(ui, editor, id, *pattern, *beats_per_cycle);
             look_dial(ui, editor, id, *pattern, *dial);
+            super::steps::sing_ui::section(ui, editor, id, kind);
             start_again(ui, editor, id, *pattern);
             reset_look(ui, editor, id, kind);
         }
