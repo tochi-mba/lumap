@@ -60,3 +60,44 @@ notice on the wall.
 
 **Automations** no longer lists the ready-made idea *When Wi-Fi drops*, which said it needed Wi-Fi
 status on every computer and could never be used; the trigger *Wi-Fi lost* stays.
+
+## Second reading
+
+Read by a second agent on 2026-12-22, by eye and with small scripts. Nothing was built or run but
+`rustfmt --check` on the four Rust files (clean) and `python scripts/todo.py check` (clean).
+
+Checked, and right:
+
+- **Users of what went.** No crate, test, page script or guide names `wifi_lost_card`, `has_wifi` or
+  `PresetNeed::Wifi` any more. The two matches on `PresetNeed` (`lacking_label`, `satisfies`) name
+  its eight remaining kinds, and the only full `RoomCapabilities` literals (`from_project` and one
+  test) are right. No import is left over: the music card and others still use each one.
+- **Old files.** `PresetNeed`, `PresetMeta`, `RoomCapabilities` and `SuggestionCard` have no serde and
+  are never saved. A show saves whole `Rule`s, whose `id` is free text that loading does not look
+  up among starters or cards, and whose trigger `WifiLost` is untouched. The card could never be
+  kept, as an idea that lacks something has no **Keep it**. An old show opens as before.
+- **`wifi_lost_toast` without an entry.** `preset_meta` returns an `Option` and nothing in the
+  workspace calls it; nothing reads `PRESET_META` but it. `Rule::presets()` is listed by the lab
+  (id and name only) and by one core test, which still expects 14. Nothing can panic.
+- **The core test.** With the demo show the first four cards need nothing the show lacks and fill the
+  four places, so the list is the order of `all_cards`, then the smart home card: the eleven ids
+  written. It fails on the old code, which had `wifi_lost` before `smart_home_sunset`.
+- **The window test.** It drives the whole window through **Ambient** and a real click. An idea that
+  lacks something is drawn only inside *More ideas*, so a fold that stays shut fails at the first
+  assertion. "Needs a camera" also matches "Needs a camera motion zone", which does no harm.
+  On the old code the last two assertions fail.
+- **The names list.** Comparing the string literals the check reads, before and after: of the names
+  in `docs/ordinary-names.txt`, exactly `When Wi-Fi drops`, `When Wi-Fi drops, show a wall notice` and
+  `Wi-Fi status` are gone, and no page has them (`plans/` is left out by `docs/nav.json`).
+  `Wi-Fi is down` and `Wi-Fi lost -> Wall notice` stay (`presets.rs`), `Wi-Fi lost` stays
+  (`rules/mod.rs`), and `Response`, which the card also used, stays (the notification card has it).
+
+Fixed: nothing in the code.
+
+Not confirmed: that it compiles, and that the fold is open three frames after the click. The test
+above it in the file opens *Connect other things* the same way.
+
+The lane should watch: the three lines must leave `docs/ordinary-names.txt` in the same merge, found
+by their text, as line numbers move; else `cargo xtask check-site-docs` fails.
+
+Verdict: ready for the lane
