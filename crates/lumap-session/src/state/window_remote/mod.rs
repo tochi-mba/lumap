@@ -168,6 +168,7 @@ struct Waiting {
 }
 
 /// Everything about pages and worked windows. Nothing of it is in the show file.
+#[allow(clippy::struct_excessive_bools)] // each is a fact of its own
 pub struct WindowRemote {
     /// Opens pages (a fake in tests).
     pub opener: PageOpener,
@@ -183,7 +184,8 @@ pub struct WindowRemote {
     /// and keys were over when that was last looked at.
     phone_hands: f64,
     hands_done: u64,
-    /// A phone had this computer's one pointer, and nobody here has moved it since.
+    /// A phone had this computer's pointer or keys, and since its second ended nobody here has
+    /// moved the pointer or pressed it.
     left_by_a_phone: bool,
     question: Option<WindowQuestion>,
     asked_count: u64,

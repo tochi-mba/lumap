@@ -131,3 +131,52 @@ and `cargo nextest run -p lumap-session -E 'test(/window_remote/)'`.
 Most likely to fail to compile: the closures over `ann` and the `switches` array in
 `ui_tests/remote_hands_tests.rs`; the `greyed` closure in `panels/dialogs.rs`; the event closure in
 `web_page_ui::say_whose_hands`.
+
+## Last reading 2026-12-22
+
+**STOP, by the lead's rule for a late click.** Read, not compiled or run. The rule set for this reading: if an
+injected click that comes more than a second after the helper said it was done would approve, stop. It can.
+
+**What the code does with one that comes late.** Nothing marks an event as injected.
+- A late click alone is refused, once: it is a press with no move before it.
+- A late move and then a late click approve: the move is taken for a person's and clears the mark.
+- A late click approves as well when a person has moved the mouse since the second ended.
+- Late keys approve: the mark is about the pointer only, so a late "yes" and Enter in the talk box, or a late
+  Tab and Space, count as a person's.
+- Where: `web_page_ui::say_whose_hands` (`moved` is any `PointerMoved`), `Editor::pointer_used_here`
+  (`if !w.left_by_a_phone || w.phone_hands > 0.0`, then `left_by_a_phone = false`), and
+  `tick_window_remote` (`w.phone_hands - passed`).
+
+**No order was found that brings one late.** The move or key is counted before it is queued; the helper answers
+after `SendInput` has returned; the second then takes at least ten frames, each of which reads the window's
+events. A helper ended for silence fails its line only when its process has gone. So it needs Windows to hold
+an event back for ten frames. To lift the stop: measure on the rig how long after the helper's answer the event
+is in the window, or the lead accepts it. The questions that shipped before lean on the same second, and
+without this change such a click approves at any time, so landing it is no step back.
+
+**The mark (`left_by_a_phone`).** Set by anything of a phone's that waits or is done: moves, keys, a worked
+window. Nothing clears it while the second runs. After that any `PointerMoved` clears it, or one press.
+- The remote cannot clear it itself: its own move, key or a second phone's sets it and starts the second again;
+  time and the window's focus do nothing to it. winit drops a Windows move to the place the pointer already
+  has; a window that moves under a still pointer does count as a move. That alone gives no yes: it takes a
+  person's press.
+- Cost to the owner: one press, never two. A move made during the second is not remembered, so somebody who
+  moved then and waited pays it too, and so does somebody after a phone that only typed.
+- Touch and pen: none. egui-winit sends a move and the press together, and the move clears the mark first.
+- Enter and Space on a button this computer's own Tab focused work as before.
+- What a person is told: the grey button and the line below it (companion, Co-Pilot, Allow), the words where the
+  pointer rests (Record, Install), or the status line (the switches, the invite link and the PIN).
+
+**Changed** (no behaviour): `WindowRemote` has four bools with the new one, which clippy pedantic refuses
+(`struct_excessive_bools`), so it has the `allow` other structs here have; the comment on the mark; the guide's
+sentence on moving the mouse says when a move counts.
+
+**Can wait** (noted on `remote-hands-open-no-other-door`): a phone that keeps a press held gets
+**Hold to show PIN** to show it after a second.
+
+**When `only-a-person-lets-a-phone-in` (ec0ce5d5) meets this branch**: `pending_phone_rows` in
+`panels/steps/controllers.rs`. Keep both: the greyed button here, and its `refuse_all_but_a_person` on the
+click, which refuses the lab too. Its test `a_phone_that_has_the_pointer_lets_no_phone_in` expects the status line
+after a press on **Allow**, which a greyed button never sets: that assertion must change to the line below.
+
+Tests read: each fails without what it guards. `node --test tests/remote/*.mjs`: 228 pass, 0 fail.

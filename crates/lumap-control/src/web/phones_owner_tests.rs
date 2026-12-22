@@ -1,4 +1,4 @@
-//! Known phones: only the owner's link may list, allow, deny, remove or sweep them, proved over
+//! Known phones: only the owner's link may list, deny, remove or sweep them, proved over
 //! the real socket with each kind of guest credential a phone can hold.
 
 use super::*;

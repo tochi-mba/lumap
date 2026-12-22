@@ -118,3 +118,30 @@ For the lane, first: `cargo clippy -p lumap-core -p lumap-control -p lumap-sessi
 `cargo nextest run -p lumap-control -E 'test(/phones/) + test(/roles/)'` and the commands above.
 Most likely to fail to compile: `joined` in `keyboard_companion_tests.rs` (its imports and patterns);
 `why_its_yes_is_none` as a `const fn`; the guard arm in `phones/http.rs`.
+
+## Last reading 2026-12-22
+
+**READY for the lane.** Read, not compiled or run. This branch also holds
+`remote-keyboard-cannot-press-yes-in-lumap`, which is at STOP: see its last reading.
+
+**Who may let a phone in** (`POST /api/phones/allow`, `phones/http.rs`): the Full role is asked first, then a
+remembered phone. Both come from the same token (`resolve_caller_at` takes the first that is good), so a
+remembered Room, Show or Guest phone is refused, also beside the bare Full token. A phone that waits has no token
+of its own, so it cannot allow itself. **Allow** at the computer does not use this route
+(`approve_pending_from_computer`). The changed test expects what the ruling says; it does not try a remembered
+Room or Show phone, only a remembered Guest one (the other branch's `let_in_tests.rs` tries all three).
+
+**Still open to the bare Full link**: `GET /api/phones`, and `POST` to `deny`, `remove` and `party-over`. Noted on
+`remote-hands-open-no-other-door`. No route makes an invitation or a PIN, shows one, or changes a role.
+
+**To reconcile when `only-a-person-lets-a-phone-in` (ec0ce5d5) meets this branch.** Both close the same route.
+Take its rule, which also refuses a phone removed while its request was on its way:
+- `phones/http.rs`: its arm `if !may_let_in(store, caller)` in place of `if caller.is_none()` here, and one
+  sentence of the two (`ONLY_A_PERSON_LETS_IN` there, `A_LINK_LETS_NOBODY_IN` here). Both add the same `caller`
+  argument to `handle_phones_admin`. With both arms kept, a bare link would get whichever comes first.
+- `phones_owner_tests.rs`, `only_the_owner_may_manage_known_phones_over_the_real_socket`: the lines after "The
+  owner's link does each of them but Allow"; the words this branch expects are "may be a program".
+- `docs/interactive/phone-remote.md` and `CHANGELOG.md`: one sentence each.
+
+**Changed** (no behaviour): the first line of `phones_owner_tests.rs` said the link may allow; it is now
+the line the other branch has.

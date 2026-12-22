@@ -26,3 +26,5 @@ First decide whether a test on the real rig needs the lab to record (D2: a recor
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, the last reading): Decided by the lead: the lab's own `recording` action (`Action::Recording`, lab/act.rs) stays, the accepted exception on the rig. Everything else in the first list is to be closed, the lab's click on Record now, on Record show and the R key included. A guest's No is accepted as it is for now.

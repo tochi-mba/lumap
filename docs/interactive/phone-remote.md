@@ -167,7 +167,8 @@ computer's own mouse or keyboard, or, from the sofa, answer on the phone's own p
 **Deny** and **Stop** always work.
 
 The computer has one pointer, so it stays where the phone left it. If you press the mouse before you
-have moved it, that first press gives no yes either: move the mouse, or press again a second later.
+have moved it, that first press gives no yes either: once that second is over, move the mouse, or
+press again a second later.
 A phone's trackpad and keyboard also cannot turn on **Let phones move the pointer** or **Allow remote
 keyboard**, make an invite link or a PIN, show the PIN, or turn off beam dimming or the quiet hours.
 
