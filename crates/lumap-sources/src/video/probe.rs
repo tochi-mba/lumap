@@ -1,6 +1,7 @@
 //! Probing video streams with `ffprobe` and locating the `ffmpeg` tools.
 
 use crate::SourceError;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Read;
@@ -353,12 +354,10 @@ impl VideoInfo {
         let longer = |side: u32, by: u32, over: u32| {
             (f64::from(side) * f64::from(by) / f64::from(over)).round() as u32
         };
-        if across > down {
-            (longer(self.width, across, down.max(1)), self.height)
-        } else if down > across {
-            (self.width, longer(self.height, down, across.max(1)))
-        } else {
-            (self.width, self.height)
+        match across.cmp(&down) {
+            Ordering::Greater => (longer(self.width, across, down.max(1)), self.height),
+            Ordering::Less => (self.width, longer(self.height, down, across.max(1))),
+            Ordering::Equal => (self.width, self.height),
         }
     }
 

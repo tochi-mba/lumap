@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Photos and films keep their shape on any surface: choose Stretch, Fill or Whole picture, and drag the point that must stay in view. Widescreen DVDs are no longer squashed.
+- A show someone sends you can no longer bring its own smart home token or safety alert sources, or call anything on your network, until you say yes once on your computer; your Home Assistant token now stays on your computer and is never saved in a show.
+- Scans now deal with a wall that comes out pure white: lumap waits for the camera, then turns its own light down and looks again, and asks you only if that is not enough. It also tells you when the camera should come closer.
+- The phone remote names the cue GO will run and has Back beside it, keeps what you type, says when lumap is out of reach, and takes a game seat only when you press Play. Scrolling never stops the show, and a press lumap did not answer is given up instead of landing late.
 - Scan the room again after moving the projector and your surfaces come along: lumap shows where each would go, asks when it is unsure, names what stays, and one Undo puts everything back.
 - The room photo a scan makes no longer sits up to one camera pixel right of and below the real room, so corners that snap to it, and what lumap finds in it, land on the real edges.
 - Last Light no longer brightens the room at 06:30: it stays dark until sunrise or 08:00, whichever is later, or your wake time. It goes down as a real sunset over the whole time you choose, with a glow you can set, and never jumps.

@@ -5,9 +5,7 @@
 //! the show itself which are lit. Lighting an edge and taking the light off again leaves the
 //! project exactly as it was.
 
-use super::{
-    BlendMode, Crop, Fit, GeneratorKind, MadeFrom, Project, Source, SourceKind, Surface,
-};
+use super::{BlendMode, Crop, Fit, GeneratorKind, MadeFrom, Project, Source, SourceKind, Surface};
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::warp::{Quad, WarpKind};
