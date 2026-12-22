@@ -75,3 +75,48 @@ Tests that exist and now cover it because they go through `GameKind::ALL`:
 ## Changelog line
 
 Pass it on, a new room game for one controller: hand it round while it ticks faster and faster, and whoever holds it at the bang is out.
+
+## Second reading
+
+Read 2026-12-22, not built or run.
+
+**Checked.** Every name, signature, field and visibility used in `pass_it_on.rs` and the tests, against
+the source. Every `match` on `GameKind` in the workspace: `name`, `title`, `blurb`, `how_to_play`,
+`build`, `play_label`, `headline`, `prompt`, `most_players`, `urgency`, `for_game` and the picture
+tests' `Bot` have an arm; the ones with a `_` arm or a `matches!` (`players`, `launch_label`,
+`up_launches`, `goes_up_and_down`, `press_plays`, `of_the_round`) give the right answer. Everything
+that lists games walks `ALL` (the tiles, the palette, the best scores, the lab's error); no table has a
+row or an index for each game, and `RACES` rightly leaves this one out. The assertions were worked by
+hand and hold. Light bar and rumble go through `RoomGame::light` and `take_rumble`, with no new `cfg`.
+
+**Light.** No limiter exists at the output yet (`made-things-stay-safe` is open), so this game has only
+its own drawing to keep it safe. Worked out with a sum outside the repository, the ring, marks,
+outlines and bang drawn in five rooms (one to twelve surfaces) for all eight colours, and measured the
+way `generator/flash_tests.rs` does (8 by 8 places, a tenth of full light, a quarter of the picture):
+changing the holder, or going between waiting and playing, moves no place by more than 0.05, and the
+bang by at most 0.02. That is under what counts as a flash at any speed. The words were not in the sum.
+In normal play the colour changes at most every 0.6 s, which is under one flash a second, and two bangs
+are at least 8 s apart. Restart and Launch pressed in turn have no such hold, as in every game here.
+`the_bang_is_a_slow_swell_and_never_a_flash` reads one pixel while nobody passes, so it proves the
+swell and not the rule.
+
+**Fixed.** `docs/interactive/players.md` and `docs/rig/controllers.md` said that only Room Breaker takes
+one controller.
+
+**For the lane.**
+
+- Light and people: build it and run its tests before it lands. A test that must exist first, say
+  `passing_as_fast_as_it_goes_never_flashes`: at Arcade with 8 players, press on every step until the
+  game is over, then press Restart and Launch in turn for three seconds, and count the flashes over
+  8 by 8 places as `generator/flash_tests.rs` does: three a second at most.
+- After a bang the next player already has it, but the words on the screen and in the guide tell whoever
+  is handed the controller to press. A press later than 2.6 s after the bang (2 s shown, 0.6 s held)
+  passes it on once too often, and the wall then names the wrong person. Decide: the round after a bang
+  waits for the press, or the words say not to press then. No test covers it.
+- A phone with a seat gets the tap pad, which cannot steer, while the wall tells it `STEER TO CHANGE`.
+  The Left and Right buttons of the phone remote do work. No row is needed in `lumap-control`.
+- A stick held at the end of the count still ticks once a push, though nothing changes.
+- `cargo xtask docs` has to run: the glossary, `site/terms.json` and the site's pages are stale until then.
+- `ALL` is `[Self; 8]`: another new game in the same merge makes it 9.
+
+Verdict: ready for the lane, with doubts (the flash test above must exist and pass before it lands; a press after a bang can name the wrong holder)
