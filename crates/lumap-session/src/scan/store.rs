@@ -127,8 +127,10 @@ pub(super) fn load_rgba(path: &Path) -> Result<Rgba, String> {
 
 /// A scan being loaded or ready.
 enum Slot {
-    /// Being read from its folder, or moved along with its camera.
+    /// Being read from its folder.
     Loading(PathBuf),
+    /// Being moved along with its camera. The scan before the move, which is no longer true.
+    Moving(Arc<ScanData>),
     Ready(Kept),
     /// Being turned the way the camera's picture is set upright now. The scan as it was taken.
     Turning(Arc<ScanData>),
@@ -143,7 +145,7 @@ impl Slot {
         match self {
             Self::Ready(kept) => Some(kept.taken()),
             Self::Turning(scan) | Self::Unfit(scan, _) => Some(scan),
-            Self::Loading(_) | Self::Failed(_) => None,
+            Self::Loading(_) | Self::Moving(_) | Self::Failed(_) => None,
         }
     }
 
@@ -152,7 +154,9 @@ impl Slot {
         match self {
             Self::Loading(path) => path == folder,
             Self::Ready(kept) => kept.now.folder == folder && kept.taken().folder == folder,
-            Self::Turning(scan) | Self::Unfit(scan, _) => scan.folder == folder,
+            Self::Moving(scan) | Self::Turning(scan) | Self::Unfit(scan, _) => {
+                scan.folder == folder
+            }
             Self::Failed(_) => true,
         }
     }
@@ -390,9 +394,11 @@ impl ScanStore {
             Origin::Turned(taken) => {
                 matches!(slot, Some(Slot::Turning(t)) if Arc::ptr_eq(t, taken))
             }
-            Origin::Files | Origin::Moved(_) => {
-                matches!(slot, Some(Slot::Loading(p)) if *p == folder)
+            // A folder read before its scan was put in and moved holds the scan before the move.
+            Origin::Moved(before) => {
+                matches!(slot, Some(Slot::Moving(m)) if Arc::ptr_eq(m, before))
             }
+            Origin::Files => matches!(slot, Some(Slot::Loading(p)) if *p == folder),
         };
         if !awaited {
             return false;
@@ -616,7 +622,7 @@ impl ScanStore {
         for (scan, (dx, dy)) in moved {
             let tx = tx.clone();
             self.slots
-                .insert(scan.projector.clone(), Slot::Loading(scan.folder.clone()));
+                .insert(scan.projector.clone(), Slot::Moving(Arc::clone(&scan)));
             std::thread::spawn(move || {
                 let result = scan.shifted(dx, dy);
                 if result.is_ok() {
@@ -662,7 +668,7 @@ impl ScanStore {
 
     /// True while any scan is loading (or being shifted or turned).
     pub fn any_loading(&self) -> bool {
-        let busy = |s: &Slot| matches!(s, Slot::Loading(_) | Slot::Turning(_));
+        let busy = |s: &Slot| matches!(s, Slot::Loading(_) | Slot::Moving(_) | Slot::Turning(_));
         self.slots.values().any(busy)
     }
 
@@ -719,11 +725,11 @@ impl ScanStore {
         }
     }
 
-    /// True while a scan is still loading, or being turned.
+    /// True while a scan is still loading, or being moved or turned.
     pub fn loading(&self, projector: &str) -> bool {
         matches!(
             self.slots.get(projector),
-            Some(Slot::Loading(_) | Slot::Turning(_))
+            Some(Slot::Loading(_) | Slot::Moving(_) | Slot::Turning(_))
         )
     }
 
@@ -740,8 +746,44 @@ impl ScanStore {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// The show names a scan's folder a moment before the scan itself is put in, so the folder
+    /// is read as well. What that gives comes late, and holds the scan as it was.
+    #[test]
+    fn a_folder_read_late_is_never_taken_for_the_scan_that_was_moved_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut scan = crate::scan::leaning_scan("left");
+        scan.folder = dir.path().to_path_buf();
+        scan.save(&Rgba::from_gray(&scan.white)).unwrap();
+        let late = ScanData::load("left", dir.path()).unwrap();
+        let before = scan.corr.clone();
+        let mut store = ScanStore::default();
+        store.put(scan);
+        assert_eq!(store.shift_all(3.0, -2.0), 1);
+        let took = store.take_in(Made {
+            projector: "left".into(),
+            folder: dir.path().to_path_buf(),
+            result: Ok(late),
+            from: Origin::Files,
+        });
+        assert!(
+            !took && store.loading("left"),
+            "it still waits for the move"
+        );
+        for _ in 0..12_000 {
+            store.receive();
+            if !store.loading("left") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let now = store.get("left").unwrap();
+        assert!(before.get(80, 45).is_some());
+        assert_eq!(now.corr.get(83, 43), before.get(80, 45));
+    }
 
     #[test]
     fn a_found_surface_keeps_the_name_it_is_given_until_it_is_cleared() {
