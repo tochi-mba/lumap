@@ -202,6 +202,9 @@ fn mouth(
     });
 }
 
+/// The pieces a horn is drawn in.
+const PARTS: u8 = 7;
+
 /// The horns, feelers or tufts on the head of `f`, light on the wall over the shadow.
 pub(super) fn horns(out: &mut Rgba, f: &Face, alpha: f32) {
     let grown = f.shown.clamp(0.0, 1.2);
@@ -228,7 +231,6 @@ pub(super) fn horns(out: &mut Rgba, f: &Face, alpha: f32) {
                 f64::from(root[1] - long * r * perk * s),
             )
         };
-        const PARTS: u8 = 7;
         for k in 0..PARTS {
             let (s0, s1) = (
                 f32::from(k) / f32::from(PARTS),

@@ -172,12 +172,12 @@ const MOST_SPARKS: usize = 420;
 
 /// A hot speck thrown off something.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Spark {
-    pub(crate) p: [f32; 2],
-    pub(crate) v: [f32; 2],
-    pub(crate) rgb: [f32; 3],
-    pub(crate) age: f32,
-    pub(crate) life: f32,
+struct Spark {
+    p: [f32; 2],
+    v: [f32; 2],
+    rgb: [f32; 3],
+    age: f32,
+    life: f32,
 }
 
 /// Sparks that fly, fall and burn out. Fixed buffers.
@@ -185,7 +185,7 @@ pub(crate) struct Spark {
 pub(crate) struct Sparks {
     list: Vec<Spark>,
     /// How hard they fall, in pixels a second squared.
-    pub(crate) fall: f32,
+    fall: f32,
     size: f64,
 }
 
@@ -226,21 +226,10 @@ impl Sparks {
         }
     }
 
-    /// Puts one in the air.
-    pub(crate) fn add(&mut self, spark: Spark) {
-        if self.list.len() < MOST_SPARKS {
-            self.list.push(spark);
-        }
-    }
-
     /// How many are in the air.
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.list.len()
-    }
-
-    /// Where each of them is.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &Spark> {
-        self.list.iter()
     }
 
     /// Moves them on by `dt` seconds.

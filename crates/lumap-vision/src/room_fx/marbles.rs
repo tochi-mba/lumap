@@ -7,7 +7,7 @@
 //! next to nothing to roll along gets a run of its own, drawn in light.
 
 use super::bounce::{colour_of, tail};
-use super::fx_kit::{ease_out, light_edges_near, Afterglow, BigMoments, Canvas};
+use super::fx_kit::{ease_out, light_edges_near, Afterglow, BigMoments};
 use super::light_kit::Drive;
 use super::nature::apply_clutter_mask;
 use super::play_kit::{family, hump, lamp_light, mix, ring, EdgeWaves, Sparks, Wave};
@@ -201,6 +201,9 @@ impl MarbleRun {
         self.waves.step(dt);
         self.sparks.step(dt);
         self.happen(drive, dt);
+        if let Some(people) = drive.people_at(self.width, self.height) {
+            self.world.set_dynamic(people);
+        }
         self.world.step(f64::from(dt));
         let own = self.own.take();
         let edges = own.as_deref().unwrap_or(fields);

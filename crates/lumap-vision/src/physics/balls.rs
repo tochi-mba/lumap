@@ -161,8 +161,6 @@ pub(crate) struct Ball {
     pub(crate) p: Vec2,
     pub(crate) v: Vec2,
     pub(crate) r: f64,
-    /// Which it is, counted from the first: what its size and colour come from.
-    pub(crate) id: u32,
     /// Where in the family of colours it is, -1 to 1.
     pub(crate) tone: f32,
     /// The lamp's colour it carries, and for how many seconds more.
@@ -394,7 +392,6 @@ impl World {
             p,
             v,
             r: radius(feel(self.kind), self.height) * size,
-            id,
             tone: (2.0 * (f64::from(id) * 0.618_034 + 0.1).fract() - 1.0) as f32,
             lent: None,
             lent_for: 0.0,
@@ -578,8 +575,6 @@ impl World {
                     self.balls.push(m);
                 }
             }
-        }
-        if self.kind == Kind::Marble {
             self.step_pours();
         }
         for i in 0..self.balls.len() {

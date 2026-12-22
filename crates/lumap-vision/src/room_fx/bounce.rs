@@ -71,6 +71,11 @@ pub struct Bounce {
     since_beat: f32,
 }
 
+/// Where lamp `number` is kept.
+fn known(number: u8) -> usize {
+    usize::from(number).min(MAX_LAMPS - 1)
+}
+
 fn px(p: Vec2) -> [f32; 2] {
     [p.x as f32, p.y as f32]
 }
@@ -149,6 +154,9 @@ impl Bounce {
         self.happen(drive, dt);
         self.people(drive, dt);
         self.world.play_mut().lamps = drive.lamps;
+        if let Some(people) = drive.people_at(self.width, self.height) {
+            self.world.set_dynamic(people);
+        }
         self.world.step(f64::from(dt));
         for i in 0..self.world.hits().len() {
             let hit = self.world.hits()[i];
@@ -180,7 +188,7 @@ impl Bounce {
                     .shove(at, 2.2 * f64::from(h), 0.75 * f64::from(h));
                 self.ripple(lamp.pos, lamp_light(lamp.rgb), 0.75 * h, 1.0, 0.8);
                 self.wave(lamp.pos, lamp_light(lamp.rgb), 1.0, 1.4 * h);
-                self.knocked[i] = 1.0;
+                self.knocked[known(lamp.number)] = 1.0;
             }
             self.pulled[i] = pulled;
         }
@@ -288,9 +296,7 @@ impl Bounce {
             .throw(&mut self.rng, at, px(hit.out), (n, 0.55 * h * hard), tone);
         if let Some(number) = hit.lamp {
             self.strikes |= 1u32.checked_shl(u32::from(number)).unwrap_or(0);
-            if let Some(k) = self.knocked.get_mut(usize::from(number)) {
-                *k = 1.0;
-            }
+            self.knocked[known(number)] = 1.0;
         }
     }
 
@@ -312,9 +318,8 @@ impl Bounce {
                 light::tint(r.rgb, a * hump(off), 0.3 * a)
             });
         }
-        for (i, lamp) in drive.lamps.iter().enumerate() {
-            let known = usize::from(lamp.number).min(MAX_LAMPS - 1);
-            let knock = self.knocked[known].max(self.knocked[i]);
+        for lamp in drive.lamps.iter() {
+            let knock = self.knocked[known(lamp.number)];
             self.bumper(
                 out,
                 lamp.pos,
