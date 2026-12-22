@@ -41,3 +41,5 @@ Note (2026-12-22, worktree-agent-a87ee7e0dfc19b30d): Written 2026-12-22, not bui
 
 - `docs/ordinary-names.txt`, `docs/reference/osc.md` and `docs/reference/shortcuts.md`: as above. Then
   `cargo xtask docs` for the site. No ADR.
+
+Note (2026-12-22, lane-text): Second reading 2026-12-22 (crew 3's readers; read, not run): both points still stand, with their places. 'How hard Room Breaker is' is in panels/steps/osc_addresses.rs 470; the setting reaches every built-in game (`GameKind::build`, core arcade/games.rs 225 to 239), and docs/interactive/game-mode.md 24 already says so. The same mistake is in two comments, lumap-control web/types.rs 301 and web/roles.rs 13. 'Move paddle / ship' and 'Launch ball / fire' are in panels/widgets.rs 276 and 277, the list docs/reference/shortcuts.md 67 is made from. These two on-screen lines are a small change that can land before the rest of this task.

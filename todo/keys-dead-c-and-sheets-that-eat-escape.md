@@ -35,3 +35,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, lane-text): Second reading 2026-12-22 (crew 3's readers; read, not run): C is still offered and still dead at this commit: 'Store cues (C)' in panels/shell.rs 131, ("C", "Keep look") in panels/status_bar.rs 262, and no `Key::C` in crates/. The key list (panels/widgets.rs) and docs/reference/shortcuts.md do not name it, so only the two hints promise it.

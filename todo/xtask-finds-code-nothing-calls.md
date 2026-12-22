@@ -10,7 +10,7 @@ added: 2026-12-22
 ---
 Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, nothing was run.
 
-**What is true today.** A review on 2026-12-20 counted 356 public items with no caller outside tests; several were controls that did nothing. No check looks for this. `lints-and-splits-mean-something` quotes the same number but holds other work.
+**What is true today.** A review on 2026-12-20 counted 356 public items with no caller outside tests; several were controls that did nothing. No check looks for this. (`lints-and-splits-mean-something`, now split up, quoted the same number and left this part here.)
 
 **What a person meets.** Controls that do nothing reach them because nobody is told that the code behind has no caller.
 
