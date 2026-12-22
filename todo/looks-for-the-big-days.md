@@ -4,7 +4,7 @@ title: A look for Halloween, eyes that open in the dark
 status: open
 priority: 2
 area: looks
-files: [crates/lumap-sources/src/generator/seasonal.rs, crates/lumap-core/src/looks.rs]
+files: [crates/lumap-sources/src/generator/library/eyes_in_the_dark.rs, crates/lumap-core/src/looks.rs]
 depends: []
 added: 2026-12-22
 ---
@@ -17,8 +17,9 @@ What is wanted: eyes that open in the dark. No jump scare, and nothing in it fla
 Design workspace, Library tab, "Looks", category "Seasonal", and by typing "halloween". One press
 puts it on the chosen surface, Undo takes it off; during a show it is content like any look.
 
-Done with it: "Frost crystal", the look the Library offers for Christmas and winter, flashed with the
-music (up to 15 rises a second over a sixty-fourth of the picture) and drew pure white lines.
+Not here: "Frost crystal", the look the Library offers for Christmas and winter, flashes with the music
+(up to 15 rises a second over a sixty-fourth of the picture) and draws pure white lines with a white tint.
+It is cured by looks-use-timed-and-relief.
 
 Done looks like: a UI test in `crates/lumap-app/src/editor/ui_tests/looks_tests.rs` finds the tile
 by a search for the day, clicks it and finds it on the surface; the flash and wall tests pass; the

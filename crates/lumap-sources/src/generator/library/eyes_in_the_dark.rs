@@ -8,8 +8,8 @@
 //!
 //! It cannot flash. All the light is in the eyes, a few hundredths of the picture, and what a
 //! pair does is a fixed list of moments ([`lids`], [`gaze`]) spaced so that no point of it
-//! brightens more than three times in any ten seconds of the look, forwards or backwards: three
-//! a second at the fastest speed there is. The music only dims the eyes a little between beats,
+//! brightens more than twice in any ten seconds of the look, forwards or backwards: two a second
+//! at the fastest speed there is. The music only dims the eyes a little between beats,
 //! by less than a tenth of full light ([`DIP`]), so no music can add a flash of its own.
 //!
 //! The surface is cut into places a third of its short side or a little more, one pair to each
@@ -21,9 +21,9 @@ use crate::{AudioPulse, Frame};
 use std::sync::Arc;
 
 /// How many seconds pass between one pair opening in a place and the next, at speed 1.
-const ROUND: f64 = 46.0;
+const ROUND: f64 = 72.0;
 /// How many of those seconds a pair is there: the first half.
-const STAYS: f64 = 23.0;
+const STAYS: f64 = 36.0;
 /// How far round its own time each place is from the one before it, in rounds: the golden
 /// ratio, so however many places there are about half have somebody in them.
 const APART: f64 = 0.618_034;
@@ -120,15 +120,16 @@ struct Pair {
 
 /// How open the lids are `s` seconds after a pair came: they open, blink once and close.
 fn lids(s: f64) -> f64 {
-    let blink = smoothstep(11.0, 11.25, s) * smoothstep(11.75, 11.35, s);
+    let blink = smoothstep(17.0, 17.25, s) * smoothstep(17.75, 17.35, s);
     smoothstep(0.0, 1.2, s) * smoothstep(STAYS, STAYS - 1.5, s) * (1.0 - blink)
 }
 
 /// Where a pair looks `s` seconds after it came: ahead (0), once to one side (1) before it
-/// blinks, and once to the other (-1) after.
+/// blinks, and once to the other (-1) after. It looks for a long time: a pupil lights a point as
+/// it leaves it, so moves close together would be too many rises at the fastest speed.
 fn gaze(s: f64) -> f64 {
-    let first = smoothstep(4.0, 4.5, s) * smoothstep(6.5, 6.0, s);
-    let second = smoothstep(13.0, 13.5, s) * smoothstep(16.5, 16.0, s);
+    let first = smoothstep(4.0, 4.5, s) * smoothstep(12.5, 12.0, s);
+    let second = smoothstep(21.0, 21.5, s) * smoothstep(30.5, 30.0, s);
     first - second
 }
 

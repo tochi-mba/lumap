@@ -153,10 +153,10 @@ fn a_pair_comes_and_goes_gently_blinks_once_and_looks_both_ways() {
     for i in 1..=steps {
         let s = i as f64 * every;
         let open = lids(s);
-        if !(10.9..12.0).contains(&s) {
+        if !(16.9..18.0).contains(&s) {
             assert!((open - was).abs() < 0.03, "a lid snaps at {s:.2} s");
         }
-        if s > 2.0 && s < 21.0 && open < 0.5 && was >= 0.5 {
+        if s > 2.0 && s < 34.0 && open < 0.5 && was >= 0.5 {
             shut += 1;
         }
         if s >= STAYS {
@@ -165,8 +165,8 @@ fn a_pair_comes_and_goes_gently_blinks_once_and_looks_both_ways() {
         was = open;
     }
     assert_eq!(shut, 1, "one blink");
-    assert!(gaze(5.0) > 0.99 && gaze(15.0) < -0.99);
-    for ahead in [0.0, 3.0, 8.0, 11.4, 18.0, 22.0] {
+    assert!(gaze(5.0) > 0.99 && gaze(25.0) < -0.99);
+    for ahead in [0.0, 3.0, 14.0, 17.4, 20.0, 33.0] {
         assert!(gaze(ahead).abs() < 1e-9, "it looks ahead at {ahead} s");
     }
     // Seen in the picture: the white of nothing, the dark of a pupil in the middle of an open
@@ -199,20 +199,21 @@ fn nobody_opens_their_eyes_in_the_same_spot_twice_running() {
 }
 
 #[test]
-fn no_point_of_it_brightens_more_than_three_times_a_second_at_any_speed_or_to_any_music() {
+fn no_point_of_it_brightens_more_than_twice_a_second_at_any_speed_or_to_any_music() {
     for (w, h) in [(64, 64), (48, 96), (160, 40)] {
         for speed in [10.0, -10.0, 4.0] {
             let mut g = GeneratorSource::new(KIND, speed, WHITE).with_audio_reactive(true);
             g.size = (w, h);
             let mut rises = Rises::new((w * h) as usize);
-            for i in 0..RATE * 6 {
+            // Eight seconds: more than a whole round at the fastest.
+            for i in 0..RATE * 8 {
                 // Music that is there on one picture and gone on the next.
                 g.set_audio_pulse(if i % 2 == 0 { LOUD } else { AudioPulse::QUIET });
                 rises.see(i, &g.frame(i as f64 / RATE as f64).unwrap());
             }
             let n = rises.worst();
             assert!(n >= 1, "the count sees an eye open");
-            assert!(n <= 3, "{n} rises a second at {speed} on {w}x{h}");
+            assert!(n <= 2, "{n} rises a second at {speed} on {w}x{h}");
         }
     }
 }
