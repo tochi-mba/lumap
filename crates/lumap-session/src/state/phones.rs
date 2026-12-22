@@ -127,6 +127,12 @@ impl Editor {
         inv
     }
 
+    /// The invitations that still let phones in.
+    #[must_use]
+    pub fn open_phone_invites(&self) -> Vec<IssuedInvite> {
+        self.phone_store().active_invites(now_unix_secs())
+    }
+
     /// Closes an active phone invitation.
     pub fn close_phone_invite(&mut self, invite_id: &str) -> bool {
         let closed = self.phone_store().close_invite(invite_id);

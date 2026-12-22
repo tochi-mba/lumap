@@ -311,6 +311,7 @@ fn page_never_builds_markup_from_names() {
         ("remote-companion.js", PAGE_COMPANION_JS),
         ("remote-live.js", assets::PAGE_LIVE_JS),
         ("remote-link.js", assets::PAGE_LINK_JS),
+        ("remote-invite.js", assets::PAGE_INVITE_JS),
         ("remote-show.js", assets::PAGE_SHOW_JS),
         ("remote-play.js", assets::PAGE_PLAY_JS),
         ("remote-window.js", assets::PAGE_WINDOW_JS),

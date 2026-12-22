@@ -130,7 +130,8 @@ function dropInFlight(why = LINK_DROPPED) {
 
 // ---- locked out -----------------------------------------------------------------------
 
-// What the one card says. `pin` shows the PIN box; the others have one button, which asks again.
+// What the one card says. `pin` shows the PIN box; the others have one button, which asks again,
+// but for those that wait (`waits`). remote-invite.js adds its own.
 const LOCKS = {
   pin: {
     title: 'Enter the pairing PIN',
@@ -182,7 +183,7 @@ function lock(reason) {
   setText($('lock-title'), LOCKS[why].title);
   setText($('lock-why'), LOCKS[why].why);
   $('pin-row').hidden = why !== 'pin';
-  $('lock-retry').hidden = why === 'pin';
+  $('lock-retry').hidden = why === 'pin' || !!LOCKS[why].waits;
   setText($('pin-error'), '');
   setStatus(why === 'pin' ? 'locked - enter PIN' : 'locked');
   if (!card.hidden) return;
@@ -210,6 +211,10 @@ function forgetState() {
 
 // Asks lumap whether this phone is let in now.
 async function retryLink() {
+  if (invite.code) { // an invitation lumap has not answered yet
+    joinByInvite();
+    return;
+  }
   const button = $('lock-retry');
   const says = $('pin-error');
   button.disabled = true;

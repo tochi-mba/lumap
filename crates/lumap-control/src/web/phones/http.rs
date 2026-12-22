@@ -1,5 +1,6 @@
 //! HTTP endpoint routing helpers for `/api/phones/*`.
 
+use super::invites::gains_nothing;
 use super::{InviteOutcome, KnownPhoneSummary, PendingPollOutcome, PhoneStore};
 use crate::web::roles::RemoteRole;
 use serde::Deserialize;
@@ -43,6 +44,13 @@ pub fn handle_phones_http(
     let err = |s, msg: &str| jresp(s, &json!({ "error": msg }), None);
     match (method, path) {
         ("POST", "/api/phones/invite/redeem") => {
+            let offered = store.invite_role(&req.invite, now);
+            if let (Some(has), Some(offered)) = (role, offered) {
+                if gains_nothing(has, caller.is_some(), offered) {
+                    let said = json!({ "ok": true, "status": "already", "role": has.slug() });
+                    return jresp(200, &said, None);
+                }
+            }
             match store.redeem_invite(&req.invite, req.name.as_deref(), now, secure_cookie) {
                 Ok(InviteOutcome::Granted {
                     phone, set_cookie, ..

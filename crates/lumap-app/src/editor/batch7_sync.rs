@@ -4,6 +4,7 @@
 
 use super::displays::MonitorInfo;
 use super::handles::Mapping;
+use super::panels::steps::controllers::invite_links::{left_in_words, InviteRow};
 use super::panels::steps::controllers::{
     take_known_phones_actions, KnownPhoneRow, KnownPhonesUiAction, KnownPhonesUiState,
     PendingPhoneRow,
@@ -20,7 +21,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Clone, Default)]
 struct PhonesSessionMeta {
     invite_until_closed: bool,
-    invite_link: Option<String>,
     role_pin: Option<(RemoteRole, String)>,
 }
 
@@ -53,6 +53,28 @@ fn format_last_seen(last_seen_unix: u64, now: u64) -> String {
     } else {
         format!("{}h ago", ago / 3600)
     }
+}
+
+/// The invite links that are open at `now`, each with the address a phone opens it at. None
+/// while the remote is off, when no phone could.
+fn open_invites(editor: &Editor, now: u64) -> Vec<InviteRow> {
+    // The address without the role's token: an invitation carries its own code, nothing else.
+    let Some(base) = editor
+        .remote_role_url(RemoteRole::Full)
+        .and_then(|url| url.split_once('?').map(|(base, _)| base.to_string()))
+    else {
+        return Vec::new();
+    };
+    editor
+        .open_phone_invites()
+        .into_iter()
+        .map(|inv| InviteRow {
+            link: format!("{base}?invite={}", inv.code),
+            left: left_in_words(inv.expires_unix, now),
+            role: inv.role,
+            id: inv.id,
+        })
+        .collect()
 }
 
 /// Runs per-frame Batch 7 maintenance: screen capture protection, couch/privacy ticks,
@@ -92,21 +114,17 @@ pub(super) fn tick_batch7(
             }
             KnownPhonesUiAction::SetInviteUntilClosed(until_closed) => {
                 meta.invite_until_closed = until_closed;
-                let life = if until_closed {
+            }
+            KnownPhonesUiAction::MakeInvite(role) => {
+                let life = if meta.invite_until_closed {
                     InviteLifetime::UntilClosed
                 } else {
                     InviteLifetime::TenMinutes
                 };
-                if editor.remote.is_some() {
-                    let inv = editor.create_phone_invite(RemoteRole::Guest, life);
-                    let base = editor
-                        .remote_role_url(RemoteRole::Guest)
-                        .and_then(|u| u.split_once('?').map(|(b, _)| b.to_string()));
-                    meta.invite_link = Some(match base {
-                        Some(b) => format!("{b}?invite={}", inv.code),
-                        None => format!("?invite={}", inv.code),
-                    });
-                }
+                let _ = editor.create_phone_invite(role, life);
+            }
+            KnownPhonesUiAction::CloseInvite(id) => {
+                let _ = editor.close_phone_invite(&id);
             }
             KnownPhonesUiAction::GenerateRolePin(role) => {
                 let pin = editor.issue_role_pin(role);
@@ -145,7 +163,7 @@ pub(super) fn tick_batch7(
             phones,
             pending,
             invite_until_closed: meta.invite_until_closed,
-            invite_link: meta.invite_link,
+            invites: open_invites(editor, now_s),
             role_pin: meta.role_pin,
         },
     );

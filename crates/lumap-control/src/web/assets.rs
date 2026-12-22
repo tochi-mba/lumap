@@ -12,6 +12,9 @@ pub const PAGE_LIVE_JS: &str = include_str!("../../assets/remote-live.js");
 /// The lock card, and what the page does while lumap is out of reach, served at `/remote-link.js`.
 pub const PAGE_LINK_JS: &str = include_str!("../../assets/remote-link.js");
 
+/// How a phone comes in by an invitation from Known phones, served at `/remote-invite.js`.
+pub const PAGE_INVITE_JS: &str = include_str!("../../assets/remote-invite.js");
+
 /// The Show tab's cue list, GO, Back and transport, served at `/remote-show.js`.
 pub const PAGE_SHOW_JS: &str = include_str!("../../assets/remote-show.js");
 
@@ -104,6 +107,7 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-dock.js" => Some(("text/javascript; charset=utf-8", super::dock::PAGE_DOCK_JS)),
         "/remote-live.js" => Some(("text/javascript; charset=utf-8", PAGE_LIVE_JS)),
         "/remote-link.js" => Some(("text/javascript; charset=utf-8", PAGE_LINK_JS)),
+        "/remote-invite.js" => Some(("text/javascript; charset=utf-8", PAGE_INVITE_JS)),
         "/remote-show.js" => Some(("text/javascript; charset=utf-8", PAGE_SHOW_JS)),
         "/remote-play.js" => Some(("text/javascript; charset=utf-8", PAGE_PLAY_JS)),
         "/remote-window.js" => Some(("text/javascript; charset=utf-8", PAGE_WINDOW_JS)),
