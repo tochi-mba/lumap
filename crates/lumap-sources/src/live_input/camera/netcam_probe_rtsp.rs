@@ -4,7 +4,7 @@
 //! file-length limit.
 
 use super::super::actioncam_connect;
-use super::super::actioncam_wire::{build_rtsp_request_with, parse_rtsp_response, RtspConn};
+use super::super::actioncam_wire::RtspConn;
 use super::super::netcam::{redact_url, CameraCredentials, MAX_FRAME_BYTES};
 use super::super::netcam_wakeup::{
     basic_auth_header, parse_http_url, read_http_body, read_http_head, resolve_socket_addr,
@@ -821,16 +821,4 @@ pub(super) fn short_io_note(err: &std::io::Error) -> String {
         ErrorKind::TimedOut | ErrorKind::WouldBlock => "timeout".into(),
         _ => err.to_string(),
     }
-}
-
-/// Checks whether a port sends raw `RTSP/` bytes only when explicitly needed.
-#[allow(dead_code)]
-pub(super) fn looks_like_rtsp_head(raw: &str) -> bool {
-    parse_rtsp_response(raw).is_ok()
-}
-
-/// Builds an RTSP request string for unit helpers.
-#[allow(dead_code)]
-pub(super) fn format_options_request(url: &str, cseq: u32) -> String {
-    build_rtsp_request_with("OPTIONS", url, cseq, None, &[])
 }

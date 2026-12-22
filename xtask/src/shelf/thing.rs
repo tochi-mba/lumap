@@ -141,7 +141,10 @@ pub struct Thing {
     /// How its still and film are made. The command that makes them reads and checks this; here
     /// it is only let through.
     #[serde(default)]
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "the film maker (lumap-session's example shelf_film) reads it from the file itself"
+    )]
     pub film: Option<toml::Table>,
 }
 

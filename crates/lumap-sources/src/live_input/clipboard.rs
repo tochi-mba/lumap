@@ -10,7 +10,10 @@ use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 
 // Built everywhere, so that its tests run everywhere.
-#[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "windows", target_os = "macos"),
+    allow(dead_code, reason = "only Linux reads what was copied this way")
+)]
 mod linux;
 
 /// Said when what was copied is neither a picture nor files.
@@ -137,7 +140,7 @@ fn unescape(text: &str) -> String {
 /// picture is saved.
 #[cfg_attr(
     not(any(test, target_os = "windows", target_os = "macos")),
-    allow(dead_code)
+    allow(dead_code, reason = "only the Windows and Mac readers print this")
 )]
 fn parse(printed: &str, saved: PathBuf) -> Result<Copied, String> {
     let files: Vec<PathBuf> = printed
