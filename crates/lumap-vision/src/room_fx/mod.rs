@@ -8,7 +8,8 @@ pub use lamps::{Lamp, Lamps, MAX_LAMPS};
 // Light and relief
 mod arcs;
 mod kintsugi;
-mod light_kit;
+pub(crate) mod light_kit;
+pub(crate) mod lines;
 mod portals;
 mod topography;
 

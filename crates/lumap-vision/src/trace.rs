@@ -1,545 +1,623 @@
-//! Trace the room: comets of light that run along the room's real edges.
+//! Trace the room: electric comets race along the room's real edges.
 //!
-//! The scan's edge map is cut into chains that never branch. Each is walked pixel to pixel
-//! from one end to the other, straight on past a junction, so the light never jumps a gap or
-//! hops between the arms of a junction; the other arms are chains of their own, and so are the
-//! two halves of a line another line has already crossed. Short chains (print, noise) are left
-//! out. A chain is drawn as a faint anti-aliased line with
-//! glowing comets running along it at a steady [`PACE`]: where a comet is depends only on the
-//! time it is asked for, so a caller that wants it faster hands in time that runs faster.
+//! The edges are cut into chains (see [`chains`]) and joined where they meet, so a comet that
+//! comes to the end of one leaps to the next. It sprints down the straights, brakes for a
+//! corner and throws sparks off it, and trails a tail as long as it is fast. Under the comets
+//! a faint current flows in every line.
+//!
+//! On each beat whole pieces of the room flash and the comets surge. Every twelve to twenty
+//! seconds, on the bar when music plays, a front of light runs over the whole room and every
+//! edge it passes blazes up. A lamp sends comets of its own colour out from the edge nearest
+//! it, and a pull of its trigger sends such a front. With no edge to run on, the comets race
+//! round the tracks of a circuit board.
 
-use crate::features::simplify;
-use crate::paint::light;
-use crate::physics::rng::hash01;
+mod chains;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests;
+
+use crate::paint::light::{self, Bloom};
+use crate::room_fields::RoomFields;
+use crate::room_fx::fx_kit::{ease_in_out, light_edges_near, swell, Afterglow, BigMoments, Canvas};
+use crate::room_fx::light_kit::{unit, Drive, Rng};
+use crate::room_fx::lines::{
+    bit, circuit, dist, lamp_tone, mixed, room_lines, turned, Ears, Heard,
+};
+use crate::room_fx::{apply_clutter_mask, MAX_LAMPS};
 use crate::{Gray, Rgba};
+use chains::{chains, Chain};
 use lumap_core::geom::Vec2;
 
-/// Pixels a comet travels per second.
-pub const PACE: f64 = 70.0;
-/// Length of a comet's tail, in pixels.
-const TAIL: f64 = 34.0;
-/// A chain carries one comet for every this many pixels of its length.
-const SPACING: f64 = 260.0;
-/// How bright a chain is where no comet is, beside a comet's head.
-const REST: f32 = 0.16;
-/// How far from a chain's centre line a comet's glow reaches, in pixels.
-const REACH: f64 = 5.0;
+/// How fast a comet runs, in frame heights a second, before straights and corners.
+const PACE: f32 = 0.85;
+/// How long a comet's tail takes to fall to a third, in seconds.
+const TAIL: f32 = 0.3;
+/// Chains this near each other, in pixels, are joined.
+const JOINED: f64 = 8.0;
+/// The most comets, sparks and fronts at once.
+const MOST_COMETS: usize = 72;
+const MOST_SPARKS: usize = 200;
+const MOST_FRONTS: usize = 8;
+/// The least and most seconds between two fronts of light.
+const FRONT_EVERY: (f32, f32) = (12.0, 20.0);
+/// How bright a line is where nothing runs.
+const REST: f32 = 0.13;
 
-/// One run of edge without a branch.
-#[derive(Debug, Clone)]
-struct Chain {
-    /// Its corners, in pixels.
-    points: Vec<Vec2>,
-    /// The distance along the chain to each corner.
-    along: Vec<f64>,
-    /// Whether its end meets its start.
-    closed: bool,
+/// A pixel of a resting line.
+#[derive(Debug, Clone, Copy)]
+struct Rest {
+    at: u32,
+    chain: u32,
+    along: f32,
+    cover: f32,
 }
 
-impl Chain {
-    /// The chain through the pixels of `path` (indices into an image `w` wide), straightened
-    /// to within a pixel of them.
-    fn through(path: &[usize], w: usize) -> Self {
-        let centre = |i: usize| Vec2::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
-        let pixels: Vec<Vec2> = path.iter().map(|&i| centre(i)).collect();
-        let closed = match (pixels.first(), pixels.last()) {
-            (Some(a), Some(b)) => pixels.len() > 8 && a.distance(*b) < 1.5,
-            _ => false,
+#[derive(Debug, Clone, Copy)]
+struct Comet {
+    chain: usize,
+    s: f32,
+    /// Which way it runs: 1 or -1.
+    way: f32,
+    pace: f32,
+    rgb: [f32; 3],
+    left: f32,
+    age: f32,
+    /// A lamp sent it.
+    sent: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Spark {
+    p: [f32; 2],
+    v: [f32; 2],
+    rgb: [f32; 3],
+    left: f32,
+}
+
+/// The shape of a front of light.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Shape {
+    /// Out from a place.
+    Out,
+    /// In to a place from as far as the frame goes.
+    In,
+    /// Across the frame, this way.
+    Across([f32; 2]),
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Front {
+    from: [f32; 2],
+    shape: Shape,
+    age: f32,
+    rgb: [f32; 3],
+    strength: f32,
+}
+
+impl Front {
+    /// How long after it began it reaches `p`, at `speed` pixels a second.
+    fn reaches(&self, p: [f32; 2], speed: f32, size: (f32, f32)) -> f32 {
+        let run = match self.shape {
+            Shape::Out => dist(p, self.from),
+            Shape::In => {
+                let far = self.from[0].max(size.0 - self.from[0]);
+                (far.hypot(self.from[1].max(size.1 - self.from[1])) - dist(p, self.from)).max(0.0)
+            }
+            Shape::Across([x, y]) => {
+                let start = x.min(0.0) * size.0 + y.min(0.0) * size.1;
+                p[0] * x + p[1] * y - start
+            }
         };
-        let mut points = simplify(&pixels, 0.7, false);
-        if closed {
-            if let Some(&first) = points.first() {
-                points.push(first);
-            }
-        }
-        let mut along = Vec::with_capacity(points.len());
-        let mut sum = 0.0;
-        for (i, p) in points.iter().enumerate() {
-            if i > 0 {
-                sum += points[i - 1].distance(*p);
-            }
-            along.push(sum);
-        }
-        Self {
-            points,
-            along,
-            closed,
-        }
-    }
-
-    fn length(&self) -> f64 {
-        self.along.last().copied().unwrap_or(0.0)
-    }
-
-    /// How far a comet travels before it is back where it began: round a loop, or along an
-    /// open chain and on until its tail has run off the end.
-    fn period(&self) -> f64 {
-        if self.closed {
-            self.length().max(1.0)
-        } else {
-            self.length() + TAIL
-        }
-    }
-
-    /// How far along the chain each of its comets' heads is at time `t`.
-    fn heads(&self, index: usize, t: f64) -> impl Iterator<Item = f64> {
-        let period = self.period();
-        let count = (self.length() / SPACING).ceil().max(1.0) as usize;
-        let start = hash01(index as u64, 0x7ace) * period;
-        (0..count)
-            .map(move |k| (t * PACE + start + period * k as f64 / count as f64).rem_euclid(period))
-    }
-
-    /// The point `s` pixels along the chain (clamped to its ends).
-    fn at(&self, s: f64) -> Vec2 {
-        let Some(&last) = self.points.last() else {
-            return Vec2::ZERO;
-        };
-        let i = self.along.partition_point(|&a| a <= s);
-        if i == 0 {
-            return self.points[0];
-        }
-        if i >= self.points.len() {
-            return last;
-        }
-        let (a0, a1) = (self.along[i - 1], self.along[i]);
-        let u = if a1 > a0 { (s - a0) / (a1 - a0) } else { 0.0 };
-        self.points[i - 1].lerp(self.points[i], u)
-    }
-
-    /// Runs `shade(distance, along)` over the part of the chain between `lo` and `hi` pixels
-    /// along it, out to `reach` from its centre line.
-    fn span(
-        &self,
-        out: &mut Rgba,
-        (lo, hi): (f64, f64),
-        reach: f64,
-        mut shade: impl FnMut(f64, f64) -> light::Light,
-    ) {
-        let (lo, hi) = (lo.max(0.0), hi.min(self.length()));
-        if hi.partial_cmp(&lo) != Some(std::cmp::Ordering::Greater) {
-            return;
-        }
-        let first = self.along.partition_point(|&a| a <= lo).saturating_sub(1);
-        for i in first..self.points.len().saturating_sub(1) {
-            let (a0, a1) = (self.along[i], self.along[i + 1]);
-            if a0 >= hi {
-                break;
-            }
-            if a1 <= a0 {
-                continue;
-            }
-            let (s0, s1) = (lo.max(a0), hi.min(a1));
-            let (pa, pb) = (self.points[i], self.points[i + 1]);
-            let q0 = pa.lerp(pb, (s0 - a0) / (a1 - a0));
-            let q1 = pa.lerp(pb, (s1 - a0) / (a1 - a0));
-            light::segment(out, q0, q1, reach, true, |d, u| {
-                shade(d, s0 + (s1 - s0) * u)
-            });
-        }
-    }
-
-    /// Draws one comet whose head is `head` pixels along the chain.
-    fn comet(&self, out: &mut Rgba, head: f64, rgb: [f32; 3], alpha: f32) {
-        if !head.is_finite() {
-            return;
-        }
-        let length = self.length();
-        let tail = |out: &mut Rgba, head: f64| {
-            self.span(out, (head - TAIL, head), REACH, |d, s| {
-                let k = (1.0 - (head - s) / TAIL).clamp(0.0, 1.0);
-                let k = (k * k) as f32;
-                let core = light::disc(d, 0.9);
-                let halo = light::glow(d, 2.2) * 0.6;
-                light::tint(rgb, core.max(halo) * alpha * k, core * k * 0.8)
-            });
-        };
-        tail(out, head);
-        if self.closed && head < TAIL {
-            // The tail of a comet that has just come round is still on the end of the loop.
-            tail(out, head + length);
-        }
-        if head <= length {
-            light::radial(out, self.at(head), REACH, |d, _| {
-                let core = light::disc(d, 1.3);
-                let halo = light::glow(d, 2.4) * 0.8;
-                light::tint(rgb, core.max(halo) * alpha, core)
-            });
-        }
+        run / speed
     }
 }
 
-/// The room's edges as chains, and the light that runs along them.
+/// The room's edges as chains, and the light that runs along them. Made once per scan; a frame
+/// allocates nothing.
 #[derive(Debug, Clone)]
 pub struct Trace {
     w: u32,
     h: u32,
+    lines: RoomFields,
+    bare: bool,
     chains: Vec<Chain>,
-    /// Every pixel a chain's resting line covers, and how much of it (1 to 255).
-    rest: Vec<(u32, u8)>,
-}
-
-/// The fewest pixels a chain may have in an image of this size.
-fn shortest(w: u32, h: u32) -> usize {
-    ((w.min(h) / 20) as usize).max(12)
-}
-
-/// How many of pixel `i`'s eight neighbours are edge pixels.
-fn neighbours(edges: &Gray, i: usize) -> usize {
-    let (w, h) = (i64::from(edges.width), i64::from(edges.height));
-    let (x, y) = (i as i64 % w, i as i64 / w);
-    let mut n = 0;
-    for dy in -1..=1 {
-        for dx in -1..=1 {
-            let (xx, yy) = (x + dx, y + dy);
-            if (dx != 0 || dy != 0)
-                && xx >= 0
-                && yy >= 0
-                && xx < w
-                && yy < h
-                && edges.data[(yy * w + xx) as usize] > 0
-            {
-                n += 1;
-            }
-        }
-    }
-    n
-}
-
-/// Walks on from the end of `path` over edge pixels nobody has walked, one neighbour at a
-/// time: straight on before turning, side by side before corner to corner.
-fn extend(edges: &Gray, seen: &mut [bool], path: &mut Vec<usize>) {
-    let (w, h) = (i64::from(edges.width), i64::from(edges.height));
-    while let Some(&at) = path.last() {
-        let (x, y) = (at as i64 % w, at as i64 / w);
-        let (hx, hy) = match path.len().checked_sub(2).and_then(|k| path.get(k)) {
-            Some(&prev) => (x - prev as i64 % w, y - prev as i64 / w),
-            None => (0, 0),
-        };
-        let mut best: Option<(i64, usize)> = None;
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                let (xx, yy) = (x + dx, y + dy);
-                if (dx == 0 && dy == 0) || xx < 0 || yy < 0 || xx >= w || yy >= h {
-                    continue;
-                }
-                let j = (yy * w + xx) as usize;
-                if edges.data[j] == 0 || seen[j] {
-                    continue;
-                }
-                let score = (dx * hx + dy * hy) * 4 + i64::from(dx == 0 || dy == 0);
-                if best.is_none_or(|(s, _)| score > s) {
-                    best = Some((score, j));
-                }
-            }
-        }
-        let Some((_, next)) = best else {
-            break;
-        };
-        seen[next] = true;
-        path.push(next);
-    }
-}
-
-/// The edge pixels of `edges` as paths that never branch and never jump: every step is to a
-/// neighbouring pixel, and no pixel is on two paths. Lines are walked from their ends first;
-/// what is left (loops, and the pieces crossings cut off) is walked both ways from wherever it
-/// is met.
-fn paths(edges: &Gray) -> Vec<Vec<usize>> {
-    let n = edges.data.len();
-    let mut out = Vec::new();
-    if !edges.is_consistent() || n == 0 {
-        return out;
-    }
-    let mut seen = vec![false; n];
-    for ends_only in [true, false] {
-        for start in 0..n {
-            if edges.data[start] == 0 || seen[start] {
-                continue;
-            }
-            if ends_only && neighbours(edges, start) != 1 {
-                continue;
-            }
-            seen[start] = true;
-            let mut path = vec![start];
-            extend(edges, &mut seen, &mut path);
-            // And back the other way from where it began, when that was not an end.
-            path.reverse();
-            extend(edges, &mut seen, &mut path);
-            path.reverse();
-            out.push(path);
-        }
-    }
-    out
+    /// Where each chain's start and end lead: a chain and how far along it.
+    leads: Vec<[Vec<(usize, f32)>; 2]>,
+    rest: Vec<Rest>,
+    /// Every corner in the room.
+    corners: Vec<[f32; 2]>,
+    /// How brightly each whole chain flashes.
+    flash: Vec<f32>,
+    comets: Vec<Comet>,
+    sparks: Vec<Spark>,
+    fronts: Vec<Front>,
+    /// What is left of the last surge.
+    rush: f32,
+    waits: [f32; MAX_LAMPS],
+    ears: Ears,
+    moments: BigMoments,
+    trail: Afterglow,
+    bloom: Bloom,
+    strikes: u32,
+    clock: f32,
+    rng: Rng,
 }
 
 impl Trace {
-    /// Cuts the edge pixels of `edges` (anything above zero) into chains, leaving out the ones
-    /// too short to be part of the room.
-    pub fn new(edges: &Gray) -> Self {
-        let min = shortest(edges.width, edges.height);
-        let chains: Vec<Chain> = paths(edges)
-            .iter()
-            .filter(|p| p.len() >= min)
-            .map(|p| Chain::through(p, edges.width as usize))
-            .filter(|c| c.points.len() >= 2 && c.length() > 0.0)
-            .collect();
-        // The resting lines never change: draw them once and keep what they cover.
-        let mut scratch = Rgba::default();
-        light::begin(&mut scratch, edges.width, edges.height);
-        for chain in &chains {
-            chain.span(&mut scratch, (0.0, chain.length()), 1.2, |d, _| {
-                [0.0, 0.0, 0.0, light::smoothstep(1.2, 0.2, d) as f32]
-            });
+    /// Cuts the edges of `fields` into chains, seeded with `seed`.
+    #[must_use]
+    pub fn new(fields: &RoomFields, seed: u32) -> Self {
+        let (mut lines, mut bare) = room_lines(fields, circuit, seed);
+        let mut chains = chains(&edges_of(&lines));
+        if chains.is_empty() {
+            // Nothing but scraps: as good as a bare wall.
+            let bare_wall = RoomFields {
+                width: fields.width,
+                height: fields.height,
+                ..RoomFields::default()
+            };
+            (lines, bare) = room_lines(&bare_wall, circuit, seed);
+            chains = self::chains::chains(&edges_of(&lines));
         }
-        let rest = scratch
-            .data
-            .chunks_exact(4)
-            .enumerate()
-            .filter(|(_, px)| px[3] > 0)
-            .map(|(i, px)| (i as u32, px[3]))
+        let (w, h) = (lines.width, lines.height);
+        let corners = chains
+            .iter()
+            .flat_map(|c| c.corners.iter().map(|s| place(c.at(*s))))
             .collect();
         Self {
-            w: edges.width,
-            h: edges.height,
+            w,
+            h,
+            bare,
+            leads: leads(&chains),
+            rest: resting(&chains, (w, h)),
+            corners,
+            flash: vec![0.0; chains.len()],
             chains,
-            rest,
+            lines,
+            comets: Vec::with_capacity(MOST_COMETS),
+            sparks: Vec::with_capacity(MOST_SPARKS),
+            fronts: Vec::with_capacity(MOST_FRONTS),
+            rush: 0.0,
+            waits: [0.0; MAX_LAMPS],
+            ears: Ears::default(),
+            moments: BigMoments::new(u64::from(seed) + 0x7ace, FRONT_EVERY.0, FRONT_EVERY.1),
+            trail: Afterglow::new(w, h),
+            bloom: Bloom::default(),
+            strikes: 0,
+            clock: 0.0,
+            rng: Rng::new(seed),
         }
     }
 
-    /// Draws the chains into `out` (resized to the edge map and cleared, its buffer reused) at
-    /// time `t` in seconds: each as a faint line tinted by `color` (straight RGBA in `0..=1`)
-    /// with comets running along it at [`PACE`] pixels a second. Time that runs twice as fast
-    /// moves them twice as fast.
-    pub fn render(&self, out: &mut Rgba, color: [f32; 4], t: f64) {
-        light::begin(out, self.w, self.h);
-        let (rgb, alpha) = light::split(color);
-        let w = self.w.max(1);
-        for &(i, cover) in &self.rest {
-            let a = alpha * REST * f32::from(cover) / 255.0;
-            light::blend(
-                out,
-                i64::from(i % w),
-                i64::from(i / w),
-                light::tint(rgb, a, 0.0),
-            );
-        }
-        for (index, chain) in self.chains.iter().enumerate() {
-            for head in chain.heads(index, t) {
-                chain.comet(out, head, rgb, alpha);
-            }
-        }
-        light::finish(out);
-    }
-
-    /// Number of chains.
+    /// How many chains there are.
+    #[must_use]
     pub fn chains(&self) -> usize {
         self.chains.len()
     }
 
     /// The length of chain `chain` in pixels.
+    #[must_use]
     pub fn length(&self, chain: usize) -> Option<f64> {
         self.chains.get(chain).map(Chain::length)
     }
 
-    /// Where the head of chain `chain`'s first comet is at time `t`, in pixels; `None` for a
-    /// chain there is not, and while the comet's tail is still running off an open chain's end.
-    pub fn head(&self, chain: usize, t: f64) -> Option<Vec2> {
-        let c = self.chains.get(chain)?;
-        let head = c.heads(chain, t).next().filter(|h| h.is_finite())?;
-        (head <= c.length()).then(|| c.at(head))
+    /// Whether the wall gave no line to run on, so the comets race round tracks of their own.
+    #[must_use]
+    pub fn on_its_own(&self) -> bool {
+        self.bare
+    }
+
+    /// Where every comet's head is, in pixels, and its colour.
+    pub fn heads(&self) -> impl Iterator<Item = ([f32; 2], [f32; 3])> + '_ {
+        self.comets
+            .iter()
+            .map(|c| (place(self.chains[c.chain].at(f64::from(c.s))), c.rgb))
+    }
+
+    /// Which lamps sent a front of light since this was last asked, cleared by asking: bit `n`
+    /// is the lamp numbered `n`. What each lamp's rumble answers to.
+    pub fn take_strikes(&mut self) -> u32 {
+        std::mem::take(&mut self.strikes)
+    }
+
+    fn short(&self) -> f32 {
+        self.w.min(self.h) as f32
+    }
+
+    /// A shade of the show's colour for one comet.
+    fn shade(&mut self, rgb: [f32; 3]) -> [f32; 3] {
+        let turn = 0.11 * self.rng.signed();
+        turned(rgb, turn)
+    }
+
+    /// Sends a comet off from `s` along `chain`.
+    fn send(&mut self, (chain, s): (usize, f32), way: f32, rgb: [f32; 3], life: f32, sent: bool) {
+        if self.comets.len() < MOST_COMETS {
+            self.comets.push(Comet {
+                chain,
+                s,
+                way,
+                pace: 0.8 + 0.5 * self.rng.unit(),
+                rgb,
+                left: life,
+                age: 0.0,
+                sent,
+            });
+        }
+    }
+
+    /// A chain picked by its length, so long lines are not left empty.
+    fn some_chain(&mut self) -> Option<usize> {
+        let total: f64 = self.chains.iter().map(Chain::length).sum();
+        let mut left = f64::from(self.rng.unit()) * total;
+        for (i, c) in self.chains.iter().enumerate() {
+            left -= c.length();
+            if left <= 0.0 {
+                return Some(i);
+            }
+        }
+        self.chains.len().checked_sub(1)
+    }
+
+    /// Keeps as many of the show's own comets running as the room has line for.
+    fn keep_running(&mut self, drive: &Drive<'_>, lamps: bool) {
+        let total: f64 = self.chains.iter().map(Chain::length).sum();
+        let mut want = (total as f32 / (self.short() * 0.9)).clamp(5.0, 22.0);
+        want *= 0.5 + 0.7 * unit(drive.intensity);
+        if lamps {
+            want *= 0.4;
+        }
+        let have = self.comets.iter().filter(|c| !c.sent).count();
+        for _ in have..want.round() as usize {
+            let Some(chain) = self.some_chain() else {
+                return;
+            };
+            let s = self.rng.unit() * self.chains[chain].length() as f32;
+            let way = if self.rng.unit() < 0.5 { 1.0 } else { -1.0 };
+            let rgb = self.shade(drive.rgb());
+            let life = 3.0 + 6.0 * self.rng.unit();
+            self.send((chain, s), way, rgb, life, false);
+        }
+    }
+
+    /// Answers the lamps: comets out of the two edges nearest each, and its front on a pull.
+    fn lamps(&mut self, drive: &Drive<'_>, heard: Heard, dt: f32) {
+        let short = self.short();
+        for (i, lamp) in drive.lamps.within(self.w, self.h).iter().enumerate() {
+            let rgb = lamp_tone(lamp.rgb, drive.rgb());
+            let a = 0.55 * drive.strength();
+            let lit = [rgb[0], rgb[1], rgb[2], a];
+            let (reach, fall) = (short * 0.2, short * 0.07);
+            light_edges_near(&mut self.trail, &self.lines, lamp.pos, lit, reach, fall);
+            let pulled = heard.from(lamp.number);
+            if pulled {
+                self.strikes |= bit(lamp.number);
+                self.front(lamp.pos, Shape::Out, rgb, 0.85);
+            }
+            self.waits[i] -= dt;
+            if self.waits[i] > 0.0 && !pulled {
+                continue;
+            }
+            self.waits[i] = 0.7 * (1.0 - 0.6 * unit(lamp.held)) * (0.8 + 0.4 * self.rng.unit());
+            let at = Vec2::new(f64::from(lamp.pos[0]), f64::from(lamp.pos[1]));
+            let mut near = [(usize::MAX, 0.0f32, f64::MAX); 2];
+            for (k, c) in self.chains.iter().enumerate() {
+                let (s, d) = c.nearest(at);
+                if d < near[0].2 {
+                    near = [(k, s as f32, d), near[0]];
+                } else if d < near[1].2 {
+                    near[1] = (k, s as f32, d);
+                }
+            }
+            for (chain, s, _) in near.into_iter().filter(|n| n.0 != usize::MAX) {
+                for way in [1.0, -1.0] {
+                    self.send((chain, s), way, rgb, 2.6, true);
+                }
+            }
+        }
+    }
+
+    /// Starts a front of light.
+    fn front(&mut self, from: [f32; 2], shape: Shape, rgb: [f32; 3], strength: f32) {
+        if self.fronts.len() < MOST_FRONTS {
+            self.fronts.push(Front {
+                from,
+                shape,
+                age: 0.0,
+                rgb,
+                strength,
+            });
+        }
+    }
+
+    /// The big moment: a front over the whole room, of a shape and from a place of its own.
+    fn blaze(&mut self, drive: &Drive<'_>) {
+        let from = if self.corners.is_empty() {
+            [self.w as f32 / 2.0, self.h as f32 / 2.0]
+        } else {
+            self.corners[self.rng.below(self.corners.len())]
+        };
+        let shape = match self.rng.below(3) {
+            0 => Shape::Out,
+            1 => Shape::In,
+            _ => {
+                let a = self.rng.unit() * std::f32::consts::TAU;
+                Shape::Across([a.cos(), a.sin()])
+            }
+        };
+        let rgb = self.shade(drive.rgb());
+        self.front(from, shape, rgb, 1.0);
+        self.rush = 1.6;
+    }
+
+    /// Throws `count` sparks from `p`.
+    fn spray(&mut self, p: [f32; 2], rgb: [f32; 3], count: usize) {
+        let fast = self.short() * 0.32;
+        for _ in 0..count {
+            if self.sparks.len() >= MOST_SPARKS {
+                return;
+            }
+            let a = self.rng.unit() * std::f32::consts::TAU;
+            let v = fast * (0.3 + 0.7 * self.rng.unit());
+            self.sparks.push(Spark {
+                p,
+                v: [v * a.cos(), v * a.sin() - fast * 0.25],
+                rgb,
+                left: 0.18 + 0.35 * self.rng.unit(),
+            });
+        }
+    }
+
+    /// Moves comet `i` on; false when it is done.
+    fn run(&mut self, i: usize, dt: f32, strength: f32) -> bool {
+        let mut c = self.comets[i];
+        c.left -= dt;
+        c.age += dt;
+        let from_corner = self.chains[c.chain].from_corner(f64::from(c.s)) as f32;
+        // Brakes into a corner, and lets go down a straight.
+        let bend = ease_in_out(from_corner / 20.0);
+        let open = ease_in_out((from_corner - 20.0) / 70.0);
+        let speed = self.short() * PACE * c.pace * (0.45 + 0.55 * bend + 0.45 * open);
+        let mut run = speed * (1.0 + self.rush) * dt;
+        let bright = strength * unit(c.left / 0.5) * unit(0.3 + c.age * 5.0);
+        while run > 0.0 {
+            let step = run.min(1.0);
+            run -= step;
+            let was = c.s;
+            c.s += step * c.way;
+            let length = self.chains[c.chain].length() as f32;
+            let p = place(self.chains[c.chain].at(f64::from(c.s.clamp(0.0, length))));
+            self.stamp(p, c.rgb, bright);
+            let (lo, hi) = (was.min(c.s), was.max(c.s));
+            let turns = &self.chains[c.chain].corners;
+            if turns.iter().any(|k| (lo..hi).contains(&(*k as f32))) {
+                self.spray(p, c.rgb, 3);
+            }
+            if c.s >= 0.0 && c.s <= length {
+                continue;
+            }
+            if self.chains[c.chain].closed {
+                c.s = c.s.rem_euclid(length.max(1.0));
+                continue;
+            }
+            // The end of the line: on to one that meets it, or back with a spray of sparks.
+            let end = usize::from(c.s > length);
+            let ways = &self.leads[c.chain][end];
+            if ways.is_empty() {
+                c.s = c.s.clamp(0.0, length);
+                c.way = -c.way;
+                self.spray(p, c.rgb, 5);
+            } else {
+                let (next, s) = ways[self.rng.below(ways.len())];
+                let whole = self.chains[next].length() as f32;
+                c.way = if s < 1.0 {
+                    1.0
+                } else if s > whole - 1.0 || self.rng.unit() < 0.5 {
+                    -1.0
+                } else {
+                    1.0
+                };
+                (c.chain, c.s) = (next, s);
+            }
+        }
+        self.comets[i] = c;
+        c.left > 0.0
+    }
+
+    /// Lays a dot of a comet's tail.
+    fn stamp(&mut self, p: [f32; 2], rgb: [f32; 3], bright: f32) {
+        let (x, y) = (p[0].floor() as i64, p[1].floor() as i64);
+        for dy in -3..=3 {
+            for dx in -3..=3 {
+                let at = [(x + dx) as f32 + 0.5, (y + dy) as f32 + 0.5];
+                let d = dist(at, p);
+                let core = unit(1.5 - d);
+                let a = bright * core.max(0.42 * (-(d / 1.9) * (d / 1.9)).exp());
+                self.trail
+                    .shine(x + dx, y + dy, light::tint(rgb, a, 0.35 * core));
+            }
+        }
+    }
+
+    /// Moves everything on by `dt` seconds.
+    fn step(&mut self, drive: &Drive<'_>, dt: f32) {
+        self.clock = (self.clock + dt) % 3600.0;
+        self.trail.fade(dt, TAIL);
+        let heard = self.ears.step(drive, dt);
+        let audio = unit(drive.audio);
+        self.rush *= (-dt / 0.3).exp();
+        for f in &mut self.flash {
+            *f *= (-dt / 0.24).exp();
+        }
+        if heard.beat {
+            self.rush = self.rush.max(0.5 + 1.2 * audio);
+            for _ in 0..1 + (audio * 7.0) as usize {
+                self.light_up(0.5 + 0.5 * audio);
+            }
+        } else if self.rng.unit() < 0.35 * dt {
+            // In silence a piece of the room crackles by itself now and then.
+            self.light_up(0.45);
+        }
+        let lamps = !drive.lamps.within(self.w, self.h).is_empty();
+        self.lamps(drive, heard, dt);
+        if self.moments.step(dt, drive.hit()) || (heard.any && !lamps) {
+            self.blaze(drive);
+        }
+        let speed = self.front_speed();
+        let size = (self.w as f32, self.h as f32);
+        for k in 0..self.fronts.len() {
+            let before = self.fronts[k].age;
+            self.fronts[k].age += dt;
+            let front = self.fronts[k];
+            for c in 0..self.corners.len() {
+                let p = self.corners[c];
+                let due = front.reaches(p, speed, size);
+                if (before..front.age).contains(&due) {
+                    self.spray(p, front.rgb, 4);
+                }
+            }
+        }
+        self.fronts.retain(|f| f.age < 3.5);
+        self.keep_running(drive, lamps);
+        let strength = drive.strength();
+        let mut i = 0;
+        while i < self.comets.len() {
+            if dt > 0.0 && !self.run(i, dt, strength) {
+                self.comets.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+        for s in &mut self.sparks {
+            s.left -= dt;
+            s.v[1] += 260.0 * dt;
+            s.p = [s.p[0] + s.v[0] * dt, s.p[1] + s.v[1] * dt];
+            let a = strength * unit(s.left * 5.0);
+            self.trail
+                .shine(s.p[0] as i64, s.p[1] as i64, light::tint(s.rgb, a, 0.5));
+        }
+        self.sparks.retain(|s| s.left > 0.0);
+    }
+
+    /// Flashes one whole piece of the room.
+    fn light_up(&mut self, bright: f32) {
+        if let Some(chain) = self.some_chain() {
+            self.flash[chain] = self.flash[chain].max(bright);
+        }
+    }
+
+    fn front_speed(&self) -> f32 {
+        self.short() * 2.4
+    }
+
+    /// Draws the resting lines, what flashes and what the fronts have passed.
+    fn draw_lines(&self, out: &mut Rgba, drive: &Drive<'_>) {
+        let strength = drive.strength();
+        let speed = self.front_speed();
+        let size = (self.w as f32, self.h as f32);
+        let tones = [-0.05f32, 0.0, 0.05].map(|t| turned(drive.rgb(), t));
+        for r in &self.rest {
+            let (x, y) = (r.at % self.w, r.at / self.w);
+            let own = tones[r.chain as usize % tones.len()];
+            let current = (r.along * 0.045 - self.clock * 2.6 + r.chain as f32).sin();
+            let flash = self.flash[r.chain as usize];
+            let mut level = REST + 0.07 * current + flash;
+            let mut rgb = own;
+            let mut white = 0.55 * flash;
+            for f in &self.fronts {
+                let p = [x as f32 + 0.5, y as f32 + 0.5];
+                let since = f.age - f.reaches(p, speed, size);
+                if since < 0.0 {
+                    continue;
+                }
+                let k = f.strength * swell(since, 0.04, 0.5);
+                level += k;
+                rgb = mixed(rgb, f.rgb, k * 2.0);
+                white = white.max(0.75 * f.strength * swell(since, 0.04, 0.12));
+            }
+            let lit = light::tint(rgb, strength * r.cover * unit(level), white);
+            light::blend(out, i64::from(x), i64::from(y), lit);
+        }
+    }
+
+    /// Moves one frame on and draws it into `out`: the lines, the tails and the comets' heads.
+    /// `fields` is the scan this was made from (its clutter is what stays dark).
+    pub fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>) {
+        light::begin(out, self.w, self.h);
+        if self.chains.is_empty() {
+            return;
+        }
+        self.step(drive, drive.step());
+        self.draw_lines(out, drive);
+        self.trail.draw(out);
+        let strength = drive.strength();
+        for c in &self.comets {
+            let p = self.chains[c.chain].at(f64::from(c.s));
+            let a = strength * unit(c.left / 0.5);
+            light::radial_add(out, p, 6.5, |d, _| {
+                let core = light::disc(d, 1.6);
+                light::tint(c.rgb, a * core.max(0.55 * light::glow(d, 2.8)), core)
+            });
+        }
+        self.bloom.finish(out, 1.15);
+        apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 }
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
+fn place(p: Vec2) -> [f32; 2] {
+    [p.x as f32, p.y as f32]
+}
 
-    fn hline(g: &mut Gray, y: u32, x0: u32, x1: u32) {
-        for x in x0..x1 {
-            g.set(x, y, 255);
-        }
+/// The pixels of `lines` that are on a line.
+fn edges_of(lines: &RoomFields) -> Gray {
+    Gray {
+        width: lines.width,
+        height: lines.height,
+        data: lines
+            .edge_dt
+            .data
+            .iter()
+            .map(|d| if *d < 0.5 { 255 } else { 0 })
+            .collect(),
     }
+}
 
-    fn vline(g: &mut Gray, x: u32, y0: u32, y1: u32) {
-        for y in y0..y1 {
-            g.set(x, y, 255);
-        }
-    }
+/// Where the start and the end of every chain lead: the places on other chains beside them.
+fn leads(chains: &[Chain]) -> Vec<[Vec<(usize, f32)>; 2]> {
+    chains
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            [0.0, c.length()].map(|s| {
+                let end = c.at(s);
+                chains
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| *k != i)
+                    .map(|(k, other)| (k, other.nearest(end)))
+                    .filter(|(_, (_, d))| *d < JOINED)
+                    .map(|(k, (s, _))| (k, s as f32))
+                    .collect()
+            })
+        })
+        .collect()
+}
 
-    /// A circle of edge pixels, one pixel wide.
-    fn ring(g: &mut Gray, cx: f64, cy: f64, r: f64) {
-        for k in 0..2000 {
-            let a = f64::from(k) / 2000.0 * std::f64::consts::TAU;
-            g.set(
-                (cx + r * a.cos()).round() as u32,
-                (cy + r * a.sin()).round() as u32,
-                255,
-            );
-        }
-    }
-
-    /// How far along chain 0 its comet's head is at `t`.
-    fn along(trace: &Trace, t: f64) -> f64 {
-        trace.chains[0].heads(0, t).next().unwrap()
-    }
-
-    #[test]
-    fn a_comet_keeps_a_steady_pace_that_time_alone_sets() {
-        let mut edges = Gray::new(240, 60);
-        hline(&mut edges, 20, 10, 210);
-        let trace = Trace::new(&edges);
-        assert_eq!(trace.chains(), 1);
-        let length = trace.length(0).unwrap();
-        assert!((length - 199.0).abs() < 1e-9, "{length}");
-        let period = length + TAIL;
-        // Every tenth of a second it is seven pixels further on, wherever it is.
-        for k in 0..60 {
-            let t = f64::from(k) * 0.1;
-            let moved = (along(&trace, t + 0.1) - along(&trace, t)).rem_euclid(period);
-            assert!((moved - PACE * 0.1).abs() < 1e-6, "t={t}: {moved}");
-        }
-        // Twice the time is twice the way, not four times.
-        let from = along(&trace, 0.0);
-        let one = (along(&trace, 1.0) - from).rem_euclid(period);
-        let two = (along(&trace, 2.0) - from).rem_euclid(period);
-        assert!((one - PACE).abs() < 1e-6 && (two - 2.0 * PACE).abs() < 1e-6);
-        // The head is on the line, as far from its start as it has run.
-        let t = (period - from + 50.0) / PACE;
-        let head = trace.head(0, t).unwrap();
-        assert!(
-            (head.x - 60.5).abs() < 1e-6 && (head.y - 20.5).abs() < 1e-6,
-            "{head:?}"
-        );
-        // While its tail runs off the end there is no head, and no chain 1 at all.
-        assert!(trace
-            .head(0, (period - from + length + 5.0) / PACE)
-            .is_none());
-        assert!(trace.head(1, 0.0).is_none() && trace.length(1).is_none());
-        assert!(trace.head(0, f64::NAN).is_none());
-    }
-
-    #[test]
-    fn chains_step_from_pixel_to_pixel_and_never_share_one() {
-        // Lines that cross and meet, a loop, and stairs: everything a room's edges do.
-        let mut edges = Gray::new(160, 120);
-        hline(&mut edges, 30, 10, 110);
-        vline(&mut edges, 60, 31, 80);
-        vline(&mut edges, 90, 10, 100);
-        ring(&mut edges, 120.0, 80.0, 22.0);
-        for k in 0..30u32 {
-            edges.set(10 + k, 90 + k / 2, 255);
-        }
-        let found = paths(&edges);
-        let mut used = vec![0u32; edges.data.len()];
-        for path in &found {
-            for pair in path.windows(2) {
-                let (a, b) = (pair[0] as i64, pair[1] as i64);
-                let (dx, dy) = ((a % 160 - b % 160).abs(), (a / 160 - b / 160).abs());
-                assert!(dx <= 1 && dy <= 1, "a jump from {a} to {b}");
+/// Every pixel the resting lines cover, each once, with the chain it is brightest on.
+fn resting(chains: &[Chain], size: (u32, u32)) -> Vec<Rest> {
+    let mut best: Vec<Option<Rest>> = vec![None; size.0 as usize * size.1 as usize];
+    for (k, chain) in chains.iter().enumerate() {
+        chain.cover(size, 1.6, |i, d, s| {
+            let cover = light::smoothstep(1.6, 0.3, d) as f32;
+            if cover > 0.01 && best[i].is_none_or(|b| b.cover < cover) {
+                best[i] = Some(Rest {
+                    at: i as u32,
+                    chain: k as u32,
+                    along: s as f32,
+                    cover,
+                });
             }
-            for &i in path {
-                used[i] += 1;
-            }
-        }
-        for (i, &v) in edges.data.iter().enumerate() {
-            assert_eq!(used[i], u32::from(v > 0), "pixel {i}");
-        }
-        // The post is one chain from end to end: straight on over the crossing.
-        let post = found.iter().find(|p| p.contains(&(10 * 160 + 90))).unwrap();
-        assert_eq!(post.len(), 90);
-        assert!(post.iter().all(|&i| i % 160 == 90));
-        // The bar runs straight past the line that meets it from below, from its end to the
-        // post that crossed it first, and never turns down either.
-        let bar = found.iter().find(|p| p.contains(&(30 * 160 + 10))).unwrap();
-        assert_eq!((bar[0], bar.len()), (30 * 160 + 10, 80));
-        assert!(bar.iter().all(|&i| i / 160 == 30));
-        // The post, the bar's two halves, the line from below, the stairs and the ring.
-        let trace = Trace::new(&edges);
-        assert_eq!(trace.chains(), 6);
+        });
     }
-
-    #[test]
-    fn a_loop_is_one_chain_the_comet_goes_round_and_round() {
-        let mut edges = Gray::new(100, 100);
-        ring(&mut edges, 50.0, 50.0, 30.0);
-        let trace = Trace::new(&edges);
-        assert_eq!(trace.chains(), 1);
-        assert!(trace.chains[0].closed);
-        let length = trace.length(0).unwrap();
-        // About the circumference.
-        assert!((length - 188.5).abs() < 12.0, "{length}");
-        let lap = length / PACE;
-        let (a, b) = (
-            trace.head(0, 0.3).unwrap(),
-            trace.head(0, 0.3 + lap).unwrap(),
-        );
-        assert!(a.distance(b) < 1e-6);
-        // Always on the ring.
-        for k in 0..40 {
-            let p = trace.head(0, f64::from(k) * 0.07).unwrap();
-            let r = p.distance(Vec2::new(50.5, 50.5));
-            assert!((r - 30.0).abs() < 1.6, "{p:?} is {r} from the centre");
-        }
-    }
-
-    #[test]
-    fn the_line_rests_faint_and_soft_and_the_comet_glows() {
-        let mut edges = Gray::new(240, 60);
-        hline(&mut edges, 20, 10, 210);
-        let trace = Trace::new(&edges);
-        let from = along(&trace, 0.0);
-        // The head 150 px along: at x = 160.5.
-        let t = (199.0 + TAIL - from + 150.0) / PACE;
-        let mut out = Rgba::default();
-        trace.render(&mut out, [0.2, 0.6, 1.0, 1.0], t);
-        assert_eq!((out.width, out.height), (240, 60));
-        // The head is white-hot and wider than the line.
-        assert_eq!(out.get(160, 20)[3], 255);
-        assert!(out.get(160, 20)[0] > 200, "{:?}", out.get(160, 20));
-        assert!(out.get(160, 23)[3] > 30, "no glow: {:?}", out.get(160, 23));
-        // The tail fades behind it...
-        let (near, far) = (out.get(154, 20)[3], out.get(145, 20)[3]);
-        assert!(near > far && far > out.get(60, 20)[3], "{near} {far}");
-        // ...down to the resting line: faint, in the tint, and soft at its sides.
-        let rest = out.get(60, 20);
-        assert!((25..=60).contains(&rest[3]), "{rest:?}");
-        assert!(rest[2] > rest[0], "{rest:?}");
-        let side = out.get(60, 21)[3];
-        assert!(side > 0 && side < rest[3], "{side}");
-        assert_eq!(out.get(60, 26)[3], 0);
-        assert_eq!(out.get(160, 40)[3], 0);
-        // Nothing is drawn ahead of the head but the resting line.
-        assert_eq!(out.get(180, 20)[3], rest[3]);
-        // The tint's opacity scales everything; a clear tint draws nothing.
-        let mut half = Rgba::default();
-        trace.render(&mut half, [0.2, 0.6, 1.0, 0.5], t);
-        assert!((120..=135).contains(&half.get(160, 20)[3]));
-        trace.render(&mut half, [0.2, 0.6, 1.0, 0.0], t);
-        assert!(half.data.iter().all(|&v| v == 0));
-    }
-
-    #[test]
-    fn scraps_and_empty_maps_give_no_chains() {
-        let mut edges = Gray::new(200, 200);
-        hline(&mut edges, 50, 20, 28);
-        edges.set(100, 100, 255);
-        let trace = Trace::new(&edges);
-        assert_eq!(trace.chains(), 0);
-        let mut out = Rgba::default();
-        trace.render(&mut out, [1.0; 4], 1.0);
-        assert_eq!(out.data.len(), 200 * 200 * 4);
-        assert!(out.data.iter().all(|&v| v == 0));
-        let none = Trace::new(&Gray::new(0, 0));
-        assert_eq!(none.chains(), 0);
-        none.render(&mut out, [1.0; 4], 1.0);
-        assert!(out.data.is_empty());
-        let broken = Gray {
-            width: 4,
-            height: 4,
-            data: vec![255; 3],
-        };
-        assert_eq!(Trace::new(&broken).chains(), 0);
-    }
+    best.into_iter().flatten().collect()
 }
