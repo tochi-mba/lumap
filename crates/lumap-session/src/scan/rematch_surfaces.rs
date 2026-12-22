@@ -6,6 +6,7 @@
 use super::geometry::{convex_quad_iou, share_inside, signed_area};
 use super::{FaceDescriptor, MatchConfidence, RematchPlan};
 use crate::follow::camera_quad_for;
+use crate::outline_surface::lit_box;
 use crate::scan::ScanData;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::{MadeFrom, Project, Surface};
@@ -222,9 +223,16 @@ impl SurfaceAction {
     }
 }
 
+/// Where `s` is, to tell what it is on: its corners, or for one cut to an outline the upright box
+/// round what it lights. A scan keeps a thing without four corners by that box, and the true
+/// rectangle on a slanted wall can reach well past it.
+fn lies_at(s: &Surface) -> [Vec2; 4] {
+    lit_box(s).unwrap_or_else(|| s.warp.outer_corners())
+}
+
 /// The face of the scan before that `s` goes with, and whether it was made from it.
 fn face_of(s: &Surface, faces: &[FaceDescriptor]) -> Option<(usize, bool)> {
-    let now = s.warp.outer_corners();
+    let now = lies_at(s);
     let made = s.made_from.as_ref().and_then(|m| {
         faces.iter().position(|f| {
             f.id == m.face_id
@@ -252,7 +260,7 @@ pub(crate) fn fit_on(s: &Surface, place: &[Vec2; 4]) -> Option<f64> {
     if fills_the_picture(s) || s.is_left_behind() {
         return None;
     }
-    let now = s.warp.outer_corners();
+    let now = lies_at(s);
     let fits = convex_quad_iou(&now, place);
     let made = || {
         s.made_from.as_ref().is_some_and(|m| {

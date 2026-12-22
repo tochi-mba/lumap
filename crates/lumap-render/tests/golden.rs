@@ -470,6 +470,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
     project.surfaces.push(Surface {
         id: "clk".into(),
@@ -498,6 +499,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
 
     project.ambient.enabled = true;

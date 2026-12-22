@@ -53,6 +53,8 @@ pub enum ProjectError {
 
 mod room_edge;
 pub use room_edge::{EdgeLook, RoomEdge, TakenOff};
+mod shape_guess;
+pub use shape_guess::{GuessedShape, ShapeGuess};
 
 mod source_def;
 pub use source_def::{ScreenShare, ScreenShows, Source, SourceKind};
@@ -148,6 +150,9 @@ pub struct Surface {
     /// untouched and hand-changed surfaces cleanly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_from: Option<MadeFrom>,
+    /// Set when lumap could only guess the shape of the outline the surface was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guessed: Option<GuessedShape>,
 }
 
 /// The room face a surface was made from and the corners it had when made (normalised projector
@@ -814,6 +819,7 @@ impl Project {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         });
         Self {
             schema_version: self.schema_version,

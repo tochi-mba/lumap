@@ -5,7 +5,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{
-    Crop, Fit, IdKind, Output, Overlay, Source, SourceKind, Surface, TestPattern,
+    Crop, Fit, GuessedShape, IdKind, Output, Overlay, Source, SourceKind, Surface, TestPattern,
 };
 use lumap_core::warp::{Quad, WarpKind};
 
@@ -46,6 +46,7 @@ pub(crate) fn surface_shaped(
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     }
 }
 
@@ -221,6 +222,7 @@ impl Editor {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
             p.normalize_surface_order(&output);
         });
@@ -300,6 +302,19 @@ impl Editor {
         warp: WarpKind,
         masks: Vec<Mask>,
     ) -> Option<String> {
+        self.add_surface_guessed(output, name, warp, masks, None)
+    }
+
+    /// [`Editor::add_surface_shaped`] with a shape that may be a guess, which the surface then
+    /// says of itself.
+    pub(crate) fn add_surface_guessed(
+        &mut self,
+        output: &str,
+        name: &str,
+        warp: WarpKind,
+        masks: Vec<Mask>,
+        guessed: Option<GuessedShape>,
+    ) -> Option<String> {
         let source = self.content_for_new_surface()?;
         let base = if lumap_core::project::is_valid_id(name) {
             name
@@ -311,8 +326,10 @@ impl Editor {
         let output = output.to_string();
         self.edit_named(format!("Add surface {id}"), |p| {
             let z = p.next_z_for_output(&output);
-            p.surfaces
-                .push(surface_shaped(&new_id, &output, &source, z, warp, masks));
+            p.surfaces.push(Surface {
+                guessed,
+                ..surface_shaped(&new_id, &output, &source, z, warp, masks)
+            });
             p.normalize_surface_order(&output);
         });
         self.selection = Selection::Surface {

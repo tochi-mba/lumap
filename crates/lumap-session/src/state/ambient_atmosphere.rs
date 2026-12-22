@@ -241,6 +241,7 @@ fn ensure_a_surface(p: &mut Project) {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
 }
 

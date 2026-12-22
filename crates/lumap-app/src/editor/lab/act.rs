@@ -146,8 +146,14 @@ fn apply(
             let (id, sides) = crate::editor::wall::add_guarded_outline_surface(
                 e, projector, name, points, guard,
             )?;
+            let made = e.project.surface(&id);
+            let guess = made
+                .and_then(lumap_core::project::Surface::shape_guess)
+                .map(lumap_core::project::ShapeGuess::words);
             // The sides (from point i to point i + 1) pulled in off a step back in the room.
-            return Ok(Some(json!({ "surface": id, "guarded": sides })));
+            return Ok(Some(
+                json!({ "surface": id, "guarded": sides, "guess": guess }),
+            ));
         }
         Action::BalanceLevels => {
             let done = crate::editor::levels::balance(e)?;

@@ -9,8 +9,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 const MIN_EDGE_PX: f64 = 1e-4;
 /// Minimum allowed polygon area in square pixels for a face loop.
 const MIN_AREA_PX2: f64 = 1e-3;
-/// Minimum overlapping area in square pixels treated as overlapping sibling faces.
-const SIBLING_OVERLAP_PX2: f64 = 0.5;
+/// Square pixels two sibling faces may share, whatever their size.
+pub(super) const OVERLAP_PX2: f64 = 0.5;
+/// The share of the smaller of two sibling faces that may lie on the other. Neighbours use one
+/// line where theirs run within a pixel or two, which can lay a sliver of one over the other.
+const SLIVER: f64 = 0.05;
 
 /// Validates closed loops, acyclic parent links, existing ids, and sibling non-overlap.
 pub fn validate(model: &RoomModel) -> Result<(), Vec<String>> {
@@ -278,7 +281,8 @@ fn check_sibling_overlaps(
             let (id_a, poly_a) = &siblings[i];
             let (id_b, poly_b) = &siblings[j];
             let overlap = polygon_intersection_area(poly_a, poly_b);
-            if overlap > SIBLING_OVERLAP_PX2 {
+            let smaller = polygon_area(poly_a).min(polygon_area(poly_b));
+            if overlap > OVERLAP_PX2.max(SLIVER * smaller) {
                 errors.push(format!(
                     "sibling faces '{id_a}' and '{id_b}' under {parent_desc} overlap by {overlap:.1} px^2"
                 ));
@@ -304,7 +308,7 @@ pub(super) fn self_intersects(verts: &[Vec2]) -> bool {
     false
 }
 
-fn segments_intersect(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2) -> Option<Vec2> {
+pub(super) fn segments_intersect(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2) -> Option<Vec2> {
     let r = a1 - a0;
     let s = b1 - b0;
     let den = r.cross(s);

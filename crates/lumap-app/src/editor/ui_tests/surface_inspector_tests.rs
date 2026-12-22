@@ -11,7 +11,7 @@ use crate::editor::panels::steps::surface_masks::ADD_POINT_TIP;
 use crate::editor::panels::steps::surface_shape::FIT_MENU;
 use crate::editor::panels::steps::surface_values::{percent_text, LEVEL_HINT, OPACITY_HINT};
 use egui_kittest::kittest::NodeT;
-use lumap_core::project::Crop;
+use lumap_core::project::{Crop, Surface};
 use lumap_core::warp::Quad;
 
 fn on_map() -> Harness<'static, LumapApp> {
@@ -52,6 +52,30 @@ fn number(h: &Harness<'static, LumapApp>, label: &str) -> f64 {
 
 fn undo_len(h: &Harness<'static, LumapApp>) -> usize {
     h.state().editor.history.undo_len()
+}
+
+#[test]
+fn a_guessed_shape_says_so_until_a_corner_is_moved() {
+    use lumap_core::project::{GuessedShape, ShapeGuess};
+    let mut h = on_transform();
+    let words = ShapeGuess::AsSeen.words();
+    assert!(h.query_by_label(words).is_none());
+    let surface = |h: &mut Harness<'static, LumapApp>, change: &dyn Fn(&mut Surface)| {
+        let project = &mut h.state_mut().editor.project;
+        let s = project.surfaces.iter_mut().find(|s| s.id == "wall-left");
+        change(s.unwrap());
+        settle(h);
+    };
+    surface(&mut h, &|s| {
+        let corners = s.warp.outer_corners();
+        let why = ShapeGuess::AsSeen;
+        s.guessed = Some(GuessedShape { why, corners });
+    });
+    assert!(h.query_by_label(words).is_some());
+    surface(&mut h, &|s| {
+        s.warp = s.warp.map_points(|p| p + Vec2::new(0.01, 0.0));
+    });
+    assert!(h.query_by_label(words).is_none());
 }
 
 #[test]

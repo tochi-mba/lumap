@@ -197,6 +197,13 @@ fn repair_surface(s: &mut super::Surface, said: &mut Said) {
         ));
         s.made_from = None;
     }
+    if s.guessed.as_ref().is_some_and(|g| !all_places(&g.corners)) {
+        said.0.push(format!(
+            "Surface {id}'s guessed corners were not all places in the file: it no longer says \
+             that its shape is a guess."
+        ));
+        s.guessed = None;
+    }
     let anchor_bad = |a: &super::FaceAnchor| !all_places(&a.camera_quad) || !a.area.is_finite();
     if s.face_anchor.as_ref().is_some_and(anchor_bad) {
         said.0.push(format!(

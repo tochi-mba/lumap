@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [../rig/scan.md, masks-and-pins.md]
 ---
 # Pick surfaces from the scan
@@ -24,6 +24,19 @@ back in the room, so light meant for an object does not spill onto the wall behi
 colour around the click. *Tolerance* sets how alike the colours must be; *Edge trim* pulls the
 outline in or pushes it out by a few pixels. Then *Make a surface*, or, with a surface selected,
 *Cut it out of* that surface (light stays off the object). *Done* or Esc leaves the tool.
+
+**Round things, L shapes and ragged outlines.** A place with four clear corners is pinned to them.
+Any other shape gets a true rectangle on the wall, door or table it is on, level as the room is
+level, and the outline is kept as its *Window*, so light still ends at the object's edge. A
+picture on it is not squeezed however slanted the wall is: a round clock gets a square, and a
+circle drawn on it is round. The four corner handles are that rectangle's corners, so on a slanted
+wall they can lie a little outside the object, or outside the picture. *Combine into one surface*
+stays an upright box, because the places may be on several walls.
+
+lumap tells how a wall leans from long straight edges on it: a skirting board, a shelf, a door
+frame. Where it sees too few, or there is no scan, the shape is a guess, and the *Transform* tab
+says so. Drag the corners until a picture on it looks right, and the note goes away. Surfaces you
+already have are not changed; to get the new shape, delete one and pick the object again.
 
 **Pin a point** and **Even out bright and pale** are in the same menu: a pin marks a spot of the real
 wall (a light switch, a frame corner) on the selected surface and gives it a name, so content can

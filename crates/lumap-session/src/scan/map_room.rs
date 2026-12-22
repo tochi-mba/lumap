@@ -7,7 +7,7 @@
 
 use super::rematch::{fit_on, remember_suggestion};
 use super::ScanData;
-use crate::outline_surface::{bounding_quad, slug, Guard, GUARD};
+use crate::outline_surface::{bounding_quad, make_true, slug, Guard, Ruler, GUARD};
 use crate::state::{starting_content, surface_shaped, Editor, Selection};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
@@ -433,8 +433,10 @@ fn base_name(place: &Place, label: &str) -> String {
 type Draft = (String, Surface);
 
 /// The surfaces for the places of `scan` that are on, the largest first, so that a small one
-/// lies over the big one it stands on.
+/// lies over the big one it stands on. One that is cut to an outline is a true rectangle on the
+/// wall it is on; the scan goes on knowing its place by the box round it.
 fn drafts(scan: &ScanData, places: &[Place], guard: bool) -> Vec<Draft> {
+    let ruler = std::cell::OnceCell::new();
     let mut drafts: Vec<(f64, Draft)> = places
         .iter()
         .filter(|p| p.on())
@@ -444,6 +446,9 @@ fn drafts(scan: &ScanData, places: &[Place], guard: bool) -> Vec<Draft> {
             let warp = WarpKind::Quad(quad);
             let mut s = surface_shaped("", &scan.projector, "", 0, warp, masks);
             remember_suggestion(&mut s, scan, p.index);
+            if !s.masks.is_empty() {
+                make_true(&mut s, ruler.get_or_init(|| Ruler::of(scan)));
+            }
             Some((polygon_area(&p.outline), (base_name(p, &found.label), s)))
         })
         .collect();

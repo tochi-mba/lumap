@@ -3,6 +3,8 @@
 use super::model::{
     frame_from_polygon, FaceCurve, LineKind, RoomCorner, RoomFace, RoomLine, RoomModel, RoomPlane,
 };
+use super::round::{circle, round_edge_seen};
+use super::touching::beside;
 use super::validate::polygon_intersection_area;
 use crate::correspondence::Correspondence;
 use crate::facets::{fit_plane_pairs, segment_with_planes, FacetSettings, PlaneFit};
@@ -11,7 +13,7 @@ use crate::features::{
 };
 use crate::find::{Suggestion, SuggestionKind};
 use crate::room_features::RoomFeature;
-use crate::screen::Wall;
+use crate::screen::{Cell, Wall};
 use crate::{homography, Rgba};
 use lumap_core::geom::{Homography, Mat3, Vec2};
 
@@ -162,16 +164,13 @@ fn build_hierarchy(normalized: Vec<(CandidateFace, f64)>) -> Vec<KeptCandidate> 
             })
             .map(|(idx, _)| idx);
 
-        let overlaps_sibling = kept.iter().any(|sib| {
-            sib.parent_idx == parent_idx
-                && polygon_intersection_area(&face.outline, &sib.face.outline) > 0.5
-        });
-        if overlaps_sibling {
+        let siblings = kept.iter().filter(|k| k.parent_idx == parent_idx);
+        let Some(face) = beside(face, siblings.map(|k| &k.face)) else {
             continue;
-        }
+        };
         kept.push(KeptCandidate {
+            area: polygon_area(&face.outline),
             face,
-            area,
             parent_idx,
         });
     }
@@ -612,14 +611,12 @@ fn classify_suggestion(
 ) -> (String, Option<FaceCurve>) {
     match s.kind {
         SuggestionKind::Circle => {
-            let curve = fit_circle(&s.points).map(|(c, r)| FaceCurve {
-                kind: "circle".to_string(),
-                center: [c.x, c.y],
-                radii: [r, r],
-                angle: 0.0,
-                control_points: Vec::new(),
-            });
-            ("lamp".to_string(), curve)
+            let round = fit_circle(&s.points)
+                .filter(|(c, _)| prep.is_some_and(|p| round_edge_seen(p, &s.points, *c)));
+            round.map_or_else(
+                || ("object".to_string(), None),
+                |(c, r)| ("lamp".to_string(), Some(circle(c, r))),
+            )
         }
         SuggestionKind::Quad => {
             let share = polygon_area(&s.points) / (pw * ph).max(1.0);
@@ -635,22 +632,21 @@ fn classify_suggestion(
     }
 }
 
+/// The circle an outline is, when the photo shows a round edge there. Corners that happen to lie
+/// on a circle are not enough: those of a box with its corners cut off do too.
 fn detect_circle_from_polygon(pts: &[Vec2], prep: Option<&Prepared>) -> Option<FaceCurve> {
+    let prep = prep?;
     if pts.len() >= 6 {
         if let Some((c, r)) = fit_circle(pts) {
             let tol = (0.12 * r).max(3.0);
-            if r >= 6.0 && pts.iter().all(|p| (p.distance(c) - r).abs() <= tol) {
-                return Some(FaceCurve {
-                    kind: "circle".to_string(),
-                    center: [c.x, c.y],
-                    radii: [r, r],
-                    angle: 0.0,
-                    control_points: Vec::new(),
-                });
+            if r >= 6.0
+                && pts.iter().all(|p| (p.distance(c) - r).abs() <= tol)
+                && round_edge_seen(prep, pts, c)
+            {
+                return Some(circle(c, r));
             }
         }
     }
-    let prep = prep?;
     let area = polygon_area(pts);
     if area <= 1.0 || pts.len() < 5 {
         return None;
@@ -663,19 +659,20 @@ fn detect_circle_from_polygon(pts: &[Vec2], prep: Option<&Prepared>) -> Option<F
     let (c, r, support, rms) = refine_circle(prep, c0, r0, 5.0)?;
     let area_ratio = area / (std::f64::consts::PI * r * r);
     if support >= 0.60 && rms <= 1.5 && (0.80..=1.25).contains(&area_ratio) {
-        Some(FaceCurve {
-            kind: "circle".to_string(),
-            center: [c.x, c.y],
-            radii: [r, r],
-            angle: 0.0,
-            control_points: Vec::new(),
-        })
+        Some(circle(c, r))
     } else {
         None
     }
 }
 
+/// The main wall's plane and how well the wall's own area fits it. What stands before the wall
+/// and the other walls are not its area: counted in, a flat wall in a full room looks bad.
 fn measure_wall_plane(corr: &Correspondence, wall: &Wall) -> Option<PlaneFit> {
+    let cell = wall.step.max(1) as usize;
+    let is_wall = |x: usize, y: usize| {
+        let (cx, cy) = (x / cell, y / cell);
+        cx < wall.size.0 && wall.cells.get(cy * wall.size.0 + cx) == Some(&Cell::Wall)
+    };
     let step = ((corr.cam_w / 80).max(1)) as usize;
     let tol = f64::from(corr.proj_w.max(corr.proj_h)) * 0.006;
     let mut readings = 0usize;
@@ -683,7 +680,7 @@ fn measure_wall_plane(corr: &Correspondence, wall: &Wall) -> Option<PlaneFit> {
     let mut sq_sum = 0.0_f64;
     for y in (0..corr.cam_h as usize).step_by(step) {
         for x in (0..corr.cam_w as usize).step_by(step) {
-            let Some(p) = corr.get(x as u32, y as u32) else {
+            let Some(p) = corr.get(x as u32, y as u32).filter(|_| is_wall(x, y)) else {
                 continue;
             };
             readings += 1;

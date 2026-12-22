@@ -45,6 +45,7 @@ fn make_surface(id: &str, warp: WarpKind, made_from: Option<MadeFrom>) -> Surfac
         nicknames: Vec::new(),
         room_edge: None,
         made_from,
+        guessed: None,
     }
 }
 

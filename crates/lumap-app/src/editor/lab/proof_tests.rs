@@ -92,6 +92,7 @@ fn make_surface(id: &str, output: &str, source: &str, warp: WarpKind) -> Surface
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     }
 }
 

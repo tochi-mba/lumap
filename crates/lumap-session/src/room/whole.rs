@@ -148,6 +148,7 @@ fn cover(p: &mut Project, projector: &str, kind: &SourceKind) -> String {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
     id
 }
@@ -589,6 +590,7 @@ pub fn apply_hidden_strip(editor: &mut Editor, target_surface: &str) -> Option<S
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
     });

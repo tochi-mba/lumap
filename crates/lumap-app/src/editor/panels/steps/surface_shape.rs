@@ -154,6 +154,9 @@ fn four_corners(
             .weak()
             .small(),
     );
+    if let Some(guess) = surface.shape_guess() {
+        ui.label(RichText::new(guess.words()).small());
+    }
     ui.horizontal_wrapped(|ui| {
         let make = ui
             .button("Bend it")

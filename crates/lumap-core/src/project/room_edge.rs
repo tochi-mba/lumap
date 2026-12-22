@@ -5,7 +5,10 @@
 //! the show itself which are lit. Lighting an edge and taking the light off again leaves the
 //! project exactly as it was.
 
-use super::{BlendMode, Crop, Fit, GeneratorKind, MadeFrom, Project, Source, SourceKind, Surface};
+use super::{
+    BlendMode, Crop, Fit, GeneratorKind, GuessedShape, MadeFrom, Project, Source, SourceKind,
+    Surface,
+};
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::warp::{Quad, WarpKind};
@@ -150,7 +153,12 @@ impl Surface {
             }
         }
         let left = self.is_left_behind();
+        let guess = self.shape_guess();
         self.warp = warp;
+        if let Some(why) = guess {
+            let corners = self.warp.outer_corners();
+            self.guessed = Some(GuessedShape { why, corners });
+        }
         if left {
             self.leave_behind();
         }
@@ -353,6 +361,7 @@ fn edge_surface(id: &str, output: &str, source: &str, z: i32, edge: RoomEdge) ->
         nicknames: Vec::new(),
         room_edge: Some(edge),
         made_from: None,
+        guessed: None,
     }
 }
 

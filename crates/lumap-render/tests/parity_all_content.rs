@@ -85,6 +85,7 @@ fn single_surface_project(source: Source) -> Project {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
     project
 }
