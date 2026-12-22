@@ -25,7 +25,7 @@ impl Room {
             self.col[i] = c.map(|v| (v * g).clamp(0.0, 1.0)); self.rel[i] = rel;
         } }
         // cast shadow under
-        if rel > 0.0 { for y in y1.max(0)..(y1 + (rel * 60.0) as i64).min(PH as i64) { for x in x0.max(0)..x1.min(PW as i64) {
+        if rel > 0.0 && y1 - y0 > 5 { for y in y1.max(0)..(y1 + (rel * 60.0) as i64).min(PH as i64) { for x in x0.max(0)..x1.min(PW as i64) {
             let i = (y * PW as i64 + x) as usize; let k = 0.72 + 0.28 * (y - y1) as f32 / (rel * 60.0);
             self.col[i] = self.col[i].map(|v| v * k);
         } } }
@@ -135,6 +135,9 @@ fn main() {
         if si < shots.len() && t >= shots[si] { pics.push(compose(&frame)); si += 1; }
     }
     if let Some(mut f) = ff { drop(f.stdin.take()); f.wait().unwrap(); }
+    let g = |i: usize| lumap_vision::room_fx::apart::TT[i].load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6 / n as f64;
+    println!("  mean ms: move {:.1}, dots {:.1}, bend {:.1}, bloom {:.1}", g(0), g(1) - g(2) - g(3), g(2), g(3));
+    if get("--fire", "0") == "1" { let mut f = lumap_vision::room_fx::Fireflies::new(&fields, 4); let people = Gray::new(w, h); let mut ms = vec![]; for _ in 0..200 { let d = lumap_vision::room_fx::Drive { fields: &fields, people: &people, lamps: Default::default(), trigger: 0.0, audio: 0.0, beat: 0.0, raw_beat: 0.0, intensity: 0.75, respect_clutter: true }; let s = std::time::Instant::now(); f.step(&d, 1.0 / 30.0); f.render(&mut frame, [1.0, 0.8, 0.3, 1.0], &d); ms.push(s.elapsed().as_secs_f64() * 1000.0); } ms.sort_by(f64::total_cmp); println!("  fireflies for comparison: median {:.1} ms", ms[100]); }
     took.sort_by(f64::total_cmp);
     println!("{out}: {w}x{h} median {:.1} p95 {:.1} worst {:.1} ms, most {} Mpx writes {:.1} per px, {} MB", took[took.len() / 2], took[took.len() * 95 / 100], took[took.len() - 1], most as f32 / 1e6, most as f32 / (w * h) as f32, fx.cost().1 / 1_000_000);
     if !pics.is_empty() { let g = 6usize; let (sw, sh) = (vw as usize, vh as usize); let rows = pics.len().div_ceil(2); let (iw, ih) = (sw * 2 + g, rows * (sh + g) - g); let mut img = vec![60u8; iw * ih * 3];

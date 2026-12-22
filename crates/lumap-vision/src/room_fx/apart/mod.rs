@@ -23,6 +23,12 @@ use motion::{Tick, World};
 use points::{Point, State};
 use story::{Act, Plan, Story, Way};
 
+/// TIMING
+#[doc(hidden)]
+pub static TT: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4]; // TIMING
+#[doc(hidden)] // TIMING
+pub fn tt(i: usize, s: std::time::Instant) { TT[i].fetch_add(s.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); } // TIMING
+
 /// The most points there are.
 pub const MOST_POINTS: usize = 40_000;
 /// The fewest a person can ask for.
@@ -66,6 +72,27 @@ impl Default for ApartLook {
 /// A line of the room, for the flash: a pixel, and how strong the edge is there.
 type Edge = (u32, f32);
 
+/// How the points are looked at in one frame.
+struct View {
+    /// Seconds into the act, and into the round.
+    at: f32,
+    now: f32,
+    /// A pixel of a 960 by 540 frame, and how wide the smallest dot is.
+    unit: f32,
+    one: f32,
+    count: usize,
+    heart: [f32; 2],
+    middle: [f32; 2],
+    /// Looking round a little: what is out in front slides over what is behind.
+    sway: [f32; 2],
+    shiver: f32,
+    tint: [f32; 3],
+    /// Fewer points are each a little brighter, so the room does not go dark.
+    few: f32,
+    /// Gathered close they would be one white patch: each gives less, and the shape shows.
+    crowd: f32,
+}
+
 /// The effect: the points of one room, and where in its story it is.
 #[derive(Debug, Clone)]
 pub struct RoomApart {
@@ -73,6 +100,8 @@ pub struct RoomApart {
     seed: u64,
     points: Vec<Point>,
     edges: Vec<Edge>,
+    /// The colours of the air, out of the room's own.
+    air: [[f32; 3]; 3],
     world: World,
     story: Story,
     plan: Plan,
@@ -88,6 +117,9 @@ pub struct RoomApart {
     landed: [f32; MAX_LAMPS],
     /// How far the short version has been played, in seconds.
     played: f32,
+    /// Seconds since the last frame was drawn, and whether none was.
+    passed: f32,
+    fresh: bool,
 }
 
 impl RoomApart {
@@ -119,8 +151,12 @@ impl RoomApart {
         } else {
             Vec::new()
         };
+        let air = points::air_colours(&points);
         let mut out = Self {
             size,
+            air,
+            passed: 0.0,
+            fresh: true,
             seed,
             points,
             edges,
@@ -143,11 +179,12 @@ impl RoomApart {
     /// Back to the first tick, every point home.
     fn begin(&mut self) {
         self.story = Story::new(self.seed);
+        self.fresh = true;
         (self.now, self.ahead, self.since_beat) = (0.0, 0.0, 1.0e6);
         for p in &mut self.points {
             p.p = [p.home[0], p.home[1], 0.0];
             (p.was, p.v, p.state) = (p.p, [0.0; 3], State::Home);
-            (p.spark, p.lent_by) = (0.0, 0.0);
+            (p.spark, p.lent_by, p.aired) = (0.0, 0.0, 0.0);
         }
     }
 
@@ -160,8 +197,11 @@ impl RoomApart {
     /// Moves on by `drive.dt` and draws the frame into `out`.
     pub fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>, look: &ApartLook) {
         self.plan = Plan::whole(look.apart);
+        let s0 = std::time::Instant::now(); // TIMING
         self.step(drive.step(), drive, look);
+        tt(0, s0); let s0 = std::time::Instant::now(); // TIMING
         self.draw(out, drive, look);
+        tt(1, s0); // TIMING
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 
@@ -238,6 +278,7 @@ impl RoomApart {
     }
 
     fn step(&mut self, dt: f32, drive: &Drive<'_>, look: &ApartLook) {
+        self.passed += dt;
         let due = self.ahead + dt / TICK;
         let ticks = (due.floor().max(0.0) as u32).min(CATCH_UP);
         self.ahead = share(due - due.floor());
@@ -343,82 +384,124 @@ impl RoomApart {
         }
     }
 
-    fn draw(&mut self, out: &mut Rgba, drive: &Drive<'_>, look: &ApartLook) {
+    /// How the points are looked at in this frame.
+    fn view(&self, drive: &Drive<'_>, look: &ApartLook) -> View {
         let (w, h) = (self.size.0 as f32, self.size.1 as f32);
-        self.light.begin();
         let at = self.story.at + self.ahead * TICK;
         let now = self.now + self.ahead * TICK;
-        let heart = [self.story.heart[0] * w, self.story.heart[1] * h];
         let unit = (h / 540.0).max(0.35);
-        let one = (0.62 * unit).max(0.46);
-        // Looking round a little: what is out in front slides over what is behind.
-        let sway = [(now * 0.37).sin() * h * 0.07, (now * 0.29).cos() * h * 0.035];
-        let middle = match (self.story.way, self.world.door) {
-            (Way::Swallow, Some((door, _))) => door,
-            _ => [w * 0.5, h * 0.5],
-        };
-        let shiver = if self.story.act == Act::Shiver {
-            unit * 1.6 * share(at / self.plan.shiver).powi(2)
-        } else {
-            0.0
-        };
-        let tint = [drive.color[0], drive.color[1], drive.color[2]].map(share);
         let count = self.count(look.amount);
-        // Fewer points are each a little brighter, so the room does not go dark.
-        let few = (MOST_POINTS as f32 / count.max(1) as f32).powf(0.35);
-        for p in &self.points[..count] {
-            let still = matches!(p.state, State::Home | State::Waiting);
-            let wink = 0.82 + 0.18 * (now * (1.5 + 3.0 * p.dice[1]) + p.dice[0] * 40.0).sin();
-            let mut rgb = if look.own_colours {
-                p.rgb
+        View {
+            at,
+            now,
+            unit,
+            one: (0.62 * unit).max(0.46),
+            count,
+            heart: [self.story.heart[0] * w, self.story.heart[1] * h],
+            middle: match (self.story.way, self.world.door) {
+                (Way::Swallow, Some((door, _))) => door,
+                _ => [w * 0.5, h * 0.5],
+            },
+            sway: [(now * 0.37).sin() * h * 0.07, (now * 0.29).cos() * h * 0.035],
+            shiver: if self.story.act == Act::Shiver {
+                unit * 1.6 * share(at / self.plan.shiver).powi(2)
             } else {
-                std::array::from_fn(|c| tint[c] + (look.second[c] - tint[c]) * p.tone)
-            };
-            if p.lent_by > 0.01 {
-                for (c, own) in rgb.iter_mut().zip(p.lent) {
-                    *c += (own - *c) * p.lent_by.min(0.92);
-                }
-            }
-            if still && p.was == p.p {
-                let d = (p.home[0] - heart[0]).hypot(p.home[1] - heart[1]);
-                let mut bright = self.glow(d, at) * wink + 1.4 * p.spark;
-                let mut place = p.home;
-                if shiver > 0.0 {
-                    let fast = now * 46.0 + p.dice[0] * 60.0;
-                    place[0] += fast.sin() * shiver * (0.3 + p.near);
-                    place[1] += (fast * 1.3).cos() * shiver * (0.3 + p.near);
-                    bright *= 1.0 + 0.4 * (fast * 0.5).sin();
-                }
-                self.light.dot(&Dot {
-                    at: place,
-                    came: [0.0; 2],
-                    rgb,
-                    bright: bright * p.lum * few,
-                    wide: one * p.size,
-                });
-                continue;
-            }
-            let k = self.ahead;
-            let z = p.was[2] + (p.p[2] - p.was[2]) * k;
-            let near = 1.0 / (1.0 - z * 0.4);
-            let place = |i: usize, v: f32| middle[i] + (v - middle[i] + sway[i] * z) * near;
-            let came = [(p.p[0] - p.was[0]) * near, (p.p[1] - p.was[1]) * near];
-            // Out of focus as it leaves the wall, its light spread over the wider dot.
-            let soft = near * (1.0 + 0.75 * z.max(0.0) + 0.12 * (-z).max(0.0));
-            let wide = (one * p.size * soft).min(unit * 7.0);
-            let thin = (one * p.size / wide).powf(1.15);
-            self.light.dot(&Dot {
-                at: [
-                    place(0, p.was[0] + (p.p[0] - p.was[0]) * k),
-                    place(1, p.was[1] + (p.p[1] - p.was[1]) * k),
-                ],
-                came,
-                rgb,
-                bright: (1.05 + 0.9 * self.loud + 1.2 * p.spark) * wink * p.lum.max(0.6) * thin * few,
-                wide,
-            });
+                0.0
+            },
+            tint: [drive.color[0], drive.color[1], drive.color[2]].map(share),
+            few: (MOST_POINTS as f32 / count.max(1) as f32).powf(0.35),
+            crowd: match self.story.act {
+                Act::Gather => 1.0 - 0.68 * share(at),
+                Act::Burst => 0.32 + 0.68 * share(at / 0.8),
+                _ => 1.0,
+            },
         }
-        self.flashes(heart, middle, at);
+    }
+
+    /// The colour of point `p`: its own place's, the air's, or that of who holds it.
+    fn colour(&self, p: &Point, view: &View, look: &ApartLook) -> [f32; 3] {
+        let blend = |a: [f32; 3], b: [f32; 3], k: f32| std::array::from_fn(|c| a[c] + (b[c] - a[c]) * k);
+        let mut rgb: [f32; 3] = if look.own_colours {
+            p.rgb
+        } else {
+            blend(view.tint, look.second, p.tone)
+        };
+        if p.aired > 0.01 {
+            let in_air = if !look.own_colours {
+                blend(view.tint, look.second, p.air)
+            } else if p.air < 0.5 {
+                blend(self.air[0], self.air[1], p.air * 2.0)
+            } else {
+                blend(self.air[1], self.air[2], p.air * 2.0 - 1.0)
+            };
+            rgb = blend(rgb, in_air, p.aired * 0.85);
+        }
+        if p.lent_by > 0.01 {
+            rgb = blend(rgb, p.lent, p.lent_by.min(0.92));
+        }
+        rgb
+    }
+
+    /// The dot of a point on its own place.
+    fn at_home(&self, p: &Point, view: &View, wink: f32) -> Dot {
+        let d = (p.home[0] - view.heart[0]).hypot(p.home[1] - view.heart[1]);
+        let mut bright = self.glow(d, view.at) * wink + 1.4 * p.spark;
+        let mut at = p.home;
+        if view.shiver > 0.0 {
+            let fast = view.now * 46.0 + p.dice[0] * 60.0;
+            at[0] += fast.sin() * view.shiver * (0.3 + p.near);
+            at[1] += (fast * 1.3).cos() * view.shiver * (0.3 + p.near);
+            bright *= 1.0 + 0.4 * (fast * 0.5).sin();
+        }
+        Dot {
+            at,
+            came: [0.0; 2],
+            rgb: [0.0; 3],
+            bright: bright * p.lum * view.few,
+            wide: view.one * p.size,
+        }
+    }
+
+    /// The dot of a point in the air.
+    fn in_air(&self, p: &Point, view: &View, wink: f32) -> Dot {
+        let k = self.ahead;
+        let z = p.was[2] + (p.p[2] - p.was[2]) * k;
+        let near = 1.0 / (1.0 - z * 0.4);
+        let at = std::array::from_fn(|i| {
+            let v = p.was[i] + (p.p[i] - p.was[i]) * k;
+            view.middle[i] + (v - view.middle[i] + view.sway[i] * z) * near
+        });
+        // Out of focus as it leaves the wall, its light spread over the wider dot.
+        let soft = near * (1.0 + 0.75 * z.max(0.0) + 0.12 * (-z).max(0.0));
+        let one = view.one * p.size;
+        let wide = (one * soft).min(view.unit * 7.0);
+        let thin = (one / wide).powf(1.15) * view.few * view.crowd;
+        Dot {
+            at,
+            came: [(p.p[0] - p.was[0]) * near, (p.p[1] - p.was[1]) * near],
+            rgb: [0.0; 3],
+            bright: (1.5 + 0.9 * self.loud + 1.2 * p.spark) * wink * p.lum.max(0.6) * thin,
+            wide,
+        }
+    }
+
+    fn draw(&mut self, out: &mut Rgba, drive: &Drive<'_>, look: &ApartLook) {
+        self.light.begin(self.passed, self.fresh);
+        (self.passed, self.fresh) = (0.0, false);
+        let view = self.view(drive, look);
+        for p in &self.points[..view.count] {
+            let still = matches!(p.state, State::Home | State::Waiting) && p.was == p.p;
+            let slow = view.now * (1.5 + 3.0 * p.dice[1]) + p.dice[0] * 40.0;
+            let wink = 0.82 + 0.18 * slow.sin();
+            let dot = if still {
+                self.at_home(p, &view, wink)
+            } else {
+                self.in_air(p, &view, wink)
+            };
+            let rgb = self.colour(p, &view, look);
+            self.light.dot(&Dot { rgb, ..dot });
+        }
+        self.flashes(view.heart, view.middle, view.at);
         let glow = 0.75 + 0.5 * self.loud;
         self.light.finish(out, drive.strength(), glow);
     }

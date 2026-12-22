@@ -27,6 +27,10 @@ pub(super) struct Flow {
     people: Vec<[f32; 2]>,
     crowded: bool,
     lift: Vec<f32>,
+    /// How far each place is from the nearest strand, as a push toward it.
+    strand: Vec<[f32; 2]>,
+    /// The colour that lies there, 0 to 1.
+    hue: Vec<[f32; 2]>,
 }
 
 impl Flow {
@@ -43,6 +47,8 @@ impl Flow {
             people: vec![[0.0; 2]; n],
             crowded: false,
             lift: vec![0.0; (cols + 2) * (rows + 2)],
+            strand: vec![[0.0; 2]; n],
+            hue: vec![[0.0; 2]; n],
         }
     }
 
@@ -68,6 +74,21 @@ impl Flow {
                     (lift[at + wide] - lift[at - wide]) * k,
                     (lift[at - 1] - lift[at + 1]) * k,
                 ];
+            }
+            if !front {
+                // Along lines of even height the flow runs beside itself: drawn onto a few of
+                // them, the points are strands of silk and not a fog.
+                for (i, v) in self.strand.iter_mut().enumerate() {
+                    let at = (i / across + 1) * wide + i % across + 1;
+                    let up = lift[at] * 4.5;
+                    let off = up.round() - up;
+                    let (gx, gy) = (lift[at + 1] - lift[at - 1], lift[at + wide] - lift[at - wide]);
+                    let steep = gx.hypot(gy).max(0.02);
+                    *v = [gx / steep * off * 2.0, gy / steep * off * 2.0];
+                    let (x, y) = ((i % across) as f32 * 0.13, (i / across) as f32 * 0.13);
+                    let hue = cloud(x + t * 0.06, y - t * 0.05, seed ^ 0xE0);
+                    self.hue[i] = [share((hue - 0.2) / 0.6), 0.0];
+                }
             }
         }
     }
@@ -310,9 +331,12 @@ impl World {
                 let (ts, tc) = (b * TAU).sin_cos();
                 let (s, co) = (2.0 * q).sin_cos();
                 let (x, y) = (co * (ring + tube * tc), s * (ring + tube * tc));
-                let z = 0.11 * (3.0 * q).sin() * 2.2 + tube * ts;
-                let (rs, rc) = (spin * 0.8).sin_cos();
-                (x * rc + z * 0.45 * rs, y, z * rc - x * rs * 2.0)
+                let z = 0.13 * (3.0 * q).sin() + tube * ts;
+                // It turns about its own tilted axis and rocks, never quite edge on.
+                let (rs, rc) = (spin * 0.35).sin_cos();
+                let (x, y) = (x * rc - y * rs, x * rs + y * rc);
+                let (ts, tc) = ((spin * 0.7).sin() * 0.85).sin_cos();
+                (x * tc + z * ts, y, (z * tc - x * ts) * 2.6)
             }
             Shape::Door => {
                 let (at, wide) = self.door.unwrap_or(([cx, cy], self.h * 0.15));
@@ -341,6 +365,9 @@ impl World {
             (a[1] + (b[1] - a[1]) * front) * pace,
             0.0,
         ];
+        let strand = self.flow.at(&self.flow.strand, p.p[0], p.p[1]);
+        to[0] += strand[0] * h * 0.16;
+        to[1] += strand[1] * h * 0.16;
         // All of it turns slowly round the middle, the near ones faster.
         let (dx, dy) = (p.p[0] - self.w * 0.5, p.p[1] - self.h * 0.5);
         let wheel = story.turn * (0.05 + 0.13 * tick.wild) * (0.5 + front);
@@ -420,6 +447,7 @@ impl World {
         p.was = p.p;
         p.spark *= 1.0 - 4.5 * tick.dt;
         p.lent_by *= 1.0 - 0.8 * tick.dt;
+        self.dye(p, story, tick);
         match p.state {
             State::Back => {
                 self.bring_home(p, story, tick);
@@ -484,16 +512,7 @@ impl World {
             p.v[i] += ((to[i] - p.v[i]) * grip + push[i]) * tick.dt;
         }
         if tick.kick > 0.0 {
-            let (dx, dy) = (
-                p.p[0] - story.heart[0] * self.w,
-                p.p[1] - story.heart[1] * self.h,
-            );
-            let d = dx.hypot(dy).max(1.0);
-            let k = tick.kick * self.h * 0.42 * (0.4 + p.dice[1]) * (1.0 - 0.5 * share(d / self.w));
-            p.v[0] += dx / d * k;
-            p.v[1] += dy / d * k;
-            p.v[2] += tick.kick * 0.5 * p.dice[0];
-            p.spark = p.spark.max(tick.kick * 0.5);
+            self.kick(p, story, tick);
         }
         let before = p.p[1];
         for i in 0..3 {
@@ -506,6 +525,34 @@ impl World {
             self.keep_near(p, story);
         }
         false
+    }
+
+    /// A point in the air takes on the colour that lies there, or its own thread's in a shape.
+    fn dye(&self, p: &mut Point, story: &Story, tick: &Tick<'_>) {
+        if !matches!(p.state, State::Out | State::Taken) {
+            return;
+        }
+        let hue = if story.act == Act::Gather {
+            share(p.dice[0])
+        } else {
+            self.flow.at(&self.flow.hue, p.p[0], p.p[1])[0]
+        };
+        p.air += (hue - p.air) * (2.0 * tick.dt);
+        p.aired += (1.0 - p.aired) * (0.9 * tick.dt);
+    }
+
+    /// A beat throws it out from the heart of the round.
+    fn kick(&self, p: &mut Point, story: &Story, tick: &Tick<'_>) {
+        let (dx, dy) = (
+            p.p[0] - story.heart[0] * self.w,
+            p.p[1] - story.heart[1] * self.h,
+        );
+        let d = dx.hypot(dy).max(1.0);
+        let k = tick.kick * self.h * 0.42 * (0.4 + p.dice[1]) * (1.0 - 0.5 * share(d / self.w));
+        p.v[0] += dx / d * k;
+        p.v[1] += dy / d * k;
+        p.v[2] += tick.kick * 0.5 * p.dice[0];
+        p.spark = p.spark.max(tick.kick * 0.5);
     }
 
     /// What is carried off one side of the picture comes in again on the other, well outside
@@ -539,6 +586,7 @@ impl World {
             p.p = [p.home[0], p.home[1], 0.0];
             p.v = [0.0; 3];
             (p.state, p.spark, p.lent_by) = (State::Home, 1.0, 0.0);
+            p.aired = 0.0;
             for (n, hold) in self.landed.iter_mut().zip(&self.holds[..self.held]) {
                 let d = (p.home[0] - hold.at[0]).hypot(p.home[1] - hold.at[1]);
                 *n += u32::from(d < self.h * 0.35);
@@ -546,6 +594,8 @@ impl World {
             return;
         }
         let u = u.max(0.0);
+        // Its own colour comes back on the way.
+        p.aired = p.aired.min(1.0 - share(u * 1.25 - 0.15));
         let left = 1.0 - u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
         let on = u * (1.0 - u).powi(3) * p.takes;
         let off: [f32; 3] = std::array::from_fn(|i| {

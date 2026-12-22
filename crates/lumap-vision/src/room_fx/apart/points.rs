@@ -3,6 +3,7 @@
 //! each with the colour of the place it stands on. With no scan, a drawn room stands in.
 
 use crate::image::Rgba;
+use crate::paint::light;
 use crate::physics::rng::{hash01, Rng};
 use crate::room_fields::{Field, RoomFields};
 
@@ -39,6 +40,9 @@ pub(super) struct Point {
     /// The colour a controller lent it, and how much of it is left.
     pub lent: [f32; 3],
     pub lent_by: f32,
+    /// Where in the air's colours it is, 0 to 1, and how much of them it has taken on.
+    pub air: f32,
+    pub aired: f32,
 }
 
 /// What a point is doing.
@@ -182,6 +186,52 @@ fn lifted(c: [f32; 3], mean: [f32; 3]) -> [f32; 3] {
     out
 }
 
+/// Three colours for the air, out of the strongest of the room's own: a hundred colours mixed
+/// in flight are grey noise, three that lie in drifts are silk. A room with none lends blue,
+/// rose and gold.
+pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; 3] {
+    const HUES: usize = 24;
+    let mut found = [0.0f32; HUES];
+    for p in points {
+        let top = p.rgb.iter().copied().fold(0.0f32, f32::max);
+        let low = p.rgb.iter().copied().fold(1.0f32, f32::min);
+        let much = top - low;
+        if much > 0.35 {
+            let [r, g, b] = p.rgb;
+            let sixth = if top <= r {
+                (g - b) / much
+            } else if top <= g {
+                2.0 + (b - r) / much
+            } else {
+                4.0 + (r - g) / much
+            };
+            let i = (sixth.rem_euclid(6.0) / 6.0 * HUES as f32) as usize % HUES;
+            found[i] += much * much;
+        }
+    }
+    let mut hues = [0.58f32, 0.93, 0.1];
+    let all: f32 = found.iter().sum();
+    for hue in &mut hues {
+        let (i, most) = found
+            .iter()
+            .copied()
+            .enumerate()
+            .fold((0, 0.0), |m, v| if v.1 > m.1 { v } else { m });
+        if most * 25.0 < all || most <= 0.0 || all * 40.0 < points.len() as f32 {
+            continue;
+        }
+        *hue = (i as f32 + 0.5) / HUES as f32;
+        // Its neighbours are the same colour to the eye.
+        for k in 0..HUES {
+            let apart = (k + HUES - i) % HUES;
+            if apart.min(HUES - apart) <= 3 {
+                found[k] = 0.0;
+            }
+        }
+    }
+    hues.map(|h| light::hsv(f64::from(h), 0.72, 1.0))
+}
+
 /// Soft noise over the picture, 0 to 1.
 pub(super) fn cloud(x: f32, y: f32, seed: u64) -> f32 {
     let at = |i: i64, j: i64| hash01(seed ^ (i as u64).wrapping_mul(0x9E37), j as u64) as f32;
@@ -320,7 +370,8 @@ fn scatter(want: &Field, most: usize, mut make: impl FnMut(u32, u32, f32) -> Poi
             let x = if y % 2 == 0 { i } else { w - 1 - i };
             let ask = want.data[y * w + x];
             let v = (ask * gain).min(1.0) + carry + owed[x + 1];
-            let put = v >= 0.5;
+            // The line it must pass is never quite the same, or the plain wall fills in rows.
+            let put = v >= 0.5 + (hash01(i as u64, y as u64) as f32 - 0.5) * 0.7;
             if put && out.len() < most {
                 out.push(make(x as u32, y as u32, ask));
             }

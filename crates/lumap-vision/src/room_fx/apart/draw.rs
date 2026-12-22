@@ -19,6 +19,8 @@ pub(super) struct Light {
     w: usize,
     h: usize,
     sum: Vec<[f32; 4]>,
+    /// How much of its light a dot gives in this frame.
+    gain: f32,
     falloff: [f32; STEPS + 1],
     /// The pixels written since the frame was begun: what a frame costs, whatever the clock.
     pub touched: usize,
@@ -26,6 +28,9 @@ pub(super) struct Light {
     pub most: usize,
     bloom: light::Bloom,
 }
+
+/// How long light lingers behind what moves, in seconds.
+const LINGERS: f32 = 0.11;
 
 /// One dot to draw.
 #[derive(Debug, Clone, Copy)]
@@ -46,6 +51,7 @@ impl Light {
             w: w as usize,
             h: h as usize,
             sum: vec![[0.0; 4]; n],
+            gain: 1.0,
             falloff: std::array::from_fn(|i| {
                 let d2 = i as f32 / STEPS as f32 * ENDS * ENDS;
                 let end = (1.0 - i as f32 / STEPS as f32).min(0.15) / 0.15;
@@ -57,9 +63,19 @@ impl Light {
         }
     }
 
-    pub(super) fn begin(&mut self) {
-        self.sum.fill([0.0; 4]);
+    /// Starts a frame `dt` seconds after the last. What moved is still faintly there, so it
+    /// draws silk behind it; what stands still is as bright as ever. `fresh` forgets it all.
+    pub(super) fn begin(&mut self, dt: f32, fresh: bool) {
         self.touched = 0;
+        let keep = if fresh { 0.0 } else { (-dt / LINGERS).exp() };
+        self.gain = 1.0 - keep;
+        for px in &mut self.sum {
+            for v in px {
+                // Under this nobody sees it, and tiny numbers are slow ones.
+                let left = *v * keep;
+                *v = if left < 1.0e-4 { 0.0 } else { left };
+            }
+        }
     }
 
     /// The bytes it holds: the same from one frame to the next.
@@ -72,7 +88,7 @@ impl Light {
     pub(super) fn add(&mut self, i: usize, rgb: [f32; 3]) {
         if let Some(px) = self.sum.get_mut(i) {
             for (s, v) in px.iter_mut().zip(rgb) {
-                *s += v;
+                *s += v * self.gain;
             }
         }
     }
@@ -113,7 +129,7 @@ impl Light {
         }
         self.touched += (x1 + 1 - x0) * (y1 + 1 - y0);
         let to_step = STEPS as f32 / (r * r);
-        let light = [rgb[0], rgb[1], rgb[2], 0.0];
+        let light = [rgb[0], rgb[1], rgb[2], 0.0].map(|c| c * self.gain);
         for y in y0..=y1 {
             let dy = y as f32 + 0.5 - at[1];
             let row = &mut self.sum[y * self.w + x0..=y * self.w + x1];
@@ -131,7 +147,7 @@ impl Light {
     /// Adds a soft ring of light round `at`, `r` pixels out and `wide` across, and a weaker
     /// wash inside it: light on the wall itself.
     pub(super) fn ring(&mut self, at: [f32; 2], r: f32, wide: f32, rgb: [f32; 3], inside: f32) {
-        let w = self.w;
+        let (w, rgb) = (self.w, rgb.map(|c| c * self.gain));
         for (y, row) in self.sum.chunks_exact_mut(w.max(1)).enumerate() {
             let dy = y as f32 + 0.5 - at[1];
             for (x, px) in row.iter_mut().enumerate() {
@@ -147,6 +163,7 @@ impl Light {
 
     /// Bends the light into range, puts it in `out` and lays its glow round it.
     pub(super) fn finish(&mut self, out: &mut Rgba, strength: f32, glow: f32) {
+        let s0 = std::time::Instant::now(); // TIMING
         light::begin(out, self.w as u32, self.h as u32);
         for (px, sum) in out.data.chunks_exact_mut(4).zip(&self.sum) {
             let most = sum[0].max(sum[1]).max(sum[2]);
@@ -166,6 +183,8 @@ impl Light {
             }
             px[3] = top;
         }
+        super::tt(2, s0); let s0 = std::time::Instant::now(); // TIMING
         self.bloom.finish(out, glow);
+        super::tt(3, s0); // TIMING
     }
 }
