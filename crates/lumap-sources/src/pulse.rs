@@ -4,19 +4,23 @@
 //! from a clock here, so a generator given the same pulse draws the same picture.
 
 /// What the music is doing this frame, every part `0..=1`. [`AudioPulse::QUIET`] (all zero)
-/// while nothing plays, and a look given it draws exactly what it draws without music.
+/// once nothing has played for a few seconds, and a look given it draws exactly what it draws
+/// without music.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AudioPulse {
-    /// How loud the sound is right now.
+    /// How loud the sound is right now. It jumps with the sound, as often as the sound does: a
+    /// look whose light follows it can flash.
     pub env: f32,
     /// The slow body of the sound: how loud the last bar or so has been, as a share of the
     /// loudest it has lately been. lumap meters levels, not frequency bands, so this swells
-    /// with the bass line and the kick rather than following them exactly.
+    /// with the bass line and the kick rather than following them exactly. It never steps: it
+    /// takes about a second to get anywhere, also down to 0 when the sound stops.
     pub bass: f32,
     /// How far through the beat the music is: 0 on the beat, rising towards 1 as the next is
     /// due. 0 until a tempo is known.
     pub beat_phase: f32,
-    /// 1 on a beat, dying away after (to about a third in 0.15 s).
+    /// 1 on a beat, dying away after (to about a third in 0.15 s). It rises at most three times
+    /// a second, whatever plays.
     pub beat_hit: f32,
 }
 

@@ -73,8 +73,11 @@ under it says how fast the look would flash and the speed it is held at:
 | Scanner | 5 |
 | Wire cube | 5 |
 
-Every other pattern is held only at a speed of 7.5 or more, past the end of the slider. This
-covers each look by itself. A film, or several looks laid over each other, can still flash faster.
+Every other pattern is held only at a speed of 7.5 or more, past the end of the slider. A look
+that moves with the music answers at most three beats a second: in a faster song it takes every
+other beat. The light of some looks also follows how loud the music is, and that is not held yet:
+music with many short, loud hits and little between them can move it faster. All this covers each
+look by itself. A film, or several looks laid over each other, can still flash faster.
 
 ## Scenes and illusions
 
