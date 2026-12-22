@@ -7,12 +7,14 @@
 //! Each wonder reads a scan's [`RoomFields`] (worked out once per scan) and the
 //! [`Drive`] of the light and relief effects each frame, and draws light on true black.
 
+use super::fx_kit::BigMoments;
 use super::light_kit::{unit, Drive};
 use super::nature::apply_clutter_mask;
 use super::{Lamp, Lamps, MAX_LAMPS};
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::room_fields::{Field, RoomFields};
+use lumap_core::geom::Vec2;
 
 /// How high a level ledge or lip stands off the wall for the shadows it casts, on the scan's
 /// 0 to 1 scale of relief: the scan names it as something that stands out, not how far.
@@ -28,6 +30,11 @@ pub trait Wonder: Send {
     /// Moves the effect one frame on (by `drive.dt`) and draws it into `out`, at the size of
     /// `fields`.
     fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>);
+
+    /// How many real seconds have passed since the last frame, told before each `render`: the
+    /// drive's own time runs at the show's speed, and what must keep to the real clock (how
+    /// often a whole wall may flash) counts these.
+    fn real_time(&mut self, _seconds: f32) {}
 }
 
 /// 32 well-mixed bits from two numbers and a seed: the same three give the same bits.
@@ -123,7 +130,7 @@ pub(crate) struct Moments {
 impl Moments {
     /// What just happened.
     pub(crate) fn read(&mut self, drive: &Drive<'_>) -> Moment {
-        let level = unit(drive.audio);
+        let level = drive.hit();
         self.low = self.low.min(level);
         let beat = level - self.low > BEAT_JUMP;
         if beat {
@@ -131,7 +138,7 @@ impl Moments {
         }
         Moment {
             beat,
-            loud: beat && level > LOUD,
+            loud: beat && unit(drive.audio) > LOUD,
             pulled: self.trigger.hit(unit(drive.trigger), 0.9),
         }
     }
@@ -236,13 +243,33 @@ pub(crate) enum Sun {
 /// ray from a faraway light runs at most `reach` pixels, and no further than the tallest thing
 /// can shade; a near light reaches no further than `reach`, and past it cells are left at 0.
 pub(crate) fn lit_map(occ: &Field, sun: Sun, cell: u32, reach: f32, out: &mut Field) {
+    lit_start(occ, cell, out);
+    lit_rows(occ, sun, cell, reach, 0..out.height, out);
+}
+
+/// Sizes `out` for a [`lit_map`] of `occ` in cells of `cell` pixels, all of it lit.
+pub(crate) fn lit_start(occ: &Field, cell: u32, out: &mut Field) {
+    let cell = cell.max(1);
+    out.width = occ.width.div_ceil(cell);
+    out.height = occ.height.div_ceil(cell);
+    out.data.clear();
+    out.data
+        .resize(out.width as usize * out.height as usize, 1.0);
+}
+
+/// The rows `rows` of a [`lit_map`] into `out`, sized by [`lit_start`]: a map can be worked out
+/// a few rows a frame.
+pub(crate) fn lit_rows(
+    occ: &Field,
+    sun: Sun,
+    cell: u32,
+    reach: f32,
+    rows: std::ops::Range<u32>,
+    out: &mut Field,
+) {
     let cell = cell.max(1);
     let (w, h) = (occ.width, occ.height);
-    let (cw, ch) = (w.div_ceil(cell), h.div_ceil(cell));
-    out.width = cw;
-    out.height = ch;
-    out.data.clear();
-    out.data.resize(cw as usize * ch as usize, 1.0);
+    let (cw, ch) = (out.width, out.height);
     if occ.data.len() != w as usize * h as usize || w == 0 || h == 0 {
         return;
     }
@@ -250,7 +277,7 @@ pub(crate) fn lit_map(occ: &Field, sun: Sun, cell: u32, reach: f32, out: &mut Fi
     let tallest = occ.max();
     // Never a step so long that a ray passes over a shelf without meeting it.
     let stride = shelf_band(w, h) as f32 * 0.8;
-    for cy in 0..ch {
+    for cy in rows.start..rows.end.min(ch) {
         for cx in 0..cw {
             let p = [(cx as f32 + 0.5) * size, (cy as f32 + 0.5) * size];
             let base = occ.sample(p[0], p[1]);
@@ -298,6 +325,109 @@ pub(crate) fn lit_at(map: &Field, cell: u32, x: u32, y: u32) -> f32 {
     }
     let size = cell.max(1) as f32;
     unit(map.sample((x as f32 + 0.5) / size, (y as f32 + 0.5) / size))
+}
+
+/// Softens a [`lit_map`] by a cell each way (`spare` is scratch, reused): a shadow's edge is a
+/// slope with no stairs in it.
+pub(crate) fn soften(map: &mut Field, spare: &mut Vec<f32>) {
+    let (w, h) = (map.width as usize, map.height as usize);
+    if w < 2 || h < 2 || map.data.len() != w * h {
+        return;
+    }
+    spare.clear();
+    for row in map.data.chunks_exact(w) {
+        for x in 0..w {
+            let (l, r) = (row[x.saturating_sub(1)], row[(x + 1).min(w - 1)]);
+            spare.push((l + 2.0 * row[x] + r) * 0.25);
+        }
+    }
+    for y in 0..h {
+        let (up, down) = (y.saturating_sub(1) * w, (y + 1).min(h - 1) * w);
+        for x in 0..w {
+            let sum = spare[up + x] + 2.0 * spare[y * w + x] + spare[down + x];
+            map.data[y * w + x] = sum * 0.25;
+        }
+    }
+}
+
+/// When a wonder's moment comes by itself: the first soon after it starts, so nobody waits to
+/// see what it does, then the kit's big moments.
+#[derive(Debug, Clone)]
+pub(crate) struct Due {
+    first: f32,
+    moments: BigMoments,
+}
+
+impl Due {
+    /// The first after `first` seconds, the rest `least` to `most` seconds apart.
+    pub(crate) fn new(seed: u32, first: f32, least: f32, most: f32) -> Self {
+        Self {
+            first,
+            moments: BigMoments::new(u64::from(seed), least, most),
+        }
+    }
+
+    /// Moves on by `dt` seconds; true on the one frame a moment comes.
+    pub(crate) fn step(&mut self, dt: f32, drive: &Drive<'_>) -> bool {
+        if self.first > 0.0 {
+            self.first -= dt;
+            return self.first <= 0.0;
+        }
+        self.moments.step(dt, drive.hit())
+    }
+}
+
+/// A place in the frame, as the light helpers take it.
+#[inline]
+pub(crate) fn v2(p: [f32; 2]) -> Vec2 {
+    Vec2::new(f64::from(p[0]), f64::from(p[1]))
+}
+
+/// The point `k` of the way from `a` to `b`.
+#[inline]
+pub(crate) fn between(a: [f32; 2], b: [f32; 2], k: f32) -> [f32; 2] {
+    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+}
+
+/// `a` to `b` by `k`, each channel.
+#[inline]
+pub(crate) fn mix(a: [f32; 3], b: [f32; 3], k: f32) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k)
+}
+
+/// How a hot line is drawn: the radius of its white core and the width of the glow round it,
+/// in pixels, and how bright it is.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Hot {
+    pub core: f32,
+    pub halo: f32,
+    pub light: f32,
+}
+
+/// A line of light from `a` to `b`: white-hot in its core, `rgb` round it.
+pub(crate) fn hot_line(out: &mut Rgba, a: [f32; 2], b: [f32; 2], rgb: [f32; 3], hot: Hot) {
+    let light = unit(hot.light);
+    if light < 0.01 {
+        return;
+    }
+    let (core, halo) = (f64::from(hot.core), f64::from(hot.halo.max(0.1)));
+    light::segment(out, v2(a), v2(b), core + 2.2 * halo, true, |d, _| {
+        let middle = light::disc(d, core);
+        let round = 0.45 * light::glow(d, halo);
+        light::tint(rgb, light * middle.max(round), 0.75 * middle)
+    });
+}
+
+/// Finishes a frame as [`finish`] does, with a glow of `amount` round its light.
+pub(crate) fn finish_glowing(
+    out: &mut Rgba,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    bloom: &mut Bloom,
+    amount: f32,
+) {
+    bloom.finish(out, amount);
+    apply_clutter_mask(out, fields, drive.respect_clutter);
 }
 
 /// Small synthetic rooms for the wonders' tests, and the checks every wonder must pass.
