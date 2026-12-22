@@ -291,6 +291,7 @@
 "notifications-glow":["Notifications glow","A glow on the wall when a notification arrives, for places too far away to read words."],
 "soundscape":["soundscape","The sound of the ambient scene: a fire, rain on the window, or a file of your own."],
 "spatial-sound":["spatial sound","A sound that comes from one place on the wall: quieter and duller the farther that place is from you."],
+"from-here":["From here...","Opens a small picture of the room where you drag the sound of a piece along the wall or farther away, set its place as two numbers, or put it back on its piece."],
 "drone":["drone","One long, steady note under everything else. The tanpura is an Indian string instrument that plays it."],
 "room-lamp":["Room Lamp","The light on your game controller, used as a small lamp that glows with the room."],
 "lamp":["lamp","A game controller that stands in the room and lights it."],

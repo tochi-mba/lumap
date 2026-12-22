@@ -2191,7 +2191,7 @@ Also: room canvas.
 
 More about it: [Pieces and the room canvas](../ambient/pieces.md#the-room-canvas).
 
-Used on: [The ambient scene](../ambient/room-switch.md).
+Used on: [The ambient scene](../ambient/room-switch.md), [Ambient sound](../ambient/sound.md).
 
 ### Backdrop
 
@@ -2446,6 +2446,14 @@ Also: Near to far.
 More about it: [Ambient sound](../ambient/sound.md).
 
 Used on: [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md).
+
+### From here...
+
+Opens a small picture of the room where you drag the sound of a piece along the wall or farther away, set its place as two numbers, or put it back on its piece.
+
+Also: Sound across, Sound far away, Back to the piece.
+
+More about it: [Ambient sound](../ambient/sound.md).
 
 ### drone
 

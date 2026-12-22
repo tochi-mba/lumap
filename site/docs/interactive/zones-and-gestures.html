@@ -192,9 +192,9 @@
 <p>Start something when a person moves or makes a sign with a hand.</p>
 <p><strong>Zones and gestures</strong> (Perform, <em>Control</em> tab, <em>Camera</em> card). Drag across the camera picture to draw a zone;
 its meter shows motion or presence. Under <em>Do something when somebody moves here</em> pick <em>What it
-does</em> (or type an address such as <code>/cue/go</code> under <em>Details: any camera address</em>), press <em>Learn as button</em> (or fader, or switch) and move in the zone or make a
-gesture (pinch, open hand, fist, swipe left or right, thumbs up, point). Forget a mapping from
-the list. The card's picture and meters run the camera only while they are in view: scrolled
+does</em> (or type an address such as <code>/cue/go</code> under <em>Details: any camera address</em>), press <em>Learn as button</em> (or fader, or switch), move in the zone or make a
+gesture (pinch, open hand, fist, swipe left or right, thumbs up, point) three times, and say yes when
+lumap asks whether that was it. Forget a mapping from the list. The card's picture and meters run the camera only while they are in view: scrolled
 away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
 watched all the time, in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> too.</p>
 <h2 id="in-detail">In detail <a class="heading-link" href="#in-detail" aria-label="Link to: In detail"><span aria-hidden="true">#</span></a></h2>
@@ -212,10 +212,21 @@ misses your hand ends nothing either. A swipe counts at once.</p>
 its left is yours. One that faces you sees it the other way round, and lumap turns the swipes for
 it: set <em>Looks at</em> to <em>People in the room</em> for that camera, in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>.</p>
 <p><strong>Tie one to something.</strong> Under <em>Do something when somebody moves here</em>, pick <em>What it does</em>, or type
-an address such as <code>/cue/go</code> under <em>Details: any camera address</em>. Press <em>Learn as fader</em>, <em>Learn as button</em> or <em>Learn as switch</em>, then move in a zone or
-make a gesture and hold it. <em>Cancel camera learn</em> stops waiting, and it also waits while <em>Try your
-hands</em> is open. Any parameter's right-click menu has <em>Camera
-Learn (zone / gesture)</em> for the same thing. Each mapping is listed with <em>Forget</em>.</p>
+an address such as <code>/cue/go</code> under <em>Details: any camera address</em>. Press <em>Learn as fader</em>, <em>Learn as button</em> or <em>Learn as switch</em>, and:</p>
+<ol>
+<li>Say what you will do: <em>A hand sign</em> or <em>Moving in a zone</em>. A show with no zones skips this. While
+you teach a sign, nothing that moves in a zone is taken for it.</li>
+<li>Get ready. Nothing counts for three seconds, so you can let go of the mouse and step in front of
+the camera.</li>
+<li>Do it three times. Let go of the sign in between; walk out of a zone before you walk in again.</li>
+<li>lumap says what it saw: <em>I saw Open hand 3 times. Is that it?</em> Press the button that says yes, or
+the one that names another sign it saw, or <em>Do it again</em>. Nothing is tied to anything before you
+say so, and Undo takes it back.</li>
+</ol>
+<p>Nothing in the show answers a zone or a sign meanwhile. <em>Cancel camera learn</em> ends it, and so does
+going live. It also waits for your hands while <em>Try your hands</em> is open. The camera cannot be taught
+to start a recording: use R or the Recording card. Any parameter's right-click menu has <em>Camera
+Learn (zone / gesture)</em> for the same thing; you teach it on the <em>Camera</em> card. Each mapping is listed with <em>Forget</em>.</p>
 <p><strong>What can go wrong.</strong> Zones need only the camera; gestures need the <a class="term" data-term="hand-model" href="hands.html">hand models</a> above. A zone
 that fires too easily wants a lower <em>Sensitivity</em>, one that never fires a higher one. A zone or
 gesture that is mapped, or that an <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> waits for, keeps the
