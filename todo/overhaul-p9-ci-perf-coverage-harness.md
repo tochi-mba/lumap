@@ -34,6 +34,32 @@ and the Windows test and installer jobs green with ffmpeg required.
 
 Note (2026-12-14, update-stuck): installer/update-test.ps1 hung in about one run in three in the quiet update (third installer run, /CLOSEAPPLICATIONS) with nothing logged. prepare-upgrade.ps1 now stops everything running from the install folder until it stays quiet, and the test gives each installer 2 min with /LOG and prints the Inno logs, lumap's log and every process started since it began. If it still times out, read that output: a stall inside the Restart Manager means the app should pass /NOCLOSEAPPLICATIONS (prepare-upgrade does the closing).
 
+## Added 2026-12-22 (todo review: checked against the code; read, not run)
+
+As the code stands. `CRATE_FLOORS` in `xtask/src/coverage.rs` still reads lumap-core 75 %,
+lumap-vision 70 %, lumap-sources 60 %, lumap-control 70 %, lumap-render 70 %, lumap-session
+60 %, lumap-app 60 % (written as 7_500 and so on). `crates/lumap-render/tests/frame_budget.rs`,
+`crates/lumap-session/src/pace.rs` and `installer/update-test.ps1` exist. So all three items
+above are still open.
+
+No UI: nothing a person sees changes. This is CI, coverage floors and two budget tests. (The
+Docs list below names `docs/get-started/window.md` and `docs/terms.json`; neither is touched
+by this.) The one thing a contributor reads is `CLAUDE.md`, "Build and test": when the
+floors change, the numbers there change with them.
+
+The three items are unrelated and each needs something this container cannot give (a
+finished Coverage job's numbers; Windows runners). Split when taken:
+1. Per-crate floors from a measured report, with
+   `per_crate_floors_reject_single_crate_regression` updated.
+2. The two budget tests (an idle editor frame in a kittest harness; the updater worker's
+   memory), each with a budget at least 20 times what a slow runner takes. They are the
+   CI-side guard for the 8 ms frame target, so say in the test's comment what the real
+   target is and that this budget is only a tripwire.
+3. The Windows jobs' first runs with ffmpeg required and `update-test.ps1`: fix what they
+   find, and say in the hand-back which runs were looked at.
+
+Done looks like, as above; for 3, a green run linked in the pull request, not a claim.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

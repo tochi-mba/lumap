@@ -36,6 +36,35 @@ Paths: `arcade/` is crates/lumap-core/src/arcade/, `state/` is crates/lumap-sess
 games and the controllers work was merged, not run: line numbers may have moved, so look for the
 function's name.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** crates/lumap-session/src/scan/beacon.rs (finding a controller by its light), crates/lumap-session/src/state/pad_live.rs and lamps.rs exist; `arcade/lamp.rs` does not. Games are listed in `GameKind` (crates/lumap-core/src/arcade/games.rs) and shown on the Game card (crates/lumap-app/src/editor/panels/steps/game.rs). "C" in the text above is the controllers work, merged since.
+
+**On the wall:**
+- *Keep the flame*: a dark wall, a warm round glow about a hand wide where the pad lies, moths drifting to it. Lift the pad and the glow sinks to an ember; put it down and after about a second it "takes root" there. It ends when the moths are all home, about three minutes.
+- *Hot and cold*: the whole wall goes from deep blue to warm orange as the seekers come near (slowly, never a flash), and the pad hums. It ends when somebody lifts the pad: a burst of soft sparks and the time taken.
+- *Pass it on*: a ring on the wall ticks faster; at the bang (a swell over a quarter of a second, not a flash) the holder's colour drops out. It ends with one left.
+
+**UI/UX:**
+- Where: Interactive workspace, Game card, three tiles: "Keep the flame", "Hot and cold", "Pass it on", each with how many play.
+- Tiles say what they need on the tile: "Needs a controller with a light bar and a camera" (the first two); *Pass it on* needs only controllers. Xbox pads: "This controller has no light, so it can play Pass it on".
+- Words while playing: "The lamp is taking root" (the wait is said, not hidden), "I cannot see it. Put it where the camera can" with the last place kept. No jargon: never "beacon" or "locate".
+- Looking for the pad dims the wall for a moment: only inside these games, only for that pad, never in a live show outside the game. `Stop game` and Esc stop it at once; Blackout works.
+- Phone remote: start and stop like the other games.
+- Spoken names for the tiles and for the state ("lamp found", "lamp lost").
+
+**Safety:** the pad's light bar and the wall's glow stay low (no full white); warm to blue changes take two seconds or more; the tick of *Pass it on* is sound and a moving ring, not a flashing wall; the bang is never more than one swell a second.
+
+**Frame time:** a glow and a few moths: 8 ms at 960x540, measured as for the other games. Looking for the pad runs on the camera's worker, never on the frame.
+
+**Done looks like, besides the test above:** `every_built_in_game_has_a_tile_that_plays_it` covers the three tiles; a UI test sees the greyed tile and its reason with an Xbox pad only; docs/interactive/each-game.md has the three; CHANGELOG.md has a line.
+
+**Split when taken:**
+1. *Pass it on* (no camera).
+2. `Beacon::locate_one` for a running game, with its test (never while carried, found again in under 2.5 s).
+3. *Keep the flame*, with a plain round glow.
+4. *Hot and cold*.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -21,6 +21,22 @@ None of the scripts was compiled or run. What is left, each with the engine open
 
 Done when: somebody who did not write it gets a picture on the wall in ten minutes with the guide alone.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Why it is still open:** everything left needs Unity and Godot installed and a person at the wall. It cannot be finished in the Linux container.
+
+**Where it lives:** the scripts and packs are written by crates/lumap-session/src/stage_kit/packs.rs; the dialog is crates/lumap-app/src/editor/panels/steps/game_kit.rs (`Export Complete Game Kit...`); the check list a developer reads is in crates/lumap-session/src/state/game_dev.rs and crates/lumap-app/src/editor/panels/steps/game_dev_ui.rs; the guides are docs/developers/game-kit.md, docs/developers/unity.md and docs/game-dev-kit.md.
+
+**UI/UX (the guide is the interface here):**
+- The reader has never used lumap. Each guide starts from "open lumap, Interactive, Game card, For game developers, Export Complete Game Kit..." and ends at a picture on the wall, in numbered steps with one action each and a picture of what the screen shows after it.
+- Every step that can fail says what you see when it failed and what to do: no picture ("Waiting for Spout sender ..." on the Game card: the names differ), a black wall, a picture upside down, input that does not arrive (the 'Check my game' list says which message is missing).
+- Write down the versions that worked (Unity, KlakSpout, Godot, spout-gd) at the top of each guide, with the date.
+- Time it: a person who did not write it follows the guide with a stopwatch. Over ten minutes: note the step that took longest and shorten that one.
+
+**Done looks like:** the to-do's own test (a stranger, ten minutes), written up in the pull request with who, which versions and how long; the exported kit holds a whole small project for each engine that opens without an error; `cargo xtask check-site-docs` passes; CHANGELOG.md has a line.
+
+**Split when taken:** 1. Unity (6 and 2022.3) followed and corrected. 2. Godot 4 followed and corrected. 3. The whole small projects inside the export.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

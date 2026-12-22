@@ -11,6 +11,28 @@ added: 2026-12-15
 
 A phone's lens bends a long shelf by up to 25 camera pixels in the corner of the picture, so the finder may break it into two edges or miss an end. The scan knows the lens (ScanInfo.lens) and the wall fit already uses it. Do: take the pixels of a segment through the lens before lines are fitted and merged. Done when a drawn room (testroom.rs) seen through a lens with k1 0.03 gives the same edges with the same end errors as without.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `crates/lumap-vision/src/room_features/segments.rs`
+(its header already notes that "a lens, a bottle or a lead" bends a line) and `evidence.rs`;
+the lens is `ScanInfo.lens` (`pub lens: Option<LensInfo>` in
+`crates/lumap-session/src/scan/data.rs` 145), with the lens maths in
+`crates/lumap-vision/src/lens.rs` and `lens/`; the drawn room is
+`crates/lumap-vision/src/testroom.rs`.
+
+UI/UX: no new control and no new words. What a person sees: in "Light on the room's edges"
+(the features list in Design), a long shelf near the corner of a phone's picture is offered as
+one edge with both ends in the right place, where today it may be two edges or stop short.
+With a scan that has no lens reading, nothing changes. The straightened pixels are used only
+for fitting; the light is still drawn where the scan says the edge is.
+
+Done looks like: the task's test (the drawn room through a lens with k1 0.03 gives the same
+edges with the same end errors as without), one more that a scan with `lens: None` gives
+exactly today's edges, and the saved-scan figures in `docs/plans/one-scan.md` ("Edges worth
+lighting") run again and written down if they moved. CHANGELOG line under fixes.
+
+Size: one change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

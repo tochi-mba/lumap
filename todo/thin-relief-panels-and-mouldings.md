@@ -50,6 +50,29 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): planes are in crates/lumap-vision/src/room_model/ and
+crates/lumap-vision/src/facets/; `planes/relief_parts.rs` is new and `crates/lumap-vision/src/planes/`
+does not exist yet, so put it where the planes are today. The finish sheet has a relief view
+(crates/lumap-app/src/editor/panels/scan/relief_view.rs). The "two mouldings" trap is in
+.claude/skills/lumap-show/references/fitting.md. `depth-for-every-reading` is no longer on the
+list; `planes-that-count-themselves` is still open and is not in `depends` above.
+
+UI/UX: nothing new to press. What a person notices: a door's panels are offered as their own
+surfaces after a scan ("Door: upper panel", "Door: lower panel") and light fits inside each. On
+the finish sheet they are rows under their door, switched on and off like any other, and *Join*
+puts them back into the door (`the-room-appears-already-mapped`). A panel is offered only when
+it was really measured; when the depth is too weak (phone close beside the projector), lumap
+does not guess: it says once, on the finish sheet, "Move the camera half a metre to the side and
+scan again to find door panels" and offers the door whole. No depth numbers on the row; the
+expert sees "stands 9 mm in" in the surface's details. Nothing here runs in a live show. Guide:
+docs/rig/scan-details.md; CHANGELOG line.
+
+Done looks like, added: a session test on a synthetic door gives parent and child places through
+`map_room::places`, and a flat door with printed frames gives none.
+
+Size: one change for the detection on the bench; the rows on the finish sheet are a second,
+small one.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

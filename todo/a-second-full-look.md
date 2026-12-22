@@ -78,6 +78,53 @@ of one room with one phone and one projector, [sim] a small simulation, [calc] w
 read in the paper, [docs] from the skill, [found], [summary], [memory] and [guess] not checked.
 Check a [sim] or a [guess] before building on it. Found on 2026-12-15.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `merge_projector_views` is in
+`crates/lumap-vision/src/merge.rs`; `fuse_walkaround_faces` and `suggest_next_pose` are in
+`crates/lumap-vision/src/walkaround.rs`; `unsure_areas` is in
+`crates/lumap-session/src/scan/data.rs`; the screen is
+`crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs` and `done.rs`.
+`walkaround-stops-the-harm` and `stereo-camera-poses-from-scan` are no longer on the list
+(done or renamed). `agreement-that-means-something` is named as needed but is not in
+`depends`.
+
+This file holds two plans for one thing ("A second full look" and "A second place in the same
+scan"). They agree on what the person sees; they differ in size (large, medium). Build them
+as one, in the parts below.
+
+Done looks like, added: a UI test in `ui_tests/` drives the scan with the fake camera to its
+end, sees the offer only when the first look left a hidden or shiny area, presses the button,
+feeds the second look and sees the new surface in the list; another lets the offer time out
+and sees a complete one-view scan. A test that an old `walkaround/` folder is moved once and
+read after.
+
+UI/UX:
+- Where: the last page of the scan (`done.rs`), as one optional row. Never a separate tool
+  the person must know of.
+- Words: "The cupboard hides part of the wall. Move the camera about a metre to the left and
+  press *Look again*, or press *Done*." A small picture of the room shows the hidden part
+  marked with a pattern and a label, not colour alone. Experts get the numbers in a fold:
+  angle between views, photos to take, time ("about 40 photos, under 2 minutes").
+- The 20 s time-out must be seen: a line "Finishing in 15 s" that stops counting the moment
+  the person touches anything. *Done* is always there.
+- Checks before the pass, each with a next step: the new place sees too little ("The camera
+  sees less of the light from there. Turn it towards the wall."), the camera did not move
+  enough ("That is too close to the first place. Move it further to the side.").
+- The second look disagrees: "The second look did not fit the first, so it was not used.
+  Nothing was changed." with *Try again* and *Done*.
+- After: "Found 2 more surfaces" with their names, each one click to remove; the whole
+  second look is one undo.
+- The card's promise ("can see around furniture and judge depth") is changed in the same
+  change to what the app then does.
+- Never offered in a show. The scan's patterns are the only thing on the projector.
+- Keyboard: Enter is *Look again* only when it has focus; Escape is *Done*.
+- Docs: `docs/rig/scan.md`, `docs/rig/several-cameras.md`; CHANGELOG.
+
+Split when taken: 1. save a second look as a view (`views/spot-2/`), move `walkaround/`
+once; 2. merge outlines from both views and fill glare; 3. the offer at the end of the scan
+with its checks and words; 4. the short 40-photo pass.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

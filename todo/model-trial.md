@@ -45,6 +45,29 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done; read from the code, not run)
+
+As the code stands. `installer/fetch-models.ps1` and `models/NOTICE.txt` exist (the hand
+models ship that way); `crates/lumap-vision/tests/nets.rs` does not. `docs/platforms.json` is
+the capability matrix a shipped model must be added to.
+
+UI/UX. Mostly none: "one command prints yes or no" is for the developer. Two things reach a
+person, later, and are decided here:
+- The installer's tick box. Its words, plain: "Better at finding furniture (68 MB more)",
+  off or on by default is the owner's choice. Without it everything works as today.
+- Privacy, said where the model is used: "Runs on this computer. No photo leaves it."
+No model is switched on in the app by this to-do, so nothing a person sees changes until
+`segmenter-as-a-vote` or `names-a-person-would-use` uses one.
+
+A new model file and a licence are decisions for the owner: nothing "for research only", and
+the origin and licence go in `models/NOTICE.txt`. Downloads in CI come from pinned revisions
+with a SHA-256.
+
+Done looks like: `cargo test -p lumap-vision --test nets` (or the xtask command chosen)
+prints the table (loads, right, seconds, MB) for each file and CI runs it; a model that
+fails is recorded as failed in this to-do's hand-back with the number that failed, and its
+feature stays off.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

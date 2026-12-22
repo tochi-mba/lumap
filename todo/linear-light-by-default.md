@@ -13,6 +13,26 @@ Split from overhaul-p8-linear-gpu-render-graph. Mixing in linear light (Rgba16Fl
 
 Note (2026-12-15, angry-hermann): Seen in drawn pictures: over black a soft mask's edge is harder with the switch on (the fade reaches half its brightness sooner), over white it is softer. If that shows on the wall, fade the mask by what the eye sees and mix the rest in linear light.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Status is `later` on purpose:** it needs a person at the wall with the projector and the laptop with the integrated Intel card. Nothing here can be decided in the container.
+
+**Where it lives:** the switch is `Mix in linear light` in the projector's settings (crates/lumap-app/src/editor/panels/steps/setup.rs line 559), address `/output/<id>/linear_light`, field `linear_light` in crates/lumap-core/src/project/output.rs (off by default, line 52). The oracle is crates/lumap-render/src/software.rs.
+
+**What the person at the wall does, in order:**
+1. With the switch off and on, look at: a crossfade between two cues, a soft mask over black and over white, and three ambient pieces. Take a photo of each pair.
+2. Read the frame time from the heartbeat (docs/developers/logs.md) with it off and on, at the show's real size.
+3. Write the photos' verdict and the two numbers here as a dated note.
+4. The owner decides: new shows start with it on, or it stays off.
+
+**UI/UX if the answer is yes:**
+- Only new shows start with it on. A show that is opened keeps what it was made with; nothing on anybody's wall changes after an update.
+- The switch's hint says in plain words what it does and what it costs: today's hint starts "Layers add up as light does: crossfades do not dip and colours stay clean." Keep it, and add "Costs a little speed on small graphics cards."
+- When a frame is slow with it on, the notice that already tells of slow frames may suggest turning it off; do not add a second notice.
+- The note below about soft masks (harder over black) is decided at the wall too: if it shows, masks fade by what the eye sees.
+
+**Done looks like:** the dated note with photos and numbers; the decision written here; if yes, a test that a new project has `linear_light` true and a literal old file opens with it false; docs/rig/colour.md or the page that describes the switch; CHANGELOG.md.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -71,6 +71,29 @@ Done looks like:
 
 Note (2026-12-15, doc-links): 2026-12-15, pages read in full: reference/platforms.md is a developers' page in the users' reference (a Proof column of test names); developers/lab.md still says Setup's, 'Map:' and Show's for the workspaces; 'Vision OSC' is a name on the game pages while reference/osc.md explains the same messages under 'What lumap sends to a game'; companion.md lists routes with no word on what they are for. Developers' words that no page explains (JSON, HTTP, SDK, URP, HDRP, webhook, token) have their sentences in docs-links-1-explain-every-name.
 
+Added 2026-12-22 (to-do review).
+
+Checked against the tree today: `docs/developers/` already exists with nine pages
+(`companion-clients.md`, `companion.md`, `film-kit.md`, `game-kit.md`, `lab.md`, `logs.md`,
+`mcp.md`, `touchdesigner.md`, `unity.md`), and `site/docs.html` is now made from
+`docs/**/*.md` by `cargo xtask docs`. So change 1 is partly there: what is left is the front
+page "Build on lumap", the four quick starts, the complete references and the snippet check.
+`docs-manual-split-by-workspace` and `site-landing-plain-language` are no longer on the list.
+
+UI/UX: the reader is a programmer. Each quick start ends with something they can see on a
+wall or in the practice wall; every route has a copyable request and the answer it gives;
+errors are listed with what to do next. Nothing in the app changes.
+
+Split when taken (one change cannot finish this):
+1. The snippet check in `cargo xtask ci` (TOML through `Project::from_toml`, JSON parsed),
+   with the broken example fixed. First, so the rest is written against it.
+2. "Build on lumap" and the four quick starts.
+3. Companion reference: every route, the event stream, SafeMap, MCP.
+4. `stage.json` and the game kit reference.
+5. Phone remote HTTP API and the lab, split by group.
+6. Internals folded away and the user parts moved out (with
+   `docs-rewrite-ambient-interactive-pages`).
+
 ## Docs & ADRs to update
 
 - User documentation pages:

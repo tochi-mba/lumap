@@ -40,6 +40,29 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): crates/lumap-vision/src/graycode.rs (`GrayCode`, whose
+`frames()` count also drives the time a scan says it will take, in
+crates/lumap-session/src/scan/how_long.rs), crates/lumap-vision/src/graycode_softread.rs for the
+score, crates/lumap-session/src/scan/session.rs. `read-the-greys` is no longer on the list, so
+its score exists. `cargo xtask scan-bench` is the bench.
+
+UI/UX: No new UI: nothing to press and no new words. What a person notices is fewer holes in
+hollows (the inside corner of a shelf) and on a soft phone. Two things they could notice by
+accident, to get right: (1) the number of photos changes (40 against 44), so
+`how_long::one_projector` must count the code really used, or the scan will say a time that is
+not true; (2) the stripes on the wall look different from before, which is fine, but they must
+never change faster than 3 whole pictures a second. It runs inside the
+scan, which owns the wall, so nothing of it can appear during a live show. Guide: one sentence in
+docs/rig/scan-details.md; CHANGELOG line only when it becomes the first pass.
+
+Done looks like, as a test: a unit test that every one of the 1024 words differs from its
+neighbour in one bit and no run is shorter than 8 or longer than 32 units; the bench numbers in
+"Done when" above, written into the change with the rooms used; a scan with the new code off
+gives the same map as today.
+
+Size: one change (the table, the choice, the bench), as long as it stays inside the second pass.
+Making it the first pass is a second change, after the three saved sets of photos agree.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

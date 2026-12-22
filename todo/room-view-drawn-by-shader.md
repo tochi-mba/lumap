@@ -13,6 +13,32 @@ Split from overhaul-p8-linear-gpu-render-graph. The projectors' pictures for the
 
 Done looks like: room_canvas paints through a callback with no worker thread, compose and compose_realistic stay as the reference a GPU test compares with (LUMAP_REQUIRE_GPU), more than four scanned projectors still all light the room, and the companion's blur, shadow and washout run on the GPU before the readback.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `compose` (75) and `compose_realistic` (112) in
+`crates/lumap-app/src/editor/room_canvas.rs`; the shader side in
+`crates/lumap-render/src/wall_sim.rs` and `shaders/wall_sim.wgsl`; the readback
+`lumap_render::gpu_read`; the companion's view in
+`crates/lumap-session/src/state/companion_view.rs`.
+
+UI/UX: no new control and no new words; what a person sees is the whole-room view moving
+smoothly at the window's own size, where today it steps five times a second at 480 pixels
+wide. Three things they must not lose: (1) a room with more than four scanned projectors
+still shows all of them lit; (2) on a computer whose graphics card cannot do it, the old
+worker path stays as the fall back, with no message needed; (3) the view looks the same as
+before to the eye (shadows, washout), since people judge their show by it. The projector's own
+output is not touched, so nothing changes on the wall or in a live show.
+
+Done looks like (the task's list, with the test named): a GPU test under `LUMAP_REQUIRE_GPU`
+that compares the shader's picture with `compose` and `compose_realistic` within the same
+tolerance the oracle tests use; a case with five projectors; the companion's view compared the
+same way; and the editor's frame time with the room view open, before and after, written in
+the change. This is a rendering change: reviewed by someone who did not write it.
+
+Split when taken: 1. the room view through a paint callback, with the reference test; 2. more
+than four projectors; 3. the companion's blur, shadow and washout on the GPU before the
+readback.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -34,6 +34,52 @@ code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, every-control): The audit of every control (docs/plans/every-control.md) agrees, with two additions. The room effects as tiles on the scan result must be try-outs that go off with the same press: today one press adds a full-frame surface to the show (scan/done.rs:109-130), see controls-library-and-effects. And Undo, Redo and Black need to be in the Menu and the palette as well, for windows under 1120 points. controls-top-bar has the exact words; one worker should take both.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the top bar is
+`crates/lumap-app/src/editor/panels/shell.rs` (the five workspace tabs Rig, Design, Ambient,
+Interactive, Perform; the `Starter | Studio` disclosure whose button says "Show more tools" at
+456; "Go live" at 279; "Blackout" at 331; the "Master" slider on `/show/master` at 425); the
+line about the wall is `wall_line` in `panels/shell_chrome.rs` (123); "Kept" is in
+`panels/status_bar.rs` (197); the scan result is `panels/scan/done.rs`. "Put something on the
+wall" and "Show technical details" are not in the code yet (grep finds neither): they are new
+words. The UI tests to extend are `ui_tests/layout_tests.rs`, `every_control_tests.rs`,
+`a11y_tests.rs`.
+
+UI/UX additions to what the plan already says:
+- The button on the wall-black switch is called "Blackout" in the app today; the plan says
+  "Black". Use one word everywhere (`one-word-for-one-thing` decides which) and keep the F-key
+  and the phone's button the same.
+- "Show technical details" is one switch in the Menu and in Settings; its state is kept
+  between runs. Turning it off never hides a control that is in use right now (a mapped OSC
+  port, a snap that is on): say that under the switch.
+- Anything hidden is still found by `Ctrl+K`; finding it there shows it and keeps it shown.
+- Under 1120 points Undo, Redo and Blackout move into the Menu and the palette (the note of
+  2026-12-15); they never just vanish. Master may fold to a number that opens the slider.
+- Every one of the five has an accessible name, a tooltip with its shortcut, and is reached by
+  Tab in the order they are drawn.
+- Live show: the top bar's Blackout and Master stay in the same place in show mode; nothing of
+  the top bar is ever on the projector.
+- Scan result: "Put something on the wall" opens the room effects as tiles that are try-outs:
+  one press shows it, the same press takes it off, and nothing is added to the show until "Keep
+  it" (the note of 2026-12-15). Undo takes a kept one out.
+- Guide: `docs/get-started/top-bar.md`, `docs/get-started/window.md` (Starter and Studio),
+  `docs/rig/scan.md`; screenshots through `render_doc_screenshots`; CHANGELOG line.
+
+Done looks like, by the real way in: the task's UI tests at 1280 and 1536 points (Undo, Master
+and Blackout found by name in all five workspaces), one at 1100 points that finds them in the
+Menu, one that an ambient-only show reaches "You are ready" without a cue, and one that the
+palette brings back a hidden control.
+
+Split when taken (it touches six files and two other to-dos' words):
+1. The top bar's five and the Menu fall back. `controls-top-bar` is no longer on the list
+   (2026-12-22): read what it left in `shell.rs` first, some of this may be done.
+2. The status bar's two things and "Show technical details" in place of Starter/Studio.
+3. The scan result's one bright button and try-out tiles (`controls-library-and-effects` is
+   no longer on the list either: `done.rs` already says "On your wall now, not in your show."
+   and "Lights the whole wall. Press again to take it off.", so check what is left).
+4. The trail's end "You are ready. Go live" and cues no longer a condition (`readiness.rs`).
+
 ## Docs & ADRs to update
 
 - User documentation pages:

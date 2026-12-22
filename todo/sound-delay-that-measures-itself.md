@@ -55,6 +55,27 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## UI/UX (beyond what the task already words)
+
+- Where: Perform, the Music card (`crates/lumap-app/src/editor/panels/steps/soundtrack.rs`): *Match the light to the speaker* and the choice *Play songs through*. The Speakers card (`panels/speakers_card.rs`) shows each output's delay beside its name.
+- The microphone is never opened unasked. Pressing the button says first: "lumap will play five short sounds and listen through this computer's microphone for four seconds. Nothing is saved." *Listen* / *I will do it by eye*. Windows may show its own microphone question: say so.
+- Results in words with the number: "This speaker is 190 ms late. Corrected." / "lumap could not hear the sounds clearly (is the speaker on, and the room quiet?). Try again, or do it by eye."
+- By eye: a flash and a click repeat about once a second (never faster than 3 flashes a second; the flash is a soft patch, not a white wall) with two big buttons, *Light first* and *Sound first*, and *They match*. Arrow keys left and right do the same; Enter is *They match*. Each button has an accessible name. For an expert, the number is an editable field in ms.
+- *Start again* puts the delay back to 0. A new output: "New speaker: JBL Flip. Match the light to it?" once, not a dialog in the way.
+- Never offered during a live show (the chirps and the flash would be in the show): the button is off with the reason. A delay already measured is applied in the show.
+- Phone remote: nothing in the first change.
+- Guide: `docs/perform/music.md` and `docs/ambient/sound.md`. `docs/terms.json`. CHANGELOG under Added. Preferences, not the project: say so in `docs/get-started/files.md`.
+
+## Test that drives the real way in
+
+The pure chirp test in the task; a session test with a player that is 0.2 s late finds cue times and look beats moved by 0.2 s; a UI test drives the by-eye buttons with a fake output and reads the stored delay; a test that the microphone is not opened before *Listen* is pressed (a fake that fails the test if opened).
+
+## Split when taken
+
+(1) The heard position in `Jukebox`, the two numbers in the preferences, and the by-eye buttons (needs nothing else). (2) *Play songs through* (`MixedAudioOut` gets `on_device`). (3) The chirps and the microphone, after hear-anything-the-computer-plays brings the crate.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

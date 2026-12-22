@@ -36,6 +36,41 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): the camera rows are
+`crates/lumap-app/src/editor/panels/steps/camera_slots.rs`; *Place by light* is
+`panels/scan/place_by_light.rs`; the aiming view this opens is already in the app (*Aim it*
+in `panels/steps/camera_aim.rs`, see the note on `aim-a-camera-by-the-wall`).
+`every-camera-earns-its-say` is no longer on the list (done or renamed). No sentence about a
+quicker second camera was found by grep for "webcam" or "quicker" in `camera_slots.rs`.
+
+Done looks like, added: the pure function (delay, unused cameras, what is held back) has unit
+tests for: no unused camera (says nothing), the phone is already quick (says nothing), *Not
+now* pressed (says nothing again in this show). A UI test in `ui_tests/camera_tests.rs` with
+a fake 1.6 s camera and a fake unused webcam sees the sentence once on the Camera card,
+presses *Try it* and lands in the aiming view; a second run after *Not now* does not see it.
+
+UI/UX:
+- Where: one quiet line with two buttons on the **Camera** card in Rig, under the camera it
+  is about. Never a pop-up, never during a show, never while a scan runs.
+- Words: the sentence in the task, then *Try it* and *Not now*. No numbers in the sentence
+  for a beginner; the numbers go in the hover text and in the result line ("Delay 1.6 s to
+  0.1 s").
+- "about ten times quicker" must be measured for this computer before it is said. If the
+  webcam's delay is not known yet, say "is usually much quicker".
+- Failure: the webcam turns out no quicker or sees less than half the wall: say so ("It did
+  not help here: it sees 30 % of the wall") and offer *Take it out again*, one click, one
+  undo.
+- The projector advice ("Your projector is low...") is shown once for each show, has *Got
+  it*, and never comes back after that.
+- A camera lumap may not use (consent not given) is never offered: the line then reads "A
+  second camera would help. Allow one under Camera."
+- Accessible names: the two buttons carry the camera's name ("Try it: Laptop webcam").
+- Docs: `docs/rig/several-cameras.md`; CHANGELOG.
+
+Size: small, one change, once *Aim it* is confirmed on the rig.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -45,6 +45,53 @@ Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core
 `state/` is crates/lumap-session/src/state/. Read from the code on 2026-12-15, not run: line
 numbers may have moved.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): today's dealing-out is `lay_atmosphere` and
+`lay_atmosphere_when` in `crates/lumap-session/src/state/ambient_atmosphere.rs` (46, 59), with
+`surface_sharpness` at 253; the Ambient studio is
+`crates/lumap-app/src/editor/panels/steps/ambient/studio.rs` (it has "Atmosphere", "Add a
+clock"); the room picture is `crates/lumap-session/src/room_view.rs`; clutter and ledges are
+`crates/lumap-vision/src/room_features/`. "Design my room" and "Show me three more" are not
+in the code yet (grep finds neither). `crates/lumap-core/src/ambient/design.rs` is new.
+
+UI/UX:
+- Where: Ambient, at the top of the studio, one bright button: "Design my room". Also on the
+  scan's result, as one of the things to do next.
+- What happens: a short wait with "Looking at your room..." (it works on a thread; the window
+  stays alive), then three pictures of the person's own room side by side, named "Calm",
+  "Useful" and "Playful", each with one line under it saying what is where ("A clock on the
+  wall above the desk, a fire on the big wall"). A small sun and moon under each switch its
+  picture between day and night.
+- One click on a picture puts that scene on the wall. It is one undo step, and a line says so:
+  "On your wall. Undo takes it back." Under the three: "Show me three more".
+- Without a scan it still works from size and shape, and says what a scan would add: "Scan
+  the room and lumap will keep things off your shelves and cables."
+- Failures with a next step: no surfaces yet ("Map a wall first"); nothing passes the reading
+  check for a clock ("No place on this wall is sharp enough for a clock. These scenes have
+  none."), never a clock that cannot be read.
+- It never replaces what is on the wall without the click; if the person already has a scene,
+  the click asks once: "Replace what is on the wall now? Undo brings it back."
+- Not offered during a live show (the button is greyed with "A show is running").
+- The three pictures are buttons with accessible names ("Calm: a clock above the desk, ...")
+  and are reached by Tab; the choice does not rest on colour.
+- For an expert: each placed piece can be moved afterwards as any other; the part lumap gave
+  each surface (canvas, reading, accent, ledge, keep dark) shows on the surface's inspector
+  and can be changed there.
+- Guide: `docs/ambient/atmospheres.md`, `docs/ambient/pieces.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the task's tests on the pure design (clock on the wall's
+sharp band, never the bowl; nothing on clutter; hidden surfaces unused), a session test that
+the nine atmospheres now use the same parts (the fireplace no longer lands on the light
+switch), and a UI test in `ui_tests/ambient_tests.rs` that presses "Design my room", finds
+three named pictures, clicks one, and takes it back with one Undo.
+
+Split when taken (the task says "large"):
+1. The card per surface and its part (pure, in `core/ambient/design.rs`), and the nine
+   atmospheres dealt out by part instead of list order. This alone fixes the fault at the top.
+2. Scoring widgets and looks against parts, three aims, day and night versions.
+3. The three pictures drawn over the room picture on a worker, the button and the words.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

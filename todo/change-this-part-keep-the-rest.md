@@ -4,7 +4,7 @@ title: Try another, calmer, bigger or keep, on one part of the show at a time
 status: open
 priority: 2
 area: music
-files: [crates/lumap-core/src/autoshow/rebuild.rs, crates/lumap-app/src/editor/panels/steps/music_menus.rs]
+files: [crates/lumap-core/src/autoshow/rebuild.rs, crates/lumap-app/src/editor/panels/steps/music_menus.rs, crates/lumap-session/src/state/rebuild_song.rs, crates/lumap-app/src/editor/panels/steps/beat_strip.rs]
 depends: [a-show-with-a-story]
 added: 2026-12-15
 ---
@@ -36,6 +36,49 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 from the code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, show-time): Seen while doing cue-edits-keep-the-rest-in-time: a cue of your own stored in the middle of a made show moves to the very end of the list when the show is made again (build_keeping in autoshow/mod.rs puts the new cues before all that were kept), where it plays after the end. Until parts are kept, put such a cue back at the second it started at: start_times in cues.rs and the code in state/cue_edits.rs do that for one cue already.
+
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `rebuild_song` is in
+`crates/lumap-session/src/state/rebuild_song.rs` (the front matter also names
+`crates/lumap-core/src/autoshow/rebuild.rs`); `build_keeping` is in
+`crates/lumap-core/src/autoshow/mod.rs` (about line 728); `start_times` is in
+`crates/lumap-core/src/cues.rs`; one cue put back at its second is in
+`crates/lumap-session/src/state/cue_edits.rs`; the menus are
+`crates/lumap-app/src/editor/panels/steps/music_menus.rs`; the strip with the song's parts
+as named blocks is `panels/steps/beat_strip.rs` and `beat_strip/parts.rs`.
+`cue-edits-keep-the-rest-in-time` and `the-song-strip` are no longer on the list (done or
+renamed). `Plan` comes from `a-show-with-a-story`.
+
+Done looks like, added: the byte-for-byte test goes through the menu a person uses (a UI
+test in `ui_tests/song_strip_tests.rs`: select part 4 by its name, press *Try another*,
+compare every cue outside it). More tests: a hand-edited cue inside a part survives *Make
+the show again* at its second (the fault in the note below); *Only here* splits one repeat
+off; each action is one undo.
+
+UI/UX:
+- Where: Perform, the song strip. Click a part's block to select it (Tab and arrow keys
+  reach it; its name is read, "Part 4, big, bars 33 to 48"). A small row appears under the
+  strip: *Try another*, *Calmer*, *Bigger*, *Colours*, *Keep*. The same five are in the
+  part's right-click menu.
+- Plain words: *Keep* shows a lock with the word "Kept" beside it (not the icon alone).
+  Pressing it again reads *Let lumap change this part again*.
+- After a change the line under the strip says what happened and offers the way back:
+  "Both big parts changed. *Only here* / *Undo*".
+- A part that holds the person's own cue is kept by itself and says why: "Kept: you
+  changed a cue here."
+- "Kept, but the bars moved" needs a next step: "*Show me* (plays from 2 s before it)".
+- Playing: the changed part can be heard at once with *Play this part*; if the playhead is
+  inside the part, the change waits until it has left and the row says "Changes when this
+  part ends".
+- In a live show: the row is not offered (the card is locked live, as `beat_strip.rs`
+  already says for the rest).
+- An expert can type a seed for *Try another* in the hover menu.
+- Docs: `docs/perform/show-maker.md`; CHANGELOG.
+
+Size: medium, one change after `a-show-with-a-story`. The fault in the note (a kept cue
+moved to the end) is small and wanted now: it may be taken first as its own change, and
+then say so here.
 
 ## Docs & ADRs to update
 

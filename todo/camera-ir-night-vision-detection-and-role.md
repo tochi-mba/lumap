@@ -33,6 +33,51 @@ Make IR Night Vision first-class in camera health, slots, and role routing:
 
 Done: lumap recognizes IR Night Vision cameras automatically, shows a clear `"IR Night Vision"` badge with `Auto/On/Off` override, prefers them for dark-room sensing jobs, and gives helpful notices for colour/visible-stripe jobs.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `crates/lumap-core/src/project/camera_slot.rs`
+(`CameraSlot`, `LooksAt`); `crates/lumap-sources/src/camera_hub/health.rs` (the struct is
+`Health`, with `Reason`; there is no `CameraHealth`); the rows and pill in
+`crates/lumap-app/src/editor/panels/steps/camera_slots.rs` and `camera_light.rs`; Borrow a
+Colour is `crates/lumap-sources/src/borrow_colour_src.rs` and
+`panels/steps/borrow_colour_ui.rs`. Nothing named `NightVisionMode` or
+`is_monochrome_ir_frame` exists yet.
+
+Platform note: CLAUDE.md allows `cfg` for platforms in three modules only. The ONVIF or
+HTTP IR switch is network code, not platform code, but it is optional above and needs a
+real camera: leave it out of the first change and add a task if it is wanted.
+
+Done looks like, added:
+- The detector runs in the vision or camera worker, never on the frame loop, at most once
+  every 1 to 2 s.
+- A black-and-white film on a television in view, a grey wall in daylight and a colour
+  camera in a very dim room are not called night vision (three more test pictures).
+- UI tests in `ui_tests/camera_tests.rs`: the badge by its words with a fake grey camera;
+  the selector's three choices by name; the notice on Borrow a Colour; the scan's hint.
+- An old show file without the field opens and saves the same.
+
+UI/UX (the words above are too long and too technical for the card; use these):
+- Badge on the camera's row: "Night vision". Hover: "This camera sees in the dark with
+  infrared light. Its picture is black and white."
+- Selector, labelled *Night vision*: *Find out by itself*, *On*, *Off*. Not "IR-cut" or
+  "850 nm" anywhere a beginner reads; those go in the guide.
+- Borrow a Colour with only a night-vision camera: "This camera sees in black and white
+  just now, so it cannot pick up a colour. Turn its night light off, or choose another
+  camera." with *Choose another camera*.
+- Scan hint, only when stripes really wash out: "The camera's night light is on and may
+  wash out the stripes. If the scan fails, turn night vision off on the camera for the
+  scan." Shown once, with *Got it*.
+- "Great for pitch-black room sensing" becomes a plain line where the camera's job is
+  chosen: "Good for seeing people in the dark".
+- The badge is words, not colour alone. No exclamation marks in the app's text.
+- Nothing is on the wall. Works the same in a show; the mode cannot change mid-show
+  because of a flicker in detection: hold a change for 10 s before it counts.
+- Docs as listed below; add "night vision" to `docs/terms.json`.
+
+Split when taken: 1. the detector and the health flag, with the badge; 2. the selector
+saved with the camera; 3. the three notices (colour, scan, dark-room jobs); 4. preferring a
+night-vision camera for dark-room jobs.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

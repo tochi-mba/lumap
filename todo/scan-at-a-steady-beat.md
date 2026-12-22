@@ -51,6 +51,26 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-session/src/scan/session_tick.rs`, `sync.rs`, `story.rs`, `how_long.rs` (the time promise); `crates/lumap-session/src/camera.rs`. `scan/stream.rs` is new. The fake camera for tests is `crates/lumap-sources/src/live_input/camera/fake.rs`; `scan_through` in `crates/lumap-session/src/scan/session_tests.rs` walks a whole scan.
+
+## UI/UX
+
+- No new control: the way is chosen by lumap, never by the person. An expert can force today's way with a setting in the preferences file, named in `docs/rig/scan-details.md`.
+- What a person sees: the scan is about half as long. The time promised before the scan (`how_long.rs`) and the time left during it (`story.rs`) must be the new, measured ones; scan-says-if-it-is-good-enough also wants that promise honest.
+- When it falls back: one plain line in the scan's progress, not an error: "This camera's video is too uneven for the quick way. Going on the careful way: about 1 minute more." The scan is not restarted and nothing is asked.
+- When patterns are shown again at the end: "Taking 4 photos again." so the person does not think it hangs.
+- Stop works at every moment, also while frames are sorted afterwards (today there is no Stop while decoding, see scan-buttons-that-do-what-they-say).
+- The patterns are on the projector as today; nothing else is drawn there. A scan cannot start during a live show, as now.
+- Guide: `docs/rig/scan.md` (how long a scan takes), `docs/rig/scan-details.md` (the two ways and the setting). CHANGELOG under Changed. A try-out card: the same room both ways, under 0.3 projector px apart.
+
+## Test that drives the real way in
+
+A session test runs a whole scan through `scan_through` with the fake camera at lags of 0.3 to 3 s with drops and freezes, 50 seeds, and compares each photo's label with the truth; and a UI test in `ui_tests/scan_first_tests.rs` or beside it sees the fallback line when the fake camera freezes.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

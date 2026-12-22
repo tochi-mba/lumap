@@ -47,6 +47,59 @@ the hour every marble but the hour's has left within eight seconds.
 
 Size: medium. Wow: 5
 
+Where it lives (checked 2026-12-22): a widget kind is a variant of `WidgetKind` in
+crates/lumap-core/src/project/widget.rs. Adding it to `WidgetKind::ALL` gives it a Library tile
+by itself (`WidgetPreset::ALL`, `label` and `blurb` in
+crates/lumap-app/src/editor/panels/steps/content_widgets.rs), in Design, Library, *Widgets*. Its
+settings are drawn by crates/lumap-app/src/editor/panels/steps/ambient_widget_inspector.rs.
+Widgets are drawn in crates/lumap-sources/src/widget/ and never see the scan. Things that use
+the real room (ledges, edges, pins) are room effects, drawn in crates/lumap-vision/src/room_fx/
+from `RoomFields`. `room-effects-read-live-information` (open) is the groundwork that lets one
+thing do both. This to-do uses the real room (the shelves, `RoomAnchors::rails`) but `depends` is empty: until that groundwork is done, only the no-scan version described above can be built. UI tests: crates/lumap-app/src/editor/ui_tests/ambient_widget_tests.rs and
+content_tests.rs. Phone routes: crates/lumap-control/src/web/widget_routes.rs (`tile`, `habit`,
+`message`), tested by tests/remote/. Pins are made in Map, *Tools*, *Pin a point*, and need a
+scan.
+
+UI/UX:
+- Where: Design, Library, *Widgets*, a tile named **Marble clock** (the owner may rename) whose
+  moving picture is three shelves with marbles lying on them and one rolling. It belongs in whichever group `widgets-are-easy-to-find-and-set`
+  makes. One click puts it on the selected surface; with none selected the tile says "Pick a
+  surface first". Press the tile on a second surface and it is a second one with its own
+  settings.
+- Settings are in the inspector under the names given above, each with an accessible name
+  (`labelled_by` for fields and sliders) and a default that works with nothing typed. Each gets
+  a parameter address so OSC, MIDI, cues and undo work.
+- It fades in when put on and fades out when taken off. With reduce motion on (Settings) it
+  keeps its meaning and drops the lively parts. A live show and Blackout treat it as any
+  content; nothing of the editor reaches the projector.
+- Instructions and errors are said in the inspector, never drawn on the wall: guests read the
+  wall.
+- Guide: docs/design/room-widgets.md (and docs/design/widgets.md); its name in docs/terms.json;
+  CHANGELOG under Added.
+- **Trays**: *automatic* or pick three ledges by name from the scan. Fewer than three ledges
+  found: one long shelf divided by pegs, as said above. No scan: three drawn lines, and the
+  inspector says "Scan the room and the marbles will use your real shelves."
+- The count beside each tray (9, 35, +4) is at least 90 projector px tall; *Show the numbers*
+  is on by default because without them only the owner can read the time.
+- **Rattle** (sound) is off by default and never louder than the music level. At the hour the
+  trays tip together: that is movement, not a flash, and with reduce motion on the marbles
+  simply fade from their trays.
+- Shelves too short say so: "This shelf is too short for marbles. Showing numbers only here."
+- It cannot be wrong: it is drawn from the clock. If lumap was asleep, it wakes with the right
+  trays, with no catching-up animation.
+- Safety: small bright marbles on a dark wall, glints on the beat at most 3 a second.
+- Phone remote: nothing.
+
+Done looks like, added: a UI test puts it on, picks a ledge in *Trays* by keyboard and reads the too-short
+sentence on a short shelf; the 720-minute test above.
+
+Frame time: 8 ms a frame at 1920x1080 is the target. Measure it over 200 frames the way
+crates/lumap-session/examples/room_fx_sheets.rs does for room effects (ms a frame, the worst
+frame, 19 in 20 under) and write the numbers in the change.
+
+Size: medium. Split when taken: (1) the trays and counts from the clock on three drawn
+lines (no scan). (2) real shelves, the rolling marble and the lift, after the groundwork.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

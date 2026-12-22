@@ -13,6 +13,20 @@ From docs-site-reading-a11y-mobile. The site is dark only (color-scheme: dark). 
 
 Note (2026-12-15, doc-links): 2026-12-15: the keyword links of docs-links-3 and the preview box of docs-links-5 use palette variables only, so turning the palette over covers them; add both to the contrast test for the light surfaces.
 
+Added 2026-12-22 (to-do review).
+
+This waits for the owner's yes or no; it is in the review list for their decision.
+
+UI/UX if yes: the switch sits in the docs header beside the search, a button with the words
+"Light" / "Dark" / "Auto" (not an icon alone), reachable by Tab, with `aria-pressed` and a
+visible focus ring; "Auto" follows the computer and is the default. The choice is remembered
+on this device only. No flash of the wrong theme when a page opens (set it before first
+paint). Pictures of the dark app stay as they are on a light page with a thin border. Print
+stays as it is.
+
+Done looks like, added: `tests/site/` covers the switch at 100 %, `tests/site/test_contrast.py`
+has every light pair at 4.5 to 1, `cargo xtask site` passes.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

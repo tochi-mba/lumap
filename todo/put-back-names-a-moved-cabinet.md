@@ -12,6 +12,36 @@ CI at 5a1d8170 measured the 'what moved' rate at 9 of 20 and 6 of 20, where ADR 
 
 Make the camera measure cope with a large moved object (a robust acceptance score in shift::finalize_ecc is one way; the drift check and Projector Follow share that module), and refuse a repair when the camera move is not trustworthy. Do not loosen the 95 percent assertion in crates/lumap-vision/src/realign/rates_tests.rs.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `crates/lumap-vision/src/realign.rs` and
+`realign/{dots,fit,warp,tests,rates_tests}.rs`; `finalize_ecc` in
+`crates/lumap-vision/src/shift.rs` (252); the words a person reads in
+`crates/lumap-app/src/editor/put_back.rs` ("The projector was bumped. Put the picture back?",
+"Could not put {projector} back, so nothing changed. {reason}") and `editor/moved.rs`; the
+decision is ADR `docs/adr/0009-bumped-put-it-back.md`.
+
+UI/UX: a wrong repair on the wall is the worst outcome here, worse than "scan again".
+- When the camera move cannot be trusted, nothing moves, and the person reads why and what to
+  do: "Something big in the room has moved (a cabinet, a door), so lumap cannot tell how far
+  the projector moved. Nothing was changed. Scan again." with the "Scan again" button.
+- When lumap can name what moved, it says so in the room's words: "The cabinet on the left has
+  moved; the projector has not. Nothing needs putting back." (name it by its surface's name,
+  else by where it is).
+- A repair stays one undo step and is still asked for first, as today.
+- During a live show today's rule stays: "A show is running: stop it, then put the picture
+  back."
+- For an expert: the measured camera move and its score in the log and `/lab/projector_check`.
+- Guide: `docs/rig/alignment.md`; the ADR's stated rate; CHANGELOG line under fixes.
+
+Done looks like: `realign/rates_tests.rs` passes at 95 % without being loosened, with the
+cabinet trials counted; a new test reproduces the wrong 7 px camera move (the second run's
+trial 19) and asserts no repair is offered; an app test (`put_back_tests.rs`) reads the "nothing
+was changed" sentence for an untrusted move.
+
+Size: one change. It touches what can hurt (a repair on the wall): it needs a reviewer who did
+not write it.
+
 ## Docs & ADRs to update
 
 docs/adr/0009-bumped-put-it-back.md, docs/rig/alignment.md

@@ -31,6 +31,45 @@ the code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, screens): A surface that shows a window of the computer (screens-cover-in-one-press) must be a dark card with its name in this picture, never its pixels.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the software picture the lab draws is
+`crates/lumap-app/src/editor/lab/drawn.rs`; the phone already has an "On the wall" item list
+(`crates/lumap-control/src/web/wall_types.rs`, `POST /api/wall/item/action`,
+`assets/remote-wall.js`, `tests/remote/wall-menu.test.mjs`): build on it, do not add a second
+list. `web/wall.rs` and `GET /api/wall.jpg` do not exist yet.
+
+UI/UX:
+- Where: the first tab for Full, Show and Room phones (Home, when `remote-sofa-page` exists;
+  the Show tab until then), above the item list. Under the picture, always: "What lumap is
+  showing".
+- Tap a surface: its outline lights on the picture and a card opens under it with the
+  surface's plain name ("Bookcase"), an on/off switch, a brightness slider and its look. Tap
+  elsewhere or "Close" to shut it. A tap on nothing does nothing.
+- Small or overlapping surfaces: a tap takes the smallest one under the finger; the card has
+  "Not this one? Next" to step through the others there.
+- The picture is not the only way: the same surfaces are in the list below, by name, for a
+  screen reader and for fat fingers. Each outline has an `aria-label` with its name.
+- States in words under the picture: "Updating..." is never shown; when the picture is older
+  than 10 s it says "Picture from 20 s ago"; when lumap is unreachable, "Lost the wall's
+  computer. Reconnecting."
+- Blackout: the picture is black with "The wall is blacked out" over it.
+- A surface that shows a window of the computer is a dark card with its name, never its pixels
+  (the note of 2026-12-15). The camera's picture is never sent.
+- A Guest gets the picture without the controls (see `remote-guest-page-worth-scanning`).
+- Cost: the picture is drawn on a worker, at most once a second, skipped when a frame takes
+  over 14 ms, once every 5 s in Eco. Measure the show's frame time with a phone watching and
+  without (the lab state reports `fps` and costs,
+  `crates/lumap-app/src/editor/lab/images/mod.rs`); the rise stays under 1 ms.
+- Guide: `docs/interactive/phone-remote.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the task's test (a tap in the middle of a surface opens
+the right fader), an HTTP test that `/api/wall.jpg` needs a role and never returns a screen
+surface's pixels, a page test for "Next" on overlapping surfaces, and the frame-time figure.
+
+Split when taken: 1. the picture route on a worker, with the cost measured; 2. outlines in the
+wire state and tap-to-control on the page.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

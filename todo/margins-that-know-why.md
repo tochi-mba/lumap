@@ -80,6 +80,40 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done, split; read from the code, not run)
+
+As the code stands. `GUARD` is still `4.0` in `crates/lumap-session/src/outline_surface.rs`.
+`lumap_core::inset` is `crates/lumap-core/src/inset.rs`. `Why` is in
+`crates/lumap-vision/src/align/measure.rs`. `crates/lumap-vision/src/room_model/` exists
+(`mod.rs`, `build.rs`, `model.rs`, `validate.rs`), so `margin.rs` has a home; `align/ladder.rs`
+does not exist. The lab's `outline_surface` action takes a `guard` already
+(`crates/lumap-control/src/lab/route_wire_tests.rs`), which is the expert's way to set a
+margin by hand and must keep working.
+
+UI/UX. A person presses nothing new in this change.
+- What they notice: no bright sliver on the wall behind a box, and no dark rim round a panel
+  that needs none.
+- Where a side was pulled in for a reason, the surface's inspector in Map says so beside
+  that side, in plain words, with the number on hover for the expert: "Kept 6 px inside:
+  nobody could see this side", "Ends at the picture's edge", "Too steep to measure here:
+  kept 20 px inside". No side vanishes silently.
+- A side the check gave up on is marked unsure by a word and a mark on the canvas, not by
+  colour alone.
+- The slider per surface that the plan mentions is for later; keep the exact line and the
+  margin apart in the model so that it can be added, and do not add it here.
+- Margins are set as part of a scan, so they are in the scan's undo step.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Words to update: `docs/rig/scan.md` and `docs/rig/alignment.md` (what the words beside a
+  side mean), `docs/plans/one-scan.md`, `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. Add a UI test that opens a surface whose side was pulled in and
+reads its sentence.
+
+Split when taken. Two plans share this file:
+1. "Margins that know why": the margin per kind of edge, replacing `GUARD`.
+2. "When the check cannot see a side": the ladder of things to try, in `align/ladder.rs`,
+   which needs `proof-light-with-a-code`, `one-line-for-each-side` and `the-proof-pass`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

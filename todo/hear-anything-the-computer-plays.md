@@ -59,6 +59,34 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
 
+Checked 2026-12-22 against the code by grep (nothing run): **most of this plan is already in the tree.** Before anybody takes it, audit and either close it with evidence or cut it down to what is left.
+
+Found:
+- crates/lumap-sources/src/live_input/system_sound.rs: the `SystemSound` trait, `FakeSystemSound`, a stub off Windows, and on Windows a worker thread with a hidden PowerShell helper that uses WASAPI loopback (not the `wasapi` crate the plan names: no `wasapi` in any Cargo.toml).
+- crates/lumap-sources/src/audio/live_ear.rs: `LiveEar` (1 024-sample windows, about 10 ms hops, four onset groups, a predicted beat, `SongPlace` with `known` after eight agreeing beats). Its test `tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start` is the plan's own "done when".
+- crates/lumap-sources/src/now_playing/outside.rs joins them (`hear_outside_detail`), and `PROTECTED_STREAM_NOTICE` is "This app does not let its sound be heard".
+- The switch is `OUTSIDE_MUSIC`, "React to any music this computer plays", on the Music card (crates/lumap-app/src/editor/panels/steps/soundtrack.rs line 349), with "lumap listens only while this is on. The sound is never saved or sent." under it.
+- `song_lock.rs` is crates/lumap-sources/src/song_lock.rs.
+
+What may be left (each to be checked, not assumed):
+1. Was it ever heard on a real Windows computer with Spotify, a browser and a game? Nothing in the tree says so. That needs a person.
+2. Do the real bands reach all three places the plan names: the Audio scope, the Now Playing bars, and the looks ("the kick moves one thing, the hats another")?
+3. The cost on the laptop, which the plan says is not measured.
+4. docs/platforms.json and the guide.
+5. todo/helpers-back-off-and-hide.md says the system-sound helper respawns for ever with no backoff.
+
+**UI/UX (check these when auditing; fix what is missing):**
+- Where: Perform workspace, the Music card, the switch "React to any music this computer plays". Off in a new show. The line under it about listening stays visible, not only on hover.
+- State in words beside the switch, one of: "Hearing music", "Nothing is playing", "No sound device", "This app does not let its sound be heard", "Windows did not allow listening". Each of the last three with a next step ("Play something", "Check the speaker in Windows' sound settings", "Try another player").
+- Off Windows the switch is greyed and says "Only on Windows for now".
+- While lumap's own songs play, outside sound is ignored: say so ("Using this show's own music") so nobody thinks it is broken.
+- Live show: the switch is part of the show and keeps working; nothing new reaches the projector; Blackout is untouched.
+- The switch has a spoken name, is reached with Tab, and its state is words, not a coloured dot alone.
+- Phone remote: no control; the phone's Now Playing bars use the real bands if the phone shows bars at all.
+- Privacy is the point of the second line: samples never leave the process, are never written, and the test for that reads the code path, not a comment.
+
+**Done looks like:** the audit written in the pull request: each of the five points above with what was run. A UI test flips the switch on the Music card with a `FakeSystemSound` and reads the state line for playing, silent and refused. docs/design/status-and-now-playing.md (or the music page that describes the switch) and CHANGELOG.md say it once the app really does it.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

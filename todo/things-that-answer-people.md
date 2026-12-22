@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/
 depends: []
 added: 2026-12-15
 ---
-
 What is wrong: **Learning takes the first thing that moves. Seen in the code.**
 - `live_camera.rs:262-272`: the first reading over 0.5 wins, and zones come before gestures. With
   a zone over the moving picture, "make a gesture" learns the zone. No countdown, no "is this the
@@ -89,6 +88,38 @@ The ideal screen.
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on.
 Read from the code on 2026-12-15, not run: line numbers may have moved.
 
+Where it lives, checked 2026-12-22: crates/lumap-app/src/editor/live_camera.rs (learning),
+crates/lumap-app/src/editor/panels/steps/watch.rs (the picture and zones) and residents.rs,
+crates/lumap-core/src/cammap.rs, rules in crates/lumap-core/src/rules/ and
+crates/lumap-app/src/editor/panels/steps/rules_ui.rs; UI tests in
+crates/lumap-app/src/editor/ui_tests/hand_tests.rs and residents_tests.rs. Guide pages:
+docs/interactive/zones-and-gestures.md and docs/interactive/hands.md. "Needs: 1 and 2" above
+points at two items of the plan this was cut from and names no to-do: before starting, find what
+they were (docs/plans/people-and-cameras.md) or treat it as needing nothing.
+
+UI/UX, added to the screen above (which already covers empty, working, failing, colour, keyboard,
+narrow window and a live show):
+- Destructive: the fist that wipes the drawing needs a 1 s hold with a ring, and *Undo* brings
+  the last drawing back. Removing a row asks nothing but is one Undo.
+- Blackout: a row whose action is "Blackout while held" must let go when the camera stops
+  sending pictures (the failing state above says so); the B key and the bus always win over
+  anything a camera triggers.
+- The projector: the live picture, outlines and rings are editor UI and never reach the wall.
+  *Hide lumap's own picture* is on by default.
+- Phone remote: the list is shown read-only with what fired ("Open hand, just now") for the
+  owner's role; teaching stays on the computer.
+- Words to avoid on screen: gesture model, confidence, threshold, trigger, mapping.
+- Guide: both pages above; CHANGELOG under Changed, with "People and hands moved to
+  Interactive".
+
+Split when taken (it is marked large):
+1. The two faults first, alone: learning collects and asks "Is that it?" instead of taking the
+   first thing that moves; the fist needs a hold and can be undone. Tests in hand_tests.rs.
+2. The card with the live picture, the "I see" line and the rows as sentences, built from what
+   exists (ties and automations in one list), with the old places linking to it.
+3. *Teach it* in three steps, with the false-alarm count.
+4. The 0.6 s hold for weighty actions (`hold` in cammap.rs) and *Why not?*.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -101,3 +132,5 @@ Read from the code on 2026-12-15, not run: line numbers may have moved.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C5): hands-off-switch-while-live is the rule for a live show: no sign blacks out, goes or records unless the owner ticked it. One hold time for weighty things is to be chosen there (0.6 s here, 1.5 s in hold-here-touch-here) and cited by both.

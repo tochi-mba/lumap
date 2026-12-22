@@ -49,6 +49,43 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `canvases` is in `crates/lumap-core/src/autoshow/mod.rs`; `crates/lumap-session/src/state/cast.rs`
+exists already and is about casting to a screen, not this: name the new file so the two are
+not confused (the task says `autoshow/cast.rs`; `autoshow/parts.rs` would be clearer).
+`a-show-with-a-story`, named under Needs, is still open.
+
+UI/UX:
+- Where: on the canvas in Design each surface carries a small chip with its part in words,
+  "Star: door", shown when the show maker's card is open or on hover, not all the time.
+- Words a person understands, with the stage words as they are: Stage "the big wall", Star
+  "the one thing everybody looks at", Chorus "things that answer each other", Line "edges
+  that light runs along", Spark "small bright accents", Reading "good for words", Keep dark
+  "left unlit". The hover line of each chip is that sentence.
+- Changing it: click the chip, pick another part from a list (accessible name "Part of
+  <surface>", reachable by Tab and the arrow keys). A part chosen by hand is kept when the
+  show is made again and is marked "chosen by you"; "Let lumap choose" puts it back. One undo
+  step each.
+- Mistakes: two Stars is allowed (they take turns) and said so; no Star at all: lumap picks
+  one and says which. "Keep dark" on the only surface warns: "Nothing would be lit."
+- During a show the chips are not drawn on the projector, ever; changing a part while live
+  takes effect at the next cue, not in the middle of one.
+- The parts are kept in the show file (an optional field with a default, so no schema bump)
+  and have a parameter address only if they are meant to be driven live: probably not.
+- Guide: `docs/perform/show-maker.md` ("How the show maker chooses"); `docs/terms.json` for
+  the seven words; `CHANGELOG.md` line.
+
+Done looks like, added: a UI test opens the show maker, finds the chip "Star: door" on a
+project with a door, two frames and a box, changes it by the list and makes the show again
+with the choice kept.
+
+Split when taken:
+1. The card for each surface and the one function that casts it (core, no UI), used by
+   `autoshow` in place of `canvases`.
+2. The chips and the list to change a part.
+3. The other callers (the ambient designer, the library's suggestions) use the same card.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

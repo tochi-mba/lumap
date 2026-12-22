@@ -75,6 +75,42 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): today's finder is `segment` and
+`segment_with_planes` in `crates/lumap-vision/src/facets/mod.rs` (74, 82), with
+`Facet::flatness` at 41 and 181; `crates/lumap-vision/src/find/` takes its result.
+`crates/lumap-vision/src/planes/` does not exist yet: it is new. The bench is
+`crates/lumap-vision/src/scan_bench/`, the drawn rooms `testroom/`.
+
+UI/UX: this is what removes a hand step, so say what the person sees instead.
+- Where: the scan's result (`crates/lumap-app/src/editor/panels/scan/done.rs`), and the Map.
+  Each found face (wall, door, box side) is offered as a surface in its own colour with a plain
+  name ("Wall", "Door", "Box, left side"), never "plane 7".
+- Words: the result's line says "Found 9 flat faces" and, for the rest, "2 curved things and 1
+  place lumap could not read". The numbers per face (middle miss in px) are under the result's
+  details for an expert.
+- Mistakes: a face split in two, or two joined. The person fixes it where they fix surfaces
+  today (merge, or draw the outline by hand); the task must not take those away. One undo step
+  takes back "use these faces".
+- The fall back ("under 60 % of fine cells get a plane"): the result says "lumap could not
+  find the flat faces in this scan, so it shows what it found by colour. A scan with less
+  daylight usually helps." with "Scan again".
+- No colour-only signal: each face also carries its name on hover and in the list; every list
+  row is reachable by keyboard and has an accessible name.
+- A scan and its result never run during a live show.
+- Guide: `docs/rig/scan.md`, `docs/design/picking-surfaces.md`, and the skill's
+  `.claude/skills/lumap-show/references/fitting.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the task's bench figures on the 12 drawn rooms, plus a
+session test that runs a fake scan of the drawn room and finds the door and the box as their
+own surfaces in the result, plus a UI test (`ui_tests/scan_first_tests.rs` is the model) that
+finds the faces by name in the result.
+
+Split when taken: 1. `planes/{cells,split}` with the bench and no caller; 2. `labels` and the
+refine step (5), with the patent note settled first; 3. `find/mod.rs` takes planes first, and
+the words in the result.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -89,4 +125,4 @@ on it. Found on 2026-12-15.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
-Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/planes-count at 7d16e350 in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Planes from readings; prototype 67 of 68 planes, 0 false. Needs lumap-session example planes built and run as planes --bench 12 --first 1. Nothing in the app uses it yet: connect to Ruler::carrier in outline_surface/shape.rs, the finder's carries(photo_outline), room_model fit(0) and crossings. planes-with-three-numbers closes with it.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/planes-count at 7d16e350 in the repository at the clone on the owner's PC (not pushed, not in PR 65). Planes from readings; prototype 67 of 68 planes, 0 false. Needs lumap-session example planes built and run as planes --bench 12 --first 1. Nothing in the app uses it yet: connect to Ruler::carrier in outline_surface/shape.rs, the finder's carries(photo_outline), room_model fit(0) and crossings. planes-with-three-numbers closes with it.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

@@ -34,6 +34,39 @@ saved scans of one room on 2026-12-15. Proved: the code can only do that. Measur
 saved scans. Worked out: a made-up room, best case. Stages 1 to 8, their order and who owns what
 are in docs/plans/one-scan.md.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `crates/lumap-session/src/scan/data.rs` and `store.rs`;
+the "has it moved" flow a person sees today is `crates/lumap-app/src/editor/moved.rs` with
+`put_back.rs`. `shifted` was found by grep only in `crates/lumap-app/src/editor/handles/
+sides.rs`, not on `ScanData`: find the slide the plan means before starting.
+`tags-while-you-carry-the-camera` is in `depends`; `lenses-remembered` is named, is on the list and is
+not in `depends`.
+
+Done looks like, added: the synthetic-room numbers are a test anybody can run. A test moves
+the fake camera, feeds one second of the tag picture through the session, and then reads a
+shadow effect's input: it lands where a fresh scan would put it. A moved projector is told
+apart and gets today's "the projector moved" flow. A UI test in `ui_tests/` sees the words
+for each outcome.
+
+UI/UX:
+- Where: it happens by itself when the camera is found to have moved and no show is
+  running. The wall shows the tag picture for about a second; the camera pill says
+  "Finding the camera's new place..." and then "The camera moved. lumap knows where it is
+  now."
+- The tag picture is bright: in a dark bedroom at night it starts at a gentle level, and
+  never while somebody is asleep in night mode: then the pill offers *Find the camera
+  again* and waits for a press.
+- In a show: only on request, from the pill, as the plan says. Never by itself. Blackout
+  wins over it.
+- Failure, with a next step: "lumap could not tell where the camera is now (2.4 px off).
+  *Scan again*" and, for a projector that moved, the words `moved.rs` uses today.
+- Undo: the old map is kept until the next scan, with *Use the old place again*.
+- An expert sees the error in camera pixels in the hover.
+- Docs: `docs/rig/scan.md`, `docs/rig/phone-camera.md`; CHANGELOG.
+
+Size: medium, one change once its two needs are in.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

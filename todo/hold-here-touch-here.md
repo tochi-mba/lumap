@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/vision.rs]
 depends: [things-that-answer-people]
 added: 2026-12-15
 ---
-
 The plan: Hold here, then touch here.
 
 **What:** Buttons of light on the wall. First: hold your hand on one while a ring fills. Then,
@@ -42,6 +41,34 @@ one hold is one press at delays of 0.1 and 2 s. Visible: a light switch made of 
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on.
 Read from the code on 2026-12-15, not run: line numbers may have moved.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** crates/lumap-session/src/vision.rs (the camera's worker); `wall_button.rs` does not exist. `what-the-camera-should-see` is no longer on the list; crates/lumap-vision/src/expect.rs looks like its result: read it before starting. The card comes from todo/things-that-answer-people.md, which is still open.
+
+**On the wall:** a soft-edged disc of light at least 12 cm wide with a plain icon (a lamp, a note, a moon) and the word "Hold" under it. A hand on it: a ring runs round the edge and closes in 0.8 s, the disc swells once and the thing happens. It never flashes; a press is one swell over a quarter of a second. With nobody near it rests at a low glow. It ends when the button is removed or the show ends.
+
+**UI/UX:**
+- Making one: Interactive workspace, the card of things-that-answer-people: "Add a button of light", then pick a surface or a pin, an icon and what it does. The same from a surface's menu: "Make this a button".
+- Words: on the wall "Hold" (and "Touch" only where touch is offered). On the card: "Hold a hand on it until the ring closes". For weighty things (Blackout, stop the show): the ring takes 1.5 s and the card says so.
+- Too small or too high: "This button is 8 cm wide. Make it at least 12 cm so a hand can find it." with the size from the scan.
+- Slow camera: "This camera is 1.6 s behind. Hold works; touch needs a quicker camera." Touch is then not offered at all, not offered greyed with no reason.
+- No camera or camera off: the button is drawn dim with a small crossed-out hand, and the card says "The camera is off, so buttons of light do not answer" with **Turn the camera on again**.
+- Every button of light also has an ordinary button on the card and on the phone remote that does the same, so nobody needs the camera to switch the lamp.
+- Undo removes a button; deleting one asks nothing (undo is enough).
+- Live show: buttons are part of the show's picture. A button may not black out or record unless the owner ticked it (todo/hands-off-switch-while-live.md); the Hands switch turns buttons off too.
+- Spoken names on the card: "Button of light: lamp, on the door".
+
+**Safety:** no flashing; the colour change that tests for touch lasts one or two frames and is small (it must not read as a flash: under three a second and under a tenth of the level); never full white; buttons sit at hand height on a wall, so the light is not aimed at eyes.
+
+**Frame time:** drawing is a disc and a ring. The reading runs on the camera's worker. 8 ms a frame, measured with ten buttons up.
+
+**Done looks like, besides the tests above:** a UI test makes a button from the card, covers it with a fake hand through the real camera path and sees its action fire once; the too-small and slow-camera words are read by a test; docs/interactive/zones-and-gestures.md; CHANGELOG.md. A reviewer who did not write it (show mode).
+
+**Split when taken:**
+1. `wall_button.rs`: hold, with the ring's clock and the late camera (pure; one hold is one press at 0.1 and 2 s).
+2. The button kind in the project, its drawing, the card and the phone's twin button.
+3. Touch, where the camera is quick enough (the shadow test at 0, 2 and 5 cm).
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -53,3 +80,5 @@ Read from the code on 2026-12-15, not run: line numbers may have moved.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C5): see hands-off-switch-while-live for what a hand may do in a live show and the one hold time for weighty things.

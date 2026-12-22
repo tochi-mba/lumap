@@ -34,6 +34,27 @@ Read from the code on 2026-12-15, before the camera worker's changes were merged
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Where it lives (checked by grep 2026-12-22)
+
+The Recording card: `crates/lumap-app/src/editor/panels/steps/record.rs` (Perform; there is also a *Recording* section in Settings, `panels/settings.rs`). The film's sound: `crates/lumap-sources/src/recorder/sound.rs` (and `record/sound.rs` for the writer). `live_input/system_sound.rs` comes with hear-anything-the-computer-plays. "camera-delay-measures-itself" is not on the list under that name: find what it became, or say the delay used. The paragraph "Order: 3, 2, then 1..." refers to a numbered list of the audit this came from, not to anything in this file: ignore it.
+
+## UI/UX (beyond what the task already words)
+
+- Where: the Recording card, a choice *Sound in the film*: *The show's songs* (default), *What this computer plays*, later *A microphone*. An accessible name on the choice; each option by keyboard.
+- Choosing *What this computer plays* shows two lines before anything is recorded: "The sound is saved in the film, on this computer only." and "Everything the computer plays is recorded, also message sounds and calls." It stays off until chosen, for every show; it is a preference of this computer, not of the show, so a show sent by somebody else cannot turn it on.
+- The other task's promise on screen ("The sound is never saved or sent") must change in the same change to stay true: "never sent; saved only if you choose it for a film".
+- While recording, the card and the recording mark say what is being recorded: "Recording: picture and this computer's sound."
+- Failure: "lumap could not record this computer's sound. The film has no sound." The film is still made.
+- A film in progress when the choice is changed keeps the choice it started with.
+- Live show: recording runs in shows as today; nothing about it is on the projector.
+- Guide: `docs/perform/recording.md`. CHANGELOG under Added. It records what a person may not expect: reviewer who did not write it.
+
+## Test that drives the real way in
+
+A fake sound source and the fake encoder (`FakeEncoders`): a UI test chooses the option on the Recording card, starts and stops a film, and finds the fake source's samples in the film's second track at the right second; a second test finds nothing recorded with the default.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

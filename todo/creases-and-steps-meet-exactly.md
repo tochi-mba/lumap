@@ -87,6 +87,43 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `steps` is in `crates/lumap-vision/src/depth.rs` (about
+line 92); `crates/lumap-vision/src/homography.rs`; `crates/lumap-vision/src/facets/mod.rs`;
+`crates/lumap-session/src/outline_surface.rs`; the skill's rule about the nearer plane is
+in `.claude/skills/lumap-show/references/fitting.md`. `planes/joins.rs` and `side/fold.rs`
+do not exist yet. `depth-for-every-reading` is no longer on the list (it is ADR 0010:
+done). `every-edge-says-what-it-is` and `one-clean-photo-in-true-light` are on the list.
+
+This file holds two studies of one thing. The first lines say how they fit: creases come
+from the first plan (three-number planes); from the second only its steps 4 and 5 are new
+(searching for a step along the one direction the light can jump, and the sign of the
+jump). Do not build the second plan's steps 1 to 3 as well.
+
+Done looks like, added: the bench numbers of both plans' "Done when" are tests anybody can
+run, with today's numbers printed beside them. One test runs a saved scan of a box through
+the session's surface-making and checks that the two faces' shared edge is the same two
+points in both surfaces (equal to the last bit). A step's nearer side is named in the
+result and a test checks the sign on a room where it is known.
+
+UI/UX:
+- Nothing to press. After a scan, two faces of a box meet with no dark line and no double
+  line, and a white box on a white wall gets its two faces.
+- In the **Layers** list, faces that share an edge move together when that edge is
+  dragged (see `a-correction-teaches-the-rest`); until that task is in, dragging one face
+  opens a gap as today, and that is fine.
+- A join lumap could not work out (planes almost level, or the photo disagrees) is marked
+  "edge guessed" on the surface's row in words, with the step: "Drag it to the real edge."
+- Scan time must not grow by more than 1 s on the bench room: measured, written down.
+- Nothing changes in a show.
+- Docs: `docs/rig/scan-details.md` (how edges are found), `docs/plans/one-scan.md`;
+  CHANGELOG. An ADR is asked for below because the method is a choice: write it.
+
+Split when taken: 1. creases from pairs of planes, shared by both faces; 2. corners where
+three creases meet; 3. steps searched along the jump direction, with which side is in
+front.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

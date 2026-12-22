@@ -39,6 +39,46 @@ the patch within 3 px and no person in any kept map.
 
 Size: medium. Wow: 5.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, safety, done; read from the code, not run)
+
+As the code stands. Not built. `median` is in `crates/lumap-session/src/camera.rs`, the scan's photos and maps in `crates/lumap-session/src/scan/data.rs`, `crates/lumap-vision/src/photo.rs`, the frame-folder player in `crates/lumap-sources/src/sequence.rs`, day and night in `crates/lumap-core/src/sun.rs`. It records through the hub's one camera stream for hours, so it must give the camera up to anything else that asks for it. Unlike the other Project Media ideas it does not wait for `media-bring-it-to-life`.
+
+On a real bedroom wall. At eleven at night, a window-shaped patch of warm light slides across the wall and over the real shelf where the sun was at breakfast, in 45 seconds, with the plant's shadow in it.
+
+UI/UX.
+- Where a person finds it: Design workspace, Library tab, the filter "Project Media", under
+  the header "Bring it to life" that `media-bring-it-to-life` adds (grep for "Bring it to
+  life" in `crates/` finds nothing yet). The tile is called "This morning's sun"; its picture: a bright window shape lying across a dark wall and shelf.
+  The same name is in a media tile's right-click menu.
+- Two clicks: the tile, then the switch "Record the daylight". It is off until the person turns it on, and says what that means: "lumap will look through the camera once a minute during the day and keep only where the light fell. No photo is kept."
+- Under the tile, one line on what is kept: "Keeps: small maps of light, never a photo, for seven days (about 20 MB a day)."
+- When it cannot work it says why and what to do next: no day recorded yet ("Recording. Come back tonight."); no scan ("This needs a scan of the room"); the camera moved since the scan ("The camera has moved, so today is not being recorded. Scan again."); a grey day ("Today was grey. Playing the sunniest day this week."); the disk is nearly full (recording stops and says so).
+- Undo: adding it is one undo step. "Delete the recorded days" asks first and cannot be undone; the question says so.
+- During a show: playback is a cue or a button. Recording pauses while a show runs, because the projector lights the wall, and the tile says "Not recording during the show". Blackout covers it like any content, and it never puts editor UI on
+  the projector.
+- Every button and slider has a spoken name and is reached with Tab; no state is told by
+  colour alone. That the camera is being used all day is shown in the status line in words, with "Stop recording" beside it.
+- Phone remote: nothing new.
+- Words to update: `docs/design/library.md` and `docs/rig/camera.md`, the new names in `docs/terms.json`,
+  `cargo xtask docs`, one line in `CHANGELOG.md`.
+
+Safety and cost.
+- At most three flashes a second and no large area at full white: a slow patch of warm light; a person crossing during the day leaves no trace, which the made-up-day test proves. This is a camera looking at a bedroom all day, so the privacy words above are part of the feature, and the change gets a reviewer who did not write it.
+- It is drawn off the frame loop, as room effects are (`RoomSource` in
+  `crates/lumap-session/src/room.rs`), so a frame of the show still takes 8 ms or less with it
+  up. Measure: a test in release prints the time of one draw at 1920x1080, the number goes in
+  the hand-back, and on the rig the count of missed pictures
+  (`crates/lumap-session/src/missed.rs`) stays at none. Recording is one picture a minute; state the time of one and that playback is a held frame folder.
+
+Done looks like, besides the above: a UI test (beside
+`crates/lumap-app/src/editor/ui_tests/room_fx_tests.rs` and `library_menu_tests.rs`) clicks
+the tile, turns on "Record the daylight" with a fake camera and a made-up day, finds the source in the show, and Undo takes it out; the one under "Done when" (a made-up day with a moving patch, exposure jumps and a person crossing plays back with the patch within 3 px and no person in any kept map), and a test that no photo file is ever written. What needs
+the rig is a card in `tryout/`, never a claim.
+
+Split when taken.
+1. Recording: the maps of light, the seven days, the privacy words, the made-up-day test.
+2. Playback through the scan's map onto the wall, with its settings.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

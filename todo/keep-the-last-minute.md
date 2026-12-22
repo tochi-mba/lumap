@@ -29,6 +29,25 @@ Read from the code on 2026-12-15, before the camera worker's changes were merged
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** crates/lumap-app/src/editor/record/app.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-sources/src/recorder/ (takes.rs, files.rs, writer.rs), the Recording part of the Show step (crates/lumap-app/src/editor/panels/steps/record.rs: `Record now`, `Stop recording`, `Record every show by itself`). `Shift+R` and `/record/keep` were not found by grep: both are new. `recording-tells-the-truth` is no longer on the list (finished 2026-12-22); `takes-shelf` is still open.
+
+**UI/UX:**
+- Where: Perform workspace, the Recording card: a tick box "Keep the last minute ready", off in a new show and off after every install. Hint: "While a camera is on, lumap holds the last minute in a temporary place. Press Keep to save it. Nothing is saved until you do, and it is wiped when lumap closes."
+- When ticked and a camera is on, the recording pill shows it in words ("Last minute ready") with a shape of its own, so the room can see that a camera is holding pictures. Not a colour alone.
+- Keeping: a button **Keep the last minute** on the card, `Shift+R`, a controller button that can be bound, the phone remote's show tab (owner and room phone, not guests) and OSC `/record/keep`. After it: "Saved the last 60 s" with **Show it** (opens the takes). Pressed within the first seconds: "Saved the last 12 s".
+- Mistakes: no camera on: the box says "Needs a camera that is on". Disk nearly full: the box unticks itself and says "Not enough room on the disk to hold the last minute", in the words the card already uses for a filling disk.
+- Unticking wipes the held parts at once and says "Wiped".
+- Live show: works live; R's rule is decided in todo/keys-that-act-in-a-live-show.md, and Shift+R follows what is decided there. Nothing is drawn on the wall.
+- The later part (marking good places by themselves, dots on the film) is its own task.
+
+**Privacy:** it films people. Off until ticked, visible while on, parts wiped on untick and when lumap closes (also after a crash: wipe leftovers at the next start), never sent anywhere. A reviewer who did not write it reads it.
+
+**Done looks like, besides the test above:** a test through the recorder with a fake camera and a fake encoder keeps exactly the last 60 s at 75 s and 12 s at 12 s; closing leaves no file in temp; a start after a kill wipes leftovers; a UI test ticks the box by its label and presses **Keep the last minute**; an OSC test sends `/record/keep`; docs (the recording page under docs/, docs/reference/osc.md, docs/reference/shortcuts.md); CHANGELOG.md.
+
+**Split when taken:** 1. The rolling parts and the wipe. 2. The box, the button, the key, OSC and the phone. 3. Later: marking good places.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

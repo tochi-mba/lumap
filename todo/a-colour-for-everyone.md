@@ -39,6 +39,43 @@ they cross and part, and neither line jumps.
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on.
 Read from the code on 2026-12-15, not run: line numbers may have moved.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): the one-hand pick is `hands.first()` in
+`crates/lumap-vision/src/pointer.rs`; `prefer_color` is in `crates/lumap-vision/src/spots.rs`;
+the hand pen is `crates/lumap-session/src/room/hand_pen.rs`; the player colours are
+`PLAYER_COLOURS` in `lumap_core::arcade`. `game-everybody-in` and `point-with-the-controller`
+are no longer on the list (done or renamed): read the code, not those tasks. "Needs: 1" points
+at a numbered plan that is not in this file; take it as the steady hand numbers of `hands.rs`.
+
+Done looks like, added: the two-hands test goes in through the real path (frames into the
+tracker, out as strokes of the hand pen), not through hand-built pens. A second test: a hand
+that leaves and comes back within 3 s near the same place keeps its colour; after 3 s it gets
+the next one. A test that nothing about a guest is written to the show file or the settings.
+
+UI/UX:
+- Nothing new to switch on: with hand paint running, a second person simply gets a colour.
+  Say so in one line on the hand paint card: "Up to six people at once, each with a colour."
+- Colour must not be the only tell in the editor: in the camera view each hand carries a
+  number ("1", "2") beside its dot, and the card lists "1 blue, 2 orange". On the wall the
+  colour is the point, so pick six that stay apart for colour-blind people (no red beside
+  green at the same brightness) and test that in the list of colours.
+- A seventh person: nothing breaks, they draw in the colour of whoever left longest ago; the
+  card says "Six colours are in use".
+- Crossed hands that swap colour: no message. The stroke goes on in the new colour.
+- In a show: no editor marks on the projector, numbers only in the editor's camera view.
+  Blackout hides every stroke as today.
+- Privacy line on the card and in the guide: "lumap tells people apart only while they are in
+  the picture. It does not know who anybody is and keeps nothing when they leave."
+- Frame time: six gesture readers and four spots must stay inside the vision worker's slot;
+  measure with the worker's own timing on a 30-frame clip with six drawn hands and write the
+  number in the pull request.
+- Docs: `docs/interactive/hands.md` (not `docs/rig/several-cameras.md`, which is about
+  cameras), CHANGELOG.
+
+Split when taken: 1. several hands with steady numbers through gestures and the pen;
+2. several torch spots; 3. the card's words and the guide.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

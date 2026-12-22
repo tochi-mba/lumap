@@ -44,6 +44,57 @@ the numbers above; on the rig, keystone on and off are told apart in a phone pho
 
 Size: small. Wow: 4.
 
+Where it lives (checked 2026-12-22): a set-up tool today is a test pattern on the tool stage.
+`ToolKind` in crates/lumap-session/src/state/tool_stage.rs has one variant, `Pattern`. The stage
+shows a picture pixel for pixel on one projector, over the show, without touching the show or
+its undo history. One click on a tile puts it up; a second click, Escape or *Take it off* takes
+it down; a scan, a check or going live takes it down first; it comes down by itself after 20
+minutes with nobody at the controls (`LEFT_ALONE`). The tiles are in Design, Library, *Set up*
+(`Tile::Pattern` in crates/lumap-app/src/editor/panels/steps/content.rs). All of that is tested
+in crates/lumap-app/src/editor/ui_tests/tool_tests.rs. This tool is a new `ToolKind`. What is new
+is that it takes input while it is up, which a pattern does not: build that once, for all the
+`tool-*` to-dos, in the first one taken. The window size check is in crates/lumap-app/src/editor/outputs.rs; `paint_pattern` draws unscaled.
+
+UI/UX:
+- Where: Design, Library, *Set up*, a tile named **Plain or plaid** with the picture: a plain grey field beside a tartan one. One
+  click puts it up on the selected projector; a second click, Escape or *Take it off* takes it
+  down. The words on the wall are part of the tool's picture, in letters readable from 3 m;
+  nothing of the editor is ever drawn on the projector.
+- While it is up, the editor shows a small card with the same words as the wall, the controls
+  below and *Take it off*. Every control on it has an accessible name and can be reached and
+  worked by keyboard.
+- The person is often at the wall, not at the laptop: the *Patch level* slider is also on
+  the phone remote for the owner's role, since the match is judged from across the room.
+- It cannot start in a live show (the tile is greyed with "Stop the show first"), it comes off
+  when a show goes live, and Blackout and the B key work over it.
+- Guide: docs/rig/test-patterns.md is the nearest page; when there are three tools, give them a
+  page of their own in docs/nav.json. CHANGELOG under Added.
+- On the wall, large, first: "Plain is good. See checks or stripes? Turn off keystone on the
+  projector." Under it, when the field is plain but dark: "Darker than the patch? The projector
+  has fewer pixels than it says. Set Windows to the projector's own size."
+- Controls: **Patch level** (0 to 100 %, a labelled slider) and **Lines** (*both ways*,
+  *across*, *down*). When the patch matches, **Save for this projector** writes the gamma
+  (`ColorAdjust::gamma`, a project value): one undo step, named "Projector gamma", and the card
+  says "Saved for Projector 1. Undo puts it back." Nothing is saved without that button.
+- It comes down by itself after two minutes, as said above, with "Taken off to rest your eyes.
+  Put it up again any time."
+- Mistakes: people will read plaid as a fault in lumap; the first sentence is there for that. A
+  projector window that does not fill its display gives plaid too: the card says which it is
+  when lumap already knows (the safety bus already says "Projector: not full screen", in
+  crates/lumap-app/src/editor/panels/steps/bus.rs).
+- Safety: fine black and white lines at half light, still, never moving or flashing. Very fine
+  stripes can be unpleasant to look at close up: the card says "Look from across the room".
+- Nothing depends on colour: it is grey on grey, bands or no bands.
+- `test-patterns-answer-one-question` lists "is the projector resizing the picture" as a later
+  part: this tool is that part. Build it once.
+
+Done looks like, added: a UI test in tool_tests.rs puts it up from its tile by name, works it by
+keyboard alone, reads the words on the card, and takes it off with Escape; the existing tests
+that a scan, a controller search and going live take a tool off still pass with this tool up.
+Drawing one frame at 1920x1080 takes under 8 ms, timed in a unit test and written in the change.
+
+Size: small, as marked.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

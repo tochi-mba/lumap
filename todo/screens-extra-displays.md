@@ -40,6 +40,31 @@ surfaces: one capture, two crops.
 Done when: with one extra screen the person drags a window onto
 the door and works there.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Where it lives (checked by grep 2026-12-22)
+
+The windows helper and capture: `crates/lumap-sources/src/live_input/screens/`. The picker: `crates/lumap-app/src/editor/panels/steps/screens_picker.rs`. Displays and projectors: `crates/lumap-session/src/displays.rs`, `crates/lumap-app/src/editor/displays.rs`, the question for a new display `display_ask.rs`. Windows coming back: `windows_back_ui.rs`. Anything that calls Windows (SetDisplayConfig) lives only under `lumap-sources::live_input`. The plan: `docs/plans/screens-on-surfaces.md`.
+
+## UI/UX (beyond what the task already words)
+
+- An extra screen must never be taken for a projector: in the picker and on Rig's *Projectors* card it is listed under its own heading "Extra screens" with the maker's name, and lumap never opens a projector window on it.
+- *Arrange as in the room* changes Windows' display layout: show the small plan first, in words too ("Door left of Wall, laptop below"), then *Use this* / *Cancel*. After *Use this* a line stays: "Screens arranged for this session." with *Put back*. If the picture goes wrong the person may not see the button: put it back by itself after 15 s unless *Keep it* is pressed, the way Windows does for a new resolution.
+- *Find my pointer* has a shortcut listed in `docs/reference/shortcuts.md`, since the person who needs it cannot see where to click.
+- Refusals with a next step: "Windows will not arrange screens over Remote Desktop. Sit at the computer."; "Screen 3 is gone (its driver was removed by an update). The Door is dark." with *Take off* and a link to the guide.
+- Closing: "2 windows are on screens you will not see. Bring them back?" *Bring them back* (default) / *Leave them*.
+- Never during a show or a scan: the buttons are off with the reason as hover. Blackout is not touched. Nothing of this is on the projector except the pointer ring, which is part of the show's picture only while *Find my pointer* runs.
+- Accessible names on all of these; keyboard reach.
+- Guide: new page *Extra screens* under `docs/design/` (add it to `docs/nav.json`), `docs/design/screens.md`. CHANGELOG under Added.
+
+## Done looks like
+
+Besides the task's own line: tests with the fake helper for the maker's name sorting a display under "Extra screens", for *Arrange* and *Put back* (also after a simulated crash), and a UI test that the buttons are off during a show.
+
+## Split when taken
+
+(1) Extra screens told apart and shown on a surface, with *Bring everything back*. (2) *Arrange as in the room* and *Put back*. (3) *Find my pointer*. (4) The guide. (5) Later, when the driver has ATTACH and DETACH: *Add a screen*.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

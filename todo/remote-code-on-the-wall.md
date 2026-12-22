@@ -34,6 +34,48 @@ Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-contro
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `qr_modules` is in
+`crates/lumap-control/src/web/mod.rs` (983); the editor's own code is drawn by `qr_code` in
+`crates/lumap-app/src/editor/panels/steps/controllers.rs` (679), in the section "Phone
+remote" (178), with the invite controls in `panels/steps/invite_links.rs` ("Make an invite
+link", "Copy invite link", "Close this link"). A wall code already exists for parties: the
+audit in `remote-links-that-do-not-bite` names `new_show/party.rs` 281; read it first and reuse
+it, do not build a second one.
+
+UI/UX:
+- Where: Interactive, the "Phone remote" section, one button beside the code on screen: "Show
+  the code on the wall". While it is up the button reads "Take the code off the wall" and a
+  line says "On the wall for 1:40 more".
+- On the wall: the code, and under it "Scan to join". Nothing else. White on dark, under the
+  glare cap, never full white, on the surface the scan says is flattest and palest. It is a
+  still picture: no flashing.
+- Always the Guest role, whatever the owner's own link is. Say so under the button: "Guests can
+  see the wall and send lights. They cannot change your show."
+- It leaves after two minutes, at a second press, at Blackout, and when a show starts. It never
+  appears by itself, and never during a live show unless the owner presses it in show mode.
+- The Wi-Fi code is a second, separate button, "Also show a code that joins the Wi-Fi". First
+  use asks for the network's name and password, and warns in full: "This shows your Wi-Fi
+  password to everyone who scans it." with "Show it" and "Cancel". The password is kept only in
+  this computer's settings, never in the show file, and can be forgotten with "Forget the Wi-Fi
+  password".
+- Failures: no flat pale surface ("This wall is too uneven for a code. Use the code on this
+  screen instead."); the camera sees the squares melt together (go one size up once, then say
+  the same sentence).
+- Accessible names on every button and field; the countdown is text.
+- From the phone: a Full phone gets the same button on its Show tab.
+- Guide: `docs/interactive/phone-remote.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the golden render in the task (the code on a tilted
+surface reads as a code once straightened: decode it in the test, do not just compare
+pictures), a UI test that presses the button and finds the countdown and that starting a show
+takes the code off, a test that the link in the code is a Guest link over plain http, and a
+test that the Wi-Fi text escapes `;`, `,`, `:` and `\`.
+
+Split when taken: 1. the join code on the best surface, with the timer; 2. the Wi-Fi code and
+its consent; 3. the camera check that goes one size up.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

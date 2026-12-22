@@ -41,6 +41,39 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `crates/lumap-vision/src/calib/upgrade.rs` does not
+exist (calib/ holds `directions.rs`, `lines.rs`, `mod.rs`): the split is new code or belongs to
+`depth-from-one-scan`. Trouble reasons a person reads are in
+`crates/lumap-vision/src/trouble.rs` and shown by
+`crates/lumap-app/src/editor/trouble_marks.rs` and the scan result
+(`panels/scan/done.rs`). The guide page for it is `docs/rig/projectors.md`.
+
+UI/UX:
+- Where: once, on the scan's result, as a "Worth a look" line, never a fault and never in the
+  way: everything works with it on.
+- Words (plain, and "seems to", as the task asks): "Your projector seems to be reshaping the
+  picture itself (keystone or screen fit). lumap does that job better. Switch it off in the
+  projector's own menu, then scan again: the picture gets sharper and a little bigger." For
+  the stretched case: "Your projector seems to stretch the picture. Set its aspect to Native or
+  16:9, then scan again."
+- Two buttons: "How to switch it off" (opens `docs/rig/projectors.md` at that heading) and
+  "Leave it". "Leave it" is remembered for this projector, so the line does not come back.
+- Before the person changes anything, the line says the cost: "Your scan will need doing
+  again afterwards."
+- For an expert, under details: squash 0.93, lean 1.2 degrees.
+- Accessible names on both buttons; the line is text, not a colour.
+- Never shown during a live show.
+- Guide: `docs/rig/projectors.md`, `docs/reference/troubleshooting.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the bench in the task (0.95 squash named, a plain
+projector never over 200 rooms), plus a UI test that opens the result of a fake scan with a
+squashed projector, finds the line and both buttons by name, presses "Leave it" and does not
+see the line on the next scan.
+
+Size: one change, after `depth-from-one-scan`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

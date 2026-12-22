@@ -81,6 +81,81 @@ nothing on the wall.
 Hard part: It must sit exactly on the plate. Start the shutters ten pixels outside it and put only
 a soft glow on the plate itself, so a small error is hidden by the light.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): every file in the front matter exists; `path_along_ledge`
+is in `crates/lumap-core/src/pet.rs`; `Pin` is in `crates/lumap-core/src/project/mod.rs`;
+`sun_times` is in `crates/lumap-core/src/sun.rs`. Reading the room light from the live
+camera outside the lit part is new, as the text says.
+
+This file is two things on one plate: the creature, and the cuckoo on the hour. Build the
+creature first; the cuckoo is its hour behaviour and comes second.
+
+Tile: **Behind the Switch**. Picture: a light switch with warm light round its edge and a
+small hooded figure with a lantern half out of it, on dark.
+
+Added to "Done when":
+- Placing: a UI test clicks the switch in the room photo, sees the four-corner frame, and
+  nudges it with the arrow keys; with no scan it draws the small door at the end of the
+  ledge.
+- The freeze when the room light comes on is driven by a made camera frame through the
+  session, and with no camera and no phone sensor the test shows nothing breaks.
+- The cuckoo: a test steps across each hour of a day and counts the bows; the half hour
+  gives one; at night it only nods; with no pin nothing is drawn and the inspector asks for
+  one.
+- "The leak photographs on the plate's edge" is a try-out card on the real wall.
+
+UI/UX, its own:
+- First run asks for one thing in plain words: "Click your light switch in the picture."
+  with the room photo. Then: "Is the frame on the switch? Nudge it with the arrow keys,
+  then press *That is it*." *Skip* draws the small door instead.
+- Settings words: *Home* (the switch), *Out from* and *Home by* (times, "dusk" as a
+  choice), *Size*, *Shy to bold*, and for the cuckoo *Calls the hour* (on or off) and
+  *Quiet at night* (on by default). The hour's number beside the bird is large and not the
+  only tell (the bows count it too).
+- The cuckoo makes no sound unless game or room sounds are on; say where.
+- Safety, its own: the real room light coming on changes what the camera sees: the
+  creature only stands still, it never flashes or brightens. The leak round the plate is
+  dim (a guide to the switch in the dark is welcome, a glare is not).
+- Docs also: `docs/design/widgets.md` only to say that the cuckoo is this creature.
+
+Split when taken: 1. the plate (pin, outline, frame, leak of light) and the creature
+coming out and going home by the clock; 2. its rounds along the ledges with cover (needs
+`creatures-one-mind-roads-and-cover`); 3. caught by the room light, music, the wave, the
+controller's lantern; 4. the cuckoo on the hour.
+
+Shared by every creature (see also `creatures-one-mind-roads-and-cover`):
+- Where a person finds it: Design, **Library**, filter *Creatures & 3D*
+  (`crates/lumap-app/src/editor/panels/steps/content_features.rs`), and the *Creatures*
+  card under *Wall Residents* in the Interactive workspace
+  (`panels/steps/residents.rs`, which today offers *Add Mote Pet* and *Add 3D illusion*).
+  Ctrl+K finds it by name.
+- Starts with one click on the tile and looks right with no setting touched. Its settings
+  are on its card, each slider with a name a screen reader hears and plain words at both
+  ends; numbers are in the hover text for an expert, and each live value gets a parameter
+  address so OSC, MIDI, cues and undo work.
+- Removing it is one undo. Its settings are kept with the show.
+- No scan, no camera, no music, no controller: each case is named in "How it works" above
+  and must be a test, and the card says in one quiet line what would add to it ("Scan the
+  room and it will walk your real shelves") with the button that does it. It never shows an
+  error for a thing that is merely missing.
+- In a show: it does only what the cue says, never puts a card, a hint or a camera picture
+  on the projector, and Blackout hides it. At night it follows the room's night hours.
+- Safety on a bedroom wall: no more than 3 flashes a second measured on the drawn frames
+  (as `crates/lumap-sources/src/generator/flash_tests.rs` does), no full white, most of the
+  wall stays dark, and nothing bright is drawn at the height of a pillow more than
+  elsewhere.
+- Frame time: 8 ms a frame for everything on the wall is the target; one creature may take
+  at most 2 ms of it at the projector's size. Measured by timing every drawn frame as
+  `crates/lumap-session/examples/room_fx_sheets.rs` does, and read from the status line's
+  cost readout on the show laptop; both numbers go in the pull request.
+- "People laugh", "a stranger can say" and "still pleasant on the tenth evening" are for a
+  person in the room: a try-out card in `tryout/`, never a claim by an agent. Stills are
+  looked at by somebody who did not write it.
+- `crates/lumap-session/src/room.rs` is at 998 lines of the 1000 allowed and
+  `crates/lumap-core/src/pet.rs` at 898: new code goes in new files.
+- Docs: `docs/design/creatures-and-illusions.md`, `docs/design/library.md`; CHANGELOG.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

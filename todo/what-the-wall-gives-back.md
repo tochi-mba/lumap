@@ -22,6 +22,31 @@ clipped or glossy are marked as unknown, never guessed.
 Done when: on the synthetic room with coloured walls the result is within 5 % for matte surfaces,
 unknown where it should be, and a saved scan without it still opens.
 
+Where it lives (checked 2026-12-22): crates/lumap-session/src/scan/data.rs (`ScanData::photo`),
+crates/lumap-vision/src/room_fields/mod.rs (`RoomFields::albedo_luma`), the scan's photo list in
+crates/lumap-session/src/scan/session.rs and session_tick.rs, the saved scan in
+crates/lumap-session/src/scan/store.rs, the time a scan says it takes in
+crates/lumap-session/src/scan/how_long.rs. It feeds `light-try-a-paint` (which depends on this).
+`scan-shot-list` is the open to-do that owns which photos a scan takes: the six photos here
+should be asked for through it, not as a second list.
+
+UI/UX: No new controls. A person notices only two things:
+- The scan ends with six plain pictures (red, green, blue, white, half grey, black), a few
+  seconds in all. Each is held still for at least a third of a second and they are never
+  repeated, so it stays under 3 whole-picture changes a second; the white one is the scan's own
+  white, not brighter. Count them in `how_long` so the time said stays true, and the progress
+  line says in plain words "Measuring the colours of your room".
+- Scans made before this still open and everything that worked still works; things that need the
+  colours say what to do: "Scan again to measure your wall's colour."
+Spots lumap could not measure (too dark, burnt out, shiny) are unknown, never guessed; whatever
+uses the result must show them as "not measured", not as grey. Not during a live show (it is
+part of a scan). Guide: one sentence in docs/rig/scan-details.md; CHANGELOG line.
+
+Done looks like, added: a session test runs a synthetic scan to the end and finds the result
+saved beside it and loaded again; an old saved scan (a literal fixture without it) opens.
+
+Size: one change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

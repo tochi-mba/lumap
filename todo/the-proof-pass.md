@@ -57,6 +57,44 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): crates/lumap-vision/src/align/surface.rs,
+crates/lumap-app/src/editor/scan/align/mod.rs and run.rs (today's check that a person asks for;
+its button is *Re-align* on the finish sheet, crates/lumap-app/src/editor/panels/scan/done.rs),
+crates/lumap-session/src/scan/session_tick.rs; UI tests in
+crates/lumap-app/src/editor/ui_tests/align_tests.rs. `align/solve.rs` is new. `rim-light` and
+`proven-score` are still open and come after.
+
+UI/UX:
+- The person presses nothing: the proof runs as the last part of the scan. It adds about 20
+  photos, 45 to 90 s. That time must be in what the scan says before it starts
+  (crates/lumap-session/src/scan/how_long.rs) and the progress line must say what is happening in
+  plain words: "Checking the edges on the wall (1 of 2)". Never "solve", "residual" or
+  "Gauss-Newton".
+- **Skip the check** is on the progress line the whole time; skipping keeps the scan's own
+  surfaces and says "Edges not checked. You can check them later with Re-align."
+- When it ends: one sentence. "All 9 outlines sit on their edges." or "7 of 9 outlines sit on
+  their edges. Check: Shelf (right side too dark), Lamp (moved)". Each named one is a button that
+  selects it. A surface that got worse was put back and is not mentioned as a failure.
+- One undo step, named "Check the edges", puts every corner back to where the scan had it.
+- It stops at once when a show starts, when blackout is pressed, or when the person presses
+  Escape, and leaves the surfaces as they were before that round. Its light is the scan's light:
+  it owns the wall as a scan does, so no editor UI can reach the projector, and its patterns stay
+  under 3 whole-picture changes a second.
+- If the camera stops sending pictures in the middle: "The camera stopped. The scan is kept; the
+  edges were not checked." with *Try the check again*.
+- The sentence and the named surfaces are text with accessible names; "check" is a word and a
+  dashed outline, not a colour.
+- The same sentence goes to the phone remote if the scan's progress is shown there today.
+- Guide: docs/rig/scan.md and docs/rig/alignment.md; CHANGELOG under Changed ("The scan checks
+  its own edges").
+
+Done looks like, added: a UI test runs a synthetic scan to the end with no click and reads the
+sentence, presses Undo once and finds the scan's corners; a test that starting a show in the
+middle leaves every surface where it was.
+
+Size: one change for the solve and keep-or-undo on the bench (pure, lumap-vision), a second for
+running it inside the scan with its words. Say so when taking it.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

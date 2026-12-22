@@ -40,6 +40,30 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `median_filter` is in
+`crates/lumap-vision/src/correspondence.rs` (about line 356); its callers are in
+`crates/lumap-session/src/scan/data.rs` and `scan/multicam.rs`; the bench is
+`crates/lumap-vision/src/scan_bench/`. `a-step-is-placed-by-its-shares` uses the result and
+is not in `depends` (it waits on this, not the other way).
+
+Done looks like, added: measure today's share for the 3 px bar first, in a test, and write
+both numbers in the pull request. A test proves the rule never writes: for every reading
+that survives, its value equals the value before. The bench's count of wrong readings is
+not higher than today's. One test runs a saved scan through the session's own loading path,
+so the filter that ships is the one tested. Old scans load the same or better; nothing
+saved changes format.
+
+No new UI. What a person sees: after a scan, a thin frame or a shelf's front shows up as
+its own strip instead of being smeared into the wall, and corners are not rounded off. If
+more lone wrong readings get through, they would show as stray specks in the scan's
+picture: look at the scan picture of the bench room before and after and say what was
+seen. Docs: one line in `docs/rig/scan-details.md` if it describes the cleaning today;
+CHANGELOG under Changed.
+
+Size: small, one change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

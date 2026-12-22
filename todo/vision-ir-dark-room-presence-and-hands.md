@@ -31,6 +31,52 @@ Tune motion/presence, beam dimming, and hand tracking for IR Night Vision camera
 
 Done: Presence, 2 AM bedside stand-up triggers, beam dimming, and dark-room hand tracking run reliably in pitch black on monochrome IR cameras without false triggers from projector flashes or Day/Night IR switching transients.
 
+Where it lives (checked 2026-12-22): crates/lumap-vision/src/motion.rs (`MotionDetector`),
+crates/lumap-vision/src/hands.rs, crates/lumap-session/src/state/ambient_presence.rs,
+crates/lumap-app/src/editor/live_camera.rs; the camera's card is
+crates/lumap-app/src/editor/panels/steps/camera.rs with camera_slots.rs. `IrMode` and any "night
+vision" flag were not found by grep in crates/: they come from
+`camera-ir-night-vision-detection-and-role`, which this waits for. `night_standup_path_light` is
+a rule preset (crates/lumap-core/src/rules/presets.rs) used by
+crates/lumap-session/src/state/bedside_dock.rs. Guide: docs/ambient/presence.md,
+docs/rig/camera.md, docs/rig/beam-dimming.md, docs/interactive/hands.md.
+
+UI/UX:
+- Where: Rig, the Camera card, on the row of a camera lumap knows sees in the dark.
+- The tick box, in plain words (the wording above is for tinkerers): **This camera has a filter
+  that hides the projector's light**, with the small line under it "Tick this only if you taped
+  an infrared-pass filter over the lens." Off by default. It has an accessible name and is saved with the camera,
+  not with the show.
+- The card says what the camera is good for now, in one line: "Sees in the dark. Good for
+  knowing somebody is there and for hands close to it." No "IR", "CLAHE" or "luma" on screen;
+  "night vision" is the ordinary word.
+- When the camera switches between day and night picture, nothing on the wall may react: no
+  path light, no welcome. If lumap cannot tell a switch from a person, it does nothing.
+- Failures, each with a next step: the picture is all white ("The camera's own lights are
+  shining on something close. Move it back a little."); all black ("The camera's night lights
+  seem off. Turn on night vision in the camera's own app."); a projector flash still triggers
+  presence ("The projector's light is fooling this camera. Tick the filter box if you have one,
+  or lower Sensitivity.").
+- The 2 AM path light is light in a dark bedroom: it stays dim, warm, low on the wall, fades in,
+  and is never aimed where a face is. This task must not make it fire more often than before on
+  the same pictures; the tests say so.
+- A live show: presence and hands keep working; nothing of the camera's picture reaches the
+  projector.
+- CHANGELOG under Changed.
+
+Done looks like, added: the four unit tests above, plus a session test that feeds a day-to-night
+switch through the real camera worker (crates/lumap-session/src/vision.rs) and finds no presence
+event and no path light, and a UI test that finds the tick box by its name on the Camera card
+and that it is absent for an ordinary webcam.
+
+Split when taken:
+1. Motion and presence in the dark, with the day and night switch and the projector flash
+   ignored (motion.rs, ambient_presence.rs).
+2. Hands close to a night-vision camera (hands.rs).
+3. The filter tick box and the card's words.
+4. Checking each feature that uses presence (wake-up, path light, beam dimming, air gestures)
+   on the rig: a card in tryout/.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

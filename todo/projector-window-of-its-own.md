@@ -65,6 +65,44 @@ ffmpeg and ffprobe were run on small made-up films.
 
 Note (2026-12-15, screens): The new window must keep what screens-card-for-several and screens-behind-the-picture need: clicks fall through it, it is left out of screen captures, and it stays on top.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the files in the front matter exist;
+`crates/lumap-app/src/editor/wall_thread/` is new. `docs/developers/lab.md` holds the "about
+45" figure to correct.
+
+UI/UX: mostly unseen, which is the point, but four things a person meets:
+- Blackout is read by the wall's own thread: the key, the top bar's Blackout button and the
+  phone's must each black the wall within one frame even while the editor hangs. That is the
+  safety promise of this task; test it first.
+- When the editor stops sending pictures: after 2 s the wall holds the last picture, after 10 s
+  it fades slowly to the waiting scene. In the editor, once it answers again, a plain line:
+  "lumap was busy for 12 s. The wall held its picture." No dialog on the wall, ever.
+- The fall back: "Use the older way to draw the projector" is one switch in Settings, under
+  the technical ones, with the sentence "Turn this on if the projector window stays black or
+  flickers." When the new window fails twice lumap turns it on itself and says so: "The new
+  projector window failed twice, so lumap went back to the older one. Your show is not
+  affected."
+- Toasts, the countdown, the light bridge and the hand cursor become draws in the scene: check
+  each still shows where it did, and that none of the editor's own UI can reach the wall.
+- The note of 2026-12-15 holds: clicks fall through the window, it is left out of screen
+  captures, and it stays on top.
+- Guide: `docs/perform/go-live.md` (what the wall does when the computer is busy),
+  `docs/developers/lab.md`; CHANGELOG line "The wall keeps playing while lumap is minimised
+  or busy".
+
+Done looks like, by the real way in: the task's test (the editor blocked for 3 s, the fake
+display's ledger shows no missed picture), plus a test that blackout sent from the phone's
+route reaches the wall while the editor thread is blocked, plus the hour on the rig.
+
+Split when taken (the task says "large" and "the greatest risk"):
+1. The small trial on the rig: window, surface, thread, colour bars, ledger. Nothing shipped.
+2. Live only: the thread takes `Arc<Scene>`, blackout as its own flag, the old road behind the
+   setting.
+3. Toasts, countdown, light bridge and hand cursor as draws in the scene.
+4. The two later wishes: no repaints while the editor is idle; a light progress sheet during a
+   scan.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

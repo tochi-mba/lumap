@@ -38,6 +38,38 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+## Added 2026-12-22 (todo review: as the code stands and what is left; read from the code, not run)
+
+Check first: the clock itself seems to be built and not yet used.
+`crates/lumap-session/src/vision_clock.rs` (included from `vision.rs`) has `FrameClock`,
+`Sight`, `Track`, `WorldClock` and `WorldConfig`, with the numbers of this plan as constants
+(6 s of history, carry on for 0.4 s at most, the 0.5 s steering rule, 0.15 s gliding), and
+`vision_clock_tests.rs` beside it. grep finds `WorldClock` used only in those tests: no
+camera's pictures go through it. So what is left is the wiring, and the echo test end to
+end:
+1. each camera's pictures are dated when taken (`arrived - delay(camera)`), with the delay
+   from the scan or the proof; a camera with no known delay may count people, not place them;
+2. the same picture twice is skipped, so a stuck camera grows old instead of being believed;
+3. what reads people and hands takes them from the clock's tracks. That third step is
+   `one-room-many-eyes`, which waits for this one; do 1 and 2 here.
+`what-the-camera-should-see` and `one-honest-camera-light` are no longer on the list.
+
+UI/UX. No new control, and no new words unless a camera is too slow to steer.
+- What a person notices: with a slow phone and a quick webcam, they are one person on the
+  wall, not two, and a pen line glides instead of jumping.
+- A camera more than half a second behind is still used to count and confirm. Say that
+  where cameras are listed in Rig, in plain words: "This camera is 1.5 s behind, so it helps
+  count people but does not steer the pointer." The number is the expert's part.
+- A stuck picture is said once on that camera's row ("This camera's picture has stopped").
+- During a show nothing changes on the projector because of this; blackout is untouched.
+- Words to update: `docs/rig/several-cameras.md`, `docs/plans/people-and-cameras.md`,
+  `CHANGELOG.md`.
+
+Done looks like: the echo test through the session with two fake cameras 0.1 and 1.5 s late
+for ten simulated minutes and never two people (not a test of `WorldClock` alone, which
+exists); a test that a camera repeating one picture stops steering; if a sentence is added,
+a UI test reads it in Rig.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

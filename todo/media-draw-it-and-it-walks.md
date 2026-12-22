@@ -61,6 +61,48 @@ No scan: a drawing webcam can still feed it, and the creatures walk along the bo
 Hard part: A shaky torch makes tangled loops. Smooth and simplify the path first, count a loop as
 closed when its ends are within 15 % of its size, and let anything under 30 px puff into dust.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, safety, done; read from the code, not run)
+
+As the code stands. Not built. `path_along_ledge` and `PetPlacement` are in `crates/lumap-core/src/pet.rs`, `roam_path` in `crates/lumap-app/src/editor/panels/steps/pet_ledge.rs`; grep finds no function named `gaps` in `pet.rs`, so check what the to-do meant. The way in from a phone exists already: `POST /api/photo/upload` in `crates/lumap-control/src/web/photo_upload.rs` (JPEG, PNG and WebP by their first bytes, 16 MiB at most, the roles Full and Room, plain link or secure), and `drain_photos` in `crates/lumap-control/src/web/mod.rs` hands the photos over; grep finds no caller of `drain_photos` in `crates/lumap-app` yet.
+
+On a real bedroom wall. A felt-tip dinosaur about 30 cm tall (15 % of the wall's height) walks along the top of the real shelf, feet on the shelf line, every drawn line thickened to 4 pixels so it reads at 3 m. At the end of the shelf it looks down and leaps to the door frame.
+
+UI/UX.
+- Where a person finds it: Design workspace, Library tab, the filter "Project Media", under
+  the header "Bring it to life" that `media-bring-it-to-life` adds (grep for "Bring it to
+  life" in `crates/` finds nothing yet). The tile is called "Draw it and it walks"; its picture: a child's drawing stepping off a sheet of paper onto a shelf.
+  The same name is in a media tile's right-click menu.
+- Two clicks: the tile, then a photo of the drawing (from a folder, or "Take a photo with your phone"). lumap shows the cut-out on black before anything reaches the wall, with one slider, "Paper left in", and two buttons: "Put it on the wall" and "Try another photo".
+- Under the tile, one line on what is kept: "Keeps: the cut-out drawing, with the show, until you remove it. The photo of the page is deleted at once."
+- When it cannot work it says why and what to do next: nothing found on the page ("lumap could not find a drawing on that page. Try a darker pen, or move the slider."); no scan ("It will walk along the bottom of the surface you choose. Scan the room to let it use the shelves."); a photo that is not a picture is refused by the door with its reason.
+- Undo: adding it is one undo step. Removing a walker is one undo step and brings it back.
+- During a show: walkers keep walking; a new drawing is only added from the editor or an allowed phone, never by itself. Blackout covers it like any content, and it never puts editor UI on
+  the projector.
+- Every button and slider has a spoken name and is reached with Tab; no state is told by
+  colour alone.
+- Phone remote: "Take a photo with your phone" opens the phone's own camera on the remote page (Full and Room roles) and sends one photo through the door above.
+- Words to update: `docs/design/library.md`, `docs/design/creatures-and-illusions.md` and `docs/interactive/phone-remote.md`, the new names in `docs/terms.json`,
+  `cargo xtask docs`, one line in `CHANGELOG.md`.
+
+Safety and cost.
+- At most three flashes a second and no large area at full white: a walker is a small moving shape on black; nothing flashes. It walks on ledges, not across where people stand.
+- It is drawn off the frame loop, as room effects are (`RoomSource` in
+  `crates/lumap-session/src/room.rs`), so a frame of the show still takes 8 ms or less with it
+  up. Measure: a test in release prints the time of one draw at 1920x1080, the number goes in
+  the hand-back, and on the rig the count of missed pictures
+  (`crates/lumap-session/src/missed.rs`) stays at none.
+
+Done looks like, besides the above: a UI test (beside
+`crates/lumap-app/src/editor/ui_tests/room_fx_tests.rs` and `library_menu_tests.rs`) clicks
+the tile, picks a test photo of a drawing and presses "Put it on the wall", finds the source in the show, and Undo takes it out; the two under "Done when" (ten of twelve test photos cut out right with no slider; feet within 2 px of the shelf line). What needs
+the rig is a card in `tryout/`, never a claim.
+
+Split when taken.
+1. From a photo on this computer: straighten the page, cut out, the preview, one walker on a ledge.
+2. Legs or hop, several walkers that wave, the flipbook from a ruled page.
+3. The photo from the phone.
+4. "Draw something alive" from the folded-in idea (drawn in the dark with a torch, then it gets up): it uses the paint tracker, not a photo. Add it as a to-do of its own.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

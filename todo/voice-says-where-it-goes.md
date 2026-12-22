@@ -4,7 +4,7 @@ title: Hold to talk says where the voice goes, and keeps it on the phone where t
 status: open
 priority: 2
 area: remote
-files: []
+files: [crates/lumap-control/assets/remote-ask.js, crates/lumap-control/assets/remote.html, tests/remote/remote-ask.test.mjs, docs/interactive/phone-remote.md]
 depends: []
 added: 2026-12-15
 ---
@@ -19,6 +19,35 @@ else one sentence before the first use.
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+Checked against the code on 2026-12-22: most of this looks done. In
+crates/lumap-control/assets/remote-ask.js, `bindVoice` sets `rec.processLocally = true` where the
+browser has it (and says "Voice is not available locally on this browser. Type instead." when
+that fails), and where the browser has no such switch it asks first, with a `confirm`: "This
+browser may send your voice to its speech service. Allow that for this page?".
+tests/remote/remote-ask.test.mjs has tests for both ("voice shows a toast when setting
+processLocally fails" and the confirm). docs/interactive/phone-remote.md says it in its first
+paragraphs. The button is `ask-voice` in crates/lumap-control/assets/remote.html.
+
+Left to check before deleting this to-do (small):
+1. The yes is kept in a variable (`voiceConsent`) and is asked again after every reload of the
+   page. Decide: keep it for this visit only (today), or remember it on the phone. A remembered
+   yes needs a way to take it back.
+2. The question is the browser's plain `confirm` box. On a phone it shows the page's address and
+   reads as a warning. A sentence in the page itself would read better.
+3. The words do not say what is NOT sent when it stays on the phone. One quiet line under the
+   button would: "Your voice stays on this phone."
+
+UI/UX for what is left: where: the phone remote's Ask box, the **Hold to talk** button. Words:
+when it stays on the phone, a small line "Your voice stays on this phone." When it may not: the
+first press shows, in the page, "This browser sends what you say to its maker to turn it into
+words. lumap never gets the sound." with **Use my voice** and **I will type**. *I will type*
+hides the question for this visit and leaves the box ready. A no is never asked again in the
+same visit. Both buttons have accessible names and work with a screen reader; the line is text,
+not an icon. Nothing here touches the wall. If words change, update
+docs/interactive/phone-remote.md and add a test beside the two in remote-ask.test.mjs.
+
+Size: one small change, or none: the owner may simply close this.
 
 ## Docs & ADRs to update
 

@@ -37,6 +37,33 @@ Add song Lyric & Moment Markers with zero-jargon 1-click visual triggers:
 
 Done: Users can press `M` while listening or import `.lrc`/`.srt`/JSON markers onto the song timeline, attach 1-click visual pops/word hits/cuts, and see them fire right on the syllable in Practice Wall and live playback.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Checked against the code 2026-12-22
+
+- `crates/lumap-core/src/cues.rs`, `timeline.rs`, `crates/lumap-app/src/editor/panels/steps/beat_strip.rs` and `show.rs` exist. `SongMarker` and "Mark here" are not found by grep: new. The song strip's tests are `ui_tests/song_strip_tests.rs`, `soundtrack_tests.rs`, `music_tests.rs`. The soundtrack is `crates/lumap-core/src/soundtrack.rs`; the Music card is `panels/steps/soundtrack.rs`.
+- **The key M is taken.** `crates/lumap-app/src/editor/shortcuts.rs` uses plain M for mute (the ambient sound; see `ui_tests/show_tests/live_keys.rs`) and Ctrl+Shift+M for the wall simulator. Marking needs another key, or M only while the song strip has the focus and never in a live show. Decide and list it in `docs/reference/shortcuts.md`.
+- "Storyboard" and "Practice wall" are words the app uses (`panels/show_mode.rs`, `shell_chrome.rs`); check each name on a button against the app before writing it.
+- New files stay under 1000 lines; the popover and the parsers are modules of their own.
+
+## UI/UX
+
+- Where: Perform, the Music card's song strip. *Mark here* is a button on the strip beside the play controls, with the key shown on it. A marker is a small flag with its word; flags have accessible names ("Marker XTC at 0:47") and can be reached with Tab, moved with the arrow keys (a beat at a time; with Alt, a hundredth of a second), renamed with Enter and removed with Delete. Removal is undoable; nothing asks.
+- Naming is optional: pressing the key drops "Marker 3" and playback goes on; the name field opens only if the person clicks it, so marking by ear is not interrupted.
+- The popover says what will happen in plain words, with the numbers for an expert: "Show the word on: Wall, for 1.2 s". Its four choices need plainer names than the list above: *Show a word or picture*, *Flash a surface*, *Jump to a moment*, *Dark for one beat*.
+- Safety: *Flash a surface* is limited to 3 flashes a second across all markers (markers closer than a third of a second do not each flash; the strip says "Too close together to flash each one"), and never full white. *Dark for one beat* is a dip, it must not fight blackout: blackout always wins and stays.
+- Import: *Import lyrics or markers...* opens the file dialog. Result in words: "Added 42 markers from song.lrc." or "This file has no times lumap can read. It should look like [01:23.45] words." Importing onto a song that has markers asks: *Add to them* / *Replace them* / *Cancel*. One undo step.
+- Empty state on the strip: "No markers yet. Play the song and press Mark here on the moments that matter."
+- Live show: markers fire with the song's clock (the heard position, see sound-delay-that-measures-itself); marking and editing are off in show mode. Nothing of the popover is on the projector.
+- Phone remote: nothing in the first change.
+- Guide: `docs/perform/music.md`; `docs/reference/shortcuts.md`; `docs/reference/project-file.md` for the new optional fields; `docs/terms.json`: "marker". CHANGELOG under Added.
+
+## Split when taken
+
+One change cannot do this. In order: (1) markers in the project (optional fields, round-trip test), *Mark here*, drag with snapping, undo, the strip's flags; (2) import of `.lrc` and `.srt`, then Audacity labels and JSON; (3) what a marker does, one kind at a time, starting with *Jump to a moment* (it reuses cues), then *Show a word or picture*, then the flash and the dip with the safety test.
+
+Check first whether a marker's action should be a cue that fires at a song time rather than a new `MarkerAction`: the cue list already has follow-ons and a clock (`cues.rs`), and CONTRIBUTING.md asks for the function that exists.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

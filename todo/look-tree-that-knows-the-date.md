@@ -37,6 +37,28 @@ Cost: light to medium. Branches are baked; four hundred leaves of a few pixels e
 
 Size: medium. Wow: 5.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** a new `GeneratorKind` in crates/lumap-core/src/project/source_types.rs; its category, dial, `has_beginning` and `knows_the_hour` in crates/lumap-core/src/project/generators.rs (`GeneratorKind::ALL` is 63 long today); one `Look` in `LOOKS` in crates/lumap-core/src/looks.rs (name, colour, speed, blend, `audio_reactive`, blurb); the drawing in a new file under crates/lumap-sources/src/generator/. `day_of_year` is in crates/lumap-core/src/sun.rs; `CherryDrift` is a `GeneratorKind` ("Cherry blossoms"); `knows_the_hour` and `has_beginning` are in generators.rs. `location` was not found by grep in crates/lumap-core/src/ambient/: find where the show keeps its place before relying on it. `the_docs_count_the_looks_right` pins 59 looks: change it together with README.md, docs/design/looks.md and site/index.html, which say the number.
+
+**On the wall:** a trunk and branches rising from the surface's real bottom edge, forked to fit the shape. It runs through a year in a minute (blossom, green, orange, bare, snow on the twigs) and stops at today, looking like the trees outside. Then it lives there: a bud opens, a leaf lets go and lies along the bottom.
+**Starts and ends:** it has a beginning: the minute-long run through the year, from `Start again` or its cue. After that it stays on today with no end; at midnight it moves on a day with no jump.
+**Music and people:** with music leaves shiver with the bass and a few let go on a beat. People: none.
+
+**UI/UX:**
+- Where: Design workspace, Library tab, Looks filter. The tile is named "The tree that knows the date". Its picture is the look itself, drawn small and moving (`look_preview` in crates/lumap-app/src/editor/panels/steps/content_previews.rs), so it must read at 96 px: the tree in today's season; in winter, frost on bare twigs and one robin, not a blank. A look that moves with the music gets the music badge by itself.
+- Words: the blurb, one plain line: "A tree that runs through a whole year in a minute and stops at today. For a door or the back of a shelf." The dial's label in the look's settings: "Day of the year (today, or held anywhere)". Every other setting keeps the label the other looks use (`Move with the music`, speed, tint).
+- Use: one press puts it on the chosen surface, as every look; one undo takes it away. Experts: the dial is `/source/<id>/dial`, and it has a beginning, so its settings show `Start again` (`/source/<id>/restart`).
+- Mistakes: the show does not know where it is: the year is the northern one and the settings say "Tell lumap where you are and the seasons will fit" with the way to that setting. The computer's date is wrong: nothing to do; the dial can hold any day.
+- Live show: it is a source like any other, so nothing of the editor reaches the projector and Blackout covers it. Phone remote: nothing new; a cue that holds it fires from the phone like any cue.
+- Every new control has a spoken name (`labelled_by`), is reached with Tab, and says its state in words, not by colour alone.
+
+**Safety:** Leaves and petals are small and drift; nothing flashes. Snow and blossom are pale, never full white over a large area. The new kind must pass `no_generator_flashes_more_than_three_times_a_second_at_any_speed` (crates/lumap-sources/src/generator/flash_tests.rs) at every speed. No test for "never a full-white frame" was found by grep: add one assert for this look with `brightest` and `black_share` from generator/wall_tests.rs.
+
+**Frame time:** 8 ms a frame is the target, and "Cost" above is a guess until measured. Measure in a release build: 600 frames at 960x540, the median, the worst and the first frame (baking) given apart in the pull request. Then a minute on a surface with Wall Sim open and no `frame.slow` line in the log that names it (`source1` to `source3`, docs/developers/logs.md). Over 8 ms: bake more or draw at half size before it is merged; three finished looks were held back for this (todo/looks-for-the-big-days.md, and todo/looks-drawn-by-the-graphics-card.md is the lasting fix).
+
+**Done looks like, besides the tests above:** a UI test in crates/lumap-app/src/editor/ui_tests/looks_tests.rs opens the Library, finds the tile by its name, puts it on a surface and finds the dial by its label, and holds the dial at four dates and gets four renders told apart; `no_look_jumps_where_its_loop_comes_round` (generator/wall_tests.rs) passes, or names this look as an exception with the reason; renders through `lumap render` at door, shelf and square shapes were looked at; docs/design/looks.md has its line; CHANGELOG.md says "New look: The tree that knows the date".
+
 ## Docs & ADRs to update
 
 - User documentation pages:

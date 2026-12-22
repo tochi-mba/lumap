@@ -69,6 +69,44 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+What is left, in plain words (from the last note, 2026-12-22): one press already maps
+everything a scan found, in one undo step, and places can be switched on and off by name or in
+the picture (crates/lumap-session/src/scan/map_room.rs,
+crates/lumap-app/src/editor/panels/scan/mapped.rs with *Use these N*, *Put something on them*,
+*Take them away again*; UI tests in crates/lumap-app/src/editor/ui_tests/map_room_tests.rs).
+Still to do: an empty show mapped without a press; the outlines held on the wall until the
+person decides; filled faces on the photo; *Choose myself*; *Split*, *Join* and *Margin*; sizes;
+the three words Sure, Check this, Guess; and the phone remote. `scan-finder-first-aid` and
+`scan-again-and-keep-everything` are no longer on the list. docs/manual.md exists, but the
+guide page a person reads for this is docs/rig/scan.md (in docs/nav.json).
+
+UI/UX, added to the design above:
+- Words already in the app stay: **Use these 9**, "Left out: ...", "Press a name, or the thing in
+  the picture, to leave it out or use it." New words: *Choose myself*, *Rename*, *Split*, *Join*,
+  *Margin*, and the three trust words with their reason.
+- Mistakes: *Use these* pressed by accident is one Undo ("Map the room"). *Split* and *Join* are
+  one undo step each and show the result before the click. Switching everything off leaves the
+  main button reading "Use these" greyed with "Pick at least one".
+- An empty show mapped by itself must say so where the person looks: "lumap mapped 9 things for
+  you. Undo takes them away." A show that already has surfaces is never touched.
+- A poor scan (fewer than three sure faces): do not map; say what went wrong in the scan's own
+  words and offer *Scan again* and *Choose myself*.
+- On the wall the outlines are held until the person decides, at most two minutes, then fade:
+  light left on a wall by a person who walked away is a fault. Blackout works over them. Never
+  during a live show.
+- Phone remote: the same list with on and off and *Use these*, for the owner's role only.
+- Keyboard and screen reader as point 9 above; trust is a word and dashes, never colour alone.
+- Guide: docs/rig/scan.md and docs/design/picking-surfaces.md; CHANGELOG line per part.
+
+Split when taken (each one change, in this order):
+1. Filled faces on the photo, outlines held on the wall, *Choose myself*.
+2. An empty show is mapped at once and says so.
+3. Sure, Check this, Guess with their reasons (needs sides with an error each; until
+   `the-proof-pass` it can only say Check this or Guess).
+4. *Split* and *Join* (a new command in lumap-core, the headless edit, then the buttons).
+5. *Rename*, *Margin* and sizes ("about 82 by 204 cm", with `sizes-in-centimetres`).
+6. The phone remote and the lab step "map the room".
+
 ## Docs & ADRs to update
 
 - User documentation pages:

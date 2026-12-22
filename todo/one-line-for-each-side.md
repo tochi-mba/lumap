@@ -111,6 +111,47 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: as the code stands, UI/UX, done, split; read from the code, not run)
+
+As the code stands. There is no `crates/lumap-vision/src/side/`. There is
+`crates/lumap-vision/src/side_snap/` ("Snap to edges that does no harm": a side goes to an
+edge only where the photo proves it, counts a line for less the further off it is, and
+leaves a side alone when two lines are about as likely). That answers part of "the strongest
+edge wins" for the button; read it first and build on it instead of beside it. `fit_side` is
+in `crates/lumap-vision/src/features/shapes.rs`; `LensDistortion::undistort` in
+`crates/lumap-vision/src/lens.rs`; the button "Snap to edges" in
+`crates/lumap-app/src/editor/panels/steps/surface_shape.rs`.
+
+UI/UX.
+- What a person notices: after one scan the door, the box and the frame have outlines on
+  their real edges with no button pressed, and a door's side no longer jumps to its moulding.
+- "Snap to edges" stays where it is, in the surface's shape tools in Map, and calls the same
+  code, so the button and the scan can never disagree.
+- An unsure surface says so in words where it is listed and in its inspector: "Not sure
+  which edge is the door's: the frame or the leaf. Click to see the other." with the second
+  choice one click away. The close-up or the proof pass can settle it; say which was used.
+- A side with no line (cloth, a plant) keeps its place and is marked "Soft edge: left where
+  it was".
+- Snapping by the button is one undo step, as today.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- The marks are words and shapes, not colour alone; the second choice is reached by
+  keyboard.
+- Words to update: `docs/rig/scan.md`, `docs/rig/alignment.md`,
+  `docs/reference/troubleshooting.md` ("The outline sits on the wrong edge"),
+  `.claude/skills/lumap-show/references/fitting.md`, `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. A UI test presses "Snap to edges" on a surface in the made-up
+room and finds its sides on the true lines, and one for the "other edge" click.
+
+Split when taken (the to-do says large, useful after steps 1 to 5). Two plans share this
+file:
+1. Steps 1 to 5 of the first plan: samples, peaks, votes, the refined line and its error,
+   for one side.
+2. Steps 6 and 7: the object chooses among its sides' lines; unsure is kept with its rival.
+3. Step 8: the walker that finds sides nobody proposed.
+4. The second plan ("The object's edge, measured once and well"): the fit in linear light
+   from all the scan's photos, after `one-clean-photo-in-true-light`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

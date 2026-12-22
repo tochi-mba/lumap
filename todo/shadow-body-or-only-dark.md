@@ -80,6 +80,26 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-vision/src/shadow.rs`, `crates/lumap-session/src/vision.rs`, `crates/lumap-session/src/room.rs` exist. `what_is_it.rs` is new. Three tasks the text leans on are not on the list under those names: `what-the-camera-should-see`, `catch-a-still-shadow`, `every-camera-earns-its-say`. Find what they became (or what code they left) before starting; if the store of shown pictures and the exposure fit do not exist, this task cannot start and should say so in a note.
+
+## UI/UX
+
+- No new control. What a person notices: shadow games and room effects stop going wild at sunset or when a lamp is switched on, and a picture with dark parts is not taken for a person.
+- "Cannot tell" must be visible where a person would otherwise think lumap is broken. On the camera's card (Rig) and on any effect that reads shadows, one line in plain words: "The picture is too dark here for the camera to tell a shadow from the picture." or "The light in the room changed: looking again..." (while it refits, at most a few seconds). An expert can see the share of cells in each state in the card's details.
+- With no camera, nothing is claimed: an effect that needs shadows says "This needs a camera that sees the wall".
+- Somebody asleep in the beam never becomes "part of the room": test it. A thing that does (a chair moved in) can be taken back: "lumap now treats the new thing by the door as furniture." *It is a person: undo*.
+- No picture is saved or sent; the scan's own files are never changed (in the task). Say so in the guide.
+- Live show: no message is drawn on the projector; the lines above are in the editor only.
+- Guide: `docs/ambient/presence.md` and `docs/design/room-effects.md` (shadows). CHANGELOG under Fixed.
+
+## Test that drives the real way in
+
+The drawn tests in the task run through the session's vision worker with a fake camera (not by calling `what_is_it` with hand-made cells only): three hours of sunset give no shadow event at the effect; a lamp gives none after 2 s.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

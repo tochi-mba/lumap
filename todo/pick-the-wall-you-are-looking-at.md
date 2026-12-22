@@ -31,6 +31,43 @@ The plan: Pure geometric visibility + legibility scoring per surface, with hyste
 
 **Done when:** Deterministic unit tests in a 3-wall synthetic room verify: (a) facing each wall selects that wall; (b) surfaces behind or nearly parallel to the viewer are rejected; (c) +/-10 deg head jitter does not flip the winning wall before hysteresis/dwell; (d) fallback without `V` selects sensibly by proximity and legibility.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `crates/lumap-vision/src/gaze_score.rs` is new. The
+follower it serves is `crates/lumap-core/src/follower.rs`; the session side is
+`crates/lumap-session/src/vision.rs` and `state/ambient.rs`, as the task says. The three
+"Needs" (`one-model-of-the-room`, `depth-from-one-scan`, `follower-slots-and-zone-overrides`)
+were to-dos; only `depth-from-one-scan` is still on the list (2026-12-22) and it is in
+`depends`. The other two are gone from the list: check in the code that what they promised
+(one model of the room; follower slots) is really there before claiming.
+
+UI/UX: the person sets nothing to get this: a follower just lands on the wall they face. What
+they can see and change, in Ambient, on the follower's card (where its walls are listed today):
+- one switch, "Follow where I look", on by default when a camera can tell direction; with a
+  camera that cannot, the card says "Following where you stand (this camera cannot tell which
+  way you face)".
+- one line that says why it is where it is: "On the dining wall: you are facing it." This is
+  what stops the feature feeling random.
+- for an expert, under the card's details: the cone (default 45 degrees each side), the wait
+  before it moves (600 ms) and the margin, each a labelled drag value with a parameter address,
+  so OSC, MIDI and undo work.
+- Mistakes and failures: no wall passes the test ("No wall in front of you is good enough to
+  read on: staying where it is"); the camera stops ("Camera lost: staying on this wall"). It
+  never jumps to a wall behind the person and never blinks between two.
+- A move is a glide over about half a second, never a cut, and never crosses a person's face.
+- Live show and blackout: followers obey blackout and the master as today; nothing of the
+  editor goes on a wall.
+- "Lock on this wall" (already on the card: "Followers are locked on their walls. Click to
+  resume following.") wins over this scoring.
+
+Done looks like: the task's unit tests, plus a session test that feeds a walking viewer through
+the fake camera and sees the follower's surface change once, after the dwell, and a UI test in
+`ui_tests/ambient_tests.rs` that finds the switch and the reason line by name. Guide:
+`docs/ambient/presence.md`; CHANGELOG line.
+
+Split when taken: 1. the pure module and its tests; 2. wiring into the follower with the
+reason line and the switch.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

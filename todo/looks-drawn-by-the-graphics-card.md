@@ -51,6 +51,48 @@ a laptop's built-in card.
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved. 'Tried' means
 ffmpeg and ffprobe were run on small made-up films.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done, split; read from the code, not run)
+
+As the code stands. Not started: `crates/lumap-render/src/shaders/` holds `focus.wgsl`,
+`post.wgsl`, `surface.wgsl` and `wall_sim.wgsl`, no `looks/`. `SurfaceDraw` is in
+`crates/lumap-render/src/scene.rs`. The looks are drawn on the processor in
+`crates/lumap-sources/src/generator/` at 256 pixels (`native_size`). "The ledger" is the count
+of missed pictures in `crates/lumap-session/src/missed.rs`. "Moving looks to shaders above"
+points at a section of the plan this text was cut from, which is not in this file. Of the
+to-dos it names, `projector-window-of-its-own` is on the list; `content-drawn-off-the-frame-loop`
+and `overhaul-p8-gpu-shaders-nv12-video` are not (done or renamed: check before relying on
+them). `looks-sharp-and-unstretched` wants the same sharpness on the processor first; decide
+which goes first, since the size work would be done twice.
+
+UI/UX. A person presses nothing new.
+- What they notice: looks are sharp on a big wall, the fan slows, and many looks at once no
+  longer stutter. Names, tiles, settings and addresses do not change.
+- When a look's shader will not build on a machine, the processor's picture is used and the
+  person is not told on the wall. Say it once in the log and in Rig's readout of the graphics
+  card, in plain words ("Looks are drawn by the processor on this computer"), so a slow
+  machine can be explained.
+- The Library's preview tiles and the phone keep the processor's picture; they must look the
+  same as the wall, which the comparison test proves.
+- During a show a look that falls back does so without a black frame; blackout is untouched.
+- Guide: nothing to learn, so one `CHANGELOG.md` line per family moved ("Fire, water and sky
+  are now drawn by the graphics card").
+
+This changes rendering, so each change gets a reviewer who did not write it, and
+`gpu_matches_software_oracle` stays green.
+
+Done looks like, per change: the comparison test for each moved kind (both versions at 341 x
+192, four moments, within 2 of 255 on average, also after 10 hours of clock), run with
+`WGPU_BACKEND=vulkan` here; the flash test still passes on the processor's version, which
+stays the reference; the 8 ms target is measured by a frame-budget test beside
+`crates/lumap-render/tests/frame_budget.rs` and, on the rig, by the missed-pictures count with
+26 looks up (a card in `tryout/`).
+
+Split when taken (the to-do says "large, in small changes").
+1. The road: `SurfaceDraw` carries a look or a picture, the noise table as a texture, the
+   fallback, the comparison test, and the three simplest looks (waves, plasma, bricks).
+2. One family per change, in the order given above: photo scenes, looks that add many small
+   lights, overlays, room edges, room effects.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

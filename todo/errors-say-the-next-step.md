@@ -29,6 +29,26 @@ Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-contro
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `Reply` is an enum in `crates/lumap-control/src/lab/mod.rs` (`Reply::Error(code,
+text)`); `lab-never-locks-itself-out`, named under Needs, is not on the list any more.
+
+UI/UX: the first reader is an assistant, the second is the person watching it. Each refusal
+is three short parts in plain words: what was refused, why, and the one request that puts it
+right, written so a person could do it by hand too ("The projector window is not open. Open
+it: POST /lab/open_window, or press F10 in lumap."). Where only a person can help, `fix`
+says who and what ("Ask the person to wake the phone") and never names a route. The phone
+remote shows the same `error` and `because` as a sentence, never the code
+(`crates/lumap-control/assets/remote.js`). Old clients still read `error`.
+
+Done looks like, added: the twenty are a table in `docs/developers/lab.md` made from the
+code or checked against it by a test; the MCP tools (`mcp_tools.rs`) pass `fix` through.
+
+Split when taken, if twenty is too many for one change: the reply's new fields and the first
+ten refusals with their tests; then the other ten, `/lab/state?brief=1` and the names people
+see.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

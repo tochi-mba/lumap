@@ -38,6 +38,67 @@ Cost: light. A still mist, a comparison per pixel, and a few drops.
 
 Size: medium. Wow: 5.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, safety, done; read from the code, not run)
+
+Not built: grep for the title's words in `crates/` finds nothing. It needs the text field of `looks-short-text` first (a look cannot carry words today: `SourceKind::Generator` has no text), though `depends` does not name it.
+
+Where it lives. A look is three things. The kind: a new `GeneratorKind` in
+`crates/lumap-core/src/project/source_types.rs`, with its label, category, dial and cycle in
+`crates/lumap-core/src/project/generators.rs`. The shelf entry: one `Look` in `LOOKS` in
+`crates/lumap-core/src/looks.rs` (name, tint, speed, blend, `audio_reactive`, blurb), and the
+words the search finds it by in `crates/lumap-core/src/looks/occasions.rs`. The drawing: a new
+file in `crates/lumap-sources/src/generator/` (`mod.rs` there is 924 lines, so not in it), at
+the size `native_size` gives the kind.
+
+On a real bedroom wall. A panel or a mirror-sized surface filled to its real edges with a soft pale mist, held low (about a third of full light, because it covers the whole surface). A finger nobody has writes "Sam + Alex" in clear dark strokes at the speed of a hand, with a bead of water at the fingertip, and drops run down from the strokes. Strokes are never thinner than 4 projector pixels.
+
+How it starts and ends. It starts as plain mist. The words are written stroke by stroke; with no words it draws hearts, a smile and a flower. Over a few minutes (the dial) the mist creeps back and it is written again. It has no end.
+
+UI/UX.
+- Where a person finds it: Design workspace, Library tab, under "Looks" in the category
+  "Romance", and through the Library's search box. The tile is called "Written in the steam". Its picture is
+  the moving preview the Library draws for every look (`look_preview` in
+  `crates/lumap-app/src/editor/panels/steps/content_previews.rs`): fogged glass with a heart half drawn. The still for
+  the guide comes from the ignored test `render_look_previews` (`docs/images/looks/<kind>.png`).
+- One click on the tile puts it on the chosen surface, the status line says which, and Undo
+  takes it off again, as for every other look. Nothing here is destructive, so nothing asks.
+- Settings are in the look's inspector
+  (`crates/lumap-app/src/editor/panels/source_settings.rs`) under the names the app already
+  uses, "Speed", "Tint" and "Move with the music", and the look's one dial under its own name:
+  "Mist comes back after" (1 to 15 minutes). A look has one dial today, so every setting named above must be one of those four.
+  The expert's way in is the same values over OSC (`/source/<id>/speed`, `/source/<id>/dial`),
+  in a cue, or on a controller.
+- The blurb, one plain line: "A finger nobody has writes your message on fogged glass. Type the words in its settings."
+- Likely mistakes, each with what happens: the words go in a field labelled "Words" under the look's name (up to 40 letters); text too long to stay readable is refused with "That is too long to read on this surface. Try fewer words."; letters the hand-drawn alphabet lacks (accents, signs) are left out and the field says which; empty is fine and draws hearts. The words are saved in the show file, so anyone given the file can read them.
+- During a show it is content like any other look: it draws only inside its surface, puts no
+  editor UI on the projector, and blackout covers it at once.
+- The tile is a button named by the look, the dial a slider named by its own words, both
+  reached with Tab; nothing is told by colour alone.
+- Phone remote: nothing new.
+- Words to update: its line in `docs/design/looks.md`, the count of looks there and in
+  `site/index.html` ("59 looks" today), `cargo xtask docs`, one line in `CHANGELOG.md`.
+
+Safety and cost.
+- Flashes: `no_generator_flashes_more_than_three_times_a_second_at_any_speed` in
+  `crates/lumap-sources/src/generator/flash_tests.rs` runs over `GeneratorKind::ALL`, so it
+  covers the new kind and must pass at speed 10. Nothing flashes: strokes appear slowly and the mist returns over minutes.
+- No full white: the mist is the bright part and covers the surface, so hold it well under full white, as said above. It lights only its own surface, never the room beyond it.
+- Cost: 8 ms a frame is the target with this look on one surface of a 1920x1080 projector.
+  Measure it with the ignored test `generator_costs` in `generator/mod.rs` (release build; it
+  prints the ms of every kind) and write the number in the hand-back.
+  `no_generator_costs_many_times_what_the_others_do` must stay green. The to-do expects "light": a still mist, one comparison per pixel, a few drops.
+
+Done looks like, besides the above: a test in
+`crates/lumap-app/src/editor/ui_tests/looks_tests.rs` clicks the tile by its name in the
+Library, finds the look on the surface and takes it off with Undo; if it loops,
+`no_look_jumps_where_its_loop_comes_round` in `generator/wall_tests.rs` holds for it; what
+needs the real wall is a card in `tryout/`, never a claim.
+
+Split when taken.
+1. `looks-short-text`: the text field, its address and its inspector field.
+2. The single-line alphabet (26 letters and ten digits as short curves) with the test that letters appear in writing order.
+3. This look, using both.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

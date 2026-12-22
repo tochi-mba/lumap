@@ -39,6 +39,28 @@ Visible: "1 person" on the card.
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on.
 Read from the code on 2026-12-15, not run: line numbers may have moved.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-core/src/presence.rs`, `crates/lumap-core/src/cammap.rs`, `crates/lumap-session/src/vision.rs`, `crates/lumap-session/src/state/companion_runtime.rs`, `models/NOTICE.txt` exist. `vision/people.rs` is new. `installer/fetch-models.ps1` exists. `/people/count` is not found by grep: new. `what-the-camera-should-see` is not on the list under that name: find what it became. The trial of the model is model-trial (on the list); `depends:` is empty, so check that one is done first.
+
+## UI/UX
+
+- Where: Ambient, the presence card ("Wake on camera motion" is its switch today, `crates/lumap-app/src/editor/panels/steps/ambient/presence.rs`), and Interactive's zones. One line on the card: "1 person" / "Nobody" / "2 people", and when it cannot tell: "Too dark to be sure: going by movement."
+- Privacy in plain words, on the card, before it is on: "lumap looks for the shape of a person. It does not know who anybody is, keeps no picture and sends nothing." This must be true: test that nothing is written and nothing leaves.
+- The model is a file. Without it: "Counting people needs a small file (3.5 MB) that is not here." with what to do (the installer brings it; say where it goes), and presence falls back to movement with no error.
+- For an expert: `/people/count` as a readable value (and in `docs/reference/osc.md`), usable in rules ("when more than 3 people") and by looks.
+- The likely mistake is a wrong count (a coat on a chair): the count never triggers anything by itself that is hard to take back; "greets once" must not greet a coat every 2 minutes (test: a still box that is not a person gives no came-in).
+- Slow laptop: it looks less often by itself and says nothing; the wall's frame rate comes first.
+- Live show: counting goes on; nothing about it is drawn on the projector.
+- Phone remote: nothing.
+- Guide: `docs/ambient/presence.md`, `docs/interactive/zones-and-gestures.md`. `docs/terms.json`. CHANGELOG under Added. Licence of the model in `models/NOTICE.txt`.
+
+## Test that drives the real way in
+
+Drawn boxes go in through the session's vision worker with a fake camera (not straight into `people.rs`), and the test reads the presence events and the address; a UI test reads "1 person" on the card.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -14,6 +14,18 @@ Wanted, in crates/lumap-app/src/editor/panels/steps/game.rs (it is long: put the
 
 Done when: UI tests find the chips and tiles by name at three widths, and a picture of the card was looked at.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** crates/lumap-app/src/editor/panels/steps/game.rs is 601 lines; the tests that drive it are crates/lumap-app/src/editor/ui_tests/game_tests.rs (`every_built_in_game_has_a_tile_that_plays_it`, `the_play_banner_pauses_mutes_and_gives_the_wall_back`) and game_pictures.rs for looked-at pictures. Words already on the card that must keep working: `Stop game`, `Restart game`, `Game difficulty`, `Game sound volume`, `For game developers`.
+
+**UI/UX, added to what is above:**
+- Keyboard: Tab goes chips, tiles, Play; arrows move between tiles; Enter or Space plays the chosen tile. Esc stops a game, as today.
+- A tile's moving picture is drawn at most twice a second and only while the card is seen, so an open Game card costs no frame time during a show. Measure: the editor's frame time with the card open against closed, in the pull request.
+- No colour-only signal: a player away has a hollow chip and the word "away"; a tile that cannot be played is greyed and says why in words.
+- Live show: the card is editor UI and never reaches the projector; Play is refused with the reason while another game or a show owns the wall, in the words the card uses today.
+- Phone remote: the phone's Game tab is not changed here.
+- Guide: docs/interactive/game-mode.md and docs/interactive/room-games.md, with a new picture of the card (rerun `render_doc_screenshots`). CHANGELOG.md: one line.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

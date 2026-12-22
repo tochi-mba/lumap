@@ -28,6 +28,45 @@ Turn that physics into a battery-free dark-room pointer and physical-object anch
 
 Done: Users with an IR camera can aim or move retro-reflective stickers / IR LED wands in pitch darkness (invisible to eyes, battery-free for tape) to point, paint, trigger bedside controls, anchor props, and play room games via `/lumap/point/0`.
 
+Where it lives (checked 2026-12-22): crates/lumap-vision/src/paint/light.rs (the bright-point
+finder light painting uses), crates/lumap-vision/src/wand.rs, crates/lumap-vision/src/spots.rs,
+crates/lumap-app/src/editor/live_camera.rs and live_camera_osc.rs (the `/lumap/point/0` OSC
+road). It waits for `camera-ir-night-vision-detection-and-role`. Guide:
+docs/interactive/hands.md, docs/design/camera-as-content.md and docs/reference/osc.md.
+
+What it looks like in a real bedroom: lights off, projector on. You hold a pencil with a bit of
+reflective tape on its end; a point of light follows it on the wall and you paint, press and
+play with it. Nobody is dazzled by a torch or a laser.
+
+UI/UX:
+- Where: wherever the app lets a person choose what points (the pointer choice for painting and
+  games). One more choice, in plain words: **A shiny sticker or wand (works in the dark)**. It
+  is listed only when a night-vision camera is in use; otherwise it is absent, not greyed.
+- Under it: a live line "I see the wand" / "I do not see it yet", and *Sensitivity* with three
+  named steps (**Low**, **Medium**, **Pinpoint**), default Medium. Each has an accessible name;
+  the live line is text, not a coloured dot.
+- First use says what to do: "Stick a bit of reflective tape on a pen. Hold it where the camera
+  can see it."
+- Failures with a next step: several bright points ("I see 3 shiny things. Cover the others or
+  choose Pinpoint."); none ("Nothing shiny in view. Check the camera's night lights are on.");
+  the point jumps to a window or a lamp ("Something bright is confusing me: turn that light off
+  or move the camera.").
+- Markers that stay put: made where pins are made today (Map, *Tools*, *Pin a point*), as "Pin
+  to a sticker". If the sticker is not seen, the thing pinned to it stays where it last was and
+  the inspector says "Sticker not seen since 21:14".
+- Expert: `/lumap/point/0` and `/lumap/marker/<id>` in docs/reference/osc.md.
+- Safety: lumap adds no light of its own here. Say in the guide that the camera's infrared
+  lights are the camera maker's; lumap never asks anyone to look into them or to use a laser.
+- Live show: pointing keeps working; nothing of the camera's picture reaches the wall.
+- CHANGELOG under Added.
+
+Done looks like, added: a session test feeds drawn night pictures through the real camera worker
+and reads `/lumap/point/0` from the OSC road; a UI test finds the choice by name with a
+night-vision camera and not with a webcam.
+
+Split when taken: (1) the moving wand as a pointer (detector, choice, OSC). (2) stickers that
+stay put as pins.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

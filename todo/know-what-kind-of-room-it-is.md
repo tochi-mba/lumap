@@ -44,6 +44,26 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**In plain words:** from one scan lumap sometimes cannot know depth or true sizes (a bare flat wall gives none), but the maths still gives confident numbers. Before any size is trusted, lumap should work out which of five cases this scan is and say it, so a person never sees a sure-looking wrong size and later steps get a yes or no.
+
+**Where it lives:** `Room3d` and its words are in crates/lumap-session/src/scan/room3d.rs (today: "Drawn flat: depth needs the wall scanned from two places.", "Drawn flat: <why>."); `NotKnown` and its `says` are in crates/lumap-vision/src/stereo_pose.rs (line 69 on); the trouble reasons in crates/lumap-vision/src/doubt.rs. `calib/trust.rs` does not exist. `straight-on-by-the-rooms-own-edges` is no longer on the list, and `depth-from-one-scan` is still open but not in `depends`: check both before taking this.
+
+**UI/UX:**
+- Where: the scan's result (crates/lumap-app/src/editor/panels/scan/done.rs) and wherever `Room3d::says` is shown today (the room view).
+- One line per rung, in a person's words, each with what to do to get more:
+  1. "lumap knows this room's depth and shapes."
+  2. "lumap knows the depth here, but is not sure how the walls lean."
+  3. "lumap knows the shape of each surface, but not how far things stand out. Scan from a second place to get depth."
+  4. "One flat wall: no depth here." (nothing to do; surfaces are still good)
+  5. "The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker."
+- Never the words rung, eigenvalue, plane or misfit. An expert gets the tested numbers in the scan's details (folded).
+- The refusals (a face over 3 degrees off its own edges, something behind the camera) say "This scan does not agree with itself, so lumap does not trust its sizes" with **Scan again**.
+- The line is text with an icon that differs by shape per rung, read out by a screen reader. Nothing changes in a live show.
+
+**Done looks like, besides the 200 rooms:** the random-room test runs in CI and can fail (at most 2 % of "full 3D" with a face over 3 degrees off; a flat wall never marked so); a UI test opens a made flat-wall scan's result and reads "One flat wall: no depth here."; docs/rig/scan-details.md has the five lines and what each means; an ADR for the enum every stage reads; CHANGELOG.md.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

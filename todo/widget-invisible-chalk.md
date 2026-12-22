@@ -69,6 +69,72 @@ once they are read.
 Hard part: Small writing turns to mush. Lines are drawn at 4 px or more, so about 25 words is the
 limit, and the page says so before it is sent.
 
+Where it lives (checked 2026-12-22): a widget kind is a variant of `WidgetKind` in
+crates/lumap-core/src/project/widget.rs. Adding it to `WidgetKind::ALL` gives it a Library tile
+by itself (`WidgetPreset::ALL`, `label` and `blurb` in
+crates/lumap-app/src/editor/panels/steps/content_widgets.rs), in Design, Library, *Widgets*. Its
+settings are drawn by crates/lumap-app/src/editor/panels/steps/ambient_widget_inspector.rs.
+Widgets are drawn in crates/lumap-sources/src/widget/ and never see the scan. Things that use
+the real room (ledges, edges, pins) are room effects, drawn in crates/lumap-vision/src/room_fx/
+from `RoomFields`. `room-effects-read-live-information` (open) is the groundwork that lets one
+thing do both. This to-do uses the real room (the dust settling on the real ledge) but `depends` is empty: until that groundwork is done, only the no-scan version described above can be built. UI tests: crates/lumap-app/src/editor/ui_tests/ambient_widget_tests.rs and
+content_tests.rs. Phone routes: crates/lumap-control/src/web/widget_routes.rs (`tile`, `habit`,
+`message`), tested by tests/remote/. Pins are made in Map, *Tools*, *Pin a point*, and need a
+scan.
+
+UI/UX:
+- Where: Design, Library, *Widgets*, a tile named **Invisible chalk** (the owner may rename) whose
+  moving picture is a stick of chalk writing a word with nobody holding it. It belongs in whichever group `widgets-are-easy-to-find-and-set`
+  makes. One click puts it on the selected surface; with none selected the tile says "Pick a
+  surface first". Press the tile on a second surface and it is a second one with its own
+  settings.
+- Settings are in the inspector under the names given above, each with an accessible name
+  (`labelled_by` for fields and sliders) and a default that works with nothing typed. Each gets
+  a parameter address so OSC, MIDI, cues and undo work.
+- It fades in when put on and fades out when taken off. With reduce motion on (Settings) it
+  keeps its meaning and drops the lively parts. A live show and Blackout treat it as any
+  content; nothing of the editor reaches the projector.
+- Instructions and errors are said in the inspector, never drawn on the wall: guests read the
+  wall.
+- Guide: docs/design/room-widgets.md (and docs/design/widgets.md); its name in docs/terms.json;
+  CHANGELOG under Added.
+- A message comes from the phone remote's message box (the `message` route exists), OSC or
+  `POST /api/widget/message`. On the phone the box says what will happen: "Write on the wall",
+  with the limit shown as it is typed ("12 of 60 letters").
+- **Ask me first** (on by default for guest links): the guest sees "Sent. Waiting for the host."
+  The host's phone and lumap show a card: "A guest wants to write: Back at six" with **Let it
+  through** and **No**. *No* tells the guest "Not this time." A held message never reaches the
+  wall, the log or the show file. Guest links may only write here if
+  crates/lumap-control/src/web/roles.rs says so: today they have only the lamp and the game
+  pad, so this is a new right the owner switches on per link.
+- **Keep for** wipes a message by itself. *Wipe now* is in the inspector and on the host's
+  phone, for the message somebody should not have sent. No confirmation: wiping is the safe
+  direction.
+- Letters the stroke font lacks are drawn in the panel font; emoji are left out and the phone
+  says so before sending ("Emoji cannot be written in chalk").
+- The stroke letters are the Hershey fonts: a new file in the repository with its credit. A new
+  asset with its own licence is a decision for the owner, as a new dependency is
+  (CONTRIBUTING.md); `cargo deny` does not cover fonts, so add the credit by hand.
+- The photographed note (the second write-up) is a second change: it adds a photo upload, and
+  the photo is deleted once read, as said above.
+- Safety: white strokes at least 4 px wide on a dark wall, written at a hand's speed; the wipe
+  is a soft smear, not a flash; nothing fills the surface with white.
+- Phone remote: this widget lives there; test it in tests/remote/.
+
+Done looks like, added: a test in tests/remote/ sends a message as an owner (written), as a guest with *Ask me
+first* (held, then let through, then refused), and a too-long one (refused with the words); a UI
+test finds *Wipe now* by name.
+
+Frame time: 8 ms a frame at 1920x1080 is the target. Measure it over 200 frames the way
+crates/lumap-session/examples/room_fx_sheets.rs does for room effects (ms a frame, the worst
+frame, 19 in 20 under) and write the numbers in the change.
+
+Split when taken:
+1. Typed words written in strokes, with *Keep for* and *Wipe now*.
+2. *Ask me first* for guest links (the new right and the host's card).
+3. Dust that settles on the real ledge, and the doodles.
+4. "In your own hand": a photographed note written out again.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

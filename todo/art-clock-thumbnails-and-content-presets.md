@@ -13,6 +13,24 @@ Rerun the ignored `render_doc_screenshots` UI test (DX12 locally) so `docs/image
 
 Note (2026-12-14, todos-batch-10): The presets, thumbnails and tests exist, and render_doc_screenshots now saves docs/images/steps/library-widgets.png (batch 10). Left: run that ignored test on a GPU and commit the images.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `WidgetPreset` is in
+`crates/lumap-app/src/editor/panels/steps/content_widgets.rs`; the ignored test is
+`render_doc_screenshots` in `crates/lumap-app/src/editor/ui_tests/mod.rs`.
+`docs/images/steps/` holds five pictures today and no `library-widgets.png`.
+
+What is left is one run on a computer with a GPU (DX12 on Windows, or lavapipe with
+`WGPU_BACKEND=vulkan` here: try that first), then look at the picture and commit it. An
+agent that cannot run it leaves the task and says "not run".
+
+Done looks like: `docs/images/steps/library-widgets.png` is committed, somebody looked at it
+and an art clock tile can be read in it, and the guide page that shows the Library's widgets
+(`docs/design/clocks.md` or `docs/design/widgets.md`) uses it with alt text.
+
+UI/UX: no change in the app. In the picture: the tiles' names must be readable at the size
+the site shows it; if they are not, crop to the widgets row.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -66,6 +66,29 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): crates/lumap-vision/src/features/prepared.rs exists;
+`crates/lumap-vision/src/side/` does not exist (the side code today is
+crates/lumap-vision/src/sides.rs and crates/lumap-vision/src/side_snap/), so "side/peaks.rs" and
+"side/slant.rs" above are new files or mean those. crates/lumap-vision/src/closeup/ and
+crates/lumap-session/src/scan/session_tick.rs exist. `one-clean-photo-in-true-light` is named twice
+under "Needs" (a slip: one name was meant to be another; ask or read docs/plans/one-scan.md). It,
+`sides-carried-by-their-owner`, `outline-from-the-shadow` and `creases-and-steps-meet-exactly`
+are all still open on the list, and are not in `depends` above.
+
+UI/UX: No new controls. What a person notices: a red door in a green wall gets its edge, and the
+light no longer spills along a box's side. The slanted lines add 4 photos (10 to 20 s) at the end
+of a scan, only when a side is still unsure: add them to the time the scan says
+(crates/lumap-session/src/scan/how_long.rs) and to the progress words, in plain language ("One
+more look at 2 edges"), never "slant pass". The thin lines are drawn only inside the projector's
+reach, at normal scan brightness, no flashing. A side that stays unsure keeps its "check" mark on
+the finish sheet as today; nothing fails loudly. It is part of the scan, so it cannot run in a
+live show. Guide: docs/rig/scan-details.md; CHANGELOG when either half lands.
+
+Split when taken (two separate changes, either order):
+1. Edges that only colour shows (small; no new photos).
+2. Slanted lines for stubborn sides (medium; new photos, depends on the second pass).
+Each has its own "Done when" above; each needs its bench number written into the change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

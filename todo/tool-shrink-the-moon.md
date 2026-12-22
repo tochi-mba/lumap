@@ -41,6 +41,52 @@ Done when: a test blurs the wheel by 1, 2, 5 and 10 px and the measured disc gro
 
 Size: small. Wow: 4.
 
+Where it lives (checked 2026-12-22): a set-up tool today is a test pattern on the tool stage.
+`ToolKind` in crates/lumap-session/src/state/tool_stage.rs has one variant, `Pattern`. The stage
+shows a picture pixel for pixel on one projector, over the show, without touching the show or
+its undo history. One click on a tile puts it up; a second click, Escape or *Take it off* takes
+it down; a scan, a check or going live takes it down first; it comes down by itself after 20
+minutes with nobody at the controls (`LEFT_ALONE`). The tiles are in Design, Library, *Set up*
+(`Tile::Pattern` in crates/lumap-app/src/editor/panels/steps/content.rs). All of that is tested
+in crates/lumap-app/src/editor/ui_tests/tool_tests.rs. This tool is a new `ToolKind`. What is new
+is that it takes input while it is up, which a pattern does not: build that once, for all the
+`tool-*` to-dos, in the first one taken. The sharpness bands are in crates/lumap-vision/src/focus.rs; overlays are drawn in crates/lumap-sources/src/overlay.rs.
+
+UI/UX:
+- Where: Design, Library, *Set up*, a tile named **Shrink the moon** with the picture: a wheel of fine spokes with a grey disc in its middle. One
+  click puts it up on the selected projector; a second click, Escape or *Take it off* takes it
+  down. The words on the wall are part of the tool's picture, in letters readable from 3 m;
+  nothing of the editor is ever drawn on the projector.
+- While it is up, the editor shows a small card with the same words as the wall, the controls
+  below and *Take it off*. Every control on it has an accessible name and can be reached and
+  worked by keyboard.
+- The person is often at the wall, not at the laptop: the person is at the projector's focus
+  ring, looking at the wall: nothing needs pressing, and the tone tells them without looking.
+- It cannot start in a live show (the tile is greyed with "Stop the show first"), it comes off
+  when a show goes live, and Blackout and the B key work over it.
+- Guide: docs/rig/test-patterns.md is the nearest page; when there are three tools, give them a
+  page of their own in docs/nav.json. CHANGELOG under Added.
+- On the wall, large: "Turn the focus ring until the moons are as small as they get." When a
+  moon is small enough to fool the eye: "Take one step closer." When one side stays large: "The
+  left side is soft: the projector is not square to the wall."
+- Controls: **Wheels** (1, 3 or 5) and **Tone** (on or off). The tone is quiet, never louder
+  than the music level, and off by default with no camera.
+- Marks round each wheel are words, not colours: "small text", "big text", "shapes only".
+- With a camera on, the thin ring at the smallest size reached is the only thing lumap adds; if
+  the camera's own focus hunts, lumap says so once ("The phone keeps refocusing: trust your
+  eyes") and stops the tone.
+- Nothing is saved and nothing is destructive.
+- Safety: grey and white on black, still, no flashing; the spokes are fine but do not move.
+- `test-patterns-answer-one-question` has a card "Is it sharp?" with a star for focus. That is
+  the same job. Decide with the owner which one ships, or make this the picture on that card.
+
+Done looks like, added: a UI test in tool_tests.rs puts it up from its tile by name, works it by
+keyboard alone, reads the words on the card, and takes it off with Escape; the existing tests
+that a scan, a controller search and going live take a tool off still pass with this tool up.
+Drawing one frame at 1920x1080 takes under 8 ms, timed in a unit test and written in the change.
+
+Size: small, as marked.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

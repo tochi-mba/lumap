@@ -66,6 +66,40 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): the finder is crates/lumap-vision/src/find/mod.rs; what a
+scan found is kept in crates/lumap-session/src/scan/data.rs; the finish sheet that lists it is
+crates/lumap-app/src/editor/panels/scan/mapped.rs (*Use these N*, "Left out: ...", "Press a name,
+or the thing in the picture, to leave it out or use it.") over
+crates/lumap-session/src/scan/map_room.rs (`places`, `place_at`, `map_room`); its UI tests are
+crates/lumap-app/src/editor/ui_tests/map_room_tests.rs. The hand-over note on
+`the-finder-sees-every-face` says a new finder with a worth table (find/worth.rs) is on a local
+branch and "closes with it when merged: ... ten-surfaces-worth-having", and its later note says
+"keep ten-surfaces-worth-having". Read both notes before starting: part of this may already be
+written there. `one-model-of-the-room` is no longer on the list.
+
+UI/UX: the person sees this on the finish sheet after a scan.
+- The chosen ten are the list; the rest are under one line, **More found (7)**, always on screen,
+  which opens to the same kind of rows. A tap on any place in the photo offers the best face
+  there, chosen or not.
+- No scores, grades or percentages on screen. A face that was left out says why in a few plain
+  words when pointed at: "Too small to light", "Too slanted", "Almost the whole picture", "Mostly
+  the edge of the projector's light".
+- Whole or parts: the row for a door offers **Split** into its panels and panels offer **Join**;
+  one tap each, one undo step each.
+- Empty: "lumap found nothing worth lighting here." with what to try: "Turn the room light down
+  and scan again" and *Draw a surface myself*.
+- Every row has a spoken name ("Door, on"), is reachable by Tab and toggled with Space or Enter;
+  chosen and left out differ by a tick and the word, not by colour alone.
+- The phone remote shows the same list if it shows the finish sheet today; if not, leave it.
+- Never during a live show: the finish sheet is an editor screen.
+- Guide: docs/rig/scan.md and docs/design/picking-surfaces.md; CHANGELOG line.
+
+Done looks like, added: a UI test on a synthetic messy room reads at most ten chosen rows and
+"More found (N)", opens it, turns one on by name, and one Undo takes it back.
+
+Size: one change for the choosing (pure, on the bench) and the *More found* line. Split and Join
+belong to `the-room-appears-already-mapped`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

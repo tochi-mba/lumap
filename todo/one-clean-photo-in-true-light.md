@@ -100,6 +100,28 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: UI/UX and the test's way in; read from the code, not run)
+
+The note of 2026-12-20 above already says what exists and how to split it; this adds only
+what a person sees.
+
+UI/UX. No new control.
+- What a person notices: a white box no longer has a bright rim on the wall behind it, and
+  faint sides sit where the real edge is.
+- One sentence, when the fallback curve is used ("With under 200 usable edges use the curve
+  2.2 ... and say so"): it belongs in the scan's details on the done page, in plain words:
+  "This room has few clear edges, so lumap guessed how your camera sees brightness. Edges
+  may be up to a pixel off." Nothing is said when it went well.
+- A scan takes no longer and shows nothing new on the wall: the clean photo comes from
+  photos the scan takes anyway.
+- Old scans without `clean.png` keep working from `camera.png`, silently.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Words to update: `docs/rig/scan.md` (one line under what a scan keeps),
+  `docs/plans/one-scan.md`, `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. The curve and the remaining pull are read back from the scan
+file on disk in a test, since that file is the way the later stages get them.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

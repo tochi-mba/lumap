@@ -37,6 +37,45 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+## Added 2026-12-22 (todo review: as the code stands, UI/UX, done; read from the code, not run)
+
+As the code stands. `PresenceState` in `crates/lumap-core/src/presence.rs` has `Active`,
+`Greeting`, `Resting` and `Dark`, and no "cannot see" state of its own. The presence card
+(`crates/lumap-app/src/editor/panels/steps/ambient/presence.rs`) already shows "Presence:
+Cannot see" with "Camera view is too dark or unavailable to judge presence; holding the last
+state." for the one camera, so part of the idea is there for one eye. "Ignored here", "Pets
+count too" and "Last seen ..." are not found by grep. `crates/lumap-session/src/eyes/` is a
+folder (`mod.rs`, `trust.rs`), not `eyes.rs`. `what-the-camera-should-see` and
+`position-check-stops-flashing-the-room` are no longer on the list.
+
+UI/UX.
+- Where: Ambient workspace, the presence card.
+- One line says what lumap believes and why, in a person's words: "Somebody is here (the
+  sofa camera sees them)", "Nobody is here", or "Last seen 4 min ago. The phone's picture
+  has stopped." The last is the held state; after an hour the clock takes over and the card
+  says so.
+- When the room will not rest because one camera keeps saying somebody, the card names the
+  camera and where ("The desk camera sees somebody by the window") with "Ignore this" beside
+  it, so a television or a poster can be dealt with in one press.
+- "Ignored here" places are drawn on that camera's picture with a way back ("Stop ignoring");
+  a person can also draw one. Removing one is an undo step.
+- The switch "Pets count too", off at first.
+- Nothing about a person is kept or shown beyond "somebody"; no pictures are stored.
+- During a show presence does not drive the wall; the card says "Paused while the show
+  runs". Blackout is untouched.
+- The state is words, not a coloured dot alone; the ignore rectangles can be made and
+  removed by keyboard.
+- Phone remote: the Room role's page shows the same one line if it shows presence today;
+  nothing more.
+- Words to update: `docs/ambient/presence.md`, `docs/ambient/room-switch.md`,
+  `docs/plans/people-and-cameras.md`, `docs/reference/troubleshooting.md` ("The room goes
+  dark while we are on the sofa" and "The room never rests"), `CHANGELOG.md`.
+
+Done looks like: the three tests named above, driven through the editor with two fake
+cameras (sofa somebody and wall nobody stays awake; the sofa camera stuck holds; a drawn
+television for an hour still rests), and a UI test that reads the held sentence on the card
+and presses "Ignore this".
+
 ## Docs & ADRs to update
 
 - User documentation pages:

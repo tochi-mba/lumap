@@ -4,7 +4,7 @@ title: Check direct Sony HID pads on real controllers
 status: open
 priority: 3
 area: game
-files: []
+files: [crates/lumap-sources/src/live_input/gamepad/sony.rs, crates/lumap-sources/src/live_input/gamepad/helper.rs]
 depends: []
 added: 2026-12-14
 ---

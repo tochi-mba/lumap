@@ -35,6 +35,33 @@ Paths: `arcade/` is crates/lumap-core/src/arcade/, `state/` is crates/lumap-sess
 games and the controllers work was merged, not run: line numbers may have moved, so look for the
 function's name.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** `arcade/pose.rs` does not exist yet. A built-in game is a `RoomGame` and an entry in `GameKind` (crates/lumap-core/src/arcade/games.rs; `GameKind::build` makes it). Its tile is on the Game card (crates/lumap-app/src/editor/panels/steps/game.rs, 601 lines: put new UI in a file of its own). `every_built_in_game_has_a_tile_that_plays_it` (crates/lumap-app/src/editor/ui_tests/game_tests.rs) will ask for the tile. "Make the room darker" was not found by grep in crates/: those words are new.
+
+**On the wall:** a bright outline (a star, a teapot, a letter) two pixels of the scan wide or more, on a wall lit with plain soft light so a body throws a shadow. Big digits 3, 2, 1 with three clicks, then the outline holds for one second. Then your own shadow is laid over the outline in a second colour, with the share filled as a number and a word ("Nearly", "Perfect"). A round is about ten seconds; a game is ten shapes and ends on a table of the scores. With music the count is on the beat; with none it is one a second. Nobody in the light for 30 s: the game waits on its first screen.
+
+**UI/UX:**
+- Where: Interactive workspace, Game card, a tile named "Hold that shape" with "1 or 2 at once, or a whole group" under it. Its picture: an outline half filled by a shadow.
+- Without a camera or a scan the tile is greyed and says on the tile which is missing: "Needs a camera" or "Needs a scan of this wall", with the button that leads there (the camera card, or Scan in the Rig workspace).
+- First screen on the wall, before the first shape: "Stand in the light. Face the wall, not the projector." This is also the safety rule: nobody is asked to turn and look into the lens.
+- Shadow too faint: on the wall "I cannot see your shadow" and on the card "Make the room darker, or stand closer to the wall", with **Try again**. Camera stopped: the game pauses and the card says so, with **Stop game**.
+- "Nothing is saved: the pictures are gone after two seconds" is on the tile's hover text and in the guide. No picture of a person is written to disk or sent to a phone.
+- Stop is the card's `Stop game` (Esc), as for every game. Blackout still works while it runs. Nothing of the editor is drawn on the wall.
+- Phone remote: the phone's Game tab starts and stops it the way it does the other games; check how that tab gets its list before adding anything.
+- Every new control has a spoken name; the score is said in words and a number, never by colour alone.
+
+**Safety:** the plain light is never full white (hold it under about 70 % and warm); the count changes once a second, so far under three flashes a second; the result does not flash.
+
+**Frame time:** 8 ms a frame. The shadow is compared only once a round, off the frame's thread; the frame itself draws an outline and a picture. Measure the game's `step` and draw over 600 frames at 960x540 in a release build and give the median and the worst in the pull request.
+
+**Done looks like, besides the test above:** a UI test finds the tile by name, sees it greyed with its reason when there is no camera, and plays a round with a fake shadow through the Game card; the guide (docs/interactive/each-game.md, docs/interactive/room-games.md) has the game; CHANGELOG.md has a line.
+
+**Split when taken:**
+1. The last two seconds of shadows with their times, and the score of a shadow against an outline (pure, tested at delays 0, 0.3 and 1.5 s).
+2. The game, its tile, the words and five outlines, for one player.
+3. Two players, the group shape, and the other fifteen outlines.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

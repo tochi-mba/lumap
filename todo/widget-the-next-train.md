@@ -52,6 +52,61 @@ dark coaches.
 
 Size: medium. Wow: 4
 
+Where it lives (checked 2026-12-22): a widget kind is a variant of `WidgetKind` in
+crates/lumap-core/src/project/widget.rs. Adding it to `WidgetKind::ALL` gives it a Library tile
+by itself (`WidgetPreset::ALL`, `label` and `blurb` in
+crates/lumap-app/src/editor/panels/steps/content_widgets.rs), in Design, Library, *Widgets*. Its
+settings are drawn by crates/lumap-app/src/editor/panels/steps/ambient_widget_inspector.rs.
+Widgets are drawn in crates/lumap-sources/src/widget/ and never see the scan. Things that use
+the real room (ledges, edges, pins) are room effects, drawn in crates/lumap-vision/src/room_fx/
+from `RoomFields`. `room-effects-read-live-information` (open) is the groundwork that lets one
+thing do both. This to-do waits for it. UI tests: crates/lumap-app/src/editor/ui_tests/ambient_widget_tests.rs and
+content_tests.rs. Phone routes: crates/lumap-control/src/web/widget_routes.rs (`tile`, `habit`,
+`message`), tested by tests/remote/. Pins are made in Map, *Tools*, *Pin a point*, and need a
+scan.
+
+UI/UX:
+- Where: Design, Library, *Widgets*, a tile named **The next train** (the owner may rename) whose
+  moving picture is a small lit train on a shelf, nearly at a platform lamp. It belongs in whichever group `widgets-are-easy-to-find-and-set`
+  makes. One click puts it on the selected surface; with none selected the tile says "Pick a
+  surface first". Press the tile on a second surface and it is a second one with its own
+  settings.
+- Settings are in the inspector under the names given above, each with an accessible name
+  (`labelled_by` for fields and sliders) and a default that works with nothing typed. Each gets
+  a parameter address so OSC, MIDI, cues and undo work.
+- It fades in when put on and fades out when taken off. With reduce motion on (Settings) it
+  keeps its meaning and drops the lively parts. A live show and Blackout treat it as any
+  content; nothing of the editor reaches the projector.
+- Instructions and errors are said in the inspector, never drawn on the wall: guests read the
+  wall.
+- Guide: docs/design/room-widgets.md (and docs/design/widgets.md); its name in docs/terms.json;
+  CHANGELOG under Added.
+- The calendar is a file (`.ics`) picked with the widget's file chooser, or typed lines
+  (`14:30-15:00 Dentist`), as the Day agenda reads now. The inspector says why online calendars
+  are not fetched: "Export your calendar to a file. lumap does not ask for your account."
+- *Show titles* is off by default: only the time is on the wall. Places, notes and guests are
+  never shown.
+- The file's age is said in the inspector ("Timetable from 3 December") and on the wall when
+  it is over a week old (TIMETABLE OF 3 DEC), as above. No file: NO TIMETABLE, and the
+  inspector offers *Choose a file* and *Type the times*.
+- A file that cannot be read: "This is not a calendar file lumap can read. Export it again as
+  .ics." The wall keeps the last timetable.
+- The platform's time is at least 90 projector px tall. *Whistle* (sound) is off by default.
+- **Shelf shows** (1 to 6 hours) and **Platform end** (left or right) have those names.
+- No scan: the line is the surface's bottom edge.
+- Safety: a row of small bright windows moving slowly; the signal changing is a colour and a
+  position change (the arm drops), never a flash.
+- Phone remote: nothing.
+
+Done looks like, added: a UI test types two events and reads the age line; a render test that with *Show titles*
+off no title is in any frame; the tests above.
+
+Frame time: 8 ms a frame at 1920x1080 is the target. Measure it over 200 frames the way
+crates/lumap-session/examples/room_fx_sheets.rs does for room effects (ms a frame, the worst
+frame, 19 in 20 under) and write the numbers in the change.
+
+Size: medium, as marked.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

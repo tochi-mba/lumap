@@ -35,6 +35,44 @@ code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, doc-links): 2026-12-15, keyword audit: the list of words is docs/terms.json (docs-links-2-one-term-list), which makes the glossary and the app's tooltips; a word renamed here is renamed there, and the old one goes into 'also' so the search and Ctrl+K still find it. Words with two meanings found while reading: stage (Stage view, a game's stage), bar (music, a strip on the screen), window (a mask, a projector window, the app), Arcade (a difficulty, the old launcher), deadzone (a stick) and dead zone (the companion), Companion (the AI Companion, Bitfocus Companion). Same thing, several words: room spot, mapping and Room mappings; wall notice and Wall toast; output and projector; gamma match and blend gamma. The glossary is docs/reference/glossary.md now, not docs/glossary.md.
 
+## Added 2026-12-22 (todo review: as the code stands, UI/UX, done; read from the code, not run)
+
+As the code stands. Some of the list is in the app already: "Practice wall"
+(`crates/lumap-app/src/editor/panels/show_mode.rs`, `shell_chrome.rs`) and "End blackout"
+(`END_BLACKOUT` in `crates/lumap-app/src/editor/panels/shell.rs`). There is no single
+`words.rs` of constants for the whole list (`crates/lumap-sources/src/widget/words.rs` in
+the front matter is the widgets' words; `first_light/words.rs` is one card's).
+`xtask/src/screen_words.rs` exists and reads the strings on the screen; it has no list of
+old words to refuse yet. `crates/lumap-session/src/state/wall_says.rs` is the line above the
+canvas. `docs-links-2-one-term-list` is no longer on the list; `docs/terms.json` is.
+
+Before starting, grep each word of the list and each old word it replaces, and write the
+table (old word, new word, where) into this to-do, so the reviewer can check the change
+against it.
+
+UI/UX. This is all words.
+- A person who learned "Live", "Room" or "Songs" on one screen finds the same word for the
+  same thing on every other screen, in the guide and on the phone remote
+  (`crates/lumap-control/assets/remote.html`).
+- Nobody loses their way: Ctrl+K and the guide's search still find a thing by its old word
+  (the old word goes into `also` in `docs/terms.json`).
+- The bumped-projector message: it stays until it is seen to, on the line above the canvas,
+  with its next step as a button ("Put it back"), and goes when it is done. It is never
+  shown on the projector, and during a show it is on the live screen where the operator
+  looks.
+- Words that are also spoken names for a screen reader change with them, so the UI tests
+  that click by label change in the same commit.
+- Shortcuts, OSC addresses and file formats do not change: only what is read.
+- Words to update: every guide page that uses an old word, `docs/reference/glossary.md` (made
+  from `docs/terms.json`), then `cargo xtask docs`; one `CHANGELOG.md` line that lists the
+  renames.
+
+Done looks like: `cargo xtask check-docs` fails on a planted old word in an on-screen string
+and passes on the tree; a UI test finds the bumped-projector line still there after ten
+seconds and gone after "Put it back"; a test in `tests/remote/` for any word changed on the
+phone. The to-do says to do the renames as one change with nobody else in those files:
+claim it, say so, and do the stay-until-seen message as a separate, earlier change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -54,6 +54,48 @@ Read from the code on 2026-12-15, not run: line numbers may have moved. Read fro
 2026-12-15, before the camera worker's changes were merged, and not run on the rig: line numbers
 may have moved. The sums for the patchwork come from a made-up model, not from real pictures.
 
+Where it lives, checked 2026-12-22: the camera's card is
+crates/lumap-app/src/editor/panels/steps/camera.rs (`card`, `scan_card`) with camera_slots.rs;
+the game card is steps/game.rs; steps/room.rs holds the room effects and paint; finding a
+controller is crates/lumap-session/src/scan/beacon.rs with tests in beacon_tests.rs;
+crates/lumap-app/src/editor/live.rs; the game pointer is
+crates/lumap-session/src/state/game_input.rs. UI tests: crates/lumap-app/src/editor/ui_tests/
+camera_tests.rs and game_tests.rs. `what-the-camera-should-see` is no longer on the list, so a
+measured delay exists. Guide: docs/rig/camera.md and docs/rig/phone-camera.md.
+
+UI/UX, added to the words above:
+- Where: one line on the camera's row in Rig, Camera, and the same line beside each thing that
+  cares (hand painting, Room Breaker, zones). Same function, same words everywhere.
+- The four verdicts are given above. Each carries its number for the expert at the end, in
+  seconds ("1.6 s behind"), never in milliseconds and never the word "latency" or "lag".
+- Each "too slow" line has exactly one button with the way out: *Use the laptop's webcam*,
+  *Point with a controller* or *Try the phone by cable*. After *Try the phone by cable* the card
+  shows both numbers side by side ("Wi-Fi 1.6 s, cable 0.3 s") and keeps the better.
+- Not measured: "Speed not measured yet." with **Measure it** (a few seconds, says so). Nothing
+  is greyed on a guess.
+- A feature that is too slow is not hidden and not blocked: it says the line and still lets the
+  person try. Blocking on a wrong measurement is worse than a laggy brush.
+- Find the controller: while it looks, the wall goes black for the photos (say on screen
+  "Finding your controller: the wall goes dark for a moment"), the controller's light flashes
+  three times (slow flashes, well under 3 a second), and the result is words: "Found it, by the
+  shelf." or "Could not see the controller's light. Hold it up facing the camera and try again."
+  Never blame the light when the camera was simply late. It must not start in a live show
+  (greyed with "Stop the show first").
+- Verdicts are text, not a coloured dot; every button has an accessible name.
+- Phone remote: the verdict line is shown where the phone is the camera.
+- CHANGELOG under Changed.
+
+Done looks like, added: a UI test sets a fake delay of 1.6 s and reads the verdict on the Camera
+card and beside Room Breaker by name, with the one button; the beacon test with a camera 3 s
+late runs through the real session tick, not the pure function alone.
+
+Split when taken:
+1. The pure function from delay to verdict, and the line on the camera's card and beside each
+   feature.
+2. Finding the controller through a late camera (waits, black wall, new pictures only, off the
+   drawing thread, three flashes, the right camera's scan).
+3. *Try the phone by cable* with the two numbers.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

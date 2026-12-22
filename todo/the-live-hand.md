@@ -42,6 +42,58 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
 
+Where it lives (checked 2026-12-22): the safety bus is
+crates/lumap-app/src/editor/panels/steps/bus.rs (GO, *Back*, *Stop all*, *Blackout*, *Master*,
+*Music level*, *GO guard*); the live console is crates/lumap-app/src/editor/panels/show_mode.rs;
+the keys are in crates/lumap-app/src/editor/shortcuts.rs (B is blackout, Space is GO) and B also
+works in the projector's own window (crates/lumap-app/src/editor/outputs.rs); the cue transport's
+OSC addresses are handled in crates/lumap-control/src/lib.rs (`/cue/go`, `/cue/back`); the
+phone remote is crates/lumap-control/src/web/routes.rs with assets/remote.js, tested by
+tests/remote/live.test.mjs; UI tests are crates/lumap-app/src/editor/ui_tests/bus_tests.rs and
+live_safety_tests.rs. The button is called *Blackout* in the code; "Panic blackout" above was not
+found by grep.
+
+UI/UX:
+- Where: on the safety bus and the live console, only while a show runs. Before a show they are
+  not there (not greyed).
+- Exact words: **Hold here**, **Next part**, **Calmer**, **Bigger**, **Plain light**, **Black,
+  music on**. While held, *Hold here* reads **Go on** and shows which bar it will leave on;
+  *Plain light* reads **Back to the show**. Hover and the screen reader say what each does in
+  one sentence ("Stay in this part of the song until you press again").
+- A state is never colour alone: the held button carries the word and a ring.
+- Mistakes: pressing *Next part* twice does not skip two parts (the second press is ignored
+  until the bar comes; say "Already going at the next bar"). *Hold here* with outside music:
+  "Only the light holds; lumap cannot loop music it does not play."
+- Failure: the player dies mid-song: the bus says "The sound stopped. Lights carry on." with
+  *Start it again here*. Another output takes over the sound: say which, in its ordinary name.
+- None of these is destructive and none needs a confirmation: a confirmation in front of people
+  is the wrong moment. *Plain light* and both blacks are undone by pressing again.
+- *Blackout* and the B key must work exactly as before, over every one of these states, and
+  lifting blackout returns to the state underneath (held, plain light).
+- Nothing of this may draw editor UI on the projector. *Plain light* is content on the mapped
+  surfaces only: warm, under full white, faded in over half a second, never a flash.
+- Keyboard: each has a key shown on the button (settle them with docs/reference/shortcuts.md so
+  none collides with Space, B, Escape). OSC: `/cue/hold_part`, `/cue/next_part`, `/show/calmer`,
+  `/show/bigger`, `/show/plain_light`, `/show/black_music_on` (names to settle; list them in
+  docs/reference/osc.md). Controller pads: mappable as the other bus actions are.
+- Phone remote: the same six on the live page, same words, large enough for a thumb, for the
+  roles that may run the show (crates/lumap-control/src/web/roles.rs); a guest link never sees
+  them.
+- Narrow window: they fold into *More*, with *Plain light* and both blacks always out.
+- Guide: docs/perform/console.md and docs/perform/when-something-fails.md; CHANGELOG under
+  Added.
+
+Done looks like, added: a UI test in bus_tests.rs finds each button by name only in a live show,
+presses each and reads its held words; live_safety_tests.rs shows B still blacks out and comes
+back over *Plain light* and *Hold here*; a test in tests/remote/live.test.mjs presses each from
+the phone; an OSC test sends each address.
+
+Split when taken:
+1. *Black, music on* and *Plain light* (they need nothing else and are the two that save a show).
+2. *Hold here* and *Next part* (the song loop and the bar clock; fake player tests).
+3. The sound failure words and *Start it again here*.
+4. *Calmer* and *Bigger*, after `a-show-with-a-story`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

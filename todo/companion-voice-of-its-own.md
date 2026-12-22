@@ -4,7 +4,7 @@ title: A natural voice for the companion, made on this computer
 status: open
 priority: 3
 area: companion
-files: []
+files: [crates/lumap-sources/src/voice.rs, crates/lumap-app/src/editor/panels/steps/companion_studio.rs]
 depends: []
 added: 2026-12-15
 ---
@@ -45,6 +45,51 @@ and shows a guest where the light switch is by lighting the wall around it.
 Paths: `core`, `session`, `app`, `sources`, `control`, `vision` stand for crates/lumap-core/src
 and so on; `mod.rs` alone is crates/lumap-core/src/companion/mod.rs. Read from the code on
 2026-12-15, not run: line numbers may have moved.
+
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `trait Speaker` is in
+`crates/lumap-sources/src/voice.rs` (about line 91); the Windows voice is started from
+`crates/lumap-sources/src/live_input/os.rs` (the TTS launcher); the studio is
+`crates/lumap-app/src/editor/panels/steps/companion_studio.rs`; optional downloads follow
+`installer/fetch-models.ps1`. `companion-one-safe-voice` is no longer on the list (done or
+renamed): the `Speaker` trait is there to build on. The numbers in "Order to build" and
+"Think bigger" (1, 9, 6, 3, 7...) point at a plan that is not in this file; they are
+background, not part of this task.
+
+Not ready to build: three things come first and each can stop it. Do them as a study and
+write the result in an ADR:
+1. the licence of the Pocket TTS program and of each of the six voices (CC0 or CC-BY only;
+   no GPL part), with the links;
+2. the start time and the load on the owner's laptop while a show plays (give it up if a
+   frame drops);
+3. the owner's yes to lumap hosting the voice files itself (the upstream page wants an
+   account), with the credit CC-BY asks for. Hosting and publishing are his to allow.
+
+Done looks like, added: the fake-helper tests go through the `Speaker` trait as the
+companion uses it. A test that with the download absent the Windows voice speaks and one
+line says so. A UI test in `ui_tests/companion_studio_tests.rs` finds each voice by name,
+its licence line beside it, and presses *Listen*. Nothing is downloaded without a press.
+
+UI/UX:
+- Where: the **AI Companion** card's studio, a row *Voice*. A list of names a person can
+  tell apart ("Warm", "Bright", ...; not file names), each with *Listen* and its credit in
+  small words. The plain Windows voice is first in the list and always there.
+- First time: "A more natural voice is a 90 MB download. It runs on this computer and
+  needs no internet after that. *Download it* / *Keep the plain voice*". Progress in words;
+  failure says why and keeps the plain voice.
+- *Listen* speaks one short line at the room's volume, and never during a live show.
+- Too heavy on this computer: it goes back to the plain voice by itself and says once:
+  "The natural voice made the picture stutter, so lumap went back to the plain one."
+- In deep night the voice is quieter with the soft echo; a switch *Speak at night* decides
+  whether it speaks at all (check what the night settings already offer and use that).
+- No cloning: there is no way to add a voice from a recording. Say so in the guide.
+- Deaf users and muted rooms: everything it says is also on the wall or the card as text,
+  as today.
+- Docs: `docs/interactive/companion.md`, the credits in `NOTICE.md`; CHANGELOG.
+
+Split when taken: 1. the study and the ADR; 2. the helper as a second `Speaker` with
+fail-over, behind the fake; 3. the list of voices with *Listen* and the download.
 
 ## Docs & ADRs to update
 

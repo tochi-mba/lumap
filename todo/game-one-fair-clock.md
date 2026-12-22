@@ -48,6 +48,26 @@ Paths: `arcade/` is crates/lumap-core/src/arcade/, `state/` is crates/lumap-sess
 games and the controllers work was merged, not run: line numbers may have moved, so look for the
 function's name.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** crates/lumap-session/src/state/beat.rs (the judging windows), crates/lumap-core/src/arcade/beat.rs, cool.rs and table.rs, crates/lumap-session/src/state/game_input.rs. The speaker's delay is not built here: it comes from todo/sound-delay-that-measures-itself.md.
+
+**UI/UX:**
+- Where: the same place as the Sound delay setting that the other to-do adds (one setting, never two). A button beside it: **Check the timing** ("20 seconds: tap with the sound, then with the light").
+- On the wall during the check: "Tap any button on each click" (no light), eight clicks; then "Now tap on each flash of the ring" (no sound), eight soft pulses of a ring, one a second, never full white. A bar shows 8 of 8.
+- Result in plain words with the number for experts: "Your speaker is 0.22 s late. Games now allow for it." and **Keep** / **Try again**.
+- Taps too uneven (spread over 80 ms): "That was too uneven to use. The old value stays." with **Try again**.
+- Keyboard and phone can tap too (Space; the phone's big button), but the value is measured for the way of playing that tapped; say which: "Measured with a controller".
+- Not offered during a live show (it draws on the wall); the button is greyed and says "Not during a show".
+- Undo: **Keep** is one undo step back to the old value.
+- Spoken names for the button and the result. The guide: docs/interactive/room-games.md, a short part "If presses feel late". CHANGELOG.md: one line.
+
+**Safety:** the ring pulses once a second, soft-edged and dim; nothing flashes.
+
+**Done looks like, besides the two tests above:** a UI test presses **Check the timing**, feeds sixteen taps through the real controller input and reads the result line; another feeds random taps and reads the refusal.
+
+**Split when taken:** 1. `beat_for_game` gives the beat to draw and the beat to judge, with the pad's and the phone's allowance (bot test). 2. The 20 second check and its words. 3. The camera player in Cool Wall judged on the picture from the moment of the strike.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

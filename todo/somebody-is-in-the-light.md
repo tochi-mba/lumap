@@ -8,7 +8,6 @@ files: [docs/ambient/presence.md]
 depends: []
 added: 2026-12-15
 ---
-
 Grows the beam dimming that came with the side camera (crates/lumap-session/src/beam.rs);
 beam-dimming-on-the-real-rig is its check with real people.
 
@@ -74,6 +73,30 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Checked against the code 2026-12-22
+
+- `crates/lumap-session/src/beam.rs`, `crates/lumap-app/src/editor/beams.rs`, `crates/lumap-app/src/editor/panels/steps/beam_ui.rs` exist (so "the branch merged" is met). Tests: `ui_tests/beam_tests.rs`, `crates/lumap-session/src/scan/dimming_tests.rs`. The guide is `docs/rig/beam-dimming.md`; it says "This is a comfort and not a safety device: do not look into the lens."
+- **The tick box in the app is called "Eye-safe beam dimming with CAMERA"** (`beam_ui.rs`, about line 17). That name promises what the guide and this task say it is not. Rename it in this change, for example "Dim the light on people (with CAMERA)", and keep "eye-safe" out of every label.
+- "People walk here" is not found by grep: new. `docs/presence.md` and `docs/ambient/presence.md` both exist; the guide page in the nav is the second.
+
+## UI/UX (beyond the words in the table above)
+
+- Where: Rig, the camera's card, the tick box above. The card's one line says how well it can work with this camera (the three sentences in the table), with the measured delay as a number for an expert.
+- First time it is switched on, the comfort sentence is shown once and must be answered with *I understand* before it turns on; it stays readable on the card afterwards.
+- *People walk here*: Design, a tool that draws an area on the projection ("Draw where people walk, for example the path to the sofa"). It is a mask kind, so it has handles, keyboard nudges, a name, one undo step, and works with no camera. Its hover: "Never brighter than 40 % here."
+- *People welcome* on a surface is a tick with an accessible name; its hover says what it means and what it still protects: "Light stays on people here (costumes, shadow games). Heads are still kept dim."
+- Camera lost: 30 % and "The camera stopped, so lumap cannot see people. The picture is dimmed to be gentle. Fix the camera or turn dimming off." *Retry camera* / *Turn dimming off*.
+- No sudden white and no flash: every change of brightness eases; the 0.5 s limit in point 6 is tested.
+- Live show: dimming keeps working in a show; its messages are in the editor and on the host's phone page, never on the projector. Blackout always wins.
+- Phone remote: the host page shows "Dimming on people: on / camera lost"; no control needed.
+- Guide: `docs/rig/beam-dimming.md`, `docs/ambient/presence.md`. `docs/terms.json` for the renamed tick box and "People walk here". CHANGELOG under Changed. This is about light on people: reviewer who did not write it, and a try-out card (beam-dimming-on-the-real-rig is the real check).
+
+## Split when taken
+
+(1) Never black: the 8 % grey patch, the width from speed and delay, no sudden white; replaces `Hold`. With the rename of the tick box. (2) The three ways chosen from the delay, any scanned camera, the very-close case, camera lost at 30 %. (3) *People walk here* (the mask kind, no camera needed). (4) *People welcome* with the head guard.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -88,3 +111,5 @@ and the sums behind this are in docs/plans/people-and-cameras.md.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C1-C3): this task owns the rule for light and people. Proposed, for the owner to confirm (decision D1 in todo/owner-decisions-2026-12-22.md): light stays off people, heads most of all, with one exception - a face lumap was asked to follow (face-follow-a-face-with-light), and then a dark patch sits over each eye always. The number for a lost guard camera (8 %, 30 % or black) is settled here and beam-dimming-on-the-real-rig tests whatever this says. The name on screen must not say 'Eye-safe': this is a comfort, not a safety device.

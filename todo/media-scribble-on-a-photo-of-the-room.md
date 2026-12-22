@@ -38,6 +38,42 @@ stray pixels; on the rig a circle drawn round the light switch sits round the li
 
 Size: small. Wow: 4.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, safety, done; read from the code, not run)
+
+As the code stands. Not built. `SourceKind::RoomView` and `lay_over_room` are in `crates/lumap-session/src/room_view.rs`; opening a file in the person's own program is in `crates/lumap-sources/src/live_input/os.rs` (platform code stays there). The scan's `camera.png` is handled in `crates/lumap-session/src/scan/`. The card "Design on the room" is in `crates/lumap-app/src/editor/panels/steps/roomview.rs`. Unlike the other Project Media ideas it does not wait for `media-bring-it-to-life`; decide whether its tile goes under that header later or on the "Design on the room" card now.
+
+On a real bedroom wall. A moustache drawn on the photo of the clock sits on the real clock: thin hand-drawn lines, thickened to 3 pixels, glowing a little and wobbling gently like drawn film.
+
+UI/UX.
+- Where a person finds it: Design workspace, Library tab, the filter "Project Media", under
+  the header "Bring it to life" that `media-bring-it-to-life` adds (grep for "Bring it to
+  life" in `crates/` finds nothing yet). The tile is called "Scribble on a photo of the room"; its picture: a photo of a room with a pen line on it, and the same line on the room.
+  The same name is in a media tile's right-click menu.
+- Two clicks: the tile, then nothing more: the room's photo opens in the program that opens pictures on this computer. A line in lumap says "Draw on the photo, then save it. Your drawing will appear on the room." with "Send the photo to my phone instead" and "I have finished".
+- Under the tile, one line on what is kept: "Keeps: your ink only, with the show. The copy of the room photo is deleted when you finish."
+- When it cannot work it says why and what to do next: no scan ("This needs a scan of the room" with the button that starts one); no program opens pictures ("lumap could not open a paint program. Open this file yourself:" with the path and "Show in folder"); the program saved another size or nothing changed ("lumap found no new drawing in the saved photo. Draw with a strong colour and save again.").
+- Undo: adding it is one undo step. Each save is one undo step, so Undo takes the last scribble off the room.
+- During a show: it is for building a show; during a show a save changes nothing and the laptop says so. Nothing of the paint program is ever on the projector. Blackout covers it like any content, and it never puts editor UI on
+  the projector.
+- Every button and slider has a spoken name and is reached with Tab; no state is told by
+  colour alone.
+- Phone remote: "Send the photo to my phone instead" shows a code; the photo leaves this computer only when that button is pressed, as the to-do says.
+- Words to update: `docs/design/library.md` and `docs/design/design-on-the-room.md`, the new names in `docs/terms.json`,
+  `cargo xtask docs`, one line in `CHANGELOG.md`.
+
+Safety and cost.
+- At most three flashes a second and no large area at full white: thin lines on black; the wobble is slow and small.
+- It is drawn off the frame loop, as room effects are (`RoomSource` in
+  `crates/lumap-session/src/room.rs`), so a frame of the show still takes 8 ms or less with it
+  up. Measure: a test in release prints the time of one draw at 1920x1080, the number goes in
+  the hand-back, and on the rig the count of missed pictures
+  (`crates/lumap-session/src/missed.rs`) stays at none.
+
+Done looks like, besides the above: a UI test (beside
+`crates/lumap-app/src/editor/ui_tests/room_fx_tests.rs` and `library_menu_tests.rs`) clicks
+the tile, (the test) writes a scribbled copy of the scan photo to the watched file as a paint program would, finds the source in the show, and Undo takes it out; the one under "Done when" (a JPEG save gives back the ink with under 1 % stray pixels), and a test that the copy of the room photo is gone after "I have finished". What needs
+the rig is a card in `tryout/`, never a claim.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -46,6 +46,63 @@ the code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, every-control): From the audit of every control: the two messages a person sees hold raw addresses, 'move a control to map it to /surface/logo/opacity' and 'forgot the control for /show/master' (state/control.rs:409,435), and while opacity waits for a fader there is no way out beside the button (surface_precise.rs:88). The function from address to words is in controls-hands-and-lamps; use it here too.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done, split; read from the code, not run)
+
+Where it lives, checked by grep. `parse` and `translate` are in
+`crates/lumap-core/src/midimap.rs`; `MidiMode` there has `Fader`, `Button` and `Switch` and
+no `Turn`, and there is no pitch bend key. The listener is `crates/lumap-control/src/midi.rs`,
+the learn state in `crates/lumap-session/src/state/control.rs` and `control_midi.rs`, the
+card in `crates/lumap-app/src/editor/panels/steps/midi.rs` (its words today: "Waiting for a
+control", "Controller heard", "Forget ...") and `control_menus.rs`. "Map a control" is not in
+the code. `remote-taps-land-and-say-so` and `controls-hands-and-lamps` are no longer on the
+list, so the function from an address to words that the note asks for must be found (grep
+the right-click parameter menu, `crates/lumap-app/src/editor/panels/param_menu.rs`) or
+written here.
+
+UI/UX.
+- The word MIDI is not on the screen where a plain word does: "controller", "knob", "fader",
+  "pad". An expert still finds "MIDI" in the search (Ctrl+K) and in the guide.
+- Plugging one in says, once, on the status line and on the card: "Your controller is ready:
+  the first fader is the master, the first pad is GO." only when a starter map matched, and
+  "Use this map" / "No thanks" beside it. Never forced.
+- "Map a control" on the controllers card turns map mode on. Every control that can be
+  mapped gets a thin outline; the status line says "Click something on the screen, then move
+  a knob or press a pad". A click arms it: "Now move the control for Door brightness". A
+  clear move (8 steps, or a press) maps it: "The second knob now moves Door brightness".
+  Escape, or "Done", leaves map mode; there is always a way out besides the button.
+- Messages name things in words, never raw addresses: "Door brightness", not
+  `/surface/door/opacity`. The address is on hover, for the expert.
+- Pick-up: a fader that stands elsewhere does nothing until it passes the value, and the
+  card says "Move the fader up to meet 60 %". Per control it can be turned off ("Jump to
+  the fader at once").
+- Mistakes: a trembling knob no longer steals the learn (the clear-move rule); mapping a
+  control that is already mapped asks "This knob moves Master. Use it for Door brightness
+  instead?"; a controller unplugged says so and its maps are kept.
+- "Forget" is undoable; forgetting every map asks first.
+- During a show, map mode is off and cannot be turned on; mapped controls work, and blackout
+  from a pad works whatever else is happening.
+- The outline in map mode is not the only sign: each mappable control's hover and spoken name
+  gain "can be mapped", and mapped ones say what moves them.
+- Pads light up to show state where the controller is one lumap has a colour table for;
+  otherwise on and off only.
+- Phone remote: nothing new.
+- Words to update: `docs/rig/controllers.md` and `docs/perform/control.md`, new names in
+  `docs/terms.json`, `CHANGELOG.md`. (The Docs list below names the phone remote page, which
+  this does not touch.)
+
+Done looks like: core tests for pick-up from both sides, an endless knob, pitch bend and an
+echo within 50 ms; a UI test turns on "Map a control", clicks a slider, feeds a fake
+controller's messages and finds the map and its sentence; an old show file with maps opens
+unchanged; with a fake output device the master's light follows a fade.
+
+Split when taken (the to-do says large, and that b, c and d alone are small).
+1. Pick-up, endless knobs and pitch bend in `midimap.rs`, with the card's "move up to meet"
+   line.
+2. Map mode, the clear-move rule and messages in words.
+3. Lights back to the controller.
+4. Two or more devices.
+5. Starter maps and the "ready" sentence.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -65,6 +65,24 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-vision/src/outline.rs`, `graycode.rs`, `crates/lumap-session/src/outline_surface.rs` exist as named. `side/carry.rs` is new. Check `correspondence.rs`, `lens.rs` and `homography.rs` are still beside `outline.rs` before starting (there is a `correspondence_tests.rs` in `crates/lumap-vision/src/`).
+
+## UI/UX
+
+No new control and no new words. What a person sees after the next scan: surfaces on things that stand off the wall (a box, a shelf, a lamp) reach their real edges, with no dark gap inside and no light spilling onto the wall behind. A side lumap could not measure is still pulled in by the guard and is marked unsure in words where found things are listed, as today.
+
+Old shows are not changed: surfaces already made keep their corners. Only a new scan or a new *Snap to edges* uses the new sides. Say that in the CHANGELOG under Changed, so nobody expects an old show to move.
+
+The half-pixel fix shifts every reading a little: goldens for scans and any saved numbers in tests will change. Change them in the same change, with the reason in the commit. Guide: `docs/rig/scan-details.md` if it describes the 4 px pull. A try-out card for "no light from the box's side lands on the wall".
+
+## Test that drives the real way in
+
+Besides the synthetic figures: a whole fake scan of the bench's box 30 cm in front of a wall (`cargo xtask scan-bench` rooms, see scan-bench) ends with the box's surface sides within 1 projector px.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

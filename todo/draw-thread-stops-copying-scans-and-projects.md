@@ -1,0 +1,18 @@
+---
+id: draw-thread-stops-copying-scans-and-projects
+title: Speed: the draw thread stops copying scans, the whole project and film frames every frame
+status: open
+priority: 2
+area: perf
+files: []
+depends: []
+added: 2026-12-22
+---
+Performance audit 2026-12-22, read from the code, nothing timed: every cost is an estimate. The frame loop is mostly sound (content, room effects, video, logging and the flight recorder are off the draw thread; caches are bounded). feed_expect_from copies each scan's white, black and correspondence map on the draw thread every 50 ms (lumap-session vision.rs 389-391), roughly 10-23 MB per projector per call - the biggest uncovered cost. in_camera walks every camera pixel on the draw thread every 150 ms per shadow projector (lumap-app editor/live_camera.rs 163, 652); camera-expectation-off-frame-loop covers the render beside both, not these. Ambient, night and the companion clone the whole Project up to three times per projector per frame (lumap-session helpers.rs 124, 133, 137); SyncStamp::of deep-copies sources, surfaces and outputs every frame (content_thread.rs 58-61). Films decode in software at up to 1080p RGBA whatever size they show at (video/mod.rs 116) and each 8.3 MB frame is uploaded on the draw thread (lumap-render gpu_draw.rs 244). Smaller: full-size box-filtered film thumbnails every 250 ms, undo holding 500 steps of two whole Projects, the consent book read every 3 s, remote state rebuilt at 4 Hz, room-effect buffer copies, per-upload mip rebuilds. No UI: nothing a person sees changes except smoothness. Done: scans are shared by Arc, the project is borrowed or versioned, films decode at the size shown; each change carries a before and after from the flight recorder on a three-projector show. Split when taken.
+
+## Docs & ADRs to update
+
+- User documentation pages: list `docs/<section>/<page>.md` files (or note N/A if internal).
+- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
+- Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
+- Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.

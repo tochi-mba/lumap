@@ -74,6 +74,34 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `BezierMesh` is in `crates/lumap-core/src/warp/mod.rs`; `crates/lumap-session/src/outline_surface.rs`
+and `crates/lumap-app/src/editor/scan/align/run.rs` exist; `mesh_fit.rs` and `flatness.rs` do not yet.
+`depth-for-every-reading`, named under Needs, is done (`docs/adr/0010-depth-for-every-reading.md`).
+
+UI/UX:
+- The person sees a verdict per surface where the scan lists what it found: "Flat", "Gently
+  curved" or "Two faces", in words. "Gently curved" offers one button, "Follow the curve",
+  which turns the surface into a mesh; "Two faces" offers "Split it here". Neither is done
+  without the click, and each is one undo step.
+- When the camera stands too close to the projector to tell: "Looks flat from here." With
+  too few readings nothing is said.
+- The mesh made this way is an ordinary mesh: the person can still drag its points, and the
+  card says "Shaped from the scan" until they do.
+- The grid photo is part of the alignment check (`docs/rig/alignment.md`): the wall shows a
+  ruled grid for a moment, so it is refused during a show and during blackout with the
+  reason.
+- No numbers in the main line; the bow in millimetres is in the details for the expert.
+- Guide: `docs/rig/scan.md` (what the three words mean), `scan-details.md` (the tests and
+  their numbers); `CHANGELOG.md` line; a `tryout/` card for the curtain and the plain wall.
+
+Split when taken (the text holds two plans; the small one first):
+1. `flatness.rs`: flat, curved or two faces from readings the scan has, with the bench.
+2. The grid photo that confirms it in the alignment run.
+3. `mesh_fit.rs` and `BezierMesh::fit`: the smoothest mesh, offered by "Follow the curve".
+4. `follow.rs` keeps a mesh a mesh when the projector moves.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

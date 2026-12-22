@@ -75,6 +75,33 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `crates/lumap-vision/src/calib/` exists already; read it before adding `upgrade.rs`
+and `polish.rs`. `CameraPose` is in `crates/lumap-vision/src/depth.rs`. Of the tasks named
+under Needs, `depth-for-every-reading` and `straight-on-by-the-rooms-own-edges` are not on
+the list any more and have ADRs (`docs/adr/0010-...`, `0001-...`), so they are done;
+`the-phones-focal-length` and `projector-is-reshaping-the-picture` are still open.
+
+UI/UX: the person does nothing new; one scan with one phone now gives depth. What they
+notice: faces come out square. What must be written for them: when the equations disagree
+the scan result says "Depth not sure" with a reason and a next step in plain words ("The two
+walls are nearly side by side, so depth cannot be told. Include a corner of the room in the
+picture and scan again."), where the scan lists what it found (`crates/lumap-app/src/editor/panels/scan/`). The
+projector's split into focal, squash, lean and axis is shown only in the expert's details
+(`docs/rig/scan-details.md`), never as the main message. Nothing here runs during a show.
+Guide: `docs/rig/scan.md` loses any line that says depth needs two scans.
+
+Done looks like, added: besides the bench in the text, a session test runs a made-up scan
+through the real scan path (`crates/lumap-session/src/scan/room3d.rs`) and finds a room with depth from one scan;
+the "depth not sure" sentence is asserted in a UI test with a fake scan of two parallel faces.
+
+Split when taken (this is more than one change):
+1. `calib/upgrade.rs`: the four equations and the check, with the bench test.
+2. `calib/polish.rs`: the joint refinement, sharing the solver with `stereo_fit.rs`.
+3. `scan/room3d.rs` and a new `scan/calib.rs`: the one-scan room reaches the app, with the
+   message and the docs.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

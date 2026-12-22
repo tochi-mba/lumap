@@ -33,6 +33,50 @@ Read from the code on 2026-12-15, before the camera worker's changes were merged
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
 
+Where it lives (checked 2026-12-22): the Recording card is
+crates/lumap-app/src/editor/panels/steps/record.rs (its section line is "Recording"); the takes
+are under a fold named "Takes and beat cut" in record_cut.rs, with a "Take" combo box, *Make the
+beat cut*, *Look for takes again* and a delete that asks ("Delete <name>?", "Delete its beat cut
+too"). Takes are found by `scan` in crates/lumap-sources/src/recorder/takes.rs. `Encoders::trim`
+is in crates/lumap-sources/src/record/mod.rs with a fake in record/fake.rs. The UI tests are
+crates/lumap-app/src/editor/ui_tests/record_tests.rs and beat_cut_tests.rs; the phone remote's
+tests are tests/remote/*.test.mjs.
+
+UI/UX:
+- Where: Perform, the Recording card. The shelf is open by itself when there is at least one
+  take; no fold to open. Newest first.
+- Each take is a picture with its words under it: "Tuesday 21:14 - 3 min 12 s - My show - with
+  music". The whole tile is one button named by those words; the actions are a row under the
+  selected take and in its right-click menu.
+- Buttons, exact words: **Play**, **Trim**, **Send to phone**, **Rename**, **Show in folder**,
+  **Delete**, and **Make the beat cut** (the existing words).
+- Empty: "No films yet. Press Record during a show and it will appear here." with the Record
+  button beside it.
+- Trim: two handles on a strip of ten pictures, each handle also a drag value in seconds for the
+  keyboard and the expert; the note "Cuts to the whole second". It writes a new file and keeps
+  the original ("Trimmed copy saved as ..."), so there is nothing to undo. A failed trim says why
+  and keeps the original: "Could not trim: the disk is full. Free some space and try again."
+- Send to phone: shows a QR code and a short address, "Open this on your phone, on the same
+  Wi-Fi. It works for one hour." and a *Stop sharing* button. One file only; the link dies after
+  an hour or on *Stop sharing*. If the remote is off: "Turn on the phone remote first" with the
+  button that does it.
+- Delete goes to the recycle bin and keeps the existing question; the note after says "Moved to
+  the recycle bin" so the way back is known.
+- Play with no player for the file: "Windows has no player for this film. Show in folder."
+- 200 takes: pictures are made once when a take finishes and read lazily; a take with no picture
+  yet shows a plain tile with its words, never a spinner that blocks.
+- Live show: playing, trimming and sending are allowed (they do not touch the wall); Delete is
+  greyed while recording that take. Nothing of the shelf ever reaches the projector.
+- Every tile and button has an accessible name; Tab and arrows walk the shelf; no colour-only
+  mark for "with music" (say it in words).
+- Guide: docs/perform/recording.md; CHANGELOG under Added.
+
+Split when taken:
+1. The shelf with pictures, Play, Rename, Show in folder, Delete (one change, UI test by names).
+2. Trim.
+3. Send to phone (a route in crates/lumap-control/src/web/, a test in tests/remote/, and
+   crates/lumap-control/src/web/roles.rs says who may fetch it: only somebody with the code).
+
 ## Docs & ADRs to update
 
 - User documentation pages:

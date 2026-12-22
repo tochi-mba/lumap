@@ -45,6 +45,25 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-vision/src/square.rs` exists (and `crates/lumap-session/src/square.rs`). `objects/parts.rs` is new and its folder comes with object-tree. "7" and "the plane" refer to stages of `docs/plans/one-scan.md`, not to task ids.
+
+## UI/UX
+
+- No new control. After a scan, the parts of a door or wall are offered by name under their parent, in words a person would use: "Door > upper left panel", "Door > handle", "Wall > light switch". The list is a tree a person can open with the arrow keys; each part has an accessible name with its parent in it.
+- A part found by rule and not measured says so in words: "probably a handle". Not by colour alone.
+- A switch or a socket is never lit by itself (in the task): it is listed, with the choice *Keep dark* already on, and a person may turn that off. Say why in the hover: "Light on a switch makes it hard to find in the dark."
+- The scale check is reported, not acted on: on the scan's results, "This door comes out 2.6 m tall, which is unusual. The scan's size may be off." *Type a size* (see sizes-in-centimetres).
+- Accepting a part makes an ordinary surface: one undo step. Nothing changes during a live show.
+- Guide: `docs/rig/scan.md` (what the scan finds), `docs/design/picking-surfaces.md`. CHANGELOG under Added.
+
+## Test that drives the real way in
+
+Besides the bench figures: a whole fake scan of a drawn panelled door ends with "upper left panel" offered, and a UI test accepts it and finds a surface with that name; a plain door offers no part.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -55,6 +55,36 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `crates/lumap-vision/src/align/` holds `correct.rs`,
+`measure.rs`, `surface.rs`, `tests.rs`; `inset.rs` and `code.rs` are new. The run is
+`crates/lumap-app/src/editor/scan/align/run.rs`, its sheet `scan/align/sheet.rs`, its UI tests
+`ui_tests/align_tests.rs`.
+
+UI/UX:
+- Where: the alignment check the person already starts (the result's "Re-align", and the check
+  after a scan). No new button.
+- What they see on the wall: about eight still pictures in 20 to 35 s, each lighting some
+  surfaces a little inside their outlines and the rest dimly. Each picture is held, not
+  strobed: with a 1.5 s camera that is well under one change a second. No full white: the lit
+  level is the one the scan's exposure chose, and a clipped face repeats at half level.
+- Words on the sheet while it runs: "Checking every edge: photo 3 of 8", with the time left.
+  No codes, colours-of-a-graph or insets are mentioned to the person.
+- The result per side keeps today's words; a side that could not be read says why in plain
+  words ("too narrow to check", "the light fell on something else") and what to do.
+- Cancel ends it at once and leaves the map as it was. It never runs during a live show.
+- For an expert: the per-side reading and its error in camera px in the sheet's details.
+- Accessible names on Cancel and on each side's line; the marks are words as well as colour.
+- Guide: `docs/rig/alignment.md`, `docs/rig/scan-details.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the bench figure in the task, plus a session or app test
+that runs the align check on a drawn room with a box in front of a wall through the fake
+camera and reads the box side within 0.3 camera px, plus a UI test in `align_tests.rs` that
+sees the "photo k of 8" line and that Cancel restores the wall.
+
+Size: one change (medium), after its two depends.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

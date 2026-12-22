@@ -73,6 +73,46 @@ on it. Found on 2026-12-15.
 
 Note (2026-12-15, room-safe): The small half is done (2026-12-15): the white check is a switch that is off until asked for, has a gate (Editor::check_waits) and pauses presence (PresenceFlow::pause). The rule that tells a person from a move is pure and ready to use: lumap_vision::sides (Side, Sides, answer), each side on its own, believed only when opposite sides agree. What is left is the watch from the scene's own edges.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the switch is the checkbox "Check that the projector
+has not moved" in `crates/lumap-app/src/editor/panels/steps/ambient_sections.rs` (179), tested
+by `ui_tests/room_safe_tests.rs`; the gate is `Editor::check_waits` (used in
+`editor/follow_run.rs` 57); the pause is `PresenceFlow::pause` in
+`crates/lumap-core/src/presence.rs` (324); the rule that tells a person from a move is
+`answer` in `crates/lumap-vision/src/sides.rs` (154); the expected picture is `expectation` in
+`crates/lumap-session/src/room/shadows.rs` (112); what the person is told is in
+`crates/lumap-app/src/editor/moved.rs` and `put_back.rs` ("The projector was bumped. Put the
+picture back?"). `crates/lumap-vision/src/watch.rs` is new.
+
+What is left (the note of 2026-12-15 says the small half is done): the silent watch from the
+scene's own edges, in both plans' words.
+
+UI/UX:
+- Where: Ambient, beside the existing switch. The person sets nothing new. Under the switch one
+  line says what lumap knows: "Checked 4 minutes ago: the projector has not moved", or "Not
+  checked since 18:20: the picture is too plain to tell", or "The projector may have moved."
+- When it is sure (the evidence rule: 99 % twice running), it does what the white check does
+  today: the existing question "The projector was bumped. Put the picture back?" at a dark
+  moment, never a white flash, never a repair by itself on this evidence.
+- For an expert: the measured shift in px on hover, and the answer in `/lab/projector_check`.
+- During a live show: no visible pattern, no dialog on the wall, no change to the picture; a
+  quiet note in the editor only, and the proper check waits for a blackout or a pause. Blackout
+  works as ever.
+- Camera busy (a recording, a game): the line says "Not checking while the camera is in use".
+- The line is text with its time, not a coloured dot; it has an accessible name.
+- Guide: `docs/rig/alignment.md`, `docs/ambient/presence.md`; CHANGELOG line "lumap notices a
+  knocked projector without flashing the wall white".
+
+Done looks like, by the real way in: the tests in the task (drawn pictures shifted 0, 5, 30 px;
+presence reaches Dark with checks going on; the bench with a person-sized blob), plus a session
+test that runs an ambient scene through the fake camera, shifts the projector 5 px and sees the
+question raised with no white frame ever sent to the output, plus a UI test that reads the line
+under the switch.
+
+Split when taken: 1. the watch (`watch.rs`) and its bench, raising only the note; 2. the guard
+check at the next blackout or pause, and the line under the switch; 3. the try on the rig.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

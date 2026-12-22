@@ -22,6 +22,25 @@ Once the Wi-Fi camera UI and backend land, the documentation still refers to eve
 
 Done: Docs match every new Wi-Fi camera UI label, explain hotspots/RTSP/ONVIF/probe reports clearly while scoping Generalplus quirks accurately, `site/` is rebuilt, and `xtask check-docs` + `xtask check-site-docs` pass cleanly.
 
+Added 2026-12-22 (to-do review).
+
+Checked: the Wi-Fi camera UI has landed. The labels to match are in
+`crates/lumap-app/src/editor/panels/steps/camera_wifi.rs`, `camera_wifi_hotspot.rs`, `camera_wifi_netcam.rs`,
+`camera_slots_wifi.rs` and `camera_password.rs`; the tests that click them are
+`crates/lumap-app/src/editor/ui_tests/wifi_camera_tests.rs` and `camera_password_tests.rs`; the decision is
+`docs/adr/0002-wifi-camera-ui-rename-and-guided-setup.md`. Take every label from those files,
+not from the list above, which was written before the UI.
+
+UI/UX: the reader has a camera in their hand and a name printed on it. Start the page with
+"Which camera do I have?" as a small table (what is printed on it or what its app is called,
+against which of the two paths to take), then each path as numbered steps of one action with
+the exact label. Each failure the app can show gets a row: what it says, what it means, what
+to do. Say early, in plain words, that joining the camera's own Wi-Fi takes this computer off
+the internet unless it has a second Wi-Fi adapter, and what stops working meanwhile (the
+phone remote).
+
+Size: one change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

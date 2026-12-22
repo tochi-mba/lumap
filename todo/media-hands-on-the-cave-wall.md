@@ -37,6 +37,42 @@ one.
 
 Size: medium. Wow: 4.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, safety, done; read from the code, not run)
+
+As the code stands. Not built. `HandPose` is in `crates/lumap-vision/src/gestures.rs`, the hand tracker in `crates/lumap-vision/src/hands.rs`, the brushes in `crates/lumap-vision/src/paint/mod.rs`. `Seen::shadows` is not found by grep for `struct Seen` in `crates/lumap-vision`.
+
+On a real bedroom wall. A hand-sized patch of bare wall in a cloud of red-ochre specks about 30 cm across, the specks gathering for two seconds. Older prints sit around it and flicker slowly like firelight, each with a small date under it. Ochre, not white: the brightest speck is a warm red.
+
+UI/UX.
+- Where a person finds it: Design workspace, Library tab, the filter "Project Media", under
+  the header "Bring it to life" that `media-bring-it-to-life` adds (grep for "Bring it to
+  life" in `crates/` finds nothing yet). The tile is called "Hands on the cave wall"; its picture: a red spray with the bare shape of a hand in it.
+  The same name is in a media tile's right-click menu.
+- Two clicks: the tile, then the surface to print on. A line on the wall and in the Library says "Hold your open hand still on the wall".
+- Under the tile, one line on what is kept: "Keeps: where the points of each hand were and the date, with the show, until you clear them. No picture, no name."
+- When it cannot work it says why and what to do next: no camera or no hand models ("lumap cannot see hands here. Stamp a print with a click instead."); a hand too small or blurred in the camera's picture ("Hold still a moment longer", then the shadow's outline is used); a hand that is not open and still does nothing, with no message.
+- Undo: adding it is one undo step. "Clear the prints" asks first ("Remove all 12 prints? They cannot be brought back.") and is a danger button.
+- During a show: prints can be made by anyone at the wall; clearing them is refused during a show. Blackout covers it like any content, and it never puts editor UI on
+  the projector.
+- Every button and slider has a spoken name and is reached with Tab; no state is told by
+  colour alone.
+- Phone remote: nothing new.
+- Words to update: `docs/design/library.md`, the new names in `docs/terms.json`,
+  `cargo xtask docs`, one line in `CHANGELOG.md`.
+
+Safety and cost.
+- At most three flashes a second and no large area at full white: the firelight flicker is slow and small (hold it under three changes a second at any setting of "Firelight"), and the spray is aimed at the wall round a hand, not at a face.
+- It is drawn off the frame loop, as room effects are (`RoomSource` in
+  `crates/lumap-session/src/room.rs`), so a frame of the show still takes 8 ms or less with it
+  up. Measure: a test in release prints the time of one draw at 1920x1080, the number goes in
+  the hand-back, and on the rig the count of missed pictures
+  (`crates/lumap-session/src/missed.rs`) stays at none.
+
+Done looks like, besides the above: a UI test (beside
+`crates/lumap-app/src/editor/ui_tests/room_fx_tests.rs` and `library_menu_tests.rs`) clicks
+the tile, picks a surface and feeds the fake hand (`crates/lumap-vision/src/fake_hand.rs`), finds the source in the show, and Undo takes it out; the two under "Done when" (a print drawn from known points within 3 px; a new print never covers an old one), and a test that nothing kept holds a picture. What needs
+the rig is a card in `tryout/`, never a claim.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -81,6 +81,43 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done, split; read from the code, not run)
+
+As the code stands. `choose` and `Reason` are in `crates/lumap-vision/src/doubt.rs`, the
+close-up in `crates/lumap-vision/src/closeup/mod.rs`, its run in
+`crates/lumap-app/src/editor/scan/closer/` and `crates/lumap-session/src/scan/detail.rs`.
+There is no `second_pass.rs`. `read-the-greys` and `direct-light-decides` are no longer on
+the list (done or renamed: check what they left).
+
+UI/UX.
+- What a person notices: the scan ends with one short flicker over the whole picture, about
+  40 to 50 seconds, in place of up to six boxes one after another for up to four minutes.
+- The scan's progress line says what is happening in plain words ("Looking again at the
+  parts lumap is not sure of") and how long is left; "Stop" keeps the scan as it was before
+  the pass.
+- Somebody walking through repeats a pair of photos; the line says "Something moved. Taking
+  that photo again." once, not every time.
+- The by-hand close-up stays where it is for a person who wants it.
+- A second round happens by itself only when it would help (2 % of the lit area), two at
+  most, and is said the same way.
+- Safety: the pass is stripes over the whole wall, like the scan itself, so it is part of
+  the scan a person started and never starts alone. Glow cells lit "like a chessboard" are
+  still pictures, not a flashing board; keep any change between photos under three a second
+  over a quarter of the picture, as the scan's patterns do.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Words to update: `docs/rig/scan.md`, `docs/rig/scan-details.md`, `docs/plans/one-scan.md`,
+  `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. A UI test runs a scan with the fake camera and sees one second
+pass and its sentence, and "Stop" during it leaves the first pass's result.
+
+Split when taken (the to-do says large). Two plans share this file:
+1. The wishes: every stage hands in cells it doubts; the plan of patterns per cell; pure,
+   in `crates/lumap-vision/src/second_pass.rs`, tested on the bench.
+2. The pass in the scan session and its reading, with the fallback to today's close-up.
+3. "Read again only what the fit cannot decide": the planes' wishes, after
+   `planes-with-three-numbers`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

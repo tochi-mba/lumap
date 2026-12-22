@@ -97,6 +97,43 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+What is left, in plain words (from the two notes at the end, 2026-12-22): the converter is in
+and new surfaces from a scan are true rectangles on their own wall. Still wrong:
+1. *Combine into one surface* still makes an upright box in projector pixels.
+2. A rescan still makes upright boxes.
+3. Surfaces made before this change keep their old box until remade.
+4. Width and height in centimetres are not stored or shown (this is also the to-do
+   `sizes-in-centimetres`, still open: do it there, not twice).
+5. Proportions lean on a guessed focal length (see `the-phones-focal-length`).
+6. Nothing was measured in a real room (ruler on a circle on a side wall).
+
+Where it lives (checked 2026-12-22): the converter is in
+crates/lumap-session/src/outline_surface/ (shape.rs, `Ruler::carrier`); the *Combine into one
+surface* button is in crates/lumap-app/src/editor/canvas_dock.rs; `add_surface_shaped` is in
+crates/lumap-session/src/state/objects.rs; rescans are in crates/lumap-session/src/scan/rematch*.rs
+and again_tests.rs. `cut-outs-sharp-as-the-projector` is no longer on the list.
+
+Done looks like: a session test combines two found faces on a wall at 40 degrees and the result's
+checker has square fields within 1 %; a rescan test (scan/again_tests.rs) keeps a true rectangle
+true; a UI test presses *Combine into one surface* by name and reads the new surface's size. The
+ruler check is a card in tryout/ for the owner, not a claim.
+
+UI/UX: the person presses nothing new. Where a shape rests on a guess, the surface already says
+so; keep those words and add the size beside the surface's name in the list and inspector as
+"about 82 by 204 cm" (the word "about" whenever the focal length is a guess, never a bare
+number). For surfaces made before this change, do not move anything by itself: a line on the
+surface's inspector, "This surface was made before lumap learned true shapes", with one button
+*Remake it true*, one undo step, and the content, masks and pins kept. If remaking cannot keep a
+mask, say which and leave the surface alone. Never during a live show: the button is greyed with
+the reason "Stop the show first". Every new control has an accessible name. Guide:
+docs/design/surfaces.md and docs/rig/scan.md; CHANGELOG line.
+
+Split when taken:
+1. Combine and rescans use the converter (one change).
+2. *Remake it true* for old surfaces.
+3. The rig card and what it found.
+Sizes in cm go to `sizes-in-centimetres`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

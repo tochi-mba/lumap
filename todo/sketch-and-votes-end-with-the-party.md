@@ -10,6 +10,27 @@ added: 2026-12-21
 ---
 Left from queued-join-after-partys-over (2026-12-21), which stamped GameJoin and GameInput with the Party's over count. RemoteCommand::Sketch from a Guest link has no count: a stroke queued before Party's over is still drawn and a kept stroke stays on the wall. Crowd votes and cheers (crowd.rs, state/crowd.rs about 277) still count once if the round is open: stamp them or end the open round at Party's over. The host-only restart check in apply_phone_seat_input is a third copy of roles::may_change_round. Also from delete-clears-cues-maps-and-rules: a rule forget_id drops can leave a hold in extra.rules_held naming it, saved atmospheres keep follower pins of a dropped slot, and validate() matches a rule's cue trigger by name while forget_id matches the id only. From the consents work: ConsentBook::load_saying should run under a lock the caller holds so gate decides on the read it writes.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## What is left, checked against the code on 2026-12-22
+
+The title's fault (a stroke or a vote sent just before Party's over) is done, by the two notes below. What the notes leave is four small things that are not about the party. Check each first; some may be done already:
+
+1. A hold in `extra.rules_held` naming a rule that `forget_id` dropped. `crates/lumap-core/src/project/rewrite_extra.rs` now sweeps `rules_held` holds and `custom_atmospheres` when an id is forgotten, and `forget_extra_tests.rs` tests "rules_held": this and item 2 may be finished. Read the tests; if they cover it, strike both here.
+2. Saved atmospheres keeping follower pins of a dropped slot (same file, `self.atmosphere(a)`).
+3. `validate()` matches a rule's cue trigger by name while `forget_id` matches by id: `crates/lumap-core/src/project/validate.rs`. Make them agree, with a test where a cue is renamed and one where two cues share a name.
+4. `ConsentBook::load_saying` (`crates/lumap-session/src/consents.rs`, about line 463) should run under a lock the caller holds, so the gate decides on the read it writes. A test with two threads, or a design that makes the race impossible.
+
+`files:` names `crates/lumap-control/src/web/types.rs`, which was the finished part: change it to the files above when taken.
+
+## Done looks like
+
+Each of the four either has a test that fails without the fix, or a line here saying where it was already fixed. Then this task is deleted; the title no longer describes what is left, so do not leave it half open.
+
+## UI/UX
+
+Mostly none. Item 3 is seen: deleting or renaming a cue must not leave a rule that says it fires on a cue that is gone; the rule's row should say "Its cue was deleted" with *Choose another* (check what `validate()` reports today and keep its words). Item 4 is about what a phone or an outside AI may do, so it needs a reviewer who did not write it. CHANGELOG only if a person would notice.
+
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.

@@ -82,6 +82,29 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it stands:** the note at the end says what was built on 2026-12-20 (crates/lumap-vision/src/reading_error.rs and graycode_error.rs exist; `cam2proj-error.png` is saved). `read-the-greys` and `one-exposure-for-all-photos` are no longer on the list (crates/lumap-vision/src/graycode_softread.rs and exposure.rs look like their results). This file is now a list of what is left and is too big for one change.
+
+**Split when taken (in this order; each is one change):**
+1. Run the twelve-room coverage bench that was written and never run; scale once if it says so. Nothing else may build on the errors before this.
+2. The weighers use it: find, lens, homography, outline and merge read the new per-axis error instead of `band_sigma`, one at a time, each with its before and after on the bench.
+3. Noise per pixel from the spread of the frames: `median` in crates/lumap-session/src/camera.rs returns the spread.
+4. The 2 % line-rule check that doubles all errors and says so.
+5. The "unsure" picture in the scan's results.
+6. Photos finer than one level (the second plan above), which needs 16-bit greys in crates/lumap-vision/src/image.rs.
+7. The slide field's own error, after todo/hold-the-picture-still.md.
+
+**UI/UX (parts 4 and 5 are the ones a person sees):**
+- Where: the scan's result (crates/lumap-app/src/editor/panels/scan/done.rs), where `Sharpen the unsure spots` already is. A view "Show where the scan is unsure": the room's photo with the unsure places hatched (a pattern, not a colour alone) and a line of words: "Unsure: 6 % of the picture, mostly shiny and dark things."
+- Hovering a place says why in plain words: "Too dark to read", "Shiny: the light bounced", "The stripes were too fine here", never "sigma" or "band".
+- Experts get the number on hover: "about 1.5 projector pixels".
+- When part 4 doubles the errors: one line in the details, "This scan was less exact than it looked, so lumap trusts it less."
+- An old scan without the error picture says nothing new and works as before.
+- Nothing changes in a live show. The view has a spoken name and is reached with Tab.
+
+**Done looks like, for part 5:** a UI test opens a made scan's result, switches the view on by its name and reads the line of words; the picture was looked at on a real scan with something glossy in it (lit up) and a clean stripe edge (not lit up); docs/rig/scan-details.md; CHANGELOG.md.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -46,6 +46,73 @@ hour.
 
 Size: large. Wow: 5.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `crates/lumap-sources/src/ambient_post.rs`
+(`post_process`, where a piece's frame is changed after drawing),
+`crates/lumap-sources/src/source_set.rs`, `crates/lumap-sources/src/timepiece/mod.rs` and
+`crates/lumap-session/src/room.rs` exist.
+
+Tile: **Light Thief**. Picture: a small long-armed creature running along a shelf with a
+glowing "4" over its head, and a clock behind it with a gap.
+
+Added to "Done when": the hole-and-copy test goes through the real frame path (a clock
+source polled, then post-processed), not on hand-made frames. Tests for: nothing to steal
+(it sulks, draws no hole); the victim is removed from the wall while its digit is out (the
+digit is dropped, nothing is left floating); a cue changes the clock mid-theft; the
+minute changes while the digit is out. A test that it never touches the pieces on the
+never list (notifications, timers, the breath pacer, the to-do list), by kind, so a new
+piece is safe by default: the list is "may steal from", not "may not".
+
+UI/UX, its own:
+- A clock with a digit missing looks broken to somebody who does not know. So: the theft
+  is never longer than the set time, the clock is whole at least 95 % of any hour (as
+  above), and the clock's own card says while it happens: "The Light Thief has the 4. Back
+  in 12 s."
+- Settings words: *How often* (never to 12 times an hour), *Keeps it for* (5 to 60 s),
+  *May steal from* (a list of the pieces on the wall with a tick each; clocks and looks
+  are ticked at first).
+- A person who needs the time now: clicking the clock, or any timer or alarm going off,
+  makes it give the thing back at once.
+- Never during a show unless a cue asks, never from a piece a cue is holding.
+
+Split when taken: 1. take a cell out of a piece and carry the same pixels, with the hole
+test and the never list; 2. the creature: picks, climbs, hides, brings back (needs
+`creatures-one-mind-roads-and-cover`); 3. night habits, the freeze, music, the
+Lamplighter's lamp.
+
+Shared by every creature (see also `creatures-one-mind-roads-and-cover`):
+- Where a person finds it: Design, **Library**, filter *Creatures & 3D*
+  (`crates/lumap-app/src/editor/panels/steps/content_features.rs`), and the *Creatures*
+  card under *Wall Residents* in the Interactive workspace
+  (`panels/steps/residents.rs`, which today offers *Add Mote Pet* and *Add 3D illusion*).
+  Ctrl+K finds it by name.
+- Starts with one click on the tile and looks right with no setting touched. Its settings
+  are on its card, each slider with a name a screen reader hears and plain words at both
+  ends; numbers are in the hover text for an expert, and each live value gets a parameter
+  address so OSC, MIDI, cues and undo work.
+- Removing it is one undo. Its settings are kept with the show.
+- No scan, no camera, no music, no controller: each case is named in "How it works" above
+  and must be a test, and the card says in one quiet line what would add to it ("Scan the
+  room and it will walk your real shelves") with the button that does it. It never shows an
+  error for a thing that is merely missing.
+- In a show: it does only what the cue says, never puts a card, a hint or a camera picture
+  on the projector, and Blackout hides it. At night it follows the room's night hours.
+- Safety on a bedroom wall: no more than 3 flashes a second measured on the drawn frames
+  (as `crates/lumap-sources/src/generator/flash_tests.rs` does), no full white, most of the
+  wall stays dark, and nothing bright is drawn at the height of a pillow more than
+  elsewhere.
+- Frame time: 8 ms a frame for everything on the wall is the target; one creature may take
+  at most 2 ms of it at the projector's size. Measured by timing every drawn frame as
+  `crates/lumap-session/examples/room_fx_sheets.rs` does, and read from the status line's
+  cost readout on the show laptop; both numbers go in the pull request.
+- "People laugh", "a stranger can say" and "still pleasant on the tenth evening" are for a
+  person in the room: a try-out card in `tryout/`, never a claim by an agent. Stills are
+  looked at by somebody who did not write it.
+- `crates/lumap-session/src/room.rs` is at 998 lines of the 1000 allowed and
+  `crates/lumap-core/src/pet.rs` at 898: new code goes in new files.
+- Docs: `docs/design/creatures-and-illusions.md`, `docs/design/library.md`; CHANGELOG.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

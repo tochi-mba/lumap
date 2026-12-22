@@ -25,8 +25,43 @@ It stays an honest check: brackets and edges sit exactly on what the scan found.
 
 Done when: rendered to sheets in the test room (flat wall, room with depth, no found surfaces, three lamps) and looked at against the bar of a clip somebody would post; tests cover the order lamps and surfaces fire in, the flash limit, skipping, the border and what plays with an empty scan. Uses the kit from the room effects work (todo/fx-kit) and the reach (beam-border-is-not-a-room-edge).
 
+Where it lives, checked 2026-12-22: the timing and order are in
+crates/lumap-session/src/scan/reveal.rs; the drawing is
+crates/lumap-app/src/editor/scan/reveal.rs; the lamps follow it in
+crates/lumap-app/src/editor/live_gamepad.rs (`sweep_lights`); *Show it on the wall* is a button
+in crates/lumap-app/src/editor/panels/scan/studio.rs; the reduce-motion setting is
+`settings.reduce_motion` (crates/lumap-app/src/editor/panels/settings.rs); the glow kit is
+crates/lumap-vision/src/room_fx/fx_kit.rs and light_kit.rs; a tool on the wall already comes off
+for the reveal (crates/lumap-app/src/editor/ui_tests/tool_tests.rs). `beam-border-is-not-a-room-edge`
+and `fx-kit` are no longer on the list.
+
+UI/UX, added to the design above:
+- It plays by itself when a scan ends and again from *Show it on the wall*. While it plays the
+  editor shows one line, "Showing your room on the wall. Press any key to skip." Any key, a
+  click, *Go live* and blackout end it at once; blackout wins over everything.
+- With reduce motion on: no pulse and no flash; the outlines and brackets fade in over two
+  seconds and hold. The lamps come up once, softly, with no rumble.
+- With sound off there are no ticks; with no controllers nothing is said about lamps.
+- With no projector window open: the reveal plays in the editor's preview only and the sheet
+  says "Open the projector's window to see it on the wall" with the button.
+- Safety: the finish flash is one flash, not a train; never a full white picture (the white-hot
+  front is a thin line); the first second is dark, so nothing bright meets eyes adjusted to the
+  scan. The beam dimming for people in the light still applies.
+- It is content of the scan, not editor UI: nothing but the reveal's own drawing reaches the
+  projector, and the label it types is the surface's own name.
+- The skip line and the button have accessible names; nothing depends on colour.
+- Guide: docs/rig/scan.md; CHANGELOG under Changed.
+
+One thing to settle: the design says "under 12 ms a frame at 1920x1080" and the list's target
+for content is 8 ms. Measure it with the sheet example the note names and write the number in
+the change; if it is over 8 ms, say why that is accepted for nine seconds.
+
+Size: the work is written on the branch in the note. If it has to be redone from here, split:
+(1) the pulse, lock and finish on the wall with the tests; (2) the lamps by their real place;
+(3) several projectors on one clock and the scan sheet's preview.
+
 ## Docs & ADRs to update
 
 docs/rig/scan.md (what plays after a scan), docs/design/room-effects.md if the kit grows, docs/images if a picture shows it.
 
-Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/scan-reveal at e9c93111 in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-session example reveal_sheets, features test-sandbox, run with --quick), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs. Round 2; needs cargo fmt. Lamps must light by their real position during the reveal.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/scan-reveal at e9c93111 in the repository at the clone on the owner's PC (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-session example reveal_sheets, features test-sandbox, run with --quick), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs. Round 2; needs cargo fmt. Lamps must light by their real position during the reveal.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

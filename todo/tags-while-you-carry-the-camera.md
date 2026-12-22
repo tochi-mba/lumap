@@ -55,6 +55,44 @@ saved scans of one room on 2026-12-15. Proved: the code can only do that. Measur
 saved scans. Worked out: a made-up room, best case. Stages 1 to 8, their order and who owns what
 are in docs/plans/one-scan.md.
 
+Where it lives (checked 2026-12-22): crates/lumap-session/src/scan/session.rs and
+session_tick.rs, crates/lumap-vision/src/stereo_pose.rs and stereo_fit.rs,
+crates/lumap-session/src/scan/room3d.rs all exist; `tags/` and `walk_views.rs` are new. The
+aiming screen is crates/lumap-app/src/editor/panels/steps/camera_aim.rs and the scan's own panels
+are in crates/lumap-app/src/editor/panels/scan/. `camera-proves-it-sees-the-wall` is no longer on
+the list, so its patchwork exists.
+
+UI/UX: the idea is that the person does nothing extra, but they will see something new, so:
+- On the wall during aiming there is now a still grid of black and white squares. Somebody who
+  has never seen it will think lumap broke. One large line stays on the wall with it: "Carry your
+  camera to its place. lumap is learning the room." and the same on the aiming screen and on the
+  phone when the phone is the camera.
+- It is a still picture: no flashing, nothing changes faster than once a second. It is half
+  white; keep it under full brightness (the scan's own level) so nobody carrying a phone past the
+  lens is dazzled.
+- When the camera has stood still for 2 seconds the scan starts by itself. Say it before it
+  happens ("Hold still... starting") with a ring that fills, and keep the *Scan* button for the
+  person who wants to press it. *Cancel* stops the walk and the scan.
+- Failure is silent by design (no views, the scan goes on as today), but tell the truth after:
+  the finish sheet says "Sizes are a guess: lumap saw the room from one place only. Carry the
+  camera in next time, or move it a step and scan again."
+- Never in a live show: aiming and scans own the wall and already come off for a show.
+- Words on the wall and on screen need an accessible twin: the aiming screen carries the same
+  sentence as text. No meaning by colour.
+- Guide: docs/rig/scan.md (one paragraph, "Carry the camera in"), docs/rig/phone-camera.md;
+  CHANGELOG under Added.
+
+Done looks like, added: a UI test with a fake camera on a path shows the sentence on the aiming
+screen, starts the scan with no click after the camera stands still, and with a camera that never
+moves gives exactly today's result and the "one place only" line.
+
+Split when taken (it is marked large):
+1. The tag picture and the reader (lumap-vision `tags/`), with tests on drawn pictures with blur
+   and compression. Pure, no UI.
+2. Choosing and keeping views on a worker (`walk_views.rs`), the words on the wall and screen,
+   the automatic start.
+3. `stereo_pose` widened from two views to many, and the scan using the result.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

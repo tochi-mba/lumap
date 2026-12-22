@@ -39,6 +39,28 @@ simulated hour; losing one moves its sounds; nothing starts a second player for 
 By ear, once, with the owner's speakers.
 Size: large. Value: 5. Sure: 3.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## UI/UX
+
+- Where: the Speakers card (`crates/lumap-app/src/editor/panels/speakers_card.rs`). Each output Windows lists is a row with a tick, its name, where it stands (front, behind, left, right: a choice, or dragged on the small picture of the room), its delay, and a *Knock* button that plays one short knock from that speaker only, so a person can tell which is which.
+- Plain words for the states, on the row: "Playing the back of the room", "Late by 180 ms (Bluetooth): fine for rain and wind, not used for clicks", "Gone: its sounds moved to the front", "Same one as before" for a speaker listed twice, "This headset drops to telephone quality while its microphone is open".
+- Nothing to set for sync: lumap holds the fast ones back by itself. An expert sees the numbers (delay, drift in ms a minute) in the row's details.
+- Likely mistakes: a speaker ticked that is in another room: *Knock* makes that plain; unticking is instant. All unticked: sound goes to Windows' default output and the card says so.
+- Songs: "Songs play from the front speaker. Measure every speaker's delay to play them all round." with the button from sound-delay-that-measures-itself.
+- Accessible names on every row's tick, choice and *Knock* ("Knock on JBL Flip"); all by keyboard; states are words, not colour.
+- Live show: a speaker vanishing moves its share with no click and puts a notice in the editor, nothing on the projector. *Knock* is off during a show. Quiet hours hold all of it as today.
+- Phone remote: nothing.
+- Guide: `docs/ambient/sound.md`. `docs/terms.json`. CHANGELOG under Added.
+
+## Split when taken
+
+Size is large by its own word. (1) One sink per ticked output, each playing its channels, with *Knock* and the vanish case. (2) Late speakers held to the slowest, and the rule that a point sound uses only the nearer output when a delay is unknown. (3) Drift: the 0.1 % stretch, tested over a simulated hour. Independent beds per speaker are sound-weather-all-round's work.
+
+## Test that drives the real way in
+
+The fake-sink tests in the task, plus a UI test that ticks two fake outputs on the Speakers card, presses *Knock* on one and finds only that sink played, then removes one and reads the row's "Gone" line.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

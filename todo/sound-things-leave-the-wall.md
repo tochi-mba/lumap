@@ -36,6 +36,28 @@ Done when: a test follows a creature once round and its sound and picture agree 
 with notes.
 Size: medium. Value: 5. Sure: 3.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Where it lives (checked by grep 2026-12-22)
+
+`crates/lumap-session/src/state/ambient_recipes.rs`, `crates/lumap-sources/src/ambient_sound.rs`, the soundscapes `crates/lumap-sources/src/soundscape.rs`; quiet hours `crates/lumap-core/src/quiet.rs`; the Ambient scene's UI under `crates/lumap-app/src/editor/panels/steps/ambient/`. None of the five names is found by grep: new.
+
+## UI/UX (beyond what the task already words)
+
+- Where: Ambient, the scene's card, a section *Sound round the room* with one row per item: a switch, a name that says what will happen, and *Play it once*. Names in plain words: *Creatures go round behind you*, *Things pass overhead*, *Sounds from upstairs*, *A sound before big moments*, *The room listens for a clap*.
+- All off at first. Under each, one line of what a person will hear ("Now and then, quiet steps on a floor above. A few times an evening.").
+- *The room listens for a clap* opens the microphone: it says so before it is on ("lumap listens through this computer's microphone while this is on. Nothing is saved or sent.") and shows a mark while listening.
+- *Play it once* plays at the scene's level, once, and can be stopped; it is off in quiet hours with the reason.
+- With two speakers only, the row says what it becomes ("With two speakers: it fades out on the right and comes back on the left.").
+- Not scary: in Focus and in a child's room the steps-behind rows are off and say why; turning one on there asks once, "Steps behind somebody can frighten. Turn it on anyway?"
+- Accessible names on each switch and *Play it once* ("Play Things pass overhead once"); all by keyboard.
+- Live show: *Look there* can be carried by a cue (it needs an address); the others are ambient and rest during a show unless the show says otherwise. Nothing on the projector but the shadows of item 2, which are light, eased, no flash.
+- Guide: `docs/ambient/sound.md`. `docs/terms.json`. CHANGELOG under Added.
+
+## Split when taken
+
+Five switches, five small tasks once the first exists: (1) the section, *Play it once*, and *Upstairs* (no picture, no other task needed); (2) *Something passes over*; (3) *It went round* (after creatures-one-mind-roads-and-cover); (4) *Look there* with its cue; (5) *The room listens* (after the microphone of sound-delay-that-measures-itself).
+
 ## Docs & ADRs to update
 
 - User documentation pages:

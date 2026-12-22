@@ -20,6 +20,35 @@ lamp alone. Where a lamp stands, and which controller it is, never belong to a c
 Done when a test fades one lamp from blue to red while another follows the room, and an old show's
 cues load and play as before.
 
+Added 2026-12-22 (to-do review).
+
+Where it lives: the snapshot is `capture` in `crates/lumap-core/src/cues.rs` (it lists
+`/lightbar/r`, `g`, `b` and `/lightbar/brightness` from `project.game.lightbar`). A lamp's
+values are read and written as `/game/lamp/<n>/...` in `crates/lumap-core/src/game/lamps.rs`
+(the two pairs of "Reads" and "Writes" functions). The cue is stored from Perform with
+"Keep this look as a new cue" (`crates/lumap-app/src/editor/panels/steps/storyboard.rs`); the lamp cards are
+`panels/steps/lamp_ui.rs` and `lamp_menu.rs`.
+
+Done looks like, added: the core test in `crates/lumap-core/src/cues/tests.rs` fades one lamp
+while another follows the room; a session test stores the cue through the editor's own store
+edit and runs GO (not a snapshot built by hand); a literal old show file with cues and no lamp
+values loads and plays as before (optional keys, so no schema bump); a UI test in
+`crates/lumap-app/src/editor/ui_tests/lamp_tests.rs` sets a lamp's colour, presses "Keep this look as a new cue",
+changes the lamp, presses GO and finds the first colour back.
+
+UI/UX: there is no new button. What changes is what "Keep this look as a new cue" keeps, so
+say it where the cue tells what it holds (the cue's hover text or row in `storyboard.rs`): "Also
+keeps 2 lamps". A lamp taken away after the cue was made is skipped with no message; a lamp
+whose controller is off keeps the cue's value and takes it when it comes back. Updating a cue
+stays one undo step. During a show the lamps fade with GO in the cue's own time, and blackout
+does to lamps exactly what it does today (check and write it in the test). The phone remote
+needs nothing new. Experts: the addresses are the existing `/game/lamp/<n>/rgb`, `/brightness`
+and `/follow`; `docs/reference/osc.md` is generated, so check it still lists them. Guide:
+`docs/perform/cues.md` ("what a cue holds") and `docs/ambient/controller-lamps.md`; a
+`CHANGELOG.md` line.
+
+Size: one change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

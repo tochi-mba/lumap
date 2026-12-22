@@ -70,6 +70,22 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**In plain words:** while lumap scans, the phone's picture slides by about half a pixel from one photo to the next (stabilisation or the video codec). That is the biggest error in two of the saved scans. Measure the slide for every photo pair and take it out before reading the stripes.
+
+**Where it lives:** crates/lumap-vision/src/shift.rs, graycode.rs, crates/lumap-session/src/scan/workers.rs and scan/data.rs; `steady.rs` does not exist. `read-the-greys` is no longer on the list; crates/lumap-vision/src/graycode_softread.rs looks like its result. The bench is crates/lumap-vision/examples/scan_bench.rs.
+
+**UI/UX:** no new control and no new step in a scan.
+- What a person notices: outlines land where the real edges are, and scanning the same still room twice gives the same sides.
+- The scan must not take noticeably longer: measure the scan's working time before and after on the bench and give both; over 2 s more needs a word in the progress line ("Steadying the picture").
+- When the field is not used (the left-out pairs did not get 10 % better), the scan's details say one line: "The camera's picture was steady: nothing to correct" or "The picture slid, but lumap could not measure it safely". That line is for the curious and for a helper; it is not a warning.
+- Nothing changes during a live show.
+
+**Done looks like, besides the numbers above:** the bench test with a smooth random slide (under 0.15 camera px left) and the no-slide test (under 0.02 changed) run in CI; the saved-scan check (correlation under 0.2) run by hand on the two tapes and on two new ones, with the numbers in the pull request, because the plan rests on two scans; docs/rig/scan-details.md says the line above; CHANGELOG.md: "Scans are sharper when the phone's picture slides between photos."
+
+**Split when taken:** 1. `steady.rs` with evidence A (stripe edges) and the bench. 2. Evidence B (the room's own texture). 3. The loop with the reading, tied to the white photo, and the size saved in scan.toml.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

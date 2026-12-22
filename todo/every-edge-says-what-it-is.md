@@ -91,6 +91,33 @@ from the code of 0.14.0 and 11 saved scans of one room on 2026-12-15. Proved: th
 that. Measured: a script over saved scans. Worked out: a made-up room, best case. Stages 1 to 8,
 their order and who owns what are in docs/plans/one-scan.md.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `room_features::extract` is in `crates/lumap-vision/src/room_features/mod.rs`,
+`depth::steps` in `crates/lumap-vision/src/depth.rs`; `crates/lumap-vision/src/side/` and
+`edge_kind.rs` do not exist yet. The two plans above want the same thing by two routes
+(brightness ratios with one look; planes either side with a pose). Build one module with one
+answer per side, not two.
+
+UI/UX: mostly none: fewer false surfaces is what the person notices. Two places show it:
+- Where the scan lists what it found (`crates/lumap-app/src/editor/panels/scan/`), a shape that was dropped can be
+  shown on request with its reason in plain words: "Left out: this is a shadow", "Left out:
+  this is a picture on something flat", "Left out: this is a shine". Each has a button
+  "Use it anyway", so a wrong call costs one click, and the choice is one undo step.
+- An unsure side behaves as today and says nothing.
+No words like step, fold, albedo or likelihood reach the person. `docs/rig/scan-details.md`
+gets the table for experts.
+
+Done looks like, added: the kinds reach the finder through the real scan path in a session
+test (a made-up scan with a poster gives no surface inside the poster), not only in a vision
+unit test.
+
+Split when taken:
+1. `side/kind.rs` with the one-look evidence table and its synthetic rooms.
+2. The plane-either-side evidence where a pose is known, feeding the same kinds.
+3. The second-look row (shine), after `a-second-full-look`.
+4. The "Left out" list with "Use it anyway" in the scan result.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

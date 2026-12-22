@@ -10,6 +10,27 @@ added: 2026-12-20
 ---
 Review 2026-12-20. fetch-ffmpeg.ps1 10-11, 24-25 (commit d9c28235) switched to another GitHub organisation and re-pinned the hash in the same commit: the owner confirms the organisation from BtbN's own page and the script records the link, or it is re-pinned from BtbN/FFmpeg-Builds. The LGPL source offer is two upstream addresses the script itself says get deleted (61-67): attach the source revision to lumap's own release. fetch-python.ps1 bundles 3.12.8 and overwrites its LICENSE.txt with a pointer (13, 36, 50-56) while NOTICE.md 26 says the licence is beside it. Pin spout2-rs =0.1.1 with a note of who read its build script. Remove unused fs4 (lumap-app, lumap-session), tempfile (lumap-render), proptest (lumap-session); two tracked .pyc files; .gitignore lacks dist/, .env*, coverage.json.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+State on 2026-12-22 (from the two notes below): everything an agent could do is done. What
+is left is the owner's, and nobody else may close it:
+1. Confirm from BtbN's own page that the GitHub organisation `FFmpeg-Builds` is his, and
+   have the link written into `installer/fetch-ffmpeg.ps1`; or say "re-pin from
+   BtbN/FFmpeg-Builds" and an agent does that (`$Url` and `$Sha256` together).
+2. Decide whether lumap's releases carry ffmpeg's source for the pinned build, since
+   upstream deletes old builds.
+3. Have somebody open the Python 3.12.8 embeddable zip once and see `LICENSE.txt` at its
+   root (the installer build fails loudly if it is not there, so a Windows CI run of
+   `installer/build.ps1` also answers this).
+
+Done looks like: the link or the re-pin is in `fetch-ffmpeg.ps1` with the date and who
+confirmed it; the source decision is one line in `NOTICE.md`; `installer/smoke-test.ps1`
+passes on Windows CI. Then delete this file.
+
+No UI: nothing in the app changes. A person meets this only as the licence files in the
+installed folder and the lines in `NOTICE.md`. Publishing a release is the owner's to
+allow.
+
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.

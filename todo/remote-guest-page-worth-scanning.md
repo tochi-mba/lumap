@@ -33,6 +33,46 @@ Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-contro
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the page is
+`crates/lumap-control/assets/remote.html` (tabs Show, Room, Companion, Game, Ask) with one
+script per part (`remote-home.js`, `remote-wall.js`, `remote-crowd.js` and others);
+`assets/remote-guest.js` is new. Roles are `RemoteRole` in
+`crates/lumap-control/src/web/roles.rs` (Full, Show, Room, Guest, Game). The wire state
+(`web/wire.rs`) has no `welcome` today. Page tests are in `tests/remote/` (`crowd.test.mjs`,
+`home.test.mjs` are the models).
+
+UI/UX:
+- What a guest sees first, top to bottom: the room's name ("Welcome to Sam's room", or
+  "Welcome" while the owner has typed none), the small picture of the wall with "What lumap is
+  showing" under it, the song that plays, and one big button: "Leave a light on the wall".
+- The light: pick one of six colours (each with its name, not colour alone), tap the picture
+  where it should land. The phone says "Sent" at once and the wall shows it within half a
+  second. Then the button reads "Again in 5 s" and counts down.
+- When it cannot be done, the button is greyed and says why: "The wall is dark right now",
+  "The room is being set up", "The host has turned lights off".
+- The owner's one switch: Interactive, "Phone remote", "Guests may send lights", on by
+  default, with a parameter address so it can be turned off from a cue or the phone.
+- On a real wall: a spark is a small soft dot with a short tail that crosses in three seconds
+  and fades; at most six at once; never over a face-height band if the scan knows one; no
+  flash, no full white; drawn over the running look and gone with Blackout.
+- No free text from guests by default. No names. Nothing about a guest is kept.
+- Cards with nothing behind them (no lamp, no game) are not drawn at all.
+- Every control has an `aria-label`; the status is `role=status`; reachable by keyboard.
+- Frame time: the sparks are a few dozen blended dots; measure the show's frame time with six
+  flying against none (the lab state reports `fps` and costs,
+  `crates/lumap-app/src/editor/lab/images/mod.rs`) and keep the rise under 1 ms.
+- Guide: `docs/interactive/phone-remote.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the task's tests (no empty card; seven sparks sent, six
+drawn), a role test that a Guest's POST is refused in blackout, in a scan and with the switch
+off, a rate test (two taps within 5 s from one phone, one drawn), and the try on the wall.
+
+Split when taken: 1. `welcome` and the page with no empty cards; 2. the spark, its limits and
+the owner's switch; 3. later, behind the same switch: vote for the next look; a name on the
+message board.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

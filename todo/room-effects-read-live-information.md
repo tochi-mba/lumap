@@ -36,6 +36,48 @@ leaves in a way each widget names.
 Done when: a test effect draws from a made-up RoomInfo, a stale one is marked stale, and nothing
 is fetched while the box is not ticked.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): what a room effect is handed is `Inputs` in
+`crates/lumap-session/src/room.rs` (58); the scan's fields are
+`crates/lumap-vision/src/room_fields/mod.rs`; the readers are in
+`crates/lumap-sources/src/widget/` (`weather.rs`, `agenda.rs`, `productivity.rs`,
+`forecasts.rs` and others); the consent is the checkbox "Allow internet fetch (opt-in)" in
+`crates/lumap-app/src/editor/panels/steps/ambient_widget_inspector.rs` (264), whose hover
+names the Open-Meteo service. `RoomInfo` does not exist yet (grep finds none).
+`suggest_text_bands` was not found under that name: the bands are in
+`crates/lumap-session/src/scan/text_bands.rs` and `text_bands/`.
+
+UI/UX: this is groundwork, so by itself a person sees one thing only: the line "Weather data
+by Open-Meteo" in the inspector of anything that shows weather. But it sets rules that every
+later effect's UI depends on, so pin them here:
+- Nothing is fetched until "Allow internet fetch (opt-in)" is ticked. A room effect that
+  wants weather with the box unticked shows, on its panel: "This uses the weather. Tick Allow
+  internet fetch on the weather widget to let it." and runs its plain version meanwhile.
+- Stale information never passes for new. Each kind of reading has an age after which it is
+  stale (say them in the code: weather 2 hours, a timer at once); `RoomInfo` carries the age,
+  and the effect's panel says "Weather from 14:10" when it is old.
+- Words and numbers never go through a room effect (too soft at a third of the size): they
+  go on a normal widget surface at least 90 projector px tall. An effect that needs words
+  places such a surface and says where.
+- "The shelf", "the light switch" and "the door handle" are named in the UI as the person
+  named them (pins), or as "the longest shelf" when lumap picked it.
+- Calendar events and to-do items are private: an effect that draws from them must not put
+  their text on the wall unless the person chose that, and `RoomInfo` should carry counts and
+  times by default, text only when asked.
+- No show-time risk: readers run off the frame and room threads, as they do today.
+
+Owner's decision inside this task: whether lumap's use of Open-Meteo's free service is
+allowed (it is for non-commercial use). Ask before building on it; the fallback is a paid plan
+or another source.
+
+Done looks like: the task's three checks as tests (a test effect draws from a made-up
+`RoomInfo`; a stale one is marked stale; nothing is fetched while the box is unticked: assert
+on the fake fetcher's call count), plus a UI test that the Open-Meteo line is in the weather
+inspector. Guide: `docs/design/widgets.md`, `docs/design/room-effects.md`; CHANGELOG line.
+
+Size: one change (the value, its carrying, one test effect, the credit line).
+
 ## Docs & ADRs to update
 
 - User documentation pages:

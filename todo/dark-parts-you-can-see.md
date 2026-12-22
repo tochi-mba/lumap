@@ -43,6 +43,35 @@ reference.
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved. 'Tried' means
 ffmpeg and ffprobe were run on small made-up films.
 
+Added 2026-12-22 (to-do review).
+
+Where it lives, checked: `gamma` is a field of the output in
+`crates/lumap-core/src/project/output.rs`; `room_light` was not found by grep there, so find
+where the room's brightness is kept before building on it (`crates/lumap-app/src/editor/live.rs` reads the camera for
+it). `crates/lumap-app/src/editor/lab/greys.rs` does not exist yet. The Rig panel is `crates/lumap-app/src/editor/panels/steps/setup.rs`.
+
+UI/UX: a button on the projector's card in Rig, shown only when a scan exists: "Fit the dark
+parts to this room". Its hover line: "Shows nine greys and takes a photo of each. About 20
+seconds. Keep the camera still." While it runs the wall shows the greys and the card a
+progress line with Cancel; Esc cancels too and the old values come back. It is refused during
+a show and during blackout with a reason on the disabled button ("Not during a show"). The
+result is said in words on the card, as the task has it, with the numbers for the expert
+(gamma and floor, both editable fields with accessible names and parameter addresses, so OSC,
+MIDI, cues and undo reach them). One Ctrl+Z puts both values back. Failures, each with a next
+step: "The camera changed its brightness between photos. Lock the phone's exposure, then try
+again."; "The room is too bright to tell the greys apart. Close the curtain or try after
+dark."; "No scan yet. Scan the room first." (button: "Scan the room"). No colour-only signal.
+Not on the phone remote. Guide: `docs/rig/colour.md`; `CHANGELOG.md` line; a `tryout/` card
+for the real wall.
+
+Done looks like, added: the made-up-camera test of the task; `gpu_matches_software_oracle`
+stays green with `floor` in the oracle and `post.wgsl` together; a UI test in
+`crates/lumap-app/src/editor/ui_tests/setup_tests.rs` presses the button with a fake camera and sees the sentence and
+one undo step; a schema test if `floor` is not an optional field with a default.
+
+Size: medium, one change if `floor` and the measurement go together; if not, land `floor`
+(core, both renderers, goldens) first and the measurement second.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

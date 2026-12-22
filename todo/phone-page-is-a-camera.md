@@ -46,6 +46,57 @@ phone and one iPhone. Size: large. Value: 5. Sure: 2 for iPhone, 4 for Android.
 
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `phonecam.rs`, `camera_in.rs` and
+`phone-camera.{html,js}` do not exist yet (not found by grep for `phonecam` or `phone-camera`
+under crates/): they are new. What exists: the one event stream
+`crates/lumap-control/src/web/stream.rs`, the roles in `web/roles.rs`, the upload door for
+photos `web/photo_upload.rs` (the model for sizes and limits), the page tests in
+`tests/remote/` (`harness.mjs`), and the Rig card that today explains phone webcams,
+`crates/lumap-app/src/editor/panels/steps/phone_camera.rs` (its button is "Use my phone", its
+heading "Turn a phone into a camera that sees the wall:").
+
+UI/UX:
+- Where: Rig, the camera card, the button "Use my phone" that is already there. It shows a
+  code to scan and one line: "Scan this with your phone's camera. Stand the phone where it sees
+  the whole wall." The same choice is in "+ Add camera". No app to install; say so.
+- On the phone: one page, the camera's picture full width, the aiming dots over it, and one
+  status line in plain words: "Connected. Keep the phone still and its screen on." During a
+  scan: "Taking photo 12 of 46". At the end: "Done. You can pick the phone up."
+- Likely mistakes, each with a next step: the phone asks for camera permission and the person
+  says no ("lumap cannot see through this phone. Allow the camera in the browser, then tap Try
+  again"); the certificate warning on iPhone ("Your phone will warn about this page once. Tap
+  Show details, then Visit this website"); the phone sleeps or the page is closed mid-scan (the
+  scan sheet on the computer says "The phone stopped answering. Wake it and press Carry on", and
+  the scan waits, it does not fail); the phone is on another Wi-Fi ("The phone cannot reach this
+  computer. Put both on the same Wi-Fi").
+- The Camera link can do nothing but send pictures: no faders, no blackout. Ending it is one
+  button on the Rig card, "Stop using this phone", and the picture stops at once.
+- Privacy line on both sides: "Pictures go only to this computer. Nothing is kept unless you
+  record."
+- For an expert: the card shows the picture size and the measured lag in ms.
+- Live show: the phone page keeps sending during a show (recording and room effects use it);
+  nothing of the page is ever drawn on the projector; blackout is not affected.
+- Accessible names on every control of the page and the card; status lines are `role=status`;
+  no state shown by colour alone.
+- Guide: `docs/rig/phone-camera.md`, `docs/interactive/phone-remote.md` (the new link kind);
+  CHANGELOG line "Use your phone as lumap's camera by scanning a code".
+
+Done looks like, by the real way in: a page test in `tests/remote/` loads the camera page on
+the fake DOM, posts numbered pictures and sees a scan finish with no wrong number; a Rust test
+in `crates/lumap-control/src/web/` posts an oversized and a wrong-role picture and both are
+refused; a UI test (`ui_tests/camera_tests.rs`) clicks "Use my phone" and finds the code and the
+line by name.
+
+Split when taken (the task says "large"; one change cannot finish it):
+1. The secure-page check of `remote-phones-stay-awake-and-talk` on real phones (it decides
+   whether the iPhone path exists).
+2. The Camera link and the live picture: role, upload door, newest-wins, the Rig card, page test.
+3. The scan mode: "shoot k" on the event stream, tagged JPEGs, the fake-camera scan test.
+4. Full-size stills, the homography that matches a still to the video frame, gravity.
+5. The try on the rig with one Android phone and one iPhone, and the guide page.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -46,6 +46,34 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): crates/lumap-vision/src/exposure.rs,
+crates/lumap-vision/src/graycode.rs and correspondence.rs, crates/lumap-vision/src/trouble.rs
+(`Trouble::say` makes the words the finish sheet shows under *What went wrong*),
+crates/lumap-vision/src/careful.rs and crates/lumap-session/src/scan/careful.rs (`lay_over`),
+crates/lumap-vision/src/closeup/. `one-exposure-for-all-photos` is no longer on the list;
+`scan-shot-list` is still open and is not in `depends` above.
+
+UI/UX: nothing new to press. What a person notices: the white door frame and the glossy cupboard
+get edges, and lumap stops telling them to change the room light. Three things they can notice,
+to get right:
+- Time: the dimmer stripes cost up to 36 photos, about 90 s. The scan must say so before it
+  starts if it can know, or as it happens: "The white things are too bright. Looking again with
+  less light (about a minute and a half)." with *Skip* beside it. The time comes from
+  crates/lumap-session/src/scan/how_long.rs, never a made-up number.
+- Advice: today's "too bright" advice is shown only when the dim set failed as well, and then it
+  names the thing and the next step: "The mirror on the left is too shiny to read. Cover it or
+  draw that surface yourself."
+- The photo shown on the finish sheet is the joined one, so white things are no longer burnt
+  out in it.
+The dimmer stripes are the same stripes at less light: no flashing, nothing brighter than the
+scan already is. It is part of the scan and cannot run in a live show. Guide: docs/rig/scan.md
+(the advice about bright things changes) and docs/rig/scan-details.md; CHANGELOG line.
+
+Done looks like, added: a session test where 5 % of the wall clips shows the extra pass being
+asked for, the time said, and the advice gone; one where under 1 % clips shows no extra photos.
+
+Size: one change once the second pass exists.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -4,7 +4,7 @@ title: Preview any creator film or Story Pack on your real dark-room scan photo 
 status: open
 priority: 2
 area: ui
-files: [crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-app/src/editor/stage.rs, crates/lumap-session/src/state/stage.rs]
+files: [crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-app/src/editor/stage.rs, crates/lumap-session/src/state/stage.rs, crates/lumap-app/src/editor/wall_sim.rs, crates/lumap-render/src/wall_sim.rs, docs/get-started/wall-sim.md]
 depends: []
 added: 2026-12-18
 ---
@@ -26,6 +26,63 @@ Add a zero-projector **Preview Film on My Real Room** workflow:
    - Add tests verifying additive `#000000` darkness preservation on simulated wall output, non-destructive preview exit restoring project surfaces cleanly, and UI tests in `lumap-app`.
 
 Done: Creators can test-drive any rendered film, folder, or Story Pack against their real dark-room scan photo inside Practice Wall (and via CLI) with realistic ambient dimming and one-click Apply or Discard.
+
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): the simulated wall is **Wall Sim** in the app and the
+guide (`docs/get-started/wall-sim.md`, `Ctrl+Shift+M`, window title *Simulated Wall*):
+`crates/lumap-app/src/editor/wall_sim.rs`, `wall_sim/`, `wall_sim_paint.rs` and
+`crates/lumap-render/src/wall_sim.rs`. "Practice Wall" is the name only on one button
+(*Preview in Practice Wall* in `panels/steps/storyboard.rs`, and `docs/perform/cues.md`).
+Use **Wall Sim** everywhere in this task, and rename that one button with it. The film kit
+is `crates/lumap-session/src/stage_kit/film_kit.rs`, `film_kit_import.rs`,
+`panels/steps/film_kit.rs` and `docs/developers/film-kit.md` (ADR 0006). File drops are
+`crates/lumap-app/src/editor/file_drop.rs`. Mappings are `.lumap-map.toml` from `lumap
+export-mapping`. "Story Pack" and `preview-film` were not found by grep in `crates/`: a
+Story Pack is not a thing in the code yet, so this task covers a film file and a folder of
+per-surface files, and Story Packs wait for whichever task defines them.
+
+The CLI tests are `crates/lumap-app/tests/cli.rs`; UI tests `ui_tests/wall_sim_tests.rs`
+and `drop_tests.rs`.
+
+Done looks like, added:
+- A UI test drops a film on Wall Sim, sees the preview bar and the picture change, presses
+  *Exit preview*, and the show is byte for byte what it was (also after an undo and a
+  redo). Another presses *Use in my show* and sees one undo step that takes it back.
+- A render test: black in the film leaves the room photo's pixels unchanged; white never
+  makes a pixel brighter than the photo's wall could be lit.
+- A CLI test runs the command on the demo mapping and a small film and gets a PNG; a wrong
+  path, a film with no video, and a mapping without a scan photo each give one plain line
+  and a non-zero exit.
+- With no scan photo in the show, the preview still works on Wall Sim's drawn room and
+  says so.
+
+UI/UX (the words above are for developers; use these in the app):
+- Where: Wall Sim (above the canvas, or `Ctrl+Shift+M`). Drop a film or a folder on it, or
+  press *Try a film here...*. Also in the film kit's fold as *Preview a film on my room*.
+- The bar, in plain words: "Trying a film. Your show is not changed." with *Use in my
+  show* and *Exit preview*; a slider *Room light* with three marks (*Dark*, *Dusk*, *Day*);
+  a switch *Show the surfaces' outlines*; a play button, a time slider and *Sound off*.
+  Every one has a name for screen readers and is reached by Tab; Escape is *Exit preview*.
+- Mistakes, each with a next step: the film's shape does not fit ("This film is 4:3 and
+  your projector is 16:9. It will be stretched. *Fit it instead*"); a folder whose names
+  match no surface ("lumap could not match these files to your surfaces. Name them like
+  the surfaces: Door.mp4, Shelf.mp4."); a file ffmpeg cannot read.
+- *Use in my show* says what it will do before it does it ("Adds the film to this show and
+  puts it on 3 surfaces") and is one undo.
+- Never on the projector: a preview is on the laptop only, and it is not offered while a
+  show is live (Wall Sim on the lock bar shows the running show, as today).
+- Exports never carry a camera's name or the room photo unless asked.
+- For an expert: the CLI. Prefer flags on `lumap render` (`--on-room`, `--film`, `--at`)
+  over a new command, and document them in `docs/reference/cli.md`.
+- Frame time: the preview must hold 8 ms a frame at Wall Sim's size; measured with the
+  status line's cost readout while a 1080p film plays.
+- Docs: `docs/get-started/wall-sim.md`, `docs/developers/film-kit.md`,
+  `docs/reference/cli.md`; CHANGELOG.
+
+Split when taken: 1. realistic light on the room photo in Wall Sim (black stays dark) with
+the *Room light* slider; 2. drop a film or folder as a preview, with exit and *Use in my
+show*; 3. the CLI.
 
 ## Docs & ADRs to update
 

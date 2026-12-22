@@ -64,6 +64,26 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+- `crates/lumap-vision/src/room_model/round.rs` already exists: it decides whether a found thing is round and returns a circle (`FaceCurve`, kind "circle"). The task's "new `crates/lumap-vision/src/round.rs`" was written before it: build on that file, do not add a second one. `crates/lumap-vision/src/features/shapes.rs` and `find/mod.rs` exist as named.
+- `showtools.py` (`fit_ellipse`, `snap_rim`) is `.claude/skills/lumap-show/scripts/showtools.py`.
+- "use 10" and "lumap-core warp for 10" refer to a numbered item of the plan in `docs/plans/one-scan.md`, not to a task id.
+
+## UI/UX
+
+- No new control. After a scan, a lampshade, a ball, a bowl or a round column is offered as a surface that wraps it, where today it is a flat quad. On the found thing's row and in Design it is named in plain words: "Lampshade (round)", "Bowl: rim, inside, outside".
+- Unsure is said in words, not by colour alone: "Round, but lumap could not measure its curve (it is shiny). Using a flat disc." The person can always change it: the surface's shape menu (`crates/lumap-app/src/editor/panels/steps/surface_shape.rs`) gets *Make it flat* and *Make it round again*; one undo step each.
+- The mesh is an ordinary Bezier mesh, so every handle, the keyboard nudge and undo work as for a hand-made one. It keeps 8 degrees off the grazing sides: say so once in the hover ("The far edges are left dark: light slides off them").
+- Nothing changes during a live show. Old shows and old scans open as before.
+- Guide: `docs/rig/scan.md` (what the scan finds), `docs/design/bezier-mesh.md`. `docs/terms.json` if "round" becomes a kind a person sees. CHANGELOG under Added. On the wall: a try-out card for the striped lampshade seen from the sofa.
+
+## Test that drives the real way in
+
+Besides the bench figures: a session test runs a whole fake scan of a drawn room with a cylinder (through `scan_through` in `crates/lumap-session/src/scan/session_tests.rs`) and finds a mesh surface offered for it; a UI test accepts it and reads its name.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

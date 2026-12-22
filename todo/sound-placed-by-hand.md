@@ -31,6 +31,22 @@ Done when: UI tests drag a dot behind the seat and read it back from the saved f
 unchanged; two sounds can be told apart by name in the accessibility tree.
 Size: medium. Value: 4. Sure: 4.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Where it lives (checked by grep 2026-12-22)
+
+*Piece sound* is a combo in `crates/lumap-app/src/editor/panels/steps/ambient/inspector.rs`; *Near to far* a slider in `panels/steps/ambient_sections.rs`; the small picture of the room in `panels/steps/ambient/room_canvas.rs` and on the Speakers card (`panels/speakers_card.rs`); `PieceSound` in `crates/lumap-core/src/project/ambient_sound.rs`. "From here..." and "+ Sound only" are not found by grep: new.
+
+## UI/UX (beyond what the task already words)
+
+- Where: Ambient, the piece's inspector, next to *Piece sound*: a button *From here...*. *+ Sound only* is in the Ambient scene's list of pieces, beside the way a piece is added.
+- A sound with no picture needs a name a person gives ("Rain behind the sofa") and shows in the list with a speaker mark and the words "sound only", so it can be found and removed. Removing asks nothing and is undone by Undo.
+- Hearing it move as you drag must not startle: it plays at the scene's level, never louder, and stops when the picture is closed. In quiet hours it does not play: "Quiet hours: you will not hear it now."
+- With no speakers set up: the picture still works; one line says "Set up your speakers to hear where it is" with a link to the Speakers card.
+- The line a sound walks along: drawn by clicks (each click a point, Enter to finish, Esc to cancel), so it works with a keyboard too.
+- Live show: the picture is editor UI and never on a projector; a sound's place may change live through its address (give `place` an address in `get_param` and `apply_patch`, so OSC, cues and undo work).
+- Guide: `docs/ambient/sound.md` and `docs/ambient/pieces.md`. CHANGELOG under Added.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

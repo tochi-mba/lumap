@@ -59,6 +59,24 @@ Done looks like:
 
 Note (2026-12-15, doc-links): 2026-12-15, every Ambient and Interactive page read in full. More faults: room-lamp.md leaves out the whole Controller Lamp card (docs-links-1-explain-every-name writes it); notifications.md has OKLab and k-means; presence.md 'debounced and has hysteresis'; automations.md repeats itself at the end and says 'wall notice' where the app says 'Wall toast'; room-switch.md lacks the drift watch that What's new 0.14 links it for; interactive/companion.md is one sentence of about 100 words in jargon and never says what the companion is for; zones-and-gestures.md says everything twice, points at 'the hand models above' that are not there and says 'on another step'; co-pilot.md says 'Map canvas'; game-mode.md says 'through the stage's one owner'; phone-remote.md ends in an HTTP API that belongs to the developers.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `docs-manual-split-by-workspace`, `docs-style-guide-glossary` and the `docs-links-*`
+tasks named here are no longer on the list; the pages they made are in `docs/ambient/` and `docs/interactive/`. A page
+is changed in its Markdown, then `cargo xtask docs` rebuilds `site/`, and both are committed.
+
+UI/UX: the reader is the person here, often in a hurry and not a computer person. Every
+label in bold is the exact label in the app (grep it in `crates/lumap-app/src/editor/panels/`
+before writing it), every step is one action, and every "If it goes wrong" ends in a next
+step. No app text changes in this task; a wrong word found in the app becomes its own to-do.
+
+Split when taken (one change per group of pages, so each can be read by a reviewer):
+1. Ambient: "Make the room look good when nothing is on", the room switch, atmospheres,
+   pieces, day parts.
+2. Ambient: automations with the three recipes, presence, after a restart, power.
+3. Interactive: the phone remote (and its HTTP part moved to Developers).
+4. Interactive: companion, Game Mode, zones and gestures, Co-Pilot, audience view.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

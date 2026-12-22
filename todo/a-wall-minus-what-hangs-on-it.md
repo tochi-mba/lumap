@@ -60,6 +60,45 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `crates/lumap-session/src/outline_surface.rs`; the cut-out
+a person can press today is `cut_out` in
+`crates/lumap-app/src/editor/panels/steps/surface_masks.rs`; groups are `SurfaceGroup` in
+`crates/lumap-core/src/project/groups.rs`; `room_model/cuts.rs` does not exist yet.
+`one-model-of-the-room` and `cut-outs-sharp-as-the-projector` are no longer on the list.
+`one-solve-for-the-whole-room` is named as needed and is not in `depends`.
+
+Done looks like, added: a test opens a saved bench scan, makes the surfaces the way the app
+does after a scan, renders with the software renderer and counts pixels lit twice (none) and
+wall pixels unlit (under 0.2 %). A UI test hides a child and sees the wall's choice (fill in
+or stay dark) do what it says in the picture. A show file with `cut_by` round-trips; an old
+file without it opens the same (optional field, no schema bump; if it turns out to need one,
+add the migration and its test).
+
+UI/UX:
+- Where: nothing to press for the normal case. After a scan the **Layers** list in Design
+  shows the door inside the wall's row, indented, with the group's name.
+- The one choice is on the child's row menu and in its inspector under **Masks & Pins**:
+  "When this is hidden: *the wall fills in* / *it stays dark*". Default as in step 7. Say it
+  in those words, not "hole" or "mask".
+- A cut made by lumap is shown on the wall's **Masks & Pins** tab as "Cut out for: Door",
+  with *Remove this cut*. Removing is one undo. Dragging the door moves its cut with it.
+- Deleting a child asks nothing more than today and the wall fills in; one undo brings both
+  back.
+- Mistake: a shadow was taken for a thing and the wall has a dark patch. The patch's row
+  says "lumap is not sure this is a thing" and offers *It is only a shadow: fill the wall
+  in*.
+- An overlap lumap cut by itself is said once after the scan: "Two surfaces overlapped;
+  lumap trimmed the one further back." with *Show me* (selects it).
+- In a show: nothing changes by itself; the cuts are part of the saved show.
+- Rendering changes need the oracle and the shader changed together and a reviewer.
+- Docs: `docs/rig/scan.md`, `docs/design/masks-and-pins.md`; CHANGELOG.
+
+Split when taken: 1. parent and child from containment, shown in Layers; 2. the cut
+(`cut_by`) in core, renderer and oracle; 3. the overlap check after a scan; 4. the
+fill-in-or-stay-dark choice.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -59,6 +59,24 @@ Done looks like:
 
 Note (2026-12-15, doc-links): 2026-12-15, every Rig page read in full. More faults: rig/several-cameras.md contradicts itself (each camera photographs 'only once its own lag has passed', then 'no wait of its own'; 'A saved show keeps its spots', then walkaround photos 'are kept only while lumap is open'), says nothing uses Film only although What's new 0.14, perform/beat-cut.md and the app film with it, and links to a plan that is not on the site. projectors.md, corner-pin.md, bezier-mesh.md and surfaces.md are a few lines with no steps. projectors.md, stage-view.md and surfaces.md say output and source in prose against STYLE. Old place names: 'the Camera step' (camera.md), 'Moving between steps' (controllers.md). phone-camera.md is one paragraph of about 600 words. controllers.md ends in a test list for the makers ('What only a real controller shows'): move it to the developers. calibration-studio.md sends users to read glare_hotspot. 'The reveal' is used in calibration-studio.md and design/canvas.md and never named where it is explained (scan.md, What it found). Nothing tells what to do when the app offers Re-fit, Redesign or Hand to lab after a projector moved.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `docs-manual-split-by-workspace`, `docs-style-guide-glossary` and the `docs-links-*`
+tasks named here are no longer on the list; the pages they made are in `docs/rig/`. A page
+is changed in its Markdown, then `cargo xtask docs` rebuilds `site/`, and both are committed.
+
+UI/UX: the reader is the person here, often in a hurry and not a computer person. Every
+label in bold is the exact label in the app (grep it in `crates/lumap-app/src/editor/panels/`
+before writing it), every step is one action, and every "If it goes wrong" ends in a next
+step. No app text changes in this task; a wrong word found in the app becomes its own to-do.
+
+Split when taken (one change per group of pages, so each can be read by a reviewer):
+1. Projectors, stage view, colour, edge blending, test patterns.
+2. The camera, a phone as the camera, several cameras (mend its contradictions).
+3. Scan the room, scanning in daylight, alignment, room spots, with the tables of states and
+   of the result folder.
+4. Controllers (the makers' test list moved to Developers).
+
 ## Docs & ADRs to update
 
 - User documentation pages:

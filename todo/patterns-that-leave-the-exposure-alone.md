@@ -46,6 +46,33 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done; read from the code, not run)
+
+As the code stands. `render_into` and `decode_axis` are in
+`crates/lumap-vision/src/graycode.rs` (913 lines on 2026-12-20: new code in a new file); the
+order of photos is in `crates/lumap-session/src/scan/session_tick.rs` and `checks.rs`.
+`camera-proves-it-sees-the-wall` and `one-exposure-for-all-photos` are no longer on the list;
+the patchwork of squares the plan borrows is in `crates/lumap-vision/src/sighting/`.
+
+UI/UX. No new control.
+- What a person notices: scans come out the same in a bright and a dim room, and the first
+  seconds of a scan show a half-lit pattern for about a second before the stripes start. The
+  scan's progress line says "Letting the camera settle" for that second, so it does not look
+  stuck.
+- If the camera never settles (within a few seconds), the scan goes on and its details say
+  so in plain words: "The camera kept changing its brightness. Edges may be less exact."
+- Old scans read as before: the decoder must still read a scan taken with the old patterns,
+  by the version kept in the scan file.
+- Safety: the settle pattern and the half-lit pair are still pictures; no more than three
+  changes a second over a quarter of the picture, as the scan's other patterns.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Words to update: `docs/rig/scan.md`, `docs/rig/scan-daylight.md`, `docs/plans/one-scan.md`,
+  `CHANGELOG.md`.
+
+Done looks like: the round-trip test for 720, 768, 800, 1080, 1200 and 2160 rows; a test
+that a scan saved before this change still decodes; and the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. The white-and-black-as-
+one-pair idea is "reasoned, not measured": compare it on the rig first, as a card.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

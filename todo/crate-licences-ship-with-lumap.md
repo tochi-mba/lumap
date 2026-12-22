@@ -4,7 +4,7 @@ title: The installer carries the copyright lines of every crate that is built in
 status: open
 priority: 2
 area: release
-files: [installer/build.ps1, installer/lumap.iss, deny.toml, NOTICE.md]
+files: [installer/build.ps1, installer/lumap.iss, deny.toml, NOTICE.md, xtask/src/licences.rs, installer/smoke-test.ps1]
 depends: []
 added: 2026-12-15
 ---
@@ -19,6 +19,30 @@ without a licence text stops the build with its name.
 
 Done when: the file is in the installed folder and the zip (smoke-test.ps1 looks for it), it names egui,
 wgpu, tract and spout2, and adding a crate with no licence file fails the installer job.
+
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+State on 2026-12-22 (checked by grep): this is built. `xtask/src/licences.rs` and
+`licences_tests.rs` exist; `installer/build.ps1` (lines 73 to 75) makes
+`THIRD-PARTY-LICENCES.txt` and fails if that fails; `installer/smoke-test.ps1` looks for
+it in the installed folder and in the zip and checks the crates it must name.
+
+One thing is left, and it is the owner's to decide (see the note below): a crate that has
+no licence file of its own but an accepted SPDX field passes, and gets the standard text
+with a copyright line made from its Cargo authors. The task says such a crate should fail
+the installer job.
+- Keep it as built: change "A crate without a licence text stops the build" above to what
+  the code does, and close the task.
+- Or make it strict: such a crate fails with its name, and each one found today gets its
+  licence text added by hand in a small table in xtask, with where it was copied from.
+
+Done looks like: the choice is written here, the code and its test match it, the Windows
+installer job is green, and the file is deleted.
+
+No UI: nothing in the app changes. A person meets it as `THIRD-PARTY-LICENCES.txt` beside
+`NOTICE.md` in the installed folder. The Docs list below names `docs/get-started/
+window.md`: that is a mistake, nothing there changes; `docs/get-started/files.md` may say
+where the licence files are.
 
 ## Docs & ADRs to update
 

@@ -41,6 +41,33 @@ on the rig, three people in a row manage it without being told how.
 
 Size: medium. Wow: 5.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** the flame is `GeneratorKind::Candle` ("Candlelight") drawn in crates/lumap-sources/src/generator/nature.rs; `BandMeter` in crates/lumap-sources/src/bands.rs; `SpotTracker` in crates/lumap-vision/src/spots.rs. There is no live microphone level in the tree (the to-do says so; todo/look-sing-to-the-door.md has unmerged microphone work on a local branch: agree with it on one microphone reader, not two). The Light tiles are drawn by `render_light_tiles` in crates/lumap-app/src/editor/panels/steps/content_drop.rs (`Tile::LastLight`, `Tile::BorrowColour` and `Tile::HiddenStrip` in panels/steps/content.rs are the models); a tile built as a `RoomEffect` (crates/lumap-core/src/project/camera.rs) also needs its drawing in `OWN` in panels/steps/room_previews.rs. UI tests for these live in crates/lumap-app/src/editor/ui_tests/room_fx_tests.rs and content_tests.rs.
+
+**On the wall:** up to twelve small flames, each about a finger high on the real wick, yellow with a blue root, with a soft warm halo on what stands behind. They sway a little. Blown: they lean away, go out one after another over half a second, and a thin curl of grey smoke rises and fades in two seconds. It starts with the flames catching one by one; it ends when all are out (and relights itself only if set to). Music: none; it listens for breath only. People: breath, a closed fist, a button or the phone.
+
+**UI/UX:**
+- Where: Design workspace, Library tab, Light filter, a tile "Blow It Out" with a picture of one flame leaning. Hover: "Flames of light on your real candles. Blow, and they go out."
+- Placing: after the press, the scan's wall photo opens with "Click the top of each candle (up to 12)". Each click shows a small flame; click one again to remove it. **Done** ends it. No scan: "Drag each flame to its candle" on the canvas.
+- The microphone: the first time, a question in the editor before anything is opened: "Blow It Out listens for breath through this computer's microphone, only while it is on the wall. It keeps one loudness number and nothing else. Nothing is saved or sent." **Allow the microphone** / **Use a button instead**. While it listens, the editor shows a microphone pill in words ("Microphone on: Blow It Out"); when the look leaves the wall the microphone closes and the pill goes.
+- No microphone, or it was refused by Windows: the look still works; its settings say "No microphone: use the button, a closed fist or the phone" and show **Blow** as a button.
+- Settings, with their labels: "Candles", "How hard to blow" (easy / normal / lungs), "Relights itself" (never, or after 5 to 120 s). **Light them again** is a button and a phone remote button.
+- Experts: an address to blow and to relight, in the family of the look's other addresses.
+- Use: one press puts it on the wall; one undo takes it away. Each setting is a labelled control with a spoken name, reached with Tab, and one undo step a change. Settings that matter live get a parameter address (`get_param` and `apply_patch` in crates/lumap-core/src/project/params.rs), so cues, OSC and MIDI reach them.
+- Live show: it is content, so nothing of the editor reaches the projector and Blackout covers it at once. Anything that takes photos or shows test light (a correction round) is refused during a show with "Not during a show".
+- No state is told by colour alone.
+
+**Safety:** small warm flames, far from full white; flicker is slow (a candle's, well under three changes a second); going out is a fade, never a flash. The halo is on the wall behind, not aimed at faces.
+
+**Frame time:** 8 ms a frame is the target. Measure in a release build: 600 frames at 960x540, the median, the worst and the first frame (set-up) given apart in the pull request; then a minute on a wall or in Wall Sim with no `frame.slow` line in the log that names it (docs/developers/logs.md). Twelve flames are small boxes; the microphone is read on its own thread.
+
+**Privacy:** a microphone is opened. A reviewer who did not write it reads it; the test for "one number only" reads what leaves the reader's thread.
+
+**Done looks like, besides the clips above:** the clip test (breath puts it out; speech, a song and a door slam do not) runs in CI on recorded-shape fakes; a UI test presses the tile, answers **Use a button instead**, presses **Blow** and finds all flames out, then **Light them again**; a test that the microphone is not open before the question is answered and is closed when the look is removed; docs/design/library.md; CHANGELOG.md.
+
+**Split when taken:** 1. The flames, placing them, the button, the fist and the phone (no microphone). 2. The microphone reader with its question and pill. 3. Breath against speech and music. 4. Lighting one with a phone's torch.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -44,6 +44,22 @@ Done when: each point is gone; `cargo xtask check-docs` and `check-site-docs` pa
 never used lumap can say after reading files.md what a show file is and how to get an older one
 back.
 
+Added 2026-12-22 (to-do review).
+
+Checked: the Settings line is "ffmpeg found (...): video plays." in
+`crates/lumap-app/src/editor/panels/settings.rs`. `docs-links-1-explain-every-name` and
+`docs-names-missing-from-the-docs-1` are no longer on the list, so the sentences and the
+thirteen choices they held must be read from the app again (the Wall Sim window is
+`crates/lumap-app/src/editor/wall_sim.rs`; the output pill is `panels/output_pill.rs`).
+
+UI/UX: two of the points change words a person reads in the app, not only in the guide: the
+OSC line for `/game/difficulty` (`panels/steps/osc_addresses.rs`) and the Game Mode rows of
+the shortcut list. Say "How hard the game is" and "Move" / "Start or fire" (check what the
+games do), and keep the accessible names the tests click. The rest is for the reader: plain
+first sentences, what ffmpeg is in one line ("the free program lumap uses to play films").
+
+Size: one change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

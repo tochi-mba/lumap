@@ -45,6 +45,23 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** `cut_out` is in crates/lumap-session/src/outline_surface.rs (line 267); the finder is crates/lumap-vision/src/find/mod.rs; `side/hidden.rs` does not exist. All the to-dos under Needs are still open, and `depends` names only one-solve-for-the-whole-room: check the order in docs/plans/one-scan.md before taking it.
+
+**UI/UX:**
+- Where a person sees it: after a scan, when surfaces are offered (crates/lumap-app/src/editor/panels/scan/mapped.rs and done.rs), and on the canvas.
+- A side that was worked out, not seen, is drawn dashed, and a corner that was worked out has a hollow dot: a shape, not a colour alone. Hovering says "Worked out: the camera could not see this part" and, for the corner, "This corner is where two sides would meet".
+- The surface's line in the list says "1 side worked out" so it is found without hovering, and a screen reader hears it.
+- The thing in front is kept dark by a cut-out that is listed under the surface as "Kept dark: something stands in front here", with **Light it anyway**, which removes the cut-out. One undo brings it back.
+- A person who disagrees drags the dashed side as any side; after a drag it is theirs and solid.
+- A side wholly hidden is not invented: the surface ends at the thing in front, and the hint says "The rest is hidden. Move the thing, or scan from another place."
+- Live show: nothing changes; this is scan time only.
+
+**Done looks like, besides the tests above:** a UI test through the scan's result with a made scan (a frame with a vase before it) finds the surface with "1 side worked out", the cut-out's line and **Light it anyway**, and one undo after pressing it; docs/rig/scan.md shows the dashed side with a picture; CHANGELOG.md has a line.
+
+**Split when taken:** 1. `side/hidden.rs`: joining pieces and the trust shares (pure, the synthetic tests). 2. The cut-out for the thing in front. 3. The dashed side, the words and the guide.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

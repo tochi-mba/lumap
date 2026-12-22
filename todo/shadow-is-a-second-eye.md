@@ -91,6 +91,26 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-session/src/scan/eyes.rs` exists (the text's `session/eyes.rs`); `finger_shadow.rs` is new. Hands: `crates/lumap-vision/src/hands.rs`, `crates/lumap-session/src/state/hands.rs`; zones and buttons of light are in the Interactive workspace ("Do something when somebody moves here", "Gestures"); guide `docs/interactive/zones-and-gestures.md` and `docs/interactive/hands.md`.
+
+## UI/UX (beyond what the task already words)
+
+- Where: Interactive, on a button of light's card. One line says which way works here, chosen by lumap from where the camera stands: *Touch works here* or *Hold works here*, each with a reason a person can act on: "Hold works here: the camera stands next to the projector, so it cannot see how far your finger is from the wall. A camera 1 m or more to the side can."
+- The teaching touch: *Teach it a touch* shows a dot on the wall and says "Put your finger on the dot and keep it there." Then "Got it." or, after 10 s, "lumap did not see your finger's shadow. Is the dot on a dark part of the picture? Try again." *Try again* / *Use hold*. It can be redone at any time and undone.
+- "Cannot tell" (shadow hidden, or on dark content) falls back to hold by itself and says so on the card; a person at the wall is never left pressing nothing: the button of light shows a ring that fills while held, as hold-here-touch-here does.
+- A touch gives an answer on the wall within a quarter of a second (a click of light, and sound if on), so a person knows it counted. No flash: the answer brightens over at least a tenth of a second and is not white.
+- The dot and the ring are part of the show's picture, not editor UI. Teaching cannot start during a live show. Blackout works.
+- Accessible names for *Teach it a touch* and the state line; all by keyboard. An OSC address fires when a touch counts, like other triggers, listed in `docs/reference/osc.md`.
+- Guide: `docs/interactive/zones-and-gestures.md`. CHANGELOG under Added.
+
+## Test that drives the real way in
+
+The drawn-room figures in the task, run through the session with a fake camera to the side and one beside the projector, ending at the trigger a rule would see; a UI test reads *Touch works here* and *Hold works here* for the two camera places.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

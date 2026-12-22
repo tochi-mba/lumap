@@ -53,6 +53,50 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): the maker is `crates/lumap-core/src/autoshow/mod.rs`
+(`build_keeping` about line 728) and `autoshow/looks.rs`; cues and `start_times` are in
+`crates/lumap-core/src/cues.rs`; the session side is
+`crates/lumap-session/src/state/rebuild_song.rs`; the button *Make the show again* is in
+`crates/lumap-app/src/editor/panels/steps/soundtrack.rs`. There is no `Plan` type in
+`autoshow` yet. `the-parts-of-a-song` and `better-ears-for-songs` are no longer on the list
+(done or renamed): the parts of a song should be there to read.
+
+Done looks like, added: each of the seven rules has its own test on a made score. One test
+goes the real way: a song file through the show maker's thread to cues in the editor, then
+asserts the four checks in "Done when". A UI test in `ui_tests/music_tests.rs` picks each
+mood by its name and sees the cue count change; *Try another* gives other cues and the same
+seed gives the same cues. A test that a fade with `ease` unset reads as before, so old shows
+play the same.
+
+UI/UX:
+- Where: Perform, on the soundtrack card beside *Make the show again*. Three words to pick
+  from, *Calm*, *Lively*, *Wild*, as one row of choices with *Lively* chosen at first, and
+  *Try another* next to it.
+- A beginner presses one button and gets a show. The plan is shown, not explained: the song
+  strip is tinted by part and each part carries its word ("quiet", "big"), so the person
+  sees that lumap found the chorus.
+- For an expert: hover on a part gives its scene, its three colours, the seed and the bar
+  numbers; the seed can be typed.
+- *Show maker style* (old or new) is a choice for one version only: put it in the fold of
+  the soundtrack card, with "Old style goes away in the next version" beside it.
+- Making a show again over hand work asks first, as today. It is one undo.
+- Failures: no parts found in the song: it still makes a show, and says "lumap could not
+  hear this song's parts, so it changes every 8 bars." No surfaces: the button is greyed
+  with the reason and the step that fixes it.
+- Safety: the hush is darkness, the hit after it is not full white and no more than one hit
+  in any third of a second; the flash test (`generator/flash_tests.rs`) gets a case for a
+  made show at 180 beats a minute.
+- In a show: making or changing the plan is not offered while live.
+- Frame time: the plan is made on the show maker's thread; nothing is added per frame
+  except the eased fade, which is one multiply.
+- Docs: `docs/perform/show-maker.md`; CHANGELOG.
+
+Split when taken: 1. changes finish on the beat and fades ease (rule 6: small, wanted
+alone); 2. the `Plan` type, kept in the project, fed by the old groups; 3. rules 1 to 5 and
+7; 4. moods, *Try another* and the tinted strip.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

@@ -47,6 +47,31 @@ side in the panel.
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved. 'Tried' means
 ffmpeg and ffprobe were run on small made-up films.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**Where it lives:** the projector's settings are in crates/lumap-app/src/editor/panels/steps/setup.rs (Brightness at line 503, `Mix in linear light` at 559); `reflectance.rs` does not exist; `wall_sim.rs` is crates/lumap-render/src/wall_sim.rs. It waits for todo/what-the-wall-gives-back.md.
+
+**UI/UX:**
+- Where: the projector's settings (`projector_inspector` in panels/steps/setup.rs, shown when a projector is chosen), beside Brightness: a slider "Hide the wall's pattern", 0 to 80 %, off (0) in a new show. Hint: "Evens out paint, wood grain and bricks under the picture. It costs some light."
+- No scan: the slider is greyed and says "Scan the room first".
+- The first time it is raised, lumap asks to check it: "lumap will show plain grey twice and take two photos, about 5 seconds." **Check it** / **Not now**. After: the two photos side by side with "Unevenness down by 40 %" and **Keep** / **Turn it off**. Under a quarter better: "This wall is even enough already" and the slider goes back to 0.
+- The check draws on the wall, so it is refused in a live show ("Not during a show").
+- When the drift check says the projector moved: the pattern is switched off, and a notice says "The projector moved, so the wall's pattern no longer fits" with **Re-align**.
+- Experts: `/output/<id>/wall_pattern` (OSC, MIDI, cues), a number beside the slider; one undo step per drag.
+- The slider has a spoken name; the result is a number and words, not two pictures alone.
+- Phone remote: nothing.
+
+**Safety:** it only dims (gain at most 1), so it adds no flash and no white.
+
+**Frame time:** one more texture read in the post pass. Measure the projector pass with and without on the laptop's card and put both in the pull request; 8 ms a frame holds.
+
+**Done looks like, besides the test above:** `gpu_matches_software_oracle` green with a golden case that has the pattern on; a UI test finds the slider by its label, greyed with its reason when there is no scan, and the address in the parameter menu; docs/rig/colour.md gets a part; CHANGELOG.md has a line. A reviewer who did not write it (rendering).
+
+**Split when taken:**
+1. `reflectance.rs`: the gain picture from a scan, with the made-up brick wall test (pure).
+2. The parameter, the oracle and the shader together, with a golden.
+3. The slider, the check with two photos, and the drift rule.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

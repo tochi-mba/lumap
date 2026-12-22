@@ -58,6 +58,102 @@ the tile says it needs one.
 Hard part: A phone's delay drifts. Measure it again when the effect starts by dimming the pool
 gently once and timing when the camera sees it, and allow a nudge by hand.
 
+## Checked against the bar (2026-12-22)
+
+Where it plugs in (seen by grep, 2026-12-22): a room effect is a variant of `RoomEffect` in
+`crates/lumap-core/src/project/camera.rs` (`ALL`, `label`, `blurb`, `default_color`,
+`needs_camera`). Being in `ALL` puts it in the Effect list and among the Room FX tiles
+(`library_section` in `crates/lumap-app/src/editor/panels/steps/room.rs`), in the command
+palette (`panels/command_palette.rs`) and on the contact sheets
+(`crates/lumap-session/examples/room_fx_sheets.rs`). The drawing is a file in
+`crates/lumap-vision/src/room_fx/` built on `fx_kit.rs` (edges round a point, afterglow,
+easing, big moments); `crates/lumap-session/src/room.rs` runs it on the room thread at a third
+of the projector's size, 30 times a second (`room/nature.rs` is the model for a simulation with
+state). What it may read live is `LiveSignals` in `crates/lumap-session/src/room/signals.rs`
+(lamps and controllers, trigger, beat, bar energy, the Simulated Wall's pointer) and the
+camera's `Seen` in `crates/lumap-session/src/vision.rs`. Its tile picture is a drawing in
+`crates/lumap-app/src/editor/panels/steps/room_previews.rs`, whose test wants one of its own
+for every effect. Its parts today: `Seen::shadows` in `crates/lumap-session/src/vision.rs` (192),
+`crates/lumap-vision/src/shadow.rs`, `crates/lumap-vision/src/shadowplay.rs`, `known_beat` in
+`crates/lumap-session/src/room/signals.rs` (178), `expectation` in
+`crates/lumap-session/src/room/shadows.rs` (112).
+
+Tile: "Your shadow dances on". Picture on the tile: a pool of warm light with three dark dancing figures in it, one fainter than the others.
+
+On a real bedroom wall: the wall gets a warm pool of light that fades out at its edges. Someone dances
+in the beam for eight seconds and sits down: their shadow goes on dancing, as a real-looking
+hole in the light. Others join, up to eight. Once music plays, each shadow is stretched to
+whole bars and the crowd falls into step. With nobody there the old shadows dance dimly. The
+second use ("Shadow round"): while someone dances, their shadow from one, two and three bars
+ago dances beside them in coloured light. It ends, when taken off, by the shadows walking out
+and the pool fading. Outlines are kept in memory until tonight ends.
+
+UI/UX for this effect:
+- Needs a scan and a camera: the tile says which is missing ("Needs a camera", "Needs a
+  scan of the room") with the button that gets it.
+- Starting a recording, three ways: "Record my shadow" on the panel, standing still with both
+  arms up, or a controller's trigger. A ring or a bar of light counts the eight seconds so the
+  dancer knows when it starts and stops.
+- Settings, by these names: "Length" (4 to 16 s), "Shadows kept" (1 to 8), "Warmth of the
+  light" (0 to 100 %), "Keep" (Tonight, Always).
+- "Keep: Always" saves people's outlines in the show's file: ask once ("The shapes of the
+  people who danced will be saved in this show's file.") and offer "Forget all shadows",
+  which is undoable until the show is closed.
+- One recorder, two uses: make the round a switch on the same effect ("Echo me while I
+  dance"), not a second tile.
+- The camera's lag is measured when the effect starts by dimming the pool once, gently; the
+  panel shows the figure ("Camera is 1.4 s behind") with a nudge for an expert ("Earlier",
+  "Later").
+- No music: each shadow loops at its own length; the round steps every 4 s.
+
+Frame time, this effect: 32 seconds of 160 x 90 black and white outlines per the task; state the memory
+for eight recordings and the cost of blending between two outlines per shadow per frame.
+
+Safety, this effect: the pool is steady light and the shadows are darkness in it: nothing flashes. The
+one gentle dim that measures the lag is a single slow dip. Echoes are coloured light beside the
+dancer, never on them.
+
+The same for every room effect, and so for this one:
+- Found in Design, Library, filter "Room FX"; one click on the tile puts it on the whole wall
+  (the section says FULL WALL) and Undo takes it off. It is also in the Effect list of a
+  room source and in the command palette (`Ctrl+K`, by its name).
+- Settings sit in the content panel under the Effect list. The four shared ones are already
+  there (`RoomTuning`: intensity, audio, clutter, camera); each setting named above that is new
+  gets a labelled control (an accessible name for the UI tests) and a parameter address, so
+  OSC, MIDI, cues and undo work with no extra code.
+- It fades to nothing before the border of the picture (the one rule in
+  `docs/design/room-effects.md`), stays off keep-dark clutter, and obeys the master and
+  Blackout at once. In a live show it is content like any other: nothing of the editor goes on
+  the wall.
+- Safety: no more than 3 flashes a second anywhere (count them on drawn frames, the way
+  `crates/lumap-sources/src/generator/flash_tests.rs` does for generators), never full white
+  over a large area, and no bright light at head height where people stand.
+- Frame time: under 8 ms for one frame at 640 x 360 (a third of 1920 x 1080) on the rig's
+  laptop. Measure with `cargo run --release -p lumap-session --features test-sandbox --example
+  room_fx_sheets -- <folder outside the repository> <effect> --jobs 1`, which prints how long a
+  frame took in each scene, and write the figure in the change. It runs on its own thread, so a
+  slow frame makes the effect less smooth, not the show.
+- Left running all night it must not grow (memory, particles) or drift into a still, burnt-in
+  picture.
+- From the phone: nothing new here; starting it from the sofa comes with `remote-sofa-page`.
+- Guide: a paragraph in `docs/design/room-effects.md`; a line in CHANGELOG.md; the name in
+  `docs/terms.json` if it is a new word.
+
+Done looks like, by the real way in (besides what the task already lists):
+- a test in `crates/lumap-session/src/room/tests.rs` (or beside the effect) that runs it
+  through `room_stage::Run` in every `Scene` (Silent, Beat, People, ThreeLamps, BlankWall): it
+  draws something in each, nothing at the border, and never more than 3 flashes a second;
+- a UI test in `crates/lumap-app/src/editor/ui_tests/room_fx_tests.rs` that clicks the tile,
+  finds each new setting by its name and takes the effect off again with Undo;
+- the contact sheet looked at by a person, and the frame time written down;
+- on the real wall, the task's own "on the wall" line.
+
+Split when taken:
+1. The recorder and play-back as a hole in the pool, with the played shadows added
+   to what the camera is told to expect (the task's two tests).
+2. Stretching to whole bars; several shadows; Keep.
+3. The round: echoes one, two and three bars late, with the lag measured.
+
 ## Docs & ADRs to update
 
 - User documentation pages:

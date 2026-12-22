@@ -54,6 +54,33 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-vision/src/shadowplay.rs` (`fill`, `face`), `crates/lumap-session/src/room.rs` (the shadow mask), `docs/room-effects.md` and `docs/design/room-effects.md` both exist (the second is the guide page in `docs/nav.json`; check which the first is). "core/room_catalogue" is not found by grep under that name; the effects' names for people are in `crates/lumap-core/src/looks/` and the Library's filter *Room FX*. `catch-a-still-shadow` is not on the list under that name: find what it became before leaning on it. Line numbers may have moved.
+
+Two other tasks touch the same two effects: roomfx-pops-and-whites (monster blinks, pure white eyes) and roomfx-the-rest-to-4-7 (Shadow fill and Shadow monsters up to 4.7). Do this one first: it decides where the light goes; the other two then polish what is left.
+
+## On the wall
+
+- You stand in the beam. Your shadow stays dark. A soft rim of colour breathes round it, 4 to 10 cm wide. When you step aside, colour fills the place you left and fades. Monsters: horns and a tail grow out of the shadow's edge; a second, bigger shadow next to yours copies you a moment late, and its eyes open.
+- Start and end: the rim fades in over about a second when a shadow is first seen and out when it is gone. Music: the rim breathes with the level; a loud passage grows the horns.
+- Safety is the point: no light inside the shadow grown by 3 cm, so none on the body or the face; eyes are tinted and capped, not white; no more than 3 flashes a second.
+- Frame time: growing the mask is the new cost. 8 ms a frame at a third of 1080p, measured with `room_fx_sheets --film 20` before and after.
+- Tiles: *Shadow fill* and *Shadow monsters* keep their names; retake their pictures.
+
+## UI/UX
+
+- No new control. The words on the tiles and in the guide change to say what now happens: "Colour follows the edge of your shadow" not "fills your shadow".
+- Old shows look different (in the task). Say it in the CHANGELOG under Changed, with the reason: "so the light no longer lands on people's faces".
+- With no camera, or one too slow, the effect says so as today; it never falls back to drawing inside the shadow.
+- Guide: `docs/design/room-effects.md`. Live show: nothing but light on the projector; blackout works.
+
+## Test that drives the real way in
+
+The test in the task (no pixel inside the mask brighter than the backlight, both effects, every age of the shape), run through `render_room_effect` in `crates/lumap-session/src/room.rs` with a fake camera's shadow, not on `shadowplay` alone; plus the head guard with a person turned sideways.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
