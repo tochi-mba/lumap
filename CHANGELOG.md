@@ -252,6 +252,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ### Fixed
 
 - When the room audio or the AI Companion's voice stops reaching the speakers, the status line says so by name, as it does for music. For these, the music and the ambient scene it also says, once, when the sound output will not open at all.
+- The setting *Let lumap set the camera for a scan* and the guide now give the same time for it: up to about a minute with each projector.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".
