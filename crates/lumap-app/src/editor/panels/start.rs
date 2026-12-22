@@ -8,6 +8,7 @@ use crate::update::flow::Banner;
 use crate::update::CheckUi;
 use eframe::egui::{self, RichText};
 
+pub mod not_opened;
 mod recent_preview;
 
 /// Inputs for rendering the start page.
@@ -29,6 +30,8 @@ pub struct StartPageCtx<'a> {
     pub progress: [bool; 3],
     /// Why no party can begin now.
     pub party_refused: Option<&'a str>,
+    /// The show lumap was started with and could not open.
+    pub not_opened: Option<&'a crate::editor::opening::NotOpened>,
 }
 
 /// The demo, the one way to try lumap with nothing plugged in.
@@ -106,6 +109,7 @@ pub fn start_page(
         check,
         banner,
         party_refused,
+        not_opened,
         ..
     } = *ctx;
     let saved_mappings = state.saved_mappings.clone();
@@ -124,6 +128,10 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
+                        if let Some(trouble) = not_opened {
+                            card(ui, |ui| not_opened::show(ui, trouble, actions));
+                            ui.add_space(16.0);
+                        }
                         let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
                         let new_here = recent.is_empty()
                             && settings.last_night.is_none()

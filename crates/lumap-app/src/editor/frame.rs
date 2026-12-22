@@ -260,6 +260,7 @@ impl LumapApp {
                     [false; 3]
                 },
                 party_refused: self.editor.party_refused(),
+                not_opened: self.not_opened.as_ref(),
             },
             &mut self.panels,
             &mut actions,

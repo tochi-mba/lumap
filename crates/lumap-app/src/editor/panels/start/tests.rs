@@ -54,6 +54,7 @@ fn harness_for(
                     banner: &Banner::None,
                     progress: [false; 3],
                     party_refused: None,
+                    not_opened: None,
                 };
                 start_page(ui, &ctx, &mut r.panels, &mut actions);
                 if actions.open_path.is_some() {

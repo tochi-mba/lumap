@@ -243,6 +243,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A show that will not open no longer closes lumap without a word: lumap opens on the welcome page with a card that names the file, says why in plain words, and offers its autosave, its newest earlier version, another show or a new one. Opening a broken show from inside lumap says the same, and what to do next. Saving over a file that does not open keeps a copy of it first, or leaves it and offers *Save as a copy*.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

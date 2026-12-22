@@ -30,6 +30,15 @@ pub const OTHER_FOUND: &str = "Found unsaved work that another lumap window had 
 pub const AUTOSAVE_HELD: &str = "Your changes are not being kept by themselves for now: \
      another lumap window's unsaved work for this show is where they would go. Save to keep them.";
 
+/// The same, when what is in its place is the autosave the person opened because the show's own
+/// file does not open.
+pub const OPENED_HELD: &str = "Your changes are not being kept by themselves for now: the \
+     autosave you opened could not be set aside first, and lumap does not write over it. Save to \
+     keep them.";
+
+/// What the status line starts with once the autosave on offer has been taken.
+pub const RECOVERED: &str = "recovered autosave; save to keep it";
+
 /// Why the show of a party is not saved over the show that waits behind it.
 pub const NOT_OVER_MINE: &str = "That file is your own show, which waits until the party is over. \
      Save the party's show under another name.";
@@ -128,6 +137,7 @@ impl Editor {
         // The file keeps the consents its author gave; only this computer's book decides
         // what is on here. What it held before is kept as an earlier version.
         self.write_show(path, &project)?;
+        self.drop_opened_autosave();
         // Copies of this editor's work set aside beside the file it had are saved here now.
         if let Some(old) = self.path.as_deref().filter(|old| *old != path) {
             self.drop_own_asides(old);
@@ -223,9 +233,20 @@ impl Editor {
 
     /// Takes the autosaves holding this editor's edits, to give them up: the one it keeps them
     /// in (`None` when it has none, or when another window or lumap has written over it since,
-    /// as that is their work) and the copies of its work another editor's save set aside.
+    /// as that is their work) and the copies of its work another editor's save set aside. None
+    /// of them is deleted while the show's own file does not open: they may be all there is of it.
     pub fn give_up_autosaves(&mut self) -> GivenUp {
         let autosaved = self.autosaved.take().filter(|a| self.wrote_autosave(a));
+        if self
+            .path
+            .as_deref()
+            .is_some_and(|p| Project::load(p).is_err())
+        {
+            return GivenUp {
+                files: Vec::new(),
+                autosaved,
+            };
+        }
         let asides = self.path.as_deref().map(|p| self.own_asides(p));
         let files = autosaved
             .iter()
@@ -276,14 +297,20 @@ impl Editor {
         let Some(path) = self.path.clone() else {
             return true;
         };
+        let opened = self.is_opened_autosave(auto);
         if auto.is_file() && !self.wrote_autosave(auto) {
-            autosave::keep_aside(&path);
+            let went = autosave::keep_aside(&path);
+            if opened && !auto.is_file() {
+                let held = self.autosave_opened.take().zip(went);
+                self.autosave_opened = held.map(|((_, text), aside)| (aside, text));
+            }
         }
         let clear = !auto.is_file() || self.wrote_autosave(auto);
         if !clear && !self.autosave_held {
-            log::warn!("{AUTOSAVE_HELD} {}", auto.display());
+            let held = if opened { OPENED_HELD } else { AUTOSAVE_HELD };
+            log::warn!("{held} {}", auto.display());
             if !self.show_mode {
-                self.status = AUTOSAVE_HELD.into();
+                self.status = held.into();
             }
         }
         self.autosave_held = !clear;
@@ -588,7 +615,7 @@ impl Editor {
                 // Still the only copy until it is saved, and this editor's from now on.
                 self.autosave_adopted = Some((auto.clone(), autosave::written_by(&auto)));
                 self.autosaved = Some(auto);
-                self.status = "recovered autosave; save to keep it".into();
+                self.status = RECOVERED.into();
                 for more in off.into_iter().chain(self.here_opening()) {
                     self.status = format!("{}. {more}", self.status.trim_end_matches('.'));
                 }
@@ -597,6 +624,37 @@ impl Editor {
             Err(e) => {
                 self.problem(format!("cannot recover: {e}"));
                 false
+            }
+        }
+    }
+
+    /// Keeps the autosave just brought back ([`Self::recover`]) as it is until the show is saved:
+    /// for a show whose own file does not open, it is the only good copy. This editor's own
+    /// autosaves then never go over it: it is set aside first ([`Self::make_way_for_autosave`]).
+    pub fn hold_opened_autosave(&mut self) {
+        self.autosaved = None;
+        let adopted = self.autosave_adopted.take();
+        self.autosave_opened = adopted.map(|(at, _)| {
+            let text = std::fs::read_to_string(&at).ok();
+            (at, text)
+        });
+        self.file_did_not_open = true;
+    }
+
+    /// True when `auto` is the autosave held by [`Self::hold_opened_autosave`].
+    pub(super) fn is_opened_autosave(&self, auto: &Path) -> bool {
+        let opened = self.autosave_opened.as_ref();
+        opened.is_some_and(|(at, _)| at == auto)
+    }
+
+    /// Deletes the autosave that was opened, now that the show is saved, unless it holds
+    /// anything else by now: the window that wrote it may still be open and go on in it, under
+    /// the same mark.
+    fn drop_opened_autosave(&mut self) {
+        self.file_did_not_open = false;
+        if let Some((at, Some(held))) = self.autosave_opened.take() {
+            if std::fs::read_to_string(&at).is_ok_and(|now| now == held) {
+                autosave::remove(&at);
             }
         }
     }
