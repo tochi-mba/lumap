@@ -6,7 +6,7 @@ priority: 1
 area: ambient
 gear: [projector, webcam, phone]
 session: overnight-ambient
-todos: [wire-or-remove-what-nothing-reads]
+todos: [ambient-followers-lose-the-dead-wait]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -76,8 +76,9 @@ you cross the beam.
 
 ## Where this stands
 
-- Not built yet: *Stay before switching* under *Follower fine tuning* is shown, and nothing
-  reads it. To-do: `wire-or-remove-what-nothing-reads`. Do not judge it.
+- *Stay before switching* under *Follower fine tuning* is shown, and nothing reads it. Do not
+  judge it: it is being removed (to-do `ambient-followers-lose-the-dead-wait`), and a wait comes
+  back with `pick-the-wall-you-are-looking-at`.
 - This sheet used to say the settings are kept in `ambient-room.toml`; check only that they
   come back after a restart.
 - The to-dos this sheet named when it was written (`follower-slots-and-zone-overrides`,

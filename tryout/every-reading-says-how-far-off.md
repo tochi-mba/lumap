@@ -6,7 +6,7 @@ priority: 2
 area: scan
 gear: [projector, phone]
 session: camera-and-scan
-todos: [honest-error-on-every-reading]
+todos: [scan-says-if-it-is-good-enough, honest-error-on-every-reading]
 added: 2026-12-20
 last_tested: ""
 ---
@@ -68,4 +68,4 @@ This sheet reads a file, not a screen: the app shows none of it yet (see the end
 
 - Open to-do: `honest-error-on-every-reading`.
 - Not built yet: nothing on screen shows these numbers to a person; the file is the only way to
-  see them. No to-do asks for a view of it.
+  see them. To-do for a view of it: `scan-says-if-it-is-good-enough`.

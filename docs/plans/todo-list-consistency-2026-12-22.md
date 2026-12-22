@@ -49,7 +49,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 ### DONE C3. "Eye-safe" in the name, "not a safety device" in the rule
 - `somebody-is-in-the-light`: "This is a comfort, not a safety device".
 - `camera-ir-night-vision-detection-and-role`, `vision-ir-dark-room-presence-and-hands`,
-  `follow-ups-found-in-the-december-audits`: "Eye-safe Beam Dimming" / "Eye-Safe Beam Dimming" as
+  `party-keeps-light-off-people-and-your-volume`: "Eye-safe Beam Dimming" / "Eye-Safe Beam Dimming" as
   the feature's name on screen.
 - **Do:** reword the three to the name `somebody-is-in-the-light` settles on; add the pair to
   `one-word-for-one-thing`.
@@ -94,7 +94,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   `scenes_odyssey.rs`).
 - `scenes-drawn-the-odyssey-eight` (media p2): "draw each scene in code ... Done when: the eight
   JPEGs are gone"; `scenes-drawn-the-story-six`: "`assets/scenes/` holds no picture".
-- `follow-ups-found-in-the-december-audits`: "The owner settles the licence of the scene art in
+- `owner-decisions-2026-12-22` (D4): "The owner settles the licence of the scene art in
   assets/scenes/SOURCES.md".
 - Same file, opposite directions; the p1 animates pictures the p2s delete, and the licence of
   those pictures is unsettled.
@@ -137,9 +137,9 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 ### DONE C12. Python runtime in the installer: keep and license it, or remove it
 - `bundled-tools-provenance` (p1): keeps the bundled tools and writes down their source and
   licence.
-- `wire-or-remove-what-nothing-reads`: "installer ships a Python runtime and lumap_assistant that
+- `installer-leaves-python-out`: "installer ships a Python runtime and lumap_assistant that
   nothing runs".
-- **Do:** decide remove-or-wire first (one line in `wire-or-remove-what-nothing-reads`), then
+- **Do:** decide remove-or-wire first (decided, D14: `installer-leaves-python-out`), then
   `bundled-tools-provenance` covers only what stays. Add the depends.
 
 ### DONE C13. What the wall shows when the projector or the app is lost
@@ -261,7 +261,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - `made-things-stay-safe`: "no more than three flashes a second ... the owner can lift the white
   cap for a venue but not the flash limit".
 - `docs-rewrite-design-pages`: the built-in generator's warning, "the strobe above three flashes a
-  second can trigger seizures"; `follow-ups-found-in-the-december-audits`: "Layered looks and films
+  second can trigger seizures"; `made-things-stay-safe`: "Layered looks and films
   together can still pass three flashes a second".
 - The 3-a-second number itself is the same in every to-do that states one (good).
 - **Do:** say in `made-things-stay-safe` whether the limiter also covers built-in looks and the
@@ -327,7 +327,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 | DONE U4 | `overhaul-p9-docs-site-installer-sync` item 2 = `docs-screenshots-five-workspaces` item 1 = `art-clock-thumbnails-and-content-presets` ("run that ignored test on a GPU and commit") | `docs-screenshots-five-workspaces` | close `art-clock-thumbnails-and-content-presets`; cut `overhaul-p9-docs-site-installer-sync` to the installer smoke test |
 | U5 | Docs snippet/label check: `docs-dead-labels-and-the-list-that-excuses-them`, `overhaul-p9-docs-site-installer-sync` ("do it in one place"), `site-says-how-to-get-past-smartscreen` (dead button check) | `docs-dead-labels-and-the-list-that-excuses-them` | others cite it |
 | DONE U6 | `films-tested-on-windows` = `overhaul-p9-ci` bullet 3 | `films-tested-on-windows` | delete the bullet |
-| DONE U7 | Kinect: `kinect-decide-wire-or-say-not-yet` and a bullet of `wire-or-remove-what-nothing-reads` | the kinect to-do | delete the bullet |
+| DONE U7 | Kinect: `kinect-decide-wire-or-say-not-yet` and a bullet of a bundle since split | the kinect to-do | delete the bullet |
 | U8 | `test-patterns-answer-one-question` ("is the projector resizing the picture, is it smooth, is the sound in time") with `tool-plain-or-plaid`, `tool-one-ball`, `projector-is-reshaping-the-picture` | the three tools | cut `test-patterns-answer-one-question` to removing Checker/Save point |
 | U9 | `remote-code-on-the-wall` (p3) with the wall code that exists (`remote-links-that-do-not-bite`: "the wall code already uses http (new_show/party.rs 281)") | `remote-links-that-do-not-bite` for fixes | reword p3 to what is new (placement, Wi-Fi code) |
 | U10 | `remote-wall-in-your-hand` with the existing "On the Wall" map (`crates/lumap-control/assets/remote-wall.js:1`) | - | reword to "adds the live picture to On the Wall" |
@@ -456,7 +456,7 @@ tell which):
 - DONE `camera-expectation-off-frame-loop`, `room-view-drawn-by-shader`: "Split from
   overhaul-p8-linear-gpu-render-graph", an id only `docs/plans` knows.
 - `sony-hid-rig-check-and-saved-clip-osc`: nothing about a saved-clip OSC in the body; title stale.
-- DONE `wire-or-remove-what-nothing-reads` says `caught_shadow` is unused
+- DONE a bundle since split said `caught_shadow` is unused
   (`crates/lumap-session/src/room/shadows.rs:49`) while `room-caught-shadow-hold-still-ring` and
   `room-keep-your-shadow` build on it: do not remove.
 - **Work that exists only on the owner's PC** ("local branch refs/heads/todo/... not pushed, not in
@@ -502,8 +502,8 @@ tell which):
 - **Safety, flashing:** C25. `show-lyric-and-word-hit-markers` ("Flash accent", "punch blackout")
   states no limit; `games-family-launcher-hands-and-flashing` finds none in games today. Both
   should depend on `made-things-stay-safe`.
-- **Safety, eyes:** C1 to C3. `follow-ups-found-in-the-december-audits`: "Eye-safe beam dimming is off during a party" is a
-  safety item hidden in a 31-line bundle: split out at p1.
+- **Safety, eyes:** C1 to C3. `party-keeps-light-off-people-and-your-volume`: "Eye-safe beam dimming is off during a party" was a
+  safety item hidden in a 31-line bundle: split out at p1 (done).
 - **Privacy / recording:** C22, C23; `camera-says-the-truth-about-recording`: "'Nothing is
   recorded.' ... is shown during a scan that writes camera.png". `osc-on-the-network-asks-who`:
   any device "can ... start a camera recording". `copilot-model-and-photo-consent-are-true` (the
@@ -521,7 +521,7 @@ tell which):
 
 ## 6. Too big for one change, or no "done looks like" (ids only)
 
-**Bundles to split:** `follow-ups-found-in-the-december-audits`, `osc-blackout-first-and-says-no`,
+**Bundles to split** (three more were split into one task each on 2026-12-22): `osc-blackout-first-and-says-no`,
 `music-mute-volume-and-songs-that-moved`, `recording-says-where-and-why`,
 `recorder-leftovers-are-its-own`, `show-stop-save-and-crash`, `remote-links-that-do-not-bite`,
 `danger-looks-like-danger-and-one-live-colour`, `cli-speaks-on-windows`,
@@ -530,7 +530,7 @@ tell which):
 `newcomer-reaches-first-light`, `docs-dead-labels-and-the-list-that-excuses-them`,
 `copilot-first-use-errors-and-memory`, `copilot-model-and-photo-consent-are-true`,
 `lab-pause-really-pauses-and-mcp-keys-stay`, `make-the-show-gives-back-what-it-took`,
-`wire-or-remove-what-nothing-reads`, `lints-and-splits-mean-something`, `release-needs-a-person`,
+`lints-and-splits-mean-something`, `release-needs-a-person`,
 `rooms-each-room-keeps-its-own`, `osc-on-the-network-asks-who`,
 `secrets-leave-the-show-file-and-the-rules-panel`, `night-defaults-dim-and-wind-down-ends`,
 `night-a-restart-does-not-wake-the-room`, `games-family-launcher-hands-and-flashing`,
@@ -584,7 +584,7 @@ try-out cards; say so in each as `app-endless-canvas` now does.
 **Ids or titles that do not say what they are:** `the-live-hand`, `one-line-for-each-side`,
 `a-step-is-placed-by-its-shares`, `rim-light`, `object-tree`, `light-layers`,
 `creatures-one-mind-roads-and-cover`, `tool-one-ball`, `the-3d-pieces-are-alive`,
-`after-first-light-tomorrow`, `follow-ups-found-in-the-december-audits`, `lints-and-splits-mean-something`,
+`after-first-light-tomorrow`, `lints-and-splits-mean-something`,
 `overhaul-p9-ci`, `sony-hid-rig-check-and-saved-clip-osc` (title promises what the body lacks),
 `somebodys-in-there-*`, `a-quick-pair-of-eyes`.
 
@@ -621,7 +621,7 @@ and `one-clean-photo-in-true-light`"; `lenses-remembered` "rungs `depth-for-ever
 | D11 | Weather source (Open-Meteo is non-commercial) | `weather-source-licence` (blocked), `widget-rain-on-the-shelf`, `room-effects-read-live-information`, `window-light-step-two`, `words-on-the-wall-tell-the-truth` |
 | DONE D12 | Is a program holding a Room token a person (may it end "Friends are here", approve an ask, say yes) | `friends-are-here-cannot-be-ended-by-a-program`, `companion-view-waits-for-a-person`, `spoken-yes-answers-only-a-spoken-ask`, `guest-phone-sees-companion-answers`, `a-sent-shows-widget-files-ask-first` |
 | D13 | The 21 to-dos whose work sits unpushed on the owner's PC: push, or mark blocked | section 4 list |
-| DONE D14 | Linear light by default; Kinect wire or say not yet; Python runtime keep or remove; code signing; updater host; site reading theme | `linear-light-by-default` (later), `hide-the-walls-own-pattern`, `kinect-decide-wire-or-say-not-yet`, `wire-or-remove-what-nothing-reads`, `bundled-tools-provenance`, `site-says-how-to-get-past-smartscreen`, `update-download-size-and-host` (later; `osc-on-the-network-asks-who` says reopen), `docs-site-light-reading-theme`, `crate-licences-ship-with-lumap` |
+| DONE D14 | Linear light by default; Kinect wire or say not yet; Python runtime keep or remove; code signing; updater host; site reading theme | `linear-light-by-default` (later), `hide-the-walls-own-pattern`, `kinect-decide-wire-or-say-not-yet`, `installer-leaves-python-out`, `bundled-tools-provenance`, `site-says-how-to-get-past-smartscreen`, `update-download-size-and-host` (later; `osc-on-the-network-asks-who` says reopen), `docs-site-light-reading-theme`, `crate-licences-ship-with-lumap` |
 
 ---
 

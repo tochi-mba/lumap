@@ -50,3 +50,5 @@ README read, and the change says for each label where in `crates/` it stands.
 Note (2026-12-22, worktree-agent-ad811ffca1af24341): Written 2026-12-22, not built or run: see docs/plans/untested/docs-dead-labels-and-the-list-that-excuses-them.md
 
 Note (2026-12-22, prove): The first two parts are proved: tests and both docs gates pass. Also left, from the second reading: stale_counts in xtask/src/docs.rs reads a line at a time, so a number at the end of a line with looks on the next is not seen; and an indented test-only function is still read as the app.
+
+Note (2026-12-22, worktree-agent-a7ffeec5cac1d14b8): Part 2 above (part 3 of the earlier text) also holds what lints-and-splits-mean-something said of the 0.16 page (its unreleased work reads as released). Since todo/README.md rule 8 there is no page for an unreleased version: that work goes under a 0.16.1 heading in docs/reference/whats-new/0-16.md.
