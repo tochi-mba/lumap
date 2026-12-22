@@ -52,3 +52,45 @@ Nothing: only words on the laptop change.
 ## Changelog line
 
 On a show made on a song, a moment's timing pill says when it starts and which part of the song it is on ("At 0:42 - Big"), with the time to a tenth when you point at it.
+
+## Second reading
+
+Read against the source; nothing was built or run. No code was changed.
+
+Checked:
+
+- Every name, signature, visibility and import in the diff, and the tests' helpers and struct
+  literals. `rustfmt --check` on the four Rust files and `todo.py check` pass.
+- In `storyboard.rs` only the import, `timing_label`, the new `clock_to_a_tenth` and the hover line
+  change. Nothing is moved or reformatted, so a change to the focus of the cards there merges by
+  itself unless it touches the same import line.
+- The label test, worked through `Beatmap::score`, `autoshow::parts::moments`, `cue_list` and
+  `start_times`: parts at 0, 16.7 and 32 land on the bars at 0, 16 and 32, the second song opens at
+  60 and "Dark" is at 114. The five labels hold, and "At 1:00" once the second song has no parts.
+- The UI test's show, the same way: scenes at 0, 16, 32 and 40, "Dark" at 54 (60 less the 6 s end
+  fade). The last scene has a part after it, and half way (47 s) is in the second big part, so it
+  says "At 0:40 - Big". The first doubt above is settled by reading.
+- Cards out of view: egui makes the node of a control whether it is in view or not, and kittest
+  looks through all of them. The shared `click` helper relies on the same.
+- Width: the longest new words ("At 59:59 - Steady") are shorter than "Until next song part", which
+  stood in the same pill, so nothing fits worse than before.
+- The two claims on the to-do: egui 0.37 does say it wants the keyboard whenever anything has the
+  focus, and only its own test calls `Editor::scrub_preview_at`.
+
+Not confirmed, and what to watch, in order:
+
+1. The UI test stands on `with_dropped`, `wait` and `click` of `song_strip_tests.rs`, whose other
+   tests are said to fail on this base. It uses none of the strip, the part buttons, the tempo or
+   the music's playing. If what is broken is the dropping or the listening it fails too, with an
+   empty list of pills ("is not in []"); if it is the strip it does not. The cause was not found
+   by reading. The label test does not use any of it and proves the words by itself.
+2. The hover half of the UI test scrolls once and then points. The shared `click` scrolls twice,
+   because a long panel can lay its text out again. If only "the hover text has the exact time"
+   fails, scroll twice there too before looking for a fault in the app.
+3. `song_strip_tests.rs` has the new test at its end: a repair that also adds there will conflict.
+4. `cargo xtask docs` has to be run, or `check-site-docs` fails on `docs/perform/cues.md`. That
+   page still says Up, Down and Enter work on a card; the to-do holds that.
+5. For the hand check: choosing "Stay for 10 s" on a made moment changes the next pill's time and
+   not its own words. "Until next song part" did not change either.
+
+Verdict: ready for the lane, with doubts (the UI test's shared fixture may be broken on this base)
