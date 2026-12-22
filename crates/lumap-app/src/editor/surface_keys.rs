@@ -60,7 +60,10 @@ impl LumapApp {
             )
         });
         // Words marked with the mouse are what is copied then.
-        if copy && !LabelSelectionState::load(ctx).has_selection() {
+        let words_marked = ctx
+            .with_plugin(|labels: &mut LabelSelectionState| labels.has_selection())
+            .unwrap_or(false);
+        if copy && !words_marked {
             self.copy_surfaces(ctx);
         }
         if rename {

@@ -27,6 +27,9 @@ Left to write:
 4. **F2 in a narrow window**: with room for one side panel the list is not shown while a surface
    is selected, so F2 opens a field nobody sees (`rename_key` in
    `crates/lumap-app/src/editor/surface_keys.rs`).
+5. **Arrows in the projector's own window** (*Edit on the wall*): `arrows_move` is set only for the
+   editor's canvas (`crates/lumap-app/src/editor/frame.rs`), not for the windows drawn by
+   `crates/lumap-app/src/editor/outputs.rs`. A window embedded in the editor must not move twice.
 
 Done looks like: UI tests that name a surface "Left wall" and read it in the list, the status line
 and the Undo line while `/surface/left-wall/opacity` still works, and that paste two copied

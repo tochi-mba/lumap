@@ -27,11 +27,11 @@ None of them has been run.
 
 ## To check on the real rig
 
-- *Edit on the wall*: click a surface in the projector's window and press an arrow; it moves by one real pixel.
+- *Edit on the wall*: a click in the projector's own window does not give the arrows to that surface yet (see the second reading). Check that arrows pressed there move nothing by surprise.
 
 ## Least sure of (the specific lines or assumptions most likely not to compile or not to work, and why)
 
-- `surface_keys.rs`: the marker text `lumap surface` on the system's clipboard decides whether Ctrl+V means surfaces; `LabelSelectionState::load(ctx)` is read from egui's source, not compiled.
+- `surface_keys.rs`: the marker text `lumap surface` on the system's clipboard decides whether Ctrl+V means surfaces; whether words are marked is asked of egui's label plugin (`with_plugin`), read from its source, not compiled.
 - `rename_row.rs`: a double-click asks for the focus in the same frame as the release; egui could take it away again, which would end the field at once.
 - `shortcuts.rs`: Escape in a name field reaches `give_up_rename` only because egui drops the focus before the keys are read.
 - `canvas_zoom.rs`: the buttons are drawn after the canvas's own click area and should win the click; nothing else was checked for lying in that corner (the magnifier).
@@ -43,3 +43,28 @@ None of them has been run.
 ## Left on the to-do
 
 - Names apart from ids, *Paste surface here* for several surfaces, a small picture on each row of the list, and F2 in a narrow window.
+
+## Second reading 2026-12-22
+
+Read only: nothing was built or run.
+
+Checked: during a show copy, F2, zoom and the arrows do nothing to the surfaces, and Ctrl+V is refused
+as before. The clipboard's text is only compared with `lumap surface`, never parsed; what is pasted
+comes from lumap's own memory. Text made by someone else can at most paste a copy of a surface that
+was copied in lumap in this session, in one undo step. A rename rewrites the references inside the
+project (cues, groups, addresses), and refuses an empty, wrong or taken name. `shortcuts.rs` for the
+hand merge: the paste line of `handle` and the first line of Escape.
+
+Fixed: `LabelSelectionState::load` does not exist in egui 0.37 (a certain compile error); it is a
+plugin and is now asked with `with_plugin`. A test for Ctrl+C and Ctrl+V during a show. This plan
+claimed that arrows work after a click in the projector's own window; `arrows_move` is set only for the
+editor's canvas, so they do not.
+
+Not decided by reading: the name is still the id, so F2 changes the OSC address of a surface, and
+a controller outside lumap that sends to the old one stops working; the focus of the field after a
+double-click; whether a plain text copied in another program should win over a surface copied before.
+
+For the lane, first: `cargo nextest run -p lumap-session --all-features -E 'test(/beside|step_words/)'`,
+then `cargo nextest run -p lumap-app --all-features -E 'test(/canvas_zoom|canvas_tests|shortcut_tests|live_keys/)'`.
+Most likely to fail: `with_plugin` in `surface_keys.rs`, the focus in `rename_row.rs`
+(`f2_renames_in_the_list_...`), and the borrows of the canvas in `canvas_zoom.rs`.

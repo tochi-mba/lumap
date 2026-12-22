@@ -317,6 +317,23 @@ fn ctrl_c_and_ctrl_v_copy_the_selected_surfaces() {
 }
 
 #[test]
+fn copying_and_pasting_surfaces_changes_nothing_during_a_show() {
+    use crate::editor::surface_keys::COPIED;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "logo");
+    copy(&mut h);
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    let surfaces = h.state().editor.project.surfaces.clone();
+    copy(&mut h);
+    paste(&mut h, COPIED);
+    assert!(h.state().editor.show_mode);
+    assert_eq!(h.state().editor.project.surfaces, surfaces);
+}
+
+#[test]
 fn ctrl_v_with_no_picture_and_no_surface_copied_says_what_to_do() {
     use crate::editor::surface_keys::NOTHING_COPIED;
     use lumap_sources::live_input::clipboard::FakeClipboard;
