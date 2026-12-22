@@ -421,10 +421,16 @@ impl Editor {
         let Some(mask) = masks.get_mut(mask_idx) else {
             return false;
         };
-        if mask.points.len() <= 3 || vertex_idx >= mask.points.len() {
+        if vertex_idx >= mask.points.len() {
+            return false;
+        }
+        if mask.points.len() <= 3 {
+            self.status = super::delete::THREE_POINTS.into();
             return false;
         }
         mask.points.remove(vertex_idx);
+        // A nudge still open is a step of its own: undoing this brings back only the point.
+        self.commit();
         let ok = self.set_masks(surface_id, masks);
         self.commit();
         ok

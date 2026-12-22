@@ -138,11 +138,7 @@ fn selected_shape(
             commit_now = true;
         }
         if crate::theme::danger_button(ui, "Delete cut-out").clicked() {
-            editor.selection = Selection::Surface {
-                id: id.to_string(),
-                mask: Some(index),
-            };
-            editor.delete_selection();
+            editor.delete_cut_out(id, index);
         }
     });
     ui.label(RichText::new(ADD_POINT_TIP).weak().small());

@@ -153,8 +153,7 @@ fn projector_menu(
         .on_hover_text("Take this projector and its surfaces out of the show (undo brings it back)")
         .clicked()
     {
-        editor.selection = Selection::Output(id.to_string());
-        editor.delete_selection();
+        editor.ask_to_delete_projector(id);
         ui.close();
     }
 }

@@ -987,6 +987,7 @@ pub use settings::settings_window;
 pub use start::{start_page, StartPageCtx};
 
 pub mod confirm_delete;
+mod delete_projector;
 pub mod delete_room;
 pub mod dialogs;
 pub mod file_sheet;

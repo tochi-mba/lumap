@@ -520,6 +520,7 @@ impl Editor {
                 return false;
             }
             self.selection = Selection::None;
+            self.extra_selected.clear();
             return false;
         }
         match self.escape_armed {

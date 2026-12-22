@@ -105,7 +105,7 @@ fn apply_mask(editor: &mut Editor, id: &str, index: usize, pick: MaskPick) {
     if index >= masks.len() {
         return;
     }
-    let mut select = Some(index);
+    let mut select = index;
     match pick {
         MaskPick::Kind => masks[index].subtract = !masks[index].subtract,
         MaskPick::Feather => masks[index].feather = FEATHER_RESET,
@@ -115,18 +115,18 @@ fn apply_mask(editor: &mut Editor, id: &str, index: usize, pick: MaskPick) {
                 *p = Vec2::new((p.x + NUDGE).min(1.0), (p.y + NUDGE).min(1.0));
             }
             masks.insert(index + 1, copy);
-            select = Some(index + 1);
+            select = index + 1;
         }
         MaskPick::Delete => {
-            masks.remove(index);
-            select = None;
+            editor.delete_cut_out(id, index);
+            return;
         }
     }
     if editor.set_masks(id, masks) {
         editor.commit();
         editor.selection = Selection::Surface {
             id: id.to_string(),
-            mask: select,
+            mask: Some(select),
         };
     }
 }

@@ -109,6 +109,8 @@ pub struct CanvasState {
     pub companion: CompanionUiState,
     /// What the right-click menus remember: what was clicked, the copied surface.
     pub menu: super::canvas_menu::MenuState,
+    /// The left and the right rail were drawn in the last frame.
+    pub rails: (bool, bool),
     /// The Co-Pilot's pending change, painted over the surfaces it touches.
     pub ghost: super::ghost_overlay::GhostOverlay,
 }
@@ -200,6 +202,7 @@ impl Default for CanvasState {
             focus: super::focus_view::FocusView::default(),
             companion: CompanionUiState::default(),
             menu: super::canvas_menu::MenuState::default(),
+            rails: (false, false),
             ghost: super::ghost_overlay::GhostOverlay::default(),
         }
     }

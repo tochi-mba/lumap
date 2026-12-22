@@ -362,8 +362,7 @@ fn source_inspector(
         .inner
         .on_disabled_hover_text("In use by a surface, ambient piece, or room view");
     if remove_resp.clicked() {
-        editor.selection = Selection::Source(id.to_string());
-        editor.delete_selection();
+        editor.delete_source(id);
     }
 }
 

@@ -10,6 +10,7 @@ mod canvas_menu;
 mod chooser;
 mod comeback;
 mod copilot;
+mod delete_key;
 mod display_ask;
 mod displays;
 pub mod docs_reference;

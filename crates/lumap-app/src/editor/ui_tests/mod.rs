@@ -299,6 +299,7 @@ mod context_menu_tests;
 mod control_tests;
 mod core_tests;
 mod cue_pictures;
+mod delete_tests;
 mod disabled_reason_tests;
 mod drop_tests;
 pub(crate) mod every_control_tests;

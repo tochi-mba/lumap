@@ -253,7 +253,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+D", "Duplicate the selected surfaces"),
             (
                 "Delete / Backspace",
-                "Delete the selection (or active mask vertex)",
+                "Delete what is shown as selected, or the chosen cut-out point; a projector asks first",
             ),
             (
                 "Escape",

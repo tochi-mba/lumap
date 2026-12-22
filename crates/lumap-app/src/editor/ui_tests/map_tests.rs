@@ -543,7 +543,7 @@ fn z_order_ctrl_bracket_hotkeys_reorder_layers() {
     assert_eq!(z(&h, &top), 2);
 }
 
-fn click_canvas_with_modifiers(
+pub(super) fn click_canvas_with_modifiers(
     h: &mut Harness<'static, LumapApp>,
     pos: egui::Pos2,
     mods: Modifiers,

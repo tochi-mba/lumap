@@ -252,8 +252,7 @@ pub fn projector_inspector(
 
     ui.add_space(10.0);
     if crate::theme::danger_button(ui, &delete_words(editor, id)).clicked() {
-        editor.selection = Selection::Output(id.to_string());
-        editor.delete_selection();
+        editor.ask_to_delete_projector(id);
     }
 }
 

@@ -51,6 +51,8 @@ pub enum Handle {
 pub struct HandleState {
     /// Handle under drag or last clicked/dragged (persists after drag for arrow-key nudging).
     pub active: Option<Handle>,
+    /// The surface and cut-out that was selected when this view was last drawn.
+    pub(super) of: Option<(String, Option<usize>)>,
     /// True only while pointer drag is actively modifying geometry.
     pub dragging: bool,
     /// Snap to edges, centre, grid, and sibling surfaces.
@@ -71,6 +73,20 @@ pub struct HandleState {
     pub held: Option<lens::Held>,
     /// No button or field had the keyboard when this view was last drawn.
     pub(super) keys_free: bool,
+}
+
+impl HandleState {
+    /// The point of the selected cut-out that is drawn as chosen, if one is.
+    pub(super) fn chosen_point(&self, selection: &Selection) -> Option<usize> {
+        match (self.active, selection) {
+            (Some(Handle::Mask(point)), Selection::Surface { id, mask })
+                if mask.is_some() && self.of.as_ref() == Some(&(id.clone(), *mask)) =>
+            {
+                Some(point)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Maps normalised output space onto a screen rectangle.
@@ -393,6 +409,13 @@ pub fn interact(
         Selection::Surface { id, mask } => Some((id.clone(), *mask)),
         _ => None,
     };
+    if state.of != selected {
+        // A point chosen on another cut-out is not one of this one's.
+        if matches!(state.active, Some(Handle::Mask(_))) {
+            state.active = None;
+        }
+        state.of.clone_from(&selected);
+    }
     let extra = editor.extra_selected.clone();
     paint_surface_wireframes(&painter, map, &surfaces, selected.as_ref(), &extra);
 

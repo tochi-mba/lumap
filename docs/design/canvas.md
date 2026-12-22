@@ -25,6 +25,13 @@ ones, as for a picture seen from behind the screen) shows its picture back to fr
 the part of a curved surface folded over itself. The projectors draw it exactly as the canvas,
 `lumap render --software` and the wall check do.
 
+**Delete** (or Backspace) takes away what is shown as selected, and nothing else: the chosen
+point of a cut-out, the cut-out, the surfaces outlined on the canvas or marked in the list, or
+content nothing shows. A selected surface that is on another projector stays. A projector asks
+first, because its surfaces go with it. The line at the bottom says what went, and `Ctrl+Z`
+brings it back; a projector's window opens again too. Escape lets go of everything selected. In
+Ambient, Interactive and Perform the key deletes nothing.
+
 **Right-click on the canvas**: on a surface (it becomes the selection; one already in a
 multi-selection keeps the others) the tree's menu plus *Zoom to this surface*, *Bend into a
 curve* / *Back to four corners*, *Match source aspect*, *Look closer with the camera*,

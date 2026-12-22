@@ -449,16 +449,22 @@ impl LumapApp {
                 clock,
             );
         }
+        self.editor.tidy_selection();
         let design = ws == panels::shell::Workspace::Design;
         let compact = design && ctx.content_rect().width() < 960.0;
         let show_both = !self.panels.hide_library_rail && !self.panels.hide_inspector;
         let prefer_right = self.panels.compact_inspector
             || matches!(self.editor.selection, super::Selection::Surface { .. })
                 && self.panels.design_tab == panels::DesignTab::Surfaces;
-        if !design || !self.panels.hide_library_rail && (!compact || !show_both || !prefer_right) {
+        let left =
+            !design || !self.panels.hide_library_rail && (!compact || !show_both || !prefer_right);
+        if left {
             self.editor_left_rail(ui, ctx, ws, clock, actions);
         }
-        if !design || !self.panels.hide_inspector && (!compact || !show_both || prefer_right) {
+        let right =
+            !design || !self.panels.hide_inspector && (!compact || !show_both || prefer_right);
+        self.canvas.rails = (left, right);
+        if right {
             let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
             let rect = panels::inspector(
                 ui,

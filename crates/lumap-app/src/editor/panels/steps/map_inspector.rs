@@ -122,11 +122,7 @@ pub fn surface_panel(
 
     ui.add_space(10.0);
     if crate::theme::danger_button(ui, &format!("Delete {id}")).clicked() {
-        editor.selection = Selection::Surface {
-            id: id.to_string(),
-            mask: None,
-        };
-        editor.delete_selection();
+        editor.delete_surfaces(&[id.to_string()]);
     }
 }
 
@@ -419,6 +415,16 @@ fn verify(
     });
 }
 
+/// Those of `ids` on the projector of the first of them, which is the one on show.
+fn on_the_same_projector(editor: &Editor, ids: &[String]) -> Vec<String> {
+    let output_of = |id: &String| editor.project.surface(id).map(|s| s.output.as_str());
+    let shown = ids.first().and_then(output_of);
+    ids.iter()
+        .filter(|id| output_of(id) == shown)
+        .cloned()
+        .collect()
+}
+
 fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
     let selected = editor.selected_surfaces();
     if selected.len() <= 1 {
@@ -468,8 +474,14 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
             if ui.small_button("Duplicate all").clicked() {
                 editor.duplicate_selected_surfaces();
             }
-            if ui.small_button("Delete selected").clicked() {
-                editor.delete_selection();
+            // Only this projector's: the list and the canvas show no other's as selected.
+            let shown = on_the_same_projector(editor, &selected);
+            if ui
+                .small_button("Delete selected")
+                .on_hover_text(format!("Deletes {}. Ctrl+Z brings them back.", shown.join(", ")))
+                .clicked()
+            {
+                editor.delete_surfaces(&shown);
             }
             ui.menu_button("Align all", |ui| {
                 for (label, op) in [

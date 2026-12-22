@@ -70,6 +70,14 @@ fn build_entries(editor: &Editor, output: &str, show_made: bool) -> Vec<Outliner
     entries
 }
 
+/// Whether the list has a row for surface `id`: not when it is on another projector, folded away
+/// in its group or made by the show maker and hidden.
+pub fn lists(editor: &Editor, output: &str, show_made: bool, id: &str) -> bool {
+    build_entries(editor, output, show_made)
+        .iter()
+        .any(|e| matches!(e, OutlinerEntry::Surface { id: row, .. } if row == id))
+}
+
 /// Renders the hierarchical Scene Outliner for the active projector (used in `Design` & `Perform`).
 pub fn scene_outliner(
     ui: &mut egui::Ui,

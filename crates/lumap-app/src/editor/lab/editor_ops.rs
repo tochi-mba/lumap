@@ -30,12 +30,9 @@ pub(crate) fn run(
                 if e.project.surface(id).is_none() {
                     return Err(format!("No surface {id}."));
                 }
-                e.extra_selected.clear();
-                e.selection = Selection::Surface {
-                    id: id.clone(),
-                    mask: None,
-                };
-                e.delete_selection();
+                if !e.delete_surfaces(std::slice::from_ref(id)) {
+                    return Err(format!("{id} was not deleted."));
+                }
                 return Ok(Some(json!({ "deleted": "surface", "id": id })));
             }
             if let Some(id) = cue {
@@ -55,14 +52,24 @@ pub(crate) fn run(
                 if e.project.source_in_use(id) {
                     return Err(format!("{id} is still used by a surface or a room view."));
                 }
-                e.selection = Selection::Source(id.clone());
-                e.delete_selection();
+                if !e.delete_source(id) {
+                    return Err(format!("{id} was not deleted."));
+                }
                 return Ok(Some(json!({ "deleted": "source", "id": id })));
             }
-            if matches!(e.selection, Selection::None) && e.extra_selected.is_empty() {
+            if matches!(e.selection, Selection::None) {
                 return Err("Nothing is selected to delete (pass surface, cue, or source).".into());
             }
-            e.delete_selection();
+            if let Selection::Output(id) = e.selection.clone() {
+                // A program does not answer for the person: they get the question.
+                e.ask_to_delete_projector(&id);
+                return Err(format!(
+                    "Deleting projector {id} asks the person first; nothing was deleted."
+                ));
+            }
+            if !e.delete_selection() {
+                return Err("Nothing was deleted.".into());
+            }
             Ok(Some(json!({ "deleted": "selection" })))
         }
         Action::Duplicate { surface, cue } => {

@@ -87,7 +87,9 @@ impl LumapApp {
             Some(ActiveModal::Party)
         } else if self.panels.game_kit.is_some() {
             Some(ActiveModal::GameKit)
-        } else if self.panels.ask_delete_room.is_some() {
+        } else if self.panels.ask_delete_room.is_some()
+            || self.editor.ask_delete_projector.is_some()
+        {
             Some(ActiveModal::DeleteRoom)
         } else if self.files.ask.is_some() {
             Some(ActiveModal::Files)
@@ -256,6 +258,7 @@ impl LumapApp {
                 }
                 Some(ActiveModal::DeleteRoom) => {
                     self.panels.ask_delete_room = None;
+                    self.editor.ask_delete_projector = None;
                     restore_focus(ctx);
                     return;
                 }
@@ -455,25 +458,7 @@ impl LumapApp {
 
     fn handle_design_shortcuts(&mut self, k: Shortcuts, now: Instant) {
         if k.delete {
-            let deleted_vertex = if let (
-                Some(super::handles::Handle::Mask(v)),
-                Selection::Surface { id, mask: Some(mi) },
-            ) = (self.canvas.handles.active, self.editor.selection.clone())
-            {
-                if self.editor.selected_surfaces().len() <= 1
-                    && self.editor.delete_mask_vertex(&id, mi, v)
-                {
-                    self.canvas.handles.active = None;
-                    true
-                } else {
-                    false
-                }
-            } else {
-                false
-            };
-            if !deleted_vertex {
-                self.editor.delete_selection();
-            }
+            self.delete_key();
         }
         if k.duplicate {
             if self.editor.selected_surfaces().len() > 1 {
@@ -627,8 +612,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
         escape: i.consume_key(Modifiers::NONE, Key::Escape),
         go: i.consume_key(Modifiers::NONE, Key::Space),
-        delete: i.consume_key(Modifiers::NONE, Key::Delete)
-            || i.consume_key(Modifiers::NONE, Key::Backspace),
+        delete: super::delete_key::pressed(i),
         blackout: i.consume_key(Modifiers::NONE, Key::B),
         ambient: i.consume_key(Modifiers::NONE, Key::A),
         mute: i.consume_key(Modifiers::NONE, Key::M),

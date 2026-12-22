@@ -188,12 +188,7 @@ pub(crate) fn surface_context_menu(
         ui.close();
     }
     if crate::theme::danger_button(ui, "Delete this surface").clicked() {
-        editor.selection = Selection::Surface {
-            id: sid.to_string(),
-            mask: None,
-        };
-        editor.extra_selected.clear();
-        editor.delete_selection();
+        editor.delete_surfaces(&[sid.to_string()]);
         ui.close();
     }
 }

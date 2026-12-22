@@ -91,6 +91,7 @@ impl Editor {
             self.project.walkaround.clone_from(&prev.walkaround);
             self.find_moved_files();
             self.dirty = true;
+            self.reopen_windows_of_returned();
             self.reconcile_after_project_change(&prev);
             if prev.ambient != self.project.ambient {
                 self.keep_room_ambient();
@@ -121,6 +122,7 @@ impl Editor {
             self.project.walkaround.clone_from(&prev.walkaround);
             self.find_moved_files();
             self.dirty = true;
+            self.reopen_windows_of_returned();
             self.reconcile_after_project_change(&prev);
             if prev.ambient != self.project.ambient {
                 self.keep_room_ambient();
@@ -187,8 +189,7 @@ impl Editor {
         self.prune_selection();
         self.keep_cue_places(prev);
         self.prune_cue_state();
-        self.open_outputs
-            .retain(|id| self.project.output(id).is_some());
+        self.close_windows_of_gone();
 
         if prev.sources != self.project.sources
             || prev.camera.main_camera() != self.project.camera.main_camera()

@@ -217,6 +217,10 @@ pub struct Editor {
     pub identify_until: Option<Instant>,
     /// Additional surfaces selected with Shift-click (the primary is in `selection`).
     pub extra_selected: Vec<String>,
+    /// The projector the person is asked about before it is deleted.
+    pub ask_delete_projector: Option<String>,
+    /// Projectors that went with their window open: Undo opens it again.
+    closed_with: Vec<String>,
     /// An action waiting for the user to decide about unsaved changes.
     pub pending: Option<Pending>,
     /// Handles are drawn on the output windows while editing.
@@ -556,6 +560,8 @@ impl Editor {
             borrow: crate::borrow_ring::Borrow::default(),
             identify_until: None,
             extra_selected: Vec::new(),
+            ask_delete_projector: None,
+            closed_with: Vec::new(),
             pending: None,
             edit_on_wall: true,
             cues: CueRunner::default(),
@@ -802,6 +808,7 @@ mod control_room_ext;
 pub mod copilot_card;
 pub mod crowd;
 mod cue_edits;
+mod delete;
 pub mod dropped;
 pub mod edge_glow;
 pub mod game;

@@ -77,6 +77,8 @@ fn a_projector_cards_menu_renames_it_puts_up_a_pattern_identifies_and_deletes_it
     // Deleted, and undo brings it back.
     card_menu(&mut h, "stage-right");
     item(&mut h, DELETE);
+    assert!(h.state().editor.project.output("stage-right").is_some());
+    click(&mut h, "Delete projector");
     assert!(h.state().editor.project.output("stage-right").is_none());
     assert_eq!(h.state().editor.project.outputs.len(), 1);
     h.state_mut().editor.undo();

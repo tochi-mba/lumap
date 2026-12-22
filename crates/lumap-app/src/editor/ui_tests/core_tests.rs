@@ -426,6 +426,8 @@ fn output_inspector_places_and_opens_windows() {
     let words = crate::editor::panels::steps::setup::delete_words(&h.state().editor, "left");
     assert!(n > 0 && words.contains(&n.to_string()), "{words}");
     click(&mut h, &words);
-    assert!(h.state().editor.status.contains("Undo brings"));
+    assert!(h.state().editor.project.output("left").is_some(), "it asks");
+    click(&mut h, "Delete projector");
+    assert!(h.state().editor.status.contains("Ctrl+Z brings"));
     assert!(h.state().editor.project.output("left").is_none());
 }

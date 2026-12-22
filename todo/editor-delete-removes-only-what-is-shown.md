@@ -52,3 +52,5 @@ Size: one change (priority 1: it loses people's work).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead, 2026-12-22: keep Backspace as Delete (a Mac keyboard has no Delete key). The cure is that Delete and Backspace act only on what is drawn as selected and that a projector asks first, not taking the key away. Ignore 'Backspace does not delete' above.
+
+Note (2026-12-22, worktree-agent-a5cf9941b20a54db7): Written 2026-12-22, not built or run: see docs/plans/untested/editor-delete-removes-only-what-is-shown.md

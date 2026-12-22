@@ -27,6 +27,7 @@ pub fn dialogs(
     help_topics::sheet(ctx);
     super::steps::game_kit::dialog(ctx, editor, state, actions);
     super::delete_room::sheet(ctx, &mut state.ask_delete_room, actions);
+    super::delete_projector::sheet(ctx, editor);
     super::unused_scans::sheet(ctx, &mut state.unused_scans, actions);
     super::versions::sheet(ctx, editor, &mut state.versions, actions);
     super::newer_file::sheet(ctx, &mut state.newer_file, actions);
