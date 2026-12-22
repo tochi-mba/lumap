@@ -9,6 +9,7 @@
 pub mod ambient;
 pub mod attention;
 pub mod manners;
+pub mod memory;
 pub mod mood;
 pub mod perch;
 pub mod places;
