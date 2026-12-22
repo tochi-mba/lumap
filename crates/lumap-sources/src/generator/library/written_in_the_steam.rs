@@ -38,13 +38,17 @@ const BACK: f64 = 36.0;
 /// Half the width of a line, in the square measure: a fingertip on a door-sized pane, and some
 /// 30 pixels of a projector 1080 high.
 const HALF: f64 = 0.014;
-/// The thinnest and the thickest the mist is, as brightness. The thickest is 0.095 of full light.
-const MIST: (f64, f64) = (0.24, 0.34);
+/// The thinnest and the thickest the mist is, as brightness. The thickest is under 0.085 of
+/// full light; a swing of 0.1 is what counts as a flash.
+const MIST: (f64, f64) = (0.24, 0.32);
 /// The brightest any point may be, at the heart of a bead of water.
 const BRIGHTEST: f64 = 0.75;
 
-/// The still mist, worked out once for a size.
-static STILL: TimedLayer = TimedLayer::new();
+/// How many sizes of the still mist are kept.
+const SIZES: usize = 8;
+/// The still mist, worked out once for a size: a size always goes to the same place here, so a
+/// wall, a door and a Library tile seldom push each other's out.
+static STILL: [TimedLayer; SIZES] = [const { TimedLayer::new() }; SIZES];
 
 /// One stroke of the finger, in the canvas's square measure.
 struct Stroke {
@@ -281,7 +285,7 @@ fn mist(c: &Canvas, u: f64, v: f64) -> f64 {
 /// Draws the look, its dial (how many minutes the mist takes to come back) at `dial`. The slow
 /// swell of the music fills the bead at the fingertip a little; a beat alone changes nothing,
 /// so no song can make it flicker.
-pub(in crate::generator) fn draw(
+pub(super) fn draw(
     t: f64,
     c: Canvas,
     color: [f32; 4],
@@ -332,7 +336,8 @@ pub(in crate::generator) fn draw(
         }
     }
 
-    let still = STILL.get(&c, |c| Timed::new(c, |u, v| (0.0, mist(c, u, v))));
+    let still = STILL[(c.w as usize + 3 * c.h as usize) % SIZES]
+        .get(&c, |c| Timed::new(c, |u, v| (0.0, mist(c, u, v))));
     let marks = Arc::new(pane.marks);
     // The mist closes a line from its edges in, and at the very last covers what is left of it.
     let back = smoothstep(BACK, cycle, clock);
@@ -364,7 +369,7 @@ mod tests {
     /// Seconds from plain mist to plain mist with the dial where it starts.
     const CYCLE: f64 = 60.0 * MINUTES;
     /// The brightest byte the mist alone may give.
-    const THICKEST: u8 = 87;
+    const THICKEST: u8 = 82;
 
     fn at(t: f64, w: u32, h: u32) -> Frame {
         render_sized(KIND, t, WHITE, w, h)
@@ -455,6 +460,9 @@ mod tests {
                 assert!(top <= 192, "{top} at {t} s on {w}x{h}");
             }
         }
+        // Fifteen in a hundred under the swing that counts as a flash, as the eye counts light.
+        let light = ((f64::from(THICKEST) / 255.0 + 0.055) / 1.055).powf(2.4);
+        assert!(light < 0.085, "{light}");
         let bead = at(2.5, 256, 256);
         assert!(bead.rgba.chunks_exact(4).any(|p| p[0] > THICKEST + 20));
         // The clear lines are true black.
@@ -573,8 +581,8 @@ mod tests {
         ] {
             let f = at(9.0, w, h);
             assert_eq!((f.width, f.height), (w, h));
-            // Another size in between, so the mist is worked out afresh.
-            let _ = at(9.0, 40, 40);
+            // Another size that is kept in the same place, so the mist is worked out afresh.
+            let _ = at(9.0, w + 8, h + 8);
             assert_eq!(f, at(9.0, w, h), "{w}x{h}");
             // Every line keeps clear of the edges.
             let c = Canvas::new(w, h);
