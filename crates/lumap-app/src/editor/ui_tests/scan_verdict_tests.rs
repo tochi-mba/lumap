@@ -8,6 +8,7 @@ use crate::editor::panels::scan::verdict_ui::ANYWAY;
 use crate::editor::scan::verdict::Checked;
 use crate::editor::scan::{beam_wall, RepeatReason, ScanData};
 use lumap_core::project::Placement;
+use lumap_vision::find::{Suggestion, SuggestionKind};
 
 const DESIGN: &str = "See them in Design";
 const AGAIN: &str = "Scan again";
@@ -28,7 +29,9 @@ fn wall(dir: &std::path::Path, upto: f64) -> ScanData {
 
 /// The results of `scan`, whose last white and black differed from the first for `closing`.
 fn finished(scan: ScanData, closing: Option<RepeatReason>) -> Harness<'static, LumapApp> {
-    let mut h = harness(Editor::new(demo_project(), None));
+    let mut show = demo_project();
+    show.surfaces.clear();
+    let mut h = harness(Editor::new(show, None));
     h.state_mut().editor.edit(|p| {
         p.outputs[0].placement = Some(Placement {
             monitor: "DISPLAY2".into(),
@@ -84,7 +87,7 @@ fn a_good_scan_says_so_and_goes_on_to_design() {
         .query_by_label("Good. lumap read 100% of the lit wall.")
         .is_some());
     assert!(h.query_by_label(AGAIN).is_none());
-    assert!(h.query_by_label(DESIGN).is_some());
+    assert!(bright(&mut h, DESIGN));
 
     // The numbers behind it are in the fold.
     click(&mut h, "Scan details");
@@ -142,4 +145,39 @@ fn a_camera_that_moved_is_said_and_one_press_scans_again() {
     click(&mut h, AGAIN);
     let session = h.state().scan.as_ref().unwrap();
     assert!(session.checked("left").is_none(), "a new scan runs");
+}
+
+#[test]
+fn one_button_is_bright_whatever_the_verdict_with_a_surface_on_offer() {
+    let _settings = settings_guard();
+    for (upto, word) in [(1.0, "Good. "), (0.7, "Usable. "), (0.3, "Scan again. ")] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut scan = wall(dir.path(), upto);
+        let corners = [(60.0, 60.0), (160.0, 60.0), (160.0, 260.0), (60.0, 260.0)];
+        scan.found = vec![Suggestion {
+            kind: SuggestionKind::Quad,
+            points: corners.iter().map(|&(x, y)| Vec2::new(x, y)).collect(),
+            score: 0.9,
+            label: "Door".into(),
+        }];
+        scan.stretch = vec![Some(1.0)];
+        let mut h = finished(scan, None);
+        assert!(h.query_by_label_contains(word).is_some(), "{word}");
+        assert!(h.query_by_label("Use this one").is_some(), "{word}");
+        // The last three are the ones that advice on another look can offer.
+        let main: Vec<&str> = [
+            "Use this one",
+            DESIGN,
+            AGAIN,
+            ANYWAY,
+            "Take that look",
+            "Scan once more",
+            "Set the corners by hand",
+        ]
+        .into_iter()
+        .filter(|label| h.query_by_label(label).is_some())
+        .collect();
+        let lit: Vec<&str> = main.into_iter().filter(|l| bright(&mut h, l)).collect();
+        assert_eq!(lit.len(), 1, "{word}{lit:?}");
+    }
 }

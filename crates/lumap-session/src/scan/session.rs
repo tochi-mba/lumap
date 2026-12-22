@@ -279,8 +279,6 @@ pub struct ScanSession {
     /// What taking the scans in did to the surfaces, in words.
     told: String,
     drifts: Vec<DriftReport>,
-    /// What each projector's scan found out about itself, kept once its photos are taken.
-    checked: Vec<super::verdict::Checked>,
     /// Projectors that could not be scanned, and why.
     problems: Vec<String>,
     restore_open: Vec<String>,
@@ -385,7 +383,6 @@ impl ScanSession {
             reviewed: false,
             told: String::new(),
             drifts: Vec::new(),
-            checked: Vec::new(),
             problems: Vec::new(),
             restore_open: editor.open_outputs.clone(),
             phase,
@@ -445,19 +442,6 @@ impl ScanSession {
     /// Drift reports of a finished drift check.
     pub fn drifts(&self) -> &[DriftReport] {
         &self.drifts
-    }
-
-    /// What projector `id`'s scan found out about itself while it ran. `None` until its photos
-    /// are taken, and for photos read again.
-    pub fn checked(&self, id: &str) -> Option<&super::verdict::Checked> {
-        self.checked.iter().find(|c| c.projector == id)
-    }
-
-    /// Says what a projector's scan found out about itself, for headless UI tests of the
-    /// results.
-    #[doc(hidden)]
-    pub fn check_for_test(&mut self, checked: super::verdict::Checked) {
-        self.checked.push(checked);
     }
 
     /// What the framing check found for the projector being scanned.

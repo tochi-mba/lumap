@@ -8,11 +8,13 @@ use lumap_vision::framing::{self, Framing, Problem};
 /// Less of the projector's picture seen than this is too little to put surfaces on. The
 /// assistant's own limit since it first judged a scan; the person was not told of it.
 const SEEN_LEAST: f64 = 0.15;
-/// Less of the projector's picture seen than this leaves out more than is there.
+/// Less of the projector's picture seen than this leaves out more than is there. Half is chosen
+/// for that reason alone; no scan was measured for it.
 const SEEN_WELL: f64 = 0.5;
 /// Less of the lit wall read than this is a scan to do again. The six drawn cameras of the scan
 /// bench (2026-12-22) fall in two groups: 90 to 99 % for the ones that scan well, 13 and 30 %
-/// for an upright phone and an action camera, whose scans were useless. This lies between them.
+/// for an upright phone and an action camera, whose scans were useless. This lies between them
+/// (the numbers are in the notes of `todo/scan-bench.md`).
 pub const READ_LEAST: f64 = 0.5;
 /// Less of the lit wall read than this has holes a person will meet: a little under the worst
 /// of the good group, a wall burnt white (90 %).

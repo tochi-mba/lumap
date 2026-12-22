@@ -7,6 +7,8 @@
 
 use super::{Phase, ScanSession};
 use crate::camera::{self, CameraHub};
+use crate::scan::preview::Preview;
+use crate::scan::verdict::Checked;
 use crate::scan::ScanData;
 use lumap_vision::framing::{self, Framing, Problem, Side};
 use lumap_vision::graycode::{Axis, PatternFrame};
@@ -120,7 +122,8 @@ pub enum Stage {
     Blank,
 }
 
-/// What the story keeps for the projector being scanned.
+/// What the story keeps for the projector being scanned, and what it found out about the ones
+/// before.
 #[derive(Debug, Clone, Default)]
 pub struct Story {
     /// The stripe pairs photographed so far.
@@ -141,17 +144,21 @@ pub struct Story {
     pub(super) verify: super::verify::VerifyState,
     /// Why the pair being photographed now is a retake, until it is accepted.
     pub(super) retake: Option<RepeatReason>,
+    /// What each projector's scan found out about itself, kept once its photos are taken.
+    pub(super) checked: Vec<Checked>,
 }
 
 impl Story {
     /// Starts over for a projector, or for the same one photographed again from white. The
     /// automatic re-check stays used, or a view that looks right live and wrong in the photos
     /// would check again for ever. A retake's reason stays too: stripes started over because
-    /// the camera moved still say so until the next pair is accepted.
+    /// the camera moved still say so until the next pair is accepted. What the projectors before
+    /// found out about themselves is for the results, and stays.
     pub(super) fn reset(&mut self) {
         *self = Self {
             auto_checked: self.auto_checked,
             retake: self.retake,
+            checked: std::mem::take(&mut self.checked),
             ..Self::default()
         };
     }
@@ -172,6 +179,33 @@ impl ScanSession {
     /// right now, from the moment the check finds it until the retake is accepted.
     pub fn retaking(&self) -> Option<RepeatReason> {
         self.story.retake
+    }
+
+    /// What projector `id`'s scan found out about itself while it ran. `None` until its photos
+    /// are taken, for photos read again, and for a scan that was not taken in.
+    pub fn checked(&self, id: &str) -> Option<&Checked> {
+        self.story.checked.iter().find(|c| c.projector == id)
+    }
+
+    /// Keeps what projector `id`'s scan found out about itself, before the next one's story
+    /// starts over.
+    pub(super) fn keep_checked(&mut self, id: &str) {
+        let verify = &self.story.verify;
+        let checked = Checked {
+            projector: id.to_string(),
+            closing: verify.closing_check,
+            suspects: verify.suspect_pairs.clone(),
+            unchecked: verify.disabled,
+            placed: self.preview.as_ref().and_then(Preview::precision),
+        };
+        self.story.checked.push(checked);
+    }
+
+    /// Says what a projector's scan found out about itself, for headless UI tests of the
+    /// results.
+    #[doc(hidden)]
+    pub fn check_for_test(&mut self, checked: Checked) {
+        self.story.checked.push(checked);
     }
 
     /// Cumulative sub-4 px camera shift correction applied to later photos, in camera pixels.

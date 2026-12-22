@@ -125,7 +125,7 @@ pub(super) fn press(
 
 /// The part of the finish sheet that makes the surfaces, for the projector whose results show.
 /// False when the scan has nothing for it to do, so another button is the main one. Its own
-/// main button is `bright` unless the scan had better be done again.
+/// main button is bright only when `bright`: not when another button of the sheet is.
 pub(super) fn show(
     ui: &mut egui::Ui,
     editor: &mut Editor,

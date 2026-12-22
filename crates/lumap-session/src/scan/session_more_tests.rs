@@ -543,9 +543,11 @@ fn every_reason_to_take_photos_again_says_what_to_do_in_plain_words() {
     // sheet until the next pair is accepted; everything else about the projector starts over.
     let mut s = session(Instant::now());
     s.story.retake = Some(RepeatReason::CameraMoved);
+    s.keep_checked("before");
     s.story.reset();
     assert_eq!(s.retaking(), Some(RepeatReason::CameraMoved));
     assert!(s.pairs().is_empty());
+    assert!(s.checked("before").is_some(), "kept for its verdict");
     assert_eq!(
         RepeatReason::MovedObject.retake_note(),
         "Taking photos again: something moved in the light. Stay out of the light until the \

@@ -232,7 +232,9 @@ fn action_buttons(
 ) {
     let again = verdict == Some(Verdict::Again);
     let several = scanned.len() > 1;
-    let mapping = mapped::show(ui, editor, chosen.as_deref(), several, !again, actions);
+    // One bright button on the sheet: advice on another look has its own.
+    let bright = !again && !ask_next_look;
+    let mapping = mapped::show(ui, editor, chosen.as_deref(), several, bright, actions);
     if !scanned.is_empty() {
         ui.add_space(6.0);
         try_on_wall(ui, editor, actions);
