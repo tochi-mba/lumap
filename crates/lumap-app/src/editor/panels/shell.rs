@@ -350,6 +350,9 @@ fn top_controls_items(
     }
 
     super::camera_pill::pill_and_popover(ui, state, actions, false);
+    // What stops a phone and covers a shared screen has its place before anything rarer: at the
+    // end of the strip there was no room left for it, and a click on it missed.
+    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     if vp_w < 960.0 {
         ui.spacing_mut().button_padding.x = 5.0;
     }
@@ -415,7 +418,6 @@ fn top_controls_items(
     }
 
     super::steps::record::pill(ui, &state.record);
-    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
