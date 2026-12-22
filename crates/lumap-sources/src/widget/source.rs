@@ -4,7 +4,7 @@
 use super::age::LocalTime;
 use super::forecasts::Shown;
 use super::{
-    redraw_key, render_widget_frame_live, weather, widget_size, FpsMeter, TrackInfo, WidgetLive,
+    draw_over, redraw_key, shaped_size, weather, FpsMeter, StillLayer, TrackInfo, WidgetLive,
     WidgetTime,
 };
 use crate::live_input::now_playing::{MediaFeed, SystemMediaFeed};
@@ -49,6 +49,10 @@ pub struct WidgetSource {
     last_t: Option<f64>,
     last_key: Option<i64>,
     cached: Option<Arc<Frame>>,
+    /// The part of the picture that does not move, drawn once and kept.
+    layer: StillLayer,
+    /// The shape of the surface the widget is shown on, once told.
+    aspect: Option<f64>,
     /// The file loader's count of what it had brought when the picture was drawn: when it
     /// moves on, a photo or a file arrived and the widget draws again at once.
     files_seen: u64,
@@ -70,7 +74,8 @@ pub struct WidgetSource {
 }
 
 impl WidgetSource {
-    /// Creates a new widget source rendered at [`widget_size`].
+    /// Creates a new widget source rendered at [`super::widget_size`] until it is told the
+    /// shape of its surface.
     #[must_use]
     pub fn new(config: WidgetConfig) -> Self {
         Self {
@@ -85,6 +90,8 @@ impl WidgetSource {
             last_t: None,
             last_key: None,
             cached: None,
+            layer: StillLayer::default(),
+            aspect: None,
             files_seen: 0,
             live: WidgetLive::default(),
             audio_tick: None,
@@ -119,6 +126,13 @@ impl WidgetSource {
             telemetry: Some(readings),
             ..Self::new(config)
         }
+    }
+
+    /// How many times the part that does not move has been drawn: once, until something it is
+    /// drawn from changes.
+    #[must_use]
+    pub fn still_drawn(&self) -> u64 {
+        self.layer.drawn()
     }
 
     /// What the widget last drew from beyond its settings.
@@ -274,7 +288,7 @@ impl FrameSource for WidgetSource {
         let key = redraw_key(&self.config, t);
         if self.last_key != Some(key) || self.cached.is_none() {
             self.last_key = Some(key);
-            let (w, h) = widget_size(&self.config);
+            let size = shaped_size(&self.config, self.aspect);
             let time = WidgetTime {
                 elapsed: t,
                 timer: self.timer,
@@ -282,14 +296,20 @@ impl FrameSource for WidgetSource {
                 utc_offset: offset,
                 place: self.place,
             };
-            let font = self.font.as_ref();
-            let frame = if let Some(text) = &self.weather_shown {
-                let cfg = with_words(&self.config, text, self.weather_old);
-                render_widget_frame_live(&cfg, w, h, &time, self.light, font, &self.live)
-            } else {
-                render_widget_frame_live(&self.config, w, h, &time, self.light, font, &self.live)
-            };
-            self.cached = Some(Arc::new(frame));
+            let fetched = self
+                .weather_shown
+                .as_ref()
+                .map(|text| with_words(&self.config, text, self.weather_old));
+            self.cached = Some(draw_over(
+                &mut self.layer,
+                self.cached.as_ref(),
+                fetched.as_ref().unwrap_or(&self.config),
+                size,
+                &time,
+                self.light,
+                self.font.as_ref(),
+                &self.live,
+            ));
         }
         self.cached.clone()
     }
@@ -324,6 +344,16 @@ impl FrameSource for WidgetSource {
             self.place = place;
             self.cached = None;
         }
+    }
+
+    fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
+        let was = shaped_size(&self.config, self.aspect);
+        self.aspect = aspect;
+        if shaped_size(&self.config, aspect) == was {
+            return false;
+        }
+        self.cached = None;
+        true
     }
 
     fn set_room_light(&mut self, adapt: Option<LightAdaptation>) {

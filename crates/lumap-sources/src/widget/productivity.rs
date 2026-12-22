@@ -1,20 +1,35 @@
 //! Drawing the Habit grid, the Day agenda and the Status tiles.
 
 use super::agenda::{self, hhmm, Event};
-use super::draw::Ctx;
+use super::draw::{Area, Ctx};
 use super::habit::{self, Dot};
 use super::{files, Boxes};
 use lumap_core::project::MAX_TILES;
 
-/// Twelve weeks of dots on the left, the streak in words on the right.
+/// Twelve weeks of dots on the left, the streak in words on the right; on a tall shape the
+/// dots go right across and the words below them.
 pub(crate) fn habit_grid(c: &mut Ctx<'_, '_>) {
     let today = habit::local_day(c.time);
     let days = habit::days(&c.cfg.checkins);
     let grid = habit::grid(&days, today);
     let st = habit::streaks(&days, today);
-    let gw = c.b.body_w() * 0.6;
-    let cell = (gw / habit::WEEKS as f32).min(c.b.body_h() / 7.0);
-    let top = c.b.body[1] + (c.b.body_h() - cell * 7.0) * 0.5;
+    let weeks = habit::WEEKS as f32;
+    let (cell, top, words) = if c.tall() {
+        let cell = (c.b.body_w() / weeks).min(c.b.body_h() * 0.5 / 7.0);
+        let (top, words) = c.stacked(cell * 7.0);
+        (cell, top, words)
+    } else {
+        let cell = (c.b.body_w() * 0.6 / weeks).min(c.b.body_h() / 7.0);
+        let top = c.b.body[1] + (c.b.body_h() - cell * 7.0) * 0.5;
+        let x = c.b.body[0] + cell * weeks + c.b.pad * 0.8;
+        let words = Area {
+            x,
+            top: c.b.body[1],
+            w: (c.b.body[2] - x).max(8.0),
+            h: c.b.body_h(),
+        };
+        (cell, top, words)
+    };
     let s = c.look.stroke;
     for (wk, week) in grid.iter().enumerate() {
         for (d, dot) in week.iter().enumerate() {
@@ -34,33 +49,37 @@ pub(crate) fn habit_grid(c: &mut Ctx<'_, '_>) {
             }
         }
     }
-    let x = c.b.body[0] + cell * habit::WEEKS as f32 + c.b.pad * 0.8;
-    let w = (c.b.body[2] - x).max(8.0);
-    let big = (c.b.body_h() * 0.34).clamp(14.0, 72.0);
+    let (x, w) = (words.x, words.w);
+    let big = (words.h * 0.34).clamp(14.0, 72.0);
     c.line(
         &st.current.to_string(),
-        (x, c.y(0.2)),
+        (x, words.y(0.2)),
         big,
         w,
         0.0,
         c.text_ink(0.95),
     );
-    let small = (c.b.body_h() * 0.09).clamp(8.0, 16.0);
+    let small = (words.h * 0.09).clamp(8.0, 16.0);
     let label = if st.current == 1 {
         "DAY STREAK"
     } else {
         "DAYS IN A ROW"
     };
-    c.line(label, (x, c.y(0.45)), small, w, 0.0, c.accent_ink(0.9));
+    c.line(label, (x, words.y(0.45)), small, w, 0.0, c.accent_ink(0.9));
     let best = format!("Best {}  -  {} in all", st.best, st.total);
-    c.line(&best, (x, c.y(0.58)), small, w, 0.0, c.soft_ink(0.85));
+    c.line(&best, (x, words.y(0.58)), small, w, 0.0, c.soft_ink(0.85));
     let note = if st.today {
         c.cfg.text.clone()
     } else {
         "Not checked in today".to_string()
     };
-    let h = c.b.body[3] - c.y(0.68);
-    c.block(&note, (x, c.y(0.68), w, h), (small, 8.0), c.soft_ink(0.8));
+    let h = words.h * 0.32;
+    c.block(
+        &note,
+        (x, words.y(0.68), w, h),
+        (small, 8.0),
+        c.soft_ink(0.8),
+    );
 }
 
 /// The agenda text: the `.ics` or text file at the widget's path, else what was typed.
@@ -229,10 +248,11 @@ fn cells(b: &Boxes, cols: usize, rows: usize) -> Vec<(f32, f32, f32, f32)> {
         .collect()
 }
 
-/// Six badges, three by two or two by three: a hairline outline each, a dot that lights when
-/// the value wants attention, the label small and the value large.
+/// Six badges, three by two or two by three (always the second on a tall shape, where three
+/// side by side leave no room for their words): a hairline outline each, a dot that lights
+/// when the value wants attention, the label small and the value large.
 pub(crate) fn status_tiles(c: &mut Ctx<'_, '_>) {
-    let (cols, rows) = if c.cfg.mode_name() == "2x3" {
+    let (cols, rows) = if c.cfg.mode_name() == "2x3" || c.tall() {
         (2, 3)
     } else {
         (3, 2)

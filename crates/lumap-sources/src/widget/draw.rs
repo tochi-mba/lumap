@@ -1,7 +1,12 @@
 //! Drawing each widget kind inside the body box below its title.
 //!
 //! Most kinds put a graphic (a ring, a moon) in a square on the left and words in the column
-//! to its right; the wide shape simply gives the column more room.
+//! to its right; a wide shape simply gives the column more room. On a tall one (a door) the
+//! graphic is as wide as the body and the words go below it.
+//!
+//! A kind that moves is drawn in two parts: `*_still` on the layer that is kept (see
+//! [`super::still`]) and the rest over it. A still part reads nothing of the time or the music
+//! that is not in the layer's key.
 
 use super::kinds::{self, FADE};
 use super::layout::{self, Fitted, LINE_HEIGHT};
@@ -23,9 +28,74 @@ pub(crate) struct Ctx<'a, 'f> {
     pub live: &'a super::WidgetLive,
 }
 
+/// A box words are laid out in: its left and top edges, its width and its height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Area {
+    pub x: f32,
+    pub top: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Area {
+    /// A point `share` of the way down it.
+    pub fn y(&self, share: f32) -> f32 {
+        self.top + self.h * share
+    }
+
+    /// Its bottom edge.
+    pub fn bottom(&self) -> f32 {
+        self.top + self.h
+    }
+}
+
+/// How tall the words below a graphic may stand on a tall shape, of the body's width: on a
+/// very tall one, lines further apart than this no longer read as one group.
+const STACKED_WORDS: f32 = 1.25;
+
+/// The smallest a block of words is made to keep a long word whole, of the size asked for. A
+/// word longer than that (a web address) is cut, rather than making all the words tiny.
+const WHOLE_WORD_FLOOR: f32 = 0.4;
+
 impl Ctx<'_, '_> {
-    /// The square for a graphic at the body's left: its centre and side.
+    /// Whether the body is taller than it is wide, as on a door.
+    pub(crate) fn tall(&self) -> bool {
+        self.b.body_h() > self.b.body_w()
+    }
+
+    /// On a tall shape: a graphic `art_h` tall above the words, both together in the middle of
+    /// the body's height. Gives the graphic's top and the words' box.
+    pub(crate) fn stacked(&self, art_h: f32) -> (f32, Area) {
+        let gap = self.b.pad * 0.8;
+        let room = self.b.body_h() - art_h - gap;
+        let h = room.min(self.b.body_w() * STACKED_WORDS).max(8.0);
+        let top = self.b.body[1] + ((room - h) * 0.5).max(0.0);
+        let words = Area {
+            x: self.b.body[0],
+            top: top + art_h + gap,
+            w: self.b.body_w(),
+            h,
+        };
+        (top, words)
+    }
+
+    /// The side of the square graphic on a tall shape.
+    fn stacked_side(&self) -> f32 {
+        self.b.body_w().min(self.b.body_h() * 0.5)
+    }
+
+    /// The square for a graphic, at the body's left or on a tall shape above the words: its
+    /// centre and side.
     pub(crate) fn graphic(&self) -> (f32, f32, f32) {
+        if self.tall() {
+            let side = self.stacked_side();
+            let (top, _) = self.stacked(side);
+            return (
+                (self.b.body[0] + self.b.body[2]) * 0.5,
+                top + side * 0.5,
+                side,
+            );
+        }
         let side = self.b.body_h().min(self.b.body_w() * 0.4);
         (
             self.b.body[0] + side * 0.5,
@@ -34,11 +104,19 @@ impl Ctx<'_, '_> {
         )
     }
 
-    /// The column right of the graphic: its left edge and width.
-    pub(crate) fn column(&self) -> (f32, f32) {
+    /// The words' column: right of the graphic, or on a tall shape below it.
+    pub(crate) fn column(&self) -> Area {
+        if self.tall() {
+            return self.stacked(self.stacked_side()).1;
+        }
         let (_, _, side) = self.graphic();
         let x = self.b.body[0] + side + self.b.pad * 0.8;
-        (x, (self.b.body[2] - x).max(8.0))
+        Area {
+            x,
+            top: self.b.body[1],
+            w: (self.b.body[2] - x).max(8.0),
+            h: self.b.body_h(),
+        }
     }
 
     /// A point `share` of the way down the body.
@@ -66,7 +144,7 @@ impl Ctx<'_, '_> {
     }
 
     /// `text` fitted to the box `(x, top, w, h)` and drawn with its lines centred in its
-    /// height; returns the fit.
+    /// height; returns the fit. The type is made smaller rather than cut a word in two.
     pub(crate) fn block(
         &mut self,
         text: &str,
@@ -75,7 +153,10 @@ impl Ctx<'_, '_> {
         ink: Ink,
     ) -> Option<Fitted> {
         let font = self.font?;
-        let fitted = layout::fit_text(&layout::measure_with(font, 0.01), text, (w, h), sizes);
+        let measure = layout::measure_with(font, 0.01);
+        let floor = sizes.1.max(sizes.0 * WHOLE_WORD_FLOOR);
+        let most = layout::whole_words_size(&measure, text, w, sizes.0, floor);
+        let fitted = layout::fit_text(&measure, text, (w, h), (most, sizes.1));
         let tall = fitted.lines.len() as f32 * fitted.size * LINE_HEIGHT;
         let top = top + ((h - tall) * 0.5).max(0.0);
         layout::draw_lines(self.canvas, font, &fitted, (x, top), 0.0, ink);
@@ -95,6 +176,22 @@ impl Ctx<'_, '_> {
     }
 }
 
+/// The timer's still part: the ring's track and the note under the clock.
+pub(crate) fn timer_still(c: &mut Ctx<'_, '_>) {
+    let (gx, gy, side) = c.graphic();
+    let s = c.look.stroke;
+    c.canvas.ring(gx, gy, side * 0.40, 4.0 * s, c.soft_ink(0.3));
+    let col = c.column();
+    let small = (col.h * 0.11).clamp(9.0, 22.0);
+    let text = c.cfg.text.clone();
+    c.block(
+        &text,
+        (col.x, col.y(0.72), col.w, col.h * 0.28),
+        (small, 8.0),
+        c.soft_ink(0.85),
+    );
+}
+
 /// Focus and break: a ring that empties as the block runs down, the time left, and which
 /// block it is.
 pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
@@ -103,7 +200,6 @@ pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
     let (gx, gy, side) = c.graphic();
     let r = side * 0.40;
     let s = c.look.stroke;
-    c.canvas.ring(gx, gy, r, 4.0 * s, c.soft_ink(0.3));
     let ink = if p.focus {
         c.accent_ink(0.95)
     } else {
@@ -118,11 +214,12 @@ pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
         TAU * p.share,
         ink.glow(0.35, 6.0),
     );
-    let (x, w) = c.column();
+    let col = c.column();
     let rem = p.remaining.ceil() as u64;
     let clock = format!("{:02}:{:02}", rem / 60, rem % 60);
-    let big = (c.b.body_h() * 0.36).clamp(14.0, 72.0);
-    c.line(&clock, (x, c.y(0.3)), big, w, 0.0, c.text_ink(0.95));
+    let big = (col.h * 0.36).clamp(14.0, 72.0);
+    let ink = c.text_ink(0.95);
+    c.line(&clock, (col.x, col.y(0.3)), big, col.w, 0.0, ink);
     let state = if c.cfg.paused {
         "PAUSED".to_string()
     } else if !p.focus {
@@ -132,16 +229,15 @@ pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
     } else {
         "FOCUS".to_string()
     };
-    let small = (c.b.body_h() * 0.11).clamp(9.0, 22.0);
-    c.line(&state, (x, c.y(0.6)), small, w, 0.0, c.accent_ink(0.9));
-    let text = c.cfg.text.clone();
-    let h = c.b.body_h() * 0.28;
-    c.block(&text, (x, c.y(0.72), w, h), (small, 8.0), c.soft_ink(0.85));
+    let small = (col.h * 0.11).clamp(9.0, 22.0);
+    let ink = c.accent_ink(0.9);
+    c.line(&state, (col.x, col.y(0.6)), small, col.w, 0.0, ink);
 }
 
-/// Days, hours and minutes to a date (hours, minutes and seconds on its last day).
-pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
-    let Some(left) = kinds::countdown(&c.cfg.target_date, c.time.unix, c.time.utc_offset) else {
+/// The countdown's still part: the rule and what the date is, or how to write one. Whether
+/// the text is a date does not hang on the time.
+pub(crate) fn countdown_still(c: &mut Ctx<'_, '_>) {
+    if kinds::countdown(&c.cfg.target_date, c.time.unix, c.time.utc_offset).is_none() {
         let (x, w) = (c.b.body[0], c.b.body_w());
         let size = (c.b.body_h() * 0.12).clamp(9.0, 22.0);
         c.line(
@@ -152,6 +248,33 @@ pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
             0.0,
             c.soft_ink(0.85),
         );
+        return;
+    }
+    let rule_y = c.y(0.72);
+    let s = c.look.stroke;
+    if c.look.fine {
+        c.canvas.line(
+            (c.b.body[0], rule_y),
+            (c.b.body[2], rule_y),
+            1.2 * s,
+            c.accent_ink(0.35),
+        );
+    }
+    let text = c.cfg.text.clone();
+    let size = (c.b.body_h() * 0.11).clamp(9.0, 22.0);
+    let area = (
+        c.b.body[0],
+        rule_y + 2.0,
+        c.b.body_w(),
+        c.b.body[3] - rule_y - 2.0,
+    );
+    c.block(&text, area, (size, 8.0), c.soft_ink(0.9));
+}
+
+/// Days, hours and minutes to a date (hours, minutes and seconds on its last day): side by
+/// side, or on a tall shape one above the other.
+pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
+    let Some(left) = kinds::countdown(&c.cfg.target_date, c.time.unix, c.time.utc_offset) else {
         return;
     };
     let headline = if left.past && left.today {
@@ -183,11 +306,22 @@ pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
                 (left.seconds, "SEC"),
             ]
         };
-        let cell_w = c.b.body_w() / 3.0;
-        let big = (c.b.body_h() * 0.36).clamp(14.0, 72.0);
+        // Each number's box, and how far down it the number and its unit stand: a third of the
+        // width of the space above the rule, or on a tall shape a third of its height.
+        let tall = c.tall();
+        let (cell_w, row_h) = if tall {
+            (c.b.body_w(), c.b.body_h() * 0.24)
+        } else {
+            (c.b.body_w() / 3.0, c.b.body_h())
+        };
+        let (num_at, label_at) = if tall { (0.38, 0.85) } else { (0.32, 0.62) };
+        let share = if tall { 0.6 } else { 0.36 };
+        let big = (row_h * share).clamp(14.0, 72.0);
         let small = (c.b.body_h() * 0.09).clamp(8.0, 16.0);
         for (i, (n, label)) in cells.iter().enumerate() {
-            let cx = c.b.body[0] + cell_w * (i as f32 + 0.5);
+            let (col, row) = if tall { (0, i) } else { (i, 0) };
+            let cx = c.b.body[0] + cell_w * (col as f32 + 0.5);
+            let top = c.b.body[1] + row_h * row as f32;
             let num = if i == 0 {
                 n.to_string()
             } else {
@@ -195,7 +329,7 @@ pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
             };
             c.line(
                 &num,
-                (cx, c.y(0.32)),
+                (cx, top + row_h * num_at),
                 big,
                 cell_w * 0.88,
                 0.5,
@@ -203,7 +337,7 @@ pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
             );
             c.line(
                 label,
-                (cx, c.y(0.62)),
+                (cx, top + row_h * label_at),
                 small,
                 cell_w * 0.88,
                 0.5,
@@ -211,25 +345,6 @@ pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
             );
         }
     }
-    let rule_y = c.y(0.72);
-    let s = c.look.stroke;
-    if c.look.fine {
-        c.canvas.line(
-            (c.b.body[0], rule_y),
-            (c.b.body[2], rule_y),
-            1.2 * s,
-            c.accent_ink(0.35),
-        );
-    }
-    let text = c.cfg.text.clone();
-    let size = (c.b.body_h() * 0.11).clamp(9.0, 22.0);
-    let area = (
-        c.b.body[0],
-        rule_y + 2.0,
-        c.b.body_w(),
-        c.b.body[3] - rule_y - 2.0,
-    );
-    c.block(&text, area, (size, 8.0), c.soft_ink(0.9));
 }
 
 /// Lights the part of a disc the sun lights at `phase` (northern sky: waxing on the right):
@@ -251,9 +366,11 @@ pub(crate) fn moon(canvas: &mut Canvas, (cx, cy, r): (f32, f32, f32), phase: f64
     });
 }
 
-/// Tonight's moon, drawn at its phase, with its name, and today's sunrise and sunset.
+/// Tonight's moon, drawn at its phase, with its name, and today's sunrise and sunset: as they
+/// are at the start of the minute, for the picture is kept for that long.
 pub(crate) fn moon_sun(c: &mut Ctx<'_, '_>) {
-    let m = kinds::moon_phase(c.time.unix);
+    let now = c.time.unix - (c.time.unix + i64::from(c.time.utc_offset)).rem_euclid(60);
+    let m = kinds::moon_phase(now);
     let (gx, gy, side) = c.graphic();
     let r = side * 0.40;
     if c.look.fine {
@@ -262,17 +379,18 @@ pub(crate) fn moon_sun(c: &mut Ctx<'_, '_>) {
     }
     let moon_ink = c.accent_ink(0.9).glow(0.35, 8.0);
     moon(c.canvas, (gx, gy, r), m.phase, moon_ink);
-    let (x, w) = c.column();
-    let big = (c.b.body_h() * 0.15).clamp(10.0, 30.0);
-    let small = (c.b.body_h() * 0.10).clamp(8.0, 20.0);
-    c.line(m.name, (x, c.y(0.12)), big, w, 0.0, c.text_ink(0.95));
+    let col = c.column();
+    let (x, w) = (col.x, col.w);
+    let big = (col.h * 0.15).clamp(10.0, 30.0);
+    let small = (col.h * 0.10).clamp(8.0, 20.0);
+    c.line(m.name, (x, col.y(0.12)), big, w, 0.0, c.text_ink(0.95));
     let lit = format!("{:.0}% lit", m.lit * 100.0);
-    c.line(&lit, (x, c.y(0.30)), small, w, 0.0, c.soft_ink(0.85));
+    c.line(&lit, (x, col.y(0.30)), small, w, 0.0, c.soft_ink(0.85));
     let place = c.time.sun_place();
-    let Some(sun) = lumap_core::sun::sun_times_unix(place, c.time.unix, c.time.utc_offset) else {
+    let Some(sun) = lumap_core::sun::sun_times_unix(place, now, c.time.utc_offset) else {
         c.line(
             "No sunrise today",
-            (x, c.y(0.5)),
+            (x, col.y(0.5)),
             small,
             w,
             0.0,
@@ -282,14 +400,14 @@ pub(crate) fn moon_sun(c: &mut Ctx<'_, '_>) {
     };
     let rise = format!("Sunrise {}", lumap_core::sun::format_hour(sun.sunrise));
     let set = format!("Sunset {}", lumap_core::sun::format_hour(sun.sunset));
-    c.line(&rise, (x, c.y(0.48)), small, w, 0.0, c.soft_ink(0.9));
-    c.line(&set, (x, c.y(0.64)), small, w, 0.0, c.soft_ink(0.9));
+    c.line(&rise, (x, col.y(0.48)), small, w, 0.0, c.soft_ink(0.9));
+    c.line(&set, (x, col.y(0.64)), small, w, 0.0, c.soft_ink(0.9));
     if !c.look.fine {
         return;
     }
     // The sun's path from sunrise (left) to sunset (right), and where it is now.
-    let horizon = c.y(0.98);
-    let pr = (c.b.body_h() * 0.14).min(w * 0.4);
+    let horizon = col.y(0.98);
+    let pr = (col.h * 0.14).min(w * 0.4);
     let px = x + w * 0.5;
     let s = c.look.stroke;
     c.canvas.line(
@@ -300,7 +418,7 @@ pub(crate) fn moon_sun(c: &mut Ctx<'_, '_>) {
     );
     c.canvas
         .arc(px, horizon, pr, 1.2 * s, PI, PI, c.soft_ink(0.3));
-    let hour = (c.time.unix + i64::from(c.time.utc_offset)).rem_euclid(86_400) as f64 / 3600.0;
+    let hour = (now + i64::from(c.time.utc_offset)).rem_euclid(86_400) as f64 / 3600.0;
     let day = sun.daylight_hours().max(0.1);
     let into = (hour - sun.sunrise).rem_euclid(24.0);
     if into <= day {

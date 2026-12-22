@@ -2,7 +2,9 @@
 //! and the typed weather.
 
 use super::draw::Ctx;
+use super::layout::{self, LINE_HEIGHT};
 use super::{files, kinds};
+use crate::status::canvas::Ink;
 
 /// Today's quote, as large as it fits, by an accent bar; a `" -- "` in it starts the name of
 /// who said it.
@@ -32,7 +34,8 @@ pub(crate) fn quote(c: &mut Ctx<'_, '_>) {
     }
 }
 
-/// The to-do items with a box each, ticked and struck through when done.
+/// The to-do items with a box each, ticked and struck through when done. On a tall shape there
+/// is height to spare, so a long item goes on to more lines instead of shrinking.
 pub(crate) fn todo(c: &mut Ctx<'_, '_>) {
     let file = files::todo_text(&c.cfg.path);
     let items = kinds::todo_items(file.as_deref().unwrap_or(&c.cfg.text));
@@ -78,11 +81,42 @@ pub(crate) fn todo(c: &mut Ctx<'_, '_>) {
         } else {
             c.text_ink(0.92)
         };
+        if c.tall() {
+            wrapped_item(c, label, (x, y, w, row_h * 0.9), size, *done, ink);
+            continue;
+        }
         let drawn = c.line(label, (x, y), size, w, 0.0, ink);
         if *done && c.look.fine && drawn > 0.0 {
             c.canvas
                 .line((x, y), (x + drawn, y), 1.2 * s, c.soft_ink(0.5));
         }
+    }
+}
+
+/// A to-do item in a box `w` by `h` starting at `x` with its middle at `y`, over as many lines
+/// as it needs, each struck through when it is `done`.
+fn wrapped_item(
+    c: &mut Ctx<'_, '_>,
+    label: &str,
+    (x, y, w, h): (f32, f32, f32, f32),
+    size: f32,
+    done: bool,
+    ink: Ink,
+) {
+    let Some(fitted) = c.block(label, (x, y - h * 0.5, w, h), (size, 9.0), ink) else {
+        return;
+    };
+    let (Some(font), true) = (c.font, done && c.look.fine) else {
+        return;
+    };
+    let step = fitted.size * LINE_HEIGHT;
+    let first = y - step * (fitted.lines.len() as f32 - 1.0) * 0.5;
+    let measure = layout::measure_with(font, 0.01);
+    for (i, line) in fitted.lines.iter().enumerate() {
+        let at = first + step * i as f32;
+        let end = x + measure(line, fitted.size);
+        let rule = 1.2 * c.look.stroke;
+        c.canvas.line((x, at), (end, at), rule, c.soft_ink(0.5));
     }
 }
 
@@ -102,30 +136,35 @@ pub(crate) fn message(c: &mut Ctx<'_, '_>) {
     c.block(&text, area, (big, 9.0), ink);
 }
 
-/// The weather a user typed: the temperature large, the sky beside it, and the hourly
-/// temperatures as bars.
+/// The weather a user typed: the temperature large, the sky beside it (below it on a tall
+/// shape), and the hourly temperatures as bars.
 pub(crate) fn weather(c: &mut Ctx<'_, '_>) {
     let wx = kinds::weather(&c.cfg.text);
     let top_share = if wx.hourly.is_empty() { 1.0 } else { 0.55 };
     let top_h = c.b.body_h() * top_share;
-    let mid = c.b.body[1] + top_h * 0.5;
+    // On a tall shape the temperature has the upper part to itself, the sky the lower.
+    let below = c.tall() && wx.temp.is_some() && !wx.sky.is_empty();
+    let mid = c.b.body[1] + top_h * if below { 0.3 } else { 0.5 };
     let mut x = c.b.body[0];
     if let Some(temp) = wx.temp.as_ref() {
         let big = (top_h * 0.62).clamp(14.0, 72.0);
         let ink = c.text_ink(0.95);
-        let drawn = c.line(temp, (x, mid), big, c.b.body_w() * 0.5, 0.0, ink);
-        x += drawn + c.b.pad;
+        let room = c.b.body_w() * if below { 1.0 } else { 0.5 };
+        let drawn = c.line(temp, (x, mid), big, room, 0.0, ink);
+        if !below {
+            x += drawn + c.b.pad;
+        }
     }
     if !wx.sky.is_empty() {
         let w = (c.b.body[2] - x).max(8.0);
         let size = (top_h * 0.24).clamp(9.0, 24.0);
         let sky = wx.sky.clone();
-        c.block(
-            &sky,
-            (x, c.b.body[1], w, top_h),
-            (size, 8.0),
-            c.soft_ink(0.9),
-        );
+        let area = if below {
+            (x, c.b.body[1] + top_h * 0.55, w, top_h * 0.4)
+        } else {
+            (x, c.b.body[1], w, top_h)
+        };
+        c.block(&sky, area, (size, 8.0), c.soft_ink(0.9));
     }
     if wx.hourly.is_empty() {
         return;

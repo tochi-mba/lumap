@@ -39,6 +39,26 @@ fn petal(cx: f32, cy: f32, angle: f32, len: f32, width: f32) -> Vec<(f32, f32)> 
     pts
 }
 
+/// The pacer's still part: the ring round the petals, the rhythm's name, the note and the
+/// line the breath fills.
+pub(crate) fn breath_pacer_still(c: &mut Ctx<'_, '_>) {
+    let (gx, gy, side) = c.graphic();
+    let s = c.look.stroke;
+    let col = c.column();
+    let (x, w) = (col.x, col.w);
+    let small = (col.h * 0.09).clamp(8.0, 16.0);
+    let label = lumap_core::project::mode_label(c.cfg.mode_name());
+    c.line(label, (x, col.y(0.62)), small, w, 0.0, c.soft_ink(0.8));
+    let text = c.cfg.text.clone();
+    let area = (x, col.y(0.72), w, col.h * 0.28);
+    c.block(&text, area, (small, 8.0), c.soft_ink(0.85));
+    if c.look.fine {
+        c.canvas.ring(gx, gy, side * 0.46, s, c.soft_ink(0.16));
+        let y = col.bottom() - 2.0;
+        c.canvas.line((x, y), (x + w, y), s, c.soft_ink(0.2));
+    }
+}
+
 /// Six petals breathing round a still centre, the stage's words and the seconds left.
 pub(crate) fn breath_pacer(c: &mut Ctx<'_, '_>) {
     let mode = c.cfg.mode_name();
@@ -46,9 +66,6 @@ pub(crate) fn breath_pacer(c: &mut Ctx<'_, '_>) {
     let (gx, gy, side) = c.graphic();
     let r = side * 0.46;
     let s = c.look.stroke;
-    if c.look.fine {
-        c.canvas.ring(gx, gy, r, s, c.soft_ink(0.16));
-    }
     let len = r * (0.32 + 0.68 * b.size);
     let turn = b.phase * TAU / 6.0;
     let fill = c.accent_ink(0.10 + 0.16 * b.size).glow(0.25, 6.0);
@@ -63,29 +80,23 @@ pub(crate) fn breath_pacer(c: &mut Ctx<'_, '_>) {
     }
     c.canvas
         .disc(gx, gy, r * 0.07 + 2.0, c.accent_ink(0.9).glow(0.4, 6.0));
-    let (x, w) = c.column();
-    let big = (c.b.body_h() * 0.22).clamp(12.0, 44.0);
+    let col = c.column();
+    let (x, w) = (col.x, col.w);
+    let big = (col.h * 0.22).clamp(12.0, 44.0);
     c.line(
         b.stage.words(),
-        (x, c.y(0.2)),
+        (x, col.y(0.2)),
         big,
         w,
         0.0,
         c.text_ink(0.95),
     );
     let secs = format!("{}", b.left.ceil().max(1.0) as u32);
-    let mid = (c.b.body_h() * 0.18).clamp(10.0, 36.0);
-    c.line(&secs, (x, c.y(0.45)), mid, w, 0.0, c.accent_ink(0.9));
-    let small = (c.b.body_h() * 0.09).clamp(8.0, 16.0);
-    let label = lumap_core::project::mode_label(mode);
-    c.line(label, (x, c.y(0.62)), small, w, 0.0, c.soft_ink(0.8));
-    let text = c.cfg.text.clone();
-    let h = c.b.body[3] - c.y(0.72);
-    c.block(&text, (x, c.y(0.72), w, h), (small, 8.0), c.soft_ink(0.85));
+    let mid = (col.h * 0.18).clamp(10.0, 36.0);
+    c.line(&secs, (x, col.y(0.45)), mid, w, 0.0, c.accent_ink(0.9));
     // The breath as a line filling under the words.
     if c.look.fine {
-        let y = c.b.body[3] - 2.0;
-        c.canvas.line((x, y), (x + w, y), s, c.soft_ink(0.2));
+        let y = col.bottom() - 2.0;
         c.canvas.line(
             (x, y),
             (x + w * b.phase, y),

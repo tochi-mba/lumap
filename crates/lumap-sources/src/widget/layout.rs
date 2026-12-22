@@ -32,6 +32,21 @@ pub fn fit_size(
     (size * max_w / width).clamp(min, size)
 }
 
+/// The largest size from `size` down to `min` at which every word of `text` fits on a line
+/// `max_w` wide, so that wrapping it cuts no word in two (a word too wide even at `min` is).
+pub fn whole_words_size(
+    measure: &impl Fn(&str, f32) -> f32,
+    text: &str,
+    max_w: f32,
+    size: f32,
+    min: f32,
+) -> f32 {
+    // Half a pixel of slack for the rounding in scaling the size to the width.
+    text.split_whitespace().fold(size, |size, word| {
+        fit_size(measure, word, max_w - 0.5, size, min)
+    })
+}
+
 /// One line of `text` that fits `max_w`: shrunk from `size` towards `min`, and if it is
 /// still too wide there, cut short with `...`.
 pub fn fit_line(
@@ -50,6 +65,8 @@ pub fn fit_line(
     while !kept.is_empty() && measure(&format!("{kept}..."), size) > max_w {
         kept.pop();
     }
+    #[cfg(test)]
+    cuts::note(text);
     (size, format!("{}...", kept.trim_end()))
 }
 
@@ -148,6 +165,8 @@ fn trim_to(
         }
         let kept = last.trim_end().to_string();
         *last = format!("{kept}...");
+        #[cfg(test)]
+        cuts::note(last);
     }
     lines
 }
@@ -165,6 +184,25 @@ pub fn draw_lines(
     for (i, line) in fitted.lines.iter().enumerate() {
         let y = top + step * (i as f32 + 0.5);
         canvas.text(font, line, (x, y), fitted.size, align, 0.01, ink);
+    }
+}
+
+/// What was cut short with an ellipsis on this thread, so a test can say that nothing was.
+#[cfg(test)]
+pub(crate) mod cuts {
+    use std::cell::RefCell;
+
+    thread_local! {
+        static CUT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn note(text: &str) {
+        CUT.with(|cut| cut.borrow_mut().push(text.to_string()));
+    }
+
+    /// The words cut since this was last asked.
+    pub(crate) fn take() -> Vec<String> {
+        CUT.with(|cut| std::mem::take(&mut *cut.borrow_mut()))
     }
 }
 
@@ -203,6 +241,22 @@ mod tests {
         let (size, line) = fit_line(&mono, "abcd", 20.0, 20.0, 8.0);
         assert!((size - 10.0).abs() < 1e-4);
         assert_eq!(line, "abcd");
+    }
+
+    #[test]
+    fn type_shrinks_until_no_word_is_cut_in_two() {
+        // "beautiful" is 180 px wide at 40 px: it needs 22.1 px to fit 100 (less the slack).
+        let text = "one beautiful day";
+        let size = whole_words_size(&mono, text, 100.0, 40.0, 10.0);
+        assert!((22.0..22.2).contains(&size), "{size}");
+        let lines = wrap_lines(&mono, text, size, 100.0);
+        assert!(lines.iter().any(|l| l == "beautiful"), "{lines:?}");
+        assert!(wrap_lines(&mono, text, 40.0, 100.0)
+            .iter()
+            .all(|l| l != "beautiful"));
+        // Room enough: as large as asked. A word that never fits: the floor.
+        assert!((whole_words_size(&mono, text, 400.0, 40.0, 10.0) - 40.0).abs() < 1e-4);
+        assert!((whole_words_size(&mono, text, 20.0, 40.0, 10.0) - 10.0).abs() < 1e-4);
     }
 
     #[test]

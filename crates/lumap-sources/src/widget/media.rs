@@ -41,24 +41,39 @@ fn band_at(bands: &Bands, x: f32) -> f32 {
     bands[i] * (1.0 - f) + bands[i + 1] * f
 }
 
-/// The words beside a platter or spectrum: the track playing, else the widget's text.
-fn track_words(c: &mut Ctx<'_, '_>, extra: Option<&str>) {
-    let (x, w) = c.column();
+/// The still part of the vinyl and the radial spectrum: the words beside them, the track
+/// playing or else the widget's text.
+pub(crate) fn track_words_still(c: &mut Ctx<'_, '_>) {
+    let col = c.column();
+    let (x, w) = (col.x, col.w);
     let live = c.live;
     let (title, artist) = match live.track.as_ref() {
         Some(t) if !t.title.is_empty() => (t.title.clone(), t.artist.clone()),
         _ => (c.cfg.text.clone(), String::new()),
     };
-    let big = (c.b.body_h() * 0.15).clamp(10.0, 30.0);
-    let h = c.b.body_h() * 0.5;
-    c.block(&title, (x, c.b.body[1], w, h), (big, 9.0), c.text_ink(0.95));
-    let small = (c.b.body_h() * 0.09).clamp(8.0, 16.0);
+    let big = (col.h * 0.15).clamp(10.0, 30.0);
+    let area = (x, col.top, w, col.h * 0.5);
+    c.block(&title, area, (big, 9.0), c.text_ink(0.95));
+    let small = (col.h * 0.09).clamp(8.0, 16.0);
     if !artist.is_empty() {
-        c.line(&artist, (x, c.y(0.6)), small, w, 0.0, c.soft_ink(0.85));
+        c.line(&artist, (x, col.y(0.6)), small, w, 0.0, c.soft_ink(0.85));
     }
-    if let Some(extra) = extra {
-        c.line(extra, (x, c.y(0.78)), small, w, 0.0, c.accent_ink(0.8));
+}
+
+/// The vinyl's still part: the platter's edge and grooves, and the words.
+pub(crate) fn vinyl_still(c: &mut Ctx<'_, '_>) {
+    let (gx, gy, side) = c.graphic();
+    let r = side * 0.46;
+    let s = c.look.stroke;
+    c.canvas.ring(gx, gy, r, 1.5 * s, c.soft_ink(0.45));
+    if c.look.fine {
+        for k in 0..7 {
+            let rr = r * (0.44 + 0.075 * k as f32);
+            c.canvas
+                .ring(gx, gy, rr, 0.8 * s, c.soft_ink(0.1 + 0.02 * k as f32));
+        }
     }
+    track_words_still(c);
 }
 
 /// A record turning at 33 1/3 while music plays, its label lit by the beat, and the tonearm
@@ -76,14 +91,6 @@ pub(crate) fn vinyl(c: &mut Ctx<'_, '_>) {
     } else {
         0.0
     };
-    c.canvas.ring(gx, gy, r, 1.5 * s, c.soft_ink(0.45));
-    if c.look.fine {
-        for k in 0..7 {
-            let rr = r * (0.44 + 0.075 * k as f32);
-            c.canvas
-                .ring(gx, gy, rr, 0.8 * s, c.soft_ink(0.1 + 0.02 * k as f32));
-        }
-    }
     for a in [turn, turn + PI] {
         c.canvas
             .arc(gx, gy, r * 0.8, 1.2 * s, a, 0.5, c.soft_ink(0.35));
@@ -118,7 +125,10 @@ pub(crate) fn vinyl(c: &mut Ctx<'_, '_>) {
     c.canvas
         .disc(needle.0, needle.1, 2.4 * s, c.accent_ink(0.9));
     let rpm = if playing { "33 1/3 RPM" } else { "STOPPED" };
-    track_words(c, Some(rpm));
+    let col = c.column();
+    let small = (col.h * 0.09).clamp(8.0, 16.0);
+    let ink = c.accent_ink(0.8);
+    c.line(rpm, (col.x, col.y(0.78)), small, col.w, 0.0, ink);
 }
 
 /// Thirty-six spokes round a ring, long with the loud moments of the last second and a half.
@@ -157,7 +167,6 @@ pub(crate) fn radial(c: &mut Ctx<'_, '_>) {
         let ink = c.accent_ink(0.45 + 0.5 * v).glow(0.3, 4.0);
         c.canvas.line(from, to, (side * 0.012).max(1.5) * s, ink);
     }
-    track_words(c, None);
 }
 
 /// A Lissajous figure three against two, its size the loudness, trailing two fainter copies;
@@ -232,17 +241,32 @@ fn band_trace(c: &mut Ctx<'_, '_>, bands: &Bands) {
     }
 }
 
-/// Two meters, left and right, needles swinging with the music and a dot held at the peak.
-pub(crate) fn vu(c: &mut Ctx<'_, '_>) {
-    let live = c.live;
-    let half = c.b.body_w() * 0.5;
+/// Where a VU meter's scale starts, and how far round it goes.
+const VU_FROM: f32 = PI + PI / 6.0;
+const VU_SWEEP: f32 = PI * 2.0 / 3.0;
+
+/// The pivots of the two VU meters and their radius: side by side along the foot of the body,
+/// or on a tall shape one above the other.
+fn vu_meters(c: &Ctx<'_, '_>) -> ([(f32, f32); 2], f32) {
+    let (w, h) = (c.b.body_w(), c.b.body_h());
+    let foot = c.b.body[3] - 4.0;
+    if c.tall() {
+        let half = h * 0.5;
+        let x = c.b.body[0] + w * 0.5;
+        ([(x, foot - half), (x, foot)], (w * 0.45).min(half * 0.8))
+    } else {
+        let half = w * 0.5;
+        let at = |i: f32| (c.b.body[0] + half * i, foot);
+        ([at(0.5), at(1.5)], (half * 0.45).min(h * 0.8))
+    }
+}
+
+/// The meters' still part: their scales, ticks, pivots and names.
+pub(crate) fn vu_still(c: &mut Ctx<'_, '_>) {
     let s = c.look.stroke;
-    let from = PI + PI / 6.0;
-    let sweep = PI * 2.0 / 3.0;
-    for (i, name) in ["L", "R"].iter().enumerate() {
-        let px = c.b.body[0] + half * (i as f32 + 0.5);
-        let py = c.b.body[3] - 4.0;
-        let r = (half * 0.45).min(c.b.body_h() * 0.8);
+    let (from, sweep) = (VU_FROM, VU_SWEEP);
+    let (pivots, r) = vu_meters(c);
+    for ((px, py), name) in pivots.into_iter().zip(["L", "R"]) {
         c.canvas
             .arc(px, py, r, 1.4 * s, from, sweep * 0.75, c.soft_ink(0.5));
         c.canvas.arc(
@@ -265,21 +289,29 @@ pub(crate) fn vu(c: &mut Ctx<'_, '_>) {
                 c.soft_ink(0.55),
             );
         }
-        let level = live.vu[i].clamp(0.0, 1.0);
-        let a = from + sweep * level;
+        c.canvas.disc(px, py, 3.0 * s, c.soft_ink(0.8));
+        let size = (r * 0.2).clamp(8.0, 16.0);
+        c.line(name, (px, py - r * 0.35), size, r, 0.5, c.soft_ink(0.8));
+    }
+}
+
+/// Two meters, left and right, needles swinging with the music and a dot held at the peak.
+pub(crate) fn vu(c: &mut Ctx<'_, '_>) {
+    let live = c.live;
+    let s = c.look.stroke;
+    let (pivots, r) = vu_meters(c);
+    for (i, (px, py)) in pivots.into_iter().enumerate() {
+        let a = VU_FROM + VU_SWEEP * live.vu[i].clamp(0.0, 1.0);
         let tip = (px + a.cos() * r * 0.95, py + a.sin() * r * 0.95);
         c.canvas
             .line((px, py), tip, 1.8 * s, c.text_ink(0.9).glow(0.25, 4.0));
-        let held = from + sweep * live.peak_hold[i].clamp(0.0, 1.0);
+        let held = VU_FROM + VU_SWEEP * live.peak_hold[i].clamp(0.0, 1.0);
         c.canvas.disc(
             px + held.cos() * r * 1.06,
             py + held.sin() * r * 1.06,
             2.0 * s,
             c.accent_ink(0.85),
         );
-        c.canvas.disc(px, py, 3.0 * s, c.soft_ink(0.8));
-        let size = (r * 0.2).clamp(8.0, 16.0);
-        c.line(name, (px, py - r * 0.35), size, r, 0.5, c.soft_ink(0.8));
     }
 }
 
@@ -327,6 +359,15 @@ pub fn lyric_clock(words: &Lyrics, track: Option<&TrackInfo>, elapsed: f64) -> f
     }
 }
 
+/// The lyrics' still part: the rule the line's progress fills.
+pub(crate) fn kinetic_still(c: &mut Ctx<'_, '_>) {
+    if c.look.fine {
+        let y = c.y(0.78);
+        let (from, to) = ((c.b.body[0], y), (c.b.body[2], y));
+        c.canvas.line(from, to, c.look.stroke, c.soft_ink(0.2));
+    }
+}
+
 /// The line being sung, large, fading in as it starts; a line filling under it; the next line
 /// small below.
 pub(crate) fn kinetic(c: &mut Ctx<'_, '_>) {
@@ -354,9 +395,6 @@ pub(crate) fn kinetic(c: &mut Ctx<'_, '_>) {
     c.block(&line, (x, c.b.body[1], w, h), (big, 10.0), ink);
     let s = c.look.stroke;
     let y = c.y(0.78);
-    if c.look.fine {
-        c.canvas.line((x, y), (x + w, y), s, c.soft_ink(0.2));
-    }
     if !m.line.is_empty() {
         let end = (x + w * m.progress).max(x + 1.0);
         c.canvas

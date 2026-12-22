@@ -118,6 +118,30 @@ impl HudHistory {
     }
 }
 
+/// Where a gauge's arc starts, and how far round it goes.
+const ARC_FROM: f32 = FRAC_PI_2 + PI / 4.0;
+const ARC_SWEEP: f32 = PI * 1.5;
+
+/// The radius and the thickness of gauge `i`'s ring in a graphic `side` across.
+fn ring(side: f32, i: usize, stroke: f32) -> (f32, f32) {
+    let outer = side * 0.46;
+    let band = outer / 5.2;
+    (
+        outer - band * i as f32,
+        (band * 0.42).max(2.0) * stroke.min(1.5),
+    )
+}
+
+/// The HUD's still part: the four rings' tracks.
+pub(crate) fn system_hud_still(c: &mut Ctx<'_, '_>) {
+    let (gx, gy, side) = c.graphic();
+    for i in 0..4 {
+        let (r, width) = ring(side, i, c.look.stroke);
+        c.canvas
+            .arc(gx, gy, r, width, ARC_FROM, ARC_SWEEP, c.soft_ink(0.16));
+    }
+}
+
 /// Four rings of three-quarter arcs on the left, a row each on the right: name, value and a
 /// sparkline of the last minute.
 pub(crate) fn system_hud(c: &mut Ctx<'_, '_>) {
@@ -127,15 +151,8 @@ pub(crate) fn system_hud(c: &mut Ctx<'_, '_>) {
     let gauges = hud.gauges();
     let (gx, gy, side) = c.graphic();
     let s = c.look.stroke;
-    let outer = side * 0.46;
-    let band = outer / 5.2;
-    let from = FRAC_PI_2 + PI / 4.0;
-    let sweep = PI * 1.5;
     for (i, g) in gauges.iter().enumerate() {
-        let r = outer - band * i as f32;
-        let width = (band * 0.42).max(2.0) * s.min(1.5);
-        c.canvas
-            .arc(gx, gy, r, width, from, sweep, c.soft_ink(0.16));
+        let (r, width) = ring(side, i, s);
         if let Some(v) = g.share {
             let alpha = 0.95 - 0.15 * i as f32;
             c.canvas.arc(
@@ -143,28 +160,29 @@ pub(crate) fn system_hud(c: &mut Ctx<'_, '_>) {
                 gy,
                 r,
                 width,
-                from,
-                sweep * v.max(0.01),
+                ARC_FROM,
+                ARC_SWEEP * v.max(0.01),
                 c.accent_ink(alpha).glow(0.3, 5.0),
             );
         }
     }
-    let (x, w) = c.column();
+    let col = c.column();
+    let (x, w) = (col.x, col.w);
     if hud.is_empty() || hud.silent() {
-        let size = (c.b.body_h() * 0.1).clamp(9.0, 20.0);
+        let size = (col.h * 0.1).clamp(9.0, 20.0);
         let note = if hud.is_empty() {
             "Reading this computer..."
         } else {
             "This system gives no readings yet"
         };
-        let h = c.b.body_h();
-        c.block(note, (x, c.b.body[1], w, h), (size, 8.0), c.soft_ink(0.85));
+        let area = (x, col.top, w, col.h);
+        c.block(note, area, (size, 8.0), c.soft_ink(0.85));
         return;
     }
-    let row = c.b.body_h() / 4.0;
+    let row = col.h / 4.0;
     let size = (row * 0.34).clamp(8.0, 20.0);
     for (i, g) in gauges.iter().enumerate() {
-        let top = c.b.body[1] + row * i as f32;
+        let top = col.top + row * i as f32;
         let mid = top + row * 0.3;
         let name_w = w * 0.3;
         c.line(g.name, (x, mid), size, name_w, 0.0, c.accent_ink(0.85));
