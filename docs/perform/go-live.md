@@ -35,7 +35,9 @@ What stays live:
 
 `M` mutes everything lumap plays: the music, the ambient sound, the room's and a game's sounds and
 the companion's voice. `M` again brings the sound back. *Mute sound* on the safety bus does the same.
-The mute is not saved in the show and ends with it. What a rule has the companion say for a
+The mute is not saved in the show and ends with it. If a song was playing under it, that song stops when
+you leave the show, so the room stays silent until you GO a cue or press *Play music*. A film taken
+while the sound is muted still gets the show's music: `M` is for the room, the film is of the show. What a rule has the companion say for a
 safety alert is still heard. **Blackout** makes the wall dark and leaves the
 music playing; *Stop all* silences it. `R` records the show, also while a game runs: it does not
 restart the game during a show.

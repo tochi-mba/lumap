@@ -460,11 +460,12 @@ fn m_mutes_the_music_once_a_press_saves_nothing_and_ends_with_the_show() {
     click(&mut h, "Unmute sound");
     assert!(!h.state().editor.jukebox.muted());
 
-    // The mute ends with the show, and the next one starts with its sound on.
+    // The mute ends with the show, its song stops, and the next one starts with its sound on.
     click(&mut h, "Mute sound");
     h.state_mut().editor.exit_show_mode();
     settle(&mut h);
-    assert!(!h.state().editor.jukebox.muted());
+    let e = &h.state().editor;
+    assert!(!e.jukebox.muted() && !e.jukebox.playing());
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
     assert!(!h.state().editor.jukebox.muted());

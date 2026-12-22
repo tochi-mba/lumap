@@ -334,6 +334,90 @@ fn the_shows_mute_is_live_only_leaves_the_show_as_it_was_and_ends_with_it() {
     );
 }
 
+/// A live show of one song and three cues that come round again after 15 s, muted at 6 s.
+fn muted_live_show() -> (Editor, FakeOut) {
+    let (mut e, out) = show(30.0);
+    e.project.cues[2].follow_seconds = Some(5.0);
+    e.show_mode = true;
+    e.cue_go(0, 0.0);
+    tick(&mut e, &out, 0.0);
+    tick(&mut e, &out, 6.0);
+    e.toggle_show_mute();
+    (e, out)
+}
+
+#[test]
+fn a_muted_show_that_ends_stays_silent_until_somebody_plays_something() {
+    let (mut e, out) = muted_live_show();
+    assert!(e.jukebox.playing() && e.jukebox.muted());
+    let level = out.started()[0].play.volume;
+    let ramps = out.ramps().len();
+
+    e.exit_show_mode();
+    assert!(!e.jukebox.playing(), "stopped, not brought back");
+    assert_eq!(out.stopped(), 1);
+    assert_eq!(out.ramps().len(), ramps, "never made louder on the way");
+    assert_eq!(e.cues.current, Some(1), "the show keeps its place");
+    let said = "editing. The sound was muted, so the music has stopped: GO a cue or press Play \
+                music to hear it.";
+    assert_eq!(e.status, said);
+    // Said once, and live again at once is no way for the song to come back.
+    e.status.clear();
+    e.enter_show_mode();
+    e.exit_show_mode();
+    assert_eq!(e.status, "editing");
+
+    // The list runs on and comes round: still no sound.
+    for now in [7.0, 11.0, 16.0, 17.0] {
+        tick(&mut e, &out, now);
+        assert!(!e.jukebox.playing(), "at {now}");
+    }
+    assert_eq!(e.cues.current, Some(0));
+    // Nor does a scrub bring it.
+    assert!(e.seek_show(6.0, 18.0));
+    tick(&mut e, &out, 18.0);
+    assert_eq!(e.cues.current, Some(1));
+    assert!(!e.jukebox.playing());
+    assert_eq!(out.started().len(), 1);
+
+    // GO starts the song where that cue is, at its own level.
+    e.cue_go(1, 20.0);
+    tick(&mut e, &out, 20.0);
+    assert!(near(e.jukebox.position(20.0).unwrap(), 5.0));
+    let started = out.started();
+    assert_eq!(started.len(), 2);
+    assert!(near(started[1].play.volume, level) && level > 0.0);
+    assert!(!e.jukebox.muted());
+}
+
+#[test]
+fn play_music_sounds_again_after_a_muted_show() {
+    let (mut e, out) = muted_live_show();
+    let level = out.started()[0].play.volume;
+    // However show mode was left, the next frame sees to it.
+    e.show_mode = false;
+    tick(&mut e, &out, 7.0);
+    assert!(!e.jukebox.playing() && !e.show_muted);
+    assert!(e.toggle_music(8.0));
+    tick(&mut e, &out, 8.0);
+    let started = out.started();
+    assert_eq!(started.len(), 2);
+    assert!(near(started[1].play.volume, level));
+}
+
+#[test]
+fn a_song_held_by_a_pause_is_still_held_after_a_muted_show() {
+    let (mut e, out) = muted_live_show();
+    assert!(e.pause_show(6.0));
+    e.exit_show_mode();
+    assert_eq!(e.status, "editing", "nothing was sounding, nothing stopped");
+    tick(&mut e, &out, 9.0);
+    assert!(e.jukebox.paused());
+    assert!(e.resume_show(10.0));
+    assert!(near(e.jukebox.position(10.0).unwrap(), 6.0));
+    assert!(!e.jukebox.muted());
+}
+
 #[test]
 fn the_shows_mute_silences_the_rooms_own_sounds_too() {
     // Live with no show running, when the room may sound.

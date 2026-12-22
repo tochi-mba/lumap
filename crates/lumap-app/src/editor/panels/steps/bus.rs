@@ -223,6 +223,9 @@ fn blackout_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     }
 }
 
+/// Beside *Mute sound* while a film is being taken.
+pub(crate) const FILM_KEEPS_MUSIC: &str = "The film gets the music, muted or not.";
+
 /// Everything lumap plays, silent and back, in a live show.
 fn sound_button(ui: &mut egui::Ui, editor: &mut Editor) {
     let label = if editor.show_is_muted() {
@@ -239,6 +242,9 @@ fn sound_button(ui: &mut egui::Ui, editor: &mut Editor) {
         .clicked()
     {
         editor.toggle_show_mute();
+    }
+    if editor.recording {
+        ui.label(RichText::new(FILM_KEEPS_MUSIC).weak().small());
     }
 }
 

@@ -77,6 +77,7 @@ impl Editor {
         self.moments.come_with(&cue);
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
+        self.music_rests = false;
         self.start_music(index, now);
         // A GO ends a pause: music the cue leaves as it is plays on with it.
         self.jukebox.resume(now);
@@ -372,6 +373,7 @@ impl Editor {
             return self.cue_go_next(now).is_some();
         }
         self.av_sync.clear_hold();
+        self.music_rests = false;
         let cues = self.cues.resume(now);
         let music = self.jukebox.resume(now);
         if cues || music {
@@ -419,7 +421,7 @@ impl Editor {
         }
         if at >= self.project.soundtrack.seconds() {
             self.jukebox.stop();
-        } else if !self.jukebox.seek(at, now) && together {
+        } else if !self.jukebox.seek(at, now) && together && !self.music_rests {
             // The music had played out (or never started) and the cues are moved back into
             // it: it starts there, held when the show is.
             self.jukebox.play(at, now);
@@ -501,6 +503,27 @@ impl Editor {
         }
     }
 
+    /// Lifts M's mute once the show it was for has ended. A song that ran on in silence is
+    /// stopped, so leaving a show never brings its music back: it is silent until somebody plays
+    /// something. The cues stay where they are. A song held by a pause stays held.
+    pub(super) fn end_show_mute(&mut self) {
+        if self.show_mode || !self.show_muted {
+            return;
+        }
+        self.show_muted = false;
+        self.music_rests = true;
+        if self.jukebox.playing() && (!self.jukebox.paused() || self.jukebox.soft_paused()) {
+            self.jukebox.stop();
+            self.av_sync.audio_held = false;
+            self.status = format!(
+                "{}. The sound was muted, so the music has stopped: GO a cue or press Play music \
+                 to hear it.",
+                self.status.trim_end_matches('.')
+            );
+        }
+        self.jukebox.set_muted(false);
+    }
+
     /// The room's own sounds are silent under a blackout, and while M has muted the show, but
     /// for what a safety alert's rules sound.
     pub(super) fn dark_or_muted(&self) -> bool {
@@ -512,6 +535,7 @@ impl Editor {
     /// back where the show is). A player that cannot is stopped. The companion stops talking,
     /// unless a safety alert has it speak.
     fn sync_music_mute(&mut self) {
+        self.end_show_mute();
         let muted = self.show_is_muted();
         if !self.jukebox.set_muted(muted) {
             self.jukebox.stop();
@@ -528,6 +552,7 @@ impl Editor {
         if self.jukebox.playing() {
             self.jukebox.stop();
         } else if !self.project.soundtrack.is_empty() {
+            self.music_rests = false;
             self.jukebox.play(0.0, now);
         }
         self.jukebox.playing()
@@ -678,7 +703,7 @@ impl Editor {
             };
             moved += self.apply_fade(at);
             self.go_noting_owner_only(&cue, index, at);
-            if index == 0 {
+            if index == 0 && !self.music_rests {
                 // The list came round again: so does the music.
                 self.start_music(0, at);
             }

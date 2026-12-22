@@ -100,8 +100,8 @@ written by hand differs from the code by a character.
 - *The merge with the Escape fix*: see above, it does not compile without the edit.
 - *A computer without lumap's own mixer* (one ffplay a song) cannot mute a song that plays. M stops it
   and the status line says that a cue must be GO'd to start it again.
-- *A mute left on*: it ends with the show, so the music comes back at full level when somebody leaves
-  the show while muted and a song still plays. It is not kept through a crash and a restart either.
+- *A mute left on*: it ends with the show, and a song that played under it stops (the lead's decision,
+  see the end of this file). It is not kept through a crash and a restart either.
 - *Blackout* still silences the ambient sound, the room's sounds and a game's. D3 speaks of the music,
   so only the songs play on.
 - *The companion's voice* is stopped from `music.rs` once a frame while muted, so a new sentence can
@@ -210,16 +210,41 @@ list. A show that starts again after a crash has its sound on.
 M's row, and Blackout with the music: D3 to the letter. E was missing from the list and acts. The page
 test is unchanged. No other assertion was dropped: the old test's ramps moved to the mute's.
 
-### For the lead to decide
+### Decided by the lead, 2026-12-22
 
-- **Leaving a muted show** brings a playing song back at full level over 0.4 s. In a room that somebody
-  silenced this is a surprise. Suggested: the song stops when a muted show ends.
-- **A film taken under M has the music in it**, as if it had been heard (`Jukebox::heard` does not know
-  the mute). Good for a film of the show; not what was heard.
-- **M and R do nothing with a projector window in front.** Said in the notes now.
-- **At night** the quiet hours silence what a safety alert's rule says, show or none
-  (`companion_voice_silenced`). It was so before this change.
-- Whether ambient sound should play on in Blackout: D3 says "the music".
+- **Leaving a muted show stops its song** (`end_show_mute` in `music.rs`, called by `exit_show_mode` and,
+  however show mode ended, by the next frame). The cues keep their place. A list that comes round and
+  a scrub start no music either, until a GO, *Resume show* or *Play music* (`music_rests`). A song held
+  by a pause stays held: it made no sound, and *Resume show* is somebody playing it. The laptop says once
+  that the music has stopped.
+- **A film taken under M keeps the music.** Said in `go-live.md` and beside *Mute sound* while filming.
+- To-dos: `live-keys-act-with-the-projector-window-in-front`, `a-safety-alert-is-heard-in-quiet-hours`,
+  `blackout-is-light-and-m-is-sound`.
+
+What starts by itself outside a show (wall loops, a rule's sound, the companion) is heard again after a
+muted show, as the decision is about the song. A rule or a schedule that GOes a cue starts its music.
+
+### For the next reader: the safety alert under M
+
+Not run. Look at exactly these:
+
+- `state/quiet.rs`, `note_what_comes`: the lines from `if self.rules.quiet.safety && ...is_speaking()` to
+  `self.rules.quiet.safety = ...`; then `safety_alert_acts` and `safety_alert_is_spoken`, whole.
+- `state/rules.rs`, `dispatch_rule_event`: `note_what_comes(Some(&event))`, the loop over `fired`,
+  `note_what_comes(None)`. The mark is right only if nothing leaves between the two.
+- `state/music.rs`: `dark_or_muted`, `sync_music_mute` (the `alert` lines) and `end_show_mute`.
+- The test: `the_shows_mute_silences_the_companion_but_never_a_safety_alert` in `quiet_tests.rs`.
+
+Three ways it could be wrong:
+
+1. **Too much is let through.** `alert_spoken` marks the voice, not a sentence. Chat that already sounds
+   when the alert comes, or is queued behind it before the voice falls silent, is heard under M.
+2. **Too little is.** `safety` is true only while the rules run. What they start later (a reply of the
+   companion that comes some frames after, a cue's song, a sound played on a later frame) is muted. If
+   `is_speaking()` is not yet true when `note_what_comes(None)` runs, the alert's sentence is cut too.
+3. **Another gate silences it all the same**, or the source is not the marked one: Focus, the hush, quiet
+   hours and Blackout still stop the voice in `companion_runtime.rs`, and an alert that comes by another
+   road than a notification or an outside call (`names` is empty for every other event) is never marked.
 
 ### The merged text of `shortcuts.rs`, all three changes
 
@@ -265,6 +290,9 @@ cargo nextest run -p lumap-session --no-fail-fast -E 'test(/music_transport|quie
 WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/live_keys|shortcuts::|record_key|blackout_key|live_safety|committed_pages/)'
 cargo xtask docs
 ```
+
+Added after the decisions: `a_film_of_a_muted_show...` in `record_tests.rs` (needs `record_tests` in the
+second filter: add `|record_tests`), and three tests of a muted show's end in `music_transport_tests.rs`.
 
 Most likely to fail to compile: `chords_of` in `flat_map` (`shortcuts.rs` tests); the `Arc::default()` of the
 new test in `quiet_tests.rs`; the chained arrays in `ui_tests/show_tests/live_keys.rs`. Most likely to

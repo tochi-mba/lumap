@@ -477,6 +477,38 @@ fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
 }
 
 #[test]
+fn a_film_of_a_muted_show_still_gets_the_music_and_the_console_says_so() {
+    use super::super::panels::steps::bus::FILM_KEEPS_MUSIC;
+    let (mut h, fake, _dir) = show_step("camera for a film of a muted show (ui test)");
+    with_music(&mut h);
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert!(h.query_by_label("Mute sound").is_some());
+    assert!(h.query_by_label(FILM_KEEPS_MUSIC).is_none(), "no film yet");
+    h.state_mut().editor.show_mode = false;
+    settle(&mut h);
+    click(&mut h, "Record now");
+    until(&mut h, Phase::Recording);
+    std::thread::sleep(Duration::from_millis(50));
+    h.run_steps(1);
+    h.state_mut().editor.show_mode = true;
+    let clock = h.state().editor.sources.time();
+    assert!(h.state_mut().editor.toggle_music(clock));
+    h.state_mut().editor.toggle_show_mute();
+    std::thread::sleep(Duration::from_millis(300));
+    h.run_steps(2);
+    assert!(h.state().editor.jukebox.muted());
+    assert!(h.query_by_label(FILM_KEEPS_MUSIC).is_some());
+    click(&mut h, "Stop recording");
+    until(&mut h, Phase::Off);
+    settle(&mut h);
+    assert!(h.query_by_label(FILM_KEEPS_MUSIC).is_none());
+    let sounded = fake.sounded();
+    assert_eq!(sounded.len(), 1);
+    assert!(sounded[0].clips[0].file.ends_with("long.flac"));
+}
+
+#[test]
 fn closing_lumap_waits_for_the_music_to_be_laid_under_the_film() {
     let (mut h, fake, _dir) = show_step("camera for a close with music (ui test)");
     with_music(&mut h);

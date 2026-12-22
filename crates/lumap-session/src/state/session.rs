@@ -447,6 +447,7 @@ impl Editor {
         // An untick that could not be kept is still said.
         self.status = super::consent_keep::said_at_closing(&self.status)
             .map_or_else(|| "editing".into(), |said| format!("editing. {said}"));
+        self.end_show_mute();
     }
 
     /// Applies a saved or imported `.lumap-map.toml` room mapping to the current show as a
