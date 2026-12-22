@@ -38,12 +38,12 @@ fn wall(e: &mut Editor, output: &str, now: f64) -> u8 {
     seen.pixels().map(|p| p.0[1]).max().unwrap()
 }
 
-/// The most times in a second the light goes from dark up by a tenth of full light, and is dark
-/// again: 89 of 255 is a tenth of full light.
+/// The most flashes in a second: the changes between dark and more than a tenth of full light (89
+/// of 255), two to a flash.
 fn flashes(levels: &[u8]) -> usize {
     let count = |second: &[u8]| {
         let lit: Vec<bool> = second.iter().map(|v| *v >= 89).collect();
-        lit.windows(2).filter(|w| w[0] && !w[1]).count()
+        lit.windows(2).filter(|w| w[0] != w[1]).count() / 2
     };
     levels.windows(RATE).map(count).max().unwrap()
 }
@@ -176,11 +176,9 @@ fn an_outputs_own_contrast_is_judged_as_the_projector_gets_it() {
     let (strong, said) = run(4.0);
     assert_eq!(said, SOFTENED);
     let after = &strong[RATE..];
-    let (low, high) = (after.iter().min().unwrap(), after.iter().max().unwrap());
-    assert!(
-        *high < 95,
-        "no tenth of full light left to flash by: {low} to {high}"
-    );
+    let light = |v: Option<&u8>| software::to_light(f64::from(*v.unwrap()) / 255.0);
+    let (low, high) = (light(after.iter().min()), light(after.iter().max()));
+    assert!(high - low < 0.1, "a tenth to flash by: {low} to {high}");
 }
 
 #[test]
@@ -212,4 +210,84 @@ fn a_picture_and_a_flash_each_slow_enough_are_held_for_their_sum() {
     let both = run(true, true);
     assert!((1..=3).contains(&flashes(&both)), "{}", flashes(&both));
     assert_eq!(flashes(&both[RATE * 2..]), 0);
+}
+
+/// The light of each of 8 by 8 places of `scene` as it is drawn.
+fn places(scene: &Scene) -> Vec<f64> {
+    let seen = software::render_at(scene, 32, 32);
+    let mut lit = vec![0.0; 64];
+    for (x, y, p) in seen.enumerate_pixels() {
+        let [r, g, b] = [0, 1, 2].map(|k| software::to_light(f64::from(p.0[k]) / 255.0));
+        lit[(y / 4 * 8 + x / 4) as usize] += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 16.0;
+    }
+    lit
+}
+
+/// The most places that go up by a tenth of full light and down again more than three times in
+/// the same second. `pictures` holds the places of each picture, `rate` of them a second.
+fn places_over(pictures: &[Vec<f64>], rate: usize) -> usize {
+    let over = |second: &[Vec<f64>], place: usize| {
+        let (mut end, mut up, mut n) = (second[0][place], false, 0);
+        for v in second.iter().map(|p| p[place]) {
+            if up && end - v >= 0.1 {
+                (up, end, n) = (false, v, n + 1);
+            } else if !up && v - end >= 0.1 {
+                (up, end) = (true, v);
+            }
+            end = if up { end.max(v) } else { end.min(v) };
+        }
+        n > 3
+    };
+    let count = |second: &[Vec<f64>]| (0..64).filter(|p| over(second, *p)).count();
+    pictures.windows(rate).map(count).max().unwrap()
+}
+
+#[test]
+#[allow(clippy::print_stderr)]
+fn bright_looks_driven_by_a_hostile_pulse_on_every_picture_are_held() {
+    use lumap_core::project::{GeneratorKind as K, SourceKind};
+    const PICTURES: usize = 30;
+    let mut hostile = 0;
+    for kind in [
+        K::SteppingFeet,
+        K::Hearts,
+        K::Fire,
+        K::Aurora,
+        K::Candle,
+        K::Bricks,
+    ] {
+        let mut p = demo_project();
+        p.outputs[0].blend = lumap_core::blend::EdgeBlend::none();
+        let mut look = lumap_core::looks::defaults_for(kind);
+        if let SourceKind::Generator { audio_reactive, .. } = &mut look {
+            *audio_reactive = true;
+        }
+        let shown = p.surfaces[0].source.clone();
+        p.sources.iter_mut().find(|s| s.id == shown).unwrap().kind = look;
+        let mut e = Editor::new(p, None);
+        let (mut asked, mut held) = (Vec::new(), Vec::new());
+        for i in 0..PICTURES * 2 {
+            let t = i as f64 / PICTURES as f64;
+            // Full sound, and a beat on every other picture.
+            e.sources.set_audio_pulse(lumap_sources::AudioPulse {
+                env: 1.0,
+                bass: 1.0,
+                beat_phase: 0.0,
+                beat_hit: (i % 2) as f32,
+            });
+            e.sources.poll_at(t);
+            e.invalidate_frame_scenes();
+            asked.push(places(&crate::helpers::scene_for(&mut e, "left").unwrap()));
+            e.stage.limits.fixed_now = Some(t);
+            held.push(places(&e.output_scene("left").unwrap()));
+        }
+        let (before, over) = (places_over(&asked, PICTURES), places_over(&held, PICTURES));
+        eprintln!("{kind:?}: {before} places over, {over} after the limit");
+        hostile += usize::from(before >= 16);
+        assert!(over < 16, "{kind:?}: {over} of 64 places");
+    }
+    assert!(
+        hostile > 0,
+        "the pulse made no look flash, so nothing was held"
+    );
 }

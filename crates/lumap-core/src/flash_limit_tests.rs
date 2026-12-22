@@ -71,11 +71,15 @@ fn a_strobe_of_any_speed_shows_at_most_three_flashes_a_second() {
             let (places, gains) = shown(rate, 6, true, strobe);
             let n = worst(&places, rate);
             assert!((1..=3).contains(&n), "{per_second} at {rate}: {n}");
-            // It would have been more, so the counter can see it fail.
+            // It would have been more, so the counter can see it fail. (3.5 a second just fits
+            // three whole flashes in every second; it is held all the same.)
             let raw: Vec<f64> = (0..rate * 3)
                 .map(|i| f64::from(u8::from(on(i as f64 / rate as f64, per_second))))
                 .collect();
-            assert!(flashes(&raw, rate) > 3, "{per_second} at {rate}");
+            assert!(
+                per_second < 4.0 || flashes(&raw, rate) > 3,
+                "{per_second} at {rate}"
+            );
             // Held steady, not let out in bursts: nothing flashes in the last three seconds.
             for place in &places {
                 assert_eq!(
@@ -200,4 +204,125 @@ fn lifting_the_white_cap_lifts_nothing_of_the_flashes() {
     let strobe = |t: f64, _, _| if on(t, 15.0) { 255 } else { 0 };
     let (places, _) = shown(60, 4, false, strobe);
     assert!((1..=3).contains(&worst(&places, 60)));
+}
+
+/// Counts the flashes one place really shows, as a stopwatch would: from the rise that starts
+/// the first of four to the fall that ends the last.
+#[derive(Clone, Copy)]
+struct Watch {
+    end: f64,
+    up: bool,
+    /// When the last four rises were, the oldest first.
+    rises: [f64; 4],
+    over: f64,
+}
+
+impl Watch {
+    fn see(&mut self, now: f64, v: f64) {
+        if self.up && self.end - v >= 0.1 {
+            (self.up, self.end) = (false, v);
+            if now - self.rises[0] < 1.0 - 1e-6 {
+                self.over = now;
+            }
+        } else if !self.up && v - self.end >= 0.1 {
+            (self.up, self.end) = (true, v);
+            self.rises.rotate_left(1);
+            self.rises[3] = now;
+        }
+        self.end = if self.up {
+            self.end.max(v)
+        } else {
+            self.end.min(v)
+        };
+    }
+}
+
+/// Half an hour of `picture` (the grey of each place, by the number of the picture and its time)
+/// at 30 and at 60 pictures a second: what comes out never has a quarter of its places over
+/// three flashes in a second, nor more light than the white cap. What goes in does.
+fn half_an_hour(picture: impl Fn(u32, f64, usize) -> u8) {
+    for rate in [30u32, 60] {
+        let mut limiter = FlashLimiter::default();
+        let new = Watch {
+            end: 0.0,
+            up: false,
+            rises: [f64::NEG_INFINITY; 4],
+            over: f64::NEG_INFINITY,
+        };
+        let (mut asked, mut shown) = ([new; ALL], [new; ALL]);
+        let mut too_fast = false;
+        for i in 0..rate * 60 * 30 {
+            let t = f64::from(i) / f64::from(rate);
+            let look = Look {
+                points: (0..ALL)
+                    .map(|n| [f64::from(picture(i, t, n)) / 255.0; 3])
+                    .collect(),
+                side: 1,
+            };
+            let gain = limiter.hold(t, &look, true);
+            let count = |watches: &mut [Watch; ALL], light: [f64; ALL]| {
+                for (w, v) in watches.iter_mut().zip(light) {
+                    w.see(t, v);
+                }
+                watches.iter().filter(|w| t - w.over < 1.0).count()
+            };
+            too_fast |= count(&mut asked, look.light(1.0)) >= ALL / SHARE;
+            let light = look.light(gain);
+            assert!(light.iter().sum::<f64>() / ALL as f64 <= WHITE_CAP + 1e-9);
+            let over = count(&mut shown, light);
+            assert!(
+                over < ALL / SHARE,
+                "{over} places at {t} s, {rate} a second"
+            );
+        }
+        assert!(too_fast, "what went in was within the limit all along");
+    }
+}
+
+/// A number from 0 to 1 that looks like chance and is the same every run.
+fn chance(i: u32) -> f64 {
+    let mixed = u64::from(i)
+        .wrapping_add(1)
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    ((mixed ^ (mixed >> 31)).wrapping_mul(0xBF58_476D_1CE4_E5B9) >> 40) as f64 / f64::from(1 << 24)
+}
+
+#[test]
+fn half_an_hour_of_a_hostile_pulse_on_every_picture() {
+    // A bright look that loses up to 30 % on any picture, some of it white.
+    half_an_hour(|i, _, n| ((225.0 + 30.0 * (n % 2) as f64) * (1.0 - 0.3 * chance(i))) as u8);
+}
+
+#[test]
+fn half_an_hour_of_lanes_drifting_into_step() {
+    // Three lights pass each place at nearly the same speed: together at first, and apart later.
+    half_an_hour(|_, t, n| {
+        let passes = |lane: f64| (t * (1.4 + 0.0021 * lane) + lane * n as f64 / 192.0).fract();
+        230 * u8::from((0..3).any(|lane| passes(f64::from(lane)) < 0.12))
+    });
+}
+
+#[test]
+fn half_an_hour_of_a_beat_that_slides_by_half_a_round() {
+    // 174 beats a minute, and every seven seconds half a round within one beat.
+    half_an_hour(|_, t, n| {
+        let beat = 60.0 / 174.0;
+        let slid = (t / 7.0).floor() + ((t % 7.0) / beat).min(1.0);
+        let round = t / beat + slid * 0.5 + if n < 32 { 0.0 } else { 0.03 };
+        // Short flashes: four of them fit in a second only when the slide brings the last nearer.
+        220 * u8::from(round.fract() < 0.2)
+    });
+}
+
+#[test]
+fn half_an_hour_of_somebody_flipping_and_dragging_ten_times_a_second() {
+    half_an_hour(|_, t, _| {
+        let step = (t * 10.0 + 1e-6) as u32;
+        // A minute of flipping a switch, a minute of dragging a slider about.
+        if ((t / 60.0) as u32).is_multiple_of(2) {
+            255 * (step % 2) as u8
+        } else {
+            (chance(step) * 255.0) as u8
+        }
+    });
 }

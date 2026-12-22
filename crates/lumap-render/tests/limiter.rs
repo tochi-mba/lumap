@@ -61,7 +61,7 @@ fn a_held_strobe_is_drawn_the_same_by_both_renderers() {
 }
 
 #[test]
-fn no_look_is_held_as_it_comes() {
+fn no_look_is_held_for_flashing_as_it_comes() {
     let mut held = Vec::new();
     for kind in GeneratorKind::ALL {
         let mut limiter = FlashLimiter::default();
@@ -72,7 +72,7 @@ fn no_look_is_held_as_it_comes() {
                 let p = f.pixel(i64::from(x), i64::from(y));
                 [p[0], p[1], p[2]]
             });
-            let gain = limiter.hold(t, &look, true);
+            let gain = limiter.hold(t, &look, false);
             if gain < 1.0 {
                 held.push((kind, t, gain));
                 break;

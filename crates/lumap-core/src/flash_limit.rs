@@ -60,6 +60,8 @@ pub const WHITE_CAP: f64 = 0.6;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
     points: Vec<[f64; 3]>,
+    /// How many of them there are across and down a place.
+    side: usize,
 }
 
 impl Look {
@@ -71,7 +73,10 @@ impl Look {
             .flat_map(|y| (0..LOOK_SIDE).map(move |x| (x, y)))
             .map(|(x, y)| rgb(x, y).map(|c| f64::from(c) / 255.0))
             .collect();
-        Self { points }
+        Self {
+            points,
+            side: POINTS,
+        }
     }
 
     /// How much light each place gives with the picture's brightness multiplied by `gain`.
@@ -79,10 +84,10 @@ impl Look {
     fn light(&self, gain: f64) -> [f64; ALL] {
         let mut places = [0.0; ALL];
         for (i, p) in self.points.iter().enumerate() {
-            let (x, y) = (i % LOOK_SIDE as usize, i / LOOK_SIDE as usize);
+            let (x, y) = (i % (PLACES * self.side), i / (PLACES * self.side));
             let [r, g, b] = p.map(|c| to_light(c * gain));
-            places[y / POINTS * PLACES + x / POINTS] +=
-                (0.2126 * r + 0.7152 * g + 0.0722 * b) / (POINTS * POINTS) as f64;
+            places[y / self.side * PLACES + x / self.side] +=
+                (0.2126 * r + 0.7152 * g + 0.0722 * b) / (self.side * self.side) as f64;
         }
         places
     }
@@ -228,17 +233,19 @@ impl FlashLimiter {
         } else {
             (self.gain + dt * BACK_PER_SECOND).min(1.0)
         };
+        // Most pictures are not held, and are not read twice.
+        let at = |gain: f64| if gain >= 1.0 { asked } else { look.light(gain) };
         let mean = |light: [f64; ALL]| light.iter().sum::<f64>() / ALL as f64;
-        if white_cap && mean(asked) > WHITE_CAP && mean(look.light(gain)) > WHITE_CAP {
+        if white_cap && mean(asked) > WHITE_CAP && mean(at(gain)) > WHITE_CAP {
             gain = most(gain, |g| mean(look.light(g)) <= WHITE_CAP);
         }
-        if self.shown.too_fast(now, &look.light(gain), STEP, fewest) {
+        if self.shown.too_fast(now, &at(gain), STEP, fewest) {
             self.fast_until = now + 1.0;
             gain = most(gain, |g| {
                 !self.shown.too_fast(now, &look.light(g), HELD_STEP, fewest)
             });
         }
-        self.shown.show(now, &look.light(gain));
+        self.shown.show(now, &at(gain));
         self.gain = gain;
         gain
     }
@@ -266,5 +273,6 @@ fn most(gain: f64, fine: impl Fn(f64) -> bool) -> f64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 #[path = "flash_limit_tests.rs"]
 mod tests;
