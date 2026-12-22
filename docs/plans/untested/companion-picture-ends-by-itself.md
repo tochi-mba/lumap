@@ -101,3 +101,21 @@ By reading only; nothing compiled or run but the page tests (226 pass, before th
 For the lane, first: `cargo nextest run -p lumap-control --all-features -E 'test(/companion_view_tests/)'`.
 Most likely to fail to compile: `companion_view_tests.rs` (`wake.attach`, names through `use super::*`),
 `companion.rs` (`&mut slot` of a guard to `drop_ended_view`), `mcp_route.rs` (the new argument).
+
+## The last reading 2026-12-22
+
+By reading only; nothing compiled or run but `rustfmt --check`. Read: commit 26368629 and every function
+it touches, whole. No code changed.
+
+- **When the slot is emptied:** at the top of each turn of `serve_in_lanes`, on the one thread that sorts
+  requests. A turn ends when a request comes or after 50 ms without one, so it runs with no request at all.
+- **The lock:** one `lock` and one clock read a turn, so one for each request too. Everybody else holds
+  that lock only to copy or put in the picture's bytes; drawing and encoding are done before it is taken.
+  Answers and the event streams run on other threads, so no stream waits for it.
+- **The clock:** the end and "now" are read under the same lock. A clock put back so that more than 31 s
+  seem to be left empties the slot. One put back by less lets that picture live up to 31 s more from then.
+  A clock put forward empties it early, and the next read gets a new picture drawn.
+- **Never too early otherwise:** the session draws while somebody read in the last 15 s, and each drawing
+  gives the slot 30 s from its start. Both doors already refused at the same second, so nothing that was
+  given before is refused now.
+- The new test fails without the call in the loop: nothing else empties the slot when nobody asks.

@@ -94,3 +94,12 @@ By reading only; nothing compiled or run but the page tests (`node --test`, 226 
 For the lane, first: `cargo nextest run -p lumap-session -E 'test(/keyboard_companion_tests/)'`. Most likely
 to fail to compile: `keyboard_companion_tests.rs` (`let InviteOutcome::Granted { .. } = ... else`), the
 `TrackpadKeyboard` arm in `companion_rights.rs`, the guard in `roles.rs`.
+
+## The last reading 2026-12-22
+
+By reading only; nothing compiled or run. Read: the new test and the refusal's words in 26368629. None of
+the six texts is a yes to `says_yes`, so each is answered 200 and told to the companion, where
+`may_say_yes` refuses an outside AI; the waiting question is not replaced, as an outside AI may not put
+a new one in its place. No code changed. The lead's two decisions are on the to-dos
+`remote-keyboard-cannot-press-yes-in-lumap` and `companion-yes-needs-the-owner`; with the second, the
+yes of a phone that joined with a Room invitation, which this change still lets through, stops counting.
