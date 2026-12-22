@@ -622,7 +622,7 @@ fn an_untouched_old_default_model_moves_to_the_new_one_once_and_says_so() {
     std::fs::write(&path, "[assistant]\nmodel = \"claude-opus-5-5\"\n").unwrap();
     let (settings, said) = Settings::load_or_set_aside(&path);
     assert_eq!(settings.assistant.model, DEFAULT_MODEL);
-    let said = said.expect("the person is told");
+    let said = said.unwrap();
     assert!(said.contains(DEFAULT_MODEL) && said.contains(OLD_DEFAULT_MODEL));
 
     // It was saved, so the next start is quiet.

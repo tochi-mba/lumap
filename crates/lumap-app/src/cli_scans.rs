@@ -68,7 +68,7 @@ pub fn run(show: &Path, asked: Asked) -> anyhow::Result<ExitCode> {
     }
     let (settings, said) = lumap_session::settings::Settings::load_saying();
     if let Some(said) = said {
-        eprintln!("{said}");
+        println!("{said}");
     }
     let (others, note) = unused::known_shows(&settings, &[]).map_err(anyhow::Error::msg)?;
     if let Some(note) = note {
