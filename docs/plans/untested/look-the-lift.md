@@ -181,3 +181,30 @@ tests, and `apart(..) > 5.0` (12.9 at the least in the Python copy).
 **Left for the lane:** `cargo xtask check-docs` counts looks and patterns in the documents.
 
 **Verdict: ready for the proving lane.** Not merged for good before D4 is answered or accepted.
+
+## Proving
+
+2026-12-22, by the proving lane, with six other looks on `crew5/integration-1`. It compiled and passed
+clippy as it came; nothing in the look was changed.
+
+```
+$ cargo nextest run -p lumap-sources generator::library::the_lift
+Summary [   1.269s] 10 tests run: 10 passed, 1129 skipped
+$ cargo nextest run -p lumap-core
+Summary [   2.078s] 1014 tests run: 1014 passed, 0 skipped
+$ cargo nextest run --no-fail-fast -p lumap-sources
+Summary [  34.960s] 1133 tests run: 1132 passed, 1 failed, 6 skipped
+$ LUMAP_REQUIRE_GPU=1 cargo nextest run -p lumap-render
+Summary [   3.989s] 108 tests run: 108 passed, 0 skipped
+$ cargo nextest run -p lumap-app looks_tests content_tests
+Summary [   8.065s] 33 tests run: 33 passed, 1288 skipped
+```
+
+- The one failure is `tests::another_room_light_draws_only_what_it_changes_again`, which draws a plain
+  colour and a quote widget and no look. It was not run on the base, so whose it is is not shown.
+- Every all-looks test passed, the flash count at speed 10 and the cost comparison among them.
+- Cost: 1.01 ms a frame in `generator_costs`, in the test build and not a release build (the
+  others: 0.00 to 7.59 ms).
+- Drag: no dial, so no drag to test.
+- No test in the app names this look: that a press on its tile puts it on a surface is not tested.
+- Not done: nobody has looked at its picture, on a screen or on the rig.

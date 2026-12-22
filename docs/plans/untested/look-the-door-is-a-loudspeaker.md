@@ -195,3 +195,31 @@ What is left: the ungated beat is `pulse.rs`'s to mend, for every look that rise
 `beat_hit`, and is not mended here. The pixel test is close to its limit (0.091 of 0.1).
 
 Verdict: ready for the proving lane.
+
+## Proving
+
+2026-12-22, by the proving lane, with six other looks on `crew5/integration-1`. It compiled and passed
+clippy as it came; nothing in the look was changed.
+
+```
+$ cargo nextest run -p lumap-sources generator::library::loudspeaker_door
+Summary [   1.059s] 11 tests run: 11 passed, 1128 skipped
+$ cargo nextest run -p lumap-app the_door_is_a_loudspeaker_goes
+Summary [   0.962s] 1 test run: 1 passed, 1320 skipped
+$ cargo nextest run -p lumap-core
+Summary [   2.078s] 1014 tests run: 1014 passed, 0 skipped
+$ cargo nextest run --no-fail-fast -p lumap-sources
+Summary [  34.960s] 1133 tests run: 1132 passed, 1 failed, 6 skipped
+$ LUMAP_REQUIRE_GPU=1 cargo nextest run -p lumap-render
+Summary [   3.989s] 108 tests run: 108 passed, 0 skipped
+$ cargo nextest run -p lumap-app looks_tests content_tests
+Summary [   8.065s] 33 tests run: 33 passed, 1288 skipped
+```
+
+- The one failure is `tests::another_room_light_draws_only_what_it_changes_again`, which draws a plain
+  colour and a quote widget and no look. It was not run on the base, so whose it is is not shown.
+- Every all-looks test passed, the flash count at speed 10 and the cost comparison among them.
+- Cost: 3.06 ms a frame in `generator_costs`, in the test build and not a release build (the
+  others: 0.00 to 7.59 ms).
+- Drag: its dial (how far the cones move) has no drag test: `no_place_changes_by_a_tenth_of_full_light_whatever_the_music_does` holds each place under a tenth over the music, not over a moving dial.
+- Not done: nobody has looked at its picture, on a screen or on the rig.
