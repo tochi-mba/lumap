@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [beat-cut.md, ../rig/camera.md]
 ---
 # Record the show
@@ -13,7 +13,7 @@ played. *Record by itself*, there and in Settings, chooses
 which shows are recorded without being asked: *Never*, *Ticked in the setlist* (the shows
 with *Record this show* ticked in the **Setlist**) or *Every live show* (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
-camera open and says whether it is ready). While it records, a **REC** pill with
+camera open and says whether it is ready, or that its picture is stuck or not of the wall). While it records, a **REC** pill with
 the running time is in the top bar and on the show-mode screen.
 
 - **Only where the projectors show.** With a scan, the film is cut to the part of the
@@ -21,7 +21,8 @@ the running time is in the top bar and on the show-mode screen.
   them in the camera's view (the projectors' light alone when no surface is mapped, which
   also takes in what spills onto the floor), with a little room round it, at the camera
   picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
-  camera when the camera has moved since the scan. Without a scan, or when the projection
+  camera when the camera has moved since the scan. Only a scan made through the camera that films counts: for
+  another camera, and without a scan, or when the projection
   fills the picture anyway, the whole picture is recorded. For a recording made before this,
   `lumap crop-recording "<video>" <show>.lumap.toml` writes `<name> - cropped.mp4` beside it,
   cut the same way, and leaves the recording as it was.
@@ -34,6 +35,19 @@ the running time is in the top bar and on the show-mode screen.
   If the camera drops out or a phone locks itself, the film runs on with the last picture (or
   the phone's own sign) until the camera is back, and the result says for how long there was no
   picture.
+- **It says when something is wrong, while you can still fix it.** The **REC** pill turns amber and
+  says what: *picture stuck* (the camera sends the same picture, or none, for three seconds),
+  *no picture* (it is down, black, or a phone locked itself), *picture jerky* (fewer than eight
+  pictures a second), *not the wall* (the camera was checked and does not see what the projectors
+  light) or *disk filling up*. Point at the pill, or open the Recording card, for what helps.
+  The film runs on meanwhile. When it is finished the result says what was wrong, for how long and
+  where in the film to look: "The picture was stuck for 0:40 in all, 2 times, first at 12:04 in the
+  film". A result that says nothing of the kind means that none of these happened.
+- **A show that is to be recorded waits for its camera.** With *Every live show*, or a show ticked in
+  the setlist, and no camera when the show starts, the pill says *REC waiting: no camera*. lumap
+  looks for one every few seconds and films from the moment it is there; the result says how much of
+  the show is not in the film. **Stop waiting** gives it up. If no camera comes before the show ends,
+  the status line says that it was not recorded.
 - **A camera that runs behind.** What a phone shows is what the wall showed a moment ago, so
   after you stop, the recording goes on for that camera's delay and a second more
   (two and a half seconds when it was never measured, ten at most). The end of the show is in

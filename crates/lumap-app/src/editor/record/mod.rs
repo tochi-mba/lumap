@@ -2,7 +2,9 @@
 
 mod app;
 mod cut;
+mod show;
 
 pub(crate) use cut::BeatCut;
+pub(crate) use show::Waits;
 
 pub use lumap_session::record::*;

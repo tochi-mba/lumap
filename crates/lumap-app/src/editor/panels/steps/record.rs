@@ -77,6 +77,34 @@ pub fn policy(ui: &mut egui::Ui, state: &mut PanelState, name: &str) {
     ui.label(RichText::new(chosen.says()).weak().small());
 }
 
+/// The recording's pill, wherever one is shown: the time of the film, and what is wrong with it
+/// in the warning tone, with what helps in its tip.
+pub fn pill(ui: &mut egui::Ui, view: &View) {
+    let Some(text) = view.pill() else {
+        return;
+    };
+    let tone = if view.warns() {
+        crate::theme::PillTone::Warning
+    } else {
+        crate::theme::PillTone::Live
+    };
+    let shown = crate::theme::pill_tone(ui, &text, tone);
+    if let Some(why) = view.warning() {
+        shown.on_hover_text(why);
+    }
+}
+
+/// Lets go of a show's recording that waits for a camera.
+pub fn stop_waiting(ui: &mut egui::Ui, editor: &mut Editor) {
+    if ui
+        .button("Stop waiting")
+        .on_hover_text("The show is not recorded, also when a camera comes")
+        .clicked()
+    {
+        editor.record_ask = Some(Ask::Stop);
+    }
+}
+
 /// The card, in the Show step's left panel.
 #[allow(clippy::too_many_lines)]
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
@@ -84,19 +112,18 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     let view = &view;
     let key = ui.make_persistent_id("lumap-record-card-open");
     let mut details_open =
-        view.active() || ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
+        view.active() || view.waits() || ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
     ui.horizontal(|ui| {
         if crate::theme::section_line(ui, "Recording", details_open).clicked() {
             details_open = !details_open;
             ui.data_mut(|d| d.insert_temp(key, details_open));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if let Some(pill) = view.pill() {
-                crate::theme::pill(ui, &pill, true);
-            }
+            pill(ui, view);
         });
     });
     ui.horizontal_wrapped(|ui| match view.phase {
+        Phase::Off if view.waits() => stop_waiting(ui, editor),
         Phase::Off => {
             let button = ui
                 .add_enabled(view.blocked.is_none(), egui::Button::new("Record now"))
@@ -125,6 +152,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
                 );
         }
     });
+    // A disk that fills up has a line of its own below, with how much is left.
+    let own_line = view.trouble.is_none() && view.low_space.is_some();
+    if let Some(why) = view.warning().filter(|_| !own_line) {
+        ui.label(RichText::new(why).color(crate::theme::WARNING).small());
+    }
     if !details_open {
         return;
     }
@@ -172,7 +204,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         }
         return;
     }
-    if let Some(why) = view.blocked {
+    if let Some(why) = view.blocked.filter(|_| !view.waits()) {
         ui.label(RichText::new(why.text()).weak().small());
     }
     let Some(last) = &view.last else {

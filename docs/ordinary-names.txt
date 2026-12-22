@@ -2005,6 +2005,7 @@ Stop the check
 Stop the playlist first
 Stop the room game
 Stop the show first
+Stop waiting
 Stop waiting for a control
 Stops
 Strength

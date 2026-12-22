@@ -489,7 +489,10 @@ The lines are advice: **Go live anyway** is always there.
 | *The camera moved since the scan* | **Scan again** |
 | *Projector position not checked since opening* | **Check position** |
 | *Something stands in the light of ...* | Step out of the light, then **Check position** |
-| *The show will not be recorded: ...* | **Open Settings** (ffmpeg) or **Open Rig** (camera) |
+| *The show will not be recorded: ...* | **Open Settings** (ffmpeg) |
+| *There is no camera: the show is recorded from when one is connected* | **Open Rig**, or plug one in during the show |
+| *The camera's picture is stuck, so a film of the show would stand still* | **Open Rig**; open the phone's camera app again, or unplug the camera and plug it back in |
+| *The camera does not see the wall, so a film would not show the show* | **Open Rig**, then turn the camera to the wall |
 | *Blackout is on: the wall stays dark until it is lifted* | **Lift the blackout** |
 | *The master is at 0: nothing will be seen* | **Master to full** |
 | *Missing on the disk: ...* | **Choose content**, then relink |

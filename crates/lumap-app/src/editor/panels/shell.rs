@@ -414,9 +414,7 @@ fn top_controls_items(
         state.palette.open_fresh();
     }
 
-    if let Some(pill) = state.record.pill() {
-        crate::theme::pill(ui, &pill, true);
-    }
+    super::steps::record::pill(ui, &state.record);
     crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 

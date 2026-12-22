@@ -11,12 +11,14 @@
 
 use super::files::{self, Plan, FLOOR, LOW};
 use super::sound::{Sound, Take};
+use super::trouble::{said, Mark, Seen, Trouble, Watch};
 use crate::live_input::camera::CameraStream;
 use crate::record::{fit, plain, Encoders, Killer, Sink, FPS};
 use crate::Frame;
 use lumap_core::words::count;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -52,6 +54,25 @@ pub fn clock(seconds: f64) -> String {
     }
 }
 
+/// Why a film of a show begins later than the show did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Late {
+    /// The camera was not there yet.
+    Camera,
+    /// The film before it was still being finished.
+    LastFilm,
+}
+
+impl Late {
+    /// The reason, as the end of a sentence.
+    const fn why(self) -> &'static str {
+        match self {
+            Self::Camera => "the camera came late",
+            Self::LastFilm => "the recording before it was still being finished",
+        }
+    }
+}
+
 /// How a recording ended.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outcome {
@@ -64,6 +85,11 @@ pub struct Outcome {
     pub missing: f64,
     /// For how much of it the camera sent no picture of the room, in seconds.
     pub no_picture: f64,
+    /// What was wrong with the picture, and where in the film.
+    pub marks: Vec<Mark>,
+    /// How many seconds of the show's beginning are not in it, and why, when that is worth a
+    /// word.
+    pub late: Option<(f64, Late)>,
     /// Why it ended, when it was not asked to.
     pub problem: Option<String>,
     /// What else happened on the way.
@@ -109,13 +135,11 @@ impl Outcome {
         if let Some(why) = &self.problem {
             let _ = write!(line, " It stopped early: {why}.");
         }
-        if self.no_picture >= 1.0 {
-            let _ = write!(
-                line,
-                " The camera sent no picture for {} of it.",
-                clock(self.no_picture)
-            );
+        if let Some((seconds, why)) = self.late {
+            let (long, why) = (clock(seconds), why.why());
+            let _ = write!(line, " The first {long} of the show is not in it: {why}.");
         }
+        line.push_str(&self.troubles());
         if self.missing >= 1.0 {
             let _ = write!(
                 line,
@@ -127,6 +151,29 @@ impl Outcome {
             line.push(' ');
             line.push_str(note);
         }
+        self.add_sound(&mut line);
+        line
+    }
+
+    /// What was wrong with the picture and where in the film, each in a sentence after a space.
+    /// Empty for a good film.
+    pub(super) fn troubles(&self) -> String {
+        let mut line = String::new();
+        for trouble in Trouble::ALL {
+            let sentence = said(&self.marks, trouble).or_else(|| {
+                // Many short gaps, none of them worth a place of its own.
+                let gaps = trouble == Trouble::NoPicture && self.no_picture >= 1.0;
+                let long = clock(self.no_picture);
+                gaps.then(|| format!("The camera sent no picture for {long} of it."))
+            });
+            if let Some(sentence) = sentence {
+                let _ = write!(line, " {sentence}");
+            }
+        }
+        line
+    }
+
+    fn add_sound(&self, line: &mut String) {
         match &self.sound {
             Sound::None => {}
             Sound::Added => line.push_str(" The show's music is in it."),
@@ -137,7 +184,6 @@ impl Outcome {
                 );
             }
         }
-        line
     }
 }
 
@@ -150,6 +196,8 @@ pub(super) struct Report {
     pub frames: u64,
     /// Free bytes on the recording's disk, when that is getting low.
     pub low_space: Option<u64>,
+    /// What is wrong with the picture now.
+    pub trouble: Option<Trouble>,
     /// How it ended, once it has.
     pub outcome: Option<Outcome>,
     /// Every file it finished, with the times the music is laid under it by.
@@ -167,6 +215,8 @@ pub(super) struct Shared {
     pub stream: Mutex<Option<Arc<dyn CameraStream>>>,
     /// When to stop, once the recording was asked to: the camera's lag after the asking.
     pub stop_at: Mutex<Option<Instant>>,
+    /// The camera was checked and does not see what the projectors light.
+    pub off_wall: AtomicBool,
     /// What the writer says of itself.
     pub report: Mutex<Report>,
     /// Ends the encoder when the writer is stuck in it.
@@ -217,6 +267,9 @@ pub(super) struct Writer {
     frames: u64,
     skipped: u64,
     dark: u64,
+    /// What is wrong with the picture, from the film's first one on.
+    watch: Option<Watch>,
+    trouble: Option<Trouble>,
     notes: Vec<String>,
     over: bool,
     clock: Arc<dyn Fn() -> Instant + Send + Sync>,
@@ -257,6 +310,8 @@ impl Writer {
             frames: 0,
             skipped: 0,
             dark: 0,
+            watch: None,
+            trouble: None,
             notes: Vec::new(),
             over: false,
             clock,
@@ -299,7 +354,7 @@ impl Writer {
                 Err(why) => return self.end(Some(why)),
             }
         }
-        self.look(stream.as_ref());
+        self.look(stream.as_ref(), now);
         if let Err(why) = self.fill(now) {
             return self.broke(why, now, stopping);
         }
@@ -316,8 +371,23 @@ impl Writer {
         Some(next.saturating_duration_since(now))
     }
 
-    /// Takes the camera's newest picture, when there is a new one.
-    fn look(&mut self, stream: Option<&Arc<dyn CameraStream>>) {
+    /// Takes the camera's newest picture, when there is a new one, and says what is wrong with
+    /// what the film shows from here on.
+    fn look(&mut self, stream: Option<&Arc<dyn CameraStream>>, now: Instant) {
+        self.newest(stream, now);
+        let Some(roll) = &self.roll else {
+            return;
+        };
+        let seen = Seen {
+            gone: stream.is_none(),
+            dark: roll.dark && stream.is_some(),
+            off_wall: self.shared.off_wall.load(Ordering::Relaxed),
+        };
+        let watch = self.watch.get_or_insert_with(|| Watch::new(now));
+        self.trouble = watch.judge(seen, now, self.frames);
+    }
+
+    fn newest(&mut self, stream: Option<&Arc<dyn CameraStream>>, now: Instant) {
         let area = self.plan.crop;
         let Some(roll) = &mut self.roll else {
             return;
@@ -334,9 +404,16 @@ impl Writer {
         if seen == roll.seen {
             return;
         }
+        let pictures = if seen.0 == roll.seen.0 {
+            seen.1.saturating_sub(roll.seen.1).max(1)
+        } else {
+            1
+        };
         roll.seen = seen;
         if let Some(frame) = stream.latest() {
             roll.dark = lumap_core::feed::is_dead(frame.width, frame.height, &frame.rgba);
+            let watch = self.watch.get_or_insert_with(|| Watch::new(now));
+            watch.took(&frame, roll.dark, pictures, now, self.frames);
             roll.held = fitted(framed(frame, area), roll.size);
             if roll.lumas.len() < FLASH_SLOTS {
                 roll.luma = luma(&roll.held);
@@ -368,7 +445,7 @@ impl Writer {
             roll.sink.write(&roll.held)?;
             roll.slots += 1;
             self.frames += 1;
-            self.dark += u64::from(roll.dark);
+            self.dark += u64::from(self.trouble == Some(Trouble::NoPicture));
             if roll.lumas.len() < FLASH_SLOTS {
                 roll.lumas.push(roll.luma);
             }
@@ -524,7 +601,8 @@ impl Writer {
     }
 
     fn publish(&self) {
-        lock(&self.shared.report).frames = self.frames;
+        let mut report = lock(&self.shared.report);
+        (report.frames, report.trouble) = (self.frames, self.trouble);
     }
 
     /// The recording is over: says how it went.
@@ -536,6 +614,11 @@ impl Writer {
             seconds: self.frames as f64 / per,
             missing: self.skipped as f64 / per,
             no_picture: self.dark as f64 / per,
+            marks: self
+                .watch
+                .as_mut()
+                .map_or_else(Vec::new, |watch| watch.finish(self.frames)),
+            late: None,
             problem,
             notes: std::mem::take(&mut self.notes),
             sound: Sound::None,
@@ -544,7 +627,7 @@ impl Writer {
         };
         log::info!("{}", outcome.summary());
         let mut report = lock(&self.shared.report);
-        report.frames = self.frames;
+        (report.frames, report.trouble) = (self.frames, None);
         report.outcome = Some(outcome);
         None
     }

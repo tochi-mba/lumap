@@ -200,15 +200,16 @@ fn put_back(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
 
 /// Record show, or the running recording and how to stop it.
 fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
-    if state.record.active() {
+    if state.record.waits() {
+        super::steps::record::pill(ui, &state.record);
+        super::steps::record::stop_waiting(ui, editor);
+    } else if state.record.active() {
         ui.label(
             RichText::new("press R twice to stop")
                 .small()
                 .color(crate::theme::MUTED),
         );
-        if let Some(pill) = state.record.pill() {
-            crate::theme::pill(ui, &pill, true);
-        }
+        super::steps::record::pill(ui, &state.record);
         if crate::theme::danger_button(ui, "Stop recording").clicked() {
             editor.record_ask = Some(Ask::Stop);
         }

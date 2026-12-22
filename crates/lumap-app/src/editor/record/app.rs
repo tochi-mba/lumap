@@ -1,11 +1,15 @@
 //! The recorder's place in the app: who may start and stop it, what keeps its camera on, and
 //! what closing lumap does to a recording under way.
 
-use super::{angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound};
+use super::{
+    angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound, Trouble,
+    NO_CAMERA_YET,
+};
 use crate::editor::scan::times::How;
 use crate::editor::LumapApp;
 use crate::settings::RecordPolicy;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_session::sighting::Sees;
 use lumap_session::state::private_here::Say;
 use std::time::{Duration, Instant};
 
@@ -38,43 +42,15 @@ impl LumapApp {
         // A recording that starts with the show ends with the show; under a playlist it is one
         // film of them all.
         let every_show = self.settings.record_policy == RecordPolicy::EveryLiveShow;
-        let live = self.editor.show_mode;
-        if live != self.live.was_live {
-            self.live.was_live = live;
-            if live && every_show {
-                self.record_ask(Ask::Start, By::Show, now);
-            } else if !live && self.record.by() == Some(By::Show) {
-                self.record_ask(Ask::Stop, By::Show, now);
-            } else if !live && matches!(self.live.record_next, Some((_, By::Show))) {
-                if let Some(missed) = self.forget_next_recording() {
-                    self.editor.status = missed;
-                }
-            }
-        }
+        self.follow_show(every_show, now);
         // While the go-live check is up with every live show recorded, the camera is already
         // started: a phone needs up to half a minute, and the check can say how it stands.
         let warming = self.panels.golive && every_show;
-        let mut camera_ready = false;
-        if self.record.wants_camera() || warming {
-            let device = self.camera_device();
-            let stream = device
-                .as_deref()
-                .and_then(|device| self.camera.ensure(device, now));
-            camera_ready = stream
-                .as_ref()
-                .and_then(|s| s.latest())
-                .is_some_and(|f| !lumap_vision::feed::is_dead(f.width, f.height, &f.rgba));
-            self.record.feed(stream);
-            // The other cameras chosen to film the take, through the hub like every camera.
-            if self.record.wants_camera() {
-                let streams: Vec<_> = self
-                    .record_angles(device.as_deref())
-                    .into_iter()
-                    .map(|(name, key)| (name, self.camera.ensure(&key, now)))
-                    .collect();
-                self.record.feed_angles(&streams);
-            }
-        }
+        let (camera_ready, trouble) = if self.record.wants_camera() || warming {
+            self.feed_recorder(now)
+        } else {
+            (false, None)
+        };
         self.tick_flash(now);
         if let Some(id) = self.panels.record_card.pull.take() {
             self.pull_card(&id);
@@ -112,8 +88,60 @@ impl LumapApp {
         view.every_show = every_show;
         view.blocked = self.record_blocked();
         view.camera_ready = camera_ready;
+        view.trouble = view.trouble.or(trouble.filter(|_| !view.active()));
+        view.wanted = self.show_waits();
+        self.say_trouble(&view);
         self.editor.recording = view.active();
         self.panels.record = view;
+    }
+
+    /// Says it once when something goes wrong with the film under way, and once when it is right
+    /// again: the pill shows it all the while, and this is what calls somebody to the pill.
+    fn say_trouble(&mut self, view: &super::View) {
+        let was = &self.panels.record;
+        if view.phase != Phase::Recording || view.trouble == was.trouble {
+            return;
+        }
+        self.editor.status = match view.trouble {
+            Some(trouble) => format!("Recording: {}", trouble.says()),
+            None if was.phase == Phase::Recording => {
+                "Recording: the camera's picture is good again.".into()
+            }
+            None => return,
+        };
+    }
+
+    /// Keeps the show's camera on and hands the recorder its stream, and the other cameras' that
+    /// film the take. Returns whether the camera shows the room, and what is wrong with its
+    /// picture that a film of it would show.
+    fn feed_recorder(&mut self, now: Instant) -> (bool, Option<Trouble>) {
+        let device = self.camera_device();
+        let stream = device
+            .as_deref()
+            .and_then(|device| self.camera.ensure(device, now));
+        let ready = stream
+            .as_ref()
+            .and_then(|s| s.latest())
+            .is_some_and(|f| !lumap_vision::feed::is_dead(f.width, f.height, &f.rgba));
+        let key = device.as_deref().unwrap_or_default();
+        let off_wall = self.editor.sees_wall(key) == Sees::No;
+        self.record.feed(stream);
+        self.record.note_off_wall(off_wall);
+        // The other cameras chosen to film the take, through the hub like every camera.
+        if self.record.wants_camera() {
+            let streams: Vec<_> = self
+                .record_angles(device.as_deref())
+                .into_iter()
+                .map(|(name, key)| (name, self.camera.ensure(&key, now)))
+                .collect();
+            self.record.feed_angles(&streams);
+        }
+        let trouble = if self.camera.is_frozen(key) {
+            Some(Trouble::Stuck)
+        } else {
+            off_wall.then_some(Trouble::NotWall)
+        };
+        (ready, trouble)
     }
 
     /// The cameras that film the take under way: the show's own, and the others by the name
@@ -287,7 +315,7 @@ impl LumapApp {
     }
 
     /// Why no recording can start now, when none can.
-    fn record_blocked(&mut self) -> Option<Blocked> {
+    pub(super) fn record_blocked(&mut self) -> Option<Blocked> {
         if self.camera_device().is_none() {
             return Some(if self.camera.looking() {
                 Blocked::Looking
@@ -303,35 +331,13 @@ impl LumapApp {
         self.editor.show_mode || self.record.active()
     }
 
-    /// Starts the recording that waited for the one before it, once that one is finished.
-    fn start_next_recording(&mut self, now: Instant) {
-        if self.record.active() || self.live.closing.is_some() {
-            return;
-        }
-        if let Some((_, by)) = self.live.record_next.take() {
-            self.record_ask(Ask::Start, by, now);
-            if !self.record.active() {
-                // Nothing of the playlist's to stop when its show ends.
-                self.live.playlist.active_recording = false;
-            }
-        }
-    }
-
-    /// Lets go of a recording that still waits for the one before it. Returns what to tell the
-    /// user: that show is not recorded.
-    pub(crate) fn forget_next_recording(&mut self) -> Option<String> {
-        let (show, _) = self.live.record_next.take()?;
-        Some(format!(
-            "{show} was not recorded: the recording before it was still being finished."
-        ))
-    }
-
     /// Starts or stops the recording, as asked. One asked for while the last is being finished
     /// starts when that is done.
     pub(crate) fn record_ask(&mut self, ask: Ask, by: By, now: Instant) {
         if self.record.phase() == Phase::Finishing {
             if ask == Ask::Start {
                 self.live.record_next = Some((self.editor.project.name.clone(), by));
+                self.live.record_waits = None;
                 self.editor.status = RECORD_NEXT.into();
                 return;
             }
@@ -341,6 +347,16 @@ impl LumapApp {
             }
         }
         let active = self.record.active();
+        if !active && self.show_waits() {
+            // A show waits for a camera. Only Stop gives that up: a stray key must not lose the
+            // film of a live show.
+            self.editor.status = if ask == Ask::Stop {
+                self.forget_next_recording().unwrap_or_default()
+            } else {
+                NO_CAMERA_YET.into()
+            };
+            return;
+        }
         let start = matches!(ask, Ask::Start | Ask::Toggle) && !active;
         let stop = matches!(ask, Ask::Stop | Ask::Toggle) && active;
         if start {
@@ -348,7 +364,8 @@ impl LumapApp {
                 self.editor.status = format!("Cannot record: {}", why.text());
                 return;
             }
-            let mut plan = self.record_plan();
+            let camera = self.camera_device();
+            let mut plan = self.record_plan(camera.as_deref());
             if let Some(name) = self.live.record_name.take() {
                 plan.show = name;
             }
@@ -400,7 +417,7 @@ impl LumapApp {
 
     /// Where the next recording goes: the folder in the settings, `recordings` beside the
     /// show, then lumap's folder among the user's videos.
-    pub(super) fn record_plan(&self) -> files::Plan {
+    pub(super) fn record_plan(&self, camera: Option<&str>) -> files::Plan {
         let mut folders = files::folders(
             &self.settings.record_folder,
             self.editor.path.as_deref(),
@@ -418,13 +435,16 @@ impl LumapApp {
             show: self.editor.project.name.clone(),
             folders,
             space: files::disk(),
-            crop: self.record_crop(),
+            crop: self.record_crop(camera),
         }
     }
 
     /// Where the projectors show in the camera's picture, as the scans saw it (moved with the
-    /// camera when it has moved since): the part a recording keeps.
-    fn record_crop(&self) -> Option<[f64; 4]> {
+    /// camera when it has moved since): the part a recording keeps. Only scans made through
+    /// `camera` count: where another camera saw the projection says nothing of this one's
+    /// picture, and a film cut to that would be of the wrong part of the room.
+    pub(crate) fn record_crop(&self, camera: Option<&str>) -> Option<[f64; 4]> {
+        let camera = camera.unwrap_or_default();
         let shift = self
             .live
             .moved
@@ -437,6 +457,7 @@ impl LumapApp {
             .scans
             .ready()
             .iter()
+            .filter(|s| s.eye(camera).is_some_and(|eye| eye.main))
             .filter_map(|s| {
                 let [x0, y0, x1, y1] = crate::editor::scan::surface::shown(s, surfaces)?;
                 let (dx, dy) = (
@@ -465,7 +486,7 @@ impl LumapApp {
     /// Opening another show ends the recording of this one: the film belongs to the show it
     /// was started in.
     pub(crate) fn record_ends_with_its_show(&mut self) {
-        if self.record.active() {
+        if self.record.active() || self.show_waits() {
             self.record_ask(Ask::Stop, By::Hand, Instant::now());
         }
     }
@@ -521,6 +542,8 @@ impl LumapApp {
             "low_space": view.low_space,
             "blocked": view.blocked.map(Blocked::text),
             "camera_ready": view.camera_ready,
+            "trouble": view.trouble.map(Trouble::pill),
+            "waits_for_camera": view.waits(),
             "every_show": view.every_show,
             "adding_sound": view.sounding,
             "angles": view.angles,
@@ -545,6 +568,12 @@ impl LumapApp {
                 "seconds": last.seconds,
                 "missing": last.missing,
                 "no_picture": last.no_picture,
+                "late": last.late.map(|(seconds, _)| seconds),
+                "marks": last.marks.iter().map(|m| serde_json::json!({
+                    "what": m.trouble.pill(),
+                    "at": m.at,
+                    "seconds": m.seconds,
+                })).collect::<Vec<_>>(),
                 "problem": last.problem,
                 "summary": last.summary(),
             })),

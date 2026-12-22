@@ -33,15 +33,18 @@ mod sound_tests;
 pub mod takes;
 #[cfg(test)]
 mod tests;
+pub mod trouble;
 mod writer;
 
 pub use card_film::{CardTarget, PullStage};
 pub use sound::{Music, Sound};
-pub use writer::{clock, Outcome};
+pub use trouble::{Mark, Trouble};
+pub use writer::{clock, Late, Outcome};
 
 use crate::live_input::camera::CameraStream;
 use crate::record::{Encoders, Ffmpeg, Halt, FPS};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -53,6 +56,9 @@ const HANG: Duration = Duration::from_secs(15);
 /// The recording goes on this long after it is asked to stop when nobody measured the
 /// camera's lag: what the camera shows is what the wall showed a moment ago.
 pub const TAIL: Duration = Duration::from_millis(2500);
+/// A film that begins at least this long after its show says so: a camera that was ready takes
+/// a moment too, and nobody misses that.
+const LATE: Duration = Duration::from_secs(3);
 /// The longest it goes on for a camera that lags.
 pub const LONGEST_TAIL: Duration = Duration::from_secs(10);
 
@@ -143,6 +149,12 @@ pub struct View {
     pub angles: usize,
     /// The action camera card being pulled, or pulled last: its camera and where it stands.
     pub card: Option<(String, PullStage)>,
+    /// What is wrong with the picture now: with the film's while one is made, else with the
+    /// camera's while the go-live check holds it open.
+    pub trouble: Option<Trouble>,
+    /// A show is on that is to be recorded and is not yet: it starts by itself as soon as it
+    /// can.
+    pub wanted: bool,
 }
 
 impl View {
@@ -151,21 +163,62 @@ impl View {
         self.phase != Phase::Off
     }
 
+    /// True while the show's recording waits for a camera that is not there.
+    pub fn waits(&self) -> bool {
+        self.wanted && !self.active()
+    }
+
+    /// True when the pill says that something is wrong, not only that it records.
+    pub fn warns(&self) -> bool {
+        match self.phase {
+            Phase::Off => self.waits(),
+            Phase::Waiting => true,
+            Phase::Recording => self.trouble.is_some() || self.low_space.is_some(),
+            Phase::Finishing => false,
+        }
+    }
+
+    /// What is wrong and what helps, for the pill's tip and the card, while it warns.
+    pub fn warning(&self) -> Option<&'static str> {
+        match self.phase {
+            Phase::Off if self.waits() => Some(NO_CAMERA_YET),
+            Phase::Recording => self.trouble.map(Trouble::says).or_else(|| {
+                self.low_space
+                    .map(|_| "The disk is filling up. The recording stops before it is full.")
+            }),
+            _ => None,
+        }
+    }
+
     /// What the pill in the top bar and on the show-mode screen says, when there is one.
     pub fn pill(&self) -> Option<String> {
         match self.phase {
-            Phase::Off => None,
+            Phase::Off => self.waits().then(|| "REC waiting: no camera".into()),
             Phase::Waiting => Some("REC waiting for the camera".into()),
-            Phase::Recording => Some(format!("REC {}", clock(self.seconds))),
+            Phase::Recording => {
+                let time = clock(self.seconds);
+                Some(match (self.trouble, self.low_space) {
+                    (Some(trouble), _) => format!("REC {time}, {}", trouble.pill()),
+                    (None, Some(_)) => format!("REC {time}, disk filling up"),
+                    (None, None) => format!("REC {time}"),
+                })
+            }
             Phase::Finishing if self.sounding => Some("REC adding the music".into()),
             Phase::Finishing => Some("REC finishing".into()),
         }
     }
 }
 
+/// Said while a show that is to be recorded has no camera.
+pub const NO_CAMERA_YET: &str =
+    "The show is not being recorded: there is no camera. Connect one and the recording starts \
+     by itself.";
+
 /// A recording under way.
 struct Job {
     by: By,
+    /// When the show it films began, and what kept the film from beginning with it.
+    since: Option<(Instant, Late)>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     /// When it stops, once asked to.
@@ -370,6 +423,7 @@ impl Recorder {
             Ok(thread) => {
                 self.job = Some(Job {
                     by,
+                    since: None,
                     shared,
                     thread: Some(thread),
                     stop_at: None,
@@ -391,6 +445,22 @@ impl Recorder {
                 });
                 false
             }
+        }
+    }
+
+    /// The recording under way films a show that began at `began`: when its first picture comes
+    /// much later, the film says how much of the show it missed, and that it was for `why`.
+    pub fn show_began(&mut self, began: Instant, why: Late) {
+        if let Some(job) = &mut self.job {
+            job.since = Some((began, why));
+        }
+    }
+
+    /// Whether the show's camera was checked and does not see what the projectors light, as it
+    /// is known this frame.
+    pub fn note_off_wall(&self, off: bool) {
+        if let Some(job) = &self.job {
+            job.shared.off_wall.store(off, Ordering::Relaxed);
         }
     }
 
@@ -686,12 +756,16 @@ impl Recorder {
 
     /// What the panels show.
     pub fn view(&self) -> View {
-        let (frames, file, low_space) = self.job.as_ref().map_or((0, None, None), |job| {
-            let report = lock(&job.shared.report);
-            (report.frames, report.file.clone(), report.low_space)
-        });
+        let (frames, file, low_space, trouble) =
+            self.job.as_ref().map_or((0, None, None, None), |job| {
+                let report = lock(&job.shared.report);
+                let (file, low) = (report.file.clone(), report.low_space);
+                (report.frames, file, low, report.trouble)
+            });
         View {
             phase: self.phase(),
+            trouble,
+            wanted: false,
             seconds: frames as f64 / f64::from(FPS),
             file,
             low_space,
@@ -725,6 +799,10 @@ fn line_up(
         Flash::Shown(at) => Some(at),
         _ => None,
     };
+    outcome.late = job.since.zip(main.as_ref()).and_then(|(since, film)| {
+        let missed = film.0.saturating_duration_since(since.0);
+        (missed >= LATE).then_some((missed.as_secs_f64(), since.1))
+    });
     let own = main.as_ref().and_then(|film| angles::lag_of(film, shown));
     outcome.lags.extend(own.map(|lag| (None, lag)));
     for angle in &mut job.angles {
@@ -738,11 +816,18 @@ fn line_up(
             outcome.lags.push((Some(angle.camera.clone()), lag));
         }
         match film {
-            Some((file, first)) => outcome.angles.push(angles::AngleFilm {
-                camera: angle.camera.clone(),
-                file,
-                sync: angles::sync_of(&first, main.as_ref(), shown),
-            }),
+            Some((file, first)) => {
+                let wrong = theirs.troubles();
+                if !wrong.is_empty() {
+                    let camera = &angle.camera;
+                    outcome.notes.push(format!("The film of {camera}:{wrong}"));
+                }
+                outcome.angles.push(angles::AngleFilm {
+                    camera: angle.camera.clone(),
+                    file,
+                    sync: angles::sync_of(&first, main.as_ref(), shown),
+                });
+            }
             None => outcome.notes.push(match theirs.problem {
                 Some(why) => format!("{} filmed nothing: {why}.", angle.camera),
                 None => format!("{} sent no picture, so it filmed nothing.", angle.camera),

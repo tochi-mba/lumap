@@ -323,7 +323,8 @@ impl Editor {
     }
 
     /// The recording's line of the check, when every show is recorded: whether the camera is
-    /// ready to film it. The sheet keeps the camera on while it is up, so a phone that needs
+    /// ready to film it, and whether what it films would be the show: a picture that is stuck or
+    /// not of the wall is no film of it. The sheet keeps the camera on while it is up, so a phone that needs
     /// half a minute to answer has had it by the time the show starts.
     pub fn preflight_recording(view: &crate::record::View) -> Option<Check> {
         use crate::record::Blocked;
@@ -335,11 +336,15 @@ impl Editor {
                 "The show will not be recorded: lumap cannot find ffmpeg",
                 Fix::Settings,
             ),
-            Some(Blocked::NoCamera) => {
-                Check::fix("The show will not be recorded: no camera", Fix::Setup)
-            }
+            Some(Blocked::NoCamera) => Check::fix(
+                "There is no camera: the show is recorded from when one is connected",
+                Fix::Setup,
+            ),
             _ if view.active() => Check::ok("Recording through the camera already"),
-            None if view.camera_ready => Check::ok("The camera is ready to record the show"),
+            None if view.camera_ready => match view.trouble {
+                Some(trouble) => Check::fix(trouble.before(), Fix::Setup),
+                None => Check::ok("The camera is ready to record the show"),
+            },
             _ => Check {
                 ok: false,
                 text: format!(
