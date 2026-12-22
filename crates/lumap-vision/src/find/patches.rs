@@ -106,6 +106,6 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
         }
     }
     let mut out = kept;
-    names::by_shape(&mut out, f64::from(photo.width), f64::from(photo.height));
+    names::give(&mut out, f64::from(photo.width), f64::from(photo.height));
     out
 }

@@ -3,6 +3,7 @@
 use super::outline::{bounds, share};
 use super::{names, FindSettings, Found, Nothing, Source, Suggestion, SuggestionKind, Weighed};
 use crate::correspondence::Correspondence;
+use crate::features::polygon_area;
 use lumap_core::geom::Vec2;
 
 /// The most shown at once.
@@ -10,12 +11,19 @@ const FIRST: usize = 6;
 /// Two outlines that share this much are one place: four-sided ones, and any others.
 const ONE: f64 = 0.75;
 const SAME: f64 = 0.8;
+/// The most of an outline that may run along the border of the light. More is the projector's
+/// own rectangle with a side of the room in it; a real thing cut off by the picture has less.
+const BORDER: f64 = 0.45;
+/// The least of an outline that must show an edge for a shape to be among the first.
+const SHOWS: f64 = 0.65;
+const LEAST_SIDE: f64 = 0.3;
 
 /// Why a shape is not one lit surface, if it is not.
 fn refused(w: &Weighed) -> Option<Nothing> {
-    if w.light.1 < 0.15 || w.border > 0.99 {
+    let own = w.placed > 0.0 && w.placed < 1.0;
+    if w.light.1 < 0.15 || w.border > BORDER {
         Some(Nothing::Dark)
-    } else if w.beyond > 0.05 || (w.placed > 0.0 && w.placed < 1.0 && w.on_plane < 0.6) {
+    } else if w.beyond > 0.05 || (own && w.on_plane < 0.6) {
         Some(Nothing::NotFlat)
     } else {
         None
@@ -24,54 +32,87 @@ fn refused(w: &Weighed) -> Option<Nothing> {
 
 /// How much a shape is worth showing.
 fn worth(w: &Weighed, whole: f64) -> f64 {
-    let area = crate::features::polygon_area(&w.offer.points) / whole.max(1.0);
-    let sure = w.shown.powi(12) * area.sqrt().sqrt().sqrt() * (0.4 + 0.6 * w.closed);
+    let area = polygon_area(&w.offer.points) / whole.max(1.0);
+    let sure = w.shown.powi(12) * area.powf(0.4) * (0.4 + 0.6 * w.closed);
     match w.source {
-        Source::Lines | Source::Ground if w.backed => 2.0 * sure,
-        Source::Lines | Source::Ground => sure,
         Source::Patch => 0.3 * sure,
+        Source::Lines | Source::Ground if w.backed => 3.0 * sure,
+        Source::Lines | Source::Ground => sure,
     }
 }
 
-/// Whether it is so narrow that it comes after everything else.
-fn is_strip(points: &[Vec2], width: f64) -> bool {
-    let (lo, hi) = bounds(points);
-    (hi.x - lo.x).min(hi.y - lo.y) < 0.06 * width
+/// When a shape's turn comes: 0 for the sure ones, 1 for the less sure, 2 for the narrow strips.
+fn turn(w: &Weighed, width: f64) -> u8 {
+    let (lo, hi) = bounds(&w.offer.points);
+    if (hi.x - lo.x).min(hi.y - lo.y) < 0.06 * width {
+        2
+    } else {
+        let sure =
+            w.shown >= SHOWS && w.least >= LEAST_SIDE && w.offer.kind != SuggestionKind::Polygon;
+        u8::from(!sure)
+    }
+}
+
+/// Whether two four-sided outlines have three sides on the same lines: the same place with one
+/// side taken from another edge.
+fn three_sides(a: &[Vec2], b: &[Vec2], near: f64) -> bool {
+    let sides = |o: &[Vec2]| -> Vec<(Vec2, Vec2)> {
+        (0..o.len()).map(|i| (o[i], o[(i + 1) % o.len()])).collect()
+    };
+    let known = sides(b);
+    let same = sides(a)
+        .into_iter()
+        .filter(|&(p, q)| {
+            known.iter().any(|&(u, v)| {
+                let long = u.distance(v).max(1e-9);
+                let along = (v - u) * (1.0 / long);
+                let (s, t) = ((p - u).dot(along), (q - u).dot(along));
+                along.cross(p - u).abs() < near
+                    && along.cross(q - u).abs() < near
+                    && s.max(t).min(long) - s.min(t).max(0.0) > 0.3 * long.min(p.distance(q))
+            })
+        })
+        .count();
+    a.len() == 4 && b.len() == 4 && same >= 3
+}
+
+/// Whether `new` is a place already in the list.
+fn is_known(new: &Suggestion, offers: &[Suggestion], width: f64) -> bool {
+    offers.iter().any(|o| {
+        let quads = new.kind == SuggestionKind::Quad && o.kind == SuggestionKind::Quad;
+        let both = share(&o.points, &new.points);
+        if quads {
+            both > ONE || (both > 0.3 && three_sides(&new.points, &o.points, 0.008 * width))
+        } else {
+            both > SAME
+        }
+    })
 }
 
 /// Throws out what is not one surface, takes each place once and puts the rest in order.
 pub(super) fn choose(shapes: &[Weighed], map: &Correspondence, s: &FindSettings) -> Found {
     let size = (f64::from(map.proj_w), f64::from(map.proj_h));
     let mut why = Nothing::NotFlat;
-    let mut order: Vec<(bool, f64, &Weighed)> = Vec::new();
+    let mut order: Vec<(u8, f64, &Weighed)> = Vec::new();
     for w in shapes {
         match refused(w) {
             Some(reason) => why = reason,
-            None => order.push((
-                is_strip(&w.offer.points, size.0),
-                worth(w, size.0 * size.1),
-                w,
-            )),
+            None => order.push((turn(w, size.0), worth(w, size.0 * size.1), w)),
         }
     }
     order.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
     let mut offers: Vec<Suggestion> = Vec::new();
     let mut first = 0;
-    for (strip, _, w) in order {
+    for (turn, _, w) in order {
         if offers.len() == s.max {
             break;
         }
-        let quad = w.offer.kind == SuggestionKind::Quad;
-        let known = offers.iter().any(|o| {
-            let both = quad && o.kind == SuggestionKind::Quad;
-            share(&o.points, &w.offer.points) > if both { ONE } else { SAME }
-        });
-        if !known {
+        if !is_known(&w.offer, &offers, size.0) {
             offers.push(w.offer.clone());
-            first += usize::from(!strip && first < FIRST);
+            first += usize::from(turn == 0 && first < FIRST);
         }
     }
-    names::by_shape(&mut offers, size.0, size.1);
+    names::give(&mut offers, size.0, size.1);
     Found {
         first,
         nothing: offers.is_empty().then_some(why),

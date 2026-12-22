@@ -138,7 +138,7 @@ pub struct Found {
 /// measure the finder look at.
 #[must_use]
 pub fn weigh(scene: &Scene<'_>, s: &FindSettings) -> Vec<Weighed> {
-    if fits(scene) {
+    if fits_photo(scene.photo, scene.map) {
         weigh::all(scene, s).0
     } else {
         Vec::new()
@@ -146,8 +146,7 @@ pub fn weigh(scene: &Scene<'_>, s: &FindSettings) -> Vec<Weighed> {
 }
 
 /// Whether the photo is whole and of the readings' size.
-fn fits(scene: &Scene<'_>) -> bool {
-    let (photo, map) = (scene.photo, scene.map);
+fn fits_photo(photo: &Rgba, map: &Correspondence) -> bool {
     photo.is_consistent()
         && (photo.width, photo.height) == (map.cam_w, map.cam_h)
         && map.proj.len() == photo.width as usize * photo.height as usize
@@ -160,7 +159,7 @@ pub fn in_scan(scene: &Scene<'_>, s: &FindSettings) -> Found {
         nothing: Some(why),
         ..Found::default()
     };
-    if !fits(scene) || scene.photo.data.is_empty() {
+    if !fits_photo(scene.photo, scene.map) || scene.photo.data.is_empty() {
         return none(Nothing::NoPhoto);
     }
     if !scene.map.proj.iter().any(|p| p[0].is_finite()) {
@@ -173,14 +172,19 @@ pub fn in_scan(scene: &Scene<'_>, s: &FindSettings) -> Found {
     worth::choose(&shapes, scene.map, s)
 }
 
-/// [`in_scan`] from the photo and the readings alone.
+/// [`in_scan`] from the photo and the readings alone: where the light ends is worked out from
+/// them.
 #[must_use]
 pub fn from_camera(photo: &Rgba, map: &Correspondence, s: &FindSettings) -> Vec<Suggestion> {
+    if s.max == 0 || !fits_photo(photo, map) {
+        return Vec::new();
+    }
+    let reach = Reach::of_scan(map, &map.invert());
     let scene = Scene {
         photo,
         black: None,
         map,
-        reach: None,
+        reach: Some(&reach),
     };
     in_scan(&scene, s).offers
 }

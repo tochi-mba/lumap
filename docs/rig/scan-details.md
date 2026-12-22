@@ -230,11 +230,16 @@ those just around it are used.
 **What is thrown out.** A shape has to be one lit surface. It is left out when most of its inside
 gets no light from the projector (told by comparing the photos with the projector white and
 black), when its readings need more than one flat surface, when a corner lies well outside the
-projector's picture, and when its outline is only the border of the light.
+projector's picture, and when nearly half of its outline or more runs along the border of the
+light. Two shapes with three sides in common are one place, and the better one is kept.
 
 **What comes first.** Shapes whose sides show from end to end, the larger ones before the smaller.
 Narrow strips come last. The first six are the ones to look at; the rest are less sure. The same
 scan always gives the same list.
+
+**Names.** A tall shape with two panels or more, one above the other, is a *Door*, and what is set
+into it is a *Door panel*. One with another shape evenly inside it is a *Frame*. Everything else is
+named by its shape and place, because a wrong name is worse than a plain one.
 
 **What it can get wrong.** A strip of plain wall between two things can look like a surface of its
 own. A thing with the colour of the wall behind it, or half hidden, may be missed: outline it with

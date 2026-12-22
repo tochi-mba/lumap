@@ -27,7 +27,7 @@ fn suggestions_are_named_by_shape_and_place_and_numbered_when_repeated() {
         quad(700.0, 20.0, 900.0, 80.0),
         quad(380.0, 200.0, 520.0, 300.0),
     ];
-    names::by_shape(&mut v, 1000.0, 500.0);
+    names::give(&mut v, 1000.0, 500.0);
     assert_eq!(v[0].label, "Tall panel, left");
     assert_eq!(v[1].label, "Tall panel, left 2");
     assert_eq!(v[2].label, "Wide panel, top right");
@@ -289,4 +289,28 @@ fn shares_of_outlines_are_what_they_have_in_common() {
     assert!((outline::share(&l, &a) - 0.75).abs() < 1e-9);
     assert!((outline::share(&a, &l) - 0.75).abs() < 1e-9);
     assert!(outline::share(&l, &l) > 0.99);
+}
+
+#[test]
+fn a_door_is_named_for_its_panels_and_a_frame_for_what_it_holds() {
+    let quad = |b: [Vec2; 4]| Suggestion {
+        kind: SuggestionKind::Quad,
+        points: b.to_vec(),
+        score: 1.0,
+        label: String::new(),
+    };
+    let mut v = vec![
+        quad(boxed(100.0, 50.0, 300.0, 450.0)),
+        quad(boxed(130.0, 80.0, 270.0, 220.0)),
+        quad(boxed(130.0, 260.0, 270.0, 420.0)),
+        quad(boxed(700.0, 100.0, 900.0, 250.0)),
+        quad(boxed(715.0, 112.0, 885.0, 238.0)),
+    ];
+    names::give(&mut v, 1000.0, 500.0);
+    let said: Vec<&str> = v.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(said[0], "Door, left");
+    assert!(said[1].starts_with("Door panel"), "{said:?}");
+    assert!(said[2].starts_with("Door panel"), "{said:?}");
+    assert!(said[3].starts_with("Frame"), "{said:?}");
+    assert!(said[4].starts_with("Panel"), "{said:?}");
 }

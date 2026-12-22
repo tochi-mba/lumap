@@ -5,7 +5,7 @@
 //! them finer than a pixel. Here every two lines that run alike are joined by the lines that
 //! cross both, and what shows an edge along all four sides is a shape.
 
-use super::outline::{is_convex, share};
+use super::outline::{bounds, is_convex, middle, share};
 use crate::features::polygon_area;
 use crate::room_features::segments::{self, Segment};
 use crate::Gray;
@@ -257,18 +257,22 @@ pub(super) fn shapes(lines: &[Line], least_area: f64, most: usize) -> Vec<Shape>
         .map(|s| (s.first(), s))
         .collect();
     found.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut kept: Vec<Shape> = Vec::new();
+    let mut kept: Vec<(Vec2, f64, Shape)> = Vec::new();
     for (_, s) in found {
         if kept.len() == most {
             break;
         }
-        // Areas this far apart cannot share enough, and that is quick to see.
-        let one = kept.iter().any(|k| {
-            k.area.min(s.area) > ONE * k.area.max(s.area) && share(&k.corners, &s.corners) > ONE
+        let at = middle(&s.corners);
+        // Sizes or middles this far apart cannot share enough, and that is quick to see.
+        let one = kept.iter().any(|(centre, wide, k)| {
+            k.area.min(s.area) > ONE * k.area.max(s.area)
+                && centre.distance(at) < 0.4 * wide
+                && share(&k.corners, &s.corners) > ONE
         });
         if !one {
-            kept.push(s);
+            let (lo, hi) = bounds(&s.corners);
+            kept.push((at, lo.distance(hi), s));
         }
     }
-    kept
+    kept.into_iter().map(|(_, _, s)| s).collect()
 }
