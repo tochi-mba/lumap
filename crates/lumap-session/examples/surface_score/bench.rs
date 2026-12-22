@@ -1,9 +1,9 @@
 //! The drawn rooms' wanted faces followed through the finder, and whether each could have been
 //! found at all: how much of it is in plain sight, and how strongly its sides show.
 
-use super::lines;
 use super::shape::{corner_miss, inside, share};
 use super::steps::{Made, HEAD};
+use super::{closed, lines};
 use lumap_core::geom::Vec2;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::find::{self, FindSettings, Suggestion};
@@ -97,10 +97,18 @@ fn tally(list: &[Suggestion], keys: &[Vec<Vec2>], [found, close, spare]: &mut [u
         .count();
 }
 
+/// What is scored on the drawn rooms: the finder, two experiments, and all three together.
+const NAMES: [&str; 4] = [
+    "today's finder",
+    "crossing lines",
+    "inside closed edges",
+    "all three",
+];
+
 pub fn run(rooms: u64, clean: bool, each: bool) {
     let mut lost: BTreeMap<&str, [usize; 4]> = BTreeMap::new();
     let mut faces = 0;
-    let mut tried = [[0usize; 3]; 2];
+    let mut tried = [[0usize; 3]; 4];
     println!("{HEAD}   in sight%, sides asked, grey steps");
     for seed in 1..=rooms {
         let Some((room, camera)) = Room::random(seed, Sizes::SMALL) else {
@@ -112,6 +120,13 @@ pub fn run(rooms: u64, clean: bool, each: bool) {
         let offered = find::from_camera(&color, &map, &FindSettings::default());
         let grey = Gray::from_rgba(&color);
         let crossed = lines::offered(&[&grey], &map, 12, &|_| None);
+        let inside_edges = closed::offered(&[&grey], &map, 12, &|_| None);
+        let mut all = crossed.clone();
+        for s in inside_edges.iter().chain(&offered) {
+            if !all.iter().any(|a| share(&a.points, &s.points) > 0.75) {
+                all.push(s.clone());
+            }
+        }
         let mut keys = Vec::new();
         for want in score::wanted(&room) {
             let corners: Vec<Vec2> = room.faces[want.face]
@@ -143,11 +158,14 @@ pub fn run(rooms: u64, clean: bool, each: bool) {
                 );
             }
         }
-        for (list, sum) in [&offered, &crossed].iter().zip(&mut tried) {
+        for (list, sum) in [&offered, &crossed, &inside_edges, &all]
+            .iter()
+            .zip(&mut tried)
+        {
             tally(list, &keys, sum);
         }
     }
-    for (name, [found, close, spare]) in ["today's finder", "crossing lines"].iter().zip(tried) {
+    for (name, [found, close, spare]) in NAMES.iter().zip(tried) {
         println!("{name}: {found} of {faces} faces found, {close} with every corner within 3 px, {spare} offered that stand for none");
     }
     println!("\n{faces} faces wanted. Of each group: a third or more hidden / a side with under 12 levels of step / neither");

@@ -85,6 +85,45 @@ impl<'a> Made<'a> {
         }
     }
 
+    /// The largest outlines both ways of looking give, and how many corners each has: more than
+    /// twelve that are no quad are thrown away without a word.
+    pub fn say(&self) {
+        let picture = self.corr.proj.len().max(1) as f64;
+        let colour: Vec<(&[Vec2], f64)> = self
+            .colour
+            .iter()
+            .map(|f| (f.outline.as_slice(), 100.0 * f.seen))
+            .collect();
+        let edges: Vec<(&[Vec2], f64)> = self.edges.iter().map(|e| (&e[..], -1.0)).collect();
+        for (name, list) in [("colour patches", colour), ("closed edges", edges)] {
+            let corners = |o: &[Vec2]| features::simplify(o, 2.0, true).len();
+            let many = list.iter().filter(|(o, _)| corners(o) > 12).count();
+            println!(
+                "\n{name} over the least size: {}, of which {many} have more than 12 corners",
+                list.len()
+            );
+            for (o, seen) in list.iter().take(14) {
+                println!(
+                    "  {:5.2} % of the picture, {:>3} corners{}",
+                    100.0 * features::polygon_area(o) / picture,
+                    corners(o),
+                    if *seen < 0.0 {
+                        String::new()
+                    } else {
+                        format!(", {seen:.0} % read")
+                    }
+                );
+            }
+        }
+        println!(
+            "shapes the photo gives {}, with readings {}, first {}, carried {}",
+            self.photo.len(),
+            self.read.len(),
+            self.first.len(),
+            self.carried.len()
+        );
+    }
+
     pub fn follow(&self, camera: &[Vec2; 4], projector: &[Vec2], offered: &[Suggestion]) -> Row {
         let of = |list: &[Suggestion], key: &[Vec2]| {
             list.iter()

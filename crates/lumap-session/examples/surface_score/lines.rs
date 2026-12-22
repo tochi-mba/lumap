@@ -18,10 +18,10 @@ const SIDE: f64 = 0.35;
 const ALL: f64 = 0.6;
 
 /// A shape in the camera's picture and how much of its sides show.
-struct Shape {
-    corners: [Vec2; 4],
-    shown: f64,
-    area: f64,
+pub struct Shape {
+    pub corners: [Vec2; 4],
+    pub shown: f64,
+    pub area: f64,
 }
 
 /// One straight line, and the parts of it that show, measured along it from `at`.
@@ -139,8 +139,17 @@ fn shapes(photos: &[&Gray], across: f64, least: f64) -> Vec<Shape> {
     out
 }
 
-/// The plane of the readings inside `shape`, each trusted by how finely it was read.
+/// The plane of the readings inside `shape`, or where it has too few, of those around it: a door
+/// too dark to read still lies in the plane of its frame.
 fn plane(corr: &Correspondence, shape: &[Vec2; 4]) -> Option<Homography> {
+    let centre = shape.iter().fold(Vec2::ZERO, |a, &c| a + c) * 0.25;
+    [1.0, 1.3, 1.7]
+        .iter()
+        .find_map(|grow| plane_in(corr, &shape.map(|c| centre + (c - centre) * *grow)))
+}
+
+/// The plane of the readings inside `shape`, each trusted by how finely it was read.
+fn plane_in(corr: &Correspondence, shape: &[Vec2; 4]) -> Option<Homography> {
     let (mut points, mut weights, mut limits) = (Vec::new(), Vec::new(), Vec::new());
     let xs = shape.iter().map(|p| p.x);
     let ys = shape.iter().map(|p| p.y);
@@ -159,7 +168,7 @@ fn plane(corr: &Correspondence, shape: &[Vec2; 4]) -> Option<Homography> {
             limits.push(4.0f64.max(Correspondence::band_width(band) * 0.75));
         }
     }
-    if points.len() < 30 {
+    if points.len() < 60 {
         return None;
     }
     let settings = RansacSettings {
@@ -170,27 +179,42 @@ fn plane(corr: &Correspondence, shape: &[Vec2; 4]) -> Option<Homography> {
     homography::ransac_weighted(&points, &weights, &limits, &settings).map(|(h, _)| h)
 }
 
+/// How wide the part of the camera's picture with readings is, and the least shape worth having:
+/// a share of that part and not of the whole picture, of which it may be a corner.
+pub fn lit(corr: &Correspondence) -> Option<(f64, f64)> {
+    let columns = || {
+        (0..corr.proj.len())
+            .filter(|&i| corr.proj[i][0].is_finite())
+            .map(|i| i % corr.cam_w as usize)
+    };
+    let across = (columns().max()? - columns().min()?) as f64;
+    let picture = f64::from(corr.cam_w) * f64::from(corr.cam_h);
+    Some((across, (0.002 * picture).min(0.004 * across * across)))
+}
+
 /// The shapes worth offering, the best first, in projector pixels: `most` of them. `bridged`
-/// carries a corner where the shape itself was not read.
+/// carries a corner where neither the shape nor what is around it was read.
 pub fn offered(
     photos: &[&Gray],
     corr: &Correspondence,
     most: usize,
     bridged: &dyn Fn(Vec2) -> Option<Vec2>,
 ) -> Vec<Suggestion> {
-    let read: Vec<usize> = (0..corr.proj.len())
-        .filter(|&i| corr.proj[i][0].is_finite())
-        .collect();
-    let mut columns: Vec<usize> = read.iter().map(|i| i % corr.cam_w as usize).collect();
-    columns.sort_unstable();
-    let Some(&last) = columns.last() else {
+    let Some((across, least)) = lit(corr) else {
         return Vec::new();
     };
-    let across = (last - columns[0]) as f64;
+    carry(shapes(photos, across, least), corr, most, bridged)
+}
+
+/// Ranks shapes of the camera's picture and carries them to the projector.
+pub fn carry(
+    mut found: Vec<Shape>,
+    corr: &Correspondence,
+    most: usize,
+    bridged: &dyn Fn(Vec2) -> Option<Vec2>,
+) -> Vec<Suggestion> {
     let size = Vec2::new(f64::from(corr.proj_w), f64::from(corr.proj_h));
     let whole = size.x * size.y;
-    let lit = 0.002 * f64::from(corr.cam_w) * f64::from(corr.cam_h);
-    let mut found = shapes(photos, across, lit.min(0.004 * across * across));
     let worth = |s: &Shape| s.area.sqrt() * s.shown.powi(3);
     found.sort_by(|a, b| worth(b).total_cmp(&worth(a)));
     let mut kept: Vec<Shape> = Vec::new();

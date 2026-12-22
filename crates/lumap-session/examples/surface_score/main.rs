@@ -3,17 +3,19 @@
 //!
 //! ```text
 //! cargo run --release -p lumap-session --example surface_score -- \
-//!     SCAN_FOLDER [--key show.toml] [--skip id,id] [--picture out.png] [--lines] [--most N]
+//!     SCAN_FOLDER [--key show.toml] [--skip id,id] [--picture out.png] [--lines] [--closed] [--most N]
 //! cargo run --release -p lumap-session --example surface_score -- --bench 40 [--clean] [--each]
 //! ```
 //!
 //! A scan folder is read by `ScanData::load`, as the app does it, so what is scored is what a
 //! person is offered. The key is a show whose four-corner surfaces were put on the real edges.
 //! `--bench` follows every wanted face of the drawn rooms (`lumap_vision::scan_bench`) through
-//! the same steps. `--lines` scores an experiment instead of the finder (see `lines`). Keep a scan of a real home, and any picture of it, out of the repository.
+//! the same steps. `--lines` and `--closed` score an experiment instead of the finder (see the
+//! modules of those names), both together what either gives. Keep a scan of a real home, and any picture of it, out of the repository.
 #![allow(clippy::print_stdout)]
 
 mod bench;
+mod closed;
 mod lines;
 mod shape;
 mod steps;
@@ -41,6 +43,7 @@ struct Asked {
     skip: Vec<String>,
     picture: Option<PathBuf>,
     lines: bool,
+    closed: bool,
     most: usize,
 }
 
@@ -65,8 +68,8 @@ fn main() -> Result<()> {
         None => Vec::new(),
     };
     println!("== {}", asked.folder.display());
-    if asked.lines {
-        println!("(an experiment: shapes from crossing lines, not what the app offers)");
+    if asked.lines || asked.closed {
+        println!("(an experiment: not what the app offers)");
         let grey = Gray::from_rgba(&color);
         let photos = [&grey, &scan.black];
         // Where nothing was read, the nearest bridged reading: the projector pixel whose place
@@ -86,7 +89,20 @@ fn main() -> Result<()> {
             }
             best.1
         };
-        let found = lines::offered(&photos, &scan.corr, asked.most, &bridged);
+        let mut found = Vec::new();
+        if asked.lines {
+            found.extend(lines::offered(&photos, &scan.corr, asked.most, &bridged));
+        }
+        if asked.closed {
+            for s in closed::offered(&photos, &scan.corr, asked.most, &bridged) {
+                if !found
+                    .iter()
+                    .any(|f: &find::Suggestion| share(&f.points, &s.points) > 0.75)
+                {
+                    found.push(s);
+                }
+            }
+        }
         scan.stretch = vec![None; found.len()];
         scan.found = found;
     }
@@ -94,8 +110,8 @@ fn main() -> Result<()> {
     offered(&scan, &keys);
     if !keys.is_empty() {
         scored(&scan, &keys);
-        lost(&scan, &color, &keys);
     }
+    lost(&scan, &color, &keys);
     planes(&scan, &keys);
     model(&scan);
     if let Some(file) = &asked.picture {
@@ -111,6 +127,7 @@ fn asked(args: &[String]) -> Result<Asked> {
         skip: Vec::new(),
         picture: None,
         lines: false,
+        closed: false,
         most: 12,
     };
     let mut args = args.iter();
@@ -121,6 +138,7 @@ fn asked(args: &[String]) -> Result<Asked> {
             "--skip" => out.skip = next()?.split(',').map(str::to_string).collect(),
             "--picture" => out.picture = Some(next()?.into()),
             "--lines" => out.lines = true,
+            "--closed" => out.closed = true,
             "--most" => out.most = next()?.parse()?,
             _ => out.folder = arg.into(),
         }
@@ -148,7 +166,7 @@ fn keys(file: &Path, skip: &[String], scan: &ScanData) -> Result<Vec<Key>> {
                 .all(|(a, b)| a.distance(*b) < 1.0)
         });
         let whole = lumap_vision::features::polygon_area(&corners) > 0.95 * size.x * size.y;
-        if !known && !whole && !skip.iter().any(|s| s == name) {
+        if !known && !whole && !skip.iter().any(|s| name.contains(s.as_str())) {
             out.push(Key {
                 name: name.to_string(),
                 corners,
@@ -339,45 +357,53 @@ fn allowed(band: u8, limit: f64) -> f64 {
     }
 }
 
-/// The key's surface in the camera's picture, and whether its own readings carried it there.
-fn on_camera(scan: &ScanData, key: &Key) -> Option<([Vec2; 4], bool)> {
-    let pairs = pairs_in(&scan.corr, &key.corners);
-    let carried = plane(&pairs, 6.0)
-        .filter(|_| pairs.len() >= 200)
-        .and_then(|(map, _)| {
-            let c: Vec<Vec2> = key.corners.iter().filter_map(|p| map.unmap(*p)).collect();
-            <[Vec2; 4]>::try_from(c).ok()
-        });
-    if let Some(c) = carried {
-        return Some((c, true));
+/// The key's surface in the camera's picture, and what carried it there: its own readings, or
+/// where it has too few, those just around it, or the bridged map.
+fn on_camera(scan: &ScanData, key: &Key) -> Option<([Vec2; 4], &'static str)> {
+    let centre = key.corners.iter().fold(Vec2::ZERO, |a, &c| a + c) * 0.25;
+    for (grow, how) in [
+        (1.0, ""),
+        (1.3, " (placed by readings around it)"),
+        (1.7, " (placed by readings around it)"),
+        (2.2, " (placed by readings well around it)"),
+    ] {
+        let area = key.corners.map(|c| centre + (c - centre) * grow);
+        let pairs = pairs_in(&scan.corr, &area);
+        let carried = plane(&pairs, 6.0)
+            .filter(|_| pairs.len() >= 200)
+            .and_then(|(map, _)| {
+                let c: Vec<Vec2> = key.corners.iter().filter_map(|p| map.unmap(*p)).collect();
+                <[Vec2; 4]>::try_from(c).ok()
+            });
+        if let Some(c) = carried {
+            return Some((c, how));
+        }
     }
     let c: Vec<Vec2> = key
         .corners
         .iter()
         .filter_map(|p| scan.map.sample(*p))
         .collect();
-    <[Vec2; 4]>::try_from(c).ok().map(|c| (c, false))
+    <[Vec2; 4]>::try_from(c)
+        .ok()
+        .map(|c| (c, " (placed by bridged readings)"))
 }
 
 fn lost(scan: &ScanData, color: &Rgba, keys: &[Key]) {
+    let made = steps::Made::new(color, &scan.corr);
+    made.say();
+    if keys.is_empty() {
+        return;
+    }
     println!("\nhow much of each a step of the finder still has (1 is all of it):");
     println!("{}", steps::HEAD);
-    let made = steps::Made::new(color, &scan.corr);
     for k in keys {
-        let Some((camera, by_plane)) = on_camera(scan, k) else {
+        let Some((camera, how)) = on_camera(scan, k) else {
             println!("{:<34} not in the camera's sight", k.name);
             continue;
         };
         let row = made.follow(&camera, &k.corners, &scan.found);
-        println!(
-            "{:<34} {row}{}",
-            k.name,
-            if by_plane {
-                ""
-            } else {
-                " (placed by bridged readings)"
-            }
-        );
+        println!("{:<34} {row}{how}", k.name);
     }
 }
 
