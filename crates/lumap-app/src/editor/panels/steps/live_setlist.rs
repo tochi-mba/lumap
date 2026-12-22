@@ -18,6 +18,13 @@ pub fn phase_text(phase: &PlaylistPhase, count: usize) -> String {
             remaining.ceil().max(0.0)
         ),
         PlaylistPhase::Playing { index } => format!("Playing show {} of {count}", index + 1),
+        PlaylistPhase::PlayingRemoved { next_index, .. } if *next_index < count => format!(
+            "Playing a show that is off the list, then show {}",
+            next_index + 1
+        ),
+        PlaylistPhase::PlayingRemoved { .. } => {
+            "Playing a show that is off the list, then the end".to_string()
+        }
         PlaylistPhase::Gap {
             next_index,
             remaining,
@@ -35,7 +42,9 @@ fn current(phase: &PlaylistPhase) -> Option<usize> {
     match phase {
         PlaylistPhase::Countdown { index, .. } | PlaylistPhase::Playing { index } => Some(*index),
         PlaylistPhase::Gap { next_index, .. } => Some(*next_index),
-        PlaylistPhase::Idle | PlaylistPhase::Finished => None,
+        PlaylistPhase::PlayingRemoved { .. } | PlaylistPhase::Idle | PlaylistPhase::Finished => {
+            None
+        }
     }
 }
 
@@ -127,6 +136,16 @@ mod tests {
         };
         assert_eq!(phase_text(&resting, 3), "Show 2 in 0 s");
         assert_eq!(current(&resting), Some(1));
+        let taken_out = |next_index| PlaylistPhase::PlayingRemoved {
+            next_index,
+            gap_seconds: 5.0,
+        };
+        assert_eq!(
+            phase_text(&taken_out(1), 3),
+            "Playing a show that is off the list, then show 2"
+        );
+        assert!(phase_text(&taken_out(3), 3).ends_with("then the end"));
+        assert_eq!(current(&taken_out(1)), None);
         assert_eq!(phase_text(&PlaylistPhase::Finished, 3), "Finished");
         assert_eq!(current(&PlaylistPhase::Idle), None);
     }

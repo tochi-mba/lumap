@@ -836,6 +836,9 @@ impl LumapApp {
 
     /// Save, or Save As when the project has no file yet.
     pub fn save(&mut self) {
+        if self.ask_about_newer_file() {
+            return;
+        }
         if self.editor.path.is_some() {
             match self.editor.save() {
                 Ok(()) => self.note_recent(),

@@ -35,7 +35,8 @@ On the right, from the edge inwards:
 - Then, only when the window is wide enough: **Co-Pilot**, **Send to the wall**
   (while the wall is held), **Identify** (`I`), **Undo** and **Redo**, **Ctrl+K**, and the
   **Master** fader and **Ambient sound** switch (when an ambient piece has a sound). Perform has
-  no Master here: it is on the console under the bar. *Undo* says *Nothing to undo yet.* on
+  no Master here: it is on the console under the bar. *Undo* takes back what you edited and leaves
+  what was moved live since (see [Undo and what is moved live](../perform/control.md#undo-and-what-is-moved-live)). *Undo* says *Nothing to undo yet.* on
   hover when it is greyed out.
 
 As the window narrows these last items go, the last-listed first. The command palette, Settings

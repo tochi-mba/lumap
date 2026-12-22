@@ -38,6 +38,7 @@ mod diff;
 mod tests;
 
 use super::Editor;
+pub(super) use diff::carry_restarts;
 use diff::ShowDiff;
 use lumap_core::project::Project;
 use lumap_core::rules::held::RULES_HELD_EXTRA_KEY;

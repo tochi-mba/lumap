@@ -74,6 +74,7 @@ impl Editor {
     }
 
     /// Undo the latest edit and reconcile all derived runtime state with the restored project.
+    /// What was changed live since stays as it is (see [`super::undo_live`]).
     pub fn undo(&mut self) -> bool {
         if self.wipe_is_newest() {
             // Paint is part of what a show plays, not of what it is: its wipe can be undone live.
@@ -84,7 +85,7 @@ impl Editor {
         }
         self.stop_trying();
         let prev = self.project.clone();
-        let did = self.history.undo(&mut self.project);
+        let did = self.step_keeping_live(&prev, true);
         if did {
             // Where the walkaround photos are is not an edit: only Save As moves them.
             self.project.walkaround.clone_from(&prev.walkaround);
@@ -114,7 +115,7 @@ impl Editor {
         }
         self.stop_trying();
         let prev = self.project.clone();
-        let did = self.history.redo(&mut self.project);
+        let did = self.step_keeping_live(&prev, false);
         if did {
             // Where the walkaround photos are is not an edit: only Save As moves them.
             self.project.walkaround.clone_from(&prev.walkaround);

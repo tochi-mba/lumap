@@ -220,7 +220,7 @@ pub fn setlist_show(
     i: usize,
     may_record: bool,
 ) {
-    let len = runner.playlist.entries.len();
+    let (earlier, later) = (runner.move_blocked(i, false), runner.move_blocked(i, true));
     let Some(entry) = runner.playlist.entries.get_mut(i) else {
         ui.label("This show is gone.");
         return;
@@ -245,16 +245,16 @@ pub fn setlist_show(
     }
     ui.separator();
     if ui
-        .add_enabled(i > 0, egui::Button::new(SHOW_EARLIER))
-        .on_disabled_hover_text("It is the first show already.")
+        .add_enabled(earlier.is_none(), egui::Button::new(SHOW_EARLIER))
+        .on_disabled_hover_text(earlier.unwrap_or_default())
         .clicked()
     {
         actions.playlist = Some(PlaylistAction::MoveUp(i));
         ui.close();
     }
     if ui
-        .add_enabled(i + 1 < len, egui::Button::new(SHOW_LATER))
-        .on_disabled_hover_text("It is the last show already.")
+        .add_enabled(later.is_none(), egui::Button::new(SHOW_LATER))
+        .on_disabled_hover_text(later.unwrap_or_default())
         .clicked()
     {
         actions.playlist = Some(PlaylistAction::MoveDown(i));
@@ -263,7 +263,7 @@ pub fn setlist_show(
     ui.separator();
     if ui
         .button(RichText::new(REMOVE_SHOW).color(crate::theme::LIVE))
-        .on_hover_text("Take this show off the setlist (its file stays where it is)")
+        .on_hover_text(super::playlist::REMOVE_HELP)
         .clicked()
     {
         actions.playlist = Some(PlaylistAction::Remove(i));

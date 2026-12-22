@@ -454,7 +454,10 @@ impl Editor {
             .collect();
         for (address, value) in look {
             if let Ok(address) = ParamAddress::parse(&address) {
-                let _ = self.project.apply_patch(&ParamPatch { address, value });
+                let patch = ParamPatch { address, value };
+                if self.project.apply_patch(&patch).is_ok() {
+                    self.note_live_values(std::iter::once(&patch));
+                }
             }
         }
         let Some(cue) = self.project.cues.get(index).cloned() else {
@@ -511,6 +514,7 @@ impl Editor {
     /// Applies the running fade at `at`. Returns how many parameters moved.
     fn apply_fade(&mut self, at: f64) -> usize {
         let patches = self.cues.tick(at);
+        self.note_live_values(&patches);
         let mut n = 0;
         for patch in &patches {
             if self.project.apply_patch(patch).is_ok() {

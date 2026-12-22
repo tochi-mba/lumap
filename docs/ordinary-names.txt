@@ -1094,6 +1094,7 @@ Low laptop battery threshold
 LS
 LYRICS
 Made
+Made with a newer lumap
 Magnifier
 Main
 Main camera
@@ -1459,6 +1460,7 @@ Play without Pad 2
 Play without saving
 Playful
 Playlist
+Playing, off the list
 PlayStation controllers
 PM
 Point
@@ -1709,7 +1711,9 @@ Save and open
 Save and play
 Save and quit
 Save and start
+Save and drop them
 Save as...
+Save as a copy...
 Save camera
 Save clip with the show
 Save current spot...

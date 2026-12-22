@@ -27,6 +27,7 @@ pub fn dialogs(
     super::steps::game_kit::dialog(ctx, editor, state, actions);
     super::delete_room::sheet(ctx, &mut state.ask_delete_room, actions);
     super::unused_scans::sheet(ctx, &mut state.unused_scans, actions);
+    super::newer_file::sheet(ctx, &mut state.newer_file, actions);
     super::steps::smart_home_calls::ask(ctx, editor, state.golive || state.settings_open);
     if state.live_close_open && editor.pending.is_none() {
         live_close_modal(ctx, state, actions);
@@ -127,7 +128,9 @@ pub fn dialogs(
                 });
             });
     }
-    if let Some(pending) = editor.pending.clone() {
+    // The question about a newer file came from this one's Save: one window at a time.
+    let pending = editor.pending.clone();
+    if let Some(pending) = pending.filter(|_| state.newer_file.is_none()) {
         let (description, save_label, discard_label) = match &pending {
             Pending::Close => (
                 "Save your show before quitting? Unsaved changes will be lost.",

@@ -19,6 +19,20 @@ its surface stays empty until it is ready, usually well under a second (a long G
 the status line as soon as lumap knows. `lumap render` still waits for everything, so a render
 always shows the whole show.
 
+### A show from a newer lumap
+
+A newer lumap can write settings that an older one does not know. Such a show opens, and the status
+line names what this lumap does not know. Nothing is lost by opening it, only by saving over it, so
+**Save** asks first:
+
+- **Save as a copy…** puts your work in a new file and goes on there. The first file stays as it is,
+  and a newer lumap opens it with everything in it.
+- **Save and drop them** saves over the file without the parts it named.
+
+During a show nothing asks: Save puts a copy beside the show and says where. What you change live is
+not written into the first file by itself either; it stays in this window until you save. `lumap
+migrate` wants a file of its own to write to (`--out`). Updating lumap is the other way out.
+
 ## Settings
 
 Preferences live in `settings.toml` in the OS config directory (`%APPDATA%\lumap` on
