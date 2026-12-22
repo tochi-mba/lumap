@@ -606,3 +606,114 @@ fn a_widgets_settings_offer_the_places_its_text_reads_well() {
     let back = h.state().editor.project.surface("wall-left").cloned();
     assert_eq!(back, Some(before));
 }
+
+/// Picks a size with the two steppers.
+fn set_grid(h: &mut Harness<'static, LumapApp>, cols: u32, rows: u32) {
+    h.state_mut().panels.mesh_cols = cols;
+    h.state_mut().panels.mesh_rows = rows;
+    settle(h);
+}
+
+#[test]
+fn apply_patches_twice_leaves_a_bent_picture_where_it_is() {
+    let mut h = on_transform();
+    // What the left projector shows.
+    let wall = |h: &mut Harness<'static, LumapApp>| {
+        settle(h);
+        let scene = crate::editor::scene_for(&mut h.state_mut().editor, "left").unwrap();
+        lumap_render::software::render_at(&scene, 480, 270)
+    };
+    let square = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)];
+    let quad = WarpKind::Quad(Quad {
+        corners: square.map(|(x, y)| Vec2::new(x, y)),
+    });
+    let flat = quad.to_bezier(2, 2).unwrap();
+    // The middle, with its bend handles, and one more bend handle pulled away.
+    let mut bent = flat.clone();
+    for j in 2..=4 {
+        for i in 2..=4 {
+            let p = bent.point(i, j).unwrap();
+            bent.set_point(i, j, p + Vec2::new(0.08, 0.06));
+        }
+    }
+    bent.set_point(1, 3, Vec2::new(0.22, 0.6));
+
+    // Bars: wide blocks, so a picture that moves shows by how much.
+    let editor = &mut h.state_mut().editor;
+    editor.project.surface_mut("wall-left").unwrap().source = "bars".into();
+    editor.set_warp("wall-left", WarpKind::Bezier(flat));
+    editor.commit();
+    let unbent = wall(&mut h);
+    let editor = &mut h.state_mut().editor;
+    editor.set_warp("wall-left", WarpKind::Bezier(bent));
+    editor.commit();
+    let before = wall(&mut h);
+    let was = surface_warp(&h, "wall-left");
+
+    let steps = undo_len(&h);
+    for (press, size) in [(1, 4), (2, 8)] {
+        set_grid(&mut h, size, size);
+        click(&mut h, "Apply patches");
+        let is = surface_warp(&h, "wall-left");
+        let WarpKind::Bezier(b) = &is else {
+            panic!("still curved")
+        };
+        assert_eq!((b.cols, b.rows), (size, size));
+        for k in 0..200 {
+            let uv = Vec2::new(f64::from(k % 20) / 19.0, f64::from(k / 20) / 9.0);
+            let by = is.uv_to_output(uv) - was.uv_to_output(uv);
+            let pixels = (by.x * 1920.0).hypot(by.y * 1080.0);
+            assert!(pixels < 1.0, "press {press} moved {uv:?} by {pixels}");
+        }
+        assert_eq!(undo_len(&h), steps + press, "one undo step a press");
+    }
+    let after = wall(&mut h);
+    let mean = |a, b| lumap_render::compare::diff(a, b, 8).unwrap().mean;
+    let (moved, bend) = (mean(&before, &after), mean(&before, &unbent));
+    assert!(bend > 0.0, "the bend shows on the wall");
+    // The surface is the same, but it is drawn in four times as many triangles each way, which
+    // moves edges by a part of a pixel: 0.8 % of the bend, worked out with the renderer's own
+    // steps. Taking places on the curve for its control points, as before, gives 10 %.
+    assert!(
+        moved < 0.03 * bend,
+        "the picture moved: {moved}, against {bend} for the bend itself"
+    );
+}
+
+#[test]
+fn the_steppers_open_at_the_size_of_the_chosen_curve() {
+    let mut h = on_transform();
+    let sizes = |h: &Harness<'static, LumapApp>| {
+        (
+            number(h, "Curve patches across"),
+            number(h, "Curve patches down"),
+        )
+    };
+    let greyed = |h: &Harness<'static, LumapApp>| {
+        h.get_by_label("Apply patches")
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert_eq!(sizes(&h), (2.0, 2.0));
+    let curve = surface_warp(&h, "wall-left").to_bezier(5, 3).unwrap();
+    let editor = &mut h.state_mut().editor;
+    editor.set_warp("wall-left", WarpKind::Bezier(curve));
+    editor.commit();
+    settle(&mut h);
+    assert_eq!(sizes(&h), (5.0, 3.0));
+    assert!(greyed(&h), "already this size");
+
+    // What a person sets stays until it is applied, and Undo brings the old size back.
+    set_grid(&mut h, 6, 3);
+    assert_eq!(sizes(&h), (6.0, 3.0));
+    assert!(!greyed(&h));
+    click(&mut h, "Apply patches");
+    assert!(greyed(&h));
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(sizes(&h), (5.0, 3.0));
+
+    // Four corners start from 2 by 2 again.
+    click(&mut h, "Back to four corners");
+    assert_eq!(sizes(&h), (2.0, 2.0));
+}

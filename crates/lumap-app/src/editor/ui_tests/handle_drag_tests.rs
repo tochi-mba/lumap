@@ -278,3 +278,70 @@ fn the_magnifier_is_beside_the_pointer_while_a_corner_is_held() {
     h.state_mut().canvas.magnifier = true;
     settle(&mut h);
 }
+
+/// `wall-left` as a flat 2 x 2 curve: 7 points across and 7 down, number 24 in the middle.
+fn curve() -> WarpKind {
+    let flat = quad(0.25, 0.25, 0.75, 0.75);
+    WarpKind::Bezier(flat.to_bezier(2, 2).unwrap())
+}
+
+fn bend_handles(h: &Harness<'static, LumapApp>) -> usize {
+    h.query_all_by_label_contains("Bend handle, point").count()
+}
+
+#[test]
+fn only_the_chosen_point_of_a_curve_shows_its_bend_handles_and_tab_walks_them_all() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(curve(), false);
+    assert_eq!(bend_handles(&h), 0, "no point is chosen");
+    click_at(&mut h, map.to_screen(points(&h)[24]));
+    assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(24)));
+    assert_eq!(bend_handles(&h), 8);
+    let right = "Bend handle, point 26 of wall-left";
+    assert!(h.query_by_label(right).is_some());
+
+    click_at(&mut h, map.to_screen(points(&h)[0]));
+    assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(0)));
+    assert_eq!(bend_handles(&h), 3, "a corner has three");
+    assert!(h.query_by_label(right).is_none());
+
+    // The Tab key still goes to every point, and what it stops at shows.
+    for at in 1..49 {
+        h.key_press(Key::Tab);
+        settle(&mut h);
+        assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(at)));
+        if at == 2 {
+            assert_eq!(bend_handles(&h), 5, "those of the point on the top edge");
+        }
+    }
+    h.key_press(Key::Tab);
+    settle(&mut h);
+    assert_eq!(h.state().canvas.handles.active, Some(Handle::Side(0)));
+    assert_eq!(bend_handles(&h), 0);
+}
+
+#[test]
+fn a_bend_handle_is_dragged_only_while_it_shows() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(curve(), false);
+    let by = egui::vec2(30.0, 20.0);
+    // Where one would be if its point were chosen: this is the surface itself.
+    let before = points(&h);
+    let from = map.to_screen(before[8]);
+    drag(&mut h, from, from + by);
+    let whole = points(&h);
+    let far = whole[0] - before[0];
+    assert!(far.x > 0.0 && far.y > 0.0, "{far:?}");
+    for (was, is) in before.iter().zip(&whole) {
+        assert!(is.distance(*was + far) < 1e-9, "all of it moved");
+    }
+
+    click_at(&mut h, map.to_screen(whole[24]));
+    let from = map.to_screen(whole[25]);
+    drag(&mut h, from, from + by);
+    let after = points(&h);
+    assert!(after[25].distance(whole[25]) > 1e-3);
+    for (k, (was, is)) in whole.iter().zip(&after).enumerate() {
+        assert!(k == 25 || was == is, "point {k} stays");
+    }
+}

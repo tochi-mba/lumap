@@ -96,10 +96,16 @@ const MENU_SNAP_RADIUS: f32 = 40.0;
 /// Half the size of a surface "+ Add surface here" makes, as a share of the picture.
 const HALF_NEW: f64 = 0.2;
 
-/// What is under `pos` on the projector canvas: a handle or a pin of the selected surface
-/// first, then the topmost visible surface, then empty canvas.
+/// What is under `pos` on the projector canvas: a handle that shows while `active` is chosen, or
+/// a pin, of the selected surface first, then the topmost visible surface, then empty canvas.
 #[must_use]
-pub fn hit(editor: &Editor, output: &str, map: &Mapping, pos: Pos2) -> Target {
+pub fn hit(
+    editor: &Editor,
+    output: &str,
+    map: &Mapping,
+    pos: Pos2,
+    active: Option<Handle>,
+) -> Target {
     if let Selection::Surface { id, mask } = &editor.selection {
         let selected = editor
             .project
@@ -107,7 +113,7 @@ pub fn hit(editor: &Editor, output: &str, map: &Mapping, pos: Pos2) -> Target {
             .filter(|s| s.output == output && s.visible && !s.locked);
         if let Some(s) = selected {
             let mask_ref = mask.and_then(|i| s.masks.get(i));
-            let list = handles::handles(&s.warp, mask_ref);
+            let list = handles::shown(&s.warp, mask_ref, active);
             if let Some(h) = handles::pick(map, &list, pos, GRAB_RADIUS) {
                 let at = list
                     .iter()
@@ -177,7 +183,7 @@ pub fn projector(
             .interact_pointer_pos()
             .or_else(|| ui.input(|i| i.pointer.interact_pos()));
         if let Some(pos) = pos {
-            let target = hit(editor, output, map, pos);
+            let target = hit(editor, output, map, pos, state.handles.active);
             take_aim(editor, state, &target);
             state.menu.target = Some(target);
         }
@@ -833,19 +839,19 @@ mod tests {
         // Nothing selected: the surface under the pointer, or empty canvas.
         let inside = m.to_screen(Vec2::new(0.5, 0.5));
         assert_eq!(
-            hit(&e, "left", &m, inside),
+            hit(&e, "left", &m, inside, None),
             Target::Surface("wall-left".into())
         );
         let outside = m.to_screen(Vec2::new(0.01, 0.5));
         assert!(matches!(
-            hit(&e, "left", &m, outside),
+            hit(&e, "left", &m, outside, None),
             Target::Empty { at: Some(_) }
         ));
         // Selected: its corner is a handle.
         e.select_surface("wall-left", false);
         let corner = m.to_screen(Vec2::new(0.96, 0.95));
         assert!(matches!(
-            hit(&e, "left", &m, corner),
+            hit(&e, "left", &m, corner, None),
             Target::Handle {
                 handle: Handle::Warp(2),
                 mask: None,
@@ -855,9 +861,27 @@ mod tests {
         // Locked: no handles, the surface itself.
         e.set_locked("wall-left", true);
         assert_eq!(
-            hit(&e, "left", &m, corner),
+            hit(&e, "left", &m, corner, None),
             Target::Surface("wall-left".into())
         );
+        // A curve: a bend handle is there to be found while its point is chosen.
+        e.set_locked("wall-left", false);
+        e.set_warp(
+            "wall-left",
+            WarpKind::Bezier(BezierMesh::flat(1, 1).unwrap()),
+        );
+        let bend = m.to_screen(Vec2::new(1.0 / 3.0, 1.0 / 3.0));
+        assert_eq!(
+            hit(&e, "left", &m, bend, None),
+            Target::Surface("wall-left".into())
+        );
+        assert!(matches!(
+            hit(&e, "left", &m, bend, Some(Handle::Warp(0))),
+            Target::Handle {
+                handle: Handle::Warp(5),
+                ..
+            }
+        ));
     }
 
     #[test]

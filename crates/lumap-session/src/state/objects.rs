@@ -672,7 +672,7 @@ impl Editor {
         };
         let inner = content.clone();
         let target = surface_id.to_string();
-        self.edit_named(format!("Convert {target} to Quad"), move |p| {
+        self.edit_named(format!("Move {target} by hand"), move |p| {
             p.put_on(&target, &inner);
             if let Some(s) = p.surface_mut(&target) {
                 if let WarpKind::Bezier(b) = &s.warp {

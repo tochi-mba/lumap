@@ -308,3 +308,75 @@ fn a_mesh_whose_points_do_not_fit_its_size_flips_to_itself() {
     );
     assert!(matches!(&broken.flip_vertical(), WarpKind::Bezier(b) if b.control_points.len() == 2));
 }
+
+/// A 2 x 2 curve with its middle, a bend handle and an edge pulled well out of place.
+fn bent() -> BezierMesh {
+    let mut b = BezierMesh::flat(2, 2).unwrap();
+    for (i, j, by) in [
+        (3, 3, Vec2::new(0.08, -0.06)),
+        (4, 3, Vec2::new(0.1, 0.09)),
+        (2, 1, Vec2::new(-0.05, 0.12)),
+        (3, 0, Vec2::new(0.0, 0.15)),
+    ] {
+        b.set_point(i, j, b.point(i, j).unwrap() + by);
+    }
+    b
+}
+
+/// How far apart two surfaces are at worst over 200 places, in pixels of a 1920 x 1080 picture.
+fn apart(a: &BezierMesh, b: &BezierMesh) -> f64 {
+    let mut worst = 0.0f64;
+    for k in 0..200 {
+        let (u, v) = (f64::from(k % 20) / 19.0, f64::from(k / 20) / 9.0);
+        let by = a.evaluate(u, v) - b.evaluate(u, v);
+        worst = worst.max((by.x * 1920.0).hypot(by.y * 1080.0));
+    }
+    worst
+}
+
+#[test]
+fn a_finer_net_keeps_a_bent_surface_where_it_is_and_back_again() {
+    let before = bent();
+    assert!(
+        apart(&before, &BezierMesh::flat(2, 2).unwrap()) > 50.0,
+        "it is bent"
+    );
+    let finer = before.resampled(4, 4).unwrap();
+    assert_eq!((finer.cols, finer.rows), (4, 4));
+    finer.validate().unwrap();
+    assert!(apart(&before, &finer) < 1e-6, "{}", apart(&before, &finer));
+    // Again and again it stays, a different size each way too, and the old size gives the old net.
+    let again = finer.resampled(8, 12).unwrap();
+    assert!(apart(&before, &again) < 1e-6);
+    let back = again.resampled(2, 2).unwrap();
+    for (was, is) in before.control_points.iter().zip(&back.control_points) {
+        assert!(is.distance(*was) < 1e-9, "{was:?} came back as {is:?}");
+    }
+}
+
+#[test]
+fn a_net_that_does_not_divide_the_old_one_still_goes_through_it() {
+    let before = bent();
+    let other = before.resampled(3, 1).unwrap();
+    for i in 0..=9 {
+        for j in 0..=3 {
+            let (u, v) = (f64::from(i) / 9.0, f64::from(j) / 3.0);
+            let (was, is) = (before.evaluate(u, v), other.evaluate(u, v));
+            assert!(is.distance(was) < 1e-9, "at {u}, {v}: {was:?}, {is:?}");
+        }
+    }
+    assert_eq!(other.outer_quad(), before.outer_quad());
+}
+
+#[test]
+fn a_net_of_no_size_or_a_damaged_one_is_refused() {
+    let good = bent();
+    assert!(good.resampled(0, 2).is_err());
+    assert!(good.resampled(2, BezierMesh::MAX_PATCHES + 1).is_err());
+    let damaged = BezierMesh {
+        cols: 0,
+        rows: 0,
+        control_points: Vec::new(),
+    };
+    assert!(damaged.resampled(2, 2).is_err());
+}

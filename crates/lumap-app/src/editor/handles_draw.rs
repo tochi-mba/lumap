@@ -1,6 +1,6 @@
 //! Pure painting, surface-to-surface snapping, and guide helpers for canvas handles.
 
-use super::handles::{snap_to_wall, Handle, Mapping};
+use super::handles::{bends, is_bend, snap_to_wall, Handle, Mapping};
 use eframe::egui::{self, vec2, Color32, Pos2, Rect, Stroke};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
@@ -156,7 +156,7 @@ pub fn draw_grid(painter: &egui::Painter, map: &Mapping, grid: u32) {
     }
 }
 
-/// Draws a warp's outline (and control net for meshes) plus its masks and feather ring.
+/// Draws a warp's outline plus its masks and feather ring.
 pub fn draw_wireframe(
     painter: &egui::Painter,
     map: &Mapping,
@@ -183,28 +183,6 @@ pub fn draw_wireframe(
             }
         }
         WarpKind::Bezier(b) => {
-            let faint = Stroke::new(1.0, color.gamma_multiply(0.45));
-            let (w, h) = (b.width(), b.height());
-            for j in 0..h {
-                for i in 0..w {
-                    if !(i % 3 == 0 && j % 3 == 0) {
-                        continue;
-                    }
-                    let anchor = b.point(i, j).unwrap_or_default();
-                    for (di, dj) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
-                        let ni = i as i32 + di;
-                        let nj = j as i32 + dj;
-                        if ni >= 0 && nj >= 0 {
-                            if let Some(tan) = b.point(ni as u32, nj as u32) {
-                                painter.line_segment(
-                                    [map.to_screen(anchor), map.to_screen(tan)],
-                                    faint,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
             let n = 24;
             let edge = |f: &dyn Fn(f64) -> Vec2| {
                 let pts: Vec<Pos2> = (0..=n)
@@ -267,8 +245,8 @@ pub fn draw_wireframe(
     }
 }
 
-/// Draws interactive warp/mask handles, distinguishing Bezier anchors (square) from tangents
-/// (diamond) and numbering Quad corners `1–4`.
+/// Draws interactive warp/mask handles and numbers Quad corners `1–4`. Of a curve, the chosen
+/// point is a square with a line to each of its bend handles (diamonds) and the others are dots.
 pub fn draw_handles(
     painter: &egui::Painter,
     map: &Mapping,
@@ -277,9 +255,27 @@ pub fn draw_handles(
     active: Option<Handle>,
 ) {
     let bez_width = match warp {
-        WarpKind::Bezier(b) => Some(b.width()),
+        WarpKind::Bezier(b) => Some(b.width() as usize),
         WarpKind::Quad(_) => None,
     };
+    let chosen = match (active, bez_width) {
+        (Some(Handle::Warp(i)), Some(w)) => Some(bends(i, w)),
+        _ => None,
+    };
+    if let (WarpKind::Bezier(b), Some((col, row))) = (warp, chosen) {
+        let faint = Stroke::new(1.0, crate::theme::SIGNAL.gamma_multiply(0.45));
+        let point = b.point(col as u32, row as u32).unwrap_or_default();
+        for (h, p) in list {
+            if let Handle::Warp(i) = *h {
+                let (c, r) = (i % b.width() as usize, i / b.width() as usize);
+                let bend = is_bend(i, b.width() as usize).is_some();
+                // The four beside, above and below the point; the ones between them have no line.
+                if bend && (c == col || r == row) {
+                    painter.line_segment([map.to_screen(point), map.to_screen(*p)], faint);
+                }
+            }
+        }
+    }
     for (idx, (h, p)) in list.iter().enumerate() {
         let pos = map.to_screen(*p);
         let is_active = active == Some(*h);
@@ -289,11 +285,11 @@ pub fn draw_handles(
             Color32::WHITE
         };
         let outline = Stroke::new(1.2, Color32::from_black_alpha(180));
-        if let (Handle::Warp(_), Some(w)) = (*h, bez_width) {
-            let col = idx as u32 % w;
-            let row = idx as u32 / w;
-            let is_anchor = col.is_multiple_of(3) && row.is_multiple_of(3);
-            if is_anchor {
+        if let (Handle::Warp(i), Some(w)) = (*h, bez_width) {
+            if is_bend(i, w).is_none() && chosen != Some(bends(i, w)) {
+                painter.circle_filled(pos, 3.0, fill);
+                painter.circle_stroke(pos, 3.0, outline);
+            } else if is_bend(i, w).is_none() {
                 let r = Rect::from_center_size(pos, vec2(9.0, 9.0));
                 painter.rect_filled(r, 1.0, fill);
                 painter.rect_stroke(r, 1.0, outline, egui::StrokeKind::Outside);
