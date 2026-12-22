@@ -23,6 +23,13 @@ pub const MUTE_SFX: &str = "Mute game sounds";
 pub const EXIT: &str = "End the game";
 /// The pill shown while the game is paused.
 pub const PAUSED_PILL: &str = "Game paused";
+/// The pill shown while the game stands still for a blackout.
+pub const DARK_PILL: &str = "Game waits for the light";
+/// What the bar and the canvas say then.
+pub const DARK_NOTE: &str =
+    "Blackout holds the game still. It goes on by itself 3 seconds after the light is back.";
+/// How long *Restart* is held to start again without being asked, in seconds.
+const RESTART_HOLD: f64 = 1.0;
 
 /// The pill shown while the game waits for the players whose controllers (`name`) went away.
 #[must_use]
@@ -53,10 +60,17 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     let paused = editor.builtin_game_paused();
     crate::theme::pill_tone(ui, editor.builtin_game_title(), PillTone::Signal);
     let away = editor.waiting_for_players().cloned();
-    if let Some(away) = &away {
-        crate::theme::pill_tone(ui, &waiting_pill(&away.name), PillTone::Warning);
+    let phones = editor.waiting_for_phones().cloned();
+    let dark = editor.game_waits_for_light();
+    let missing = away.as_ref().map(|a| a.name.clone());
+    let missing = missing.or_else(|| phones.as_ref().map(|p| p.name()));
+    if let Some(name) = &missing {
+        crate::theme::pill_tone(ui, &waiting_pill(name), PillTone::Warning);
     } else if paused {
         crate::theme::pill_tone(ui, PAUSED_PILL, PillTone::Warning);
+    }
+    if dark {
+        crate::theme::pill_tone(ui, DARK_PILL, PillTone::Warning);
     }
     let Some(hud) = editor.builtin_game_hud() else {
         return;
@@ -76,7 +90,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
             .color(crate::theme::SIGNAL),
     );
     ui.label(RichText::new(details).small());
-    if hud.waiting_launch && !paused {
+    if hud.waiting_launch && !paused && !dark {
         let launch = crate::theme::primary_button(ui, LAUNCH)
             .on_hover_text("Launch the ball, or start the round's clock (Space or Enter)");
         if launch.clicked() {
@@ -84,12 +98,16 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
             editor.game.release_focus = true;
         }
     }
-    if let Some(away) = &away {
-        if crate::theme::primary_button(ui, &play_without_label(&away.name))
+    if let Some(name) = &missing {
+        if crate::theme::primary_button(ui, &play_without_label(name))
             .on_hover_text("The game goes on with those who are here")
             .clicked()
         {
-            editor.play_on_without();
+            if away.is_some() {
+                editor.play_on_without();
+            } else {
+                editor.play_on_without_phones();
+            }
         }
     } else if paused {
         if crate::theme::primary_button(ui, RESUME)
@@ -100,7 +118,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         }
     } else if ui
         .small_button(PAUSE)
-        .on_hover_text("Hold the ball and the paddle still")
+        .on_hover_text("Hold the game still (Options or Start on a player's controller)")
         .clicked()
     {
         editor.pause_builtin_game(true);
@@ -126,6 +144,8 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     let hint = match &away {
         Some(away) if away.is_back() => away.words(),
         Some(away) => waiting_hint(&away.name, away.place),
+        None if phones.is_some() => phones.map(|p| p.words()).unwrap_or_default(),
+        None if dark && !paused => DARK_NOTE.into(),
         None if paused => "Paused: Resume game to play on, or Exit to wall to edit surfaces".into(),
         None if breaker => {
             "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop".into()
@@ -141,17 +161,18 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     ui.label(RichText::new(hint).weak().small());
 }
 
-/// Pauses the game once when the editor turns to the Design workspace, where the canvas is for
-/// the map tools. Resuming there plays on: it is the arrival that pauses, not being there.
+/// The button that starts the game again; true when it is to. With a score to lose it is held
+/// for [`RESTART_HOLD`], or clicked and the question answered, which the keyboard and a screen
+/// reader can do too.
 pub(super) fn restart(ui: &mut egui::Ui, label: &str, scored: bool) -> bool {
     if !scored {
         return ui
             .small_button(label)
-            .on_hover_text("Start again (R)")
+            .on_hover_text("Start again")
             .clicked();
     }
     let mut confirmed = false;
-    ui.menu_button(label, |ui| {
+    let menu = ui.menu_button(label, |ui| {
         ui.label("Starting again clears this score.");
         if ui.button("Clear the score and restart").clicked() {
             confirmed = true;
@@ -161,9 +182,31 @@ pub(super) fn restart(ui: &mut egui::Ui, label: &str, scored: bool) -> bool {
             ui.close();
         }
     });
-    confirmed
+    let button = menu
+        .response
+        .on_hover_text("Hold for a second to start again, or click and answer");
+    confirmed || held_long(ui, &button)
 }
 
+/// True once in a press on `button`: when it has been held for [`RESTART_HOLD`].
+fn held_long(ui: &egui::Ui, button: &egui::Response) -> bool {
+    let id = button.id.with("held-since");
+    if !button.is_pointer_button_down_on() {
+        ui.data_mut(|d| d.remove::<f64>(id));
+        return false;
+    }
+    ui.ctx().request_repaint();
+    let now = ui.input(|i| i.time);
+    let since = ui.data_mut(|d| *d.get_temp_mut_or(id, now));
+    let long = now - since >= RESTART_HOLD;
+    if long {
+        ui.data_mut(|d| d.insert_temp(id, f64::INFINITY));
+    }
+    long
+}
+
+/// Pauses the game once when the editor turns to the Design workspace, where the canvas is for
+/// the map tools. Resuming there plays on: it is the arrival that pauses, not being there.
 fn pause_on_entering_design(ui: &egui::Ui, editor: &mut Editor, ws: Workspace) {
     let id = egui::Id::unique("lumap-arcade-banner-workspace");
     let before: Option<Workspace> = ui.data(|d| d.get_temp(id));

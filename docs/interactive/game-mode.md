@@ -29,6 +29,13 @@ ends the game and gives the wall back to your surfaces through the stage's one o
 - Pressing or dragging on the canvas steers the paddle or the cursor to the pointer; a click
   launches a waiting ball, starts a round, or presses where the game has something to press. With the game on one surface, the pointer is placed through that surface's
   perspective, and the other projector steers nothing.
+- Anybody can pause: *Pause game* in the banner, **Options / Start** on any player's controller,
+  or `/game/pause 1` over OSC. The wall says who did. The same button, *Resume game* or
+  `/game/pause 0` goes on.
+- *Restart* clears the score, so it takes a hold: hold the button for a second (or click it and
+  answer), or hold Options / Start for a second and a half. No key does it, `R` included.
+- A blackout holds the game still, so nobody loses a life in the dark. It goes on by itself three
+  seconds after the light is back. A game you paused yourself stays paused.
 - Going to the **Design** workspace pauses the game, and the canvas says so instead of
   quietly taking your clicks; *Resume game* plays on there.
 - The *Edit on the wall* handles leave the projector windows while the game plays and come

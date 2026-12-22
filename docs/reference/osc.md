@@ -147,6 +147,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/game/deadzone` | Stick deadzone, in percent | 0 to 40 | `/game/deadzone 15` | no |
 | `/game/vibration` | Controllers may vibrate | 0 or 1 | `/game/vibration 1` | no |
 | `/game/vibration_percent` | How strongly they vibrate | 0 to 100 | `/game/vibration_percent 70` | no |
+| `/game/pause` | Hold the built-in game still, or let it go on | 1 to pause, 0 to go on | `/game/pause 1` | no |
 | `/game/rumble` | Vibrate the player's controller | 0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz | `/game/rumble heartbeat` | no |
 | `/game/hello` | A game's answer to `/lumap/hello`: it hears lumap | 1 | `/game/hello 1` | no |
 | `/game/sound/place` | Play a game sound from a place in the room on the room's speakers | text: sound, x, y (0 to 1) and gain | `/game/sound/place "brick 0.2 0.5 1"` | no |

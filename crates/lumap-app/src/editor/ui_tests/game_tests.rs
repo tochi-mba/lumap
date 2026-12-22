@@ -574,3 +574,113 @@ fn a_game_is_written_as_a_sentence_and_played() {
     click(&mut h, REMOVE_THIS);
     assert!(h.state().editor.project.game.own.is_empty());
 }
+
+/// A round of Room Breaker with a score to lose, as the app runs it.
+fn scored_round() -> Harness<'static, LumapApp> {
+    use lumap_core::arcade::ArcadeInput;
+    use std::time::{Duration, Instant};
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, PLAY_ROOM_BREAKER);
+    let editor = &mut h.state_mut().editor;
+    editor.launch_builtin_game();
+    let mut now = Instant::now();
+    for _ in 0..2000 {
+        now += Duration::from_millis(16);
+        editor.tick_builtin_game(now, ArcadeInput::default());
+        if editor.builtin_game_hud().unwrap().score > 0 {
+            break;
+        }
+    }
+    assert!(score(&h) > 0, "a brick was hit");
+    settle(&mut h);
+    h
+}
+
+fn score(h: &Harness<'static, LumapApp>) -> u32 {
+    h.state().editor.builtin_game_hud().unwrap().score
+}
+
+fn press_and_hold(h: &mut Harness<'static, LumapApp>, label: &str, frames: usize) {
+    let pos = h.get_by_label(label).rect().center();
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    h.input_mut().events.push(egui::Event::PointerMoved(pos));
+    h.input_mut().events.push(button(true));
+    h.run_steps(frames);
+    h.input_mut().events.push(button(false));
+    settle(h);
+}
+
+#[test]
+fn r_never_clears_a_games_score_and_restart_is_a_hold() {
+    use crate::editor::panels::steps::arcade_banner::RESTART;
+    let _settings = settings_guard();
+    let mut h = scored_round();
+    let had = score(&h);
+    h.key_press(Key::R);
+    settle(&mut h);
+    assert!(score(&h) >= had, "R leaves the round alone");
+
+    // A click asks, and the keyboard and a screen reader can answer.
+    click(&mut h, RESTART);
+    assert!(score(&h) >= had);
+    click(&mut h, "Keep playing");
+    assert!(score(&h) >= had);
+
+    // A frame is a quarter of a second here.
+    press_and_hold(&mut h, RESTART, 8);
+    assert_eq!(score(&h), 0);
+    assert!(h.state().editor.builtin_game_active());
+}
+
+#[test]
+fn b_holds_the_game_still_and_says_so_until_the_light_is_back() {
+    use crate::editor::panels::steps::arcade_banner::{DARK_NOTE, DARK_PILL};
+    let _settings = settings_guard();
+    let mut h = scored_round();
+    let ticks = |h: &Harness<'static, LumapApp>| h.state().editor.game.ticks;
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(h.state().editor.project.blackout);
+    let still = ticks(&h);
+    settle(&mut h);
+    assert_eq!(ticks(&h), still, "no life is lost in the dark");
+    assert!(h.query_by_label(DARK_PILL).is_some());
+    assert!(h.query_by_label(DARK_NOTE).is_some());
+
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout);
+    assert_eq!(ticks(&h), still, "a moment to find the ball");
+    std::thread::sleep(std::time::Duration::from_millis(3100));
+    settle(&mut h);
+    assert!(ticks(&h) > still, "it goes on by itself");
+    assert!(h.query_by_label(DARK_PILL).is_none());
+}
+
+#[test]
+fn a_quiet_phone_has_a_button_that_plays_on_without_it() {
+    use crate::editor::panels::steps::arcade_banner::{play_without_label, waiting_pill};
+    use lumap_session::state::player_seats::PhoneGamePacket;
+    use std::time::{Duration, Instant};
+    let _settings = settings_guard();
+    let mut h = scored_round();
+    let quiet_since = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+    h.state_mut()
+        .editor
+        .apply_phone_seat_input("sam", false, PhoneGamePacket::default(), quiet_since, 0.0)
+        .unwrap();
+    settle(&mut h);
+    assert!(h.state().editor.builtin_game_paused());
+    assert!(h.query_by_label(&waiting_pill("Phone 1")).is_some());
+    assert!(h.query_by_label(RESUME).is_none(), "one button says it");
+    click(&mut h, &play_without_label("Phone 1"));
+    settle(&mut h);
+    assert!(!h.state().editor.builtin_game_paused(), "and it stays so");
+    assert!(h.state().editor.phone_seat_map().is_empty());
+}

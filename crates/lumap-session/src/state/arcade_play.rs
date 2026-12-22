@@ -15,8 +15,12 @@ impl Editor {
     }
 
     /// Holds the running built-in game still, or lets it go on. With no game running it does
-    /// nothing.
+    /// nothing. Going on while it waits for a quiet phone is playing on without that phone.
     pub fn pause_builtin_game(&mut self, paused: bool) {
+        if !paused && self.waiting_for_phones().is_some() {
+            self.play_on_without_phones();
+            return;
+        }
         let waited = paused && self.stop_waiting();
         let took_over = paused && self.builtin_game_active() && self.owner_takes_phone_pause();
         if !self.builtin_game_active() || (self.game.paused == paused && !waited && !took_over) {

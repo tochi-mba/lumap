@@ -285,7 +285,7 @@ impl EchoTheRoom {
             canvas.ring(at, r, 1.5 * unit, WHITE, 0.9);
         }
         self.draw_pips(canvas);
-        let over = format!("{} REPEATED - PRESS R", self.repeated);
+        let over = format!("{} REPEATED - PRESS SPACE", self.repeated);
         let (top, middle) = match self.phase {
             Phase::Ready => ("ECHO THE ROOM".to_string(), Some("SPACE TO START")),
             Phase::Breath(_) | Phase::Showing { .. } => ("WATCH".to_string(), None),

@@ -164,14 +164,14 @@ impl ArcadeHud {
             return "Left and Right choose the next game, Space or Cross starts it";
         }
         match self.game {
-            GameKind::RoomBreaker if self.game_over => "Game over - press R or Restart game",
+            GameKind::RoomBreaker if self.game_over => "Game over - press Space or Restart game",
             GameKind::RoomBreaker if self.waiting_launch => "Press Space to launch ball",
             GameKind::RoomBreaker if self.door_unlocked => "Door unlocked! Hit the door to advance",
             GameKind::RoomBreaker => "A/D, Arrows or the stick to steer",
             GameKind::LightChase | GameKind::PaintTheRoom | GameKind::BeatCatch
                 if self.game_over =>
             {
-                "Time! Press R or Restart game for another round"
+                "Time! Press Space or Restart game for another round"
             }
             GameKind::LightChase if self.waiting_launch => {
                 "Press Space to start: any button on another pad joins the race, up to 8"
@@ -181,14 +181,14 @@ impl ArcadeHud {
                  close in"
             }
             GameKind::EchoTheRoom if self.game_over => {
-                "Wrong surface: the right one blinks · press R or Restart game"
+                "Wrong surface: the right one blinks · press Space or Restart game"
             }
             GameKind::EchoTheRoom if self.waiting_launch => "Press Space to see the first flash",
             GameKind::EchoTheRoom => {
                 "Watch, then go to each surface in the same order and press Space or Cross"
             }
             GameKind::CoolWall if self.game_over => {
-                "Out of lives! Press R or Restart game for another go"
+                "Out of lives! Press Space or Restart game for another go"
             }
             GameKind::CoolWall if self.waiting_launch => {
                 "Press Space to start: any button on another pad joins, up to 8"
@@ -214,7 +214,7 @@ impl ArcadeHud {
                  then for double"
             }
             GameKind::MoteFetch | GameKind::OwnGame if self.game_over => {
-                "Press R or Restart game to play again"
+                "Press Space or Restart game to play again"
             }
             GameKind::MoteFetch if self.waiting_launch => {
                 "Aim at the top of a surface and press Space or Cross to throw"

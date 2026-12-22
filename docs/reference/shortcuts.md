@@ -66,7 +66,6 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 |---|---|
 | Left / Right or A / D | Move paddle / ship |
 | `Space` | Launch ball / fire |
-| `R` | Restart game |
 | `Escape` | Stop game |
 
 ## While you type

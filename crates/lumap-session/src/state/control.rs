@@ -121,6 +121,7 @@ impl Editor {
             }
             // A game's answer to lumap's hello: hearing it was all.
             ["game", "hello"] => true,
+            ["game", "pause"] => self.game_pause_control(&patch.value),
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
             ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
             ["game", "sound", "place"] => self.game_sound_place_control(&patch.value),

@@ -382,10 +382,10 @@ impl CoolWall {
         }
         let crowd = self.table.crowd();
         let over = match self.winner() {
-            Some(p) => format!("P{} STANDS - PRESS R", p + 1),
-            None if crowd == 2 => "BOTH MELTED - PRESS R".to_string(),
-            None if crowd > 2 => "ALL MELTED - PRESS R".to_string(),
-            None => format!("{} SURVIVED - PRESS R", self.scores[0]),
+            Some(p) => format!("P{} STANDS - PRESS SPACE", p + 1),
+            None if crowd == 2 => "BOTH MELTED - PRESS SPACE".to_string(),
+            None if crowd > 2 => "ALL MELTED - PRESS SPACE".to_string(),
+            None => format!("{} SURVIVED - PRESS SPACE", self.scores[0]),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),

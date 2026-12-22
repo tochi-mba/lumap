@@ -211,6 +211,7 @@ impl Editor {
     /// Makes a pause that is in place for a quiet phone the owner's own: it then ends only when
     /// the owner resumes, not when the phone comes back. Returns whether there was one.
     pub(super) fn owner_takes_phone_pause(&mut self) -> bool {
+        self.game.pause.phones = None;
         with_seats_mut(self.session_id, |hub| {
             std::mem::take(&mut hub.paused_by_phone_timeout)
         })
@@ -570,86 +571,6 @@ impl Editor {
         }
     }
 
-    /// Checks phone heartbeats (`3.0 s` timeout). Pauses the game when any joined phone goes
-    /// silent and resumes once all joined phones are back. A phone silent for
-    /// [`PHONE_SEAT_RELEASE_SECS`] gives its seat back, so another phone can take it and the
-    /// game is not held for one that has gone. Runs while the game is paused too, or a game
-    /// paused for a phone would never let go of it. Returns timed-out 1-based seats.
-    ///
-    /// A pause this check did not make (the owner pressed Pause, or the game waits for a
-    /// gamepad player) is never ended here, and while it lasts no phone is timed out at all:
-    /// people put their phones down on a break and the screens lock. Every phone's clock
-    /// starts again from the moment the game goes on. Between rounds (the game is over) it is
-    /// the same: the phones stop sending then, and their players keep their seats for the next.
-    ///
-    /// A phone waiting in the Crowd that is quiet as long is let go too, so the Crowd's count
-    /// is of phones still there.
-    pub fn check_phone_heartbeats(&mut self, now: Instant) -> Vec<u8> {
-        let timeout = heartbeat_timeout();
-        let release_after = Duration::from_secs_f32(PHONE_SEAT_RELEASE_SECS);
-        let paused_by_someone_else = self.game.paused;
-        let between_rounds = self.builtin_game_hud().is_some_and(|h| h.game_over);
-        let (away, released, resumed) = with_seats_mut(self.session_id, |hub| {
-            if (paused_by_someone_else || between_rounds) && !hub.paused_by_phone_timeout {
-                for st in hub.inputs.values_mut() {
-                    st.last_heartbeat = st.last_heartbeat.max(now);
-                }
-                for heard in hub.crowd_heard.values_mut() {
-                    *heard = (*heard).max(now);
-                }
-                return (Vec::new(), Vec::new(), false);
-            }
-            if hub.let_quiet_crowd_go(now, release_after) > 0 {
-                self.remote_dirty = true;
-            }
-            let mut released: Vec<u8> = hub
-                .inputs
-                .iter()
-                .filter(|(_, st)| now.saturating_duration_since(st.last_heartbeat) >= release_after)
-                .map(|(&seat, _)| seat)
-                .collect();
-            released.sort_unstable();
-            for seat in &released {
-                if let Some(st) = hub.inputs.remove(seat) {
-                    hub.lobby.leave(&st.seat_id);
-                }
-            }
-            let mut away: Vec<u8> = hub
-                .inputs
-                .iter()
-                .filter(|(_, st)| now.saturating_duration_since(st.last_heartbeat) >= timeout)
-                .map(|(&seat, _)| seat)
-                .collect();
-            away.sort_unstable();
-            if !away.is_empty() {
-                hub.paused_by_phone_timeout = true;
-                (away, released, false)
-            } else if hub.paused_by_phone_timeout {
-                hub.paused_by_phone_timeout = false;
-                (Vec::new(), released, true)
-            } else {
-                (Vec::new(), released, false)
-            }
-        });
-        if let Some(first) = released.first() {
-            self.status = format!(
-                "Phone {first} was quiet for {PHONE_SEAT_RELEASE_SECS:.0} seconds and gave its seat back."
-            );
-            self.remote_dirty = true;
-        }
-        if !away.is_empty() {
-            self.game.paused = true;
-            let first = away[0];
-            self.status = format!("Phone {first} went away. The game waits.");
-            self.remote_dirty = true;
-        } else if resumed {
-            self.game.paused = false;
-            self.status = format!("{} goes on.", self.builtin_game_title());
-            self.remote_dirty = true;
-        }
-        away
-    }
-
     /// Surfaces the `nics.rs` diagnostic hint (`"Is the phone on the same Wi-Fi?"`) once
     /// `20 s` have elapsed on the join screen with zero joined phones.
     #[must_use]
@@ -710,6 +631,9 @@ fn format_wifi_diagnostic() -> String {
         }
     }
 }
+
+#[path = "phone_wait.rs"]
+mod phone_wait;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

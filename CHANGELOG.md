@@ -219,6 +219,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- Anybody can pause a room game: Options / Start on any player's controller, *Pause game* or `/game/pause` over OSC, and the wall says who did. Starting again clears the score, so it is a hold now, on the controller and on *Restart*; the `R` key no longer does it.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
 - Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.
@@ -239,6 +240,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A blackout holds a room game still until three seconds after the light is back, so no life is lost in the dark. A game that waits for a quiet phone counts down on the wall, and *Play without Phone 1* really plays on.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

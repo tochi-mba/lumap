@@ -311,6 +311,7 @@ impl Editor {
     /// Forgets who played: a game starts or ends.
     pub(super) fn new_players(&mut self) {
         self.stop_waiting();
+        self.forget_pause();
         self.game.players = GamePlayers::default();
     }
 

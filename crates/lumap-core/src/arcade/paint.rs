@@ -434,8 +434,8 @@ impl PaintTheRoom {
             .collect();
         parts.push((LETTERS, format!("{}:{:02}", secs / 60, secs % 60)));
         let over = match self.winner() {
-            Some(p) => format!("{} WINS - PRESS R", name(p)),
-            None => "TIE - PRESS R".to_string(),
+            Some(p) => format!("{} WINS - PRESS SPACE", name(p)),
+            None => "TIE - PRESS SPACE".to_string(),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),

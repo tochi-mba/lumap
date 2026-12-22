@@ -301,7 +301,7 @@ fn time_up_ends_the_round_and_launch_plays_another() {
     assert!(game.take_sfx().contains(&ArcadeSfx::WaveClear));
     assert_eq!(game.take_rumble(), Some(RumblePulse::DOOR_BREACH));
     assert_eq!(game.winner(), None, "no race with one player");
-    assert_eq!(game.result_line(), "TIME! 4 CAUGHT - PRESS R");
+    assert_eq!(game.result_line(), "TIME! 4 CAUGHT - PRESS SPACE");
     // Over, nothing moves.
     let light = game.light;
     game.step(0.05, keys(|i| i.right = true));
@@ -378,9 +378,9 @@ fn two_pads_race_for_the_light() {
 
     // Who won.
     for (scores, says, winner) in [
-        ([1, 2], "P2 WINS - PRESS R", Some(1)),
-        ([3, 1], "P1 WINS - PRESS R", Some(0)),
-        ([2, 2], "TIE - PRESS R", None),
+        ([1, 2], "P2 WINS - PRESS SPACE", Some(1)),
+        ([3, 1], "P1 WINS - PRESS SPACE", Some(0)),
+        ([2, 2], "TIE - PRESS SPACE", None),
     ] {
         let mut end = running_with_light_at(game.clone(), [0.5, 0.2]);
         end.cursors[0].at = [0.1, 0.95];
@@ -441,7 +441,7 @@ fn eight_race_and_two_who_are_as_near_both_have_it() {
     game.time_left = 0.01;
     game.cursors[6].at = [0.02, 0.98];
     game.step(0.05, all);
-    assert_eq!(game.result_line(), "P7 WINS - PRESS R");
+    assert_eq!(game.result_line(), "P7 WINS - PRESS SPACE");
 }
 
 #[test]

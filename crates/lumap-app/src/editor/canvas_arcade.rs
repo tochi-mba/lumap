@@ -3,8 +3,10 @@
 //! paused the canvas says so instead of quietly taking the clicks.
 
 use super::handles::Mapping;
+use super::panels::steps::arcade_banner::DARK_NOTE;
 use super::Editor;
 use eframe::egui::{self, Color32, Rect};
+use lumap_session::state::game_pause::PhonesAway;
 use lumap_session::state::game_players::AwayPlayers;
 
 /// What the canvas says over a paused game.
@@ -21,7 +23,12 @@ pub fn play(
 ) {
     if editor.builtin_game_paused() {
         let waits = editor.waiting_for_players().map(AwayPlayers::words);
+        let waits = waits.or_else(|| editor.waiting_for_phones().map(PhonesAway::words));
         paused_note(ui, rect, waits.as_deref().unwrap_or(PAUSED_NOTE));
+        return;
+    }
+    if editor.game_waits_for_light() {
+        paused_note(ui, rect, DARK_NOTE);
         return;
     }
     let pressed = response.is_pointer_button_down_on() || response.dragged();

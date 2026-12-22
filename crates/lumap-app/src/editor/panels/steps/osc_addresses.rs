@@ -486,6 +486,12 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/game/vibration_percent 70",
     ),
     command(
+        "/game/pause",
+        "Hold the built-in game still, or let it go on",
+        "1 to pause, 0 to go on",
+        "/game/pause 1",
+    ),
+    command(
         "/game/rumble",
         "Vibrate the player's controller",
         "0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:<name>, or left,right,ms,hz",

@@ -654,9 +654,9 @@ impl OwnPlay {
         }
         let crowd = self.table.crowd();
         let over = match self.winner() {
-            Some(p) => format!("P{} WINS - PRESS R", p + 1),
-            None if crowd > 1 => "TIE - PRESS R".to_string(),
-            None => format!("{} POINTS - PRESS R", self.scores[0]),
+            Some(p) => format!("P{} WINS - PRESS SPACE", p + 1),
+            None if crowd > 1 => "TIE - PRESS SPACE".to_string(),
+            None => format!("{} POINTS - PRESS SPACE", self.scores[0]),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),

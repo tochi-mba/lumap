@@ -45,14 +45,16 @@ Up to **eight players** can also join straight from their phones by scanning the
 [Phone remote](phone-remote.md) (`Game` or `Guest` link). Opening the page only watches: **Play** takes the next
 free seat and colour (using Seat 1 as host when no PC controller holds host rights) and gives a tailored
 touch pad for the running game with haptic taps, and keeps the seat until **Leave game**. When a
-phone goes quiet for three seconds (it slept, or lost the Wi-Fi), the game waits for it. A phone
+phone goes quiet for three seconds (it slept, or lost the Wi-Fi), the game waits for it, and the wall
+counts down to when it plays on. To play on at once, press *Play without Phone 1* in the bar, or hold
+Cross (A) for a second on a player's controller. A phone
 quiet for 20 seconds gives its seat back and the game goes on without it: the phone that has
 waited longest in the crowd takes that seat (a new phone takes it only when nobody is waiting),
 and the quiet phone, when it comes back, joins again as a new player in the next free seat
 (after its screen was off its person presses **Play** again). Between rounds a phone sends nothing and
 keeps its seat. When
-you pause the game yourself, no phone is timed out while it stays paused, since people put their
-phones down on a break; only *Resume game* starts it again, and every phone's three and 20
+you pause the game yourself, or black the wall out, no phone is timed out for as long as it lasts, since
+people put their phones down on a break; a pause of yours ends only when somebody ends it, and every phone's three and 20
 seconds count from then. Only the host seat (or *Full remote*) can change
 round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
 player's phone, are planned: no game deals one yet.

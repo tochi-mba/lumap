@@ -486,9 +486,9 @@ impl BeatCatch {
         let a = self.scores[0];
         let race = self.table.crowd() > 1;
         let over = match self.winner() {
-            Some(p) => format!("P{} WINS - PRESS R", p + 1),
-            None if race => "TIE - PRESS R".to_string(),
-            None => format!("{a} POINTS - PRESS R"),
+            Some(p) => format!("P{} WINS - PRESS SPACE", p + 1),
+            None if race => "TIE - PRESS SPACE".to_string(),
+            None => format!("{a} POINTS - PRESS SPACE"),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),

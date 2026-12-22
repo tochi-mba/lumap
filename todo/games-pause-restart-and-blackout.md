@@ -1,20 +1,22 @@
 ---
 id: games-pause-restart-and-blackout
-title: Games: a pause everyone can press, Restart is a hold and never the R key, and Blackout stops the clock
+title: Games: the R and Escape keys stop reaching past the game's own rules
 status: open
 priority: 1
 area: game
-files: []
+files: [crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/panels/steps/arcade_banner.rs]
 depends: []
 added: 2026-12-22
 ---
-Games audit 2026-12-22, read from the code, not run. Player 1's Options/Start and the R key restart at once and wipe all scores (game.rs 807, shortcuts.rs 142) while the Restart button asks first; no controller, phone or OSC way to pause exists. B darkens and mutes but the game keeps stepping, so lives and the clock run on in the dark (game.rs 472 is the only hold). A phone quiet for 3 s pauses the game for everybody and only the laptop's status line says why (player_seats.rs 641-643): no wall message, no 'Play without', and Resume looks to be undone on the next tick for up to 20 s (not run - confirm). Going live does not end a running game (session.rs 401), the game outranks the show, and live Esc no longer stops it (shortcuts.rs 406); the command bus refuses the other direction, so the two ways in disagree. Esc ends a whole game night without asking; a paused game shows nothing on the wall. UI/UX: Options/Start pauses and the wall says 'Paused - P2 pressed pause. Press again to go on' with Restart and End behind a hold (decided, D3: a game restart is a hold, never the R key, which is the recording key in the table of keys-that-act-in-a-live-show; R stops restarting a game); Blackout pauses; a lost phone gives the wall 'Waiting for Sam's phone - 10 ... or press X to play on without'; a game and a live show cannot both own the wall: starting one asks about the other. Done: UI tests for each, and /game/pause on OSC and the phone.
+What is left of the games audit of 2026-12-22. Done already: Options / Start on any player's controller, /game/pause and Pause game hold the game still and the wall says who did; starting again is a hold (Options, Restart); a blackout stops the clock until 3 s after the light is back; a quiet phone is counted down on the wall and can be played on without. All of it is in crates/lumap-session/src/state/game_pause.rs and phone_wait.rs.
+
+The key layer was another crew's while that was made, so these are open:
+
+1. R. The session drops a restart that comes from a key (tick_builtin_game in state/game.rs sets input.restart from phone_restart alone), so R clears no score, but the two key readers still consume R while a game runs, so R does nothing at all there. Remove `let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);` and the `restart` field from the ArcadeInput in handle_shortcuts (shortcuts.rs) and in the projector windows (outputs.rs, also `|| restart` in the `if` under it). Then R has to record as D3 says: in shortcuts.rs, `if game_active { if k.help {..} return; }` returns before `if k.record { self.record_key(now); }`, and read_keys is told `game_active`: let `record` through both. Done: a UI test presses R in a game and a recording is asked for, with the score kept (r_never_clears_a_games_score_and_restart_is_a_hold in ui_tests/game_tests.rs holds the second half).
+2. Escape ends a whole game night without asking (shortcuts.rs `if !live && game_active && !self.editor.tool_stage_active() { self.editor.stop_builtin_game(); }`, and the same in outputs.rs). With a score or a night's points to lose, the first Escape pauses the game (pause_builtin_game(true)) and says "Press Escape again to end the game"; the second ends it. End the game and Stop game (arcade_banner.rs, steps/game.rs) then take the same hold-or-ask as Restart (arcade_banner::restart). Done: a UI test for each.
 
 ## Docs & ADRs to update
 
-- User documentation pages: list `docs/<section>/<page>.md` files (or note N/A if internal).
-- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
-- Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
-- Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
-
-Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D3 decided: a game restart is a hold, not R (R records; keys-that-act-in-a-live-show owns the key table). Title and the UI sentence changed from 'Restart always asks'. Blackout leaves the show's music playing (music-mute-volume-and-songs-that-moved).
+- User documentation pages: docs/interactive/game-mode.md, docs/interactive/room-games.md, docs/reference/shortcuts.md (from SHORTCUTS in panels/widgets.rs; `cargo xtask reference`).
+- UI copy, glossary & validation: rebuild `site/`.
+- Architecture Decision Record (ADR / Plans): none expected.

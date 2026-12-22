@@ -32,7 +32,8 @@ of that out.
 |---|---|---|---|
 | Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page |
 | Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
-| Start again | Options / Start, or Cross / A once it is over | R | *Restart game* |
+| Pause, go on | Options / Start | | *Pause game*, *Resume game* |
+| Start again | Hold Options / Start, or Cross / A once it is over | Space, once it is over | Hold *Restart* |
 
 Up to eight play together, each with a controller. Press any button and you are in: one that is only
 switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their

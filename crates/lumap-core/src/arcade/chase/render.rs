@@ -119,11 +119,11 @@ impl LightChase {
     /// What is written when time is up.
     pub(super) fn result_line(&self) -> String {
         if seated(self.here()).count() < 2 {
-            return format!("TIME! {} CAUGHT - PRESS R", self.scores[0]);
+            return format!("TIME! {} CAUGHT - PRESS SPACE", self.scores[0]);
         }
         match self.winner() {
-            Some(p) => format!("P{} WINS - PRESS R", p + 1),
-            None => "TIE - PRESS R".to_string(),
+            Some(p) => format!("P{} WINS - PRESS SPACE", p + 1),
+            None => "TIE - PRESS SPACE".to_string(),
         }
     }
 }
