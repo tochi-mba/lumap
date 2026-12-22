@@ -102,7 +102,9 @@ pub fn smile(parts: &mut Vec<Part>, build: &PetBuild, head: &Head, up: f32, wide
     let w = 0.03;
     let k = [-1.0, -0.5, 0.0, 0.5, 1.0];
     parts.push(plain(
-        k.windows(2).map(|p| rod(at(p[0]), at(p[1]), w, w)).collect(),
+        k.windows(2)
+            .map(|p| rod(at(p[0]), at(p[1]), w, w))
+            .collect(),
         w,
         deep(build.main, 0.3),
         head.place,
@@ -159,10 +161,15 @@ fn ear(
         PetEars::Pointed => {
             let tip = p(0.78 + t + 0.25 * (1.0 - perk), 0.78 + 0.86 * perk, -0.12);
             skin.push(rod(p(0.5, 0.6, -0.02), tip, 0.27, 0.05));
-            
+
             let tip = add(tip, scale(head.place.up, -0.12));
             parts.push(plain(
-                vec![rod(p(0.52, 0.72, 0.24), add(tip, scale(head.place.ahead, 0.08)), 0.15, 0.02)],
+                vec![rod(
+                    p(0.52, 0.72, 0.24),
+                    add(tip, scale(head.place.ahead, 0.08)),
+                    0.15,
+                    0.02,
+                )],
                 0.0,
                 inside,
                 head.place,
@@ -177,10 +184,17 @@ fn ear(
             let mid = at.moved([0.0, 0.3, 0.0]);
             skin.push(egg(&mid, [0.22, 0.42, 0.13]));
             let front = mid.moved([0.0, -0.02, 0.08]);
-            parts.push(plain(vec![egg(&front, [0.12, 0.27, 0.09])], 0.0, inside, at));
+            parts.push(plain(
+                vec![egg(&front, [0.12, 0.27, 0.09])],
+                0.0,
+                inside,
+                at,
+            ));
         }
         PetEars::Round => {
-            let at = head.place.moved([side * head.r[0] * 0.72, head.r[1] * 0.78 * perk, 0.0]);
+            let at = head
+                .place
+                .moved([side * head.r[0] * 0.72, head.r[1] * 0.78 * perk, 0.0]);
             skin.push(egg(&at, [0.29, 0.29, 0.16]));
             let front = at.moved([0.0, 0.0, 0.1]);
             parts.push(plain(vec![egg(&front, [0.17, 0.17, 0.1])], 0.0, inside, at));
@@ -195,7 +209,12 @@ fn ear(
             let mid = at.moved([0.0, 0.52, back * 0.5]);
             skin.push(egg(&mid, [0.2, 0.62, 0.13]));
             let front = mid.moved([0.0, 0.0, 0.08]);
-            parts.push(plain(vec![egg(&front, [0.105, 0.44, 0.09])], 0.0, inside, at));
+            parts.push(plain(
+                vec![egg(&front, [0.105, 0.44, 0.09])],
+                0.0,
+                inside,
+                at,
+            ));
         }
         PetEars::Floppy => {
             let swing = 0.1 * (hold.t * 2.1 + side).sin() * hold.walk + t;

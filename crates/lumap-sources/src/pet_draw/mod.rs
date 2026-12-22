@@ -70,7 +70,7 @@ impl Sheet {
 const LEAN: f64 = 0.6;
 
 /// Draws `cfg`'s pet as it is at `moment` on a picture of this size. `t` is the frame clock.
-pub(crate) fn draw(
+pub fn draw(
     cfg: &PetConfig,
     build: &PetBuild,
     moment: &PetMoment,
@@ -106,11 +106,7 @@ pub(crate) fn draw(
 /// The pet alone, in the middle of a small picture: for a tile or a button.
 #[must_use]
 pub fn portrait(cfg: &PetConfig, t: f64, width: u32, height: u32) -> Frame {
-    let build = cfg
-        .look
-        .clone()
-        .unwrap_or_default()
-        .build(cfg.color);
+    let build = cfg.look.clone().unwrap_or_default().build(cfg.color);
     let still = PetConfig {
         pose: lumap_core::pet::PetPose::Idle,
         path: vec![[0.0, 0.9], [1.0, 0.9]],
@@ -193,7 +189,10 @@ fn window(sheet: &Sheet, bounds: [f32; 4], ground: f32, pool: f32) -> Window {
         hi = [hi[0].max(px), hi[1].max(py)];
     }
     let fit = |v: f32, most: u32| v.clamp(0.0, most as f32) as usize;
-    let (left, top) = (fit(lo[0].floor(), sheet.width), fit(lo[1].floor(), sheet.height));
+    let (left, top) = (
+        fit(lo[0].floor(), sheet.width),
+        fit(lo[1].floor(), sheet.height),
+    );
     Window {
         left,
         top,
@@ -209,7 +208,11 @@ fn paint(sheet: &Sheet, build: &PetBuild, figure: Figure, ground: f32, opacity: 
         rgba: vec![0; sheet.width as usize * sheet.height as usize * 4],
     };
     let figure = Figure {
-        parts: figure.parts.into_iter().map(|p| lifted(p, figure.lift)).collect(),
+        parts: figure
+            .parts
+            .into_iter()
+            .map(|p| lifted(p, figure.lift))
+            .collect(),
         lamps: figure
             .lamps
             .iter()
@@ -248,10 +251,7 @@ fn paint(sheet: &Sheet, build: &PetBuild, figure: Figure, ground: f32, opacity: 
             let mut c = [own[0], own[1], own[2]];
             let mut a = own[3];
             if left > 0.002 {
-                let (wx, wy) = sheet.world(
-                    (win.left + x) as f32 + 0.5,
-                    (win.top + y) as f32 + 0.5,
-                );
+                let (wx, wy) = sheet.world((win.left + x) as f32 + 0.5, (win.top + y) as f32 + 0.5);
                 let pool = pool(&figure, build, wx, wy + ground, ground);
                 let edge = (win.margin(sheet, x, y) / (0.2 * sheet.unit)).min(1.0);
                 let halo = halo.at(x, y);

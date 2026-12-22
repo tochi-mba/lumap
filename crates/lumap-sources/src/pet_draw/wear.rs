@@ -62,7 +62,12 @@ pub fn hat(parts: &mut Vec<Part>, build: &PetBuild, head: &Head) {
             };
             parts.push(plain(vec![drum(0.07, [0.5, 0.06, 0.5])], 0.0, felt, top));
             parts.push(plain(vec![drum(0.36, [0.31, 0.3, 0.31])], 0.0, felt, top));
-            parts.push(plain(vec![drum(0.17, [0.335, 0.08, 0.335])], 0.0, GOLD, top));
+            parts.push(plain(
+                vec![drum(0.17, [0.335, 0.08, 0.335])],
+                0.0,
+                GOLD,
+                top,
+            ));
         }
         PetHat::Beanie => {
             let mid = top.moved([0.0, 0.05, 0.0]);
@@ -73,7 +78,12 @@ pub fn hat(parts: &mut Vec<Part>, build: &PetBuild, head: &Head) {
                 Paint::Bands(dye, mix3(dye, WHITE, 0.55), 0.13),
                 top,
             ));
-            parts.push(plain(vec![egg(&mid, [wide * 1.06, 0.13, head.r[2] * 0.9])], 0.0, WHITE, top));
+            parts.push(plain(
+                vec![egg(&mid, [wide * 1.06, 0.13, head.r[2] * 0.9])],
+                0.0,
+                WHITE,
+                top,
+            ));
             parts.push(plain(vec![ball(p(0.0, 0.52, 0.0), 0.14)], 0.0, WHITE, top));
         }
         PetHat::Crown => {
@@ -111,7 +121,12 @@ pub fn hat(parts: &mut Vec<Part>, build: &PetBuild, head: &Head) {
                 felt,
                 top,
             ));
-            parts.push(plain(vec![egg(&top.moved([0.0, 0.14, 0.0]), [0.345, 0.07, 0.345])], 0.0, GOLD, top));
+            parts.push(plain(
+                vec![egg(&top.moved([0.0, 0.14, 0.0]), [0.345, 0.07, 0.345])],
+                0.0,
+                GOLD,
+                top,
+            ));
         }
     }
 }
@@ -140,7 +155,12 @@ pub fn neck(parts: &mut Vec<Part>, build: &PetBuild, hold: &Bearing, neck: Place
             ));
         }
         PetNeck::Collar => {
-            parts.push(plain(vec![egg(&neck, [r * 1.05, 0.09, r * 1.05])], 0.0, dye, neck));
+            parts.push(plain(
+                vec![egg(&neck, [r * 1.05, 0.09, r * 1.05])],
+                0.0,
+                dye,
+                neck,
+            ));
             let tag = neck.moved([0.0, -0.16, r * 1.02]);
             parts.push(plain(vec![egg(&tag, [0.13, 0.13, 0.07])], 0.0, GOLD, neck));
         }
@@ -156,7 +176,12 @@ pub fn neck(parts: &mut Vec<Part>, build: &PetBuild, hold: &Bearing, neck: Place
             };
             parts.push(plain(vec![wing(-1.0), wing(1.0)], 0.03, dye, neck));
             let c = mix3(dye, WHITE, 0.45);
-            parts.push(plain(vec![ball(at.moved([0.0, 0.0, 0.09]).at, 0.09)], 0.0, c, neck));
+            parts.push(plain(
+                vec![ball(at.moved([0.0, 0.0, 0.09]).at, 0.09)],
+                0.0,
+                c,
+                neck,
+            ));
         }
     }
 }
@@ -169,9 +194,7 @@ pub fn glasses(parts: &mut Vec<Part>, build: &PetBuild, head: &Head, eyes: Eyes)
     let rim = mix3(cloth(build), WHITE, 0.35);
     let mut inner = Vec::new();
     for side in [-1.0_f32, 1.0] {
-        let on = head
-            .on(side * eyes.round, eyes.up)
-            .moved([0.0, 0.0, 0.1]);
+        let on = head.on(side * eyes.round, eyes.up).moved([0.0, 0.0, 0.1]);
         let r = [eyes.r[0] * 1.2, eyes.r[1] * 1.14];
         parts.push(plain(
             vec![Solid::Hoop {
@@ -186,9 +209,15 @@ pub fn glasses(parts: &mut Vec<Part>, build: &PetBuild, head: &Head, eyes: Eyes)
         inner.push(on.point([-side * r[0], 0.02, 0.0]));
     }
     let up = scale(head.place.up, 0.05);
-    let mid = add(scale(add(inner[0], inner[1]), 0.5), add(up, scale(head.place.ahead, 0.04)));
+    let mid = add(
+        scale(add(inner[0], inner[1]), 0.5),
+        add(up, scale(head.place.ahead, 0.04)),
+    );
     parts.push(plain(
-        vec![rod(inner[0], mid, 0.034, 0.034), rod(mid, inner[1], 0.034, 0.034)],
+        vec![
+            rod(inner[0], mid, 0.034, 0.034),
+            rod(mid, inner[1], 0.034, 0.034),
+        ],
         0.02,
         rim,
         head.place,

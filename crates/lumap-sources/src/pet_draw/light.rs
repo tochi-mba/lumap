@@ -3,7 +3,7 @@
 //! black is no light and would look like a hole.
 
 use super::shapes::{add, dot, mix, mix3, scale, step, Hit, Place, V3};
-use lumap_core::pet::{PetBuild, PetEyes, PetMade, PetPattern};
+use lumap_core::pet::{PetBuild, PetEyes, PetKind, PetMade, PetPattern};
 
 /// What covers a part.
 #[derive(Debug, Clone, Copy)]
@@ -74,8 +74,16 @@ fn noise(x: f32, y: f32) -> f32 {
     )
 }
 
+/// Whether a kind stands up and faces the room, rather than showing its side.
+fn stands_up(kind: PetKind) -> bool {
+    matches!(
+        kind,
+        PetKind::Owl | PetKind::Slime | PetKind::Ghost | PetKind::Octopus | PetKind::Robot
+    )
+}
+
 /// How much of a mark is at `p` on the coat (part's own terms).
-fn mark(pattern: PetPattern, p: V3) -> f32 {
+fn mark(pattern: PetPattern, upright: bool, p: V3) -> f32 {
     match pattern {
         PetPattern::Plain => 0.0,
         PetPattern::Spots => {
@@ -86,6 +94,11 @@ fn mark(pattern: PetPattern, p: V3) -> f32 {
             let size = 0.25 + 0.1 * noise(cell * 3.1 + 0.5, row * 5.3 + 0.5);
             let off = (u - cell - 0.5).hypot(v - row - 0.5);
             step(size + 0.05, size - 0.05, off)
+        }
+        PetPattern::Stripes if upright => {
+            // Round it, like a bee's: across its back would be a stain on its brow.
+            let wave = ((p[1] + 0.06 * (p[0] * 3.0).cos()) * 9.0).sin();
+            step(0.25, 0.5, wave)
         }
         PetPattern::Stripes => {
             let bend = 0.25 * (p[1] * 3.0).sin();
@@ -168,7 +181,7 @@ impl Dye<'_> {
                 let pale = step(belly + 0.2, belly - 0.2, p[1] + under * 0.12);
                 let mut c = b.main;
                 if marks {
-                    c = mix3(c, self.marks(), mark(b.pattern, p));
+                    c = mix3(c, self.marks(), mark(b.pattern, stands_up(b.kind), p));
                 }
                 (mix3(c, b.second, pale * 0.9), true)
             }
@@ -177,12 +190,18 @@ impl Dye<'_> {
                 cheeks,
                 mouth,
             } => {
-                let pale = step(1.0, 0.72, (p[0] / 0.36).hypot((p[1] - muzzle[0]) / muzzle[1].max(0.05)));
+                let pale = step(
+                    1.0,
+                    0.72,
+                    (p[0] / 0.36).hypot((p[1] - muzzle[0]) / muzzle[1].max(0.05)),
+                );
                 let mut c = b.main;
                 if matches!(b.pattern, PetPattern::Stripes | PetPattern::Patches) {
                     // Three bars on the brow, or one dark eye.
                     let brow = if b.pattern == PetPattern::Stripes {
-                        step(0.2, 0.32, p[1]) * step(0.3, 0.7, (p[0] * 17.0).cos()) * step(0.3, 0.24, p[0].abs())
+                        step(0.2, 0.32, p[1])
+                            * step(0.3, 0.7, (p[0] * 17.0).cos())
+                            * step(0.3, 0.24, p[0].abs())
                     } else {
                         step(0.36, 0.3, (p[0] - 0.32).hypot(p[1] - 0.06))
                     };
@@ -256,7 +275,11 @@ impl Dye<'_> {
             let bow = if eye.glad > 0.5 { -0.75 } else { 0.55 };
             let line = (v - bow * u * u + bow * 0.4).abs();
             let on = step(0.3, 0.16, line) * step(0.95, 0.8, u.abs());
-            let ink = if neon { mix3(self.build.main, WHITE, 0.4) } else { deep(self.build.main, 0.2) };
+            let ink = if neon {
+                mix3(self.build.main, WHITE, 0.4)
+            } else {
+                deep(self.build.main, 0.2)
+            };
             return mix3(coat, ink, on);
         }
         let mut c = match eye.style {
@@ -290,7 +313,11 @@ impl Dye<'_> {
                 }
             }
         };
-        let widest = if eye.style == PetEyes::Dreamy { 0.6 } else { 1.0 };
+        let widest = if eye.style == PetEyes::Dreamy {
+            0.6
+        } else {
+            1.0
+        };
         let lid = mix(-1.1, 1.15, eye.open.min(widest)) + 0.34 * (0.7 - u * u);
         let shut = step(lid - 0.05, lid + 0.05, v);
         c = mix3(c, coat, shut);

@@ -196,13 +196,7 @@ fn a_planted_foot_stays_where_it_is() {
     let mut last: Option<(f32, f32)> = None;
     for i in 0..400 {
         let m = moment(1.0 + f64::from(i) * 0.002);
-        let hold = Bearing::of(
-            PetKind::Cat,
-            &m,
-            lumap_core::pet::PetMood::Calm,
-            1.0,
-            unit,
-        );
+        let hold = Bearing::of(PetKind::Cat, &m, lumap_core::pet::PetMood::Calm, 1.0, unit);
         let (ahead, up) = hold.foot(1.15, 0.25, 0.62, 0.2);
         let place = hold.walked + ahead;
         if let Some((was, was_up)) = last {
@@ -226,5 +220,9 @@ fn a_small_portrait_shows_the_whole_pet() {
         assert!(t > 0, "{kind:?} is not cut off at the top");
     }
     let tiny = portrait(&PetConfig::default(), f64::NAN, 1, 1);
-    assert_eq!((tiny.width, tiny.height), (16, 16), "never too small to draw");
+    assert_eq!(
+        (tiny.width, tiny.height),
+        (16, 16),
+        "never too small to draw"
+    );
 }

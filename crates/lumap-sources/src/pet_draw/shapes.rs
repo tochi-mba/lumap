@@ -147,7 +147,11 @@ pub enum Solid {
         round: f32,
     },
     /// A thin hoop.
-    Hoop { place: Place, r: [f32; 2], wire: f32 },
+    Hoop {
+        place: Place,
+        r: [f32; 2],
+        wire: f32,
+    },
 }
 
 /// An egg with radii `r` (across, up, ahead) at `place`.
@@ -167,7 +171,10 @@ pub fn egg(place: &Place, r: V3) -> Solid {
         at: place.at,
         q,
         half: [0, 1].map(|i| {
-            let s = axes.iter().zip(r).fold(0.0, |s, (a, r)| s + (a[i] * r).powi(2));
+            let s = axes
+                .iter()
+                .zip(r)
+                .fold(0.0, |s, (a, r)| s + (a[i] * r).powi(2));
             s.sqrt()
         }),
     }
@@ -221,11 +228,13 @@ impl Solid {
                 at[1] + half[1],
             ],
             Self::Rod { a, b, ra, rb } => join(around(*a, *ra), around(*b, *rb)),
-            Self::Chain(p) => p.iter().fold(NOWHERE, |b, (at, r)| join(b, around(*at, *r))),
+            Self::Chain(p) => p
+                .iter()
+                .fold(NOWHERE, |b, (at, r)| join(b, around(*at, *r))),
             Self::Block { place, half, .. } => around(place.at, dot(*half, *half).sqrt()),
-            Self::Sheet { corners, round, .. } => corners.iter().fold(NOWHERE, |b, c| {
-                join(b, around([c[0], c[1], 0.0], *round))
-            }),
+            Self::Sheet { corners, round, .. } => corners
+                .iter()
+                .fold(NOWHERE, |b, c| join(b, around([c[0], c[1], 0.0], *round))),
             Self::Hoop { place, r, wire } => around(place.at, r[0].max(r[1]) + wire),
         }
     }
@@ -438,10 +447,7 @@ fn hoop_at(place: &Place, r: [f32; 2], wire: f32, x: f32, y: f32) -> Hit {
     Hit {
         d,
         z: place.at[2] + dz + wire * rise - d.max(0.0) * FALL,
-        n: unit(add(
-            scale(place.turn(out), 1.0 / r[0]),
-            [0.0, 0.0, rise],
-        )),
+        n: unit(add(scale(place.turn(out), 1.0 / r[0]), [0.0, 0.0, rise])),
     }
 }
 
@@ -478,9 +484,15 @@ pub fn melted(solids: &[&Solid], melt: f32, x: f32, y: f32) -> Hit {
             Some(_) if melt <= 0.0 => {
                 let a = all.unwrap_or(h);
                 if h.z > a.z {
-                    Hit { d: h.d.min(a.d), ..h }
+                    Hit {
+                        d: h.d.min(a.d),
+                        ..h
+                    }
                 } else {
-                    Hit { d: h.d.min(a.d), ..a }
+                    Hit {
+                        d: h.d.min(a.d),
+                        ..a
+                    }
                 }
             }
             Some(a) => {

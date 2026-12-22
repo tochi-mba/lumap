@@ -145,7 +145,9 @@ impl Bearing {
                 (wander(t, 2.3, 7) * 0.3 + up * 0.5) * (1.0 - greet),
             ],
             open: mix(blink(t, mood), 0.0, nap),
-            glad: greet * step(0.4, 0.6, (clock * 0.35).fract()) * step(1.0, 0.9, (clock * 0.35).fract()),
+            glad: greet
+                * step(0.4, 0.6, (clock * 0.35).fract())
+                * step(1.0, 0.9, (clock * 0.35).fract()),
             breath: (clock * mix(1.9 * beat, 1.2, nap)).sin(),
             walk,
             sit: much(PetAct::Sit),

@@ -134,14 +134,19 @@ fn body(build: &PetBuild, hold: &Bearing, s: &Shape, hop: (f32, f32, f32)) -> Bo
         - squash
         - 0.02 * sit
         - hold.nap * (s.high - b[1] * 0.86);
-    let pitch = 0.62 * sit + 0.42 * hold.rising * hold.air - 0.32 * stretch
-        + 0.2 * hop.2.min(0.0) * -1.0;
+    let pitch =
+        0.62 * sit + 0.42 * hold.rising * hold.air - 0.32 * stretch + 0.2 * hop.2.min(0.0) * -1.0;
     let puff = 1.0 + 0.02 * hold.breath * (1.0 + hold.nap);
     let ahead = -0.12 * sit;
     let yaw = hold.yaw;
     let flat = Place::new([0.0; 3], yaw, 0.0, 0.0);
     Body {
-        place: Place::new(add(flat.point([0.0, 0.0, ahead]), [0.0, y, 0.0]), yaw, pitch, 0.0),
+        place: Place::new(
+            add(flat.point([0.0, 0.0, ahead]), [0.0, y, 0.0]),
+            yaw,
+            pitch,
+            0.0,
+        ),
         r: [
             b[0] * puff * (1.0 + 0.1 * hold.nap),
             b[1] * puff * (1.0 + 0.12 * sit),
@@ -171,7 +176,11 @@ fn legs(
     let thick = s.legs[2];
     let paw = [thick * 1.12, thick * 0.78, thick * 1.45];
     let lead = if hold.facing < 0.0 { -1.0 } else { 1.0 };
-    let bow = if build.kind == PetKind::Cat { trick(hold) } else { 0.0 };
+    let bow = if build.kind == PetKind::Cat {
+        trick(hold)
+    } else {
+        0.0
+    };
     BEATS
         .iter()
         .map(|&(end, side, when)| {
@@ -218,7 +227,8 @@ fn legs(
                 foot = mix3(foot, high, hold.greet);
                 hip = mix3(
                     hip,
-                    body.place.point([side * body.r[0] * 0.75, 0.2, body.r[2] * 0.7]),
+                    body.place
+                        .point([side * body.r[0] * 0.75, 0.2, body.r[2] * 0.7]),
                     hold.greet,
                 );
             }
@@ -246,18 +256,15 @@ fn curve(p: [V3; 4], ra: f32, rb: f32, bulge: f32) -> Solid {
             .iter()
             .zip(w)
             .fold([0.0; 3], |s, (p, w)| add(s, scale(*p, w)));
-        (sum, mix(ra, rb, t) + bulge * (t * std::f32::consts::PI).sin())
+        (
+            sum,
+            mix(ra, rb, t) + bulge * (t * std::f32::consts::PI).sin(),
+        )
     };
     Solid::Chain((0..=PIECES).map(at).collect())
 }
 
-fn tail(
-    figure: &mut Figure,
-    skin: &mut Vec<Solid>,
-    build: &PetBuild,
-    hold: &Bearing,
-    body: &Body,
-) {
+fn tail(figure: &mut Figure, skin: &mut Vec<Solid>, build: &PetBuild, hold: &Bearing, body: &Body) {
     let quick = if build.kind == PetKind::Dog { 4.2 } else { 1.5 };
     let quick = quick * hold.beat * (1.0 + 0.8 * hold.greet);
     let wag = (hold.t * quick).sin() * (0.16 + 0.1 * hold.greet) * (1.0 - hold.nap);
@@ -354,9 +361,17 @@ fn tail(
 
 /// The light on a tail's tip. During Mote's trick it lets go, and circles its head.
 fn spark(figure: &mut Figure, build: &PetBuild, hold: &Bearing, tip: V3) {
-    let away = if build.kind == PetKind::Mote { trick(hold) } else { 0.0 };
+    let away = if build.kind == PetKind::Mote {
+        trick(hold)
+    } else {
+        0.0
+    };
     let a = hold.trick_at * 3.0 * std::f32::consts::TAU;
-    let round = [a.sin() * 1.15 + 0.3 * hold.facing, 2.0 + 0.3 * (a * 0.5).sin(), a.cos() * 1.1];
+    let round = [
+        a.sin() * 1.15 + 0.3 * hold.facing,
+        2.0 + 0.3 * (a * 0.5).sin(),
+        a.cos() * 1.1,
+    ];
     let at = mix3(tip, round, away);
     let on = 0.85 + 0.15 * (hold.t * 2.3).sin();
     figure.parts.push(Part {
@@ -384,7 +399,10 @@ fn fin(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Body, root:
                 let k = i as f32 / 8.0;
                 let wide = mix(r[0], r[2], k) + r[1] * (k * std::f32::consts::PI).sin();
                 let p = at(k);
-                ([p[0], p[1] + up * (k * std::f32::consts::PI).sin(), p[2]], wide)
+                (
+                    [p[0], p[1] + up * (k * std::f32::consts::PI).sin(), p[2]],
+                    wide,
+                )
             })
             .collect();
         vec![Solid::Chain(bend)]
@@ -422,18 +440,16 @@ fn fin(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Body, root:
 fn wings(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Body) {
     let open = (0.35 + 0.65 * hold.air + 0.35 * hold.greet + 0.35 * trick(hold)).min(1.0)
         * (1.0 - 0.7 * hold.nap);
-    let beat = 0.07 * (hold.t * 1.6).sin()
-        + (0.5 * hold.air + 0.25 * hold.greet) * (hold.t * 13.0).sin();
+    let beat =
+        0.07 * (hold.t * 1.6).sin() + (0.5 * hold.air + 0.25 * hold.greet) * (hold.t * 13.0).sin();
     let level = Place::new([0.0; 3], hold.yaw, 0.0, 0.0);
     for side in [-1.0_f32, 1.0] {
         let far = (side * hold.yaw.sin() * 1.3).clamp(-1.0, 1.0);
         let back = mix(0.95, 0.1, 0.5 + 0.5 * far);
         let out = super::shapes::unit(level.turn([side * 0.8, 0.0, -back]));
-        let root = body.place.point([
-            side * body.r[0] * 0.5,
-            body.r[1] * 0.72,
-            0.1,
-        ]);
+        let root = body
+            .place
+            .point([side * body.r[0] * 0.5, body.r[1] * 0.72, 0.1]);
         let lift = 0.5 + 0.35 * open + beat;
         let (s, c) = lift.sin_cos();
         // `long` out along the leading edge, `down` back from it.
@@ -481,18 +497,23 @@ fn wings(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Body) {
 fn throat(figure: &mut Figure, build: &PetBuild, hold: &Bearing, head: &Head, chest: V3) {
     let puff = trick(hold);
     let on = 0.4 + 0.25 * (hold.t * 1.5).sin() + 0.5 * puff;
-    figure.lamps.push((chest, 0.5 + 0.12 * puff, scale(build.glow, on)));
+    figure
+        .lamps
+        .push((chest, 0.5 + 0.12 * puff, scale(build.glow, on)));
     if puff > 0.01 {
         for i in 0..7 {
             let k = (hold.t * 0.9 + i as f32 * 0.143).fract();
             let wobble = (i as f32 * 2.4).sin() * 0.3 * k;
             let at = add(
                 head.at([0.0, -0.3, 1.5]),
-                head.place.turn([wobble, 0.35 * k * k + wobble * 0.5, 0.95 * k]),
+                head.place
+                    .turn([wobble, 0.35 * k * k + wobble * 0.5, 0.95 * k]),
             );
             let size = 0.13 * (1.0 - k) * puff;
             if size > 0.01 {
-                figure.lamps.push((at, size * 3.0, scale(build.glow, 0.8 * (1.0 - k))));
+                figure
+                    .lamps
+                    .push((at, size * 3.0, scale(build.glow, 0.8 * (1.0 - k))));
                 figure.parts.push(Part {
                     solids: vec![ball(at, size)],
                     melt: 0.0,
@@ -617,14 +638,23 @@ fn head(build: &PetBuild, hold: &Bearing, s: &Shape, body: &Body) -> Head {
     let sit = hold.sit + hold.greet;
     let low = build.kind == PetKind::Axolotl;
     let level = Place::new(body.place.at, hold.yaw, 0.0, 0.0);
-    let bow = if build.kind == PetKind::Cat { trick(hold) } else { 0.0 };
+    let bow = if build.kind == PetKind::Cat {
+        trick(hold)
+    } else {
+        0.0
+    };
     let ahead = s.neck[0] * mix(0.9, 1.12, build.body as f32) - if low { 0.0 } else { 0.24 * sit }
         + 0.1 * bow;
-    let up = s.neck[1] + if low { 0.04 } else if build.kind == PetKind::Dragon {
+    let up = s.neck[1]
+        + if low {
+            0.04
+        } else if build.kind == PetKind::Dragon {
             -0.12 * sit
         } else {
             0.12 * sit
-        } - 0.1 * hold.crouch - 0.5 * bow
+        }
+        - 0.1 * hold.crouch
+        - 0.5 * bow
         + 0.18 * hold.air * hold.rising;
     let awake = level.point([0.0, up, ahead]);
     // Asleep the chin is on the ground, beside its paws.
@@ -643,12 +673,13 @@ fn features(figure: &mut Figure, build: &PetBuild, hold: &Bearing, s: &Shape, he
     let mut muzzle_at = [0.0, 0.0];
     let mut mouth = [0.0, 0.0];
     if s.muzzle[2] > 0.0 {
-        let on = head
-            .place
-            .moved([0.0, s.low, head.r[2] * 0.84]);
+        let on = head.place.moved([0.0, s.low, head.r[2] * 0.84]);
         skin.push(egg(&on, s.muzzle));
         muzzle_at = [s.low, s.muzzle[1] * 1.45];
-        mouth = [s.low - s.muzzle[1] * 0.12 - s.nose * 0.5, 0.13 + 0.4 * s.nose];
+        mouth = [
+            s.low - s.muzzle[1] * 0.12 - s.nose * 0.5,
+            0.13 + 0.4 * s.nose,
+        ];
         let front = on.moved([0.0, s.muzzle[1] * 0.42, s.muzzle[2] * 0.92]);
         if s.nose > 0.0 {
             face::nose(parts, build, front, s.nose);

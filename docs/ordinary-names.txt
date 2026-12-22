@@ -84,6 +84,7 @@ Additional & role cameras
 Adjust Light solid
 Advanced
 Advanced network settings
+Aerial
 After 1 hour
 After 15 minutes
 After 2 hours
@@ -157,6 +158,7 @@ Approaching controller
 Approve
 Arrange
 Arrange the projectors across the displays (T)
+Arrow
 Arrows / Tab
 As long as the music
 As sent
@@ -184,9 +186,12 @@ Automatic
 Autumn lanterns
 Avatar style
 Away
+Axolotl
+Baby
 Back
 Back to 1
 Back to four corners
+Back to plain
 Back to the drawn face
 Backing darkness
 Backing plate behind the words
@@ -202,6 +207,7 @@ Battery low -> Status panel
 Battery recovers
 Battery threshold
 Bauhaus
+Bean
 Beat and energy
 Bed
 Bedside control
@@ -214,6 +220,7 @@ Bend into a curve
 Bend it
 Best AI spot
 Between hours
+Big
 Bind Cancel
 Bind Confirm
 Bind Grab
@@ -221,6 +228,7 @@ Bind Next Item
 Bind Open
 Bind Previous Item
 Bind Quick Pin
+Biscuit
 Black
 Blend
 Blend check (white)
@@ -241,6 +249,7 @@ Bottom
 Bottom left
 Bottom right
 Bouncing light
+Bow tie
 Break minutes
 Breathe
 Breathe in
@@ -270,11 +279,15 @@ Browse...
 Brush
 Bumped
 Built-in game mode
+Bunny
+Bushy
 Busy
+Button
 Button glyphs
 Button scale
 Buzz when an arc strikes it
 By hand
+By itself
 By shape
 By the hour
 Called
@@ -311,6 +324,7 @@ Card
 Cast / Flick-to-wall
 Cast this URL
 Cast URL
+Cat
 Catch-up on start/wake: off
 Catch-up on start/wake: on
 Centre
@@ -404,7 +418,9 @@ Close output menu
 Close settings
 Close the kit dialog
 Closes this camera and opens it again
+Clover
 Coach tips bar
+Collar
 Colour
 Colour A
 Colour B
@@ -415,6 +431,7 @@ Combine all into one
 Combine into one surface
 Comes back after
 Comes on between shows by itself
+Comet
 Comfortable
 Compact
 Companion / AI
@@ -477,6 +494,7 @@ Cross / A
 Crossfading 400 ms
 Crosshair
 Crowd
+Crown
 Ctrl+[ / Ctrl+]
 Ctrl+K · Esc
 Ctrl+N / Ctrl+O
@@ -484,6 +502,7 @@ Ctrl+S / Ctrl+Shift+S
 Ctrl+Y / Ctrl+Shift+Z
 Ctrl+Y or Ctrl+Shift+Z
 Curious
+Curl
 Curve grid
 Curve patches across
 Curve patches down
@@ -561,11 +580,13 @@ Dock
 Dock as floating editor PiP
 Documentation
 Does not see it
+Dog
 Dome over Your Mug
 Dome size
 Done
 Done in the open show
 Done placing
+Doodle
 Door slam
 Doorbell -> Double Tap & Gold
 Doorbell / Double
@@ -575,6 +596,7 @@ Download update
 Downloading and verifying securely in the background...
 Drag handle / body
 Drag to reorder song
+Dragon
 Draw at this computer
 Draw it over the layer above
 Draw it over the piece above it
@@ -585,10 +607,12 @@ Drawing
 Drawing webcam
 Drawing webcam preview
 Drawing webcam preview, not live
+Dreamy
 Drifting colours
 Drop group to send to back
 Drop here to send to back
 Drop to add to the show
+Dumpling
 Duplicate
 Duplicate  (Ctrl+D)
 Duplicate all
@@ -601,6 +625,8 @@ Dusk
 Dwell hold time
 Dying
 Earlier
+Ears or horns
+Echo
 Edges
 Edges and corners
 Edges from
@@ -615,6 +641,7 @@ Edit piece...
 Editor
 Editorial
 Effect
+Ember
 Empty
 Empty = notification title/body
 Empty duration
@@ -671,6 +698,7 @@ Export Complete Game Kit...
 Export mapping...
 Expressive face
 Eye-safe beam dimming with
+Eyes
 Eyes open layer
 Eyes shut layer
 Facade
@@ -689,11 +717,13 @@ Far away
 Feed 1920x1080 at 60 fps
 Feedback off
 Feel it
+Fig
 Fill about this much
 Fill monitor ...
 Fill the whole picture
 Film
 Films the wall through the camera (R)
+Fin
 Final 10 s countdown ticks
 Find it with the camera
 Find show
@@ -735,6 +765,7 @@ Flips the camera's picture left to right
 Flips this camera's picture left to right
 Floating
 Floating window
+Floppy
 Focus
 FOCUS 25:00
 Focus active
@@ -771,6 +802,7 @@ Full
 Full Co-Pilot model
 FULL WALL
 Fullscreen
+Fur
 G / S
 GALLERY
 Game
@@ -782,11 +814,18 @@ Gap
 Gap (px)
 Gap (s)
 Getting the camera ready
+Ghost
+Giant
+Gills
+Give it a name
 Give its seat away
+Gizmo
+Glasses
 Glow
 Glow brightness
 Glow colour
 Glow with the room's colour
+Glowing
 Glowing orb
 Go here next
 Go live anyway
@@ -826,6 +865,7 @@ Hands
 Hands cannot be followed here
 Hands clock
 Happy
+Hat
 Head bob
 Head layer
 Heartbeat
@@ -859,8 +899,10 @@ Home Assistant / hub address
 Home Assistant light
 Home Assistant service as domain.service
 Home Assistant service call (/api/services)
+Honey
 Hook ID
 Hook name
+Horns
 Hour
 Hour (0 to 23)
 Hour strike mode
@@ -882,6 +924,7 @@ I heard nothing
 I see someone
 Idle
 Idle sleep (s)
+Iggy
 Ignore
 Illusion colour
 Illusions
@@ -903,7 +946,6 @@ Intensity
 Interaction sound pack
 Interaction sound volume
 Interactive mode
-Interactive room mascot with poses and moods
 Intro
 It can be
 It costs
@@ -921,8 +963,10 @@ Its role
 Its sharpening
 Its sounds heard
 Its window fills its display
+Jelly
 Join (network)
 Jump to pin
+Juno
 Just now
 Kaleidoscope
 Keep all ... separate
@@ -954,6 +998,7 @@ Keyframe heavy motor
 Keyframe light motor
 Keyframe time
 Kitchen
+Kiwi
 Knock again
 Knock next speaker
 L-corner desk
@@ -1019,6 +1064,7 @@ Light on the room's edges
 Light speed
 Light stays off this object
 Light sweep
+Light tip
 Lighting the wall to find the projection
 Line colour
 Link stays open
@@ -1057,7 +1103,9 @@ Lock or unlock (L)
 Lock or unlock the selected surface
 Locked beam
 Locked while the show is live
+Lolly
 Lon
+Long
 Look & Feel
 Look closer
 Look closer with the camera
@@ -1076,8 +1124,10 @@ Loud Buzz (12 Hz)
 Low
 Low laptop battery threshold
 LS
+Luna
 LYRICS
 Made
+Made of
 Main
 Main camera
 Main display
@@ -1086,6 +1136,7 @@ Make a show by itself
 Make a surface
 Make one projector per display
 Make unique
+Mango
 Manual
 Manual / AI only
 Manual 4-corner pin
@@ -1111,6 +1162,7 @@ Maximum blur threshold
 Measure from white photo
 Measured Scan Light
 Measuring frame timing...
+Medium
 Memory pin
 Memory pin options
 Memory Pins
@@ -1121,6 +1173,7 @@ Menu haptics
 Menu skin
 Message
 Messages -> Flash hallway
+Metal
 Microphone
 Midday
 Midnight (0%)
@@ -1135,8 +1188,10 @@ Mirror
 Mirror left and right
 Mirror the picture
 Missing on the disk: ...
+Mist
 Mobile devices
 Mobile hotspot
+Mochi
 Moments
 Monday
 MONO
@@ -1196,6 +1251,7 @@ Named pin to avoid
 Nature
 Neon
 Neon Cyan
+Neon line
 Neutral
 Never
 Never speaks
@@ -1250,6 +1306,7 @@ Nobody could win it
 Noise
 None
 None active
+Noodle
 Normal
 NOT FULL SCREEN
 Not great here - see below
@@ -1280,11 +1337,13 @@ Nudge
 Nudged
 Number
 Object
+Octopus
 Off
 Off (full performance)
 Off (manual only)
 Off the displays (floating)
 Offline
+Olive
 Omit this speaker from room panning
 On
 On or off
@@ -1330,6 +1389,7 @@ Or drag across the camera picture
 Orb
 Orbit
 Organic
+Otto
 Out of date
 Outline
 Outline mapped surfaces
@@ -1337,8 +1397,10 @@ Outline: the projector's light, all in view
 Output & Wall Routing
 Output: Off
 Outside mapped surfaces
+Oval
 Overlap 384x1080 px
 Override ends after empty
+Owl
 P1 has no display yet
 Pace
 Packs
@@ -1352,9 +1414,11 @@ Parked
 Part of the day
 Participating cameras
 Party
+Party hat
 Passes
 Paste & Send Clipboard
 Paste surface here
+Patches
 Path
 Path to folder or file
 Patrol speed
@@ -1369,8 +1433,11 @@ Pause the lab
 Pause timer
 PAUSED
 Peak
+Pebble
 People in the room
 Permission
+Pet name
+Pet pattern
 Petals
 Pet
 Pet colour
@@ -1385,6 +1452,7 @@ Pick no piece
 Pick sound...
 Pick tool
 Pick track...
+Pickle
 Picture brightness
 Picture size
 Piece all day
@@ -1401,12 +1469,15 @@ Pin tool
 Pin virtual controller here
 Pinch hold delay
 Pinned here
+Pip
 Pitch Dark
+Pixel
 Place it by hand
 Place on free displays
 Placement
 Placement reminder (optional)
 Places better left dark
+Plain
 Plain (one line)
 Plain name (e.g. VLC)
 Plasma storm
@@ -1430,6 +1501,7 @@ Playlist
 PlayStation controllers
 PM
 Point
+Pointed
 Pop out
 Portal
 Pose
@@ -1475,6 +1547,8 @@ Projector: not full screen
 Projector: off
 Projector: on
 Projector: unplugged
+Pudding
+Puff
 Pull 1080p SD card clip from (camera)
 Pulse
 Pulse speed
@@ -1495,6 +1569,7 @@ Quiet for an hour
 Quiet hours active window
 Quit without saving
 R1 / RB
+Radish
 Radius
 Rain on the window
 Rainbow
@@ -1627,6 +1702,7 @@ Rich (chip, plate, entrance)
 Right bookshelf, aimed at hallway door
 Right-click on the canvas
 RL
+Robot
 Role
 Romance
 Room
@@ -1649,6 +1725,9 @@ Rotate 90°
 Rotate left
 Rotate right
 Rotate to match the projector
+Round
+Round its neck
+Round to long
 Row spacing
 RR
 RS
@@ -1681,6 +1760,7 @@ Saved
 Saved in password store
 Saved spot
 Scale
+Scales
 Scan a projector first
 Scan again
 Scan anyway
@@ -1699,6 +1779,7 @@ Scan without the check
 Scanned carefully for daylight
 Scanning
 Scanning the room
+Scarf
 Scene
 Scene brightness
 Scene to put up
@@ -1714,6 +1795,7 @@ Search effects, looks and media
 Search library
 Seasonal
 Seat
+Second colour
 Seconds
 Seconds per photo
 Seconds without anybody before the room rests
@@ -1865,13 +1947,19 @@ Simulated person height
 Simulated wall (blur + shadows)
 Single-wall bedroom
 Sit
+Size
+Skin
 Skip
 Skip controller
 Skip next
 Sleep
 Sleep after stillness
 Sleepy
+Slim
+Slime
+Slit
 Slowly, for daylight
+Small
 Smart home target
 Smooth
 Snap
@@ -1912,8 +2000,10 @@ Split (Clean | Simulated)
 Split complementary
 Spot
 Spot name
+Spots
 Sprite sheet
 Sprite sheet image
+Sprout
 Square
 Square / X
 Square, with a checkerboard
@@ -1986,6 +2076,7 @@ Studio thresholds
 Studio tools
 Style
 Subwoofer (<80 Hz)
+Suki
 Sun event
 Sun is up
 Sun is up (off: after sunset)
@@ -1997,6 +2088,7 @@ Surface to block
 Surface to hide
 Surfaces & layers
 Surfaces and library
+Surprise me
 Surround
 Swap left and right
 Sweep left to right
@@ -2007,6 +2099,7 @@ Switch margin
 Switch to Projector view
 Sync with scene
 SYSTEM
+Tail
 Take it away
 Take it off the room
 Take dome off
@@ -2086,7 +2179,9 @@ Timing, style & daylight
 Tint
 Title
 TO DO
+Toast
 TODAY
+Tofu
 Toggle confirm on stick release
 Toggle freeze followers in Focus
 Toggle grab carry shimmer
@@ -2110,6 +2205,7 @@ Tools: Pick
 Tools: Pin
 Top
 Top edge of that part
+Top hat
 Top left
 Top right
 Topographic contours
@@ -2134,6 +2230,7 @@ Try it: send
 Try snow
 Try trace
 Tuesday
+Tufts
 Tuned
 Turn into a window
 Turn on
@@ -2161,6 +2258,7 @@ Twenty minutes of movement
 Two colours
 Two projector demo
 Type a short note or reminder first
+Umi
 Unclear is never guessed
 Uncover
 Under
@@ -2196,6 +2294,7 @@ Use these notes
 Use what is on the wall
 Use whole scanned wall
 Value
+Velvet
 Verify & refine
 Vibrate the player's controller
 Vibration
@@ -2210,6 +2309,7 @@ Voice and text
 Voice is not working
 Volume
 VU: no meter
+Waffle
 Waiting
 Waiting for a control
 Waiting for audio...
@@ -2321,12 +2421,15 @@ Wind-down start edge
 Window or display
 Wipe a wall people paint on
 Wireframe
+Wizard hat
+Woolly hat
 Words
 Words follow the frame colour
 Work / break completion chime
 Work mode
 Work mode, Movie night...
 Working out where every pixel lands...
+Wren
 Xbox controllers
 Yes
 Yes, do it
@@ -2338,9 +2441,12 @@ Your photo spots appear here
 Your room
 Your seat
 Yours
+Yuzu
 YYYY-MM-DD or YYYY-MM-DD HH:MM
+Ziggy
 Zoom to this surface
 
+Zuzu
 # Wi-Fi camera guided setup & aiming
 Adapter / IP
 Add Wi-Fi camera
