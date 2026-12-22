@@ -86,6 +86,62 @@ fn forty_slow_frames_towards_a_line_catch_on_it_and_show_it() {
 }
 
 #[test]
+fn a_surface_that_lies_on_a_line_moves_off_it_a_little_and_catches_again_after_it_left() {
+    let _settings = settings_guard();
+    // The bottom lies on the middle of the picture.
+    let (mut h, map) = fitting(quad(0.1, 0.25, 0.35, 0.5), true);
+    let tall = f64::from(map.rect.height());
+    let guides = |h: &Harness<'static, LumapApp>| h.state().canvas.handles.snap_guides.len();
+    let from = map.to_screen(Vec2::new(0.2, 0.4));
+    // 7 points down: less than the reach of a line, and enough to count as a drag.
+    slowly(&mut h, from, egui::vec2(0.0, 7.0));
+    let p = points(&h);
+    assert!((p[2].y - 0.5 - 7.0 / tall).abs() < 1e-4, "{}", p[2].y);
+    assert_eq!(guides(&h), 0, "no line holds it");
+    // Two points off the line, without letting go.
+    h.hover_at(from + egui::vec2(0.0, 2.0));
+    h.run_steps(1);
+    let p = points(&h);
+    assert!((p[2].y - 0.5 - 2.0 / tall).abs() < 1e-4, "{}", p[2].y);
+    assert_eq!(guides(&h), 0);
+    // Away from the line and back: now it holds, and shows.
+    for down in [12.0, 3.0] {
+        h.hover_at(from + egui::vec2(0.0, down));
+        h.run_steps(1);
+    }
+    assert!((points(&h)[2].y - 0.5).abs() < 1e-6);
+    assert_eq!(guides(&h), 1);
+    h.drop_at(from + egui::vec2(0.0, 12.0));
+    settle(&mut h);
+    let p = points(&h);
+    assert!((p[2].y - 0.5 - 12.0 / tall).abs() < 1e-4, "{}", p[2].y);
+    assert!((p[2].x - 0.35).abs() < 1e-9, "only down");
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+}
+
+#[test]
+fn another_surface_dragged_up_to_the_line_one_lies_on_still_catches() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.1, 0.25, 0.35, 0.5), true);
+    let other = h.state_mut().editor.add_surface("left").unwrap();
+    h.state_mut()
+        .editor
+        .set_warp(&other, quad(0.6, 0.12, 0.85, 0.42));
+    h.state_mut().editor.select_surface("wall-left", false);
+    h.state_mut().editor.commit();
+    settle(&mut h);
+    let from = map.to_screen(Vec2::new(0.7, 0.3));
+    let by = egui::vec2(0.0, 0.08 * map.rect.height() - 4.0);
+    slowly(&mut h, from, by);
+    assert_eq!(h.state().canvas.handles.snap_guides.len(), 1);
+    h.drop_at(from + by);
+    settle(&mut h);
+    let p = surface_warp(&h, &other).points();
+    assert!((p[2].y - 0.5).abs() < 1e-6, "{}", p[2].y);
+    assert!((p[2].x - 0.85).abs() < 1e-9, "only down");
+}
+
+#[test]
 fn a_corner_grabbed_beside_its_middle_waits_for_the_pointer() {
     let _settings = settings_guard();
     let (mut h, map) = fitting(quad(0.25, 0.25, 0.7, 0.7), false);

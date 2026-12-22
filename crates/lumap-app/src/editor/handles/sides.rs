@@ -95,7 +95,7 @@ pub fn shifted(warp: &WarpKind, i: usize, delta: Vec2) -> WarpKind {
 }
 
 /// The size of the picture on the screen, in points.
-fn size(map: &Mapping) -> (f64, f64) {
+pub(super) fn size(map: &Mapping) -> (f64, f64) {
     (
         f64::from(map.rect.width().max(1.0)),
         f64::from(map.rect.height().max(1.0)),
@@ -113,7 +113,7 @@ pub fn outward(map: &Mapping, warp: &WarpKind, i: usize) -> Option<Vec2> {
 }
 
 /// Keeps the catch that is nearest, among those within reach.
-fn nearer(best: &mut Option<(f64, SnapGuide)>, by: f64, guide: SnapGuide) {
+pub(super) fn nearer(best: &mut Option<(f64, SnapGuide)>, by: f64, guide: SnapGuide) {
     let near = by.abs() <= f64::from(SNAP_RADIUS);
     if near && best.is_none_or(|(b, _)| by.abs() < b.abs()) {
         *best = Some((by, guide));

@@ -3,18 +3,24 @@
 //! A drag remembers how everything was when it began, and every frame moves the whole distance
 //! the pointer has gone since then. So what is held follows the hand however slowly it goes, it
 //! never jumps to the pointer when it is grabbed a little beside its middle, and it leaves a
-//! line it was caught on after the same small distance as it caught on it.
+//! line it was caught on after the same small distance as it caught on it. A line a whole surface
+//! already lay on does not hold it: it can be moved a little off it, and catches there again only
+//! once it has been away.
 
 use super::{
     contains, handles, lens, moved, pick, put, sides, snap_with_guides, surface_intersects_rect,
     ActiveSurface, Handle, HandleState, Mapping, SnapGuide, VisibleSurface, GRAB_RADIUS,
     SNAP_RADIUS,
 };
+use crate::editor::handles_draw::snap_lines;
 use crate::editor::{Editor, Selection};
 use eframe::egui::{self, Pos2, Rect, Response};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::warp::WarpKind;
+
+/// How near a line (screen points) a surface is when it lies on it: closer than the eye can tell.
+const LIES_ON: f64 = 0.5;
 
 /// What a drag holds, and how that was when the drag began.
 #[derive(Debug, Clone)]
@@ -32,6 +38,8 @@ pub struct Drag {
     together: Vec2,
     /// Nothing moves until the pointer has.
     moved: bool,
+    /// Across and down: a whole surface has been clear of the lines it lay on (see [`snap_body`]).
+    left: [bool; 2],
 }
 
 impl Drag {
@@ -55,6 +63,7 @@ impl Drag {
             at,
             together: Vec2::ZERO,
             moved: false,
+            left: [false; 2],
         }
     }
 
@@ -192,7 +201,7 @@ fn follow(
                     .into_iter()
                     .map(|(_, p)| p)
                     .collect();
-                snap_body(map, &points, total, state.grid, &others)
+                snap_body(map, &points, total, state.grid, &others, &mut drag.left)
             } else {
                 (total, Vec::new())
             };
@@ -235,35 +244,57 @@ fn follow(
     put(editor, &drag.surface, mask_index, next);
 }
 
-/// The whole way `delta`, pulled to the line nearest to any of `points` across and down, with
-/// the lines that hold it.
+/// The whole way `delta`, pulled to the line nearest to any of `points` (as they were when the
+/// drag began) across and down, with the lines that hold it. The lines they lay on then do not
+/// pull until `left` says that they have been clear of them, which this keeps up to date.
 pub(super) fn snap_body(
     map: &Mapping,
     points: &[Vec2],
     delta: Vec2,
     grid: u32,
     others: &[Vec2],
+    left: &mut [bool; 2],
 ) -> (Vec2, Vec<SnapGuide>) {
+    let (w, h) = sides::size(map);
+    let (mut xs, mut ys) = snap_lines(grid, others);
+    let across: Vec<f64> = points.iter().map(|p| p.x * w).collect();
+    let down: Vec<f64> = points.iter().map(|p| p.y * h).collect();
+    let_lines_go(&mut xs, &across, delta.x * w, w, &mut left[0]);
+    let_lines_go(&mut ys, &down, delta.y * h, h, &mut left[1]);
     let mut best: [Option<(f64, SnapGuide)>; 2] = [None, None];
     for p in points {
         let at = *p + delta;
-        let (_, guides) = snap_with_guides(map, at, grid, SNAP_RADIUS, others, None);
-        for guide in guides {
-            let (axis, by) = match guide {
-                SnapGuide::Vertical(x) => (0, x - at.x),
-                SnapGuide::Horizontal(y) => (1, y - at.y),
-                SnapGuide::Point(_) => continue,
-            };
-            if best[axis].is_none_or(|(b, _)| by.abs() < b.abs()) {
-                best[axis] = Some((by, guide));
-            }
+        for x in &xs {
+            sides::nearer(&mut best[0], (x - at.x) * w, SnapGuide::Vertical(*x));
+        }
+        for y in &ys {
+            sides::nearer(&mut best[1], (y - at.y) * h, SnapGuide::Horizontal(*y));
         }
     }
     let by = |axis: usize| best[axis].map_or(0.0, |(v, _)| v);
     (
-        Vec2::new(delta.x + by(0), delta.y + by(1)),
+        Vec2::new(delta.x + by(0) / w, delta.y + by(1) / h),
         best.iter().flatten().map(|(_, g)| *g).collect(),
     )
+}
+
+/// Takes the lines a surface lay on out of `lines` until no point of it is in reach of them any
+/// more, which sets `left` for the rest of the drag. `was` is where its points were and `by` how
+/// far they have gone, in screen points along the one axis, on which the picture is `size` long.
+fn let_lines_go(lines: &mut Vec<f64>, was: &[f64], by: f64, size: f64, left: &mut bool) {
+    if *left {
+        return;
+    }
+    let near = |line: f64, gone: f64, reach: f64| {
+        was.iter().any(|p| (line * size - p - gone).abs() <= reach)
+    };
+    let lay_on = |line: f64| near(line, 0.0, LIES_ON);
+    *left = !lines
+        .iter()
+        .any(|l| lay_on(*l) && near(*l, by, f64::from(SNAP_RADIUS)));
+    if !*left {
+        lines.retain(|l| !lay_on(*l));
+    }
 }
 
 /// Ends a drag of something: one undo step for all of it.

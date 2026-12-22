@@ -398,13 +398,47 @@ fn side_handles_need_room_and_stay_in_view() {
 fn a_whole_surface_catches_on_the_nearest_line() {
     // The left side is 6 points from the middle, the right one 2 points from the edge.
     let points = quad(0.494, 0.2, 0.998, 0.7).points();
-    let (delta, guides) = drag::snap_body(&wide(), &points, Vec2::ZERO, 0, &[]);
+    let (delta, guides) = drag::snap_body(&wide(), &points, Vec2::ZERO, 0, &[], &mut [false; 2]);
     assert!(delta.distance(Vec2::new(0.002, 0.0)) < 1e-9, "{delta:?}");
     assert_eq!(guides, vec![SnapGuide::Vertical(1.0)]);
-    // Lying on a line still shows the line.
+    // Lying on a line shows the line once the surface has come to it.
     let points = quad(0.5, 0.2, 0.7, 0.7).points();
-    let (delta, guides) = drag::snap_body(&wide(), &points, Vec2::ZERO, 0, &[]);
+    let (delta, guides) = drag::snap_body(&wide(), &points, Vec2::ZERO, 0, &[], &mut [true; 2]);
     assert_eq!(delta, Vec2::ZERO);
+    assert_eq!(guides, vec![SnapGuide::Vertical(0.5)]);
+}
+
+#[test]
+fn only_the_line_a_surface_lay_on_lets_go_and_only_until_all_of_it_is_clear() {
+    // The left side leans: its top is on the middle, its foot 4 points to the right of it.
+    let points = [
+        Vec2::new(0.5, 0.2),
+        Vec2::new(0.7, 0.2),
+        Vec2::new(0.7, 0.7),
+        Vec2::new(0.504, 0.7),
+    ];
+    // Another surface has a side 20 points to the left of the middle.
+    let others = [Vec2::new(0.48, 0.9)];
+    let mut left = [false; 2];
+    let mut go = |by: f64| {
+        let delta = Vec2::new(by / 1000.0, 0.0);
+        let (held, guides) = drag::snap_body(&wide(), &points, delta, 0, &others, &mut left);
+        (held.x * 1000.0, guides)
+    };
+    let (far, guides) = go(5.0);
+    assert!((far - 5.0).abs() < 1e-6 && guides.is_empty(), "{far}");
+    // The top is 9 points clear of the middle, the foot 5: the foot is not pulled back to it.
+    let (far, guides) = go(-9.0);
+    assert!((far + 9.0).abs() < 1e-6 && guides.is_empty(), "{far}");
+    // The line of the other surface pulls as ever.
+    let (far, guides) = go(-13.0);
+    assert!((far + 20.0).abs() < 1e-6, "{far}");
+    assert_eq!(guides, vec![SnapGuide::Vertical(0.48)]);
+    // All of it has been clear of the middle: back there it catches again.
+    let (far, guides) = go(30.0);
+    assert!((far - 30.0).abs() < 1e-6 && guides.is_empty(), "{far}");
+    let (far, guides) = go(3.0);
+    assert!(far.abs() < 1e-6, "{far}");
     assert_eq!(guides, vec![SnapGuide::Vertical(0.5)]);
 }
 

@@ -23,7 +23,8 @@ corners and then the four sides, and use the arrow keys. Escape lets go of the s
 **Snap**: with *Snap* on (`S`), corners, sides and whole surfaces catch on the edges and
 the centre of the picture, the grid, other surfaces, and, for corners and sides, the real edges a
 scan found. The line that holds them shows while you drag. Drag on a little to leave it, or hold Alt
-so that nothing catches.
+so that nothing catches. A whole surface that already lies on a line moves off it as little as you like;
+once it has been away it catches there again.
 
 **Magnifier**: while you drag a corner or a side on the canvas, a round glass beside the pointer shows
 the place about six times larger with the outline through it. With *Wall photo* on it shows the photo,
