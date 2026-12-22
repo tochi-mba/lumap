@@ -148,7 +148,7 @@ Several work at once. On the Practice wall the light pointer stands in for one.
 | Cascade and pool | The water parts round it and carries its colour down | Throws up a fountain |
 | Room wave tank | It drops waves of its colour, in a pattern of its own | Makes a big splash |
 | Bioluminescent overgrowth | The stems wind round it and flower in its colour | Bursts its flowers |
-| Perching fireflies | Half of them circle it | Calls them in |
+| Perching fireflies | Half of them circle it | Nothing more |
 
 A controller gives a light tap when its own splash, gust or burst goes off, and when another
 controller's wave reaches it in the wave tank.

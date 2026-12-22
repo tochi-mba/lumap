@@ -163,7 +163,7 @@ fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
                 x += 1;
             }
             let close = |(x0, line): &(usize, Vec<f32>)| {
-                let middle = (from + x) / 2;
+                let middle = usize::midpoint(from, x);
                 line.get(middle.wrapping_sub(*x0))
                     .is_some_and(|l| (l - y as f32).abs() < 9.0 * unit)
             };

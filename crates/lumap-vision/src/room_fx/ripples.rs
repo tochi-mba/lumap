@@ -339,8 +339,7 @@ impl AcousticRipples {
         for _ in 0..steps {
             self.time += 1.0 / STEPS_PER_SECOND;
             self.stir(drive);
-            for c in 0..3 {
-                let speed = PRISM[c] * PRISM[c];
+            for (c, speed) in PRISM.iter().map(|p| p * p).enumerate() {
                 leapfrog(
                     &self.u[c],
                     &mut self.prev[c],

@@ -679,7 +679,7 @@ impl Waterfall {
             let tone = mix(rgb, c.dye, 0.92 * c.dyed);
             let glint = self.grain.at(at / (7.0 * u) + t * 0.9, t * 0.8 + pool.y);
             let glint = (glint * 1.5 - 0.72).max(0.0);
-            for y in top.floor() as i64..pool.y.ceil() as i64 + 1 {
+            for y in top.floor() as i64..=pool.y.ceil() as i64 {
                 let under = y as f32 + 0.5 - top;
                 let cover = share(under + 0.5);
                 let skin = (-(under - 0.6).powi(2) / 1.3).exp();
