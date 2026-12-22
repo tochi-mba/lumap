@@ -124,18 +124,19 @@ impl Chain {
 
     /// Calls `f(pixel, distance, along)` for every pixel of a frame `w` by `h` within `reach` of
     /// it, once for each of its straight pieces.
-    pub(super) fn cover(
-        &self,
-        (w, h): (u32, u32),
-        reach: f64,
-        mut f: impl FnMut(usize, f64, f64),
-    ) {
+    pub(super) fn cover(&self, (w, h): (u32, u32), reach: f64, mut f: impl FnMut(usize, f64, f64)) {
         for (i, pair) in self.points.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
             let ab = b - a;
             let clip = |v: f64, n: u32| v.clamp(0.0, f64::from(n)) as u32;
-            let (x0, x1) = (clip(a.x.min(b.x) - reach, w), clip(a.x.max(b.x) + reach + 1.0, w));
-            let (y0, y1) = (clip(a.y.min(b.y) - reach, h), clip(a.y.max(b.y) + reach + 1.0, h));
+            let (x0, x1) = (
+                clip(a.x.min(b.x) - reach, w),
+                clip(a.x.max(b.x) + reach + 1.0, w),
+            );
+            let (y0, y1) = (
+                clip(a.y.min(b.y) - reach, h),
+                clip(a.y.max(b.y) + reach + 1.0, h),
+            );
             for y in y0..y1 {
                 for x in x0..x1 {
                     let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);

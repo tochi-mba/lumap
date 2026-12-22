@@ -20,6 +20,7 @@ pub mod companion_rig;
 pub mod content_thread;
 pub mod game_sfx;
 pub mod generator;
+pub mod glyphs;
 pub mod illusion;
 pub mod instep;
 pub mod jukebox;

@@ -839,10 +839,9 @@ impl LetterRain {
             if d.v[0].hypot(d.v[1]) > self.h as f32 * 0.12 {
                 let a = 0.3 * strength * unit(d.life);
                 let shape = (d.cap, d.tilt);
-                self.face
-                    .lay(&mut self.smear, d.letter, d.p, shape, |k| {
-                        light::tint(own, a * k, 0.0)
-                    });
+                self.face.lay(&mut self.smear, d.letter, d.p, shape, |k| {
+                    light::tint(own, a * k, 0.0)
+                });
             }
             if d.doing == Doing::Home && d.flare > 0.15 {
                 let [r, g, b] = own;
@@ -885,9 +884,8 @@ fn under(map: Option<&Gray>, left: i64, wide: i64, row: i64) -> bool {
 fn shelves_in(room: &Gray, cap: f32) -> Vec<Shelf> {
     const MOST_SHELVES: usize = 16;
     let (w, h) = (i64::from(room.width), i64::from(room.height));
-    let solid = |x: i64, y: i64| {
-        x >= 0 && y >= 0 && x < w && y < h && room.data[(y * w + x) as usize] > 0
-    };
+    let solid =
+        |x: i64, y: i64| x >= 0 && y >= 0 && x < w && y < h && room.data[(y * w + x) as usize] > 0;
     let least = cap * 1.6;
     let tall = cap.ceil() as i64;
     let mut found: Vec<Shelf> = Vec::new();

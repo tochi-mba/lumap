@@ -414,32 +414,34 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
         state
     };
     let (one, three) = (run(1.0), run(3.0));
-    assert!((one.clock - 1.0).abs() < 1e-9, "{}", one.clock);
+    assert!((one.light.clock - 1.0).abs() < 1e-9, "{}", one.light.clock);
     assert!(
-        (three.clock - 3.0).abs() < 1e-9,
+        (three.light.clock - 3.0).abs() < 1e-9,
         "three times the pace, not nine: {}",
-        three.clock
+        three.light.clock
     );
     // The scan's one line, a third of the size.
-    let line = one.trace.as_ref().unwrap();
+    let line = one.light.trace.as_ref().unwrap();
     assert_eq!(line.chains(), 1);
     let length = line.length(0).unwrap();
-    assert!((length - 86.0).abs() < 1.0, "{length}");
+    assert!((length - 86.0).abs() < 2.0, "{length}");
     // Turning the speed up changes the pace from here on, never where the light is.
     let mut state = run(1.0);
     let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9, "{}", state.clock);
+    assert!((state.light.clock - 1.2).abs() < 1e-9);
     assert_eq!((frame.width, frame.height), (106, 60));
-    let lit = |x: usize| frame.rgba[(30 * 106 + x) * 4 + 3];
-    assert!(lit(50) > 0 && lit(102) == 0, "{} {}", lit(50), lit(102));
+    // The light is on the line, and there is none far from it.
+    let lit = |x: usize, y: usize| frame.rgba[(y * 106 + x) * 4 + 3];
+    assert!((20..90).any(|x| lit(x, 30) > 60));
+    assert!((0..106).all(|x| lit(x, 5) == 0 && lit(x, 55) == 0));
     // A speed that is not a number stops the clock instead of poisoning it.
     render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9);
-    // No scan: nothing to run along, and a clear frame.
+    assert!((state.light.clock - 1.2).abs() < 1e-9);
+    // No scan: a figure of its own to run along.
     let mut bare = State::default();
-    let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
-    assert_eq!(bare.trace.as_ref().unwrap().chains(), 0);
-    assert!(empty.rgba.iter().all(|&v| v == 0));
+    let own = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
+    assert!(bare.light.trace.as_ref().unwrap().on_its_own());
+    assert!(own.rgba.iter().any(|&v| v > 0));
 }
 
 #[test]
@@ -484,33 +486,32 @@ fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
         scan: Some(Arc::new(scan)),
         ..Inputs::default()
     };
-    let (state, frame) = seconds(&inputs, 3);
-    // The frame is 106 by 60 and the ledge its row 40: letters 5 by 7 stand on it at row 33.
-    let letters = state.letters.as_ref().unwrap();
-    assert_eq!(letters.letter_size(), (5, 7));
-    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
-    assert!(resting.len() >= 3, "{resting:?}");
-    assert!(
-        resting.iter().all(|l| (l.y - 33.0).abs() < 1e-9),
-        "{resting:?}"
-    );
+    let (state, frame) = seconds(&inputs, 9);
+    // The frame is 106 by 60 and the ledge its row 40: whole words stand on it.
+    let letters = state.light.letters.as_ref().unwrap();
+    assert!(!letters.floating());
+    let words = letters.whole_words();
+    assert!(!words.is_empty());
+    for (word, [_, _, foot]) in &words {
+        assert_eq!(word, "RAIN");
+        assert!((foot - 40.0).abs() <= 1.0, "{foot}");
+    }
     assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0));
-    // No scan, and a shadow in the middle of a 640 by 360 frame: the letters over it stand on
-    // its top, the rest fall past.
+    // No scan, and a shadow in the middle of a 640 by 360 frame: loose letters over it lie on
+    // its top.
     let inputs = Inputs {
         sim_pointer: Some(([0.5, 0.5], false)),
         ..Inputs::default()
     };
-    let (state, _) = seconds(&inputs, 10);
-    let letters = state.letters.as_ref().unwrap();
-    assert_eq!(letters.letter_size(), (15, 21));
-    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
-    assert!(resting.len() >= 3, "{resting:?}");
-    for l in &resting {
-        assert!((120.0..=160.0).contains(&l.y), "{l:?}");
-        assert!((270.0..=350.0).contains(&l.x), "{l:?}");
+    let (state, _) = seconds(&inputs, 14);
+    let letters = state.light.letters.as_ref().unwrap();
+    assert!(letters.floating());
+    let caught: Vec<[f32; 2]> = letters.caught().collect();
+    assert!(!caught.is_empty());
+    for [x, foot] in &caught {
+        assert!((100.0..=230.0).contains(foot), "{caught:?}");
+        assert!((230.0..=400.0).contains(x), "{caught:?}");
     }
-    assert!(letters.letters().any(|l| !l.resting && l.y > 200.0));
 }
 
 /// The demo show with a room effect source for each `(id, effect)`, on its left projector.

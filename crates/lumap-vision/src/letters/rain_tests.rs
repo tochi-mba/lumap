@@ -80,7 +80,10 @@ fn letters_lie_on_a_shadow_side_by_side_ride_it_up_and_fall_when_it_leaves() {
     }
     let lying: Vec<[f32; 2]> = rain.caught().collect();
     assert!(lying.len() >= 4, "{lying:?}");
-    assert!(lying.iter().all(|p| (p[1] - 120.0).abs() < 2.5), "{lying:?}");
+    assert!(
+        lying.iter().all(|p| (p[1] - 120.0).abs() < 2.5),
+        "{lying:?}"
+    );
     for _ in 0..30 {
         rain.render(&mut out, &fields, &standing(&high));
     }
@@ -145,7 +148,12 @@ fn a_lamp_pushes_and_colours_letters_and_a_pull_blows_them_away() {
         let home = r.drops.iter().filter(|d| d.doing == Doing::Home);
         home.map(|d| dist(d.p, d.home.0)).sum()
     };
-    assert!(off(&rain) > off(&plain) + 1.0, "{} {}", off(&rain), off(&plain));
+    assert!(
+        off(&rain) > off(&plain) + 1.0,
+        "{} {}",
+        off(&rain),
+        off(&plain)
+    );
     assert!(rain.drops.iter().any(|d| d.tinted > 0.5 && d.tone[2] > 0.9));
     assert_eq!(rain.take_strikes(), 0);
     rain.render(&mut out, &fields, &with(1.0));

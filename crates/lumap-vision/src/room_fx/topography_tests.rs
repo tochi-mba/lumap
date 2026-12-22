@@ -69,13 +69,25 @@ fn nothing_jumps_when_the_drift_comes_round() {
     after.render(&mut b, &fields, &at(round + 0.001));
     wrong.render(&mut c, &fields, &at(round + 1.0 / DRIFT));
     let off = |x: &Rgba, y: &Rgba| {
-        let far = x.data.iter().zip(&y.data).map(|(p, q)| u64::from(p.abs_diff(*q)));
+        let far = x
+            .data
+            .iter()
+            .zip(&y.data)
+            .map(|(p, q)| u64::from(p.abs_diff(*q)));
         far.sum::<u64>()
     };
-    assert!(off(&a, &b) * 20 < off(&a, &c), "{} {}", off(&a, &b), off(&a, &c));
+    assert!(
+        off(&a, &b) * 20 < off(&a, &c),
+        "{} {}",
+        off(&a, &b),
+        off(&a, &c)
+    );
     assert!(Topography::drift(round - 0.001) > 4.9);
     assert!(Topography::drift(round + 0.001) < 0.1);
-    assert!((Topography::drift(1.0 / DRIFT) - 1.0).abs() < 1e-5, "no jump at one level");
+    assert!(
+        (Topography::drift(1.0 / DRIFT) - 1.0).abs() < 1e-5,
+        "no jump at one level"
+    );
     assert_eq!(Topography::drift(f64::NAN), 0.0);
 }
 
@@ -109,7 +121,10 @@ fn each_lamp_raises_a_hill_in_its_own_colour_and_a_pull_is_felt() {
         rgb,
         ..Lamp::default()
     };
-    let (red, blue) = (lamp(0, 60.0, [1.0, 0.0, 0.0]), lamp(3, 180.0, [0.0, 0.0, 1.0]));
+    let (red, blue) = (
+        lamp(0, 60.0, [1.0, 0.0, 0.0]),
+        lamp(3, 180.0, [0.0, 0.0, 1.0]),
+    );
     let with = |a: Lamp, b: Lamp| Drive {
         lamps: [a, b].into_iter().collect(),
         dt: 1.0 / 30.0,
@@ -120,7 +135,12 @@ fn each_lamp_raises_a_hill_in_its_own_colour_and_a_pull_is_felt() {
     }
     bare.render(&mut Rgba::default(), &fields, &Drive::default());
     let rise = |x: usize| topo.now[60 * w as usize + x] - bare.now[60 * w as usize + x];
-    assert!(rise(60) > 0.3 && rise(180) > 0.3, "{} {}", rise(60), rise(180));
+    assert!(
+        rise(60) > 0.3 && rise(180) > 0.3,
+        "{} {}",
+        rise(60),
+        rise(180)
+    );
     // The light round each is its own colour.
     let round = |cx: u32, c: usize| -> u64 {
         (40..80)

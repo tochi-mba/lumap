@@ -377,9 +377,8 @@ impl Kintsugi {
                 if s % 13 == 0 {
                     fresh = Some(s);
                 }
-                let meets = |o: &Pour| {
-                    o.running && o.t > 0.4 && (o.t * speed - o.arrival[s]).abs() < MEET
-                };
+                let meets =
+                    |o: &Pour| o.running && o.t > 0.4 && (o.t * speed - o.arrival[s]).abs() < MEET;
                 if met.is_none() && pour.t > 0.4 && others.iter().chain(later).any(meets) {
                     let i = self.seams[s] as usize;
                     met = Some([(i % w) as f32 + 0.5, (i / w) as f32 + 0.5]);

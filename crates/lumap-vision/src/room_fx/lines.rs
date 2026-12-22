@@ -420,7 +420,9 @@ mod tests {
 
     #[test]
     fn shades_keep_white_white_and_a_dark_lamp_still_shows() {
-        assert!(turned([1.0; 3], 0.3).iter().all(|v| (*v - 1.0).abs() < 1e-5));
+        assert!(turned([1.0; 3], 0.3)
+            .iter()
+            .all(|v| (*v - 1.0).abs() < 1e-5));
         let third = turned([1.0, 0.0, 0.0], 1.0 / 3.0);
         assert!(third[1] > 0.99 && third[0] < 0.01, "{third:?}");
         assert_eq!(lamp_tone([0.0; 3], [0.2, 0.4, 0.6]), [0.2, 0.4, 0.6]);

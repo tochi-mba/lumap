@@ -251,7 +251,8 @@ impl Topography {
                 if *high < 0.02 {
                     *at = lamp.pos;
                 }
-                *at = std::array::from_fn(|k| at[k] + (lamp.pos[k] - at[k]) * (3.0 * ease).min(1.0));
+                *at =
+                    std::array::from_fn(|k| at[k] + (lamp.pos[k] - at[k]) * (3.0 * ease).min(1.0));
                 *rgb = tone;
                 let want = 1.0 + 0.45 * unit(lamp.trigger.max(lamp.held));
                 *high += (want - *high) * ease;
