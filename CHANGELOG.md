@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The website and the guide say what to do when Windows stops the installer, why it does, and how to check that your download is the file on the release page.
 - One list inside lumap now says what kind each built-in thing is, what it is called and what it needs. Nothing on screen reads it yet, so nothing looks different.
 - For developers: `cargo xtask shelf-film` films a room effect or a look on lumap's drawn practice room, always the same way: a poster and a short silent clip that loops.
 - The website has a page called the Shelf, the place where things to add to lumap will be listed. It is empty for now, and says so.
