@@ -697,7 +697,11 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 33);
+        // The very keys of a busy one: nothing is left out for being empty.
+        let keys =
+            |wire: &Value| -> Vec<String> { wire.as_object().unwrap().keys().cloned().collect() };
+        assert_eq!(keys(&wire), keys(&wire_state(&busy(), RemoteRole::Full)));
+        assert_eq!(wire.as_object().unwrap().len(), 34);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);
