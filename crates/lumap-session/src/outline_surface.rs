@@ -129,21 +129,41 @@ pub fn add_straight_screen(
         .ok_or_else(|| "Leave show mode to add a surface.".into())
 }
 
-/// Turns every detected area into one connected surface: the upright box round them all. They may
-/// lie on several walls, so no one wall's rectangle holds them.
+/// Turns every detected area into one connected surface: the level rectangle round them on their
+/// wall when nearly all of them are on one, else the upright box round them in the projector's
+/// picture, since no one wall's rectangle holds them. One undo step. Says which it made.
 pub fn add_all_as_one(
     editor: &mut Editor,
     output: &str,
     suggestions: &[Suggestion],
     size: (f64, f64),
 ) {
-    let points: Vec<Vec2> = suggestions
+    let place = |p: &Vec2| Vec2::new(p.x / size.0, p.y / size.1);
+    let places: Vec<Vec<Vec2>> = suggestions
         .iter()
-        .flat_map(|s| &s.points)
-        .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
+        .map(|s| s.points.iter().map(place).collect())
         .collect();
-    if let Some((quad, _)) = bounding_quad(&points) {
-        editor.add_surface_shaped(output, "scanned-wall", WarpKind::Quad(quad), Vec::new());
+    let scan = editor.scans.get(output);
+    if let Some(shape) = scan.and_then(|scan| Ruler::of(&scan).shape_round(&places)) {
+        if let Some(id) = add_shape(editor, output, "scanned-wall", &shape) {
+            editor.status = made_words(editor, &id);
+        }
+    } else if let Some((quad, _)) = bounding_quad(&places.concat()) {
+        let warp = WarpKind::Quad(quad);
+        if let Some(id) = editor.add_surface_shaped(output, "scanned-wall", warp, Vec::new()) {
+            editor.status = format!(
+                "Made {id}, a plain box round them all: they are not on one flat wall, so a \
+                 picture on it may lean."
+            );
+        }
+    }
+}
+
+/// What was made, and whether its shape is a guess.
+fn made_words(editor: &Editor, id: &str) -> String {
+    match editor.project.surface(id).and_then(Surface::shape_guess) {
+        Some(guess) => format!("Made {id}. {}", guess.words()),
+        None => format!("Made {id}, square and level on the wall it is on."),
     }
 }
 
@@ -160,11 +180,7 @@ pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, guard: Guard<
         let pts = guard.apply(&o.points);
         let shape = Ruler::of(guard.scan).shape(&pts);
         if let Some(id) = shape.and_then(|shape| add_shape(editor, output, "object", &shape)) {
-            let guess = editor.project.surface(&id).and_then(Surface::shape_guess);
-            editor.status = match guess {
-                Some(guess) => format!("Made {id}. {}", guess.words()),
-                None => format!("Made {id}, square and level on the wall it is on."),
-            };
+            editor.status = made_words(editor, &id);
         }
     }
 }

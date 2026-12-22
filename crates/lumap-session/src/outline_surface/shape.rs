@@ -16,7 +16,7 @@ use lumap_vision::calib::directions::{
     extract_straight_lines, find_face_level, find_face_level_from_lines, find_room_up,
     CameraIntrinsics, Direction3, FacePlane, PhotoLine,
 };
-use lumap_vision::features::{fit_circle, order_quad, polygon_area};
+use lumap_vision::features::{convex_hull, fit_circle, order_quad, polygon_area};
 use lumap_vision::homography::{ransac, ransac_undistorted, RansacSettings};
 use lumap_vision::lens::LensDistortion;
 
@@ -173,12 +173,39 @@ impl<'a> Ruler<'a> {
         self.on_its_plane(outline).or_else(|| Shape::boxed(outline))
     }
 
-    fn on_its_plane(&self, outline: &[Vec2]) -> Option<Shape> {
+    /// The one rectangle round several `places` (outlines in normalised output coordinates), with
+    /// nothing cut out of it. `None` when they are not nearly all on one plane.
+    pub fn shape_round(&self, places: &[Vec<Vec2>]) -> Option<Shape> {
+        let round = convex_hull(&places.concat());
+        let carrier = self.carrier(&self.pixels(&round))?;
+        let (mut read, mut on) = (0usize, 0usize);
+        for place in places {
+            for (c, p) in self.readings(&self.pixels(place)) {
+                let c = self.lens.map_or(c, |lens| lens.undistort(c));
+                let there = carrier.map.map(c);
+                read += 1;
+                on += usize::from(there.is_some_and(|q| q.distance(p) <= self.tolerance()));
+            }
+        }
+        // The share that makes one outline part of the main wall, asked of all of them together.
+        if (on as f64) < ON_WALL * read as f64 {
+            return None;
+        }
+        let shape = self.on_its_plane(&round)?;
+        Some(Shape { cut: None, ..shape })
+    }
+
+    fn pixels(&self, outline: &[Vec2]) -> Vec<Vec2> {
         let size = self.size();
-        let px: Vec<Vec2> = outline
+        outline
             .iter()
             .map(|p| Vec2::new(p.x * size.x, p.y * size.y))
-            .collect();
+            .collect()
+    }
+
+    fn on_its_plane(&self, outline: &[Vec2]) -> Option<Shape> {
+        let size = self.size();
+        let px = self.pixels(outline);
         let carrier = self.carrier(&px)?;
         let seen: Vec<Vec2> = px
             .iter()
