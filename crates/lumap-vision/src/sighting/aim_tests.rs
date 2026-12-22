@@ -681,7 +681,9 @@ fn something_in_the_light_where_the_words_go_is_said_until_it_is_gone() {
 
 #[test]
 fn a_square_under_the_words_that_was_out_of_view_is_read_before_got_it() {
-    let (wall, square) = wall_with_a_square_under_the_words();
+    let (wall, _) = wall_with_a_square_under_the_words();
+    // The seeded guide uses the exact corners. Its banner covers square 14 on the spot grid.
+    let square = 14;
     let mut squares = [Square::Seen; SQUARES];
     squares[square] = Square::OutOfView;
     // It comes into view with something before it: that is never all of the wall.
