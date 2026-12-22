@@ -9,7 +9,6 @@
 use super::Actions;
 use eframe::egui::{self, RichText};
 use lumap_session::scan::unused::{self, Away, Back, Removed, Survey, KEPT_DAYS, REMOVED, UNSEEN};
-use lumap_session::versions;
 use std::path::PathBuf;
 
 /// The menu item.
@@ -278,9 +277,7 @@ impl crate::editor::LumapApp {
     fn known_shows(&self) -> Result<Vec<PathBuf>, String> {
         let playlist = &self.panels.playlist.playlist.entries;
         let loaded: Vec<PathBuf> = playlist.iter().map(|e| PathBuf::from(&e.path)).collect();
-        let (mut shows, note) = unused::known_shows(&self.settings, &loaded)?;
-        // An earlier version still finds the scan it was made with.
-        shows.extend(versions::beside(&self.editor.base_dir()));
+        let (shows, note) = unused::known_shows(&self.settings, &loaded)?;
         if let Some(note) = note {
             log::info!("{note}");
         }

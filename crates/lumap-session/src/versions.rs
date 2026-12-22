@@ -11,6 +11,7 @@
 //! What is promised, as this is people's own work:
 //! - A copy is written whole or not at all: a file beside it first, then renamed.
 //! - A copy that cannot be made never stops a save, and is said ([`NO_COPY`]).
+//! - Nothing is kept, listed or deleted through a link: the folder is a real one beside the show.
 //! - The copies say whose they are. A show saved over another's file starts a list of its own;
 //!   the other's stay, listed apart, as those of the show the file held before.
 //! - A copy holds nothing a show's file may not: an access token or a home address an older
@@ -28,6 +29,8 @@ pub mod words;
 use lumap_core::project::Project;
 use lumap_core::sun::civil_from_unix_secs;
 use rule::Dated;
+use std::collections::BTreeMap;
+use std::fs::Metadata;
 use std::io::{self, BufRead as _, ErrorKind, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -53,6 +56,47 @@ pub const NOT_SAVED: &str = "Save the show first: lumap keeps earlier versions b
 
 /// One write at a time: two would look for a free name at once.
 static ONE: Mutex<()> = Mutex::new(());
+
+/// The first lines read so far, by their files: looking through the versions again opens only
+/// the new ones, as a folder on a slow share gives sizes and dates with the names.
+static HEADS: Mutex<BTreeMap<PathBuf, Head>> = Mutex::new(BTreeMap::new());
+
+/// What the first line of a file said when the file was this long and last changed then.
+struct Head {
+    len: u64,
+    changed: Option<SystemTime>,
+    version: Option<Version>,
+}
+
+/// The version in `file`, whose folder says `meta` of it. `None` for a file that is no copy of
+/// lumap's, or that cannot be read just now.
+fn version_in(file: &Path, meta: &Metadata) -> Option<Version> {
+    let (len, changed) = (meta.len(), meta.modified().ok());
+    {
+        let heads = HEADS.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = heads.get(file);
+        if let Some(head) = known.filter(|h| h.len == len && h.changed == changed) {
+            return head.version.clone();
+        }
+    }
+    let version = Version::read(file).ok()?;
+    let head = Head {
+        len,
+        changed,
+        version: version.clone(),
+    };
+    let mut heads = HEADS.lock().unwrap_or_else(PoisonError::into_inner);
+    heads.insert(file.to_path_buf(), head);
+    version
+}
+
+/// Deletes the copy `file`.
+fn delete(file: &Path) -> io::Result<()> {
+    std::fs::remove_file(file)?;
+    let mut heads = HEADS.lock().unwrap_or_else(PoisonError::into_inner);
+    heads.remove(file);
+    Ok(())
+}
 
 /// Why a copy was kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,9 +142,13 @@ pub struct Version {
     /// When the show was like this, in seconds since 1970: when its file was saved, or when it
     /// went live.
     pub at: u64,
-    /// When the copy was made, in milliseconds since 1970. The copies' order, and what the rule
-    /// counts days by: a show last saved a year ago and broken today was kept today.
+    /// When the copy was made, in milliseconds since 1970, and always after the one before it,
+    /// also when the clock went back: the copies' order.
     pub kept: u64,
+    /// The local day it was made on, counted from 1970-01-01, which the rule goes by: a show
+    /// last saved a year ago and broken today was kept today. It is written down, as the same
+    /// moment falls on another day once the clocks change or the show travels.
+    day: i64,
     /// Why it was made.
     pub why: Why,
     /// Whose it is: the same for every copy of one show.
@@ -112,9 +160,10 @@ pub struct Version {
 impl Version {
     fn first_line(&self) -> String {
         format!(
-            "{MARK} at={} kept={} why={} of={} name={}\n",
+            "{MARK} at={} kept={} day={} why={} of={} name={}\n",
             self.at,
             self.kept,
+            self.day,
             self.why.key(),
             self.of,
             self.name
@@ -122,21 +171,27 @@ impl Version {
     }
 
     /// The copy in `file`; `None` when its first line does not say lumap made it.
-    fn read(file: &Path) -> Option<Self> {
-        let mut first = String::new();
-        let open = std::fs::File::open(file).ok()?;
-        io::BufReader::new(open.take(1024))
-            .read_line(&mut first)
-            .ok()?;
+    fn read(file: &Path) -> io::Result<Option<Self>> {
+        let mut first = Vec::new();
+        let open = std::fs::File::open(file)?;
+        io::BufReader::new(open.take(1024)).read_until(b'\n', &mut first)?;
+        Ok(Self::said(file, &String::from_utf8_lossy(&first)))
+    }
+
+    /// The copy in `file`, whose first line is `first`.
+    fn said(file: &Path, first: &str) -> Option<Self> {
         let said = first.strip_prefix(MARK)?;
         let value = |key: &str| {
             said.split_whitespace()
                 .find_map(|word| word.strip_prefix(key)?.strip_prefix('='))
         };
+        let kept: u64 = value("kept")?.parse().ok()?;
+        let day = value("day").and_then(|day| day.parse().ok());
         Some(Self {
             file: file.to_path_buf(),
             at: value("at")?.parse().ok()?,
-            kept: value("kept")?.parse().ok()?,
+            kept,
+            day: day.unwrap_or_else(|| words::day_of(kept / 1000, 0)),
             why: Why::from_key(value("why")?)?,
             of: value("of")?.to_string(),
             name: value("name")?.to_string(),
@@ -289,24 +344,46 @@ impl Store {
         format!("{} ({})", in_words(e), self.dir.display())
     }
 
+    /// True when the folder is there. An error when a link or a file has its name: a link could
+    /// lead to any folder, and lumap deletes old copies.
+    fn is_there(&self) -> io::Result<bool> {
+        match self.dir.symlink_metadata() {
+            Ok(meta) if meta.file_type().is_symlink() => Err(io::Error::other(
+                "a link to another folder is in its place, and lumap keeps nothing through a link",
+            )),
+            Ok(meta) if meta.is_dir() => Ok(true),
+            Ok(_) => Err(io::Error::other("a file is in its place")),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Every copy lumap made here, newest first. Anything else in the folder is passed over.
     fn all(&self) -> io::Result<Vec<Version>> {
-        let entries = match std::fs::read_dir(&self.dir) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e),
-        };
+        if !self.is_there()? {
+            return Ok(Vec::new());
+        }
         let mut found = Vec::new();
-        for entry in entries {
-            let path = entry?.path();
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let file = path.symlink_metadata().is_ok_and(|m| m.is_file());
-            if file && name.ends_with(ENDING) && !name.starts_with('.') {
-                found.extend(Version::read(&path));
+        for entry in std::fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || !name.ends_with(ENDING) {
+                continue;
+            }
+            // Of the entry itself, never of what a link leads to.
+            if let Some(meta) = entry.metadata().ok().filter(Metadata::is_file) {
+                found.extend(version_in(&entry.path(), &meta));
             }
         }
         found.sort_by(|a, b| (b.kept, &b.file).cmp(&(a.kept, &a.file)));
         Ok(found)
+    }
+
+    /// Reads what the versions here say of themselves, so the next save need not. For a thread.
+    pub fn look_ahead(&self) {
+        if let Err(e) = self.all() {
+            log::info!("earlier versions were not read: {}", self.trouble(&e));
+        }
     }
 
     /// Every version, newest first, each with whether it is from the show this file held before
@@ -340,6 +417,8 @@ impl Store {
         let text = format!(
             "# lumap keeps earlier versions of {} here. To put one back, open the show in lumap\n\
              # and choose Menu > Earlier versions. Old ones go by themselves.\n\
+             # Whoever gets this folder can read what was in the show then, also what was taken\n\
+             # out of it since.\n\
              show = \"{id}\"\n",
             show.replace(char::is_control, " ")
         );
@@ -361,8 +440,6 @@ impl Store {
     }
 
     fn try_keeping(&self, text: &str, at: u64, why: Why, now: u64) -> io::Result<Option<PathBuf>> {
-        /// A copy dated further ahead than this was made while the clock was wrong.
-        const AHEAD_MS: u64 = 24 * 3600 * 1000;
         let all = self.all()?;
         std::fs::create_dir_all(&self.dir)?;
         let of = match self.whose(&all) {
@@ -370,7 +447,7 @@ impl Store {
             None => self.begin()?,
         };
         let same = |v: &Version| body_of(&v.file).is_ok_and(|kept| kept == text);
-        let day = |ms: u64| words::day_of(ms / 1000, self.offset);
+        let day = words::day_of(now / 1000, self.offset);
         let mut its = all.iter().filter(|v| v.of == of);
         let twice = match why {
             // Or the very file kept before: a show gone live twice with the same unsaved edits.
@@ -379,24 +456,23 @@ impl Store {
             }
             Why::Played => its
                 .find(|v| v.why == Why::Played)
-                .is_some_and(|v| day(v.kept) == day(now) && same(v)),
+                .is_some_and(|v| v.day == day && same(v)),
             Why::Replaced => false,
         };
         if twice {
             return Ok(None);
         }
-        // Two within a millisecond, or after the clock went back, still have an order.
-        let newest = all.first().map_or(0, |v| v.kept);
-        let kept = if newest < now.saturating_add(AHEAD_MS) {
-            now.max(newest + 1)
-        } else {
-            now
-        };
+        // Two within a millisecond, or after the clock went back however far, still have an
+        // order: the one made last is never the first to go.
+        let kept = all
+            .first()
+            .map_or(now, |v| now.max(v.kept.saturating_add(1)));
         let (file, name) = self.free_name(at, why);
         let version = Version {
             file,
             at,
             kept,
+            day,
             why,
             of,
             name,
@@ -444,7 +520,7 @@ impl Store {
                 return;
             }
         };
-        let day = |ms: u64| words::day_of(ms / 1000, self.offset);
+        let today = words::day_of(now / 1000, self.offset);
         let mut shows: Vec<&str> = all.iter().map(|v| v.of.as_str()).collect();
         shows.sort_unstable();
         shows.dedup();
@@ -453,15 +529,15 @@ impl Store {
             let dated: Vec<Dated> = its
                 .iter()
                 .map(|v| Dated {
-                    day: day(v.kept),
+                    day: v.day,
                     played: v.why == Why::Played,
                 })
                 .collect();
-            for old in rule::to_go(&dated, day(now)).into_iter().map(|i| its[i]) {
+            for old in rule::to_go(&dated, today).into_iter().map(|i| its[i]) {
                 if !old.is_ours() {
                     continue;
                 }
-                match std::fs::remove_file(&old.file) {
+                match delete(&old.file) {
                     Ok(()) => {
                         let _ = std::fs::remove_file(picture_beside(&old.file));
                     }
@@ -524,11 +600,38 @@ impl Before {
         }
     }
 
+    /// Keeps what was read, then runs `save`. The outer answer is how the save went, the inner
+    /// one how the copy did. A save that fails takes its copy back, which may have had the last
+    /// room on the disk, and is tried once more; when it then works, what the file held is kept
+    /// again from memory, so it never goes without a word.
+    pub fn keep_around(
+        &self,
+        mut save: impl FnMut() -> Result<(), String>,
+    ) -> Result<Result<(), String>, String> {
+        let mut made = self.keep();
+        let mut written = save();
+        if written.is_err() {
+            if let Ok(Some(copy)) = &made {
+                take_back(copy);
+                written = save();
+                if written.is_ok() {
+                    made = self.keep();
+                }
+            }
+        }
+        written?;
+        // Also without a copy: a show new to this file still starts a list of its own.
+        let settled = self.saved();
+        Ok(made.and(settled))
+    }
+
     /// Once the save has worked: a show that is new to this file starts a list of its own, and
     /// what the rule lets go goes.
     pub fn saved(&self) -> Result<(), String> {
-        if !self.store.dir.is_dir() {
-            return Ok(());
+        match self.store.is_there() {
+            Ok(true) => {}
+            Ok(false) => return Ok(()),
+            Err(e) => return Err(self.store.trouble(&e)),
         }
         let begun = if self.arrives {
             let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -543,28 +646,54 @@ impl Before {
 
 /// Takes back the copy `file`, made for a save that then failed: the show's file still holds it.
 pub fn take_back(file: &Path) {
-    if let Err(e) = std::fs::remove_file(file) {
+    if let Err(e) = delete(file) {
         log::warn!("a version of a show that was not saved stays: {e}");
     }
 }
 
-/// Every version of every show in `folder` that reads as a show: they may name scans no show
-/// names any more (see `scan::unused`).
-#[must_use]
-pub fn beside(folder: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
+/// The text of every show kept in a `.history` folder right inside `folder`, damaged ones and
+/// ones somebody renamed too: they may name scans no show names any more (see `scan::unused`).
+/// Refused when one cannot be read, as nothing then tells which scans it names.
+pub fn texts_beside(folder: &Path) -> Result<Vec<String>, String> {
+    let cannot = |at: &Path, e: &io::Error| {
+        format!(
+            "{} may hold earlier versions that name scans, and lumap cannot read it ({}). Nothing \
+             is removed until it can.",
+            at.display(),
+            in_words(e)
+        )
     };
-    let stores = entries.flatten().filter_map(|entry| {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let show = name.strip_suffix(".history")?;
-        entry.path().is_dir().then(|| folder.join(show))
-    });
-    stores
-        .flat_map(|show| Store::at(&show, 0).all().unwrap_or_default())
-        .map(|version| version.file)
-        .filter(|file| body_of(file).is_ok_and(|text| Project::from_toml(&text).is_ok()))
-        .collect()
+    let mut texts = Vec::new();
+    for entry in std::fs::read_dir(folder).map_err(|e| cannot(folder, &e))? {
+        let entry = entry.map_err(|e| cannot(folder, &e))?;
+        // Not a link: lumap neither keeps nor lists versions through one.
+        let real = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let dir = entry.path();
+        if !real || !entry.file_name().to_string_lossy().ends_with(".history") {
+            continue;
+        }
+        for file in std::fs::read_dir(&dir).map_err(|e| cannot(&dir, &e))? {
+            let file = file.map_err(|e| cannot(&dir, &e))?;
+            let name = file.file_name().to_string_lossy().into_owned();
+            let show = name.ends_with(".toml") || name.ends_with(".lumap");
+            if name.starts_with('.') || !show || !file.file_type().is_ok_and(|k| k.is_file()) {
+                continue;
+            }
+            match std::fs::read(file.path()) {
+                Ok(bytes) => texts.push(String::from_utf8_lossy(&bytes).into_owned()),
+                // Another lumap let it go meanwhile.
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(cannot(&file.path(), &e)),
+            }
+        }
+    }
+    Ok(texts)
+}
+
+/// True when `a` and `b` are one file, however each is written.
+#[must_use]
+pub fn one_file(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 #[cfg(test)]

@@ -21,8 +21,8 @@ pub struct Dated {
     pub played: bool,
 }
 
-/// The places in `newest_first` of the versions to delete on the day `today`. One dated in the
-/// future (a clock that was wrong) is never among them.
+/// The places in `newest_first` of the versions to delete on the day `today`. The one kept for a
+/// day still to come (a clock that was wrong) is never among them.
 #[must_use]
 pub fn to_go(newest_first: &[Dated], today: i64) -> Vec<usize> {
     (LAST..newest_first.len())

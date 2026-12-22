@@ -1,5 +1,6 @@
 use super::reader::{News, Reader};
 use super::*;
+use crate::scan::session::unused_tests::link_folder;
 use lumap_core::project::demo_project;
 
 const DAY_MS: u64 = 86_400_000;
@@ -194,14 +195,18 @@ fn a_folder_that_cannot_be_made_is_said_and_breaks_nothing() {
 }
 
 #[test]
-fn the_copies_beside_a_show_are_found_for_the_scans_they_name() {
+fn every_show_kept_beside_a_show_is_read_for_the_scans_it_names() {
     let (dir, store) = store();
     let mut show = demo_project();
     show.outputs[0].scan = Some("gala.scan/left".into());
     let file = store.keep(&show.to_toml().unwrap(), 5, Why::Saved).unwrap();
+    std::fs::rename(file.unwrap(), store.folder().join("mine.toml")).unwrap();
+    // One that does not open as a show may name one too.
     keep(&store, "half\" = ", Why::Saved, NOON);
-    // One that does not open as a show is no reason to refuse.
-    assert_eq!(beside(dir.path()), [file.unwrap()]);
+    let texts = texts_beside(dir.path()).unwrap();
+    for part in ["gala.scan/left", "half"] {
+        assert!(texts.iter().any(|t| t.contains(part)), "{part}");
+    }
 }
 
 #[test]
@@ -251,4 +256,116 @@ fn the_list_is_read_newest_first_with_what_differs_and_a_picture_of_each() {
         picture_beside(&rows[1].file).is_file(),
         "kept for next time"
     );
+}
+
+#[test]
+fn a_clock_that_went_back_a_year_never_deletes_what_was_just_kept() {
+    let (_dir, store) = store();
+    for n in 0..25 {
+        keep(
+            &store,
+            &format!("before {n}"),
+            Why::Saved,
+            NOON + n * 60_000,
+        );
+    }
+    // The computer's battery is flat: it is a year ago.
+    let flat = NOON - 400 * DAY_MS;
+    for n in 0..3 {
+        keep(
+            &store,
+            &format!("tonight {n}"),
+            Why::Saved,
+            flat + n * 60_000,
+        );
+        store.prune_at(flat + n * 60_000);
+    }
+    let tonight = ["tonight 2", "tonight 1", "tonight 0"];
+    assert_eq!(names(&store)[..3], tonight);
+    // And once the clock is right again.
+    store.prune_at(NOON + DAY_MS);
+    assert_eq!(names(&store)[..3], tonight);
+}
+
+#[test]
+fn a_version_stays_its_days_own_after_the_clocks_change() {
+    let (_dir, winter) = store();
+    let summer = Store::at(winter.show(), 3600);
+    keep(&summer, "a day", Why::Saved, NOON);
+    // Half past midnight in summer time, which is 23:30 of the day before in winter time.
+    keep(
+        &summer,
+        "the next",
+        Why::Saved,
+        NOON + 11 * 3_600_000 + 1_800_000,
+    );
+    let later = NOON + 10 * DAY_MS;
+    for n in 0..20 {
+        keep(&winter, &format!("{n}"), Why::Saved, later + n * 60_000);
+    }
+    winter.prune_at(later + 3_600_000);
+    assert_eq!(names(&winter)[20..], ["the next", "a day"]);
+}
+
+#[test]
+fn nothing_is_kept_listed_or_deleted_through_a_link() {
+    let (dir, store) = store();
+    for n in 0..25 {
+        keep(&store, &format!("{n}"), Why::Saved, NOON + n * 60_000);
+    }
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::rename(store.folder(), &elsewhere).unwrap();
+    let inside = || std::fs::read_dir(&elsewhere).unwrap().count();
+    let before = inside();
+    assert!(link_folder(&elsewhere, store.folder()), "no link");
+    store.prune_at(NOON + DAY_MS);
+    let why = store
+        .keep_at("name = \"new\"\n", NOON / 1000, Why::Saved, NOON)
+        .unwrap_err();
+    assert!(why.contains("link"), "{why}");
+    assert!(store.listed().unwrap_err().contains("link"));
+    assert_eq!(inside(), before);
+}
+
+#[test]
+fn looking_again_opens_only_what_changed() {
+    let (_dir, store) = store();
+    let file = keep(&store, "a", Why::Saved, NOON).unwrap();
+    keep(&store, "b", Why::Saved, NOON + 1000);
+    assert_eq!(store.all().unwrap().len(), 2);
+    // Another text of the same length and date: seen only by opening the file.
+    let meta = std::fs::metadata(&file).unwrap();
+    let len = usize::try_from(meta.len()).unwrap();
+    std::fs::write(&file, "x".repeat(len)).unwrap();
+    let dated = |at: SystemTime| {
+        let open = std::fs::File::options().write(true).open(&file).unwrap();
+        open.set_modified(at).unwrap();
+    };
+    dated(meta.modified().unwrap());
+    assert_eq!(store.all().unwrap().len(), 2);
+    dated(meta.modified().unwrap() + Duration::from_secs(5));
+    assert_eq!(store.all().unwrap().len(), 1);
+}
+
+#[test]
+fn a_save_that_works_at_the_second_try_still_leaves_a_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("gala.lumap.toml");
+    std::fs::write(&show, "name = \"old\"\n").unwrap();
+    let store = Store::of(&show);
+    let before = Before::read(&show, "name = \"new\"\n", false);
+    // It never works: the file still holds it, and there is no copy.
+    let failed = before.keep_around(|| Err("the disk is full".into()));
+    assert_eq!(failed, Err("the disk is full".into()));
+    assert!(names(&store).is_empty());
+    let mut tries = 0;
+    let made = before.keep_around(|| {
+        tries += 1;
+        if tries == 1 {
+            return Err("the disk is full".into());
+        }
+        std::fs::write(&show, "name = \"new\"\n").map_err(|e| e.to_string())
+    });
+    assert_eq!(made, Ok(Ok(())));
+    assert_eq!(names(&store), ["old"]);
 }

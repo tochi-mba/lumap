@@ -189,6 +189,19 @@ pub(super) fn read_folder(base: &Path, own: &[PathBuf], names: &mut Names) -> Re
     Ok(())
 }
 
+/// Reads every earlier version of the shows in the folder `base`: each still finds the scan it
+/// was made with. One that does not open as a show (damaged, or from a newer lumap) counts by its
+/// text; one that cannot be read at all refuses.
+pub(super) fn read_versions(base: &Path, names: &mut Names) -> Result<(), String> {
+    for text in crate::versions::texts_beside(base)? {
+        if let Ok(project) = Project::from_toml(&text) {
+            names.add_show(&project, base);
+        }
+        names.texts.push(text);
+    }
+    Ok(())
+}
+
 /// Reads the shows lumap knows of elsewhere (the recent list, the playlist), each from its own
 /// folder. One that is gone from a folder that is still there is skipped; one on a drive or in
 /// a folder that is not here, or that does not read, refuses.

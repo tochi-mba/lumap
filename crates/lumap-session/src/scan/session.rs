@@ -691,4 +691,4 @@ mod tests;
 mod unused_back_tests;
 #[cfg(test)]
 #[path = "unused_tests.rs"]
-mod unused_tests;
+pub(crate) mod unused_tests;

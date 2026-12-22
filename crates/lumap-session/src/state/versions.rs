@@ -2,12 +2,13 @@
 //! writes over the file, one as the show goes live, and putting one back.
 //!
 //! While editing, a copy is made before the save, on the same disk and as small as the save
-//! itself. During a show nothing here waits for a disk: what was read is handed to a thread.
+//! itself; what the copies there say was read on a thread as the show was opened. Going live
+//! waits for no disk here: all of it is done on a thread.
 
 use super::Editor;
 use crate::versions::{self, reader, words, Before, Store, Why, NO_COPY};
 use lumap_core::project::Project;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -32,6 +33,8 @@ struct Shared {
     said: AtomicBool,
     /// How many threads are making one.
     busy: AtomicUsize,
+    /// The show whose versions were looked at ahead of its first save.
+    looked: Mutex<Option<PathBuf>>,
 }
 
 impl Versions {
@@ -69,6 +72,23 @@ impl Versions {
         }
     }
 
+    /// Reads what the versions of the show at `path` say, once, on a thread: a hundred of them on
+    /// a slow share would hold up its first save.
+    fn look_ahead(&self, path: &Path) {
+        let mut looked = self.0.looked.lock().unwrap_or_else(PoisonError::into_inner);
+        if looked.as_deref() == Some(path) {
+            return;
+        }
+        *looked = Some(path.to_path_buf());
+        let show = path.to_path_buf();
+        let started = std::thread::Builder::new()
+            .name("lumap-versions-ahead".into())
+            .spawn(move || Store::of(&show).look_ahead());
+        if let Err(e) = started {
+            log::info!("earlier versions are read as they are needed: {e}");
+        }
+    }
+
     /// True while a thread is making a copy.
     #[must_use]
     pub fn busy(&self) -> bool {
@@ -83,7 +103,9 @@ impl Editor {
     pub(super) fn write_show(&self, path: &Path, project: &Project) -> Result<(), String> {
         let file = self.for_the_file(project);
         let new = file.to_toml().map_err(|e| e.to_string())?;
-        let arrives = self.path.as_deref() != Some(path);
+        // The same file under another spelling is no other show's.
+        let open = self.path.as_deref();
+        let arrives = open.is_none_or(|open| !versions::one_file(open, path));
         let before = Before::read(path, &new, arrives);
         let kept = self.kept.versions.clone();
         if self.show_mode {
@@ -94,23 +116,15 @@ impl Editor {
             });
             return Ok(());
         }
-        let made = before.keep();
-        let mut written = file.save(path);
-        if written.is_err() {
-            if let Ok(Some(copy)) = &made {
-                // The copy may have taken the last room on the disk, and the save matters more.
-                versions::take_back(copy);
-                written = file.save(path);
-            }
-        }
-        written.map_err(|e| e.to_string())?;
-        kept.note(made.and_then(|_| before.saved()));
+        let made = before.keep_around(|| file.save(path).map_err(|e| e.to_string()))?;
+        kept.note(made);
         Ok(())
     }
 
     /// Keeps the show as it goes live, and what its file holds when that is something else.
-    /// Called before show mode is on; everything but reading that small file is done on a
-    /// thread.
+    /// Called before show mode is on. The files are read and written on a thread, so a slow disk
+    /// never holds the first frames of the show. A save that comes first keeps what it writes
+    /// over itself.
     pub(super) fn keep_played(&mut self) {
         let Some(path) = self.path.clone() else {
             return;
@@ -118,10 +132,11 @@ impl Editor {
         let Ok(playing) = self.for_the_file(&self.project).to_toml() else {
             return;
         };
-        let saved = self.dirty.then(|| Before::read(&path, &playing, false));
+        let unsaved = self.dirty;
         // The copy may be put back: the scans it names are never removed.
         crate::scan::takes::written(self);
         self.kept.versions.make_aside(move || {
+            let saved = unsaved.then(|| Before::read(&path, &playing, false));
             let first = saved.map_or(Ok(None), |saved| saved.keep());
             let store = Store::of(&path);
             let played = store.keep(&playing, versions::now_secs(), Why::Played);
@@ -130,11 +145,15 @@ impl Editor {
         });
     }
 
-    /// Says, once until a copy is made again, that one could not be. Never during a show: it is
+    /// Reads the versions of a show just opened ahead of its first save, on a thread, and says,
+    /// once until a copy is made again, that one could not be. Never during a show: it is
     /// said when that is over.
     pub(super) fn say_versions(&mut self) {
         if self.show_mode {
             return;
+        }
+        if let Some(path) = &self.path {
+            self.kept.versions.look_ahead(path);
         }
         let Some(why) = self.kept.versions.trouble().take() else {
             return;

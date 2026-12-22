@@ -8,7 +8,8 @@
 //! show as it is now; every state its undo and redo steps can bring back; the undo-tonight list;
 //! a scan the window loaded or named this session; every show, autosave or room mapping file in
 //! the show's own folder (`a.toml`, `a.lumap`, `a.lumap.toml` and copies a file manager makes
-//! beside them share `a.scan`); and the shows on the recent list, in the playlist and in the
+//! beside them share `a.scan`), and every earlier version kept there (see `crate::versions`);
+//! and the shows on the recent list, in the playlist and in the
 //! setlist saved last (see [`known_shows`]). No folder whose name starts with `walkaround` is
 //! ever listed. A file
 //! counts by every scan and media name it holds and by any path in its text that ends in the
@@ -25,7 +26,7 @@
 //! deleted rooms follow, `mappings::DELETED_DAYS`) they are listed again, to be deleted for good
 //! only when the person agrees. Until then each can be put back (see `unused_back`).
 
-use super::unused_names::{missing_in, read_folder, read_others, Names};
+use super::unused_names::{missing_in, read_folder, read_others, read_versions, Names};
 use super::{folders, scan_root};
 use crate::state::Editor;
 use lumap_core::Project;
@@ -394,6 +395,7 @@ fn names_for(show: &Path, open: &Open) -> Result<Names, String> {
     let mut names = Names::default();
     let own = [show.to_path_buf(), crate::autosave::autosave_path(show)];
     read_folder(&base, &own, &mut names)?;
+    read_versions(&base, &mut names)?;
     read_others(&open.others, show, &mut names)?;
     if let Some(current) = &open.current {
         if let Some(gone) = missing_in(current, &base) {

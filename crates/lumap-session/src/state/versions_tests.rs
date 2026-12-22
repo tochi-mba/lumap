@@ -219,3 +219,16 @@ fn a_show_with_no_file_says_to_save_it_first() {
         .unwrap_err();
     assert_eq!(why, versions::NOT_SAVED);
 }
+
+#[test]
+fn the_same_file_by_another_name_is_no_other_show() {
+    let (dir, path, mut e) = saved();
+    save_as_name(&mut e, "one");
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let round = dir.path().join("sub").join("..").join("gala.lumap.toml");
+    assert!(e.edit(|p| p.name = "two".into()));
+    e.save_as(&round).unwrap();
+    let all = Store::of(&path).listed().unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|(v, former)| !former && v.why == Why::Saved));
+}
