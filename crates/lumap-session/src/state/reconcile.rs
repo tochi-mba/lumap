@@ -186,6 +186,7 @@ impl Editor {
         self.keep_consents();
         self.prune_selection();
         self.keep_cue_places(prev);
+        self.keep_taken_names(prev);
         self.prune_cue_state();
         self.open_outputs
             .retain(|id| self.project.output(id).is_some());

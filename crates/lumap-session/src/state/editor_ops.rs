@@ -256,7 +256,7 @@ impl Editor {
     }
 
     /// True while something moves by itself and needs every frame: a fade, a list that runs
-    /// itself, music, or the show maker at work.
+    /// itself, music, your surfaces coming up after a made show, or the show maker at work.
     pub fn show_busy(&self) -> bool {
         let companion_moving = self.project.companion.enabled
             && ((self.companion.target[0] - self.companion.position[0]).abs() > 1e-3
@@ -267,6 +267,7 @@ impl Editor {
             || self.show_running()
             || self.countdown.is_some()
             || self.master_fading()
+            || self.surfaces_come_up()
             || self.maker.busy()
             || self.new_show_due()
             || companion_moving

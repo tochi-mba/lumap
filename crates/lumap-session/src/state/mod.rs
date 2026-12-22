@@ -160,6 +160,8 @@ pub struct Editor {
     pub history: History<Project>,
     /// What was changed live, which Undo and Redo leave as it is (see [`undo_live`]).
     live_set: undo_live::LiveSet,
+    /// What the made show holds of the person's own surfaces (see [`show_gives_back`]).
+    taken: show_gives_back::Taken,
     /// Inspector selection.
     pub selection: Selection,
     /// Unsaved changes.
@@ -529,6 +531,7 @@ impl Editor {
             path,
             history: History::default(),
             live_set: undo_live::LiveSet::default(),
+            taken: show_gives_back::Taken::default(),
             selection: Selection::None,
             dirty: false,
             show_mode: false,
@@ -855,6 +858,7 @@ pub mod screens;
 pub mod screens_back;
 pub mod selection;
 mod session;
+mod show_gives_back;
 pub mod shortcuts;
 pub mod sketchpad;
 mod smart_home_state;

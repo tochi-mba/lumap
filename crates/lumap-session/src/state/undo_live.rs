@@ -133,6 +133,19 @@ impl Editor {
         said
     }
 
+    /// Keeps `values` of things that are not in the show now for when a step brings them back.
+    pub(super) fn put_live_values_aside(&mut self, values: Vec<ParamPatch>) {
+        if values.is_empty() {
+            return;
+        }
+        let recorded = self.history.recorded();
+        if self.live_set.aside_at != recorded {
+            self.live_set.aside.clear();
+            self.live_set.aside_at = recorded;
+        }
+        self.live_set.aside.extend(values);
+    }
+
     /// Gives a thing that is back in the show the live values it had when it went.
     fn bring_back_aside(&mut self, now: &Project) {
         if self.live_set.aside_at != self.history.recorded() {
@@ -149,7 +162,11 @@ impl Editor {
 
 /// `address` under the name its surface, projector or content has in `to`, when all that
 /// happened to it between `from` and `to` is another name: the same place in a list as long.
-fn other_name(address: &ParamAddress, from: &Project, to: &Project) -> Option<ParamAddress> {
+pub(super) fn other_name(
+    address: &ParamAddress,
+    from: &Project,
+    to: &Project,
+) -> Option<ParamAddress> {
     let id = address.seg(1)?;
     let ids = |p: &Project| -> Vec<String> {
         match address.seg(0) {

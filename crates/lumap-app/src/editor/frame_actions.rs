@@ -310,7 +310,7 @@ impl LumapApp {
             if let Some(dir) = crate::mappings::mappings_dir() {
                 match crate::mappings::save_in(
                     &dir,
-                    &self.editor.project,
+                    &self.editor.with_own_levels(),
                     self.editor.path.as_deref(),
                     &name,
                     &note,
@@ -343,7 +343,7 @@ impl LumapApp {
                 move |app, answer| {
                     if let Some(dest) = answer {
                         match crate::mappings::export_to(
-                            &app.editor.project,
+                            &app.editor.with_own_levels(),
                             app.editor.path.as_deref(),
                             &dest,
                             &suggested,
