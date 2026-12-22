@@ -61,12 +61,12 @@ pub struct Head {
     pub projector_size: (u32, u32),
     /// The camera.
     pub camera: String,
-    /// How the camera's picture was set upright: the photos are in that picture.
-    #[serde(default, skip_serializing_if = "CameraView::is_plain")]
-    pub view: CameraView,
     /// The size of the picture the camera itself sent, before it was cut and turned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_size: Option<(u32, u32)>,
+    /// How the camera's picture was set upright: the photos are in that picture.
+    #[serde(default, skip_serializing_if = "CameraView::is_plain")]
+    pub view: CameraView,
 }
 
 impl Head {
