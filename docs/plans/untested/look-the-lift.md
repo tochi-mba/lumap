@@ -19,12 +19,8 @@ only formatted.
 
 No other exhaustive `match` on `GeneratorKind` was found: the rest have a `_` arm.
 
-**Needed in a file held by another crew, or every look in `library/` fails.** In
-`crates/lumap-sources/src/generator/looks.rs`, test
-`the_look_generators_render_and_the_first_batch_kinds_do_not`, the list `elsewhere` does not know
-the `library` folder. After its `seasonal` line it needs:
-
-    .or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))
+`the_look_generators_render_and_the_first_batch_kinds_do_not` (`generator/looks.rs`) counts the
+`library` folder since `crew5/base` was merged into this branch.
 
 ## Tests written
 
@@ -55,7 +51,7 @@ Existing tests that loop over looks or kinds, and why it should pass:
 | `wall_tests.rs`: `no_look_jumps_where_its_loop_comes_round` | no loop; at 12.0 s the doors have just come to rest and at 20 s they stand open |
 | `wall_tests.rs`: `a_scene_from_a_tall_photograph_is_drawn_tall` | its own size is 256x256 |
 | `generator/mod.rs`: deterministic, animates, tint and alpha, cost, silence, size | worked out from the time only; the needle moves between 1.25 and 2.3 s (Python copy: 11 pixels of a 32x32 picture change); drawn through `Canvas::paint` |
-| `generator/looks.rs`: `the_look_generators_render...` | **fails until the line above is added** |
+| `generator/looks.rs`: `the_look_generators_render...` | the test counts `library/` now |
 | `parity_all_content.rs`: `all_45_looks_render_end_to_end...` | shut doors light most of the picture |
 | app `ui_tests/looks_tests.rs` | loops over no look; nothing to meet |
 
@@ -94,8 +90,11 @@ lift a little, with the slow swell (`bass`), never with the beat.
   leans on it.
 - Clippy: `Behind::at` matches with a guard on `_` first; `Floor`, `Place` and `Stranger` are
   each used as a type and as a variant name.
-- The scenes' photographs are the ones whose licence is still open (decision D4). The lift draws
-  whatever `render_sized` draws for them, so it follows whatever is decided.
+- **The scenes' pictures may be withdrawn.** All four are AI imports whose provider and licence
+  were never verified (`assets/scenes/SOURCES.md`), and the owner's decision D4 (keep, or redraw
+  in code) is still open. The lift adds no art, but it is nothing without theirs: if they go and
+  are not redrawn, four of its five floors go with them. If they are redrawn in code it draws
+  the new ones, and the flash argument for what is behind the doors has to be read again.
 
 ## Left on the to-do
 
@@ -117,3 +116,68 @@ lift a little, with the slow swell (`bass`), never with the beat.
 
 **The lift**: a lift whose doors part on somewhere else every time, and now and then on somebody
 already standing there; for a door or a tall panel, and on a wide wall a goods lift.
+
+## Second reading
+
+By somebody who did not write it. Read, never built: `rustfmt` and a Python copy of the timing
+(the hash, the stops and the needle) and of the four pictures were all that ran.
+
+**Checked as a compiler.** Every import from `generator/` (private `hash`, `value_noise`, public
+`native_size`, `render_sized`, `canvas::{cover, off_line, smoothstep, Canvas}`) is visible from
+`library/`; the scene files are called through `render_sized` only and were not edited. `Frame`
+is `Send + Sync + 'static`, so `Behind` may move into `paint`. The scene is finished before the
+lift's own `paint` starts, so no worker waits on another. In `Behind::at` the `_` arm is
+guarded, so the two arms after it are reachable and the match is exhaustive. No other match on
+`GeneratorKind` lacks a `_` arm.
+
+**Fixed.**
+- `the_lift.rs`, `Doorway::person` (new) and `Behind::lit`: on a real door (80 by 200 cm) the
+  button stood at the very edge of the half that stays in sight, so the press was hidden. The
+  stranger is now measured by the doorway's height or twice its width, the smaller. Nothing
+  changes at 1:2 or wider.
+- `the_lift.rs`, `Stranger::lit`: the hall behind them is dimmer (0.52 of full at most, was 0.72).
+- `the_lift.rs`, `draw`: the metal is not worked out where the doors have left.
+- `the_lift.rs`, the header: said two rises and "a second apart"; the light down the crack is a
+  third, and near the edge of the doorway the last two are 0.6 s apart at speed 10.
+- `the_lift_tests.rs`: the stranger's test runs on a narrow door too and holds the hall dim.
+- `looks.rs`: the blurb says that somebody may be standing there "which may startle".
+
+**The four checks.**
+- FLASH: speed is held to 10 when set (`params.rs`) and again when drawn (`safe_speed`, `FASTEST`),
+  the dial does not exist, and the look has no beat cycle. At 10 a stop gives a place at most three
+  rises: the line of light (0.3 s long), the doors parting (from 0.38 s, over 0.24 s) and shutting
+  (over by 1.42 s for the stranger, 1.82 s for a place). The next stop begins at least 1.2 s after
+  the last has shut. Lamps: at most two rises in any second in the Python copy, each a few pixels.
+  Behind the doors the clock is the look's own times 0.05, so speed 10 is half the scene's own
+  speed 1: a crane's wing beats at most once a second (24 beats in 12 s, halved) in a spot a
+  tenth of the picture wide, rain passes at most 0.63 times, the rest is slower. The slowing is a
+  share of the clock, so it holds at every speed. By the letter, one spot under a wingtip could
+  add two small rises to a door's one or two; that is a few pixels, far under the quarter of the
+  picture a flash needs. The test's limit of 3 agrees with this, and its count includes the line
+  of light.
+- WHITE: every part is held at 0.92 before the tint, asserted at 236 of 255 with loud music. Of the four
+  pictures the share near white is 1 % at most.
+- EASING: line, doors, needle, button and head all move by `smoothstep`; the floor changes only
+  while the doors are shut, and that is tested. There is no loop. The stranger is met by 3.8 s of
+  warning (light, needle), then shown over 2.4 s by the doors, never cut in; stands still, never
+  comes nearer, is near black on a dim hall. At speed 10 that is 0.24 s: a person who sets that
+  has asked for it. Met by reading; whether it frightens anybody is for the rig.
+- LOOPS: read against each loop in the table above; none found that it fails. The needle hardly
+  moves between 1.25 and 2.3 s (0.120 to 0.127), but a lamp's level changes by about 4 %, so
+  `animates` should hold on that.
+
+**Cost, estimated, not measured.** Looks are drawn at about 256 by 256 pixels whatever the wall
+(`GENERATOR_SIZE`), not at 960x540. Open, that is 65,000 pixels of its own and 117,000 of the
+scene, on up to four threads. Hall, alley and airlock read their picture from a grid kept once at
+exactly 256x456 (`EmbeddedTex::still`); the forest samples its picture afresh every frame, and
+the moving light of all four is worked out every frame, so the scene costs what it costs as a
+look of its own. About twice an ordinary look, which 8 ms should hold on four threads. Really
+drawn at 960x540 it would probably not hold. Below 240 pixels on the long side the scene is drawn
+at half size and the grid is not used. The scene's bytes are new every open frame, 467 KB.
+
+**What a build is most likely to reject:** nothing certain. Then the brightness thresholds in the
+tests, and `apart(..) > 5.0` (12.9 at the least in the Python copy).
+
+**Left for the lane:** `cargo xtask check-docs` counts looks and patterns in the documents.
+
+**Verdict: ready for the proving lane.** Not merged for good before D4 is answered or accepted.

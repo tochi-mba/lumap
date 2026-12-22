@@ -541,7 +541,7 @@ pub const LOOKS: &[Look] = &[
         color: WHITE,
         speed: 1.0,
         blend: BlendMode::Normal, audio_reactive: false,
-        blurb: "A lift whose doors open on somewhere else every time. For a door or a tall panel; a wide one gets a goods lift. Now and then somebody is standing there.",
+        blurb: "A lift whose doors open on somewhere else every time. For a door or a tall panel; a wide one gets a goods lift. Now and then somebody in a hat is already standing there, which may startle.",
     },
     Look {
         name: "Rain on glass",

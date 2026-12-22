@@ -53,12 +53,12 @@ fn it_starts_shut_and_opens_every_30_to_60_seconds() {
         assert_eq!(moment(parts + stop.stay() - 0.01).open, 1.0);
         assert_eq!(moment(stop.leaves() + 0.01).open, 0.0);
         assert!(stop.leaves() < (n + 1) as f64 * EVERY, "stop {n}");
-        let twelve = if stop.floor == Floor::Stranger {
+        let stay = if stop.floor == Floor::Stranger {
             8.0
         } else {
             12.0
         };
-        assert_eq!(stop.stay(), twelve);
+        assert_eq!(stop.stay(), stay);
     }
 }
 
@@ -141,27 +141,33 @@ fn shut_half_open_and_open_are_three_pictures() {
 #[test]
 fn the_stranger_is_dark_against_the_hall_and_presses_the_button() {
     let parts = first_visit();
-    let size = (256, 512);
-    let c = Canvas::new(size.0, size.1);
-    let door = Doorway::on(&c);
-    // A point in the stranger's own measure, on the picture.
-    let at = |f: &Frame, x: f64, y: f64| {
-        let (px, py) = (
-            door.middle() + x * door.tall(),
-            door.bottom - y * door.tall(),
+    // A door twice as tall as wide, and a narrow one, where the button is nearest the edge.
+    for size in [(256, 512), (205, 512)] {
+        let c = Canvas::new(size.0, size.1);
+        let door = Doorway::on(&c);
+        // A point in the stranger's own measure, on the picture.
+        let at = |f: &Frame, x: f64, y: f64| {
+            let (px, py) = (
+                door.middle() + x * door.person(),
+                door.bottom - y * door.person(),
+            );
+            f.pixel((px / c.px) as i64, (py / c.px) as i64)
+        };
+        let before = drawn(parts + 3.8, size);
+        assert!(at(&before, 0.0, 0.4)[0] < 25, "the coat");
+        assert!(at(&before, 0.0, 0.65)[0] < 25, "the head");
+        assert!(at(&before, 0.18, 0.65)[0] > 90, "the hall beside it");
+        // The hall is dim: nothing in the doorway passes half of full light by more than a hair.
+        let below = ((door.top + 0.05) / c.px) as usize * size.0 as usize;
+        let most = before.rgba.chunks_exact(4).skip(below).map(peak).max();
+        assert!(most.unwrap() < 135, "{size:?}: {most:?}");
+        let after = drawn(parts + 7.0, size);
+        let button = Stranger::BUTTON;
+        assert!(
+            at(&after, button.0, button.1)[0] > at(&before, button.0, button.1)[0] + 40,
+            "the button lights on {size:?}"
         );
-        f.pixel((px / c.px) as i64, (py / c.px) as i64)
-    };
-    let before = drawn(parts + 3.8, size);
-    assert!(at(&before, 0.0, 0.4)[0] < 25, "the coat");
-    assert!(at(&before, 0.0, 0.65)[0] < 25, "the head");
-    assert!(at(&before, 0.18, 0.65)[0] > 90, "the hall beside it");
-    let after = drawn(parts + 7.0, size);
-    let button = Stranger::BUTTON;
-    assert!(
-        at(&after, button.0, button.1)[0] > at(&before, button.0, button.1)[0] + 40,
-        "the button lights"
-    );
+    }
 }
 
 #[test]

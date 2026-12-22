@@ -9,9 +9,10 @@
 //!
 //! It is kept from flashing by how it is drawn. The metal's grain and sheen stay where they
 //! are on the wall while a half slides, and a half only ever gets lighter away from its edge,
-//! so a place gets brighter once as the doors part and once as they shut, at least a second
-//! apart in the middle of the doorway even at speed 10. What is behind the doors runs at a twentieth of its own
-//! speed ([`SLOW`]). The music only lifts the idle lamps, by the slow swell of the last bar.
+//! so a place gets brighter once as the light passes, once as the doors part and once as they
+//! shut, then not again until the next stop, a second or more after that even at speed 10. What
+//! is behind the doors runs at a twentieth of its own speed ([`SLOW`]). The music only lifts
+//! the idle lamps, by the slow swell of the last bar.
 
 use super::super::canvas::{cover, off_line, smoothstep, Canvas};
 use super::super::{hash, native_size, render_sized, value_noise};
@@ -210,6 +211,12 @@ impl Doorway {
         self.bottom - self.top
     }
 
+    /// How tall 1 is in the [`Stranger`]'s measure: the doorway's height, or less in a narrow
+    /// one, so that the button is never behind the edge of a half that stays in sight.
+    fn person(self) -> f64 {
+        self.tall().min(2.0 * self.wide())
+    }
+
     fn middle(self) -> f64 {
         0.5 * (self.left + self.right)
     }
@@ -354,8 +361,8 @@ fn in_oval(x: f64, y: f64, rx: f64, ry: f64) -> f64 {
     (1.0 - (x / rx).hypot(y / ry)) * rx.min(ry)
 }
 
-/// Somebody in a coat and a hat, dark against a lit hall. Measured from between their feet, up,
-/// with the doorway 1 tall.
+/// Somebody in a coat and a hat, dark against a dim hall. Measured from between their feet, up,
+/// with the doorway 1 tall ([`Doorway::person`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Stranger {
     /// How far aside they still look.
@@ -403,7 +410,8 @@ impl Stranger {
     /// The hall with them in it; `px` is one pixel in this measure.
     #[inline]
     fn lit(self, x: f64, y: f64, px: f64) -> [f64; 3] {
-        let hall = 0.1 + 0.62 * (-(x / 0.35).powi(2) - ((y - 0.62) / 0.4).powi(2)).exp();
+        // About as bright as the doors' own metal: they never open on a glare.
+        let hall = 0.1 + 0.42 * (-(x / 0.35).powi(2) - ((y - 0.62) / 0.4).powi(2)).exp();
         let light = hall * (1.0 - 0.94 * cover(self.inside(x, y), px));
         let off = (x - Self::BUTTON.0).hypot(y - Self::BUTTON.1) / 0.014;
         let button = 0.6 * self.pressed * (-off * off).exp();
@@ -436,12 +444,8 @@ impl Behind {
                 place.lit((x - door.left) / door.wide(), (y - door.top) / door.tall())
             }
             Self::Stranger(who) => {
-                let tall = door.tall();
-                who.lit(
-                    (x - door.middle()) / tall,
-                    (door.bottom - y) / tall,
-                    px / tall,
-                )
+                let one = door.person();
+                who.lit((x - door.middle()) / one, (door.bottom - y) / one, px / one)
             }
         }
     }
@@ -552,7 +556,11 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Fra
             } else {
                 [0.0; 3]
             };
-            let steel = metal.lit((px, py), x, y, edge);
+            let steel = if covered > 0.0 {
+                metal.lit((px, py), x, y, edge)
+            } else {
+                [0.0; 3]
+            };
             let line = now
                 .run
                 .map_or(0.0, |run| crack_light(run, x, y, door, c.px));
