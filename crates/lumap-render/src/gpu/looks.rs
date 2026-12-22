@@ -1,0 +1,349 @@
+//! Looks drawn by the graphics card, at whatever size they are asked for
+//! (`docs/adr/0018-looks-drawn-by-the-graphics-card.md`).
+//!
+//! A [`LookPicture`] says what to draw; [`LookPicture::by_processor`] and [`LookPainter`] both
+//! draw it. The processor's drawing is the specification and stays: for thumbnails, for the
+//! phone, for looks with no shader yet and for a card that refuses one.
+//! `tests/look_parity.rs` holds the two together.
+//!
+//! Nothing in the app uses this yet: a look on a surface still comes from the processor
+//! (`todo/looks-drawn-by-the-graphics-card.md`).
+
+use super::{GpuError, COMPOSITE_FORMAT};
+use crate::gpu_read::Reading;
+use image::RgbaImage;
+use lumap_core::project::GeneratorKind;
+use lumap_sources::{generator, AudioPulse, Frame};
+use std::f64::consts::TAU;
+use wgpu::util::DeviceExt;
+
+const COMMON: &str = include_str!("../shaders/look_common.wgsl");
+
+/// A look the card can draw.
+struct Shader {
+    kind: GeneratorKind,
+    /// Its `fs_main`, after [`COMMON`].
+    wgsl: &'static str,
+    /// How far each of its motions has run at a time in seconds: angles of any size.
+    phases: fn(f64) -> [f64; 4],
+}
+
+/// Every look the card can draw. A kind that is not here is the processor's.
+const SHADERS: [Shader; 1] = [Shader {
+    kind: GeneratorKind::Plasma,
+    wgsl: include_str!("../shaders/look_plasma.wgsl"),
+    phases: plasma_phases,
+}];
+
+/// The part of each of plasma's four waves that depends on the time.
+fn plasma_phases(t: f64) -> [f64; 4] {
+    [t, -1.3 * t, 0.7 * t, -2.0 * t]
+}
+
+/// One picture of a look: everything both renderers need to draw it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LookPicture {
+    /// Which look.
+    pub kind: GeneratorKind,
+    /// How far it has run in seconds, its speed already counted in.
+    pub time: f64,
+    /// Tint, straight RGBA in `0..=1`.
+    pub color: [f32; 4],
+    /// What the music is doing.
+    pub pulse: AudioPulse,
+    /// Pixels across; under two is drawn as two, as the processor does.
+    pub width: u32,
+    /// Pixels down, likewise.
+    pub height: u32,
+}
+
+impl LookPicture {
+    /// The picture as the processor draws it: what the card's must look like.
+    #[must_use]
+    pub fn by_processor(&self) -> Frame {
+        generator::render_live(
+            self.kind,
+            self.time,
+            self.color,
+            self.width,
+            self.height,
+            self.pulse,
+        )
+    }
+
+    fn size(&self) -> (u32, u32) {
+        (self.width.max(2), self.height.max(2))
+    }
+
+    fn uniforms(&self, phases: fn(f64) -> [f64; 4]) -> LookUniforms {
+        let (w, h) = self.size();
+        // As `render_live` dims a look with no beat response of its own. 1 while nothing plays.
+        let gain = self.pulse.pump();
+        // What is not a number is black, as it is once the processor makes a byte of it.
+        let part = |c: f32| {
+            if c.is_nan() {
+                0.0
+            } else {
+                c.clamp(0.0, 1.0) * 255.0
+            }
+        };
+        let [r, g, b, a] = self.color;
+        LookUniforms {
+            size: [w as f32, h as f32, 0.0, 0.0],
+            ink: [part(r * gain), part(g * gain), part(b * gain), part(a)],
+            // Wrapped while there are 64 bits: after hours of show the 32 the shader has would
+            // move in visible steps.
+            phases: phases(self.time).map(|p| p.rem_euclid(TAU) as f32),
+        }
+    }
+}
+
+/// `Look` in `look_common.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct LookUniforms {
+    size: [f32; 4],
+    ink: [f32; 4],
+    phases: [f32; 4],
+}
+
+/// Draws looks on the graphics card.
+pub struct LookPainter {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    layout: wgpu::BindGroupLayout,
+    /// One for each of [`SHADERS`], in its order; `None` where this card refused it.
+    pipelines: Vec<Option<wgpu::RenderPipeline>>,
+}
+
+impl LookPainter {
+    /// Builds every look's shader. One this card refuses is told to the log once and left to
+    /// the processor.
+    #[must_use]
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("lumap look"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let pipelines = SHADERS
+            .iter()
+            .map(|s| {
+                pipeline(&device, &layout, s.wgsl)
+                    .inspect_err(|e| {
+                        log::warn!(
+                            "{} is drawn by the processor on this computer: {e}",
+                            s.kind.label()
+                        );
+                    })
+                    .ok()
+            })
+            .collect();
+        Self {
+            device,
+            queue,
+            layout,
+            pipelines,
+        }
+    }
+
+    /// The shader and pipeline that draw `look`, or `None` when the processor must.
+    fn find(&self, look: &LookPicture) -> Option<(&'static Shader, &wgpu::RenderPipeline)> {
+        let at = SHADERS.iter().position(|s| s.kind == look.kind)?;
+        let pipeline = self.pipelines[at].as_ref()?;
+        look.time.is_finite().then_some((&SHADERS[at], pipeline))
+    }
+
+    /// Records the drawing of `look` over all of `target`, a [`COMPOSITE_FORMAT`] view of the
+    /// look's own size, for the caller to submit. Returns false, having recorded nothing, when
+    /// the processor must draw it.
+    #[must_use]
+    pub fn paint(
+        &self,
+        look: &LookPicture,
+        target: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> bool {
+        let Some((shader, pipeline)) = self.find(look) else {
+            return false;
+        };
+        let uniforms = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("lumap look"),
+                contents: bytemuck::bytes_of(&look.uniforms(shader.phases)),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("lumap look"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniforms.as_entire_binding(),
+            }],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("lumap look"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.draw(0..3, 0..1);
+        true
+    }
+
+    /// Draws `look` on the card and reads it back, waiting for it: for the tests. `None` when
+    /// the processor must draw it.
+    #[must_use]
+    pub fn render_to_image(&self, look: &LookPicture) -> Option<Result<RgbaImage, GpuError>> {
+        let (width, height) = look.size();
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("lumap look readback"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: COMPOSITE_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("lumap look"),
+            });
+        self.paint(look, &view, &mut encoder)
+            .then(|| Reading::start(&self.device, &self.queue, encoder, &texture).finish_alone())
+    }
+}
+
+/// The pipeline of a look whose `fs_main` is `wgsl`, or why this card will not have it.
+fn pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    wgsl: &str,
+) -> Result<wgpu::RenderPipeline, String> {
+    // A driver that cannot compile a shader answers with an internal error, not a validation one.
+    let refused = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let failed = device.push_error_scope(wgpu::ErrorFilter::Internal);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("lumap look"),
+        source: wgpu::ShaderSource::Wgsl([COMMON, wgsl].concat().into()),
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("lumap look"),
+        bind_group_layouts: &[Some(layout)],
+        ..Default::default()
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("lumap look"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: COMPOSITE_FORMAT,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    });
+    let failed = pollster::block_on(failed.pop());
+    let refused = pollster::block_on(refused.pop());
+    match refused.or(failed) {
+        Some(e) => Err(e.to_string()),
+        None => Ok(pipeline),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::print_stderr)]
+mod tests {
+    use super::*;
+    use crate::gpu::GpuContext;
+
+    fn look(time: f64) -> LookPicture {
+        LookPicture {
+            kind: GeneratorKind::Plasma,
+            time,
+            color: [1.0; 4],
+            pulse: AudioPulse::QUIET,
+            width: 16,
+            height: 9,
+        }
+    }
+
+    #[test]
+    fn a_shader_the_card_refuses_leaves_the_look_to_the_processor() {
+        let ctx = match GpuContext::headless() {
+            Ok(ctx) => ctx,
+            Err(e) => {
+                let require =
+                    std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty());
+                assert!(!require, "LUMAP_REQUIRE_GPU is set but: {e}");
+                eprintln!("skipping the refused shader: {e}");
+                return;
+            }
+        };
+        let mut painter = LookPainter::new(ctx.device, ctx.queue);
+        assert!(painter.render_to_image(&look(1.0)).unwrap().is_ok());
+        for broken in [
+            "this is not a shader",
+            // Good WGSL, but no `fs_main` for the pipeline to find.
+            "fn half(x: f32) -> f32 { return 0.5 * x; }",
+        ] {
+            assert!(pipeline(&painter.device, &painter.layout, broken).is_err());
+        }
+        painter.pipelines[0] = None;
+        assert!(painter.render_to_image(&look(1.0)).is_none());
+    }
+
+    #[test]
+    fn an_odd_tint_and_a_late_hour_are_put_right_before_the_shader_sees_them() {
+        let mut odd = look(1.0);
+        odd.color = [f32::NAN, 2.0, -1.0, 1.0];
+        assert_eq!(
+            odd.uniforms(plasma_phases).ink.map(f32::to_bits),
+            [0.0_f32, 255.0, 0.0, 255.0].map(f32::to_bits)
+        );
+        let phases = look(1e9).uniforms(plasma_phases).phases;
+        assert!(phases.iter().all(|p| (0.0..6.2832).contains(p)));
+    }
+}
