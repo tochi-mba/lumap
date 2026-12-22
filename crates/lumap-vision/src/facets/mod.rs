@@ -3,6 +3,7 @@
 //! - [`Planes`]: every flat face, from the readings alone, and [`Planes::carries`], which plane
 //!   a place is on, also where the camera read nothing there.
 //! - [`segment`] and [`segment_with_planes`]: patches of one colour on the photo.
+mod bent;
 mod border;
 mod carry;
 mod cells;

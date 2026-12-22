@@ -147,13 +147,14 @@ impl Planes {
         pieces.drop_small(&cells);
         for rounds in [4, 2] {
             pieces.join_same(&cells, &readings);
+            pieces.sheets(&cells, &readings);
             pieces.settle(&cells, &readings, rounds);
             pieces.drop_small(&cells);
         }
+        let bent = pieces.sheets(&cells, &readings);
         if pieces.all.is_empty() {
             return None;
         }
-        let bent = pieces.bent(&cells, &readings);
         let mut read = read_on(&readings, &cells, &pieces);
         let sums = fit_pixels(&readings, &read, &pieces);
         let fitted: Vec<Fitted> = sums.iter().map(|(s, p)| (*p, s.doubt())).collect();

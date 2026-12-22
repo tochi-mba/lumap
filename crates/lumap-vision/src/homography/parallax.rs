@@ -13,7 +13,7 @@ use lumap_core::geom::{Homography, Mat3, Vec2};
 /// one size.
 const UNIT: f64 = 1000.0;
 /// The least readings off the plane that can say where the lines meet.
-const LEAST: usize = 30;
+const LEAST: usize = 12;
 
 /// A reading off the plane: where the plane would have put it, where it is, and how far off a
 /// line through both may be, in projector pixels.
@@ -28,10 +28,9 @@ fn miss(e: [f64; 3], m: &Moved) -> f64 {
     dot3(l, m.1).abs() / n * UNIT
 }
 
-/// Where the lines meet along which the readings off the plane were moved.
-fn meeting_point(plane: &Homography, off: &[(Vec2, Vec2, u8)]) -> Option<[f64; 3]> {
-    let moved: Vec<Moved> = off
-        .iter()
+/// The readings off `plane`, at most 1500 of them.
+fn moved(plane: &Homography, off: &[(Vec2, Vec2, u8)]) -> Vec<Moved> {
+    off.iter()
         .step_by(off.len().div_ceil(1500).max(1))
         .filter_map(|&(cam, proj, band)| {
             let q = plane.map(cam).filter(|q| q.is_finite())?;
@@ -41,7 +40,31 @@ fn meeting_point(plane: &Homography, off: &[(Vec2, Vec2, u8)]) -> Option<[f64; 3
                 2.0 * Correspondence::band_sigma(band),
             ))
         })
-        .collect();
+        .collect()
+}
+
+/// The way most of them were moved, as a point very far off: all that a few readings can say.
+fn way(moved: &[Moved]) -> [f64; 3] {
+    let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
+    for (from, to, allowed) in moved {
+        let (x, y) = ((to[0] - from[0]) / allowed, (to[1] - from[1]) / allowed);
+        xx += x * x;
+        xy += x * y;
+        yy += y * y;
+    }
+    let most = f64::midpoint(xx, yy) + f64::midpoint(xx, -yy).hypot(xy);
+    // Two ways to write the same direction; the longer one is the safer.
+    let (one, two) = ([most - yy, xy, 0.0], [xy, most - xx, 0.0]);
+    let longer = if dot3(one, one) > dot3(two, two) {
+        one
+    } else {
+        two
+    };
+    norm3(longer.map(|v| v / most.max(1e-300))).unwrap_or([1.0, 0.0, 0.0])
+}
+
+/// Where the lines meet along which the readings off the plane were moved.
+fn meeting_point(moved: &[Moved]) -> Option<[f64; 3]> {
     if moved.len() < LEAST {
         return None;
     }
@@ -90,12 +113,12 @@ fn meeting_point(plane: &Homography, off: &[(Vec2, Vec2, u8)]) -> Option<[f64; 3
 impl TwoViewRule {
     /// The rule of a room whose main plane is `plane` (straightened camera pixels to projector
     /// pixels), from the readings `off` it: straightened camera pixel, projector pixel, band.
-    /// Its relief is 0 on that plane. With too few readings off the plane, or readings that
-    /// agree on nothing, what is off the plane is taken to be moved sideways: right for a
-    /// camera beside the projector, and then only the main plane can be trusted.
+    /// Its relief is 0 on that plane. With too few readings off the plane, or readings whose
+    /// lines meet nowhere, what is off it is taken to be moved the way most of them were.
     #[must_use]
     pub fn from_plane(plane: &Homography, off: &[(Vec2, Vec2, u8)]) -> Self {
-        let e = meeting_point(plane, off).unwrap_or([1.0, 0.0, 0.0]);
+        let moved = moved(plane, off);
+        let e = meeting_point(&moved).unwrap_or_else(|| way(&moved));
         let s = plane.matrix().0;
         let f = Mat3([0.0, -e[2], e[1], e[2], 0.0, -e[0], -e[1], e[0], 0.0]).mul(&Mat3(s));
         Self {
@@ -167,9 +190,9 @@ mod tests {
         let e = [2600.0, 300.0, 1.0];
         let m = [2e-6, -1e-6, 0.012];
         let mut b = wall.matrix().0;
-        for r in 0..3 {
-            for c in 0..3 {
-                b[r * 3 + c] += e[r] * m[c];
+        for (row, e) in b.chunks_exact_mut(3).zip(e) {
+            for (v, m) in row.iter_mut().zip(m) {
+                *v += e * m;
             }
         }
         (wall, Homography::from_matrix(Mat3(b)).expect("a box"), e)
