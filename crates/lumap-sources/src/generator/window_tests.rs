@@ -71,8 +71,9 @@ fn at_every_hour_the_light_fades_to_black_inside_the_picture() {
 /// shares of its red where it is bright.
 fn patch(hour: f64) -> (f64, f64, u32, f64, f64) {
     let (w, h) = (256u32, 256u32);
-    // Four moments with no car going past (one can, faintly, just after sunset).
-    let frames: Vec<Frame> = [0.0, 7.0, 19.0, 31.0, 43.0, 55.0, 67.0, 79.0]
+    // Four moments with no car going past (one can, faintly, just after sunset). They are
+    // minutes apart: the leaves stir slowly, so moments nearer than that are one picture.
+    let frames: Vec<Frame> = [0.0, 70.0, 190.0, 310.0, 430.0, 550.0, 670.0, 790.0]
         .into_iter()
         .filter(|&t| car(t).is_none())
         .take(4)
@@ -240,7 +241,7 @@ fn the_dial_holds_an_hour_and_at_its_start_follows_the_clock() {
 }
 
 #[test]
-fn the_leaves_stir_with_the_wind_and_sway_with_the_bass() {
+fn the_leaves_stir_with_the_wind_and_thin_with_the_bass() {
     let kind = GeneratorKind::WindowLight;
     let now = render_sized(kind, 4.0, WHITE, 128, 128);
     assert_eq!(
@@ -259,9 +260,12 @@ fn the_leaves_stir_with_the_wind_and_sway_with_the_bass() {
         beat_phase: 0.3,
         beat_hit: 0.0,
     };
-    let swaying = render_live(kind, 4.0, WHITE, 128, 128, bass);
-    assert_ne!(swaying, now, "the branches sway with the bass");
-    assert_eq!(swaying, render_live(kind, 4.0, WHITE, 128, 128, bass));
+    let thinned = render_live(kind, 4.0, WHITE, 128, 128, bass);
+    assert!(
+        total(&thinned) > total(&now),
+        "more light comes through the leaves on the bass"
+    );
+    assert_eq!(thinned, render_live(kind, 4.0, WHITE, 128, 128, bass));
 }
 
 #[test]
@@ -293,4 +297,196 @@ fn now_and_then_a_car_passes_in_the_night() {
     // By day no car is seen: the sun's patch alone, wherever the clock is.
     let day = sky(at(13.0));
     assert_eq!(day.day, 1.0);
+}
+
+/// A wall, a very wide one, a square and a door.
+const SHAPES: [(u32, u32); 4] = [(341, 192), (400, 100), (256, 256), (128, 256)];
+
+#[test]
+fn the_window_is_1_8_times_its_old_size_and_the_same_shape_on_any_surface() {
+    // At noon the patch was 0.28 of the short side across and 0.24 down.
+    for (w, h) in SHAPES {
+        let c = Canvas::new(w, h);
+        let noon = sun_patch(sky(at(12.0)), &c);
+        assert!((noon.w - 1.8 * 0.28).abs() < 1e-9, "{w}x{h}: {}", noon.w);
+        assert!((noon.l - 1.8 * 0.24).abs() < 1e-9, "{w}x{h}: {}", noon.l);
+        // And that is what is lit: all of it, with a soft edge of at most 0.04 on each side,
+        // not stretched to the surface.
+        let f = draw(0.0, w, h, 12.0);
+        let (mut left, mut right, mut top, mut bottom) = (w, 0, h, 0);
+        for y in 0..h {
+            for x in 0..w {
+                if f.pixel(i64::from(x), i64::from(y))[..3] != [0, 0, 0] {
+                    (left, right) = (left.min(x), right.max(x));
+                    (top, bottom) = (top.min(y), bottom.max(y));
+                }
+            }
+        }
+        let short = f64::from(w.min(h));
+        let across = f64::from(right - left + 1) / short;
+        let down = f64::from(bottom - top + 1) / short;
+        assert!((0.5..0.6).contains(&across), "{w}x{h}: {across} across");
+        assert!((0.42..0.52).contains(&down), "{w}x{h}: {down} down");
+    }
+}
+
+#[test]
+fn at_every_hour_the_whole_window_fits_and_is_larger_than_it_was() {
+    for (w, h) in SHAPES {
+        let c = Canvas::new(w, h);
+        // A low sun's long slant has room on a wide wall. On a door or a square it takes what
+        // there is, a third larger than it was at the least.
+        let least = if w > h { 1.7 } else { 1.3 };
+        for quarter in 0..96 {
+            let hour = f64::from(quarter) / 4.0;
+            let s = sky(at(hour));
+            let long = 0.24 + 0.2 * (1.0 - s.high);
+            for (p, old) in [
+                (sun_patch(s, &c), (0.28, long)),
+                (lamp_patch(&c), (0.26, 0.3)),
+            ] {
+                let half_x = 0.5 * (p.w + p.shear.abs() * p.l) + p.blur1 * p.shear.hypot(1.0);
+                let half_y = 0.5 * p.l + p.blur1;
+                assert!(
+                    p.cx.abs() + half_x <= 0.5 * c.ax - MARGIN + 1e-9
+                        && p.cy.abs() + half_y <= 0.5 * c.ay - MARGIN + 1e-9,
+                    "{hour} h at {w}x{h}: {p:?} is cut"
+                );
+                let (across, down) = (p.w / old.0, p.l / old.1);
+                assert!((across - down).abs() < 1e-9, "{hour} h at {w}x{h}: {p:?}");
+                assert!(across >= least, "{hour} h at {w}x{h}: {across}");
+            }
+        }
+    }
+}
+
+/// How much light each step of one 8-bit colour gives, 0 to 1 (WCAG's relative luminance).
+fn light_of_each_step() -> [f64; 256] {
+    std::array::from_fn(|i| {
+        let c = i as f64 / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    })
+}
+
+/// Pictures a second where rises are counted.
+const RATE: usize = 60;
+
+/// The most times any one pixel's light rises by a tenth of full light or more in one second,
+/// over `pictures` pictures. A rise is counted from the lowest light since the last fall.
+fn most_rises(pictures: usize, draw: impl Fn(usize) -> Frame) -> usize {
+    struct Place {
+        low: f64,
+        high: f64,
+        rose: Option<bool>,
+        at: Vec<usize>,
+    }
+    let of = light_of_each_step();
+    let mut worst = 0;
+    let mut places: Vec<Place> = Vec::new();
+    for i in 0..pictures {
+        let f = draw(i);
+        let lit = f.rgba.chunks_exact(4).map(|p| {
+            0.2126 * of[usize::from(p[0])]
+                + 0.7152 * of[usize::from(p[1])]
+                + 0.0722 * of[usize::from(p[2])]
+        });
+        if places.is_empty() {
+            places = lit
+                .map(|v| Place {
+                    low: v,
+                    high: v,
+                    rose: None,
+                    at: Vec::new(),
+                })
+                .collect();
+            continue;
+        }
+        for (p, v) in places.iter_mut().zip(lit) {
+            (p.low, p.high) = (p.low.min(v), p.high.max(v));
+            if p.rose != Some(true) && v - p.low >= 0.1 {
+                (p.rose, p.high) = (Some(true), v);
+                p.at.push(i);
+                let recent = p.at.iter().filter(|n| **n + RATE > i).count();
+                worst = worst.max(recent);
+            } else if p.rose != Some(false) && p.high - v >= 0.1 {
+                (p.rose, p.low) = (Some(false), v);
+            }
+            match p.rose {
+                Some(true) => p.low = v,
+                Some(false) => p.high = v,
+                None => {}
+            }
+        }
+    }
+    worst
+}
+
+/// Music at its worst: the bass all or nothing, picture by picture.
+fn hostile(i: usize) -> AudioPulse {
+    AudioPulse {
+        env: 1.0,
+        bass: f32::from((i % 2) as u8),
+        beat_phase: 0.0,
+        beat_hit: 1.0,
+    }
+}
+
+/// Small pictures of a square, a wall and a door.
+const SMALL: [(u32, u32); 3] = [(36, 36), (48, 27), (24, 48)];
+
+#[test]
+fn no_place_brightens_more_than_three_times_a_second_at_full_speed_whatever_the_music() {
+    for (w, h) in SMALL {
+        for speed in [10.0, -10.0] {
+            // By day, before sunset, and at night with cars going past.
+            for hour in [13.0, 17.0, 23.0] {
+                let tuning = Tuning {
+                    dial: Some((hour / 24.0) as f32),
+                    hour: None,
+                };
+                let n = most_rises(6 * RATE, |i| {
+                    let t = speed * i as f64 / RATE as f64;
+                    let kind = GeneratorKind::WindowLight;
+                    render_tuned(kind, t, WHITE, w, h, hostile(i), tuning)
+                });
+                assert!(n <= 3, "{n} at {hour} h, {w}x{h}, speed {speed}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_hour_dragged_through_a_day_in_a_second_brightens_no_place_more_than_three_times() {
+    // From wherever the wind and the cars are, at speed 10 with the worst music: a second of
+    // following the clock at ten, a day in twenty steps, and a second held at the end.
+    for (w, h) in SMALL {
+        for start in 0..12 {
+            let n = most_rises(3 * RATE, |i| {
+                let t = f64::from(start) * 137.31 + 10.0 * i as f64 / RATE as f64;
+                let step = (i.saturating_sub(RATE) / 3).min(19);
+                let tuning = Tuning {
+                    dial: Some(step as f32 / 19.0),
+                    hour: Some(UNTOLD),
+                };
+                let kind = GeneratorKind::WindowLight;
+                render_tuned(kind, t, WHITE, w, h, hostile(i), tuning)
+            });
+            assert!(n <= 3, "{n} at {w}x{h}, start {start}");
+        }
+    }
+}
+
+#[test]
+fn nothing_the_window_lights_is_pure_white() {
+    for hour in 0..24 {
+        for i in [0, 1] {
+            let hour = Some(at(f64::from(hour)));
+            let f = light(3.0, Canvas::new(96, 96), WHITE, hostile(i), hour);
+            assert!(f.rgba.chunks_exact(4).all(|p| p[2] < 235), "{hour:?}");
+        }
+    }
 }

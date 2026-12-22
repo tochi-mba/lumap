@@ -9,9 +9,14 @@
 //! between the panes and the leaf shadows keep a little light in them, and the patch never
 //! comes near the frame of the picture.
 //!
+//! It lights a room with people in it, so what stirs is slow enough, and what jumps small
+//! enough, that no place on the wall brightens by a tenth of full light more than three times
+//! in a second, at speed 10 or -10, whatever the music does. A look cannot ease the music, so
+//! the bass never moves the leaf shadows: it only thins them, by less than a tenth.
+//!
 //! What it costs: one inverse slant (a handful of multiplications) and a test for every pixel;
 //! inside the patch, a few smooth steps and one lookup in a [`Lattice`] hashed once a frame.
-//! The patch lights about an eighth of the picture at most and the rest is black and skipped.
+//! The patch lights two fifths of the picture at most and the rest is black and skipped.
 
 use super::canvas::{smoothstep, Canvas};
 use super::{hash, Lattice};
@@ -40,16 +45,34 @@ const DUSK: [f64; 3] = [1.0, 0.5, 0.18];
 const LAMP: [f64; 3] = [1.0, 0.66, 0.34];
 /// How bright the street light is beside the sun's.
 const LAMP_GAIN: f64 = 0.3;
-/// The light of a passing car, and how bright it is at most.
+/// The light of a passing car.
 const HEADLAMP: [f64; 3] = [0.9, 0.95, 1.0];
-const CAR_GAIN: f64 = 0.5;
+/// How bright a passing car is at most.
+///
+/// It crosses in 2.8 s, a quarter of a second at speed 10, so on the street light it stays under
+/// a tenth of full light: a rise that small is not a flash, whatever else moves in that second.
+const CAR_GAIN: f64 = 0.17;
 
-/// Half the width of a bar between the panes, in the square measure.
+/// How many times larger the window is than the sizes written below ([`sun_patch`],
+/// [`lamp_patch`], [`car_patches`]), bars and all, wherever the surface has the room.
+const LARGER: f64 = 1.8;
+/// How far from the middle a patch may lie on a surface with little room for it.
+const ASIDE: f64 = 0.08;
+/// The least of its slant a patch keeps on a surface too narrow for all of it.
+const LEAST_LEAN: f64 = 0.5;
+
+/// Half the width of a bar between the panes, in the square measure, before [`LARGER`].
 const BAR: f64 = 0.014;
 /// How much of the light still reaches the wall in a bar's shadow.
 const BAR_LIGHT: f64 = 0.22;
 /// How many leaves' worth of noise fit across the picture's short side.
-const LEAF: f64 = 6.0;
+const LEAF: f64 = 3.5;
+/// How deep a leaf's shadow is in the sun and in the street light, and how much thinner the
+/// bass makes it at most: too little for any place to change by a tenth of full light, since
+/// the music can jump from one frame to the next.
+const LEAF_DARK: f64 = 0.72;
+const LEAF_DARK_NIGHT: f64 = 0.8;
+const BASS_THINS: f64 = 0.06;
 
 /// On average how often a car passes at night, in seconds at speed 1, and how long it takes.
 pub(super) const CAR_EVERY: f64 = 50.0;
@@ -127,13 +150,25 @@ struct Patch {
     /// How soft its edges are at the sill end (the top) and at the far end.
     blur0: f64,
     blur1: f64,
+    /// Half the width of the bars between its panes.
+    bar: f64,
 }
 
 impl Patch {
-    /// How much light the window lets through at `(px, py)`, with how far down the window it
-    /// falls (0 at the sill end, 1 at the far end); `None` well outside it.
+    /// The same patch [`LARGER`] times as large about its middle. Its slant is an angle and its
+    /// softness comes from how far the light has travelled, so both stay as they are.
+    fn larger(self) -> Self {
+        Self {
+            w: self.w * LARGER,
+            l: self.l * LARGER,
+            bar: self.bar * LARGER,
+            ..self
+        }
+    }
+
+    /// How much light the window lets through at `(px, py)`; `None` well outside it.
     #[inline]
-    fn lit(&self, px: f64, py: f64) -> Option<(f64, f64)> {
+    fn lit(&self, px: f64, py: f64) -> Option<f64> {
         let dy = py - self.cy;
         let r = dy / self.l + 0.5;
         let s = (px - self.cx - self.shear * dy) / self.w + 0.5;
@@ -147,20 +182,30 @@ impl Patch {
             return None;
         }
         let edge = smoothstep(-b, b, across) * smoothstep(-b, b, along);
-        let bar = |d: f64| 1.0 - smoothstep(BAR - b, BAR + b, d);
+        let bar = |d: f64| 1.0 - smoothstep(self.bar - b, self.bar + b, d);
         let bars = bar((s - 0.5).abs() * self.w / slant).max(bar((r - 0.5).abs() * self.l));
-        Some((edge * (1.0 - (1.0 - BAR_LIGHT) * bars), down))
+        Some(edge * (1.0 - (1.0 - BAR_LIGHT) * bars))
     }
 
-    /// The same patch made smaller and moved, if it must be, until it and its soft edges lie
-    /// at least [`MARGIN`] inside every edge of canvas `c`.
+    /// The same patch, made to lie with its soft edges at least [`MARGIN`] inside every edge
+    /// of canvas `c`. Where it is too wide for that it first stands up straighter, keeping at
+    /// least [`LEAST_LEAN`] of its slant, and only then is made smaller, as much across as
+    /// down, so its panes keep their shape. It keeps its side of the middle, up to [`ASIDE`]
+    /// from it, or a low sun's light would lie in the middle as noon's does.
     fn fitted(self, c: &Canvas) -> Self {
         let slant = self.shear.hypot(1.0);
         let room_x = (0.5 * c.ax - MARGIN - self.blur1 * slant).max(0.0);
         let room_y = (0.5 * c.ay - MARGIN - self.blur1).max(0.0);
-        let half_x = 0.5 * (self.w + self.shear.abs() * self.l);
+        let wide = 2.0 * (room_x - self.cx.abs().min(ASIDE)).max(0.0);
+        let run = self.shear.abs() * self.l;
+        let lean = if run > 0.0 {
+            ((wide - self.w) / run).clamp(LEAST_LEAN, 1.0)
+        } else {
+            1.0
+        };
+        let half_x = 0.5 * (self.w + run * lean);
         let half_y = 0.5 * self.l;
-        let k = (room_x / half_x).min(room_y / half_y).clamp(0.0, 1.0);
+        let k = (0.5 * wide / half_x).min(room_y / half_y).clamp(0.0, 1.0);
         let (left_x, left_y) = (
             (room_x - half_x * k).max(0.0),
             (room_y - half_y * k).max(0.0),
@@ -168,6 +213,8 @@ impl Patch {
         Self {
             cx: self.cx.clamp(-left_x, left_x),
             cy: self.cy.clamp(-left_y, left_y),
+            shear: self.shear * lean,
+            bar: self.bar * k,
             w: self.w * k,
             l: self.l * k,
             ..self
@@ -186,7 +233,9 @@ fn sun_patch(s: Sky, c: &Canvas) -> Patch {
         shear: -0.75 * s.across,
         blur0: 0.018,
         blur1: 0.04,
+        bar: BAR,
     }
+    .larger()
     .fitted(c)
 }
 
@@ -200,7 +249,9 @@ fn lamp_patch(c: &Canvas) -> Patch {
         shear: -0.3,
         blur0: 0.03,
         blur1: 0.055,
+        bar: BAR,
     }
+    .larger()
     .fitted(c)
 }
 
@@ -221,24 +272,33 @@ pub(super) fn car(t: f64) -> Option<(f64, f64)> {
 
 /// The two patches a passing car's lamps throw through the window, and how bright they are.
 fn car_patches(gone: f64, way: f64, c: &Canvas) -> ([Patch; 2], f64) {
-    let reach = (0.5 * c.ax - MARGIN - 0.2).max(0.0);
+    // Where there is room, far enough in that the first patch and its slant stay off the frame;
+    // on a narrow surface still a sweep, faded out at the frame as everything is.
+    let reach = (0.5 * c.ax - MARGIN - 0.38).max(0.12);
     let cx = way * reach * (2.0 * gone - 1.0);
-    let lamp = |cx: f64| Patch {
-        cx,
-        cy: -0.04,
-        w: 0.2,
-        l: 0.26,
-        shear: -way * 1.2 * (gone - 0.5),
-        blur0: 0.03,
-        blur1: 0.05,
+    let lamp = |cx: f64| {
+        Patch {
+            cx,
+            cy: -0.04,
+            w: 0.2,
+            l: 0.26,
+            shear: -way * 1.2 * (gone - 0.5),
+            blur0: 0.03,
+            blur1: 0.05,
+            bar: BAR,
+        }
+        .larger()
     };
     let swell = (std::f64::consts::PI * gone).sin();
-    ([lamp(cx), lamp(cx - way * 0.22)], CAR_GAIN * swell * swell)
+    (
+        [lamp(cx), lamp(cx - way * 0.22 * LARGER)],
+        CAR_GAIN * swell * swell,
+    )
 }
 
 /// Draws the window's light at `t` (seconds on the look's own clock, so its speed is how
-/// windy it is) for `hour`, or for [`UNTOLD`] when nothing says. With music the branches sway
-/// with the bass.
+/// windy it is) for `hour`, or for [`UNTOLD`] when nothing says. With music the leaves let a
+/// little more light through on the bass.
 pub(super) fn light(
     t: f64,
     c: Canvas,
@@ -259,23 +319,25 @@ pub(super) fn light(
         .filter(|_| night > 0.0)
         .map(|(gone, way)| car_patches(gone, way, &c));
     let bass = f64::from(pulse.bass);
-    // The branches sway in the wind, further at the far end of the patch, and with the bass.
-    let sway =
-        0.6 * (t * 0.55).sin() + 0.25 * (t * 1.37 + 1.0).sin() + 0.5 * bass * (t * 2.3).sin();
-    let lift = 0.2 * (t * 0.43 + 2.0).sin();
-    let z = t * 0.09;
+    // The branches sway in the wind, further lower on the wall. Slowly: at speed 10 each place
+    // still sees its leaf come and go at most twice in a second.
+    let sway = 0.2 * (t * 0.2).sin() + 0.05 * (t * 0.31 + 1.0).sin();
+    let lift = 0.2 * (t * 0.15 + 2.0).sin();
+    let z = t * 0.02;
     let leaves = Lattice::over(
         (-0.5 * c.ax * LEAF - 2.0, 0.5 * c.ax * LEAF + 2.0),
         (-0.5 * c.ay * LEAF - 1.0, 0.5 * c.ay * LEAF + 1.0),
         z,
     );
-    // How much light the leaves let through at a point `down` the patch: their shadows are
-    // softer further from the sill, and never quite dark.
-    let shade = move |px: f64, py: f64, down: f64, dark: f64| {
+    // How much light the leaves let through at a point: their shadows are softer lower on the
+    // wall, and never quite dark. Told by the place on the wall and not in the patch, so an
+    // hour dragged by hand moves the patch over the shadows and not the shadows too.
+    let shade = move |px: f64, py: f64, dark: f64| {
+        let down = (0.5 + 1.3 * py).clamp(0.0, 1.0);
         let (x, y) = (px * LEAF + sway * (0.5 + down), py * LEAF + lift);
-        let n = leaves.noise(x, y, z) + 0.1 * (x * 2.7 + y * 1.9 + t * 1.1).sin();
+        let n = leaves.noise(x, y, z) + 0.06 * (x * 2.7 + y * 1.9 + t * 0.17).sin();
         let soft = 0.05 + 0.12 * down;
-        1.0 - dark * smoothstep(0.56 - soft, 0.56 + soft, n)
+        1.0 - (dark - BASS_THINS * bass) * smoothstep(0.56 - soft, 0.56 + soft, n)
     };
     c.paint(color, move |x, y| {
         let (u, v) = c.uv(x, y);
@@ -291,18 +353,18 @@ pub(super) fn light(
             }
         };
         if day > 0.0 {
-            if let Some((lit, down)) = sun.lit(px, py) {
-                add(sun_ink, lit * shade(px, py, down, 0.72));
+            if let Some(lit) = sun.lit(px, py) {
+                add(sun_ink, lit * shade(px, py, LEAF_DARK));
             }
         }
         if night > 0.0 {
-            if let Some((lit, down)) = lamp.lit(px, py) {
-                add(lamp_ink, lit * shade(px, py, down, 0.8));
+            if let Some(lit) = lamp.lit(px, py) {
+                add(lamp_ink, lit * shade(px, py, LEAF_DARK_NIGHT));
             }
         }
         if let Some((lamps, gain)) = passing {
             for p in lamps {
-                if let Some((lit, _)) = p.lit(px, py) {
+                if let Some(lit) = p.lit(px, py) {
                     add(HEADLAMP, lit * gain * night);
                 }
             }
