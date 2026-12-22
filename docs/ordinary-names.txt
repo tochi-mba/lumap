@@ -865,8 +865,10 @@ Hook name
 Hour
 Hour (0 to 23)
 Hour strike mode
+How big the fire is, in %
 How bright a surface is
 How bright the resting room is
+How coloured the lights are, in %
 How deep
 How loud its sounds are
 How loud the songs are
@@ -874,6 +876,7 @@ How many stars
 How much blue it shows
 How much green it shows
 How much red it shows
+How much snow, in %
 How sharp
 How solid a surface is
 How solid one piece is

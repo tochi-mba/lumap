@@ -60,6 +60,7 @@ impl Look {
                 .map(|(_, beats)| beats),
             dial: None,
             restart_token: 0,
+            own: crate::project::LookTuning::default(),
         }
     }
 
@@ -139,6 +140,7 @@ pub fn defaults_for(kind: GeneratorKind) -> SourceKind {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: crate::project::LookTuning::default(),
         },
         Look::source_kind,
     )
@@ -149,14 +151,18 @@ pub fn defaults_for(kind: GeneratorKind) -> SourceKind {
 fn as_it_comes(pattern: GeneratorKind, like: &SourceKind) -> SourceKind {
     let mut fresh = defaults_for(pattern);
     if let (
-        SourceKind::Generator { restart_token, .. },
+        SourceKind::Generator {
+            restart_token, own, ..
+        },
         SourceKind::Generator {
             restart_token: seen,
+            own: had,
             ..
         },
     ) = (&mut fresh, like)
     {
         *restart_token = *seen;
+        own.clone_from(had);
     }
     fresh
 }
@@ -641,6 +647,9 @@ pub const LOOKS: &[Look] = &[
         blend: BlendMode::Add, audio_reactive: false,
         blurb: "A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.",
     },
+    Look { name: "Winter window", kind: GeneratorKind::WinterWindow, color: WHITE, speed: 1.0, blend: BlendMode::Normal, audio_reactive: true, blurb: "A window onto a moonlit wood, with frost on its panes, flakes settling on its sill and a candle inside. A sleigh crosses the moon. For a door, a real window or a shelf." },
+    Look { name: "Christmas tree", kind: GeneratorKind::ChristmasTree, color: WHITE, speed: 1.0, blend: BlendMode::Normal, audio_reactive: true, blurb: "A dressed fir whose lights chase each other and answer the music, under a shining star. One on a door, a row of them along a shelf." },
+    Look { name: "Christmas fireside", kind: GeneratorKind::ChristmasFireside, color: WHITE, speed: 1.0, blend: BlendMode::Normal, audio_reactive: true, blurb: "Logs burning in a stone hearth under a garland, their light moving on the stones all round. For a wall, a chimney breast or a cupboard door." },
     Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,
@@ -751,6 +760,9 @@ mod tests {
                 "Disco floor",
                 "Kaleido",
                 "Laser lissajous",
+                "Winter window",
+                "Christmas tree",
+                "Christmas fireside",
                 "Plasma"
             ]
         );
@@ -964,6 +976,6 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn the_docs_count_the_looks_right() {
-    // README, the manual and the website say "fifty-nine"; change them together with this list.
-    assert_eq!(LOOKS.len(), 59);
+    // README, the manual and the website say "sixty-two"; change them together with this list.
+    assert_eq!(LOOKS.len(), 62);
 }

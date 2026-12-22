@@ -372,6 +372,7 @@ fn a_generator_and_a_solid_colour_have_live_colour_parts() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
     });
     p.sources.push(Source {
@@ -441,6 +442,7 @@ fn source_transport_params() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
     });
     let set = |p: &mut Project, a: &str, v: ParamValue| {
@@ -513,6 +515,7 @@ fn source_transport_params() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
         SourceKind::Image { path: "i".into() },
         SourceKind::Spout {
@@ -547,6 +550,7 @@ fn source_transport_params() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         }
     );
     assert_eq!(GeneratorKind::ALL.len(), 63);
@@ -579,7 +583,10 @@ fn the_seasonal_and_new_architectural_looks_read_and_audio_reactive_is_a_live_sw
         [
             GeneratorKind::CherryDrift,
             GeneratorKind::AutumnLanterns,
-            GeneratorKind::FrostCrystal
+            GeneratorKind::FrostCrystal,
+            GeneratorKind::WinterWindow,
+            GeneratorKind::ChristmasTree,
+            GeneratorKind::ChristmasFireside
         ]
     );
     assert_eq!(
@@ -614,6 +621,7 @@ audio_reactive = true
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         }
     );
     let quiet: Source = toml::from_str(
@@ -717,6 +725,7 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
     };
     p.sources.push(strobe_at(1.0));

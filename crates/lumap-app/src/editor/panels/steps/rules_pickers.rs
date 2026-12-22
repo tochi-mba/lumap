@@ -83,6 +83,9 @@ impl RulePickContext {
                 SourceKind::Room { effect, .. } if effect.moment().is_some() => {
                     Some((s.id.clone(), format!("{} ({})", effect.label(), s.id)))
                 }
+                SourceKind::Generator { pattern, .. } if pattern.moment().is_some() => {
+                    Some((s.id.clone(), format!("{} ({})", pattern.label(), s.id)))
+                }
                 _ => None,
             })
             .collect();

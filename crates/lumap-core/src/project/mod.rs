@@ -878,6 +878,7 @@ mod flashing;
 mod forget;
 mod generators;
 mod groups;
+mod look_tuning;
 mod migrate;
 mod notice;
 mod now_playing;
@@ -907,6 +908,7 @@ pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
 pub use fit::{Crop, Fit, FitMode, PictureEdge};
 pub use groups::SurfaceGroup;
+pub use look_tuning::LookTuning;
 pub use migrate::migrate;
 pub use notice::{
     BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,

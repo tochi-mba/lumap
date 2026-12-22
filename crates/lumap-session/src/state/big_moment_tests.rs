@@ -5,7 +5,7 @@
 use super::*;
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::{ParamAddress, ParamPatch};
-use lumap_core::project::{demo_project, RoomTuning, Source};
+use lumap_core::project::{demo_project, RoomEffect, RoomTuning, Source};
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
 
 /// The demo show with each room effect of `wall` on one of its surfaces, in order, and its
@@ -257,4 +257,52 @@ fn a_cue_brings_it_once_its_look_stands_and_keeps_it_when_the_look_is_saved_agai
     e.tick_cues(30.0);
     assert_eq!(e.moments.asked_at("arcs"), None);
     assert!(e.set_cue_brings_moment(0, false) && !e.cue_brings_moment(0));
+}
+
+#[test]
+fn a_look_with_a_big_moment_is_asked_like_an_effect_and_the_show_is_not_changed() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.edit(|p| {
+        for s in &mut p.surfaces {
+            s.visible = false;
+        }
+        let look = lumap_core::looks::find("Christmas tree").unwrap();
+        assert!(look.apply(p, "wall-left"));
+        p.surface_mut("wall-left").unwrap().visible = true;
+    }));
+    let id = "look-christmas-tree";
+    e.dirty = false;
+    let token = |e: &Editor| match &e.project.source(id).unwrap().kind {
+        SourceKind::Generator { own, .. } => own.moment_token,
+        other => panic!("{other:?}"),
+    };
+    let steps = e.history.undo_len();
+    let now = Instant::now();
+    let moment = e.moment(id, now).unwrap();
+    assert_eq!(
+        (moment.name.as_str(), moment.cannot),
+        ("Christmas tree", None)
+    );
+    assert!(e.call_moment(id, now).unwrap());
+    assert_eq!(token(&e), 1, "the look is told");
+    assert!(
+        !e.dirty && e.history.undo_len() == steps,
+        "no edit of the show"
+    );
+    // It is let finish its story: longer than an effect takes.
+    assert!(!e.call_moment(id, now + Duration::from_secs(5)).unwrap());
+    assert_eq!(token(&e), 1);
+    // With everything on the wall, and from other apps.
+    let later = now + Duration::from_secs(8);
+    assert_eq!(e.moments_on_the_wall(later).len(), 1);
+    assert!(e.call_every_moment(later).unwrap());
+    assert_eq!(token(&e), 2);
+    // Undo of an edit before it does not take the calls back.
+    e.edit(|p| p.blackout = true);
+    e.edit(|p| p.blackout = false);
+    e.undo();
+    assert_eq!(token(&e), 2);
+    // A look without one says so.
+    let why = e.call_moment("grid", later).unwrap_err();
+    assert!(why.contains("no big moment"), "{why}");
 }

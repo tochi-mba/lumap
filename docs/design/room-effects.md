@@ -163,15 +163,16 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none. Some looks have it too
+([Looks for Christmas](looks.md#looks-for-christmas)).
 
 | From | How |
 |---|---|
-| The keyboard | `E` asks every room effect on the wall, also while the show is live |
+| The keyboard | `E` asks every room effect and look on the wall, also while the show is live |
 | A live show | **Big moments** in the console on the right |
 | The phone | *Big moment now* on the Room tab, or on the Show tab of a *Show operator* link. A guest's link does not have it |
 | MIDI | *MIDI* beside the button, then press the control you want |
-| OSC and other apps | `/source/<id>/moment`, or `/show/moment` for every effect on the wall |
+| OSC and other apps | `/source/<id>/moment`, or `/show/moment` for everything on the wall that has one |
 | A rule | **+ Big moment** ([Automations](../ambient/automations.md#actions)) |
 | A cue | **Big moment with this cue** in the cue's right-click menu ([Cues](../perform/cues.md)). It comes when the fade is over, so the wall is there to see it |
 

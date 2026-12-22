@@ -23,17 +23,17 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["christmas", "xmas", "festive", "advent"],
-        looks: &["Lantern attic village", "Frost crystal", "Hearth embers", "Candlelight"],
+        looks: &["Christmas tree", "Winter window", "Christmas fireside", "Lantern attic village", "Frost crystal", "Hearth embers", "Candlelight"],
         effects: &["Snow that settles"],
     },
     Occasion {
         words: &["snow", "snowy", "snowflake"],
-        looks: &["Frost crystal"],
+        looks: &["Winter window", "Frost crystal"],
         effects: &["Snow that settles"],
     },
     Occasion {
         words: &["winter", "ice", "icy", "frozen", "cold"],
-        looks: &["Frost crystal", "Northern lights"],
+        looks: &["Winter window", "Frost crystal", "Northern lights"],
         effects: &["Snow that settles"],
     },
     Occasion {
@@ -93,7 +93,7 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["cosy", "cozy", "fireplace", "hygge"],
-        looks: &["Hearth embers", "Candlelight", "Campfire", "Lantern attic village", "Clockmaker workshop"],
+        looks: &["Christmas fireside", "Hearth embers", "Candlelight", "Campfire", "Lantern attic village", "Clockmaker workshop"],
         effects: &[],
     },
     Occasion {

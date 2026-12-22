@@ -526,6 +526,7 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
     });
     h.state_mut().editor.selection = Selection::Source("plasma".into());

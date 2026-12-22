@@ -207,6 +207,7 @@ fn look_source(name: &str, speed: f32) -> SourceKind {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
         Look::source_kind,
     )

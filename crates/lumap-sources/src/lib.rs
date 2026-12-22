@@ -480,11 +480,13 @@ pub fn open_source_with(
             beats_per_cycle,
             dial,
             restart_token,
+            own,
         } => Ok(Box::new(
             generator::GeneratorSource::new(*pattern, *speed, *color)
                 .with_audio_reactive(*audio_reactive)
                 .with_beats_per_cycle(*beats_per_cycle)
-                .with_dial(*dial, *restart_token),
+                .with_dial(*dial, *restart_token)
+                .with_moment(own.moment_token),
         )),
         SourceKind::Clock {
             face,

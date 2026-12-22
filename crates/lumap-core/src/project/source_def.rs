@@ -1,8 +1,8 @@
 use super::{
     clockface, default_brush_size, default_fps, default_one_f32, default_true, default_white,
     notice, BannerLook, BannerStyle, Brush, ClockFace, Deserialize, DeviceStatus, GeneratorKind,
-    NowPlaying, PaintInput, PictureFrame, Playback, RoomEffect, RoomTuning, Serialize, TestPattern,
-    WidgetConfig,
+    LookTuning, NowPlaying, PaintInput, PictureFrame, Playback, RoomEffect, RoomTuning, Serialize,
+    TestPattern, WidgetConfig,
 };
 
 /// Where a surface's pixels come from.
@@ -145,6 +145,9 @@ pub enum SourceKind {
         /// that beginning; never saved.
         #[serde(skip)]
         restart_token: u32,
+        /// What only some looks are given: the call for a big moment.
+        #[serde(skip)]
+        own: LookTuning,
     },
     /// The time of day, drawn as a clock. Clear where nothing is drawn.
     Clock {

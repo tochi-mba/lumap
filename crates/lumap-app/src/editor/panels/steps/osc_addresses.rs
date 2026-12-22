@@ -107,7 +107,7 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/show/moment",
-        "Every room effect on the wall does its big moment now",
+        "Every room effect and look on the wall does its big moment now",
         PRESS,
         "/show/moment 1",
     ),
@@ -426,7 +426,7 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/source/<id>/moment",
-        "A room effect does its big moment now",
+        "A room effect, or a look that has one, does its big moment now",
         PRESS,
         "/source/arcs/moment 1",
     ),

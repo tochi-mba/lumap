@@ -1,4 +1,4 @@
-//! *Big moment now*: the button that makes a room effect do the thing that makes people look
+//! *Big moment now*: the button that makes a room effect or a look do the thing that makes people look
 //! up, in the effect's own controls and in the console of a live show. What it does, and when
 //! it may not, is [`crate::editor::state::big_moment`]'s; an effect with no such moment has no
 //! button.
@@ -10,7 +10,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use std::time::{Duration, Instant};
 
-/// The button in a room effect's controls.
+/// The button in the controls of a room effect or a look.
 pub const NOW: &str = "Big moment now";
 /// The live console's button for every effect on the wall.
 pub const EVERY: &str = "All of them at once";
@@ -33,7 +33,7 @@ fn watch(ui: &egui::Ui, busy: bool) {
 
 /// The button of source `id`, with what will happen on the wall. Nothing for an effect that has
 /// no big moment.
-pub(super) fn button(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+pub fn button(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
     let now = Instant::now();
     let Some(moment) = editor.moment(id, now) else {
         return;
@@ -45,7 +45,7 @@ pub(super) fn button(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         let pressed =
             crate::theme::primary_button_enabled(ui, why.is_none(), NOW, why.unwrap_or_default())
                 .on_hover_text(format!(
-                    "E asks every room effect on the wall. From other apps: {to}"
+                    "E asks everything on the wall that has one. From other apps: {to}"
                 ))
                 .clicked();
         if pressed {

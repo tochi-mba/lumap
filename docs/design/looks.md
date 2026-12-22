@@ -6,9 +6,9 @@ related: [room-effects.md, library.md, ../ambient/atmospheres.md]
 
 Ready-made moving pictures you put on a surface with one click.
 
-59 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
+62 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
 category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that hold from anywhere
-in the room), *Edges* (4), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
+in the room), *Edges* (4), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (6)
 and *Classic* (2).
 
 - In the **Library**, the *Looks* filter shows every category; the *All* view opens on
@@ -22,7 +22,7 @@ and *Classic* (2).
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
 any source. *+ Add* > *Generator* adds a new one of its own by category, under the same names and
-with the look's own colour and speed: 63 patterns in 9 groups.
+with the look's own colour and speed: 66 patterns in 9 groups.
 
 ## Use a look
 
@@ -51,7 +51,8 @@ offers words that work; press one to search for it. The assistant understands th
 
 These looks move with the music from the start, and keep the song's beat where they have one:
 *Edge chase*, *Neon outline*, *Scanner*, *Tetris*, *Wire cube*, *Bauhaus grid*, *CRT phosphor*,
-*Kaleido*, *Disco floor*, *Laser lissajous*, *Plasma* and *Somebody's in there*. With no music
+*Kaleido*, *Disco floor*, *Laser lissajous*, *Plasma*, *Somebody's in there*, *Winter window*,
+*Christmas tree* and *Christmas fireside*. With no music
 playing they run at their own speed. Untick *Move with the music* to hold one still to it. A show
 saved before this keeps what it had.
 
@@ -67,13 +68,36 @@ under it says how fast the look would flash and the speed it is held at:
 | Strobe | 1.2 |
 | Disco floor | 1.5 |
 | Barber pole | 2.7 |
-| Campfire | 3 |
+| Campfire, Christmas fireside | 3 |
 | Infinite shaft | 3.7 |
 | Waterfall drift | 4.9 |
 | Scanner | 5 |
+| Christmas tree | 6 |
 
 Every other pattern is held only at a speed of 7.5 or more, past the end of the slider. This
 covers each look by itself. A film, or several looks laid over each other, can still flash faster.
+
+## Looks for Christmas
+
+Three looks are whole little places rather than patterns. Each takes the shape of the surface you
+put it on, ends in black at its edge so that the light shows no box, and moves with the music. In
+silence it stays alive and calm enough for a whole evening.
+
+| Look | What it shows | Its own setting |
+|---|---|---|
+| Winter window | The surface is a window with a snowy wood and a lit cottage behind it. Frost creeps in from the corners of its panes, snow settles on its bars and its sill, and candles inside warm the snow near them | *How much snow, in %* |
+| Christmas tree | A fir with a star, baubles and gifts, whose lights light its needles and chase each other in four patterns. A door gets one, a wide wall three, a shelf a row | *How coloured the lights are, in %*: `0` is warm white |
+| Christmas fireside | Logs burning in a stone hearth under a garland, their light moving on the stones. A tall surface has candles and a wreath over the mantel | *How big the fire is, in %* |
+
+Each does one thing worth waiting for: a sleigh crosses the moon, the lights run up the tree and
+its star bursts, the logs settle in a rush of sparks. It comes by itself every two to three
+minutes. To have it now, press **Big moment now** in the look's settings, or press `E`. The phone,
+a controller, a rule and a cue can ask too, as for [a room effect](room-effects.md#big-moment-now).
+A look takes about 8 seconds for it and starts no second one before it is over.
+
+**To place one.** On a real door or window, drag the surface's corners to its edges, so that the
+drawn sill lies on the real one. The Winter window's sill and the fireside's hearth stone are at the
+bottom of the picture.
 
 ## Scenes and illusions
 
@@ -84,7 +108,7 @@ covers each look by itself. A film, or several looks laid over each other, can s
 *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
 *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+bringing sixty-two ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
 ## Edges, walls, nature and the rest
 
@@ -119,5 +143,8 @@ bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *W
 | Cherry blossoms | Petals that fall | A garden party |
 | Sky lanterns | Lanterns that rise | An autumn evening |
 | Frost crystal | A crystal that grows and melts | A window, a round surface |
+| Winter window | A window onto a moonlit, snowy wood ([Looks for Christmas](#looks-for-christmas)) | A door, a window, a shelf |
+| Christmas tree | A dressed fir whose lights chase each other | A door, a wall, a shelf |
+| Christmas fireside | A log fire in a stone hearth | A wall, a chimney breast, a cupboard door |
 | Plasma | Waves of colour that flow | Any surface |
 | Radar | A green sweep on black | A round surface |

@@ -55,7 +55,9 @@ impl GeneratorKind {
             Self::InfiniteTunnel => SHAFT_FRAMES_PER_SECOND,
             Self::Waterfall => WATERFALL_RADIANS_PER_SECOND / TURN,
             // Tongues of flame a third of the wall high, climbing: measured.
-            Self::Fire => 1.0,
+            Self::Fire | Self::ChristmasFireside => 1.0,
+            // The lights chase up the tree once every two seconds.
+            Self::ChristmasTree => 0.5,
             // Two sweeps every four seconds; off the middle they come one soon after the other.
             Self::Scan => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.

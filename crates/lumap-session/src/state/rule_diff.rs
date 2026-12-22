@@ -337,13 +337,18 @@ fn carry_restarts(to: &mut Project, from: &Project) {
             pb.restart_token = was.restart_token;
         }
         if let (
-            SourceKind::Generator { restart_token, .. },
             SourceKind::Generator {
-                restart_token: was, ..
+                restart_token, own, ..
+            },
+            SourceKind::Generator {
+                restart_token: was,
+                own: had,
+                ..
             },
         ) = (&mut s.kind, &old.kind)
         {
             *restart_token = *was;
+            own.moment_token = had.moment_token;
         }
     }
 }

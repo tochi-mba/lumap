@@ -40,7 +40,8 @@ fn every_name_an_occasion_gives_is_a_look_or_an_effect_and_no_word_is_in_two() {
 fn occasions_and_moods_find_looks_that_suit_them() {
     assert!(found("halloween").contains(&"Somebody's in there"));
     assert!(found("Christmas").contains(&"Frost crystal"));
-    assert_eq!(found("snow"), ["Frost crystal"]);
+    assert!(found("Christmas").contains(&"Christmas tree"));
+    assert_eq!(found("snow"), ["Frost crystal", "Winter window"]);
     assert!(found("birthday").contains(&"Disco floor"));
     assert!(found("sleep").contains(&"Starfield"));
     assert!(found("kids").contains(&"Tetris"));
@@ -101,7 +102,7 @@ fn a_sentence_gives_its_looks_best_first() {
         .iter()
         .map(|l| l.name)
         .collect();
-    assert_eq!(names[0], "Hearth embers");
+    assert_eq!(names[..2], ["Christmas fireside", "Hearth embers"]);
     assert!(names.contains(&"Tetris"));
     assert_eq!(
         names

@@ -678,6 +678,7 @@ mod tests {
                 beats_per_cycle: None,
                 dial: None,
                 restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
             },
         });
         assert!((num(param_default(&p, "/source/gen/speed")) - 1.0).abs() < 1e-9);

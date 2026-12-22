@@ -146,6 +146,7 @@ pub(in crate::editor::panels) fn source_settings(
             beat_toggle(ui, editor, id, *pattern, *beats_per_cycle);
             look_dial(ui, editor, id, *pattern, *dial);
             start_again(ui, editor, id, *pattern);
+            super::steps::room::moment::button(ui, editor, id);
             reset_look(ui, editor, id, kind);
         }
         SourceKind::Sequence { fps, path, .. } => {
