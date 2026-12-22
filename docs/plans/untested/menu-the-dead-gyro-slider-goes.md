@@ -46,3 +46,41 @@ Nothing: the slider never changed the wall.
 ## Changelog line
 
 The menu on the wall no longer has a *Gyro sensitivity* slider: it changed nothing.
+
+## Second reading
+
+By a reader who did not write it, 2026-12-22. Read only: nothing was built or run but `rustfmt --check` and
+`todo.py check`. This changes what two saved files hold, so it must be built and tested before it lands.
+
+What was checked:
+
+- No code uses the field any more. It never had a parameter address, so no cue, MIDI map or OSC message can
+  name it. It is in no phone, lab or assistant type, no example, no golden case and no check or migration.
+- The show file: the table is not a typed field. It is kept as plain TOML in `Project::extra`, and
+  `read_spatial_menu_config` reads the type from it. No type on that way has `deny_unknown_fields`.
+- The room file: `use_room_file`, `Kept::read`, `toml::from_str` into `RoomAmbient`, whose `spatial_menu` is
+  the same type. Neither has `deny_unknown_fields`, so an old file is not taken for a damaged one.
+
+What happens to an old value, exactly (it is meant to go, and nothing ever used it):
+
+- Room file: it is not in the copy `ambient-room.last.toml` made at the next start, and it leaves the room
+  file at the next change to the room. No word is said.
+- Show file: a save alone KEEPS it, because the table is written back as it was read. It goes when a setting
+  of the menu is changed and the show is saved. While it is there it does nothing.
+- A show whose only change to the menu was this slider now counts as having no menu settings, so it takes the
+  room's, as any show without its own does.
+
+Added: `an_old_room_file_with_gyro_sensitivity_opens_quietly_and_the_value_is_ignored` in
+`crates/lumap-session/src/state/spatial_menu_tests.rs` (`ambient_room.rs` is held by the first crew):
+`cargo nextest run -p lumap-session an_old_room_file_with_gyro_sensitivity`. Without this
+change it fails, as the show file's test does, because 1.6 is then read back as a setting. Later, both fail if
+somebody makes these files refuse a key they do not know.
+
+What the lane must watch:
+
+- `cargo xtask check-site-docs` fails until `Gyro sensitivity` (line 844) leaves `docs/ordinary-names.txt`.
+  That file is the first crew's, so the line must go in the same landing.
+- Run both old-file tests and the kittest before this lands.
+
+Verdict: ready for the lane, with doubts (saved files: build and test first; the names check is red until the
+line in `docs/ordinary-names.txt` goes)

@@ -89,3 +89,30 @@ fn menu_pauses_cleanly_during_show_mode() {
     assert!(snap.paused_for_show);
     assert!(!snap.menu_open);
 }
+
+#[test]
+fn an_old_room_file_with_gyro_sensitivity_opens_quietly_and_the_value_is_ignored() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("ambient-room.toml");
+    let old = "[ambient]\nenabled = true\n\n[spatial_menu]\nenabled = true\n\
+               hand_dwell_ms = 850\ngyro_sensitivity = 1.6\n";
+    std::fs::write(&file, old).unwrap();
+
+    let mut ed = Editor::new(demo_project(), None);
+    assert!(ed.use_room_file(file.clone()));
+    assert!(!ed.room_health().iter().any(|l| l.contains("damaged")));
+    assert!(!tmp.path().join("ambient-room.unreadable.toml").exists());
+    assert!(ed.project.ambient.enabled);
+    let expected = SpatialMenuConfig {
+        enabled: true,
+        hand_dwell_ms: 850,
+        ..Default::default()
+    };
+    assert_eq!(ed.spatial_menu_config(), expected);
+
+    // The next change to the room writes the file without the old value and keeps the rest.
+    ed.ambient_settings(|a| a.enabled = false);
+    let kept = std::fs::read_to_string(&file).unwrap();
+    assert!(!kept.contains("gyro_sensitivity"));
+    assert!(kept.contains("hand_dwell_ms = 850"));
+}
