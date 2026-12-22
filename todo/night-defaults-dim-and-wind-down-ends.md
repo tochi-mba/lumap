@@ -10,10 +10,11 @@ added: 2026-12-22
 ---
 Split on 2026-12-22 into tasks one change can finish each. Nothing is left to do under this id; it is parked so the ids that name it still lead somewhere. Take these instead:
 
-- night-the-clock-does-not-wake-a-sleeper: first, and only ever darker.
+- night-the-clock-does-not-wake-a-sleeper: first, but only once the lead has settled what the morning does, for it and for night-a-restart-does-not-wake-the-room together.
 - night-a-hand-set-wind-down-ends: waits for the one above.
 - night-when-do-you-sleep: the one question that sets every night feature; waits for the first.
-- focus-asks-for-how-long: Focus with an end, and hush kept over a restart.
+- focus-asks-for-how-long: Focus with an end.
+- companion-hush-kept-over-a-restart: hush and *go away* kept over a restart.
 - updates-in-the-sleep-hours: the updater.
 - dock-sunrise-wake-says-what-it-needs, safety-sources-picked-from-a-list and a-pins-repeat-does-something-or-goes: the smaller finds of the same audit.
 - night-path-light-where-you-walk (it was already on the list): which surfaces the Path Light lights.

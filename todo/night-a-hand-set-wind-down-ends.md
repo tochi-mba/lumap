@@ -17,15 +17,16 @@ Split out of night-defaults-dim-and-wind-down-ends on 2026-12-22; checked agains
 **Where the change goes.** In `tick_night_mode`, before ambient_night.rs:400: keep the last hour in `NightRuntime`, and when `enabled` is on and the hour steps forward past `end_hour`, set `project.night_mode.enabled = false`, set `remote_dirty` and call `keep_room_ambient()`, so a restart does not bring it back. ambient_room.rs was held by the first crew too on 2026-12-22.
 
 **Cautions.**
+- Do not go by the hour `tick_night_mode` is given: `tick_ambient` (state/ambient.rs:356, 436) passes the hour held for a look at another part of the day (`hold_hour`) before the clock's, so looking at noon would end the wind-down and save it. Go by `known_hour()`, which never holds one, and do nothing while it is `None`.
 - Changing night.rs:165 alone cannot do it: `schedule_mix` is told the hour, not when the switch was turned on.
 - Ending it makes the wall brighter. The ceiling would go from 55 % to 100 % (the default settings) in one frame, so it needs a fade over `ramp_minutes`, never a jump.
 - Not through `edit_night_mode`: that adds an undo step and calls the tick again.
 - Ignore a large step of the hour (a computer that slept, a changed clock).
 - It waits for night-the-clock-does-not-wake-a-sleeper: without that, the end would wake a sleeping room here too.
 
-**Open question.** A restart that spans the morning is missed unless the time it was switched on is saved. That is a new optional field in the show file and the room file: built, never written first. Decide whether to save it or to accept the miss.
+**Open question.** A restart that spans the morning, or a computer asleep over it (the large step above), is missed unless the time it was switched on is saved. That is a new optional field in the show file and the room file: built, never written first. Decide whether to save it or to accept the miss.
 
-**Done looks like.** Session tests: switched on at 22:00 it is still on at 3:00, and off after the end hour; the ceiling rises over the ramp with no step larger than the schedule's own; undo is untouched; the room file no longer holds it. The restart test at ambient_room.rs:725 still passes for a restart in the same evening.
+**Done looks like.** Session tests: switched on at 22:00 it is still on at 3:00, and off after the end hour; the ceiling rises over the ramp with no step larger than the schedule's own; undo is untouched; the room file no longer holds it. The restart test at ambient_room.rs:725 still passes for a restart in the same evening. An hour held past the end hour changes nothing.
 
 **UI/UX.** The hover on *Evening wind-down* says it ends in the morning, and at what hour.
 
