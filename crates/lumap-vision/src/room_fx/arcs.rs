@@ -278,7 +278,7 @@ impl RoomArcs {
     fn own_strike(&mut self, hand: Option<[f32; 2]>, rgb: [f32; 3]) {
         let rgb = turned(rgb, 0.07 * self.rng.signed());
         let mut plan = Plan {
-            hold: 0.3 * self.rng.unit() * self.rng.unit(),
+            hold: 0.45 * self.rng.unit() * self.rng.unit(),
             ..Plan::of([rgb, rgb])
         };
         if let Some(p) = hand.filter(|_| self.rng.unit() < 0.5) {
@@ -509,7 +509,7 @@ impl RoomArcs {
         for (k, &(i, j)) in self.links.iter().enumerate() {
             let own = k as f32 * 2.399;
             let there = (t * (0.9 + 0.13 * (k % 7) as f32) + own).sin();
-            let a = strength * (0.1 + 0.32 * there.max(0.0) * there.max(0.0));
+            let a = strength * (0.2 + 0.5 * there.max(0.0) * there.max(0.0));
             let tone = turned(rgb, 0.05 * (own + t * 0.4).sin());
             let (from, to) = (self.nodes[i], self.nodes[j]);
             let len = dist(from, to).max(1.0);

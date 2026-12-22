@@ -837,7 +837,8 @@ impl LetterRain {
             Doing::Called => (run(CALL_FLIES).max(run(CALL_FLIES + 1.5)), 0.8),
             Doing::Home => (0.0, 0.84),
             Doing::Caught => (0.0, 0.8),
-            _ => (0.0, 0.6),
+            Doing::Loose | Doing::Gone => (0.0, 0.45),
+            Doing::Sent => (0.0, 0.7),
         };
         let hot = unit(d.flare.max(sweep));
         let a = strength * unit(d.life) * (base + (1.0 - base) * hot);
@@ -895,7 +896,7 @@ impl LetterRain {
         for d in &self.drops {
             self.draw(out, d, rgb, strength);
         }
-        self.bloom.finish(out, 0.75);
+        self.bloom.finish(out, 1.0);
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 }

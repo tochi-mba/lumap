@@ -34,6 +34,8 @@ const SWELL: f32 = 4.5;
 const RESTING: f32 = 0.2;
 /// How long hot gold takes to cool to a third, in seconds.
 const COOL: f32 = 1.9;
+/// What a lamp's own colour turns to as it runs on.
+const GOLD: [f32; 3] = [1.0, 0.62, 0.14];
 /// The most pours that run at once.
 const MOST_POURS: usize = 8;
 /// The least and most seconds between two great pours.
@@ -344,6 +346,7 @@ impl Kintsugi {
     /// Runs every pour on by `dt` seconds: heats what its front has reached, lets drops go and
     /// finds where two fronts meet.
     fn run(&mut self, dt: f32) {
+        let short = self.width.min(self.height).max(1) as f32;
         let speed = self.speed();
         let lead = (speed * 0.05).max(2.0);
         let w = self.width as usize;
@@ -373,7 +376,12 @@ impl Kintsugi {
                     continue;
                 }
                 self.heat[s] = self.heat[s].max((-(crest - a) / speed / COOL).exp());
-                self.tone[s] = pour.rgb;
+                // A lamp's own colour round the lamp, turning to gold as it runs on.
+                let far = unit((a / short - 0.35) / 0.9);
+                self.tone[s] = pour
+                    .rgb
+                    .filter(|_| far < 1.0)
+                    .map(|c| mixed(c, GOLD, far * far * (3.0 - 2.0 * far)));
                 if s % 13 == 0 {
                     fresh = Some(s);
                 }
@@ -467,9 +475,9 @@ impl Kintsugi {
             let round = unit(heat * 2.2 - 0.5);
             let shade = 1.0 - round * (0.62 - 0.62 * ridge);
             let mut rgb = tinted(molten(heat, poured), drive.rgb(), 0.3).map(|c| c * shade);
-            let shine = round * ridge * ridge * ripple * (0.35 + 0.4 * heat);
-            rgb = mixed(rgb, [1.0, 0.96, 0.82], shine);
-            let mut a = strength * cover * (0.5 + 0.5 * heat);
+            let shine = round * ridge * ridge * ripple * (0.12 + 0.5 * heat * heat);
+            rgb = mixed(rgb, [1.0, 0.93, 0.66], shine);
+            let mut a = strength * cover * (0.36 + 0.64 * heat);
             if g.glint > 0.0 {
                 let k = (t * (0.7 + 0.6 * g.glint) + g.glint * 40.0).sin().max(0.0);
                 let k = k.powi(28);

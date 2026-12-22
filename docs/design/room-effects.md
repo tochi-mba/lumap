@@ -178,7 +178,7 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 ## For developers: see every effect without a projector
 
 This draws the effects in a drawn test room and writes one picture for each effect and scene (silent,
-beat, people, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
+beat, people, one lamp, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
 frame took.
 
 ```text

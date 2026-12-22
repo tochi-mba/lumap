@@ -30,6 +30,8 @@ pub enum Scene {
     Beat,
     /// Somebody's shadow wandering across, with the camera reaction on.
     People,
+    /// One lamp, moving slowly about, its trigger pulled every four seconds.
+    OneLamp,
     /// Three lamps, each a colour of its own, their triggers pulled in turn.
     ThreeLamps,
     /// A wall with nothing on it but paint.
@@ -38,10 +40,11 @@ pub enum Scene {
 
 impl Scene {
     /// Every scene, in the order of the sheets.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Silent,
         Self::Beat,
         Self::People,
+        Self::OneLamp,
         Self::ThreeLamps,
         Self::BlankWall,
     ];
@@ -53,6 +56,7 @@ impl Scene {
             Self::Silent => "silent",
             Self::Beat => "beat",
             Self::People => "people",
+            Self::OneLamp => "onelamp",
             Self::ThreeLamps => "threelamps",
             Self::BlankWall => "blankwall",
         }
@@ -166,6 +170,21 @@ fn signals(scene: Scene, t: f64) -> LiveSignals {
             out.audio_peak = 0.3 + 0.5 * pulse;
             out.bpm = Some((60.0 / BEAT) as f32);
         }
+        Scene::OneLamp => {
+            let trigger = (-(t + 3.0).rem_euclid(4.0) / 0.25).exp() as f32;
+            out.trigger_pulse = trigger;
+            let lamp = Lamp {
+                number: 0,
+                pos: [
+                    (0.5 + 0.3 * (t * 0.35).sin()) as f32,
+                    (0.5 + 0.2 * (t * 0.5).cos()) as f32,
+                ],
+                rgb: [1.0, 0.2, 0.75],
+                trigger,
+                held: 0.0,
+            };
+            out.lamps = std::iter::once(lamp).collect();
+        }
         Scene::ThreeLamps => {
             let places = [
                 ([0.2, 0.35], [1.0, 0.15, 0.1]),
@@ -201,6 +220,8 @@ mod tests {
     fn the_scenes_say_what_happens_in_them() {
         let beat = signals(Scene::Beat, 0.5);
         assert!(beat.raw_beat(0.5) > 0.99 && signals(Scene::Beat, 0.9).beat_pulse < 0.1);
+        let one = signals(Scene::OneLamp, 1.0).lamps;
+        assert!(one.len() == 1 && one[0].trigger > 0.99);
         let lamps = signals(Scene::ThreeLamps, 1.0).lamps;
         assert_eq!(lamps.len(), 3);
         assert!(lamps[0].trigger > 0.99 && lamps[1].trigger < 0.01);

@@ -149,7 +149,8 @@ impl Topography {
             };
             // The scan's grain would make every line on a level face wander.
             let smooth = fields.relief.blurred(3);
-            let top = smooth.max().max(1e-6);
+            // Its highest faces are level: what is left of the grain up there is planed off.
+            let top = (smooth.max() * 0.88).max(1e-6);
             for (v, r) in g.data.iter_mut().zip(&smooth.data) {
                 // What stands off the wall, risen out of the banks round it.
                 let r = unit(r / top);
@@ -401,12 +402,30 @@ impl Topography {
             blur: fields.blur_px.data.len() == w as usize * h as usize,
         };
         let wide = HALF_WIDTH + 0.5 * sky.audio;
+        // The slopes themselves glow softly, shaded by a light going slowly round the room.
+        let turn = (drive.clock() * 0.21).sin() * 2.2;
+        let from = [turn.cos() as f32, turn.sin() as f32];
+        let lift = w.min(h) as f32 * EXAGGERATE;
+        let slopes: [[f32; 3]; 65] = std::array::from_fn(|k| {
+            let step = (k as f32 / 64.0 * 3.0).min(2.999);
+            let n = step as usize;
+            mixed(sky.shades[n], sky.shades[n + 1], step - n as f32)
+        });
         for i in 0..self.now.len() {
             let g = self.lean[i];
             let steep = LEVELS * sky.lift * g[0].hypot(g[1]);
             if steep < 1e-4 {
                 // Flat ground has no contour through it.
                 continue;
+            }
+            let shore = unit((self.now[i] - 0.03) / 0.2);
+            let faced = unit(0.45 + 0.55 * lift * (g[0] * from[0] + g[1] * from[1]));
+            let body = 0.24 * sky.strength * shore * unit(steep * 5.0) * faced;
+            if body > 0.01 {
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                let a = body * allowed(fields, x, y, drive.respect_clutter);
+                let rgb = slopes[(unit(self.now[i]) * 64.0) as usize];
+                light::blend(out, i64::from(x), i64::from(y), light::tint(rgb, a, 0.0));
             }
             let v = self.now[i] * LEVELS * sky.lift - sky.drift;
             let near = v.round();
@@ -421,7 +440,7 @@ impl Topography {
             let crowd = (1.0 / steep).min(1.0);
             let cover = (half + 0.5 - (v - near).abs() / steep).clamp(0.0, 1.0) * crowd;
             // Ground this level has no line, only a stain.
-            let cover = cover * ((steep - 0.004) / 0.012).clamp(0.0, 1.0);
+            let cover = cover * ((steep - 0.008) / 0.014).clamp(0.0, 1.0);
             if cover > 0.0 {
                 let (x, y) = (i as u32 % w, i as u32 / w);
                 let keep = allowed(fields, x, y, drive.respect_clutter);
@@ -479,7 +498,7 @@ impl Topography {
         let (behind, thick, wake) = match pulse.from {
             Some(from) => {
                 let front = pulse.age / pulse.climb * short * 1.3;
-                (front - dist(from, p), short * 0.03, short * 0.16)
+                (front - dist(from, p), short * 0.07, short * 0.16)
             }
             None => (
                 1.25 * ease_in_out(pulse.age / pulse.climb * 0.8) - high,
