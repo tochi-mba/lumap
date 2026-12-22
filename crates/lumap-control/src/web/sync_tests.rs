@@ -334,7 +334,7 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
         .trim()
         .to_string();
     assert!(cookie.ends_with(&guest), "{cookie}");
-    assert!(head.contains("HttpOnly") && head.contains("SameSite=Strict"));
+    assert!(head.contains("HttpOnly") && head.contains("SameSite=Lax"));
     let as_guest = format!("Cookie: {cookie}\r\n");
 
     let (status, _, body) = http(addr, "GET", "/api/state", &as_guest, "");

@@ -469,7 +469,8 @@ pub fn builder_shortcut_view(sc: &RoomShortcut) -> ShortcutBuilderView {
 /// Shortcut command emitted by public trigger routes or authenticated builder routes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShortcutRouteAction {
-    /// Execute a verified, scoped shortcut trigger (`/go/<id>?k=<secret>` or `POST /api/shortcut/<id>`).
+    /// Execute a verified, scoped shortcut trigger (`POST /api/shortcut/<id>`, which the
+    /// button on `/go/<id>?k=<secret>` sends).
     Trigger {
         /// Shortcut id.
         id: String,
@@ -557,23 +558,14 @@ fn html_escape(raw: &str) -> String {
     out
 }
 
-fn confirmation_html(sc: &RoomShortcut, pin_mode: bool) -> String {
+/// The head every shortcut page shares: the icons and manifest that let it be pinned.
+fn shortcut_page_head(sc: &RoomShortcut) -> String {
     let title = html_escape(&sc.label);
-    let action = html_escape(&sc.target.describe());
     let id_esc = html_escape(&sc.id);
     let key_esc = html_escape(&sc.secret_token);
-    let heading = if pin_mode {
-        "Pin to Home Screen"
-    } else {
-        "Shortcut triggered"
-    };
-    let note = if pin_mode {
-        "Use your browser's Share -> Add to Home Screen menu to pin this one-tap shortcut."
-    } else {
-        "Done -- this scoped tag only triggers this room action."
-    };
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+         <meta name=\"referrer\" content=\"same-origin\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n\
          <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n\
@@ -582,10 +574,41 @@ fn confirmation_html(sc: &RoomShortcut, pin_mode: bool) -> String {
          <link rel=\"apple-touch-icon\" href=\"/icon.svg\">\n\
          <link rel=\"manifest\" href=\"/api/shortcut/{id_esc}/manifest.webmanifest?k={key_esc}\">\n\
          <link rel=\"stylesheet\" href=\"/remote.css\">\n\
-         <title>{title} -- lumap shortcut</title>\n</head>\n<body>\n\
-         <main class=\"card\">\n<h1>{heading}</h1>\n<p>{title}</p>\n\
-         <p class=\"muted\">{action}</p>\n<p class=\"empty\">{note}</p>\n\
-         </main>\n</body>\n</html>\n"
+         <title>{title} -- lumap shortcut</title>\n</head>\n"
+    )
+}
+
+/// The page for pinning a shortcut to the home screen. It runs nothing.
+fn pin_html(sc: &RoomShortcut) -> String {
+    let title = html_escape(&sc.label);
+    let action = html_escape(&sc.target.describe());
+    format!(
+        "{head}<body>\n<main class=\"card\">\n<h1>Pin to Home Screen</h1>\n<p>{title}</p>\n\
+         <p class=\"muted\">{action}</p>\n<p class=\"empty\">Use your browser's Share -> Add to \
+         Home Screen menu to pin this shortcut.</p>\n</main>\n</body>\n</html>\n",
+        head = shortcut_page_head(sc)
+    )
+}
+
+/// The page a one-tap link opens: the shortcut's name on one big button. Opening the page
+/// runs nothing, so a reload or a tab the browser brought back never toggles a blackout
+/// again; the button POSTs (`/remote-go.js`), and the page says done once lumap has answered.
+fn go_html(sc: &RoomShortcut) -> String {
+    let title = html_escape(&sc.label);
+    let action = html_escape(&sc.target.describe());
+    let id_esc = html_escape(&sc.id);
+    let key_esc = html_escape(&sc.secret_token);
+    format!(
+        "{head}<body class=\"go-page\">\n<main class=\"card go-card\">\n\
+         <h1>{title}</h1>\n<p class=\"muted\">{action}</p>\n\
+         <button id=\"go-do\" type=\"button\" class=\"primary wide go-do\" \
+         data-post=\"/api/shortcut/{id_esc}\" data-key=\"{key_esc}\" \
+         data-label=\"{title}\">{title}</button>\n\
+         <p id=\"go-said\" class=\"empty\" role=\"status\">Nothing has happened yet. Tap the \
+         button to do it.</p>\n\
+         <noscript><p class=\"empty\">This page needs JavaScript to send the tap.</p></noscript>\n\
+         </main>\n<script src=\"/remote-go.js\" defer></script>\n</body>\n</html>\n",
+        head = shortcut_page_head(sc)
     )
 }
 
@@ -603,7 +626,8 @@ fn shortcut_manifest_json(sc: &RoomShortcut) -> String {
     .to_string()
 }
 
-/// Handles public scoped shortcut endpoints (`GET /go/<id>?k=...`, `POST /api/shortcut/<id>`,
+/// Handles public scoped shortcut endpoints (`GET /go/<id>?k=...`, which shows the button and
+/// runs nothing, `POST /api/shortcut/<id>`, which runs it,
 /// `GET /api/shortcut/<id>/pin?k=...`, and `GET /api/shortcut/<id>/manifest.webmanifest?k=...`).
 ///
 /// Scoped shortcut keys never verify against [`RemoteAuth`](super::auth::RemoteAuth) and never issue master/role cookies.
@@ -689,23 +713,21 @@ fn dispatch_verified_shortcut(
     secret: String,
 ) -> (ParsedWebRequest, Option<ShortcutRouteAction>) {
     match (method, kind) {
+        // Opening the link only shows the button: nothing runs on a GET.
         ("GET", "go") => (
             ParsedWebRequest {
                 status: 200,
                 mime: "text/html; charset=utf-8",
-                body: confirmation_html(sc, false),
+                body: go_html(sc),
                 commands: Vec::new(),
             },
-            Some(ShortcutRouteAction::Trigger {
-                id: sc.id.clone(),
-                secret,
-            }),
+            None,
         ),
         ("GET", "pin") => (
             ParsedWebRequest {
                 status: 200,
                 mime: "text/html; charset=utf-8",
-                body: confirmation_html(sc, true),
+                body: pin_html(sc),
                 commands: Vec::new(),
             },
             None,
