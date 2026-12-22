@@ -65,6 +65,17 @@ class LandingTests(unittest.TestCase):
             with self.subTest(hook=hook):
                 self.assertIn(hook, self.newcomers)
 
+    def test_a_new_person_is_sent_to_light_up_my_wall_before_anything_else(self) -> None:
+        hero = self.newcomers[: self.newcomers.index("</section>")]
+        start = hero[hero.index("New here?") : hero.index('class="hero-actions"')]
+        self.assertIn("Light up my wall", start)
+        self.assertIn('href="docs/get-started/first-light.html"', start)
+        self.assertTrue((SITE / "docs" / "get-started" / "first-light.html").is_file())
+        readme = (SITE.parent / "README.md").read_text(encoding="utf-8")
+        top = readme[: readme.index("\n## ")]
+        self.assertIn("press **Light up my wall**", top)
+        self.assertIn("](docs/get-started/first-light.md)", top)
+
     def test_the_way_past_the_windows_warning_is_the_same_here_and_in_the_guide(self) -> None:
         note = self.newcomers[self.newcomers.index('<p class="install-note">') :]
         guide = GUIDE.read_text(encoding="utf-8")
