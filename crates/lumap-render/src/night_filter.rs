@@ -83,7 +83,9 @@ impl Scene {
     /// show that plays as it was made: `light` (`0.0..=1.0`) of their brightness and the amber
     /// of `warmth`, the same on the wall as [`apply_night_to_post`] with that cap and warmth.
     /// The cap there comes after the output's gamma and here before it, hence the power. A
-    /// multiplied piece only shades what is under it, which is dimmed already.
+    /// multiplied piece only shades what is under it, which is dimmed already. Where bright
+    /// pieces are added or screened over each other the sum may come out brighter than that
+    /// cap would leave it: they are dimmed one by one, before they are mixed.
     pub fn lay_night_on_ambient(&mut self, light: f64, warmth: f32) {
         let dim = light.clamp(0.0, 1.0).powf(self.post.color.gamma.max(1e-3));
         let tint = amber_gain(warmth).map(|gain| gain * dim);

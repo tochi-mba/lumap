@@ -92,6 +92,9 @@ struct NightRuntime {
     /// How far a show still holds the night off the wall: `1.0` while a show has the wall,
     /// falling to `0.0` over [`NIGHT_RETURN_SECS`] once the room has it back.
     show_hold: f64,
+    /// The show that last had the wall played over the ambient scene, which carried a night of
+    /// its own ([`Editor::crossing_scene_night`]) and not the wall's.
+    scene_carried: bool,
     /// Somebody was at the controls since the last tick ([`Editor::person_touched`]).
     person_touched: bool,
     /// The night on the ambient scene itself, which it keeps while it crosses to or from a
@@ -126,14 +129,27 @@ impl NightRuntime {
     /// The scene crosses to or from a show with its look now `mix` of the way in: one that
     /// leaves keeps the night it had, one that comes in is at `awake` (the night of a room
     /// awake) from its first frame, and one called back half way out gets there as it comes.
-    fn carry_scene_night(&mut self, awake: SceneNight, mix: f64, arriving: bool) {
+    fn carry_scene_night(&mut self, awake: SceneNight, mix: f64, arriving: bool, dt: f64) {
         let gone = mix <= 0.0 || self.scene_mix <= 0.0;
-        if gone || (self.scene_mix >= 1.0 && arriving) {
+        if gone {
             self.scene_night = awake;
+        } else if self.scene_mix >= 1.0 && arriving {
+            // Fully up and staying: one that slept wakes as smoothly as the room does.
+            let share = (dt / WAKE_FADE_SECS).clamp(0.0, 1.0);
+            self.scene_night = self.scene_night.towards(awake, share);
         } else if arriving {
             let share = (mix - self.scene_mix) / (1.0 - self.scene_mix);
             self.scene_night = self.scene_night.towards(awake, share.clamp(0.0, 1.0));
         }
+    }
+}
+
+impl NightRuntime {
+    /// True while editing when a rehearsal has just ended with the ambient scene part of the
+    /// way in or out, under the night it carries.
+    fn scene_still_crossing(&self, phase: Phase, live: bool) -> bool {
+        let part_way = matches!(phase, Phase::FadingIn | Phase::FadingOut);
+        !live && part_way && self.scene_carried && self.show_hold >= 1.0
     }
 }
 
@@ -398,7 +414,9 @@ impl Editor {
         let a_show_plays = self.a_show_plays();
         let live = self.show_mode;
         let scene_mix = self.ambient.look().mix;
-        let arriving = matches!(self.ambient.phase(), Phase::FadingIn | Phase::On);
+        let phase = self.ambient.phase();
+        let arriving = matches!(phase, Phase::FadingIn | Phase::On);
+        let scene_up = phase == Phase::On;
         let allow_sleep = cfg.sleep_after_minutes > 0
             && !in_non_bed_zone
             && (appearance.is_active() || in_bed_zone);
@@ -412,12 +430,17 @@ impl Editor {
 
             let touched = std::mem::take(&mut rt.person_touched);
             let prev_hold = rt.show_hold;
+            let still_crossing = !show_has_wall && rt.scene_still_crossing(phase, live);
             if show_has_wall {
                 rt.show_hold = 1.0;
+                rt.scene_carried = a_show_plays;
                 // Somebody who got up is watching the show now: their Path Light fades out,
                 // as when it is cancelled.
                 fade_out_path_light(rt, now);
-            } else if live {
+            } else if still_crossing {
+                // A rehearsal is over and the scene is still on its way: it keeps its own
+                // night until it is up or gone, or it would flash up at full light.
+            } else if live || (scene_up && rt.scene_carried) {
                 // The scene came in with the night on it already, out of black or over the
                 // show, and as in a room awake: there is nothing left to bring back.
                 if rt.show_hold > 0.0 {
@@ -463,7 +486,7 @@ impl Editor {
                 || rt.last_appearance != prev_app
                 || (rt.show_hold - prev_hold).abs() > 1e-9;
             let status = build_night_status(&cfg, appearance, rt, a_show_plays);
-            if show_has_wall {
+            if show_has_wall || still_crossing {
                 let awake = NightStatus {
                     sleep_fade: 0.0,
                     ..status
@@ -472,6 +495,7 @@ impl Editor {
                     NightLayer::of(awake, 1.0, 0.0, 0.0).on_scene(),
                     scene_mix,
                     arriving,
+                    dt,
                 );
             } else {
                 let share = 1.0 - rt.show_hold;
@@ -590,10 +614,16 @@ impl Editor {
     /// of its own. A GO so never flashes a dimmed or sleeping scene up, or white, as it leaves,
     /// and a scene that comes back after a show comes in as dim as the evening has it.
     pub(crate) fn crossing_scene_night(&self) -> Option<(f64, f32)> {
-        if !self.a_show_plays() || !self.ambient.showing() {
+        let phase = self.ambient.phase();
+        let (night, still_crossing) = with_night(self.session_id, |rt| {
+            (
+                rt.scene_night,
+                rt.scene_still_crossing(phase, self.show_mode),
+            )
+        });
+        if !(self.a_show_plays() || still_crossing) || !self.ambient.showing() {
             return None;
         }
-        let night = with_night(self.session_id, |rt| rt.scene_night);
         (night != SceneNight::default()).then_some((1.0 - night.dark, night.warmth))
     }
 
@@ -718,11 +748,14 @@ impl Editor {
     /// layer: the one that takes it off the picture.
     fn night_layer(&self) -> Option<NightLayer> {
         let now = self.sources.time();
+        let scene_up = self.ambient.phase() == Phase::On;
         let (path_lvl, path_warmth, hold) = with_night(self.session_id, |rt| {
+            // What the scene carried goes over to the whole wall in the same frame.
+            let handed_over = scene_up && rt.scene_carried;
             (
                 compute_path_light_level(rt, now),
                 rt.path_light_warmth,
-                rt.show_hold,
+                if handed_over { 0.0 } else { rt.show_hold },
             )
         });
         let share = if self.a_show_has_the_wall() {

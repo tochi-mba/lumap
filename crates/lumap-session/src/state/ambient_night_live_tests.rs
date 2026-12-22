@@ -291,6 +291,41 @@ fn a_list_rehearsed_at_night_is_not_dimmed_and_the_night_fades_back_after_it() {
     assert!((caps[caps.len() - 1] - full).abs() < 1e-4, "{caps:?}");
 }
 
+/// While editing, with the scene on in the evening: a cue tried on it, and the end of that
+/// rehearsal, never show the scene brighter than the evening has it.
+#[test]
+fn a_rehearsal_over_the_evening_scene_ends_without_a_flash() {
+    use crate::state::ambient_studio::RoomMode;
+    for cue_fade in [0.4, 3.0] {
+        let (live, output) = evening_room(true, 2);
+        let mut e = Editor::new(live.project.clone(), None);
+        e.fixed_clock_secs = Some(21.0 * 3600.0);
+        e.project.cues[0].fade_seconds = cue_fade;
+        assert!(e.set_room_mode(RoomMode::OnNow));
+        for frame in 0..=40 {
+            e.tick_show(0.25 * f64::from(frame));
+        }
+        assert!(!e.show_mode);
+        assert_eq!(e.ambient_standing().phase, Phase::On, "the scene is up");
+        let cap = f64::from(e.night_status().max_luminance);
+        assert!(cap < 0.9, "the evening dims it: {cap}");
+
+        assert!(e.cue_go(0, 10.0));
+        let mut rehearsed = false;
+        for frame in 0..=100 {
+            e.tick_show(10.0 + 0.05 * f64::from(frame));
+            rehearsed |= e.night_status().phase == NightPhase::WaitingForShow;
+            if e.ambient.showing() {
+                let (own, _) = crossing(&e);
+                let scene = crate::helpers::scene_for_companion(&mut e, &output, false).unwrap();
+                let light = own * scene.post.master;
+                assert!(light <= cap + 2e-3, "frame {frame}: {light}, not {cap}");
+            }
+        }
+        assert!(rehearsed, "the cue was a rehearsal");
+    }
+}
+
 /// [`evening_room`] with the scene on, `cues` cues, and a GO of every one in turn: the list is
 /// held on its last cue, and the scene not back for an hour.
 fn held_on_the_last_cue(cues: usize) -> (Editor, String) {
