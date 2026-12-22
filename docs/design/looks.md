@@ -71,6 +71,7 @@ under it says how fast the look would flash and the speed it is held at:
 | Infinite shaft | 3.7 |
 | Waterfall drift | 4.9 |
 | Scanner | 5 |
+| Wire cube | 5 |
 
 Every other pattern is held only at a speed of 7.5 or more, past the end of the slider. This
 covers each look by itself. A film, or several looks laid over each other, can still flash faster.

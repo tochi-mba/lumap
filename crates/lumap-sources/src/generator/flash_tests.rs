@@ -113,6 +113,7 @@ fn drawn_as_fast_as_they_are_set_these_would_flash_too_often() {
         GeneratorKind::Waterfall,
         GeneratorKind::Fire,
         GeneratorKind::Scan,
+        GeneratorKind::Wireframe,
     ] {
         let n = flashes(|t| places(&render_sized(kind, t * 8.0, WHITE, 32, 32)));
         assert!(n > 3, "{kind:?} flashes {n} times a second at speed 8");
