@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::camera::fakes::eventually;
-use lumap_core::project::demo_project;
+use crate::displays::MonitorInfo;
+use lumap_core::project::{demo_project, Placement};
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FakeRig};
 use std::sync::Mutex;
 
@@ -166,6 +167,87 @@ fn a_moved_camera_is_not_believed(editor: &mut Editor, key: &str, picture: &Fram
     let much_later = t + SURE_AFTER * 2;
     editor.sightings.compare(key, picture, much_later);
     assert_eq!(editor.sees_wall(key), Sees::All);
+}
+
+/// Puts the editor's projector on the display called `monitor` that starts at `x`.
+fn place(editor: &mut Editor, monitor: &str, x: i32) {
+    editor.project.outputs[0].placement = Some(Placement {
+        monitor: monitor.into(),
+        x,
+        y: 0,
+    });
+}
+
+#[test]
+fn a_display_that_only_changed_its_name_keeps_what_the_camera_saw() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut before = editor(dir.path());
+    place(&mut before, r"\\.\DISPLAY2", 1920);
+    let (sees, away) = ("sees (renamed display)", "away (renamed display)");
+    let pictures = checked(&mut before, [sees, away]);
+    assert_eq!(before.sees_wall(sees), Sees::All);
+
+    // The computer starts again, and the same display is number 3 now.
+    let mut later = editor(dir.path());
+    place(&mut later, r"\\.\DISPLAY2", 1920);
+    let display = |name: &str, x| MonitorInfo {
+        name: name.into(),
+        x,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        scale: 1.0,
+    };
+    let t = Instant::now();
+    later.screens.displays.heard(Vec::new());
+    later.settle_displays(
+        &[display(r"\\.\DISPLAY1", 0), display(r"\\.\DISPLAY3", 1920)],
+        t,
+    );
+    let placed = later.project.outputs[0].placement.clone().unwrap();
+    assert_eq!(placed.monitor, r"\\.\DISPLAY3", "it goes by its new name");
+    later.sightings.compare(sees, &pictures[0], t);
+    later.sightings.compare(sees, &pictures[0], t + SURE_AFTER);
+    assert_eq!(later.sees_wall(sees), Sees::All);
+
+    // Another place is another display, and a window on no display is another picture.
+    place(&mut later, r"\\.\DISPLAY3", 3840);
+    assert_eq!(later.sees_wall(sees), Sees::NotChecked);
+    place(&mut later, "", 1920);
+    assert_eq!(later.sees_wall(sees), Sees::NotChecked);
+    later.project.outputs[0].placement = None;
+    assert_eq!(later.sees_wall(sees), Sees::NotChecked);
+    // So is another size.
+    place(&mut later, r"\\.\DISPLAY3", 1920);
+    assert_eq!(later.sees_wall(sees), Sees::All);
+    later.project.outputs[0].width = 1280;
+    assert_eq!(later.sees_wall(sees), Sees::NotChecked);
+}
+
+/// The file as lumap 0.16 wrote it.
+#[test]
+fn answers_kept_by_an_older_lumap_still_count_under_the_displays_new_name() {
+    const OLD: &str = r#"[{"camera":"desk","projector":"left","said":"all","when":1,
+        "view":{"turn":0,"mirror":false},"size":[128,72],
+        "shown_on":"1920x1080 Some(Placement { monitor: \"\\\\\\\\.\\\\DISPLAY2\", x: 1920, y: 0 })",
+        "still":[]}]"#;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(FILE), OLD).unwrap();
+    let mut editor = editor(dir.path());
+    // The camera stands where it stood.
+    editor.sightings.standing.insert(
+        "desk".into(),
+        Standing {
+            same: true,
+            other_since: None,
+        },
+    );
+    for name in [r"\\.\DISPLAY2", r"\\.\DISPLAY3"] {
+        place(&mut editor, name, 1920);
+        assert_eq!(editor.sees("desk", "left"), Sees::All, "{name}");
+    }
+    place(&mut editor, r"\\.\DISPLAY3", 3840);
+    assert_eq!(editor.sees("desk", "left"), Sees::NotChecked);
 }
 
 #[test]

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [camera.md, scan.md, several-cameras.md]
 ---
 # Check that a camera sees the wall
@@ -28,7 +28,8 @@ Settings turns it off.
 
 An answer counts while the camera stands where it stood. Move it and the card says *Sees the wall:
 not checked* after two seconds; put it back and the answer returns. Answers are kept beside the
-show's scans.
+show's scans. Windows may give the projector's display another number after a restart: the answer still
+counts while the display has the size and the place on the desktop it had.
 
 ## What a camera is for
 

@@ -3,7 +3,8 @@
 //! A [`Check`] shows the patchwork of `lumap_vision::sighting` on one projector after another
 //! while every camera watches. Its answers are kept beside the show's scans ([`Sightings`]):
 //! they belong to the room and not to the show. An answer counts only while the camera stands
-//! where it stood, its picture is set up as it was and the projector is on the same display;
+//! where it stood, its picture is set up as it was and the projector's display has the size and
+//! the place it had, whatever the system calls it today;
 //! everybody asks [`Editor::sees`] or [`Editor::sees_wall`] and nobody decides for themselves.
 
 #[path = "sighting_aim.rs"]
@@ -169,6 +170,18 @@ fn shown_on(output: &Output) -> String {
     format!("{}x{} {:?}", output.width, output.height, output.placement)
 }
 
+/// What [`shown_on`] says before and after the display's name: the system may number its displays
+/// afresh, and the picture on the wall is the same one. A window on no named display stays apart
+/// from a display that starts at the same place.
+fn but_its_name(shown_on: &str) -> (&str, &str) {
+    const NAME: &str = "monitor: \"";
+    let from = shown_on.find(NAME).map(|at| at + NAME.len());
+    match (from, shown_on.rfind("\", x: ")) {
+        (Some(from), Some(to)) if from < to => (&shown_on[..from], &shown_on[to..]),
+        _ => (shown_on, ""),
+    }
+}
+
 impl Sightings {
     /// Reads the answers kept in `root`, when they are not the ones held already.
     pub fn sync(&mut self, root: &Path) {
@@ -287,7 +300,7 @@ impl Editor {
         let output = self.project.output(projector)?;
         let standing = self.sightings.standing.get(key)?;
         let fits = standing.same
-            && kept.shown_on == shown_on(output)
+            && but_its_name(&kept.shown_on) == but_its_name(&shown_on(output))
             && kept.view == self.project.camera.view_of(key);
         fits.then_some(kept)
     }
