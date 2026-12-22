@@ -280,11 +280,82 @@ Decided by the lead:
 
 - A virtual MIDI port that starts a film is accepted; the guide says so.
 - A guest may stop the owner's film through the companion: noted on `the-companion-may-stop-a-recording`.
-- For `remote-hands-open-no-other-door`, which is not on this branch, so the note must be added where it is:
-  Remote hands (the lab's pointer and keys, a phone's trackpad and keyboard) cannot press **Record now**
+
+### For the to-do remote-hands-open-no-other-door (on the approvals branch)
+
+That to-do is not on this branch, so this note must be added where it is:
+
+- Remote hands (the lab's pointer and keys, a phone's trackpad and keyboard) cannot press **Record now**
   (panels/steps/record.rs), **Record show** (panels/show_mode.rs), the key `R` (`record_key`,
   editor/record/app.rs) or the Co-Pilot card's **Approve** (panels/assistant.rs). The lab records with its own
   `recording` action. **Go live** (panels/shell.rs), **Go live now** and **Go live anyway**
   (panels/golive.rs) and F10 (editor/shortcuts.rs) stay pressable, but a go-live by remote hands does not
   count as a person's for *Every live show*: it must not say `Asker::Hand`. **Play** of a setlist and the
   party's buttons are not greyed.
+
+## The mend after the last reading 2026-12-22
+
+The fault was there as described. Written by reading: not compiled, no Rust test run.
+
+What changed:
+
+- `record/show.rs:47`: a show that a program takes live gets no notice, and no word on the status line, when
+  `films_or_will()` (`:81`) holds: `(record.active() && record.phase() != Phase::Finishing) ||
+  live.record_next.is_some()`. `active()` is true from the asking until the file is finished, so a film that
+  waits for its first picture counts. The second half is a film that waits for its turn or for a camera.
+- `record/show.rs:88` `say_not_filmed`: while a film is being finished it says
+  `SHOW_NOT_FILMED_WHILE_FINISHING` (`recording.rs:122`), "When the last recording is finished, press R to film
+  it." In that phase `R` in a live show starts nothing and queues nothing: the first press says "press R again
+  to stop recording", the second asks for a stop that is already under way.
+- `record/show.rs:105` `take_back_not_filmed` takes out either sentence. `Recorder::start` has one caller,
+  `record_ask`, which calls it on every start, so the lab's, a phone's, MIDI's and a setlist's are covered.
+- `record/show.rs:67-76`: a waiting *Every live show* film dropped because a program put its own show in the
+  place of the person's now says both things: that show was not recorded (no camera, or the last film), which
+  is true of the show before, and this one is not being filmed. The notice goes up too.
+- `playlist.rs:464`: the setlist repeats what the start said. A film that has just started always waits for its
+  first picture, so that is "Waiting for the camera - wake the phone and open its camera app".
+- The pill still says *Error*: the lasting notice has one kind. Noted on the to-do, with `R`'s wrong words while
+  a film is being finished.
+- `docs/perform/recording.md`, `docs/developers/lab.md`, `CHANGELOG.md`.
+
+Tests, in `ui_tests/recording_askers_tests.rs`, and what each does on ff1375cc's code:
+
+- (a) `a_show_a_program_takes_live_while_a_film_runs_is_not_said_to_be_unfilmed`: fails, as `follow_show` never
+  looked at the recorder and put the notice up.
+- (b) `a_show_a_program_takes_live_while_a_film_waits_for_its_camera_is_not_said_to_be_unfilmed`: fails for the
+  same reason.
+- (c) no film, the notice comes and goes with `R`: that is the older
+  `every_live_show_does_not_film_one_that_nobody_took_live_and_says_so_once`. New beside it:
+  `the_notice_goes_when_the_lab_or_a_setlist_starts_a_film`. **Both pass on ff1375cc**: they hold what was right.
+  They fail when `take_back_not_filmed` is taken out of `record_ask`.
+- (d) `a_show_a_program_takes_live_while_a_film_is_finished_says_when_r_films_it`: does not compile there (the
+  new sentence); by behaviour it fails, as the notice said "Press R to film it" and `R` starts nothing.
+- `a_waiting_film_dropped_for_a_programs_show_says_that_this_show_is_not_filmed`: fails, as only the show before
+  was spoken of and no notice went up.
+- Changed: `a_ticked_show_of_a_setlist_a_person_plays_is_filmed` expected "being recorded through the camera"
+  before the first picture, which is the fault; it expects "Waiting for the camera" now. The helper
+  `notice_says_not_filmed` takes either sentence.
+
+For the lane:
+
+    cargo test -p lumap-core recording::
+    cargo test -p lumap-app recording_askers_tests
+    cargo test -p lumap-app record_
+    cargo test -p lumap-app playlist
+    cargo xtask docs
+
+Least sure of:
+
+- Test (d) holds the film in *Finishing* with `FakeEncoders::stall`; past 15 s (`HANG`) the encoder is ended by
+  force and the test fails on a very slow machine.
+- Test (b) steps a camera that has sent nothing, and trusts the hub to keep such a stream open.
+- A notice that is already up stays while a later film only waits (a setlist's with no camera, or one asked for
+  while another is finished), and goes when that film starts. Until then the show really is not filmed.
+- When somebody stops the film that was running, or gives up the one that waited, no notice comes: that person
+  knows.
+- The setlist's line is not written again when the first picture comes; the **REC** pill shows it.
+
+For the last reader: `follow_show` (`record/show.rs:40-77`), `films_or_will` (`:81`), `say_not_filmed` (`:88`),
+`take_back_not_filmed` (`:105`), `play_next_show` (`playlist.rs:461-467`), `SHOW_NOT_FILMED_WHILE_FINISHING`
+(`lumap-core/src/recording.rs:120-124`), and the tests from `says_not_filmed` (`recording_askers_tests.rs:524`) to
+`a_waiting_film_dropped_...` (`:669`).

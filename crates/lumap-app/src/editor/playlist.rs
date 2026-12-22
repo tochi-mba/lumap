@@ -461,12 +461,9 @@ impl LumapApp {
             // Without a camera it waits for one, and ends with this show all the same.
             if let Ok(may) = lumap_core::recording::may_start(Asker::Setlist) {
                 self.record_show(may, now);
-                // Said for every show: nobody may be there when it begins.
-                film = if self.record.active() && self.live.record_next.is_none() {
-                    ". This show is being recorded through the camera".into()
-                } else {
-                    format!(". {}", self.editor.status.trim_end_matches('.'))
-                };
+                // What that said, for every show, as nobody may be there when it begins: a film
+                // that has just started waits for the camera's first picture.
+                film = format!(". {}", self.editor.status.trim_end_matches('.'));
             }
             self.live.playlist.active_recording = self.record.active() || self.show_waits();
         } else if !free {

@@ -6,12 +6,15 @@
 
 use super::{Allowed, Blocked, By, Late, MayStart, Phase, NO_CAMERA_YET};
 use crate::editor::LumapApp;
-use lumap_core::recording::{may_start, SHOW_NOT_FILMED};
+use lumap_core::recording::{may_start, SHOW_NOT_FILMED, SHOW_NOT_FILMED_WHILE_FINISHING};
 use std::time::{Duration, Instant};
 
 /// How often the cameras are listed again while a show waits for one: a list is a program run,
 /// and a camera that was just plugged in is worth a few seconds.
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
+
+/// What the notice says of a show that is not filmed, either way.
+const NOT_FILMED: [&str; 2] = [SHOW_NOT_FILMED, SHOW_NOT_FILMED_WHILE_FINISHING];
 
 /// A show that is to be recorded and waits for it.
 #[derive(Debug, Clone, Copy)]
@@ -31,8 +34,9 @@ fn passes(why: Option<Blocked>) -> bool {
 
 impl LumapApp {
     /// A film of every live show a person took live begins and ends with the show. One that a
-    /// program took live is not filmed, and a notice says so. A show that ended and one that a
-    /// program took live within one frame look like one show here: the person's film ends too.
+    /// program took live is not filmed, and a notice says so unless a film that somebody started
+    /// runs already: that one goes on. A show that ended and one that a program took live within
+    /// one frame look like one show here: the person's film ends too.
     pub(super) fn follow_show(&mut self, every_show: bool, now: Instant) {
         let live = self.editor.show_mode;
         let changed = live != self.live.was_live;
@@ -40,6 +44,7 @@ impl LumapApp {
         if changed && live && every_show {
             match may_start(self.editor.live_show_asker()) {
                 Ok(may) => self.record_show(may, now),
+                Err(_) if self.films_or_will() => {}
                 Err(why) => self.say_not_filmed(why),
             }
         } else if changed && !live && self.record.by() == Some(By::Show) {
@@ -59,17 +64,33 @@ impl LumapApp {
         // One that never began is over with its show, or when it is no longer asked for.
         let next = self.live.record_next.as_ref();
         let waits = next.is_some_and(|(_, may)| may.ends_with_its_show());
-        let a_persons = may_start(self.editor.live_show_asker()).is_ok();
-        if waits && !(live && every_show && a_persons) {
+        let leave = may_start(self.editor.live_show_asker());
+        if waits && !(live && every_show && leave.is_ok()) {
             if let Some(missed) = self.forget_next_recording() {
                 self.editor.status = missed;
+                // That was the show before. The one that is live now is not filmed either.
+                if let (true, true, Err(why)) = (live, every_show, leave) {
+                    self.say_not_filmed(why);
+                }
             }
         }
+    }
+
+    /// Whether a film is being made, waits for its first picture, or waits for its turn. One that
+    /// is being finished is ending, and films nothing of a show that begins now.
+    fn films_or_will(&self) -> bool {
+        let films = self.record.active() && self.record.phase() != Phase::Finishing;
+        films || self.live.record_next.is_some()
     }
 
     /// Says that this show is not filmed, on the status line and in the notice that stays until
     /// it is closed: something later in the same frame may write over the status line.
     fn say_not_filmed(&mut self, why: &str) {
+        let why = if self.record.phase() == Phase::Finishing {
+            SHOW_NOT_FILMED_WHILE_FINISHING
+        } else {
+            why
+        };
         let after = |said: &str| match said.trim_end_matches('.') {
             "" => why.to_string(),
             said => format!("{said}. {why}"),
@@ -79,12 +100,13 @@ impl LumapApp {
         self.editor.problem = Some(notice);
     }
 
-    /// Takes [`SHOW_NOT_FILMED`] out of the notice again: the show is filmed now, or is over.
+    /// Takes [`NOT_FILMED`] out of the notice again: the show is filmed now, or is over.
     /// Whatever else the notice says stays.
     pub(super) fn take_back_not_filmed(&mut self) {
         for notice in [&mut self.editor.problem, &mut self.panels.error] {
-            if let Some(said) = notice.take_if(|said| said.contains(SHOW_NOT_FILMED)) {
-                let rest = said.replace(SHOW_NOT_FILMED, "");
+            if let Some(said) = notice.take_if(|said| NOT_FILMED.iter().any(|w| said.contains(*w)))
+            {
+                let rest = NOT_FILMED.iter().fold(said, |s, w| s.replace(*w, ""));
                 *notice = Some(rest.trim().to_string()).filter(|rest| !rest.is_empty());
             }
         }

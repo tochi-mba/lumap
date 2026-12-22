@@ -117,6 +117,12 @@ pub const CAMERA_DOES_NOT_START: &str = "A move or a hand sign cannot start a re
 pub const SHOW_NOT_FILMED: &str = "This show is not being filmed, because nobody pressed Go live. \
                                    Press R to film it.";
 
+/// [`SHOW_NOT_FILMED`] while the film before is still being finished: `R` starts nothing until
+/// that is done.
+pub const SHOW_NOT_FILMED_WHILE_FINISHING: &str =
+    "This show is not being filmed, because nobody pressed Go live. When the last recording is \
+     finished, press R to film it.";
+
 /// Leave to start a recording, given by [`may_start`] and by nothing else. The recorder takes
 /// it, so each one starts one recording at most.
 #[derive(Debug, PartialEq, Eq)]

@@ -4,9 +4,12 @@
 
 #![allow(clippy::unwrap_used)]
 
+use super::record_show_tests::no_camera;
 use super::record_tests::{show_step, until};
 use super::*;
 use crate::editor::assistant_loop::ToolCall;
+use crate::editor::camera::fakes::listed;
+use crate::editor::camera::CameraHub;
 use crate::editor::playlist::PlaylistAction;
 use crate::editor::record::Phase;
 use crate::editor::vision::Seen;
@@ -19,13 +22,18 @@ use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::companion::rights::CompanionAsker;
 use lumap_core::midimap::{MidiEvent, MidiKey, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_core::recording::{Asker, CAMERA_DOES_NOT_START, SHOW_NOT_FILMED};
+use lumap_core::recording::{
+    Asker, CAMERA_DOES_NOT_START, SHOW_NOT_FILMED, SHOW_NOT_FILMED_WHILE_FINISHING,
+};
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
 use lumap_core::spatial_menu::WallButton;
+use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
 use lumap_sources::record::FakeEncoders;
+use lumap_sources::Frame;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, UdpSocket};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 type Ui = Harness<'static, LumapApp>;
@@ -407,7 +415,9 @@ fn a_ticked_show_of_a_setlist_a_person_plays_is_filmed() {
     h.state_mut()
         .run_playlist_action(PlaylistAction::PlayFrom(0), Instant::now());
     let said = h.state().editor.status.clone();
-    assert!(said.contains("being recorded through the camera"), "{said}");
+    // Nothing is filmed before the first picture.
+    assert!(said.contains("Waiting for the camera"), "{said}");
+    assert!(!said.contains("being recorded"), "{said}");
     until(&mut h, Phase::Recording);
     assert_eq!(fake.starts().len(), 1);
     h.state_mut()
@@ -435,7 +445,9 @@ fn every_live_show_films_one_a_person_took_live() {
 /// The notice that stays until it is closed says that the show is not filmed.
 fn notice_says_not_filmed(h: &Ui) -> bool {
     let notice = h.state().panels.error.as_deref();
-    notice.is_some_and(|said| said.contains(SHOW_NOT_FILMED))
+    notice.is_some_and(|said| {
+        said.contains(SHOW_NOT_FILMED) || said.contains(SHOW_NOT_FILMED_WHILE_FINISHING)
+    })
 }
 
 /// The lab ends a person's show and takes one live before a frame has seen the end of it.
@@ -506,6 +518,172 @@ fn every_live_show_does_not_film_one_that_nobody_took_live_and_says_so_once() {
         h.state_mut().editor.exit_show_mode();
         until(&mut h, Phase::Off);
     }
+}
+
+/// Whether anything on the screen says that the show is not filmed.
+fn says_not_filmed(h: &Ui) -> bool {
+    notice_says_not_filmed(h) || h.state().editor.status.contains("not being filmed")
+}
+
+/// Stops the recording, and waits for its file.
+fn end_film(h: &mut Ui) {
+    let stop = Action::Recording {
+        on: false,
+        name: None,
+    };
+    lab(h, &stop);
+    h.run_steps(1);
+    until(h, Phase::Off);
+}
+
+/// Somebody films with the key, and then the lab takes the show live.
+#[test]
+fn a_show_a_program_takes_live_while_a_film_runs_is_not_said_to_be_unfilmed() {
+    let _settings = settings_guard();
+    let (mut h, fake, _dir) = show_step("camera for a film before the show (askers)");
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.key_press(Key::R);
+    until(&mut h, Phase::Recording);
+    let film = h.state().panels.record.file.clone();
+    assert!(film.is_some());
+
+    lab(&mut h, &Action::GoLive);
+    h.run_steps(1);
+    assert!(h.state().editor.show_mode);
+    assert!(!says_not_filmed(&h), "{}", h.state().editor.status);
+    // Nobody presses anything: the same film goes on, and the pill says so.
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    assert!(!says_not_filmed(&h));
+    assert_eq!(h.state().record.phase(), Phase::Recording);
+    assert_eq!(h.state().panels.record.file, film);
+    assert!(h.query_all_by_label_contains("REC 0:").count() >= 1);
+    assert_eq!(fake.starts().len(), 1);
+    end_film(&mut h);
+}
+
+/// The same with a camera that has sent no picture yet, as a phone that sleeps.
+#[test]
+fn a_show_a_program_takes_live_while_a_film_waits_for_its_camera_is_not_said_to_be_unfilmed() {
+    let _settings = settings_guard();
+    let (mut h, fake, _dir) = show_step("camera nobody uses (askers)");
+    let name = "camera that sleeps (askers)";
+    let camera = Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(|_| Frame::solid(64, 36, [90, 90, 90, 255])),
+    ));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.run_steps(3);
+    h.key_press(Key::R);
+    until(&mut h, Phase::Waiting);
+
+    lab(&mut h, &Action::GoLive);
+    h.run_steps(5);
+    assert!(h.state().editor.show_mode);
+    assert_eq!(h.state().record.phase(), Phase::Waiting);
+    assert!(!says_not_filmed(&h), "{}", h.state().editor.status);
+    // The phone wakes: the film that waited begins.
+    wait(&mut h, "the film", |h| {
+        camera.advance();
+        h.state().record.phase() == Phase::Recording
+    });
+    assert!(!says_not_filmed(&h));
+    assert_eq!(fake.starts().len(), 1);
+    end_film(&mut h);
+}
+
+/// The notice goes with any film that starts, not only with one that the key started.
+#[test]
+fn the_notice_goes_when_the_lab_or_a_setlist_starts_a_film() {
+    let _settings = settings_guard();
+    for how in ["the lab", "a setlist"] {
+        let (mut h, _fake, dir) = show_step(&format!("camera for a film by {how} (askers)"));
+        h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+        lab(&mut h, &Action::GoLive);
+        h.run_steps(1);
+        assert!(notice_says_not_filmed(&h), "{how}");
+        if how == "the lab" {
+            let start = Action::Recording {
+                on: true,
+                name: None,
+            };
+            lab(&mut h, &start);
+        } else {
+            let path = dir.path().join("ticked.lumap.toml");
+            demo_project().save(&path).unwrap();
+            let mut entry = lumap_core::playlist::PlaylistEntry::new(path.display().to_string());
+            entry.record = true;
+            h.state_mut().panels.playlist.playlist.add_entry(entry);
+            h.state_mut()
+                .run_playlist_action(PlaylistAction::PlayFrom(0), Instant::now());
+        }
+        wait(&mut h, "the film", |h| h.state().record.active());
+        assert!(!notice_says_not_filmed(&h), "{how}");
+        end_film(&mut h);
+    }
+}
+
+/// The film before is still being finished when the lab takes the show live: `R` starts nothing
+/// yet, and the notice does not say that it does.
+#[test]
+fn a_show_a_program_takes_live_while_a_film_is_finished_says_when_r_films_it() {
+    let _settings = settings_guard();
+    let (mut h, fake, _dir) = show_step("camera for a film being finished (askers)");
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.key_press(Key::R);
+    until(&mut h, Phase::Recording);
+    // Its disk is slow, so that it is being finished for as long as the test needs.
+    fake.stall(true);
+    h.key_press(Key::R);
+    until(&mut h, Phase::Finishing);
+
+    lab(&mut h, &Action::GoLive);
+    h.run_steps(1);
+    let notice = h.state().panels.error.clone().unwrap_or_default();
+    assert!(notice.contains(SHOW_NOT_FILMED_WHILE_FINISHING), "{notice}");
+    assert!(!notice.contains(SHOW_NOT_FILMED), "{notice}");
+    // As it says: pressed now, once and again, R starts nothing and keeps nothing waiting.
+    for _ in 0..2 {
+        h.key_press(Key::R);
+        h.run_steps(2);
+        assert_eq!(h.state().record.phase(), Phase::Finishing);
+        assert!(h.state().live.record_next.is_none());
+    }
+    // Once the film is finished, it films the show, and the notice goes.
+    fake.stall(false);
+    until(&mut h, Phase::Off);
+    assert!(notice_says_not_filmed(&h));
+    h.key_press(Key::R);
+    until(&mut h, Phase::Recording);
+    assert!(!notice_says_not_filmed(&h));
+    assert_eq!(fake.starts().len(), 2);
+    end_film(&mut h);
+}
+
+/// A person's show waits for a camera, and the lab puts one of its own in its place within one
+/// frame: the first was not recorded, and the one that is live is not filmed.
+#[test]
+fn a_waiting_film_dropped_for_a_programs_show_says_that_this_show_is_not_filmed() {
+    let _settings = settings_guard();
+    let (mut h, fake, _dir) = show_step("camera unplugged for good (askers)");
+    h.state_mut().camera = no_camera();
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
+    h.run_steps(3);
+    assert!(h.state().panels.record.waits());
+    lab(&mut h, &Action::LeaveLive);
+    lab(&mut h, &Action::GoLive);
+    h.run_steps(1);
+    assert!(h.state().editor.show_mode);
+    assert!(h.state().live.record_next.is_none());
+    let said = h.state().editor.status.clone();
+    assert!(said.contains("there was no camera"), "{said}");
+    assert!(said.ends_with(SHOW_NOT_FILMED), "{said}");
+    assert!(notice_says_not_filmed(&h));
+    assert!(fake.starts().is_empty());
 }
 
 /// `--show`, as a scheduled job may start lumap.

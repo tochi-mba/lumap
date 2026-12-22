@@ -18,3 +18,7 @@ Found by reading, nothing run. The refusal of a recording asked for by a program
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, every-recording-start-says-who-asked): Written 2026-12-22, not built or run: see docs/plans/untested/every-recording-start-says-who-asked.md
+
+Note (2026-12-22, worktree-agent-a50d67e53d311bdd2): The notice that a show is not being filmed says Error on its pill, which it is not: PanelState.error, the one notice that stays, has no other kind (error_toast in panels/shell_chrome.rs). Give it a note's kind, with an icon and no third colour.
+
+Note (2026-12-22, worktree-agent-a50d67e53d311bdd2): In a live show, R pressed while a recording is being finished says 'press R again to stop recording' and does nothing (record_key in editor/record/app.rs). It should say that the last recording is still being finished.

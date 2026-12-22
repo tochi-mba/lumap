@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// A computer with no camera at all.
-fn no_camera() -> CameraHub {
+pub(super) fn no_camera() -> CameraHub {
     let none = FakeCamera::stepped(
         Vec::new(),
         Arc::new(|_| Frame::solid(64, 36, [90, 90, 90, 255])),

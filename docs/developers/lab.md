@@ -367,8 +367,8 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
 
 A show that `go_live` takes live is not filmed by *Every live show*: that films only a show a person
-took live, and the status line says so. `recording` starts one, and so does `param` with
-`/record/start`: the lab is the one program that may, as it runs only when a person started lumap with it.
+took live, and the status line says so. A film that already runs goes on, and
+nothing is said. `recording` starts one, and so does `param` with `/record/start`: the lab is the one program that may, as it runs only when a person started lumap with it.
 
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do
