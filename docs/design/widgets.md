@@ -116,7 +116,7 @@ unticked until you tick it here (see
 only, 15 s limit) for two requests to Open-Meteo, a free service with no account or key:
 `geocoding-api.open-meteo.com` with the place's name, then `api.open-meteo.com` with the
 latitude and longitude that came back (three decimals). The name is sent once: until lumap closes
-it remembers where the place is, and two widgets for one place ask once between them. Nothing else is sent; the answer becomes
+it remembers where the place is, and widgets that share a place ask once between them. Nothing else is sent; the answer becomes
 the widget's text. Every other widget reads only the clock, local files, the phone remote,
 the music lumap plays and the computer's own readings. The *Widget gallery* marks each widget
 *Local* or *Local (optional net)*.
