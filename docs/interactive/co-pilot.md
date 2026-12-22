@@ -71,6 +71,6 @@ they are ignored. Read them there, and press *Use these notes* if you want the C
 Notes kept before this version of lumap are treated the same way the first time, so press *Use
 these notes* once for your own shows.
 
-Another program can change the show too, through the [lab](../developers/lab.md). *Pause Lab
-automation* in the command palette stops it from changing anything while you work, and *Resume Lab
-automation* lets it go on.
+Another program can change the show too, through the [lab](../developers/lab.md). *Lab
+automation: running* in the command palette stops it from changing anything while you work, and the
+same line, *Lab automation: paused* by then, lets it go on.

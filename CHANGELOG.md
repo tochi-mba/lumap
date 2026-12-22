@@ -34,6 +34,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Invite links let phones in, *Take it off again* on a phone removes only your own photo, and a yes answers only the question you saw.
 - The website says in plain words what lumap does and what you need, and developers have their own section.
 - lumap's own checks finish sooner. Nothing in the app changes.
+- The guides name buttons and settings as the app does again: about forty old names are put right, and a check now refuses a name the app no longer has.
 - The phone remote opens on what you use most, with the rest under More. Guests are welcomed with what works right now, a photo is shown before it goes to a wall you name and can be taken off again, the companion can be answered with Yes or No, phones can be named, and the bedside screen dims itself.
 - Round, L-shaped and ragged things now get a true, level rectangle on their own wall, so pictures on them are not squeezed. lumap says when a shape is a guess, and things that touch are both kept.
 - A show somebody sent you can no longer make your computer call cameras or other addresses in your home when it opens: lumap asks once for each address, remembers your answer for every show on this computer, and shows "Waiting for you" until then. Your own network cameras wait for one yes after this update.

@@ -207,3 +207,12 @@ fn a_stale_count_in_the_platforms_table_is_reported_by_row() {
     assert!(platform_counts("{}", &[looks_rule(57)]).is_err());
     assert!(platform_counts(r#"{"rows": [{"id": "x"}]}"#, &[]).is_err());
 }
+
+#[test]
+fn a_section_left_out_keeps_the_lines_of_the_others() {
+    let text = "# a\n## Two-minute start\n*Gone*\n## Next\n*Here*\n";
+    assert_eq!(
+        without_section(text, "## Two-minute start"),
+        "# a\n\n\n## Next\n*Here*\n"
+    );
+}

@@ -22,7 +22,7 @@ Likely causes: the projector window is not open, the projector is on another dis
 is on, or the master is at 0.
 
 1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
-   is open: click it and choose **Show on wall**.
+   is open: click it and choose **Turn the wall on**.
 2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **End blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
    master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
@@ -52,7 +52,7 @@ lets you rehearse on the photo of the scanned room. See [Wall Sim](../get-starte
 
 The projector window is not open, or Windows put its desktop on the projector.
 
-1. Click the output pill and **Show on wall**.
+1. Click the output pill and **Turn the wall on**.
 2. In Windows' display settings, set the projector to "Extend these displays", not "Duplicate".
 
 ### The picture is mirrored or upside down
@@ -102,7 +102,7 @@ again.*
    undo (it was moved far, or something was moved with it). Scan again.
 4. *Something in the room was moved (door), not P1: nothing changed*: one object moved, not the
    projector. Put it back where it was, or fit that surface again.
-5. *The camera was moved, not P1*: the scan now fits where the camera stands; the surfaces did
+5. *The camera was moved, not P1: ...*: the scan now fits where the camera stands; the surfaces did
    not move.
 6. *The wall is blacked out* or *A show is running*: lift the blackout, or stop the show, then
    press **Put it back**.

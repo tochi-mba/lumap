@@ -74,7 +74,8 @@ to GitHub.
 **Names.** Every bold or italic name on a page and every label in the app is explained, or is marked as
 needing no explanation. When the check says "nothing says what ... is", explain the name on a page and
 add it to `docs/terms.json` ([docs/STYLE.md](docs/STYLE.md) says how), or, when it says itself what it
-does where it stands, add a line to `docs/ordinary-names.txt` under the reason. The same check refuses
+does where it stands, add a line to `docs/ordinary-names.txt` under the reason. `check-docs` refuses a line there that no string
+of the app has; a guide's own run-in headings go under the last heading of the list. The same check refuses
 an em dash in the docs, the site, the to-do list, the readme and the changelog: write a plain `-`.
 
 **On a page.** One `#` heading, then `##` and `###` without skipping a level. What the site adds:
