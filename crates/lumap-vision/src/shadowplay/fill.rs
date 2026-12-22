@@ -57,7 +57,7 @@ impl ShadowPlay {
         self.settle(now.dt);
         self.pulse(now, true, drive);
         self.backlight(backdrop, t);
-        self.aura(drive);
+        self.aura(backdrop, drive);
         self.sky(backdrop, drive, t);
         self.lay(out);
         self.stars(out, drive, t);
@@ -203,7 +203,7 @@ impl ShadowPlay {
     }
 
     /// The light the silhouettes throw on the wall round them: a halo, and the rings.
-    pub(super) fn aura(&mut self, drive: &Drive<'_>) {
+    pub(super) fn aura(&mut self, backdrop: Option<&Gray>, drive: &Drive<'_>) {
         if !self.any {
             return;
         }
@@ -221,7 +221,7 @@ impl ShadowPlay {
             n += 1;
         }
         let halos = self.hues;
-        for (i, cell) in self.back.iter_mut().enumerate() {
+        for i in 0..self.back.len() {
             let d = self.outside[i];
             if d <= 0.0 || d >= 1e5 {
                 continue;
@@ -240,9 +240,20 @@ impl ShadowPlay {
                 }
             }
             if lit[3] > 0.0 {
-                // Light on light: the wall is only ever brighter for it.
-                *cell = std::array::from_fn(|c| (cell[c] + lit[c]).min(1.0));
+                self.brighten(backdrop, i, lit);
             }
+        }
+    }
+
+    /// Adds `lit` to the wall at cell `i`: light on light, so it is only ever brighter for it,
+    /// over a bright picture too.
+    fn brighten(&mut self, backdrop: Option<&Gray>, i: usize, lit: [f32; 4]) {
+        let a = lit[3].clamp(1e-3, 1.0);
+        let rgb = [lit[0] / a, lit[1] / a, lit[2] / a].map(|v| v.min(1.0));
+        let rgb = super::lifted(rgb, self.least(backdrop, i));
+        let cell = &mut self.back[i];
+        for (c, v) in rgb.into_iter().chain([1.0]).enumerate() {
+            cell[c] = (cell[c] + v * a).min(1.0);
         }
     }
 

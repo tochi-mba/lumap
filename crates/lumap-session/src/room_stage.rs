@@ -10,9 +10,10 @@ use crate::scan::{drawn_scan, ScanData};
 use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
 use lumap_sources::Frame;
 use lumap_vision::room_fx::Lamp;
+use crate::vision::Shared as VisionShared;
 use lumap_vision::testroom::{Block, DrawnRoom};
 use lumap_vision::Gray;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 /// Frames a second, as a room source draws.
 pub const FPS: u32 = 30;
@@ -28,11 +29,12 @@ pub enum Scene {
     Silent,
     /// Music at 120 beats a minute.
     Beat,
-    /// Somebody's shadow wandering across, with the camera reaction on.
+    /// Two people walking to and fro, waving, as a camera sees their shadows, with the camera
+    /// reaction on.
     People,
     /// Three lamps, each a colour of its own, their triggers pulled in turn.
     ThreeLamps,
-    /// A wall with nothing on it but paint.
+    /// A wall with nothing on it but paint, and no camera.
     BlankWall,
 }
 
@@ -107,6 +109,52 @@ pub struct Run {
     frame: u32,
 }
 
+/// Whether the shadow of somebody at `x` (a share of the width) covers `(u, v)`, `t` seconds
+/// in: head, shoulders, body, legs in stride and an arm that waves. In shares of the height.
+fn somebody((u, v): (f64, f64), x: f64, t: f64) -> bool {
+    let near = |a: (f64, f64), b: (f64, f64), r: f64| {
+        let (ab, ap) = ((b.0 - a.0, b.1 - a.1), (u - a.0, v - a.1));
+        let len = (ab.0 * ab.0 + ab.1 * ab.1).max(1e-9);
+        let k = ((ap.0 * ab.0 + ap.1 * ab.1) / len).clamp(0.0, 1.0);
+        (ap.0 - ab.0 * k).hypot(ap.1 - ab.1 * k) < r
+    };
+    let step = 0.09 * (t * 5.0).sin();
+    let wave = 0.12 * (t * 3.0).sin();
+    near((x, 0.26), (x, 0.28), 0.075)
+        || near((x, 0.44), (x, 0.66), 0.095)
+        || near((x - 0.1, 0.42), (x + 0.1, 0.42), 0.045)
+        || near((x, 0.7), (x + step, 1.05), 0.05)
+        || near((x, 0.7), (x - step, 1.05), 0.05)
+        || near((x - 0.11, 0.43), (x - 0.16, 0.7), 0.032)
+        || near((x + 0.11, 0.42), (x + 0.24, 0.3), 0.032)
+        || near((x + 0.24, 0.3), (x + 0.24 + wave, 0.12), 0.028)
+}
+
+/// What a camera reports of the people in `scan`'s room `t` seconds in.
+fn watch(scan: &ScanData, t: f64, seen: &VisionShared) {
+    let corr = &scan.corr;
+    let (w, h) = (f64::from(corr.proj_w), f64::from(corr.proj_h));
+    let wide = w / h;
+    let at = [
+        wide * (0.35 + 0.22 * (t * 0.45).sin()),
+        wide * (0.72 + 0.14 * (t * 0.31 + 1.0).sin()),
+    ];
+    let mask = Gray::from_fn(corr.cam_w, corr.cam_h, |x, y| {
+        let Some(p) = corr.get(x, y) else {
+            return 0;
+        };
+        let p = (p.x / h, p.y / h);
+        if somebody(p, at[0], t) || somebody(p, at[1], t + 1.3) {
+            255
+        } else {
+            0
+        }
+    });
+    let mut seen = seen.seen.lock().unwrap_or_else(PoisonError::into_inner);
+    seen.size = (corr.cam_w, corr.cam_h);
+    seen.shadows.insert(PROJECTOR.into(), Arc::new(mask));
+}
+
 impl Run {
     /// `effect` from its first frame in `scene`, tinted `color`, or its own when `None`.
     #[must_use]
@@ -132,7 +180,8 @@ impl Run {
             scene,
             inputs: Inputs {
                 scan: Some(Arc::clone(scan)),
-                backdrop: Some(Arc::new(Gray::new(w, h))),
+                backdrop: (scene != Scene::BlankWall).then(|| Arc::new(Gray::new(w, h))),
+                vision: (scene == Scene::People).then(|| Arc::new(VisionShared::default())),
                 ..Inputs::default()
             },
             state: State::default(),
@@ -145,11 +194,9 @@ impl Run {
         let t = f64::from(self.frame) / f64::from(FPS);
         self.frame += 1;
         self.inputs.signals = signals(self.scene, t);
-        // A slow figure of eight across the whole picture.
-        self.inputs.sim_pointer = (self.scene == Scene::People).then(|| {
-            let (u, v) = (0.5 + 0.4 * (t * 0.5).sin(), 0.5 + 0.3 * t.sin());
-            ([u as f32, v as f32], false)
-        });
+        if let (Some(scan), Some(seen)) = (&self.inputs.scan, &self.inputs.vision) {
+            watch(scan, t, seen);
+        }
         let dt = 1.0 / f64::from(FPS);
         room::render(&self.kind, &self.inputs, &mut self.state, dt, t, 0)
     }

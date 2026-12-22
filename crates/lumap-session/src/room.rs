@@ -15,7 +15,7 @@ use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind}
 use lumap_sources::{Frame, FrameSource};
 use lumap_vision::reach::Reach;
 use lumap_vision::room_fx::Lamp;
-use lumap_vision::{letters, paint, physics, shadowplay, trace, Gray, Rgba};
+use lumap_vision::{letters, paint, physics, trace, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -27,6 +27,7 @@ pub mod fields;
 pub mod light_fx;
 mod listening;
 mod nature;
+mod play;
 pub(crate) mod shadows;
 pub mod signals;
 pub mod snow_dome;
@@ -216,11 +217,11 @@ pub(crate) struct State {
     /// The edges a particle treats as solid (see `solids::structure`), made when first asked for.
     solids: Option<Gray>,
     trace: Option<trace::Trace>,
-    world: Option<(physics::Kind, physics::World)>,
+    snow: Option<physics::World>,
     letters: Option<letters::LetterRain>,
     letters_text: String,
-    /// The shadows settled over time, for the effects that draw in them.
-    shadows: Option<shadowplay::ShadowPlay>,
+    /// An effect to play with: its simulation.
+    play: Option<play::Play>,
     canvas: Option<paint::Canvas>,
     pads: crate::state::pad_motion::PadPaintCanvases,
     cleared: u64,
@@ -315,7 +316,7 @@ pub(crate) fn render(
             speed,
             tuning,
             ..
-        } if light_fx::draws(*effect) => {
+        } if light_fx::draws(*effect) || play::owns(*effect) => {
             let frame = light_fx::Frame {
                 effect: *effect,
                 color: *color,
@@ -324,7 +325,13 @@ pub(crate) fn render(
                 shadow: &shadow,
                 dt,
             };
-            light_fx::render(&mut state.light, &mut state.out, inputs, &frame, size);
+            if light_fx::draws(*effect) {
+                light_fx::render(&mut state.light, &mut state.out, inputs, &frame, size);
+            } else {
+                room_solids(state, inputs.scan.as_deref());
+                let (out, solids) = (&mut state.out, state.solids.as_ref());
+                play::render(&mut state.play, out, inputs, &frame, solids, size);
+            }
         }
         SourceKind::Room {
             effect,
@@ -486,41 +493,26 @@ fn render_room_effect(
                 rain.render(&mut state.out, color);
             }
         }
-        RoomEffect::ShadowFill | RoomEffect::ShadowMonsters => {
-            let play = state
-                .shadows
-                .get_or_insert_with(|| shadowplay::ShadowPlay::new(w, h).pooled());
-            let look = shadowplay::Look {
-                color,
-                backdrop: inputs.backdrop.as_deref(),
-            };
-            if effect == RoomEffect::ShadowFill {
-                play.fill(&mut state.out, shadow, &look, dt, t);
-            } else {
-                play.monsters(&mut state.out, shadow, &look, dt, t);
-            }
-        }
-        RoomEffect::Snow | RoomEffect::Bounce | RoomEffect::MarbleRun => {
-            let pk = match effect {
-                RoomEffect::Snow => physics::Kind::Snow,
-                RoomEffect::Bounce => physics::Kind::Bounce,
-                _ => physics::Kind::Marble,
-            };
-            if state.world.as_ref().is_none_or(|(k, _)| *k != pk) {
-                let mut world = physics::World::new(w, h, pk, 11);
+        RoomEffect::Snow => {
+            if state.snow.is_none() {
+                let mut world = physics::World::new(w, h, physics::Kind::Snow, 11);
                 if let Some(solid) = room_solids(state, scan) {
                     world.set_static(solid);
                 }
-                state.world = Some((pk, world));
+                state.snow = Some(world);
             }
-            if let Some((_, world)) = &mut state.world {
+            if let Some(world) = &mut state.snow {
                 world.set_dynamic(shadow);
                 world.step(dt * pace);
                 world.render(&mut state.out, color, t);
             }
         }
-        // Drawn before this is reached: by `light_fx`, and by `nature::render` from `render`.
-        RoomEffect::Topography
+        // Drawn before this is reached: by `light_fx`, `play` and `nature`, from `render`.
+        RoomEffect::Bounce
+        | RoomEffect::MarbleRun
+        | RoomEffect::ShadowFill
+        | RoomEffect::ShadowMonsters
+        | RoomEffect::Topography
         | RoomEffect::RoomArcs
         | RoomEffect::Kintsugi
         | RoomEffect::ShadowPortals

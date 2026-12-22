@@ -120,8 +120,8 @@ impl ShadowPlay {
         self.settle(now.dt);
         self.pulse(now, false, drive);
         self.backlight(backdrop, drive.clock() as f32);
-        self.aura(drive);
-        self.fur(critters, drive);
+        self.aura(backdrop, drive);
+        self.fur(critters, backdrop, drive);
         self.hide(critters, backdrop, drive);
         self.lay(out);
         let alpha = drive.color[3].clamp(0.0, 1.0);
@@ -275,7 +275,7 @@ impl ShadowPlay {
     }
 
     /// Fur of light on the wall round every silhouette, on end when something roars.
-    fn fur(&mut self, critters: &[Critter], drive: &Drive<'_>) {
+    fn fur(&mut self, critters: &[Critter], backdrop: Option<&Gray>, drive: &Drive<'_>) {
         if !self.any {
             return;
         }
@@ -286,7 +286,7 @@ impl ShadowPlay {
         let strand = std::f32::consts::TAU / (0.043 * h);
         let coats = self.hues.map(|c| [family(c, 0.0), family(c, 0.7)]);
         let strength = drive.strength();
-        for (i, cell) in self.back.iter_mut().enumerate() {
+        for i in 0..self.back.len() {
             let d = self.outside[i];
             if d <= 0.0 || d > long * 1.1 {
                 continue;
@@ -300,7 +300,10 @@ impl ShadowPlay {
             if k > 0.0 {
                 let [root, tip] = coats[usize::from(self.owner[i]).min(coats.len() - 1)];
                 let rgb = std::array::from_fn(|c| tip[c] + (root[c] - tip[c]) * k);
+                // Never darker than the lit wall, or it would read as more shadow.
+                let rgb = super::lifted(rgb, self.least(backdrop, i));
                 let lit = light::tint(rgb, strength * k.sqrt() * 0.95, 0.12 * k);
+                let cell = &mut self.back[i];
                 *cell = std::array::from_fn(|c| (cell[c] * (1.0 - lit[3]) + lit[c]).min(1.0));
             }
         }

@@ -71,27 +71,26 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         }
         frame
     };
-    // The fill: the tint in the shadow, as opaque as the tint, and nothing outside it.
+    // The fill: a sky in the shadow, as opaque as the tint, and the far corner dark.
     let fill = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
     let inside = pixel(&fill, 320, 180);
-    assert!((126..=129).contains(&inside[3]), "{inside:?}");
-    assert!(inside[0] > inside[1] && inside[2] == 0, "{inside:?}");
+    assert!((120..=140).contains(&inside[3]), "{inside:?}");
     assert_eq!(pixel(&fill, 10, 10), [0; 4]);
-    assert_eq!(pixel(&fill, 320, 100), [0; 4]);
-    // Monsters: white eyes in the shadow, nothing outside it.
-    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &pointer);
+    // Monsters: the white of eyes and teeth in the shadow, and none outside it.
+    let eyes = second(RoomEffect::ShadowMonsters, [0.2, 1.0, 0.3, 1.0], &pointer);
     let mut white = 0;
     for y in 0..360 {
         for x in 0..640 {
             let px = pixel(&eyes, x, y);
-            let (dx, dy) = (x as f64 + 0.5 - 320.0, y as f64 + 0.5 - 180.0);
-            if dx.hypot(dy) > 34.0 {
-                assert_eq!(px[3], 0, "light outside the shadow at ({x}, {y})");
+            let far = (x as f64 + 0.5 - 320.0).hypot(y as f64 + 0.5 - 180.0);
+            if px.iter().all(|v| *v > 225) {
+                assert!(far < 40.0, "a face outside the shadow at ({x}, {y})");
+                white += 1;
             }
-            white += usize::from(px == [255; 4]);
+            assert!(far < 160.0 || px[3] == 0, "light at ({x}, {y})");
         }
     }
-    assert!(white > 4, "{white}");
+    assert!(white > 20, "{white}");
     // With a camera watching, the backlight comes up on a dark backdrop, under the fill. It
     // is a pool: whole beside the shadow, and pure black at every edge of the frame, so no
     // lit rectangle shows round the picture on a dark wall.
@@ -101,8 +100,9 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
     };
     let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
     let wall = pixel(&lit, 200, 180);
-    assert_eq!(wall[..3], [255, 255, 255]);
-    assert!((76..=77).contains(&wall[3]), "{wall:?}");
+    let reads = 0.2126 * f64::from(wall[0]) + 0.7152 * f64::from(wall[1]) + 0.0722 * f64::from(wall[2]);
+    let reads = reads * f64::from(wall[3]) / 255.0;
+    assert!((74.0..100.0).contains(&reads), "{wall:?} reads {reads}");
     assert_eq!(pixel(&lit, 320, 180)[3], 255);
     assert_eq!(pixel(&lit, 10, 10), [0; 4], "the corner is left dark");
     for x in 0..640 {
@@ -379,8 +379,9 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         assert_eq!((frame.width, frame.height), (106, 60), "{effect:?}");
         let solid = state.solids.as_ref().unwrap();
         assert!(solid.get(50, 40) > 0, "{effect:?}: the scan's long line");
-        let (_, world) = state.world.as_ref().unwrap();
-        assert!(!world.is_empty(), "{effect:?}");
+        let snow = state.snow.as_ref().is_some_and(|w| !w.is_empty());
+        assert_eq!(snow, effect == RoomEffect::Snow, "{effect:?}");
+        assert_eq!(state.play.is_some(), effect != RoomEffect::Snow);
         assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0), "{effect:?}");
     }
 }

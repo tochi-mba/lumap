@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../rig/scan.md, design-on-the-room.md, looks.md]
 ---
 # Room effects
@@ -95,8 +95,8 @@ lamp that drifts, or by the controller once it is located), *Tesla arcs* (lightn
 room's corners, ledge ends and peaks, reaching for the controller, which feels a light tap when
 one strikes it), *Kintsugi* (waves of molten gold along the room's edges and depth steps, from
 the controller or one anchor after another; a trigger starts a new wave) and *Shadow portals*
-(the rims of the projector's cast shadows burn and shed embers; with none, the depth steps or
-edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
+(the rims of the projector's cast shadows burn and shed embers, and gates tear open in the wall;
+with no shadows the depth steps or edges stand in, and a bare wall always has a gate). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
 reaction* on, answers to people's shadows too.
 
 ## Settings and the physics effects
@@ -106,10 +106,10 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
-*Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
-learn button, under badges for the scan layers the effect reads); the first seven draw the
-same whatever they say.
+effects that read them, whose content panel shows them as *Intensity*, *Audio reactivity*,
+*Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI learn button, under badges
+for the scan layers the effect reads. *Trace the room*, *Letters* and *Snow that settles* draw the
+same whatever they say. An effect shows only the settings it uses.
 
 Four more room effects are simulations that run from the scan alone and answer to the room:
 *Cascade and pool* (`waterfall`) rains water down the wall that pools on the scan's level
@@ -129,6 +129,42 @@ pollen from the vines, push waves and scatter the fireflies. With `respect_clutt
 (the default) nothing of them lights the scan's keep-dark clutter. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
+
+## Effects to play with
+
+Five effects are made to be played with, by people, by controllers and by the music. All of them run
+by themselves too, with nobody in the room.
+
+- **Bouncing light**: balls of light fly about the room. What one strikes lights up in its colour, and
+  the light runs on along the edge. Now and then they wind together into one point and burst.
+- **Marble run**: glass marbles roll along the ledges and light them. Now and then one sets off a
+  cascade. A wall with next to nothing to roll along gets a run of its own, drawn in light.
+- **Shadow fill**: your shadow opens onto a sky of moving colour and stars, and rings of light run off
+  it. In an empty room two dancers of light have the wall.
+- **Shadow monsters**: your shadow grows fur, horns and one face. Its eyes follow what moves, and its
+  mouth opens on the beat. Now and then everybody roars. In an empty room a small choir hops about.
+- **Shadow portals**: see *Light and relief* above.
+
+The big moment comes every 12 to 20 seconds, on the bar when music plays.
+
+**With controllers.** Once lumap has [found a controller in the
+room](../rig/controllers.md#locate-controller), each one does something of its own, in the colour of its light:
+
+| Effect | What each controller is | Its trigger |
+| --- | --- | --- |
+| Bouncing light | a bumper that knocks balls away and gives them its colour | blows the balls off |
+| Marble run | a cannon that shoots marbles of its colour | shoots a handful |
+| Shadow fill | a dancer, and people near it take its colour | the dancer leaps |
+| Shadow monsters | a monster, and every eye looks at the nearest controller | the monster roars |
+| Shadow portals | a gate held open round it | blows embers out of the gate |
+
+A controller gives a light tap when a ball knocks it, and when its own trigger sets something off.
+
+**With a camera.** The camera sees you about a tenth of a second late. So the light on somebody who
+walks is put a little ahead of them and trails behind like smoke, and balls turn away just before they
+touch you. The soft pool of light on a dark wall takes the colours of the tint, but it always reads as
+bright to the camera as before, because the camera needs that light to find your shadow. With no
+camera watching there is no pool.
 
 ## Colour and big moments
 

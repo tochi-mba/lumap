@@ -10,10 +10,10 @@ use crate::editor::panels::param_menu::{param_menu, plain};
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+use lumap_core::project::{RoomEffect, RoomTuning, ScanLayer, SourceKind};
 
 /// Whether `effect` reads its tuning: one that answers to sound, the controller or the camera
-/// as an extra. The first seven draw the same whatever it says, so they do not show it.
+/// as an extra. Trace, Letters and Snow draw the same whatever it says, so they do not show it.
 pub(super) fn reads_tuning(effect: RoomEffect) -> bool {
     effect.uses_audio() || effect.uses_controller() || effect.uses_live_camera_bonus()
 }
@@ -125,14 +125,17 @@ pub(super) fn controls(
             |tuning, v| tuning.audio_react = v,
         );
     }
-    switch(
-        ui,
-        editor,
-        id,
-        ("Respect keep-dark clutter", "respect_clutter"),
-        t.respect_clutter,
-        |tuning, on| tuning.respect_clutter = on,
-    );
+    // The shadow effects are drawn for people, wherever they stand: no clutter to keep off.
+    if effect.scan_tags().contains(&ScanLayer::Clutter) {
+        switch(
+            ui,
+            editor,
+            id,
+            ("Respect keep-dark clutter", "respect_clutter"),
+            t.respect_clutter,
+            |tuning, on| tuning.respect_clutter = on,
+        );
+    }
     if effect.uses_live_camera_bonus() {
         switch(
             ui,
@@ -174,6 +177,10 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::Bounce,
+            RoomEffect::MarbleRun,
+            RoomEffect::ShadowFill,
+            RoomEffect::ShadowMonsters,
         ] {
             assert!(reads_tuning(e), "{e:?}");
         }
