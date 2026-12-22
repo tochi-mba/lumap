@@ -544,17 +544,26 @@ fn menu(
             editor.edit(|p| p.name = name.trim().to_string());
         }
         ui.separator();
-        if ui.button("Home").clicked() {
-            state.home = true;
-            ui.close();
-        }
-        ui.separator();
-        menu_undo_redo(ui, editor);
-        ui.separator();
-        menu_files(ui, editor, &project_name, state, settings, actions);
-        ui.separator();
-        menu_help(ui, editor, state);
-        menu_tool_items(ui, state, actions);
+        // Longer than a small window is high: what does not fit is scrolled to.
+        let room = ui.ctx().content_rect().height() - crate::theme::TOKENS.top_bar_height - 72.0;
+        let room = room.max(160.0);
+        egui::ScrollArea::vertical()
+            .id_salt("lumap-menu-scroll")
+            .min_scrolled_height(room)
+            .max_height(room)
+            .show(ui, |ui| {
+                if ui.button("Home").clicked() {
+                    state.home = true;
+                    ui.close();
+                }
+                ui.separator();
+                menu_undo_redo(ui, editor);
+                ui.separator();
+                menu_files(ui, editor, &project_name, state, settings, actions);
+                ui.separator();
+                menu_help(ui, editor, state);
+                menu_tool_items(ui, state, actions);
+            });
     });
 }
 
