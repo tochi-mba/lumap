@@ -185,6 +185,7 @@ pub struct FacePair {
 
 /// Complete rematch review for one projector after a rescan.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // separate answers, any of them true alone
 pub struct RematchPlan {
     /// Projector id.
     pub projector: String,
@@ -518,7 +519,7 @@ fn old_outline_now(
 
 /// How far it is across `q`, from corner to corner.
 fn across(q: &[Vec2; 4]) -> f64 {
-    (q[0].distance(q[2]) + q[1].distance(q[3])) / 2.0
+    f64::midpoint(q[0].distance(q[2]), q[1].distance(q[3]))
 }
 
 /// Whether each corner of `a` is within `near` of the same corner of `b`.

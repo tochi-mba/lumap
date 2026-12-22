@@ -258,7 +258,8 @@ fn active_modal_blocks_shortcuts_behind_help_scan_and_moved_wizard() {
 /// Whatever a scan left open, GO, Blackout and the way out belong to the show once it is live.
 #[test]
 fn a_scan_sheet_left_open_leaves_the_keys_to_a_live_show() {
-    let mut h = app(demo_project());
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
     settle(&mut h);
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);

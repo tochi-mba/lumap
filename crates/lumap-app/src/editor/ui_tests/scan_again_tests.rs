@@ -254,7 +254,7 @@ fn a_waiting_review_leaves_the_keys_to_the_show_and_nothing_loses_it() {
     settle(&mut h);
     says(&h, SHOW_ON);
     let waits = |h: &Harness<'static, LumapApp>| {
-        let scan = h.state().scan.as_ref().expect("the scan is still there");
+        let scan = h.state().scan.as_ref().unwrap();
         assert!(!scan.proposals().is_empty());
     };
     h.key_press(Key::B);
