@@ -1,5 +1,8 @@
 #![allow(clippy::unwrap_used)]
+use super::super::companion_tell::{Listener, TellFrom};
 use super::*;
+use lumap_control::mcp::McpProfile;
+use lumap_control::web::{RemoteRole, RemoteState};
 use lumap_core::project::demo_project;
 use lumap_vision::{Gray, Rgba as VisionRgba};
 
@@ -322,25 +325,29 @@ fn render_companion_view_png_redacts_image_photo_frame_and_camera_until_shared()
     }
 }
 
-/// `GET /api/companion/view.png` through the phone remote, as a program would ask it.
-fn view_png_status(e: &Editor) -> u16 {
+/// One request to the phone remote as a program would send it, with `token`: the status and
+/// the answer, headers and all.
+fn request(e: &Editor, token: &str, method: &str, path: &str, body: &str) -> (u16, String) {
     use std::io::{Read, Write};
     let remote = e.remote.as_ref().unwrap();
     let mut s = std::net::TcpStream::connect(("127.0.0.1", remote.addr().port())).unwrap();
     write!(
         s,
-        "GET /api/companion/view.png HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",
-        remote.token()
+        "{method} {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
     )
     .unwrap();
     let mut resp = Vec::new();
     s.read_to_end(&mut resp).unwrap();
-    String::from_utf8_lossy(&resp)
-        .split_whitespace()
-        .nth(1)
-        .unwrap()
-        .parse()
-        .unwrap()
+    let resp = String::from_utf8_lossy(&resp).into_owned();
+    let status = resp.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, resp)
+}
+
+/// `GET /api/companion/view.png` with the full link's token.
+fn view_png_status(e: &Editor) -> u16 {
+    let token = e.remote.as_ref().unwrap().token().to_string();
+    request(e, &token, "GET", "/api/companion/view.png", "").0
 }
 
 fn publish_camera_picture(e: &Editor) {
@@ -360,7 +367,14 @@ fn withdrawn_camera_permission_or_another_show_takes_the_companion_picture_down_
         c.vision.mode = CompanionViewMode::LiveCamera;
         c.allow_camera_view = true;
     }));
+    // A person asked an outside AI something, so only the permission is in the way below.
+    e.mark_companion_feed_read();
+    assert_eq!(
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
     publish_camera_picture(&e);
+    e.tick_companion(std::time::Instant::now(), 0.5, None);
     assert_eq!(view_png_status(&e), 200);
 
     // Unticking the camera permission takes the picture down at once.
@@ -401,4 +415,160 @@ fn withdrawn_camera_permission_or_another_show_takes_the_companion_picture_down_
             .load(std::sync::atomic::Ordering::Acquire)
             > before
     );
+}
+
+/// Something lumap does not do itself, so it goes to the outside AI that is listening.
+const NOT_LUMAPS: &str = "design a cosy cinema scene for Friday";
+
+/// An editor whose companion may show the live camera, with the phone remote on.
+fn camera_view_on() -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    e.start_ephemeral_remote();
+    assert!(e.companion_settings(|c| {
+        c.enabled = true;
+        c.speak_audio = false;
+        c.vision.enabled = true;
+        c.vision.mode = CompanionViewMode::LiveCamera;
+        c.allow_camera_view = true;
+    }));
+    e
+}
+
+/// A program asks for the picture, lumap draws one frame at `now` with the camera running, and
+/// the program asks again: what the second ask is answered.
+fn polled_at(e: &mut Editor, now: std::time::Instant) -> u16 {
+    view_png_status(e);
+    let camera = VisionRgba::from_fn(32, 18, |_, _| [10, 200, 30, 255]);
+    e.tick_companion(now, 1.0, None);
+    maybe_publish_companion_view(e, Some(&camera), now);
+    while e
+        .companion
+        .view_worker_busy
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    view_png_status(e)
+}
+
+/// Whether the MCP `companion_view` tool hands a picture on.
+fn mcp_gives_a_picture(e: &Editor) -> bool {
+    let key = e.remote.as_ref().unwrap().mcp_token(McpProfile::Companion);
+    let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"companion_view","arguments":{}}}"#;
+    let (status, answer) = request(e, &key, "POST", "/api/companion/mcp", call);
+    assert_eq!(status, 200, "{answer}");
+    let gives = answer.contains("image/png");
+    assert!(gives || answer.contains("not rendered yet"), "{answer}");
+    gives
+}
+
+#[test]
+fn the_camera_picture_waits_for_a_persons_ask_and_goes_again_after_30_seconds() {
+    use std::time::{Duration, Instant};
+    let mut e = camera_view_on();
+    let token = e.remote.as_ref().unwrap().token().to_string();
+    let start = Instant::now();
+
+    // A program that polls the picture and reads the events, with nobody asking anything.
+    let (status, _) = request(&e, &token, "GET", "/api/companion/events?since=0", "");
+    assert_eq!(status, 200);
+    assert_eq!(polled_at(&mut e, start), 503);
+    assert!(!mcp_gives_a_picture(&e));
+
+    // It cannot ask on a person's behalf either.
+    let body = format!(r#"{{"text":"{NOT_LUMAPS}"}}"#);
+    let (status, _) = request(&e, &token, "POST", "/api/companion/tell", &body);
+    assert_eq!(status, 200);
+    e.poll_remote(1.0);
+    assert_eq!(e.companion.tell.last_sent_to, Some(Listener::OutsideAi));
+    assert_eq!(polled_at(&mut e, start + Duration::from_secs(1)), 503);
+
+    // The owner asks: the program it went to may look, for a while and no longer.
+    assert_eq!(
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    let asked = Instant::now();
+    assert_eq!(polled_at(&mut e, asked + Duration::from_secs(20)), 200);
+    assert!(mcp_gives_a_picture(&e));
+    assert_eq!(polled_at(&mut e, asked + Duration::from_secs(31)), 503);
+    assert!(!mcp_gives_a_picture(&e));
+    assert_eq!(polled_at(&mut e, asked + Duration::from_secs(33)), 503);
+}
+
+#[test]
+fn a_camera_picture_does_not_outlive_the_ask_when_the_view_mode_changes() {
+    let mut e = camera_view_on();
+    e.mark_companion_feed_read();
+    e.tell_companion(NOT_LUMAPS, TellFrom::Lumap);
+    publish_camera_picture(&e);
+    assert!(e.companion_settings(|c| c.vision.mode = CompanionViewMode::CleanProjector));
+    let over = std::time::Instant::now() + CAMERA_VIEW_AFTER_ASK;
+    e.tick_companion(over, 1.0, None);
+    assert_eq!(view_png_status(&e), 503);
+}
+
+#[test]
+fn a_view_that_is_not_the_camera_needs_nobody_to_ask() {
+    let mut e = camera_view_on();
+    assert!(e.companion_settings(|c| c.vision.mode = CompanionViewMode::CleanProjector));
+    assert_eq!(polled_at(&mut e, std::time::Instant::now()), 200);
+}
+
+/// Whether the camera's picture may leave after `tell`, with an outside AI reading the feed.
+fn opens(tell: impl FnOnce(&mut Editor)) -> bool {
+    let mut e = camera_view_on();
+    e.mark_companion_feed_read();
+    tell(&mut e);
+    e.companion_view_may_leave(std::time::Instant::now())
+}
+
+#[test]
+fn only_words_a_known_person_sent_to_an_outside_ai_open_the_camera_view() {
+    assert!(opens(|e| {
+        e.tell_companion(NOT_LUMAPS, TellFrom::Speech);
+    }));
+    // What lumap does by itself (the quick buttons send these words too) goes to no AI.
+    assert!(!opens(|e| {
+        assert_eq!(
+            e.tell_companion("quiet for an hour", TellFrom::Lumap),
+            Some(Listener::Local)
+        );
+    }));
+    // With no outside AI reading the feed, the words did not go to the one polling.
+    assert!(!opens(|e| {
+        e.companion.tell.feed_read_at = None;
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap);
+    }));
+
+    // Over the phone remote's real routes, from a remembered phone or a bare token.
+    let tell = format!(r#"{{"text":"{NOT_LUMAPS}"}}"#);
+    let keys = format!(r#"{{"target_kind":"companion","text":"{NOT_LUMAPS}"}}"#);
+    for (role, phone, path, body, want) in [
+        (
+            RemoteRole::Room,
+            Some("phone-r"),
+            "/api/companion/tell",
+            &tell,
+            true,
+        ),
+        (RemoteRole::Room, None, "/api/companion/tell", &tell, false),
+        (
+            RemoteRole::Guest,
+            Some("phone-g"),
+            "/api/companion/tell",
+            &tell,
+            false,
+        ),
+        (RemoteRole::Room, None, "/api/keyboard", &keys, false),
+    ] {
+        let got = opens(|e| {
+            let sent = role.parse_request_from(phone, "POST", path, body, &RemoteState::default());
+            assert_eq!((sent.status, sent.commands.len()), (200, 1), "{path}");
+            for command in sent.commands {
+                assert_eq!(e.run_remote_command(command, 1.0), Ok(true), "{path}");
+            }
+        });
+        assert_eq!(got, want, "{role:?} {phone:?} {path}");
+    }
 }

@@ -140,8 +140,10 @@ further, and each is off until you turn it on:
 - **The AI Companion.** It sees the simulated wall, not the camera, unless *Allow AI to access
   live camera* is ticked (or the *Open room* privacy tier is chosen). Then, with the AI view mode
   on the live camera and the phone remote on, a program that asks the remote for the companion's view (`/api/companion/view.png`)
-  gets the camera's picture up to twice a second, whether or not anyone is talking to the
-  companion. Unticking it (or the permission going off any other way), turning the companion
+  gets the camera's picture only for 30 seconds after a person asks that program something: by
+  voice, in lumap or on a paired phone. A program that only asks for the picture gets none, and
+  nor does a guest's phone open it. What lumap does by itself (*Quiet for an hour*, *dimmer*) goes
+  to no program, so it opens nothing. Unticking it (or the permission going off any other way), turning the companion
   off, or opening another show takes that picture down at once: the remote then answers with no
   picture until a new one is allowed. See [the AI Companion](../developers/companion.md).
 - **The lab.** `lumap --lab` serves camera photos to programs on this computer only; see
