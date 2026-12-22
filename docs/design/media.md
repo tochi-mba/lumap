@@ -50,10 +50,27 @@ films in it, unless it holds 25 or more pictures numbered in a row: that is a fi
 - A song (mp3, wav, flac, m4a, ogg and the other audio files) joins the show's music. When
   nothing else was dropped with it, lumap opens Perform on the Music card.
 - A room mapping (`.lumap-map.toml`) is applied to the show.
+- A film lumap cannot play is left out too: see [What a film loses](#what-a-film-loses).
 - A file lumap cannot show is left out, and lumap says why. HEIC, WebP, TIFF and BMP pictures
   are such files: save them as JPEG or PNG first.
 
 During a live show nothing you drop changes the wall. Leave the show to add files.
+
+## What a film loses
+
+lumap looks at a film before it goes up, which takes a moment, and a card says what will be
+different on the wall. *Dismiss* puts the card away.
+
+| The card says | What it means |
+|---|---|
+| "plays without its sound" | lumap plays a film's picture only. *Add the film's sound to the show's music* puts it at the end of the show's [music](../perform/music.md). It plays when the music plays, not each time the film shows |
+| "is shown at 1080p" | A film larger than full HD (1920 by 1080) is made smaller while it plays |
+
+A film lumap cannot play is not added, and the surface keeps what it showed. That is a kind of
+film the ffmpeg lumap uses cannot read, or a file that is damaged or still being copied. Save it
+as MP4 (H.264) in another program and drop that. Without ffmpeg, or when a film takes more than
+8 seconds to look at, it goes up without a word. When you drop several files, the question about
+them says it. *Relink file…* does not look at the film first.
 
 ## Add media, or paste
 

@@ -6,6 +6,7 @@
 //! named by `LUMAP_FFMPEG` (the settings), the one the installer ships next to the executable, or
 //! the one on the PATH, in that order.
 
+pub mod check;
 pub mod probe;
 
 pub use probe::{

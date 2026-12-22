@@ -73,7 +73,12 @@ fn short(path: &Path) -> String {
 
 /// Asks what several files should do. The answer puts them into the show.
 pub fn ask(ctx: &egui::Context, editor: &mut Editor, asked: &mut Option<Ask>) {
-    let Some(Ask { files, place }) = asked.as_ref() else {
+    let Some(Ask {
+        files,
+        place,
+        films,
+    }) = asked.as_ref()
+    else {
         return;
     };
     let screen = ctx.content_rect();
@@ -123,6 +128,12 @@ pub fn ask(ctx: &egui::Context, editor: &mut Editor, asked: &mut Option<Ask>) {
                     } else {
                         ui.label(too_few(&each));
                     }
+                    if !films.is_empty() {
+                        ui.add_space(10.0);
+                    }
+                    for says in films {
+                        ui.label(says);
+                    }
                 });
             ui.add_space(8.0);
             ui.label(
@@ -135,12 +146,73 @@ pub fn ask(ctx: &egui::Context, editor: &mut Editor, asked: &mut Option<Ask>) {
         });
     leave |= answer.is_none() && modal.should_close();
     if let Some(how) = answer {
-        if let Some(Ask { files, place }) = asked.take() {
+        if let Some(Ask { files, place, .. }) = asked.take() {
             editor.put_files(&files, &place, how);
         }
     } else if leave {
         *asked = None;
     }
+}
+
+/// The button that puts a film's sound into the show's music.
+pub const ADD_SOUND: &str = "Add the film's sound to the show's music";
+/// The button that puts the card about films away, as a screen reader hears it.
+pub const DISMISS_FILM: &str = "Dismiss what lumap says about the new film";
+
+/// A press on the card about films.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilmPress {
+    /// Their sound joins the music.
+    AddSound,
+    /// The card goes.
+    Close,
+}
+
+/// The card that `says` what films lose, a sentence each, and offers their `sound` for the
+/// music. It stands above the messages in the corner when there are any (`over_toasts`).
+pub fn film_card(
+    ctx: &egui::Context,
+    says: &[&str],
+    sound: bool,
+    over_toasts: bool,
+) -> Option<FilmPress> {
+    const NAMED: usize = 3;
+    let screen = ctx.content_rect();
+    let toasts = ctx.memory(|m| m.area_rect(egui::Id::unique("lumap-toasts")));
+    let up = toasts
+        .filter(|_| over_toasts)
+        .map_or(40.0, |r| screen.bottom() - r.top() + 6.0);
+    let mut press = None;
+    egui::Area::new(egui::Id::unique("lumap-film-card"))
+        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -up))
+        .show(ctx, |ui| {
+            ui.set_max_width((screen.width() - 32.0).clamp(220.0, 400.0));
+            crate::theme::toast_frame(false).show(ui, |ui| {
+                for line in says.iter().take(NAMED) {
+                    ui.add(egui::Label::new(*line).wrap());
+                }
+                let more = says.len().saturating_sub(NAMED);
+                if more > 0 {
+                    ui.label(format!("And {}.", count(more, "more film")));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if sound
+                        && crate::theme::primary_button(ui, ADD_SOUND)
+                            .on_hover_text(
+                                "Puts it at the end of the show's music, in Perform. It plays \
+                                 when the music plays, not each time the film shows.",
+                            )
+                            .clicked()
+                    {
+                        press = Some(FilmPress::AddSound);
+                    }
+                    if crate::theme::named(ui.button("Dismiss"), DISMISS_FILM).clicked() {
+                        press = Some(FilmPress::Close);
+                    }
+                });
+            });
+        });
+    press
 }
 
 /// Why the files cannot each have a surface.
