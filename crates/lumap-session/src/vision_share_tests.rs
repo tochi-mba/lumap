@@ -83,22 +83,19 @@ fn feeding_a_scan_again_copies_none_of_it() {
     assert_eq!(fed(&v)[3].white.data[0], 150);
 }
 
-/// The worker takes a scan at another address for a new scan and starts to work out the
-/// camera's delay from nothing, so a copy each feed kept it from ever knowing one.
-#[test]
-fn the_cameras_delay_is_found_from_what_the_feed_sends() {
+/// What `expect` takes the camera's delay for after 6.5 s of a bar going to and fro, seen `late`
+/// seconds late, when it was `told` a delay and sent the scan as the feed sends it.
+fn delay_after(mut expect: Expect, late: f64, told: Option<f64>) -> Option<f64> {
     let scan = scan_of("wall", 160, 90);
-    let late = 1.5;
     let look = |t: f64| {
         Gray::from_fn(160, 90, |x, _| {
             let bar = ((t * 0.45).sin() * 0.5 + 0.5) * 160.0;
             (30.0 + (1.0 - ((f64::from(x) - bar).abs() / 28.0).min(1.0)) * 220.0) as u8
         })
     };
-    let mut expect = Expect::new();
     for tick in 0..=130 {
         let t = f64::from(tick) * 0.05;
-        expect.set_scan("wall", scan.share_eye("cam").unwrap(), None);
+        expect.set_scan("wall", scan.share_eye("cam").unwrap(), told);
         expect.push_shown("wall", &look(t), t);
         let shown = look((t - late).max(0.0));
         let seen = Gray::from_fn(160, 90, |x, y| {
@@ -108,8 +105,27 @@ fn the_cameras_delay_is_found_from_what_the_feed_sends() {
         });
         let _ = expect.observe(&seen, t);
     }
-    let found = expect.delay("wall").unwrap();
-    assert!((found - late).abs() < 0.06, "{found}");
+    expect.delay("wall")
+}
+
+/// A scan at another address is taken for a new scan, and what was seen of the one before is
+/// forgotten: with a copy each feed there would never be enough to find a delay from.
+#[test]
+fn a_scan_sent_again_is_the_same_scan_to_the_expectation() {
+    let found = delay_after(Expect::new(), 1.5, None).unwrap();
+    assert!((found - 1.5).abs() < 0.06, "{found}");
+}
+
+/// The camera's worker keeps to the delay that was measured, now that its scan stays the same.
+#[test]
+fn an_expectation_that_is_only_told_keeps_the_measured_delay() {
+    let only_told = || {
+        let mut expect = Expect::new();
+        expect.only_told = true;
+        expect
+    };
+    assert_eq!(delay_after(only_told(), 1.5, Some(0.3)), Some(0.3));
+    assert_eq!(delay_after(only_told(), 1.5, None), None);
 }
 
 /// Prints what one feed costs with a 1920 by 1080 camera. Run it with

@@ -10,7 +10,7 @@ By the code, a feed now copies nothing while the camera's worker holds the scan.
 of each scan, and the first after the worker let it go, still copies all of it once on the draw
 thread. The worker still holds a second copy, as it did before: this saves copying, not memory.
 
-**It changes behaviour, and needs a reviewer.** `Expect::set_scan` (lumap-vision `expect.rs`)
+**As first written it changed behaviour; the second reading (below) turned that off.** `Expect::set_scan` (lumap-vision `expect.rs`)
 tells a new scan from an old one by address. Fresh copies looked like a new scan every feed, so
 it rebuilt its table and cleared `coarse_cam` each time, and by reading it could never gather the
 2 s it needs to work out the camera's delay. With shared pictures it can. That is what its
@@ -30,7 +30,8 @@ delay replaces the seeded one inside `Expect`, which people, shadow and hand fin
     cargo nextest run -p lumap-session --all-features -E 'test(/share_tests|scan::eyes|vision/)'
 
 - `feeding_a_scan_again_copies_none_of_it`: fails with the old feed, whose addresses differ.
-- `the_cameras_delay_is_found_from_what_the_feed_sends`: fails if `share_eye` copies each time.
+- `a_scan_sent_again_is_the_same_scan_to_the_expectation`: fails if `share_eye` copies each time.
+- `an_expectation_that_is_only_told_keeps_the_measured_delay`: fails if `only_told` is not heeded.
 - `a_shared_eye_is_copied_once_while_somebody_holds_it`: fails if it copies each time, or if the
   scan keeps the copy alive.
 
@@ -48,14 +49,11 @@ Also run the existing `lumap-vision` `expect` and `lumap-session` presence tests
 
 ## To check on the real rig
 
-- With a moving look, presence, shadows and hands behave at least as well as before for ten
-  minutes: the live delay fit may now run for the first time.
-- A camera with no measured delay: is the delay it now finds right?
+- With a moving look, presence, shadows and hands behave as before for ten minutes.
 
 ## Least sure of
 
-- The live delay fit on real pictures: a wrong fit would now matter where it could not before.
-- `the_cameras_delay_is_found_from_what_the_feed_sends`: the numbers follow the test in
+- `a_scan_sent_again_is_the_same_scan_to_the_expectation`: the numbers follow the test in
   `expect.rs`, but the fit was not run here.
 - `share_eye` assumes nobody changes a scan's pictures after it was shared. The non-test code
   read puts a finished `ScanData` in an `Arc` and makes a new one for each change.
@@ -67,3 +65,51 @@ Also run the existing `lumap-vision` `expect` and `lumap-session` presence tests
 - `ShadowInput` in lumap-app `editor/live_camera.rs` (161-162, 243-244) still copies white and
   black; `share_eye` fits there. `camera-expectation-off-frame-loop` touches the same lines.
 - `in_camera` on the draw thread, the Project copies, `SyncStamp`, film size, and the smaller ones.
+
+## Second reading 2026-12-22
+
+Read, not built and not run. rustfmt and `todo.py check` pass.
+
+**The delay fit could make things worse, so it is off in the worker** (`Expect::only_told`, set in
+`run()` of `vision.rs`). The delay is then what it was before this change: the measured one, or
+none. Why:
+
+- A fit replaced a measured delay inside `Expect`, and later measurements were ignored
+  (`set_scan` skips them once `has_delay` is true), while `resolve_delay` still dated pictures by
+  the measured one.
+- A Python copy of `update_delay` with made-up looks and a made-up walker (not lumap, not a real
+  camera) stayed right for most looks with nobody there. With somebody walking past a look that
+  repeats every 2 to 4 s it moved by a whole round (0.15 s to about 4.2 s, 1.5 s to about 5.5 s),
+  from a measured start too.
+- With no measured delay it believed the first scores, at 2.0 s of overlap, when only delays near
+  0 can be scored: 0.05, 0.4, 0.8, 1.25, then 1.5.
+- A larger delay holds `next_detector_secs` still until the pictures catch up, so hand, shadow and
+  light timing would stop for as long as the jump, and `taken_secs` goes back, which can lift the pen.
+- A still room was safe: no variation, no fit. The delay is not applied twice: `observe` looks
+  back by it once, and the detectors only use it to date the picture.
+
+What the fit needs first is the to-do `camera-delay-from-the-show-itself`.
+
+Checked and found sound, by reading:
+
+- Nothing changes a shared picture: the shared ones are copies of their own, and no `make_mut`,
+  `get_mut` or interior mutability reaches them. `ScanStore::relocate` changes only the folder.
+- A new scan, a shifted one and a turned one are each a new `ScanData` with an empty
+  `SharedEyes`, so the address differs; `Expect` holds the old one while it compares, so an
+  address cannot be used again.
+- The scan holds only `Weak`. The worker lets the old copy go at the next feed that sends another
+  scan or leaves the projector out, or when it ends, as before.
+- Only the thread that feeds takes the `SharedEyes` lock, no other lock is taken under it, and the
+  worker never takes it: no deadlock.
+
+Not covered by a test: that `run()` sets `only_told`. No existing test was changed.
+
+Run first:
+
+    cargo check -p lumap-vision -p lumap-session -p lumap-app --all-features --tests
+    cargo nextest run -p lumap-session --all-features -E 'test(/share_tests|scan::eyes|vision/)'
+    cargo nextest run -p lumap-vision -E 'test(/expect|motion|shadow/)'
+
+Most likely to fail to compile: `vision_share_tests.rs` (private fields of `Vision` and `Shared`
+through `use super::*`), `eyes.rs` `share_eye` (the guard and the `Weak` upgrades), and
+`expect.rs` `observe` (`self.only_told` read while `self.projectors` is borrowed).

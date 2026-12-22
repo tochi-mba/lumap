@@ -675,6 +675,10 @@ fn run(
         fps: 0.0,
         depth: DepthIngestState::default(),
     };
+    // A person walking past a repeating look can make the pictures fit best a whole round of
+    // the look late, and the clock of hands and shadows would stop for as long: see
+    // `todo/camera-delay-from-the-show-itself.md` before this goes.
+    det.expect.only_told = true;
     let mut last = 0u64;
     let mut count = 0u32;
     let mut window = Instant::now();
