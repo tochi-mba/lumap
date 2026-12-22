@@ -399,7 +399,7 @@ fn apply_fix(
         }
         LooksWrongFix::FollowCamera((dx, dy)) => actions.follow_camera = Some((dx, dy)),
         LooksWrongFix::Realign => {
-            actions.scan = Some((Kind::Realign, None));
+            actions.realign = true;
             state.looks_wrong.open = false;
         }
         LooksWrongFix::CheckAlignment => {
@@ -520,7 +520,7 @@ fn apply_free_fix(
             state.looks_wrong.open = false;
         }
         CameraFreeFix::Readiness(Fix::Realign) => {
-            actions.scan = Some((Kind::Realign, None));
+            actions.realign = true;
             state.looks_wrong.open = false;
         }
         CameraFreeFix::Readiness(Fix::Rescan) => {

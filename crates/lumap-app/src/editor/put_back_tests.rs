@@ -676,3 +676,52 @@ fn a_put_back_answers_the_go_live_lines_or_offers_the_scan_when_it_could_not_tel
         .said_scan_again(&r.app.editor)
         .is_empty());
 }
+
+/// *Re-align* takes the two photos first and scans only when they could not tell, saying why.
+/// A put-back asked for elsewhere never goes on to a scan, and neither does one in show mode.
+#[test]
+fn realign_scans_only_after_two_photos_that_could_not_tell_and_never_in_show_mode() {
+    let mut r = rig("put-back-realign-cam");
+    r.person = Some([40, 20, 290, 165]);
+    r.app.ask_put_back(None);
+    r.run();
+    assert!(r.app.scan.is_none(), "Put it back only says to scan again");
+
+    r.app.editor.show_mode = true;
+    r.app.ask_realign();
+    assert!(r.app.live.put_back.busy(), "{}", r.app.editor.status);
+    r.run();
+    assert!(
+        r.app.scan.is_none(),
+        "no scan starts by itself in show mode"
+    );
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(!said.contains("Scanning again"), "{said}");
+    r.app.editor.show_mode = false;
+
+    let before = r.app.editor.project.surfaces.clone();
+    r.app.panels.scan_sheet = true;
+    r.app.ask_realign();
+    assert!(!r.app.panels.scan_sheet, "the results make room");
+    assert!(r.app.scan.is_none(), "two photos first");
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(said.starts_with("Two photos were not enough"), "{said}");
+    assert!(said.contains("Scanning again"), "{said}");
+    let scan = r.app.scan.as_ref().unwrap();
+    assert_eq!(scan.kind, crate::editor::scan::Kind::Realign);
+    assert_eq!(scan.projectors().collect::<Vec<_>>(), [r.out.as_str()]);
+    assert!(r.app.panels.scan_sheet, "with its Stop scanning button");
+    assert_eq!(r.app.editor.project.surfaces, before);
+}
+
+/// *Re-align* that the photos answer puts the picture back and scans nothing.
+#[test]
+fn realign_that_two_photos_answer_never_scans() {
+    let mut r = rig("put-back-realign-good-cam");
+    r.app.ask_realign();
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(said.contains("put the picture back"), "{said}");
+    assert!(r.app.scan.is_none());
+}

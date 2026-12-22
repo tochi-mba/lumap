@@ -70,6 +70,10 @@ wall (a scan, its *Review surface positions* sheet, Place by light), the status 
 meanwhile. When the photos could not tell, the go-live check's **Re-align** line offers *Scan
 again* instead.
 
+**Re-align** in [It looks wrong](scan.md#it-looks-wrong) takes the same two photos first. When they
+could not tell, it says why and goes on to a scan of that projector by itself; **Stop scanning** on
+its sheet ends it, and the show keeps the scan it had. In show mode no scan follows.
+
 A show that was saved before the repair is saved with it. If it had other changes nobody saved,
 lumap saves nothing by itself: the message ends *Save to keep it.*, and the repaired scan is
 kept in its folder when you save. Close without saving and the show and its scan are both as

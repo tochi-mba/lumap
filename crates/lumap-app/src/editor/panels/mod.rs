@@ -37,6 +37,8 @@ pub struct Actions {
     pub check_placed_one: Option<String>,
     /// *Put it back*: the bumped projectors' pictures back on the room (`put_back.rs`).
     pub put_back: bool,
+    /// *Re-align*: the same from two photos, then a scan for what they cannot tell.
+    pub realign: bool,
     /// Toggle keeping the camera open between photos.
     pub camera_hold_toggle: bool,
     /// Toggle marking the camera busy / held off.
