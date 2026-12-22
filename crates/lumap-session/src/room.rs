@@ -826,6 +826,7 @@ impl Runtime {
             let watched = match &self.desk {
                 _ if by_hand && editor.hands.trying => None,
                 Some(desk) if by_hand => Some(Arc::clone(desk)),
+                None if by_hand && editor.hands.only_sent => None,
                 _ => vision.cloned(),
             };
             let sim_pointer = self

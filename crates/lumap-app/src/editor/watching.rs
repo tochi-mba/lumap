@@ -120,7 +120,7 @@ impl LumapApp {
         // A game of one's own is told where hands are. When nothing else follows them, that is
         // all they do: see `LumapApp::for_the_show`.
         let only_sent = !off && !used && self.editor.game_hears_hands();
-        self.live.hands.only_sent = only_sent;
+        self.editor.hands.only_sent = only_sent;
         self.live.hands.wall_matters = draws || !(signs || points || only_sent);
         let hands = (used || only_sent) && !off;
         self.live.hands.wanted = hands || desk.is_some();

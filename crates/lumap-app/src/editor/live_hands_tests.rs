@@ -524,7 +524,7 @@ fn a_hand_followed_only_for_a_game_does_nothing_in_a_live_show() {
 #[test]
 fn a_fist_followed_only_for_a_game_wipes_no_paint() {
     let mut app = painted("paint-game-fist");
-    app.live.hands.only_sent = true;
+    app.editor.hands.only_sent = true;
     for i in 0..30 {
         fist(&mut app, f64::from(i) * 0.1, true);
     }

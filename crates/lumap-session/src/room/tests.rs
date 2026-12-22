@@ -535,6 +535,46 @@ fn handed(runtime: &Runtime, id: &str) -> Inputs {
 }
 
 #[test]
+fn paint_never_follows_hands_that_are_only_sent_to_a_game() {
+    let mut editor = show_with(&[("snow", RoomEffect::Snow)]);
+    assert!(editor.edit(|p| {
+        p.sources.push(lumap_core::project::Source {
+            id: "ink".into(),
+            kind: SourceKind::Paint {
+                projector: "left".into(),
+                input: PaintInput::Hand,
+                brush: Brush::Ink,
+                color: [1.0; 4],
+                size: 12.0,
+                fade_seconds: 0.0,
+            },
+        });
+    }));
+    let wall = Arc::new(VisionShared::default());
+    let mut runtime = Runtime::default();
+    // The camera hands draw at does not run, and the wall's looks for hands only for a game.
+    editor.hands.only_sent = true;
+    runtime.sync(&mut editor, Some(&wall));
+    assert!(handed(&runtime, "ink").vision.is_none());
+    assert!(
+        handed(&runtime, "snow").vision.is_some(),
+        "it needs no hand"
+    );
+    // The desk's camera is back: its hands draw, whatever the game is sent.
+    let desk = Arc::new(VisionShared::default());
+    runtime.set_desk(Some(Arc::clone(&desk)));
+    runtime.sync(&mut editor, Some(&wall));
+    let draws = handed(&runtime, "ink").vision;
+    assert!(draws.is_some_and(|v| Arc::ptr_eq(&v, &desk)));
+    // Nothing else changes while no game is sent hands.
+    runtime.set_desk(None);
+    editor.hands.only_sent = false;
+    runtime.sync(&mut editor, Some(&wall));
+    let draws = handed(&runtime, "ink").vision;
+    assert!(draws.is_some_and(|v| Arc::ptr_eq(&v, &wall)));
+}
+
+#[test]
 fn the_runtime_names_the_shadow_watchers_and_hands_the_backlit_ones_a_backdrop() {
     let mut editor = show_with(&[
         ("fill", RoomEffect::ShadowFill),

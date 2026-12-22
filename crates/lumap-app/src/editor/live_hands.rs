@@ -47,9 +47,6 @@ pub(super) struct HandsAtWork {
     /// Where on the wall a hand is matters to what follows it, or to somebody who only tries
     /// their hands. A sign needs no place.
     pub(super) wall_matters: bool,
-    /// Hands at the wall's camera are followed for a game of one's own and for nothing else in
-    /// the show: they are sent to it, and nothing here moves, starts or answers for them.
-    pub(super) only_sent: bool,
     /// The line that is told of the hand.
     line: SteadyLine,
     /// Sets the camera for a quick hand, and gives it back.
@@ -132,7 +129,7 @@ impl LumapApp {
     /// at the desk's own camera never is.
     fn only_for_a_game(&self, seen: &Seen) -> bool {
         let desk = self.live.desk.as_ref().map(Vision::camera);
-        self.live.hands.only_sent && desk != Some(seen.camera.as_str())
+        self.editor.hands.only_sent && desk != Some(seen.camera.as_str())
     }
 
     /// The signs of the hand at the wall's camera, as the person who makes them means them. A

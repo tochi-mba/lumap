@@ -16,6 +16,9 @@ pub struct Hands {
     /// Somebody tries their hands in "Try your hands": they are followed and shown, and nothing
     /// in the show hears of them.
     pub trying: bool,
+    /// Hands at the wall's camera are followed for a game of one's own and for nothing else in
+    /// the show: they are sent to it, and nothing here moves, draws, starts or answers for them.
+    pub only_sent: bool,
     /// Where the hand that is tried is on each projector, and whether it pinches: what
     /// [`Editor::hand_cursor`] is for a hand that does something.
     pub tried: HashMap<String, (Vec2, bool)>,
