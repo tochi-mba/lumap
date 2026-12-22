@@ -194,6 +194,30 @@ display it was on last night, found by name or else by its size. A projector tha
 waits for its own display and starts when it is turned on; it never opens on another screen.
 See <a href="../ambient/after-a-restart.html#the-next-evening">The next evening</a>.</li>
 </ul>
+<h2 id="a-projector-keeps-its-own-display">A projector keeps its own display <a class="heading-link" href="#a-projector-keeps-its-own-display" aria-label="Link to: A projector keeps its own display"><span aria-hidden="true">#</span></a></h2>
+<p>Windows numbers its displays afresh when one is plugged in, taken away or made by a program, so
+<em>Display 2</em> may be your laptop tomorrow. lumap goes by the projector itself, not by its number. It
+learns which one it is when the projector is on, and keeps that with the show the next time you
+save it. The show's file holds only a code made from the projector's details, never its serial
+number.</p>
+<p>When a projector is off, its window waits. It does not open on your laptop's own screen, on the
+display the editor is on, or on a virtual display, unless you choose that display yourself.</p>
+<p>When lumap is not sure, it asks on the line above the canvas that says what is on the wall, and on
+the live bar during a show:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: A projector keeps its own display"><table class="api-table">
+<thead><tr><th scope="col">What happened</th><th scope="col">What lumap does</th><th scope="col">What you can press</th></tr></thead>
+<tbody>
+<tr><td>The projector is not there, and another display is free</td><td>Waits</td><td>Put it on the free display, or <strong>Leave it</strong></td></tr>
+<tr><td>The same projector is on another connection</td><td>Uses it</td><td><strong>It is right</strong>, or move it to a free display</td></tr>
+<tr><td>Another projector stands in its place</td><td>Uses it</td><td><strong>It is right</strong>, or move it to a free display</td></tr>
+<tr><td>Two projectors look the same and both changed connection</td><td>Uses the nearest</td><td>Swap them, or <strong>They are right</strong></td></tr>
+<tr><td>The display has another shape, such as 4:3 for 16:9</td><td>Keeps the picture's shape between black bars</td><td><strong>Use the whole display</strong> and scan the room again, or <strong>Leave it</strong></td></tr>
+</tbody></table></div>
+<p>A display that comes back smaller or larger in the same shape needs nothing: the picture still
+fits, and lumap says so. While a show runs, a press that would move a picture waits until the show
+is stopped. Putting a dark projector on a free display always works.</p>
+<p>To know which of two equal projectors is which, press <kbd>I</kbd>: each shows its name on the wall.</p>
+<p>This works on Windows. On a Mac and on Linux lumap goes by the display's name, place and size.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -206,7 +230,7 @@ See <a href="../ambient/after-a-restart.html#the-next-evening">The next evening<
             <a class="prev" rel="prev" href="../get-started/files.html"><span>Previous</span>Files, settings and updates</a>
             <a class="next" rel="next" href="stage-view.html"><span>Next</span>Stage view</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/projectors.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Projectors%20and%20displays&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fprojectors.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/projectors.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Projectors%20and%20displays&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fprojectors.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

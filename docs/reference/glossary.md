@@ -220,6 +220,16 @@ More about it: [Files, settings and updates](../get-started/files.md).
 
 Used on: [How a scan works](../rig/scan-details.md), [When something fails in a show](../perform/when-something-fails.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
 
+### earlier version
+
+A copy of your show as it was before, which lumap keeps by itself beside the show, with a picture. One click puts it back.
+
+Also: earlier versions.
+
+More about it: [Files, settings and updates](../get-started/files.md#earlier-versions).
+
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [How a scan works](../rig/scan-details.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Troubleshooting](troubleshooting.md).
+
 ### ffmpeg
 
 A free program that reads films and music for lumap. The installer brings it, so there is nothing to do.
@@ -323,6 +333,16 @@ More about it: [Projectors and displays](../rig/projectors.md).
 A button that makes one projector in lumap for every display the computer has, each placed and full size.
 
 More about it: [Projectors and displays](../rig/projectors.md).
+
+### virtual display
+
+A display that a program made up, such as an extra-screen app or a remote desktop. No projector shows it, so lumap never puts a picture on it by itself.
+
+Also: virtual.
+
+More about it: [Projectors and displays](../rig/projectors.md#a-projector-keeps-its-own-display).
+
+Used on: [Wall Sim](../get-started/wall-sim.md), [Stage view](../rig/stage-view.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Flash the names
 
@@ -799,12 +819,12 @@ Live information drawn on the wall: a clock, the weather, an agenda, the compute
 
 More about it: [Widgets](../design/widgets.md).
 
-Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Focus map and room realism](../design/focus-map.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md).
+Used on: [The window](../get-started/window.md), [Files, settings and updates](../get-started/files.md), [The camera](../rig/camera.md), [Focus map and room realism](../design/focus-map.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md).
 
 <details>
-<summary>and 15 more</summary>
+<summary>and 16 more</summary>
 
-[Room and studio widgets](../design/room-widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Automations](../ambient/automations.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Looks](../design/looks.md), [Room and studio widgets](../design/room-widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Automations](../ambient/automations.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -1270,7 +1290,14 @@ How bright a camera takes its picture. Lower it when the lit wall comes out as p
 
 More about it: [Wi-Fi cameras](../rig/action-camera.md).
 
-Used on: [A phone as the camera](../rig/phone-camera.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Presence and the manual override](../ambient/presence.md), [The lab](../developers/lab.md).
+Used on: [The camera](../rig/camera.md), [A phone as the camera](../rig/phone-camera.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Presence and the manual override](../ambient/presence.md), [Record the show](../perform/recording.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The lab](../developers/lab.md).
+
+</details>
 
 ### clipped
 
@@ -2707,12 +2734,12 @@ Also: AI Companion.
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md), [Images, video and other content](../design/media.md).
+Used on: [The window](../get-started/window.md), [Files, settings and updates](../get-started/files.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md).
 
 <details>
-<summary>and 18 more</summary>
+<summary>and 19 more</summary>
 
-[Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [Co-Pilot](../interactive/co-pilot.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
+[Images, video and other content](../design/media.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [Co-Pilot](../interactive/co-pilot.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
 
 </details>
 
@@ -3049,6 +3076,14 @@ A film of your wall, taken through the camera while the show runs, with its musi
 Also: Record show.
 
 More about it: [Record the show](../perform/recording.md).
+
+### Test shot
+
+A look at the wall through the camera, as a film would show it, that says whether the colours come out.
+
+More about it: [Record the show](../perform/recording.md).
+
+Used on: [The camera](../rig/camera.md), [Troubleshooting](troubleshooting.md).
 
 ### take
 
@@ -3450,12 +3485,12 @@ A long secret word that a program sends to prove that it may ask.
 
 More about it: [The lab](../developers/lab.md).
 
-Used on: [Widgets](../design/widgets.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [Command line](cli.md).
+Used on: [Files, settings and updates](../get-started/files.md), [Widgets](../design/widgets.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md).
 
 <details>
-<summary>and 4 more</summary>
+<summary>and 5 more</summary>
 
-[Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md), [The logs](../developers/logs.md).
+[Command line](cli.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md), [The logs](../developers/logs.md).
 
 </details>
 
@@ -3606,6 +3641,14 @@ Rule lifecycle options deciding whether an automation keeps changes, restores pr
 Also: After duration, Until event, Keep changes, Catch up on start/wake.
 
 More about it: [Automations](../ambient/automations.md#when-rules-end-hold-state-and-catch-up).
+
+### Quiet hours
+
+The hours of the night, 23:00 to 7:00 at first, in which nothing bright and nothing loud comes by itself. Safety alerts and the one thing you let through still do.
+
+More about it: [The ambient scene](../ambient/room-switch.md#quiet-hours).
+
+Used on: [Notifications on the wall](../ambient/notifications.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Sunrise Wake
 

@@ -212,6 +212,7 @@
           <li class="level-3"><a href="#hold-to-talk-is-missing-or-stops-on-the-phone">Hold to talk is missing or stops on the phone</a></li>
           <li class="level-2"><a href="#files-and-updates">Files and updates</a></li>
           <li class="level-3"><a href="#a-show-will-not-open">A show will not open</a></li>
+          <li class="level-3"><a href="#i-broke-my-show">I broke my show</a></li>
           <li class="level-3"><a href="#recover-after-a-crash">Recover after a crash</a></li>
           <li class="level-3"><a href="#lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself</a></li>
           <li class="level-3"><a href="#media-moved">Media moved</a></li>
@@ -256,6 +257,8 @@ displays</strong>.</li>
 <li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, select the projector and pick its display under <strong>Display</strong>. A display that is not
 plugged in shows as <em>(not connected)</em>.</li>
 <li>With several projectors, <strong>Use every display</strong> in Rig puts one on each display.</li>
+<li>When lumap asks about a projector's display above the canvas, one press there puts it right. See
+<a href="../rig/projectors.html#a-projector-keeps-its-own-display">A projector keeps its own display</a>.</li>
 </ol>
 <p>If the projector is missing on show day, <strong>Open Practice wall</strong> in the <em>Projector unplugged</em> bar
 lets you rehearse on the photo of the scanned room. See <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a>.</p>
@@ -550,6 +553,9 @@ supports</em> means the show was saved by a newer lumap: update lumap.</p>
 <li>A show saved by an older lumap is upgraded when it opens; <code>lumap migrate show.lumap.toml</code>
 rewrites the file in the current format.</li>
 </ol>
+<h3 id="i-broke-my-show">I broke my show <a class="heading-link" href="#i-broke-my-show" aria-label="Link to: I broke my show"><span aria-hidden="true">#</span></a></h3>
+<p><strong>Menu &gt; Earlier versions…</strong> lists older copies lumap kept by itself, each with a picture. Press
+<em>Put this one back</em>: see <a class="term" data-term="earlier-version" href="../get-started/files.html#earlier-versions">Earlier versions</a>.</p>
 <h3 id="recover-after-a-crash">Recover after a crash <a class="heading-link" href="#recover-after-a-crash" aria-label="Link to: Recover after a crash"><span aria-hidden="true">#</span></a></h3>
 <p>When an <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a> holds edits the show does not, lumap asks <em>Recover autosave?</em> with when it was saved.
 <strong>Recover</strong> opens it (save to keep it), <strong>Discard</strong> keeps the show as it was. Autosaves sit
@@ -650,7 +656,11 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <tr><td><em>The camera moved since the scan</em></td><td><strong>Scan again</strong></td></tr>
 <tr><td><em>Projector position not checked since opening</em></td><td><strong><a class="term" data-term="check-position" href="../rig/calibration-studio.html">Check position</a></strong></td></tr>
 <tr><td><em>Something stands in the light of ...</em></td><td>Step out of the light, then <strong>Check position</strong></td></tr>
-<tr><td><em>The show will not be recorded: ...</em></td><td><strong>Open Settings</strong> (<a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>) or <strong>Open Rig</strong> (camera)</td></tr>
+<tr><td><em>The show will not be recorded: ...</em></td><td><strong>Open Settings</strong> (<a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>)</td></tr>
+<tr><td><em>There is no camera: the show is recorded from when one is connected</em></td><td><strong>Open Rig</strong>, or plug one in during the show</td></tr>
+<tr><td><em>The camera's picture is stuck, so a film of the show would stand still</em></td><td><strong>Open Rig</strong>; open the phone's camera app again, or unplug the camera and plug it back in</td></tr>
+<tr><td><em>The wall is burnt out in the camera's picture: press Test shot</em></td><td><strong>Not yet</strong>, then <em><a class="term" data-term="test-shot" href="../perform/recording.html">Test shot</a></em> on the Recording card in Perform, and <em>Set the camera for the film</em></td></tr>
+<tr><td><em>The camera does not see the wall, so a film would not show the show</em></td><td><strong>Open Rig</strong>, then turn the camera to the wall</td></tr>
 <tr><td><em>Blackout is on: the wall stays dark until it is lifted</em></td><td><strong>Lift the blackout</strong></td></tr>
 <tr><td><em>The master is at 0: nothing will be seen</em></td><td><strong>Master to full</strong></td></tr>
 <tr><td><em>Missing on the disk: ...</em></td><td><strong>Choose content</strong>, then relink</td></tr>

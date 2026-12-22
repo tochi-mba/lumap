@@ -570,6 +570,7 @@ DISCONNECTED
 Dismiss
 Dismiss this note (undoable)
 Dismissed pins
+Display 2
 Distance
 Do it again
 Do something when somebody moves here
@@ -1087,6 +1088,7 @@ Look for newly connected phone webcams now
 Look for takes again
 Look through it
 Look through the camera
+Looking at the wall through the camera...
 Looking for cameras...
 Looking for its window...
 Looking...
@@ -1424,6 +1426,7 @@ Put back
 Put back as left.take-back
 Read this scan again
 Reading the scan again
+REC waiting: no camera
 Right size
 Scan this projector again
 Scans moved away
@@ -2113,7 +2116,6 @@ That lamp glows with the room's colour
 That lamp's brightness, of the room's
 That player's colour
 The camera
-The camera cannot be set
 The camera did not see
 The camera missed this side
 The camera moved since the scan
@@ -2205,6 +2207,7 @@ Try it: send
 Try snow
 Try trace
 Try your hands
+Trying the camera's bigger picture...
 Tuesday
 Tuned
 Turn into a window
@@ -2343,7 +2346,6 @@ What falls
 What the AI may do
 What the camera sees
 What the countdown is for
-What the film would show
 What the habit is
 What the projector sees
 What this show may call

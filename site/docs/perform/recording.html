@@ -182,12 +182,12 @@
 <p>Film the wall through the camera, with the music, and cut the film to the beat.</p>
 <p><em>Record now</em> on the <strong>Recording</strong> card in Perform (or <kbd>R</kbd>, <code>/record/start</code>, the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s button) films
 the wall through the show's camera into a video file that every phone and computer plays: 30
-pictures a second, the camera's own size up to 1920x1080, <strong>with the show's music</strong> when music
+pictures a second, at 1280x720 or, from a camera that suits, 1920x1080, <strong>with the show's music</strong> when music
 played. <em>Record by itself</em>, there and in Settings, chooses
 which shows are recorded without being asked: <em>Never</em>, <em>Ticked in the setlist</em> (the shows
 with <em>Record this show</em> ticked in the <strong><a class="term" data-term="setlist" href="setlists.html">Setlist</a></strong>) or <em>Every live show</em> (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
-camera open and says whether it is ready). While it records, a <strong>REC</strong> pill with
+camera open and says whether it is ready, or that its picture is stuck, burnt out or not of the wall). While it records, a <strong>REC</strong> pill with
 the running time is in the top bar and on the show-mode screen.</p>
 <ul>
 <li><strong>Only where the projectors show.</strong> With a scan, the film is cut to the part of the
@@ -195,10 +195,28 @@ camera's picture where the projectors show: around the visible surfaces as the s
 them in the camera's view (the projectors' light alone when no surface is mapped, which
 also takes in what spills onto the floor), with a little room round it, at the camera
 picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
-camera when the camera has moved since the scan. Without a scan, or when the projection
+camera when the camera has moved since the scan. Only a scan made through the camera that films counts: for
+another camera, and without a scan, or when the projection
 fills the picture anyway, the whole picture is recorded. For a recording made before this,
 <code>lumap crop-recording &quot;&lt;video&gt;&quot; &lt;show&gt;.lumap.toml</code> writes <code>&lt;name&gt; - cropped.mp4</code> beside it,
 cut the same way, and leaves the recording as it was.</li>
+<li><strong>Colours, not white blobs.</strong> A camera in a dark room takes in so much light that the projection
+comes out white. Before the show, put its brightest part on the wall and press <strong>Test shot</strong> on the
+Recording card. It shows what the film would show and says how much of the lit wall is pure white.
+From 15 % on that is <em>burnt out</em>, and <em>Set the camera for the film</em> appears: lumap turns the
+camera's gain down and shortens its <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a>, a step at a time, until the colours are back. It
+remembers that on this computer and holds the camera there whenever it films. The camera gets its
+own settings back after each film. <em>Leave the camera as it is</em> ends that.</li>
+<li><strong>A camera that lumap cannot set.</strong> The card says so and shows what else helps. On a phone, press
+and hold on the wall in the camera app until its light locks, then slide your finger down until the
+colours come back. <em>Open the camera's settings</em> opens the window of a webcam's own driver, where
+there is one. <em>Turn Master down to 80 %</em> makes the wall itself less bright; Undo puts it back.</li>
+<li><strong>A sharper film, where the camera can.</strong> The first Test shot also tries a USB camera's 1920x1080
+picture. Films are made from it when it comes nearly as often as the usual 1280x720 and shows the same part of
+the room. The camera starts again for that, which takes a second or two, so a show that is live
+and watches hands or people through the same camera keeps the usual picture. Scans, and everything
+else that looks through the camera, go on getting 1280x720, so a scan you made before still fits.
+If the film gets jerky or pieces of it are missing, lumap goes back to the usual size by itself.</li>
 <li><strong>Where the files go.</strong> <code>recordings</code> beside the show file, named <code>&lt;show&gt; - take 01.mp4</code>,
 <code>take 02</code> and so on. A show that is not saved yet records to <code>lumap</code> in your Videos folder.
 <em>Recordings folder</em> in Settings chooses another place for every show.</li>
@@ -208,6 +226,20 @@ picture of the room: while a phone is still connecting the pill says <em>waiting
 If the camera drops out or a phone locks itself, the film runs on with the last picture (or
 the phone's own sign) until the camera is back, and the result says for how long there was no
 picture.</li>
+<li><strong>It says when something is wrong, while you can still fix it.</strong> The <strong>REC</strong> pill turns amber and
+says what: <em>picture stuck</em> (the camera sends the same picture, or none, for three seconds),
+<em>no picture</em> (it is down, black, or a phone locked itself), <em>picture jerky</em> (fewer than eight
+pictures a second), <em>not the wall</em> (the camera was checked and does not see what the projectors
+light), <em>burnt out</em> (much of the wall has been pure white for three seconds) or <em>disk filling up</em>. Point at the pill, or open the Recording card, for what helps. When the film is burnt out,
+<em>Set the camera for the film</em> stands beside the pill, in a live show too.
+The film runs on meanwhile. When it is finished the result says what was wrong, for how long and
+where in the film to look: &quot;The picture was stuck for 0:40 in all, 2 times, first at 12:04 in the
+film&quot;. A result that says nothing of the kind means that none of these happened.</li>
+<li><strong>A show that is to be recorded waits for its camera.</strong> With <em>Every live show</em>, or a show ticked in
+the setlist, and no camera when the show starts, the pill says <em>REC waiting: no camera</em>. lumap
+looks for one every few seconds and films from the moment it is there; the result says how much of
+the show is not in the film. <strong>Stop waiting</strong> gives it up. If no camera comes before the show ends,
+the status line says that it was not recorded.</li>
 <li><strong>A camera that runs behind.</strong> What a phone shows is what the wall showed a moment ago, so
 after you stop, the recording goes on for that camera's delay and a second more
 (two and a half seconds when it was never measured, ten at most). The end of the show is in
@@ -261,7 +293,7 @@ was passed over.</li>
             <a class="prev" rel="prev" href="setlists.html"><span>Previous</span>Setlists</a>
             <a class="next" rel="next" href="beat-cut.html"><span>Next</span>Takes and beat cut</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/recording.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Record%20the%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Frecording.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/recording.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Record%20the%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Frecording.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

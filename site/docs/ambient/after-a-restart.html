@@ -201,9 +201,10 @@ even if the room switch is <em>Off</em>, until the first <a class="term" data-te
 live as it is.</li>
 <li><strong>Each projector on its display.</strong> Every enabled output opens on the display it was placed
 on. A projector often wakes after Windows has signed in: until its display is there the
-window waits on the main screen, and lumap looks for the display every two seconds and moves
-the window onto it, full screen, the moment it arrives. A display that Windows numbered
-afresh (<code>DISPLAY3</code> where it was <code>DISPLAY2</code>) is found where it was on the desktop.</li>
+window waits, closed, and lumap looks for the display every two seconds and opens the window
+on it, full screen, the moment it arrives. A display that Windows numbered afresh
+(<code>DISPLAY3</code> where it was <code>DISPLAY2</code>) is found again: see
+<a href="../rig/projectors.html#a-projector-keeps-its-own-display">A projector keeps its own display</a>.</li>
 <li><strong>The camera when it answers.</strong> The show's own camera is used. A <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">phone camera</a> is often
 locked or asleep for a while after a restart: nothing waits for it. Camera content is black
 until its first picture and is tried again by itself; the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a>, the cues and the
@@ -258,7 +259,7 @@ stays where it is.</p>
             <a class="prev" rel="prev" href="presence.html"><span>Previous</span>Presence and the manual override</a>
             <a class="next" rel="next" href="power.html"><span>Next</span>Power and battery</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/after-a-restart.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keep%20the%20room%20running&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fafter-a-restart.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/after-a-restart.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keep%20the%20room%20running&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fafter-a-restart.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
