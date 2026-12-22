@@ -74,3 +74,5 @@ Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D2 decided
 Note (2026-12-22, worktree-agent-aaf1aa1de2ffaefd1): Decision D2 (owner-decisions-2026-12-22: a recording starts only from a person) was broken until this change, confirmed by reading: run_osc (state/osc_queue.rs) -> handle_control -> record_control (state/control.rs) set record_ask for /record/start, /record/toggle and /record/active 1 from any OSC message, and record/app.rs ran it as By::Hand. OSC is refused there now.
 
 Note (2026-12-22, worktree-agent-aaf1aa1de2ffaefd1): Written 2026-12-22, not built or run: see docs/plans/untested/osc-on-the-network-asks-who.md
+
+Note (2026-12-22, worktree-agent-aaf1aa1de2ffaefd1): Last reading, for a later change: urgency() in state/osc_queue.rs copies every waiting text value several times a frame (work out 'pressed' only for /cue/pause); the OSC server's channel has no bound between frames; a refused pause still drops the GOs before it, and only the log says so. See 'The last reading' in the untested file.

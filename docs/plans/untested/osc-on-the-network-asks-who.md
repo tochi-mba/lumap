@@ -110,3 +110,31 @@ Most likely to fail to compile: `take_for_frame` (the `newest` closure borrows `
 moves it); the `frame` and `patch` closures in the last new test (borrowed text in a tuple); the
 `tagged` closure in `no_spelling_of_a_recording_gets_past_osc`. Most likely to fail when run: the count
 of 14 there, and `is_fading` once paused in the forty-GO test.
+
+## The last reading 2026-12-22
+
+Read, not built or run: commits 52a49168 and 29d02ab6, `take_for_frame` and `urgency` whole, the OSC
+server, `rosc`'s decoder, the cue runner's Back, pause and stop, and the tests the two commits touch.
+
+The order is the lead's. `[GO, seek, Back, stop, GO]` runs seek, stop, GO in one frame; the first GO and
+the Back never run. No number of faders keeps a blackout, a stop, a pause or `/record/stop` out of the
+frame that takes it. At most four transport messages (two seeks, a stop, a pause) can run before the
+bound is counted against anything sent after a stop, so no seek sent before a stop is left to run after it.
+`a_go_never_runs_before_the_seek_sent_ahead_of_it` still wants the exact order.
+
+**Changed:** two comments in `state/editor_ops.rs`, which still counted stop and pause among the eight.
+
+**Found, not fixed (none stops the landing):**
+
+1. A rule whose action is `/record/start` can still be set off by an OSC `/notify` or GO, so "OSC can never
+   start a recording" is not true of the app yet: `a-recording-starts-only-from-a-person`, item 1.
+2. `urgency` (`osc_queue.rs`) works out `pressed` for every message, which copies a text value whole, about
+   five times for each waiting message each frame. A few thousand messages of 64 KiB text could make
+   frames long, and a blackout waits for the frame. Work it out only for `/cue/pause`.
+3. The server's channel (`lumap-control/src/lib.rs`) has no bound between two frames; `OSC_WAITING_MAX`
+   holds only once a frame has taken what came. `drain` goes on until the channel is empty. Both are older
+   than this change.
+4. A pause that is refused because nothing runs still drops the GOs before it: a GO and a pause in one frame
+   on a stopped show start nothing, and only "nothing to pause" is said. The dropped GO is in the log only.
+5. `[stop, seek, stop]` in one frame: only the newer stop runs, so the seek, which the first stop would have
+   made useless, moves the show before it stops there. The same for two pauses.
