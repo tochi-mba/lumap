@@ -113,3 +113,26 @@ branch only turned one long dash into `-`: keep `prove`'s text, with `-` for the
 
 `docs/plans/untested/README.md` lists the CI gate among what is never written first, so this must be
 built and run before it lands anywhere shared.
+
+## Proved 2026-12-22
+
+Run on 2026-12-22 on the merged batch (copilot, overgrowth, draw-thread, docs, clocks):
+
+- `cargo check --workspace --all-features --tests`: `Finished` in 8m 55s, no warning.
+- `cargo clippy --workspace --all-features --all-targets -- -D warnings`: `Finished` in 2m 35s, exit 0.
+- `cargo nextest run -p lumap-vision -p lumap-session -p lumap-core -p xtask --all-features --no-fail-fast`:
+  `3507 tests run: 3490 passed (3 slow), 17 failed, 10 skipped`. 15 of the 17 are in CI's list of failures on the
+  base; the other two were this batch's and are fixed (`prints`, `names_tests`).
+- After those fixes: `cargo nextest run -p xtask --all-features`: `105 tests run: 105 passed`;
+  `cargo xtask check-docs`: `docs agree with the code`; `cargo xtask check-site-docs`: `current (109 files)`.
+- The build folder began as hard links to another worktree's, so the logs were checked: every lumap crate was
+  compiled from this worktree, and the libraries the tests linked are not shared.
+
+Fixed: `names_tests::the_real_app_has_names_and_its_tests_have_none` refused any file with "test" in its name. This
+change reads `test_shot.rs`, a card of the app, on purpose, so the old assertion was wrong; it now asks `is_for_tests`,
+and checks that *Test shot* is found. Pages regenerated (34 files).
+
+Review: `check-docs` takes about 5 s of processor time (its 21 minutes on the clock were the wait for a build slot).
+It passes on the tree with the other changes merged. The deleted `the_docs_count_the_looks_right` only pinned the
+number 59; `count_rules` compares the pages with the list. In the consistency plan `prove`'s text is kept, with `-`
+for the one long dash.

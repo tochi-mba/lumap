@@ -113,3 +113,26 @@ Run first:
 Most likely to fail to compile: `vision_share_tests.rs` (private fields of `Vision` and `Shared`
 through `use super::*`), `eyes.rs` `share_eye` (the guard and the `Weak` upgrades), and
 `expect.rs` `observe` (`self.only_told` read while `self.projectors` is borrowed).
+
+## Proved 2026-12-22
+
+Run on 2026-12-22 on the merged batch (copilot, overgrowth, draw-thread, docs, clocks):
+
+- `cargo check --workspace --all-features --tests`: `Finished` in 8m 55s, no warning.
+- `cargo clippy --workspace --all-features --all-targets -- -D warnings`: `Finished` in 2m 35s, exit 0.
+- `cargo nextest run -p lumap-vision -p lumap-session -p lumap-core -p xtask --all-features --no-fail-fast`:
+  `3507 tests run: 3490 passed (3 slow), 17 failed, 10 skipped`. 15 of the 17 are in CI's list of failures on the
+  base; the other two were this batch's and are fixed (`prints`, `names_tests`).
+- After those fixes: `cargo nextest run -p xtask --all-features`: `105 tests run: 105 passed`;
+  `cargo xtask check-docs`: `docs agree with the code`; `cargo xtask check-site-docs`: `current (109 files)`.
+- The build folder began as hard links to another worktree's, so the logs were checked: every lumap crate was
+  compiled from this worktree, and the libraries the tests linked are not shared.
+
+Fixed: nothing; it compiled and passed as written.
+
+Review: `share_eye` holds only `Weak`, the worker keeps the delay it was told, and no existing test was changed. The
+sharing tests fail if a feed copies again; the `only_told` test fails if the flag is not heeded.
+
+Not covered by a test: that the worker's `run()` sets `only_told`. The fit needs seconds of a moving look through a
+running worker, so a real test of it is not small. Not timed: `what_one_feed_costs...` was not run, so the saving is
+still arithmetic. Not tried with a camera.

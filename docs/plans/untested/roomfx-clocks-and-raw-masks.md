@@ -96,3 +96,25 @@ For the lane, first:
 5. `cargo run --release -p lumap-vision --example room_fx_bench`
 
 Most likely to fail to compile: `SteadyMask::settle_with` (borrows, and clippy on its loops); the `frame` closure in `the_outline_round_someone_standing_still_holds_steady_in_a_noisy_camera` (`portals.rs`: it borrows `out`, which is used again after its last call); `examples/room_fx_bench.rs` (clippy).
+
+## Proved 2026-12-22
+
+Run on 2026-12-22 on the merged batch (copilot, overgrowth, draw-thread, docs, clocks):
+
+- `cargo check --workspace --all-features --tests`: `Finished` in 8m 55s, no warning.
+- `cargo clippy --workspace --all-features --all-targets -- -D warnings`: `Finished` in 2m 35s, exit 0.
+- `cargo nextest run -p lumap-vision -p lumap-session -p lumap-core -p xtask --all-features --no-fail-fast`:
+  `3507 tests run: 3490 passed (3 slow), 17 failed, 10 skipped`. 15 of the 17 are in CI's list of failures on the
+  base; the other two were this batch's and are fixed (`prints`, `names_tests`).
+- After those fixes: `cargo nextest run -p xtask --all-features`: `105 tests run: 105 passed`;
+  `cargo xtask check-docs`: `docs agree with the code`; `cargo xtask check-site-docs`: `current (109 files)`.
+- The build folder began as hard links to another worktree's, so the logs were checked: every lumap crate was
+  compiled from this worktree, and the libraries the tests linked are not shared.
+
+Fixed: `examples/room_fx_bench.rs` prints, so it is on the list in `xtask/src/prints.rs`, like the other benches.
+
+Review: the clocks are `f64` and wrapped before they are cut, the mask allocates nothing once it runs, and the two
+callers in `lumap-session` give real seconds. All ten new tests pass; by reading, those of the clocks, the wander, the
+outline, the water and the contours fail on the old code, which was not run against them.
+
+Not proved here: the bench was not run, so the mask's cost is unknown; no film, no camera, no rig.

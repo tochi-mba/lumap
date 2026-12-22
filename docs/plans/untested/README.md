@@ -81,3 +81,7 @@ Kept by the proving lanes; one line a change, newest last.
 | Change | Crew | Stands at | Evidence (command and its summary line) |
 |---|---|---|---|
 | copilot-model-and-photo-consent-are-true (the model half) | 1 | compiles, reviewed; `lumap-session` tests pass, `lumap-app` tests not run yet | `cargo nextest run -p lumap-session --all-features --no-fail-fast -E 'test(/assistant\|settings/)'`: 117 tests run: 116 passed, 1 failed (`private_here`, failed before) |
+| roomfx-overgrowth-fills-the-wall | 1 | tests pass, reviewed | batch 1 test run (3507 run, 3490 passed; 15 of 17 failures are old, 2 fixed since); its three tests pass. Commands in its file |
+| draw-thread-stops-copying-scans-and-projects | 1 | tests pass, reviewed | batch 1 test run (3507 run, 3490 passed; 15 of 17 failures are old, 2 fixed since); its four tests pass; `only_told` in `run()` is not covered. Commands in its file |
+| docs-dead-labels-and-the-list-that-excuses-them | 1 | tests pass, reviewed | batch 1 test run (3507 run, 3490 passed; 15 of 17 failures are old, 2 fixed since); `cargo nextest run -p xtask --all-features`: 105 run, 105 passed; `check-docs` and `check-site-docs` pass. Commands in its file |
+| roomfx-clocks-and-raw-masks | 1 | tests pass, reviewed | batch 1 test run (3507 run, 3490 passed; 15 of 17 failures are old, 2 fixed since); its ten tests pass; the bench was not run. Commands in its file |

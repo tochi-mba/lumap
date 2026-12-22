@@ -113,3 +113,27 @@ For the lane, first:
 Most likely to fail to compile: `covered` in `vines_tests.rs` (`u32` index sums and the closures over
 `&u32`); `ages` there (a private method called through a filter's `&&Seg`); `segments()` in `vines.rs`
 (a closure over `self` in a returned iterator, which needs edition 2021 captures).
+
+## Proved 2026-12-22
+
+Run on 2026-12-22 on the merged batch (copilot, overgrowth, draw-thread, docs, clocks):
+
+- `cargo check --workspace --all-features --tests`: `Finished` in 8m 55s, no warning.
+- `cargo clippy --workspace --all-features --all-targets -- -D warnings`: `Finished` in 2m 35s, exit 0.
+- `cargo nextest run -p lumap-vision -p lumap-session -p lumap-core -p xtask --all-features --no-fail-fast`:
+  `3507 tests run: 3490 passed (3 slow), 17 failed, 10 skipped`. 15 of the 17 are in CI's list of failures on the
+  base; the other two were this batch's and are fixed (`prints`, `names_tests`).
+- After those fixes: `cargo nextest run -p xtask --all-features`: `105 tests run: 105 passed`;
+  `cargo xtask check-docs`: `docs agree with the code`; `cargo xtask check-site-docs`: `current (109 files)`.
+- The build folder began as hard links to another worktree's, so the logs were checked: every lumap crate was
+  compiled from this worktree, and the libraries the tests linked are not shared.
+
+Merged by hand in one place: `prove` blooms on `drive.hit()` (the raw beat and *Big moment now*), the branch on the
+sized beat; the merge keeps `drive.hit()` and takes the branch's pace. Nothing else was changed.
+
+Review: does what the to-do asks but for the 2 s wither, which stays on it. All three new tests pass, and by reading
+each fails on the old code: two on the reuse of glowing segments, one on the `f32` clock. The old code was not run
+against them.
+
+Not proved here: the frame time with the plant full (the measurement was not run), how it looks on film, the rig. An
+open net over about two thirds of the wall is accepted for now by the lead; look at it on the real wall.

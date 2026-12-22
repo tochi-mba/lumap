@@ -30,3 +30,5 @@ No new control and no new words. Nothing changes in a saved show. CHANGELOG line
 - None expected: internal, with a CHANGELOG line.
 
 Note (2026-12-22, worktree-agent-acd4528e44497b3b2): Written 2026-12-22, not built or run: see docs/plans/untested/roomfx-clocks-and-raw-masks.md
+
+Note (2026-12-22, prove): Proved: tests pass, reviewed. Overgrowth's f64 clock and its 30-day test are in with roomfx-overgrowth-fills-the-wall, so that part is done. Also left, from the second reading: run room_fx_bench for the mask's cost; Relief contours' line 0 lights and goes out within tens of milliseconds round each wrap (12.5 s) where the ground is nearly flat, look on film; no test counts flashes on the steadied border; on the rig, whether a real camera's blocky noise still fizzes (raise SETTLE) and whether a finger still shows.

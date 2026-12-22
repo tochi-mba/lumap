@@ -20,3 +20,5 @@ Performance audit 2026-12-22, read from the code, nothing timed: every cost is a
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U15: camera-expectation-off-frame-loop touches the same files (the render beside the copies); take them one after the other, not at once.
 
 Note (2026-12-22, worktree-agent-ad37c7bf2f801b2e8): Written 2026-12-22, not built or run: see docs/plans/untested/draw-thread-stops-copying-scans-and-projects.md
+
+Note (2026-12-22, prove): The camera feed's part is proved: tests pass, reviewed. Also left: a test that the worker's run() sets Expect::only_told, and the timing of one feed before and after (what_one_feed_costs_with_a_full_hd_camera).
