@@ -43,7 +43,10 @@ Start the phone remote with *Start remote* on the **Phone remote** card (Perform
 (an invite link or a PIN, so it carries its own phone token) is an owner or room phone. A request
 with the full or room token and no paired phone, which is what a script, an SDK client or an AI
 sends, is an **outside AI**: it gets the companion's first group, its asks-first requests wait for
-the owner's yes, and its own "yes" on `/api/companion/tell` counts for nothing. The companion's
+the owner's yes, and its own "yes" on `/api/companion/tell` counts for nothing. The question that
+waits is `question` in `GET /api/companion` (`{"id", "text"}`, or `null`). A page that shows it
+sends that id back beside its words (`{"text": "yes", "question": 7}`, `0` when it shows none), and
+a yes or no then answers that question only. The companion's
 own settings stay with the owner in lumap, so over HTTP `vision` and `surfaces` are refused, and
 `avatar`, `avatar_rig` and deleting keep-out places wait for the owner's yes:
 

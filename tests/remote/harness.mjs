@@ -16,7 +16,7 @@ export const HTML = asset('remote.html');
 export const CSS = asset('remote.css');
 // `load({ panels: ['remote-pocket.js'] })` runs those panels too.
 export const PAGE_SCRIPTS = [
-  'remote.js', 'remote-live.js', 'remote-link.js', 'remote-show.js', 'remote-companion.js',
+  'remote.js', 'remote-live.js', 'remote-link.js', 'remote-invite.js', 'remote-show.js', 'remote-companion.js',
   'remote-play.js', 'remote-window.js', 'remote-photo.js', 'remote-home.js',
   'remote-ask.js',
 ];
@@ -379,14 +379,15 @@ export function showState(over = {}) {
 
 // Loads the page. `options`: `search` (the link's query), `eventSource: false`, `vibrate`,
 // `wakeLock` (true or 'refused'), `speech`, `sensor`, `secure` (what `isSecureContext` says;
-// left out, the page is not told), `hostname`.
+// left out, the page is not told), `hostname`, `replies` (`{url: {status, body}}`, there before the
+// page asks anything), `down` (lumap cannot be reached from the start).
 export function load(options = {}) {
   const clock = makeClock();
   const root = parse(HTML);
   const body = select(root, 'body')[0];
   const streams = [];
   const requests = [];
-  const net = { down: false, state: showState(), replies: new Map() };
+  const net = { down: !!options.down, state: showState(), replies: new Map(Object.entries(options.replies || {})) };
   const answers = { confirm: true };
   const seen = {
     vibrations: [], wake: [], sentinels: [], confirms: [], replaced: [], recognitions: [], sensors: [], videos: [],

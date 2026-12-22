@@ -194,10 +194,10 @@ test('Companion One-Box sends /api/companion/tell, renders turns, and fires quic
   await settle();
 
   assert.deepEqual(tapless(h.posts()), [
-    ['/api/companion/tell', { text: 'dim the wall' }],
-    ['/api/companion/tell', { text: 'quiet for an hour' }],
-    ['/api/companion/tell', { text: 'hide' }],
-    ['/api/companion/tell', { text: 'undo all that' }],
+    ['/api/companion/tell', { text: 'dim the wall', question: 0 }],
+    ['/api/companion/tell', { text: 'quiet for an hour', question: 0 }],
+    ['/api/companion/tell', { text: 'hide', question: 0 }],
+    ['/api/companion/tell', { text: 'undo all that', question: 0 }],
   ]);
 });
 

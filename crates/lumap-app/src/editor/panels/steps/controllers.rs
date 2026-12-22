@@ -7,6 +7,8 @@ use eframe::egui::{self, Color32, RichText};
 
 use super::remote_help::reachability_help;
 
+#[path = "invite_links.rs"]
+pub mod invite_links;
 #[path = "party_over.rs"]
 mod party_over;
 
@@ -329,8 +331,8 @@ pub struct KnownPhonesUiState {
     pub pending: Vec<PendingPhoneRow>,
     /// Whether newly created invitations stay open `"Until I close it"` (`true`) vs `"10 minutes"`.
     pub invite_until_closed: bool,
-    /// Copyable guest invite link (`?invite=...`) created in this session, when any.
-    pub invite_link: Option<String>,
+    /// The invite links that are open now.
+    pub invites: Vec<invite_links::InviteRow>,
     /// Optional active single-use 10-minute role-scoped PIN `(role, 6-digit pin)`.
     pub role_pin: Option<(lumap_control::web::RemoteRole, String)>,
 }
@@ -347,8 +349,13 @@ pub enum KnownPhonesUiAction {
     /// Owner pressed **Party's over** and then **End the party** to revoke every Guest and Game
     /// phone and link.
     PartyOver,
-    /// Owner changed invitation lifetime (`true` = Until I close it, `false` = 10 minutes).
+    /// Owner chose how long the next invite link stays open (`true` = Until I close it,
+    /// `false` = 10 minutes).
     SetInviteUntilClosed(bool),
+    /// Owner pressed **Make an invite link** for this remote.
+    MakeInvite(lumap_control::web::RemoteRole),
+    /// Owner pressed **Close this link** on the invitation with this id.
+    CloseInvite(String),
     /// Owner requested a single-use 10-minute PIN for `role`.
     GenerateRolePin(lumap_control::web::RemoteRole),
 }
@@ -427,14 +434,14 @@ fn invite_and_pin_controls(
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Link stays open").weak().small());
         if crate::theme::choice(ui, !snap.invite_until_closed, "10 minutes")
-            .on_hover_text("New phone links expire after 10 minutes.")
+            .on_hover_text("The next link you make ends after 10 minutes.")
             .clicked()
             && snap.invite_until_closed
         {
             push_known_phone_action(ui.ctx(), KnownPhonesUiAction::SetInviteUntilClosed(false));
         }
         if crate::theme::choice(ui, snap.invite_until_closed, "Until I close it")
-            .on_hover_text("Keep the invitation link open until you close it.")
+            .on_hover_text("The next link you make stays open until you press Close this link.")
             .clicked()
             && !snap.invite_until_closed
         {
@@ -442,6 +449,7 @@ fn invite_and_pin_controls(
         }
     });
     ui.horizontal_wrapped(|ui| {
+        invite_links::make_button(ui, selected_role);
         if ui
             .button("Make 10-minute PIN")
             .on_hover_text(format!(
@@ -458,16 +466,8 @@ fn invite_and_pin_controls(
         if let Some((pin_role, pin_code)) = &snap.role_pin {
             ui.monospace(format!("{} PIN: {pin_code}", pin_role.label()));
         }
-        if let Some(link) = &snap.invite_link {
-            if ui
-                .small_button("Copy invite link")
-                .on_hover_text("Copies the Guest invite link.")
-                .clicked()
-            {
-                ui.ctx().copy_text(link.clone());
-            }
-        }
     });
+    invite_links::rows(ui, snap);
 }
 
 fn pending_phone_rows(ui: &mut egui::Ui, pending: &[PendingPhoneRow]) {
@@ -872,7 +872,7 @@ mod tests {
                     code: "42".into(),
                 }],
                 invite_until_closed: false,
-                invite_link: None,
+                invites: Vec::new(),
                 role_pin: None,
             },
         );
@@ -917,7 +917,7 @@ mod tests {
                 ],
                 pending: Vec::new(),
                 invite_until_closed: true,
-                invite_link: None,
+                invites: Vec::new(),
                 role_pin: Some((lumap_control::web::RemoteRole::Guest, "123456".into())),
             },
         );

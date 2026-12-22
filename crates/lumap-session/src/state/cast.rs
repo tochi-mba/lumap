@@ -1,5 +1,9 @@
 //! Session state for Phone Cast & Aim-and-Flick media/link casting, sandboxed temporary
-//! upload cache, customizable Surface Drop conflict execution, 5 s Undo, and temporary overlays.
+//! upload cache, customizable Surface Drop conflict execution and temporary overlays.
+//! Taking one off again is in `cast_undo.rs`.
+
+#[path = "cast_undo.rs"]
+mod undo;
 
 use super::ambient::{Content, Put};
 use super::Editor;
@@ -75,16 +79,17 @@ pub enum CastOutcome {
 struct TemporaryCastEntry {
     cast_id: String,
     piece_id: String,
-    _surface_id: String,
+    surface_id: String,
     expires_at_s: Option<f64>,
     previous_piece_id: Option<String>,
+    /// What taking it off again needs; the newest casts keep it.
+    change: Option<undo::CastChange>,
 }
 
 #[derive(Debug, Default)]
 struct CastSessionStore {
     entries: Vec<TemporaryCastEntry>,
     queues: HashMap<String, Vec<String>>,
-    last_cast_undo_available: bool,
     seq: u64,
 }
 
@@ -192,6 +197,7 @@ impl Editor {
     /// Promotes a temporary cast item (`"Keep in room"`): it no longer expires, and a photo or
     /// film sent from a phone is copied out of the temp folder (see [`Self::keep_cast_file`]).
     pub fn pin_cast_to_room(&mut self, cast_id: &str) -> bool {
+        let stands = self.cast_stands(cast_id);
         let piece = with_cast_mut(self.session_id, |st| {
             st.entries
                 .iter_mut()
@@ -205,6 +211,9 @@ impl Editor {
             return false;
         };
         self.keep_cast_file(&piece_id);
+        if stands {
+            self.note_cast_kept(cast_id);
+        }
         self.keep_room_ambient();
         true
     }
@@ -296,15 +305,16 @@ impl Editor {
             });
         }
 
+        let (before, was_on) = (
+            self.project.ambient.pieces.clone(),
+            self.project.ambient.enabled,
+        );
         let (bumped_to, target_zone, prev_piece) =
             self.apply_cast_conflict_policy(policy, &req.surface_id, &occupants);
 
-        let seq = with_cast_mut(self.session_id, |st| {
-            st.seq += 1;
-            st.seq
-        });
-        let cast_id = req.cast_id.unwrap_or_else(|| format!("cast-{seq}"));
-        let piece_id = format!("cast-{}-{seq}", req.kind.slug());
+        let (seq, piece_id) = self.fresh_cast_piece(req.kind);
+        // Never the shape of the web door's ids (`cast-7`), so no phone's cast is mistaken for it.
+        let cast_id = req.cast_id.unwrap_or_else(|| format!("here-{seq}"));
         let content = build_cast_content(req.kind, &validated_payload, req.title.as_deref());
         let put = Put {
             id: piece_id,
@@ -320,15 +330,17 @@ impl Editor {
 
         let expires_at_s = (policy == ConflictPolicy::TemporaryOverlay)
             .then(|| req.now_s + f64::from(overlay_secs.max(5)));
+        let change = undo::CastChange::made(before, was_on, &self.project, &placed_id);
         with_cast_mut(self.session_id, |st| {
-            st.last_cast_undo_available = true;
             st.entries.push(TemporaryCastEntry {
                 cast_id: cast_id.clone(),
                 piece_id: placed_id,
-                _surface_id: req.surface_id.clone(),
+                surface_id: req.surface_id.clone(),
                 expires_at_s,
                 previous_piece_id: prev_piece,
+                change: Some(change),
             });
+            undo::keep_newest(st);
         });
 
         self.play_cast_landing_cue(&req.surface_id, &format!("Cast {}", req.kind.label()));
@@ -339,6 +351,18 @@ impl Editor {
             bumped_to_surface: bumped_to,
             undo_available: true,
         })
+    }
+
+    /// The next cast's number and its piece's id: one no piece in the room has, since the
+    /// numbers start again with lumap and a cast kept in the room keeps its id.
+    fn fresh_cast_piece(&mut self, kind: CastKind) -> (u64, String) {
+        let named = |seq: u64| format!("cast-{}-{seq}", kind.slug());
+        let mut seq = with_cast(self.session_id, |st| st.seq) + 1;
+        while self.project.ambient.piece(&named(seq)).is_some() {
+            seq += 1;
+        }
+        with_cast_mut(self.session_id, |st| st.seq = seq);
+        (seq, named(seq))
     }
 
     fn apply_cast_conflict_policy(
@@ -404,23 +428,6 @@ impl Editor {
             | ConflictPolicy::StackQueue => {}
         }
         (bumped_to, target_zone, prev_piece)
-    }
-
-    /// Reverts the most recent cast placement (5 s Undo toast on phone & desktop).
-    pub fn undo_last_cast(&mut self) -> bool {
-        let can = with_cast(self.session_id, |st| st.last_cast_undo_available);
-        if !can {
-            return false;
-        }
-        let undone = self.undo();
-        if undone {
-            with_cast_mut(self.session_id, |st| {
-                st.last_cast_undo_available = false;
-                let _ = st.entries.pop();
-            });
-            self.remote_dirty = true;
-        }
-        undone
     }
 
     /// Expires finished `TemporaryOverlay` casts and restores their underlying wall piece.
@@ -498,7 +505,7 @@ impl Editor {
                 }
             }
             CastRouteAction::PinCast { cast_id } => Ok(self.pin_cast_to_room(&cast_id)),
-            CastRouteAction::UndoCast => Ok(self.undo_last_cast()),
+            CastRouteAction::UndoCast { cast_id } => self.take_back_cast(&cast_id).map(|()| true),
             CastRouteAction::UpdateRules { rules } => {
                 Ok(self.edit_cast_rules("Update Phone Cast drop rules", |c| {
                     *c = rules.clone();
@@ -660,7 +667,10 @@ mod tests {
             .zone
             .is_some());
         assert!(ed.pin_cast_to_room(&cast_id));
-        assert!(ed.undo_last_cast());
+        assert_eq!(ed.take_back_cast(&cast_id), Ok(()));
+        let clock = ed.project.ambient.piece("desk-clock").unwrap();
+        assert!(clock.zone.is_none(), "the clock has its whole wall again");
+        assert_eq!(ed.project.ambient.pieces.len(), 1);
     }
 
     #[test]
@@ -746,5 +756,8 @@ mod tests {
         assert!(kept.is_file());
         // The kept piece no longer expires.
         assert_eq!(ed.tick_cast_overlays(1.0e9), 0);
+        // Keeping it changed nothing on the wall, so it can still be taken off again.
+        assert_eq!(ed.take_back_cast("cast-keep"), Ok(()));
+        assert!(ed.project.ambient.pieces.is_empty());
     }
 }

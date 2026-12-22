@@ -1,3 +1,4 @@
+use super::RemoteCommand;
 use serde::Deserialize;
 use std::sync::Mutex;
 
@@ -15,18 +16,25 @@ struct CompanionMoveBody {
 #[serde(default)]
 struct CompanionTellBody {
     text: String,
+    /// The question on the page that sends it (`0` for none); left out by a script.
+    question: Option<u64>,
 }
 
 /// Validates and trims the request body for `POST /api/companion/tell`.
-/// Coordinator routes (`routes.rs`) can pass the returned message straight into
-/// `RemoteCommand::CompanionTell(text)`.
-pub(crate) fn parse_companion_tell(body: &str) -> Result<String, String> {
+/// With `question` a yes or no in it answers that question only.
+pub(crate) fn parse_companion_tell(body: &str) -> Result<RemoteCommand, String> {
     let b: CompanionTellBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
     let trimmed: String = b.text.trim().chars().take(2000).collect();
     if trimmed.is_empty() {
         return Err("message must not be empty".into());
     }
-    Ok(trimmed)
+    Ok(match b.question {
+        Some(question) => RemoteCommand::CompanionAnswer {
+            question,
+            text: trimmed,
+        },
+        None => RemoteCommand::CompanionTell(trimmed),
+    })
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -356,13 +364,26 @@ pub(crate) fn companion_ambient_change(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_companion_tell;
+    use super::{parse_companion_tell, RemoteCommand};
 
     #[test]
     fn parse_companion_tell_trims_and_rejects_empty_bodies() {
         assert_eq!(
-            parse_companion_tell(r#"{"text":"  put a globe on the shelf  "}"#).as_deref(),
-            Ok("put a globe on the shelf")
+            parse_companion_tell(r#"{"text":"  put a globe on the shelf  "}"#),
+            Ok(RemoteCommand::CompanionTell(
+                "put a globe on the shelf".into()
+            ))
+        );
+        assert_eq!(
+            parse_companion_tell(r#"{"text":" yes ","question":7}"#),
+            Ok(RemoteCommand::CompanionAnswer {
+                question: 7,
+                text: "yes".into()
+            })
+        );
+        assert!(
+            parse_companion_tell(r#"{"text":"yes","question":"the last"}"#).is_err(),
+            "a question it cannot read is not a yes to whatever waits"
         );
         assert!(parse_companion_tell(r#"{"text":"   "}"#).is_err());
         assert!(parse_companion_tell(r#"{"other":"x"}"#).is_err());
@@ -374,8 +395,8 @@ mod tests {
         let body = format!(r#"{{"text":"{long}"}}"#);
         let expected = "a".repeat(2000);
         assert_eq!(
-            parse_companion_tell(&body).as_deref(),
-            Ok(expected.as_str())
+            parse_companion_tell(&body),
+            Ok(RemoteCommand::CompanionTell(expected))
         );
     }
 }

@@ -20,7 +20,7 @@ pub use super::types::{
 };
 
 /// The keys of the companion's snapshot the page draws.
-const COMPANION_KEYS: [&str; 11] = [
+const COMPANION_KEYS: [&str; 12] = [
     "enabled",
     "mood",
     "placement",
@@ -32,6 +32,7 @@ const COMPANION_KEYS: [&str; 11] = [
     "quiet",
     "ambient_showing",
     "active_undo_count",
+    "question",
 ];
 
 /// The state as `role` sees it (with no seat cookie resolved). Every key is always there
@@ -589,7 +590,12 @@ mod tests {
         assert_eq!(wire["ambient"]["showing"], true);
         // The companion: what the page draws, rounded, and nothing else.
         let companion = wire["companion"].as_object().unwrap();
-        assert_eq!(companion.len(), 12);
+        assert_eq!(companion.len(), 13);
+        assert_eq!(
+            wire["companion"]["question"],
+            Value::Null,
+            "none waits, and it says so"
+        );
         assert_eq!(wire["companion"]["position"], json!([0.123, 0.5]));
         assert_eq!(wire["companion"]["target"], Value::Null);
         assert_eq!(

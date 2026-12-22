@@ -154,7 +154,7 @@ impl RemoteRole {
             | RemoteCommand::SetKeepPersonalOnPhone(_)
             | RemoteCommand::ClearPrivateInbox
             | RemoteCommand::RoomWalk(_) => self.runs_the_room(),
-            RemoteCommand::CompanionTell(text) => {
+            RemoteCommand::CompanionTell(text) | RemoteCommand::CompanionAnswer { text, .. } => {
                 self.runs_the_room() || (self == Self::Guest && guest_phrase_permitted(text))
             }
             RemoteCommand::Sketch(act) => match act {
@@ -226,6 +226,7 @@ impl RemoteRole {
             // An answer to a Co-Pilot card carries who gave it too: only the owner's counts.
             RemoteCommand::Companion(_)
             | RemoteCommand::CompanionTell(_)
+            | RemoteCommand::CompanionAnswer { .. }
             | RemoteCommand::AssistantApprove { .. } => RemoteCommand::Asked {
                 asker,
                 who: phone,
@@ -680,7 +681,9 @@ mod tests {
                 &[Full, Room][..],
             ),
             (
-                RemoteCommand::Cast(crate::web::cast::CastRouteAction::UndoCast),
+                RemoteCommand::Cast(crate::web::cast::CastRouteAction::UndoCast {
+                    cast_id: "cast-1".into(),
+                }),
                 &[Full, Room][..],
             ),
         ];
@@ -733,6 +736,10 @@ mod tests {
         )));
         assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("save the show".into())));
         assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("scan the room".into())));
+        assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionAnswer {
+            question: 3,
+            text: "scan the room".into(),
+        }));
 
         let tell = RemoteCommand::CompanionTell("dimmer".into());
         for (role, asker) in [

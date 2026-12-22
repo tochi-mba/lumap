@@ -5,12 +5,15 @@
 pub mod http;
 #[path = "phones/icons.rs"]
 pub mod icons;
+#[path = "phones/invites.rs"]
+mod invites;
 #[path = "phones/owner.rs"]
 mod owner;
 #[path = "phones/save.rs"]
 mod save;
 pub use http::handle_phones_http;
 pub use icons::*;
+pub use invites::INVITE_ENDED;
 
 use super::auth::{ct_eq, PartyCount};
 use super::roles::RemoteRole;
@@ -55,7 +58,7 @@ Ask the owner to say Party's over or remove a phone, then try again.";
 pub const MAX_PHONES_PER_INVITE: usize = 64;
 /// What a phone is told when its invitation has let in [`MAX_PHONES_PER_INVITE`] phones.
 pub const INVITE_USED_UP: &str =
-    "This invitation has let in as many phones as it can. Ask the owner for a new one.";
+    "This invitation has let in as many phones as it can. Ask the owner for a new link.";
 /// What a phone is told when too many phones are already waiting for **Allow**.
 pub const PENDING_FULL: &str =
     "Too many phones are waiting for Allow on the computer. Try again in a few minutes.";
@@ -391,7 +394,7 @@ impl PhoneStore {
             .invites
             .iter()
             .position(|e| invite_open(e, now) && ct_eq(code.as_bytes(), e.invite.code.as_bytes()))
-            .ok_or("This invitation has expired or was closed.")?;
+            .ok_or(INVITE_ENDED)?;
         let role = s.invites[at].invite.role;
         let name = resolve_phone_name(&s.phones, proposed_name);
         if Self::requires_approval(role) {

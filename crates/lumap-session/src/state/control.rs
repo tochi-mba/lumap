@@ -283,6 +283,9 @@ impl Editor {
         self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
         self.game.pads.adopt(&mut old.game.pads);
         self.rules.adopt_webhook(&mut old.rules);
+        // The pages stay open too, and may still show the old show's question: its number is
+        // never given again, so their yes answers nothing here.
+        self.bus.next_ask_id = self.bus.next_ask_id.max(old.bus.next_ask_id);
         // The remote that came along lets phones in by that list, and what a phone still has
         // waiting for the pointer's helper stays known.
         self.set_phone_store(old.phone_store());
@@ -628,6 +631,10 @@ impl Editor {
                 self.tell_companion(&text, super::companion_tell::TellFrom::Phone);
                 self.remote_dirty = true;
                 Ok(true)
+            }
+            RemoteCommand::CompanionAnswer { question, text } => {
+                let asker = lumap_core::companion::rights::CompanionAsker::GuestPhone;
+                self.answer_companion_from_page(question, &text, asker, None, now)
             }
             RemoteCommand::CompanionHush => {
                 self.hush_companion(

@@ -102,7 +102,7 @@ function applyDone(payload) {
     clearTimeout(entry.timer);
     pendingTaps.delete(payload.id);
     if (entry.settle) {
-      entry.settle({ ok: payload.ok !== false, error: payload.error || '' });
+      entry.settle({ ok: payload.ok !== false, error: payload.error || '', said: true });
       return;
     }
     clearTapVisual(entry.target, payload.id);
@@ -123,9 +123,10 @@ function clearPendingTaps() {
   pendingTaps.clear();
 }
 
-// Asks lumap for something and gives back what came of it, `{ok, error}`, for a panel that draws
-// its own answer. lumap takes a request first and says in a `done` event whether it did it, so
-// the reply alone proves nothing. `onWait` is called when lumap takes long.
+// Asks lumap for something and gives back what came of it, `{ok, error, said}`, for a panel that
+// draws its own answer. lumap takes a request first and says in a `done` event whether it did it,
+// so the reply alone proves nothing. `said` is true when the answer is lumap's own, not this
+// page's guess after no answer came. `onWait` is called when lumap takes long.
 async function askLumap(url, body, onWait) {
   const id = nextTapId();
   const headers = { 'content-type': 'application/json', 'x-lumap-action-id': id };
@@ -153,9 +154,9 @@ async function askLumap(url, body, onWait) {
     // No stream to answer on, or a lumap that answers at once.
     if (res.status === 202) return await outcome;
     drop();
-    if (res.ok) return { ok: true, error: '' };
+    if (res.ok) return { ok: true, error: '', said: true };
     const said = await res.json().catch(() => ({}));
-    return { ok: false, error: (said && said.error) || `error ${res.status}` };
+    return { ok: false, error: (said && said.error) || `error ${res.status}`, said: res.status > 0 };
   } catch (e) {
     drop();
     return { ok: false, error: (flight && flight.why) || 'lumap cannot be reached.' };
@@ -421,8 +422,11 @@ function ensureCompanionTellDom() {
   // Static One-Box markup lives in remote.html (#companion-tell-section & #companion-more).
 }
 
+// Every message says which question this page shows (0: none), so a "yes" typed or tapped here
+// never answers one that came since.
 function sendCompanionTellText(text, btn) {
-  return post('/api/companion/tell', { text }, true, btn);
+  const open = openQuestion();
+  return post('/api/companion/tell', { text, question: open ? open.id : 0 }, false, btn);
 }
 
 function renderCompanionTurns(c) {
@@ -446,52 +450,53 @@ function renderCompanionTurns(c) {
 
 // ---- the question it is waiting on ------------------------------------------------------
 
-const ASKS = /Say yes, or tap Yes in lumap\.$/; // how lumap ends a question (companion_rights.rs)
 const ASK_LAPSES_MS = 60000; // lumap gives the question up after a minute
 const ASK_SETTLE_MS = 800; // a thumb already on its way down does not answer a question that just came
 const question = { key: null, at: 0, answered: false, timer: null };
 
-// The turn lumap waits for an answer to: only ever the last one. Anything said after it, by lumap
-// or by a person, settles it or changes what a yes would mean.
+// What lumap waits for an answer to, `{id, text}`, or null. lumap says so itself, so words that
+// only look like a question never get a Yes.
 function openQuestion() {
-  const c = state.companion;
-  const turns = c && Array.isArray(c.turns) ? c.turns : [];
-  const last = turns[turns.length - 1];
-  return last && last.speaker !== 'you' && ASKS.test(String(last.text || '')) ? last : null;
+  const asked = state.companion && state.companion.question;
+  return asked && asked.id ? asked : null;
 }
 
 function renderQuestion() {
   const box = $('companion-question');
-  const turn = openQuestion();
-  const key = turn ? `${turn.id ?? ''}:${turn.text}` : null;
+  const asked = openQuestion();
+  const key = asked ? `${asked.id}:${asked.text}` : null;
   if (key !== question.key) {
     if (question.timer !== null) clearTimeout(question.timer);
     Object.assign(question, { key, at: Date.now(), answered: false, timer: null });
     if (key) question.timer = setTimeout(render, ASK_LAPSES_MS + 20);
   }
-  const waits = !!turn && !question.answered && Date.now() - question.at < ASK_LAPSES_MS;
+  const waits = !!asked && !question.answered && Date.now() - question.at < ASK_LAPSES_MS;
   box.hidden = !waits;
   $('companion-dot').hidden = !waits;
   if (!waits) return;
   // Only a phone lumap knows by name may say yes; lumap decides, this only spares a wasted tap.
   const known = typeof phoneIsKnown === 'function' ? phoneIsKnown() : null;
-  setText($('companion-question-text'), String(turn.text).replace(/ ?Say yes, or tap Yes in lumap\.$/, ''));
+  setText($('companion-question-text'), String(asked.text));
   $('companion-question-buttons').hidden = known === false;
   $('companion-question-why').hidden = known !== false;
 }
 
-async function answerQuestion(yes, btn) {
+async function answerQuestion(yes) {
   const { key } = question;
-  if (!key || question.answered || Date.now() - question.at < ASK_SETTLE_MS) return;
+  const asked = openQuestion();
+  if (!key || !asked || question.answered || Date.now() - question.at < ASK_SETTLE_MS) return;
   if (Date.now() - question.at >= ASK_LAPSES_MS) {
     render();
     return;
   }
   question.answered = true;
-  const went = await sendCompanionTellText(yes ? 'yes' : 'no', btn);
-  if (went || question.key !== key) return;
+  render();
+  const went = await askLumap('/api/companion/tell', { text: yes ? 'yes' : 'no', question: asked.id });
+  if (went.ok) return;
+  // lumap's own words when it took no answer: the question changed, lapsed or was answered.
+  toast(went.said ? went.error : 'Your answer did not arrive. Look whether lumap still waits for one.', 'bad');
+  if (question.key !== key) return;
   question.answered = false;
-  toast('Your answer did not arrive. lumap still waits for one.', 'bad');
   render();
 }
 
@@ -582,8 +587,8 @@ function syncViewTimer() {
 
 function bindCompanion() {
   ensureCompanionTellDom();
-  onTap($('companion-yes'), () => answerQuestion(true, $('companion-yes')));
-  onTap($('companion-no'), () => answerQuestion(false, $('companion-no')));
+  onTap($('companion-yes'), () => answerQuestion(true));
+  onTap($('companion-no'), () => answerQuestion(false));
   const tell = async () => {
     const input = $('companion-tell-text');
     const send = $('companion-tell-send');
@@ -593,11 +598,7 @@ function bindCompanion() {
     send.disabled = true;
     try {
       const ok = await sendCompanionTellText(text, send);
-      if (ok) {
-        if (input.value.trim() === text) input.value = '';
-      } else {
-        toast('Not sent, try again', 'bad');
-      }
+      if (ok && input.value.trim() === text) input.value = ''; // `post` says why not
     } finally {
       send.disabled = false;
     }

@@ -414,6 +414,7 @@ Close Mini-Window
 Close output menu
 Close settings
 Close the kit dialog
+Close this link
 Closes this camera and opens it again
 Closes this. Escape does the same
 Coach tips bar
@@ -1096,6 +1097,7 @@ Main
 Main camera
 Main display
 Make a projector for it
+Make an invite link
 Make a show by itself
 Make a surface
 Make one projector per display

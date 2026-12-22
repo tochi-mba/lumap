@@ -411,9 +411,19 @@ pub enum RemoteCommand {
     CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
     /// Unified natural-language message sent to the companion (`POST /api/companion/tell`).
     CompanionTell(String),
+    /// A message to the companion from a page that shows the question it waits on, with the
+    /// question that was on that page (`POST /api/companion/tell` with `question`): a yes or a
+    /// no in it answers that question and never a newer one. Anything else in it is an ordinary
+    /// `CompanionTell`.
+    CompanionAnswer {
+        /// The id of the question on the page, `0` when it showed none.
+        question: u64,
+        /// What was said.
+        text: String,
+    },
     /// A companion request with who asked it, so the companion's rights
     /// (`lumap_core::companion::rights`) treat it as that person: the phone remote wraps every
-    /// `Companion`, `CompanionTell` and `AssistantApprove` it accepts in this, and a paired
+    /// `Companion`, `CompanionTell`, `CompanionAnswer` and `AssistantApprove` it accepts in this, and a paired
     /// phone's ambient change (see `RemoteRole::asked`). A companion request without it is an
     /// outside AI's, and a bare `AssistantApprove` is never taken.
     Asked {

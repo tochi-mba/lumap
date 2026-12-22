@@ -18,6 +18,8 @@ function choose(h, file) {
   fire(h.$('photo-file'), 'change');
 }
 
+// What lumap answers an upload with: the photo's own id.
+const sentAs = (h, id) => h.net.replies.set('/api/cast/upload', { status: 200, body: { ok: true, cast_id: id } });
 const uploads = h => h.requests.filter(r => r.url === '/api/cast/upload');
 
 test('a chosen photo is shown first and goes only when the named wall is pressed', async () => {
@@ -42,13 +44,14 @@ test('a chosen photo is shown first and goes only when the named wall is pressed
 
 test('it can be taken off again for five seconds, and not after', async () => {
   const h = await roomPage();
+  sentAs(h, 'cast-7');
   choose(h, hills);
   h.tap(h.$('photo-send'));
   await settle();
   assert.equal(shown(h.$('photo-undo')), true);
   h.tap(h.$('photo-undo'));
   await settle();
-  assert.deepEqual(h.posts().at(-1), ['/api/cast/undo', {}]);
+  assert.deepEqual(h.posts().at(-1), ['/api/cast/undo', { cast_id: 'cast-7' }]);
   assert.match(h.$('photo-says').textContent, /Taken off Bed wall/);
 
   h.tap(h.$('photo-close'));
@@ -57,6 +60,30 @@ test('it can be taken off again for five seconds, and not after', async () => {
   await settle();
   await h.clock.advance(5001);
   assert.equal(shown(h.$('photo-undo')), false);
+});
+
+test('a wall changed since is said, and lumap is not doubted when it answered', async () => {
+  const h = await roomPage();
+  sentAs(h, 'cast-8');
+  h.net.replies.set('/api/cast/undo', { status: 202, body: { id: 'x' } });
+  choose(h, hills);
+  h.tap(h.$('photo-send'));
+  await settle();
+  h.tap(h.$('photo-undo'));
+  await settle();
+  const { action } = h.requests.find(r => r.url === '/api/cast/undo');
+  await h.push('done', { id: action, ok: false, error: 'That wall was changed after this was sent, so nothing was taken off.' });
+  assert.equal(h.$('photo-says').textContent, 'That wall was changed after this was sent, so nothing was taken off.');
+  assert.equal(h.$('photo-says').classList.contains('bad'), true);
+});
+
+test('without the id of what was sent there is nothing to take back', async () => {
+  const h = await roomPage();
+  choose(h, hills);
+  h.tap(h.$('photo-send'));
+  await settle();
+  assert.match(h.$('photo-says').textContent, /Sent to Bed wall/);
+  assert.equal(shown(h.$('photo-undo')), false, 'an undo that names nothing could undo anything');
 });
 
 test('a photo on its way is given up when the sheet is closed', async () => {

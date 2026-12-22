@@ -1,7 +1,8 @@
 // lumap phone remote: live sync, roles, tabs, the thumb bar and the Show and Room tabs.
-// remote-live.js (how an update meets a person's hands), remote-companion.js (the Companion and
-// Game tabs), remote-window.js (web pages and shared windows), remote-photo.js (a photo for a wall)
-// and remote-home.js (what the Room tab shows first) load after this file, then
+// remote-live.js (how an update meets a person's hands), remote-link.js and remote-invite.js (how a
+// phone is let in, or not), remote-companion.js (the Companion and Game tabs), remote-window.js (web
+// pages and shared windows), remote-photo.js (a photo for a wall) and remote-home.js (what the Room
+// tab shows first) load after this file, then
 // remote-ask.js, which adds the Ask tab and starts the page with boot().
 // No framework and no build step: lumap-control serves this file as it is.
 'use strict';
@@ -848,8 +849,10 @@ function boot() {
     () => state.params['/show/blackout'] ? 'Keep holding to release the blackout' : 'Keep holding to black out',
     undefined, BLACKOUT_SLIP_PX);
   bindPage();
+  const invited = takeInvite();
   applyRole(readLink());
   switchTab(activeTab);
-  connect();
+  if (invited) joinByInvite();
+  else connect();
   keepAwake();
 }
