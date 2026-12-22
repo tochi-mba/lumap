@@ -132,10 +132,14 @@ again, but nothing looks at its picture, and a picture it sent before is not kep
 
 Camera pictures, scans and recordings stay on this computer: scans in `<show>.scan/`, takes in
 `recordings` beside the show file. Every scan keeps a few photos of your room in its folder, in
-colour and in grey, because lumap needs them to show the room and to use the scan again; the scan's
-window says so while it runs. *Keep this scan's photos* keeps all the others too ([Keep a scan's
-photos](scan.md#keep-a-scans-photos)). The scans of a show you have not saved wait in a temporary
-folder until you save it. *Check projector drift* keeps no photo. The camera only runs while
+colour and in grey, and two in grey from every other camera that helps, because lumap needs them to
+show the room and to use the scan again; the scan's window says so while it runs. *Keep this scan's
+photos* keeps all the others of the main camera too ([Keep a scan's
+photos](scan.md#keep-a-scans-photos)). The scans of a show you have not saved are in a temporary
+folder. Saving the show copies them beside its file, and the first ones stay in the temporary folder
+for at least 30 days. *Check projector drift* keeps no photo. A program that records through the
+[lab](../developers/lab.md), and a proof sheet, keep pictures in the lab's folder: *Camera on* names
+it while they do. The camera only runs while
 something uses it. Three things can send a picture further, and each is off until you turn it on:
 
 - **The Co-Pilot.** It sends a room photo to Claude only with *Allow sending room photos to

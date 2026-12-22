@@ -271,14 +271,38 @@ fn while_a_scan_runs_the_mark_says_what_it_keeps_and_where_and_not_that_nothing_
 }
 
 #[test]
-fn a_scan_of_a_show_never_saved_says_its_photos_wait_for_the_save() {
+fn a_scan_of_a_show_never_saved_says_its_photos_stay_in_a_temporary_folder() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();
     let mut h = saved_with_list_open("Camera of an unsaved show (mark test)", dir.path());
     h.state_mut().editor.path = None;
     scan(&mut h, Kind::Full);
-    let keeps = "The scan keeps a few photos of your room, in a temporary folder until you save \
-                 the show.";
+    let keeps = "The scan keeps a few photos of your room, in a temporary folder for at least 30 \
+                 days, also after you save the show.";
+    assert_eq!(on_screen(&h, keeps), 2);
+
+    // The photos of a walkaround spot are not on the disk before the show is.
+    let scan = h.state_mut().scan.as_mut().unwrap();
+    scan.for_spot("spot-1".into());
+    h.run_steps(2);
+    let keeps = "The scan keeps a few photos of your room, in memory until you save the show, and \
+                 then beside its file.";
+    assert_eq!(on_screen(&h, keeps), 2);
+}
+
+#[test]
+fn a_scan_asked_to_keep_its_photos_says_so_before_it_takes_the_first() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_with_list_open("Camera of a scan that keeps all (mark test)", dir.path());
+    let app = h.state_mut();
+    app.panels.tapes.keep = true;
+    let started = app.start_scan(Kind::Full, Some("left"), Instant::now());
+    assert_eq!(started, Ok(()));
+    assert_eq!(app.scan.as_ref().unwrap().photos_kept(), None);
+    h.run_steps(2);
+    let keeps = "The scan keeps every photo it takes of your room, in the folder gala.scan, \
+                 beside the show's file.";
     assert_eq!(on_screen(&h, keeps), 2);
 }
 
@@ -289,11 +313,13 @@ fn after_a_scan_the_mark_says_where_its_photos_are_and_a_drift_check_keeps_none(
     let mut h = saved_with_list_open("Camera after a scan (mark test)", dir.path());
     let mut done = leaning_scan("left");
     done.folder = dir.path().join("gala.scan").join("left");
+    std::fs::create_dir_all(&done.folder).unwrap();
+    std::fs::write(done.folder.join("camera.png"), b"a photo").unwrap();
     let editor = &mut h.state_mut().editor;
     editor.project.outputs[0].scan = Some(done.folder.to_string_lossy().into());
     editor.scans.put(done);
     h.run_steps(2);
-    let kept = "Photos of your room from your scan are kept in the folder gala.scan, beside the \
+    let kept = "Photos of your room from scans are kept in the folder gala.scan, beside the \
                 show's file.";
     assert_eq!(on_screen(&h, kept), 1);
     assert_eq!(on_screen(&h, NOT_RECORDED), 1, "nothing is, now");
@@ -313,10 +339,14 @@ fn a_program_that_keeps_the_cameras_pictures_is_named_and_not_called_nothing() {
     // The press on the mark was a person's, and a person comes first.
     app.lab.plugin_handle().lock().unwrap().person_at = None;
     let _answer = app.lab.submit(LabRequest::Record { seconds: 60.0 });
-    let keeps = "A program keeps pictures from the camera on this computer, through the lab.";
+    let keeps = format!(
+        "The lab keeps pictures from the camera on this computer, for a program or a proof \
+         sheet, in {}.",
+        dir.path().display()
+    );
     assert!(eventually(|| {
         h.run_steps(1);
-        on_screen(&h, keeps) == 1
+        on_screen(&h, &keeps) == 1
     }));
     assert_eq!(on_screen(&h, NOT_RECORDED), 0);
 }

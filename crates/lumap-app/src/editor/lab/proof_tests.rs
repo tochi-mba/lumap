@@ -355,6 +355,7 @@ fn proof_warns_and_waits_up_to_20s_when_presence_sees_someone() {
         app.lab = lab;
         assert!(rx.try_recv().is_err());
     }
+    assert!(app.lab.keeps_pictures(), "a proof sheet's photos are kept");
     assert!(app.editor.status.contains("20 s"));
 
     // Past 20 s, emits warning and captures anyway.

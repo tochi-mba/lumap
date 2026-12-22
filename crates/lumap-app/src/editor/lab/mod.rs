@@ -294,9 +294,9 @@ impl LabCore {
         })
     }
 
-    /// True while a program has the camera's pictures written to the disk.
+    /// True while the camera's pictures are written to the disk: a recording or a proof sheet.
     pub(crate) fn keeps_pictures(&self) -> bool {
-        (self.waits.iter()).any(|w| matches!(w, Wait::Record { .. }))
+        (self.waits.iter()).any(|w| matches!(w, Wait::Record { .. } | Wait::Proof { .. }))
     }
 
     /// Answers new requests and finishes waiting ones; call once per frame.

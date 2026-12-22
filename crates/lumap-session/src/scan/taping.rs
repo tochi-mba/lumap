@@ -108,6 +108,20 @@ impl ScanSession {
         })
     }
 
+    /// Whether this scan can have photos kept: a drift check and a walkaround spot have none.
+    fn has_photos(&self) -> bool {
+        self.taping.on && self.kind != Kind::Drift && self.purpose == Purpose::Room
+    }
+
+    /// Whether every photo is kept, from before the first is taken: false once they were given
+    /// up for the last projector and every one before it.
+    pub fn keeps_every_photo(&self) -> bool {
+        let more = self.current + 1 < self.projectors.len();
+        let told = &self.taping.told;
+        self.has_photos()
+            && (more || told.is_empty() || told.iter().any(|(_, s)| s.lost().is_none()))
+    }
+
     /// Whether this is a reading of photos kept before, with no projector and no camera.
     pub fn rereading(&self) -> bool {
         self.taping.again
@@ -121,7 +135,7 @@ impl ScanSession {
             self.taping.round += 1;
             return;
         }
-        if !self.taping.on || self.kind == Kind::Drift || self.purpose != Purpose::Room {
+        if !self.has_photos() {
             return;
         }
         let Some(home) = folders::folder_of(&self.root, id) else {

@@ -11,6 +11,7 @@ use lumap_core::project::{CameraRole, SourceKind};
 use lumap_session::vision::Vision;
 use lumap_sources::camera_hub::User;
 use lumap_sources::live_input::camera::actioncam::{self, Life};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
 
@@ -24,8 +25,8 @@ pub struct CameraUse {
     pub filming: bool,
     /// What else keeps pictures from the camera on the disk now, and where.
     pub keeps: Vec<String>,
-    /// Where the photos of a scan made before are. Known while the list is open.
-    pub kept: Option<String>,
+    /// Where the photos of scans made before are. Known while the list is open.
+    pub kept: Vec<String>,
     /// What can be sent on from this computer, or to another program on it.
     pub leaves: Vec<&'static str>,
     /// True while an action camera goes on sending a picture nobody looks at.
@@ -79,9 +80,11 @@ impl LumapApp {
         let filming = self.record.wants_camera();
         let leaves = self.camera_leaves();
         let keeps = self.camera_keeps();
-        let kept = (self.panels.camera_use.open && keeps.is_empty())
-            .then(|| self.scan_photos_kept())
-            .flatten();
+        let kept = if self.panels.camera_use.open {
+            self.scan_photos_kept()
+        } else {
+            Vec::new()
+        };
         let told = self.panels.camera_use.told;
         let first = on
             .iter()
@@ -227,40 +230,86 @@ impl LumapApp {
         };
         let mut keeps = Vec::new();
         if let Some(scan) = self.scan.as_ref().filter(running) {
-            let all = scan.photos_kept().is_some_and(|k| k.lost.is_none());
-            let what = if all {
+            let what = if scan.keeps_every_photo() {
                 "every photo it takes"
             } else {
                 "a few photos"
             };
-            keeps.push(format!(
-                "The scan keeps {what} of your room, {}.",
-                self.folder_words(&self.editor.scan_root())
-            ));
+            let place = match (scan.of_a_spot(), &self.editor.path) {
+                (false, _) => self.folder_words(scan.root()),
+                // Spots go to the disk with the show (`walkaround_ui::save_spots`).
+                (true, None) => {
+                    "in memory until you save the show, and then beside its file".into()
+                }
+                (true, Some(_)) => {
+                    let spots = self.editor.walkaround_dir();
+                    self.folder_words(spots.parent().unwrap_or(&spots))
+                }
+            };
+            keeps.push(format!("The scan keeps {what} of your room, {place}."));
         }
         if self.lab.keeps_pictures() {
-            keeps.push(
-                "A program keeps pictures from the camera on this computer, through the lab."
-                    .into(),
-            );
+            keeps.push(format!(
+                "The lab keeps pictures from the camera on this computer, for a program or a \
+                 proof sheet, in {}.",
+                self.lab.core.dir.display()
+            ));
         }
         keeps
     }
 
-    /// Where the photos of the show's scan are, when it has one.
-    fn scan_photos_kept(&self) -> Option<String> {
-        let scan = self.editor.scans.ready().into_iter().next()?;
-        let words = self.folder_words(scan.folder.parent()?);
-        Some(format!(
-            "Photos of your room from your scan are kept {words}."
-        ))
+    /// Where photos of the room are from scans made before, looked for on the disk: also those
+    /// of a scan that was undone or does not load, and those a first save left behind.
+    fn scan_photos_kept(&self) -> Vec<String> {
+        let editor = &self.editor;
+        let base = editor.base_dir();
+        let mut roots = vec![editor.scan_root()];
+        for scan in editor
+            .project
+            .outputs
+            .iter()
+            .filter_map(|o| o.scan.as_deref())
+        {
+            roots.extend(
+                lumap_sources::resolve(scan, &base)
+                    .parent()
+                    .map(Path::to_path_buf),
+            );
+        }
+        roots.retain(|root| {
+            std::fs::read_dir(root)
+                .is_ok_and(|mut dir| dir.any(|e| e.is_ok_and(|e| holds_a_photo(&e.path()))))
+        });
+        let spots = editor.walkaround_dir();
+        if spots.is_dir() {
+            roots.extend(spots.parent().map(Path::to_path_buf));
+        }
+        let places: BTreeSet<String> = roots.iter().map(|r| self.folder_words(r)).collect();
+        let mut kept: Vec<String> = places
+            .iter()
+            .map(|place| format!("Photos of your room from scans are kept {place}."))
+            .collect();
+        let waiting =
+            std::fs::read_dir(home::unsaved_dir()).is_ok_and(|mut dir| dir.next().is_some());
+        if waiting && !roots.iter().any(|r| home::is_unsaved(r)) {
+            kept.push(format!(
+                "Photos from scans made before a show was saved can be in a temporary folder too, \
+                 for at least {} days.",
+                home::KEPT_DAYS
+            ));
+        }
+        kept
     }
 
-    /// Where the scan folder `root` is, to go on a sentence with.
+    /// Where the scan folder `root` is, to go on a sentence with. A first save copies what waits
+    /// in the temporary folder and removes nothing there (`scan::home`).
     fn folder_words(&self, root: &Path) -> String {
         let show = self.editor.path.as_deref().and_then(Path::parent);
         match root.file_name() {
-            _ if home::is_unsaved(root) => "in a temporary folder until you save the show".into(),
+            _ if home::is_unsaved(root) => format!(
+                "in a temporary folder for at least {} days, also after you save the show",
+                home::KEPT_DAYS
+            ),
             Some(name) if show == root.parent() => format!(
                 "in the folder {}, beside the show's file",
                 name.to_string_lossy()
@@ -294,4 +343,9 @@ impl LumapApp {
         .filter_map(|(is, words)| is.then_some(words))
         .collect()
     }
+}
+
+/// Whether the scan folder `scan` holds the camera's photo.
+fn holds_a_photo(scan: &Path) -> bool {
+    scan.join("camera.png").is_file()
 }

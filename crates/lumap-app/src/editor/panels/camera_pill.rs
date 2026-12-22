@@ -155,7 +155,7 @@ fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: 
         if !view.filming && view.keeps.is_empty() {
             ui.label(NOT_RECORDED);
         }
-        if let Some(words) = &view.kept {
+        for words in &view.kept {
             ui.label(words);
         }
         for words in &view.leaves {

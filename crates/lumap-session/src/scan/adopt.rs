@@ -21,6 +21,16 @@ impl ScanSession {
         self.purpose = Purpose::Spot(id);
     }
 
+    /// Whether this maps one walkaround spot, and not the room.
+    pub fn of_a_spot(&self) -> bool {
+        self.purpose != Purpose::Room
+    }
+
+    /// The folder its scans are written in: the scan folder the show had when it started.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Only return the map to the show that started this capture.
     pub fn finish_spot(&mut self, editor: &Editor) -> Option<(String, Option<ScanData>)> {
         let Purpose::Spot(id) = &self.purpose else {
