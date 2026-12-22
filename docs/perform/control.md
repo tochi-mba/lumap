@@ -54,7 +54,7 @@ most once a second. Sending a value that is set already is not refused.
 never thrown away, however many fader values a controller is sending. Of several sent at once
 the last one counts. GO, Back, stop, pause, resume and seek do not wait behind them either, and run
 in the order they were sent, up to eight each time lumap draws the picture. Stop and pause run at
-once, and so does stopping a recording. A GO or resume sent before a stop, a pause or a Back that has
+once, and so does stopping a recording. A GO, Back or resume sent before a stop or a pause that has
 not run yet is dropped.
 
 **OSC cannot start a recording.** `/record/start`, `/record/toggle` and `/record/active 1` no

@@ -84,14 +84,14 @@ recording either; the answer now says "Send /record/stop to stop one". The `&Str
 **Changed here:**
 
 - A stop did wait behind GOs, and those ran first. Now `/cue/stop` and `/cue/pause` run in the frame
-  they arrive, and every GO and resume sent before them that has not run is dropped. Back drops them
-  too, but starts a cue itself, so at most eight a frame run and more of them wait. Seeks are kept.
+  they arrive, and every GO, Back and resume sent before them that has not run is dropped. Seeks are
+  kept. Back is not stop-like (the lead's decision): it keeps its place among the GOs, eight a frame.
 - `/record/stop` and `/record/active 0` were ordinary messages: behind a flood of faders they waited
   and could be thrown away. They run in the frame they arrive now, right after a blackout.
-- Four new tests: `no_spelling_of_a_recording_gets_past_osc`,
+- Five new tests: `no_spelling_of_a_recording_gets_past_osc`,
   `a_recording_is_stopped_in_one_frame_behind_a_flood_of_faders`,
   `a_stop_behind_forty_gos_stops_the_show_in_one_frame_and_no_go_runs_after_it`,
-  `what_a_stop_a_pause_and_a_back_drop_from_the_queue`.
+  `what_a_stop_and_a_pause_drop_from_the_queue`, `a_back_keeps_its_place_among_the_gos`.
 - `a_go_never_runs_before_the_seek_sent_ahead_of_it` ended with a stop, which now drops its GO: it ends
   with a resume instead, and still wants the exact order.
 - The other ways to start a recording moved to `a-recording-starts-only-from-a-person` (priority 1).
@@ -99,8 +99,8 @@ recording either; the answer now says "Send /record/stop to stop one". The `&Str
 The two older tests that count with the new bound still ask for exact numbers; neither is looser.
 `docs/reference/osc.md` was not edited by hand.
 
-**For the lead:** a GO and a Back that arrive together now go back one cue further than before, since
-the GO never runs. That is the rule as decided; a pause and a stop have no such effect.
+**For the lead:** a stop or pause drops an unrun Back as well as the GOs. Kept without its GO, it would
+go back a cue too far.
 
 **For the lane, first:** `cargo xtask reference`, then `cargo xtask docs`, then
 `cargo nextest run -p lumap-session --all-features --no-fail-fast -E 'test(/osc|flood|refus|blackout|queue|seek|recording|stop|pause/)'`,

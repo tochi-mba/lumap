@@ -39,9 +39,11 @@ link, OSC or an AI. OSC itself is refused (`run_osc` in `state/osc_queue.rs`, wi
    after its approval card. The companion is refused already (`set_param_right` in
    `lumap-core/src/companion/rights.rs`, `/record` is Never).
 
-To look at in the same change: the lab's `recording` action (`lumap-app/src/editor/lab/act.rs` 447)
-is for agents on this computer, behind the lab's own token; say in the lab's guide that it is the
-one exception, or refuse it. *Record by itself* is a person's standing choice and stays.
+The one accepted exception (lead, 2026-12-22): the lab's `recording` action
+(`lumap-app/src/editor/lab/act.rs` 447) stays as it is, because the lab runs only when the person
+started lumap with it on this computer. The condition: the recording badge (**REC**) shows as for any
+recording; a test holds that, and the lab's guide says it. *Record by itself* is a person's standing
+choice and stays.
 
 Done: one check, by who asks (`Actor` in `dispatch`, and the camera's own path, which has none), with
 `starts_a_recording` as the only test of the address; a stop works from everywhere, always. The

@@ -779,7 +779,7 @@ fn a_stop_behind_forty_gos_stops_the_show_in_one_frame_and_no_go_runs_after_it()
 }
 
 #[test]
-fn what_a_stop_a_pause_and_a_back_drop_from_the_queue() {
+fn what_a_stop_and_a_pause_drop_from_the_queue() {
     let patch = |(addr, value): (&str, f64)| ParamPatch {
         address: lumap_core::params::ParamAddress::parse(addr).unwrap(),
         value: ParamValue::Number(value),
@@ -798,11 +798,6 @@ fn what_a_stop_a_pause_and_a_back_drop_from_the_queue() {
     sent.extend([("/cue/stop", 1.0), ("/cue/go", 1.0)]);
     assert_eq!(frame(sent), ("/cue/stop /cue/go".to_string(), 0));
 
-    // Back drops the GOs before it too.
-    let mut sent = twenty("/cue/go");
-    sent.push(("/cue/back", 1.0));
-    assert_eq!(frame(sent), ("/cue/back".to_string(), 0));
-
     // A button let go drops nothing.
     for released in ["/cue/pause", "/cue/back"] {
         let mut sent = twenty("/cue/go");
@@ -812,17 +807,49 @@ fn what_a_stop_a_pause_and_a_back_drop_from_the_queue() {
         assert_eq!(waiting, 21 - OSC_TRANSPORT_PER_FRAME, "{released}");
     }
 
-    // Many Backs are bounded, since each starts a cue; a stop behind them still runs now, and
-    // the Backs that did not run never do.
+    // Many Backs are bounded as GOs are. A stop behind them runs now, and they never do.
     let mut sent = twenty("/cue/back");
     let (run, waiting) = frame(sent.clone());
-    let backs = ["/cue/back"; OSC_TRANSPORT_PER_FRAME].join(" ");
-    assert_eq!(run, backs);
+    assert_eq!(run, ["/cue/back"; OSC_TRANSPORT_PER_FRAME].join(" "));
     assert_eq!(waiting, 20 - OSC_TRANSPORT_PER_FRAME);
     sent.push(("/cue/stop", 1.0));
-    assert_eq!(frame(sent), (format!("{backs} /cue/stop"), 0));
+    assert_eq!(frame(sent), ("/cue/stop".to_string(), 0));
 
     // A jump sent ahead of a pause still lands before it.
     let sent = vec![("/cue/seek", 90.0), ("/cue/go", 1.0), ("/cue/pause", 1.0)];
     assert_eq!(frame(sent), ("/cue/seek /cue/pause".to_string(), 0));
+}
+
+#[test]
+fn a_back_keeps_its_place_among_the_gos() {
+    let (mut e, client, addr) = osc_editor();
+    for i in 0..40 {
+        e.store_cue(&format!("go{i}"), 0.0);
+    }
+    let ids: Vec<String> = e.project.cues.iter().map(|c| c.id.clone()).collect();
+    assert_eq!(ids.len(), 40);
+
+    // A GO and the Back that undoes it, in one packet: the show is where it was.
+    let now = e.sources.time();
+    assert!(e.cue_go(5, now));
+    let both = bundle(&[message("/cue/go", None), message("/cue/back", None)]);
+    client.send_to(&both, addr).unwrap();
+    wait_for(&mut e, 2);
+    assert_eq!(e.poll_osc(), 2, "both ran");
+    assert_eq!(e.cues.current, Some(5));
+
+    // Forty GOs, one to each cue, then a Back: from the fortieth to the thirty-ninth.
+    let mut messages: Vec<Vec<u8>> = ids
+        .iter()
+        .map(|id| message(&format!("/cue/{id}/go"), None))
+        .collect();
+    messages.push(message("/cue/back", None));
+    client.send_to(&bundle(&messages), addr).unwrap();
+    wait_for(&mut e, 41);
+    for left in [33, 25, 17, 9, 1, 0] {
+        e.poll_osc();
+        assert_eq!(e.bus.osc_waiting(), left);
+    }
+    assert_eq!(e.cues.current, Some(38), "cue 39, never further back");
+    assert_eq!(e.bus.osc_refused().total(), 0);
 }

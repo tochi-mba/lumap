@@ -45,11 +45,8 @@ enum Urgency {
     Stop,
     /// `/cue/pause`: as [`Self::Stop`].
     Pause,
-    /// `/cue/back`: it drops the same, but starts a cue itself, so it counts among the
-    /// [`OSC_TRANSPORT_PER_FRAME`]. Only seeks and other Backs can make it wait.
-    Back,
-    /// GO, resume and GO of one cue: ahead of any fader values that wait, in the order sent,
-    /// [`OSC_TRANSPORT_PER_FRAME`] a frame.
+    /// GO, Back, resume and GO of one cue: ahead of any fader values that wait, in the order
+    /// sent, [`OSC_TRANSPORT_PER_FRAME`] a frame. So a Back sent after a GO undoes that GO.
     Go,
     /// `/cue/seek` to a number: in line with the transport, so a GO sent after a jump never runs
     /// before it. A slider sends many, so of several with no other transport message between
@@ -74,7 +71,6 @@ fn urgency(patch: &ParamPatch) -> Urgency {
         }
         (Some("cue"), Some("stop"), None, _) => Urgency::Stop,
         (Some("cue"), Some("pause"), None, _) if pressed => Urgency::Pause,
-        (Some("cue"), Some("back"), None, _) if pressed => Urgency::Back,
         (Some("cue"), Some("go" | "back" | "pause" | "resume"), None, _)
         | (Some("cue"), Some(_), Some("go"), 3) => Urgency::Go,
         (Some("cue"), Some("seek"), None, _) if matches!(patch.value, ParamValue::Number(_)) => {
@@ -92,10 +88,9 @@ fn urgency(patch: &ParamPatch) -> Urgency {
 /// ends black: on, then off, ends lit. What stays is trimmed to [`OSC_WAITING_MAX`], the oldest
 /// fader values first; the number let go is returned with the frame's messages.
 ///
-/// A stop, pause or Back drops every GO and resume sent before it that has not run yet. A stop
-/// or pause always runs in this frame, so what the bound keeps from running before it (a seek,
-/// a Back) is dropped too and never runs after it. Of several stops the newest runs, and of
-/// several pauses.
+/// A stop or pause always runs in this frame, and drops every GO, Back and resume sent before it
+/// that has not run yet. A Back goes with them: without its GO it would go back too far. Of
+/// several stops the newest runs, and of several pauses.
 fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize) {
     let all = std::mem::take(waiting);
     let newest = |kind: Urgency| all.iter().rposition(|p| urgency(p) == kind);
@@ -103,7 +98,6 @@ fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize
     let (stop, pause) = (newest(Urgency::Stop), newest(Urgency::Pause));
     // `None` is before every place in the queue.
     let held = stop.max(pause);
-    let halted = held.max(newest(Urgency::Back));
     let mut run = Vec::new();
     let (mut blackout, mut end_recording) = (None, None);
     let (mut plain, mut transport, mut dropped) = (0, 0, 0_usize);
@@ -125,8 +119,8 @@ fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize
                     run.push(patch);
                 }
             }
-            Urgency::Go if at < halted => dropped += 1,
-            kind @ (Urgency::Go | Urgency::Back | Urgency::Seek) => {
+            Urgency::Go if at < held => dropped += 1,
+            kind @ (Urgency::Go | Urgency::Seek) => {
                 let seek = kind == Urgency::Seek;
                 if let Some(place) = seek_at.filter(|_| seek) {
                     run[place] = patch;
@@ -134,8 +128,6 @@ fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize
                     transport += 1;
                     seek_at = seek.then_some(run.len());
                     run.push(patch);
-                } else if at < held {
-                    dropped += 1;
                 } else {
                     seek_at = None;
                     waiting.push_back(patch);
@@ -152,7 +144,7 @@ fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize
         run.insert(0, first);
     }
     if dropped > 0 {
-        log::info!("OSC: {dropped} GO or seek messages were stopped before they ran");
+        log::info!("OSC: {dropped} GO, Back or resume messages were stopped before they ran");
     }
     let mut extra = waiting.len().saturating_sub(OSC_WAITING_MAX);
     let let_go = extra;
@@ -284,7 +276,7 @@ impl Editor {
     ///
     /// A blackout message runs first, in the frame it arrives, whatever else is waiting, and is
     /// never let go; so does what ends a recording. A stop or pause runs in the frame it arrives
-    /// too, and a GO sent before it that has not run yet never does (see `take_for_frame`). GO,
+    /// too, and a GO or Back sent before it that has not run yet never does (see `take_for_frame`). GO,
     /// Back, stop, pause, resume and seek do not wait behind the rest: a frame
     /// runs `OSC_TRANSPORT_PER_FRAME` of them, in the order they were sent, and `OSC_PER_FRAME` of
     /// the rest. The others wait, in order, for the next frames (see

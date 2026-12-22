@@ -14,7 +14,7 @@ reviews it, and it is built and tested before it lands.
 Written already, not run (docs/plans/untested/osc-on-the-network-asks-who.md): OSC never starts
 a recording, from this computer or another, and says why; a frame runs at most eight of GO, Back,
 resume and seek, with Blackout first and outside that. A stop or pause runs in the frame it
-arrives and drops every GO before it that has not run.
+arrives and drops every GO, Back and resume before it that has not run.
 
 What is true today, by reading. OSC listens on this computer only until *Accept messages from
 other devices on this network* is ticked (`osc_lan` in `lumap-session/src/settings.rs`,
