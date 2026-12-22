@@ -59,6 +59,26 @@ impl Scene {
     }
 }
 
+/// The room with things in it, as it is drawn before it is scanned: shelves, a cabinet, a
+/// picture frame and clutter.
+#[must_use]
+pub fn furnished() -> DrawnRoom {
+    let mut drawn = DrawnRoom::shelves(1.5);
+    let mut bar = |x0: f64, x1: f64, y0: f64, y1: f64| {
+        drawn.blocks.push(Block {
+            lo: [x0, y0, 0.0],
+            hi: [x1, y1, 0.08],
+            tone: 0.4,
+        });
+    };
+    // The four sides of the picture frame.
+    bar(0.72, 1.28, 2.02, 2.06);
+    bar(0.72, 1.28, 1.60, 1.64);
+    bar(0.72, 0.76, 1.64, 2.02);
+    bar(1.24, 1.28, 1.64, 2.02);
+    drawn
+}
+
 /// The scans the scenes play in.
 #[derive(Clone)]
 pub struct Stage {
@@ -71,22 +91,9 @@ impl Stage {
     /// bare wall. A few seconds.
     #[must_use]
     pub fn new() -> Self {
-        let mut drawn = DrawnRoom::shelves(1.5);
-        let mut bar = |x0: f64, x1: f64, y0: f64, y1: f64| {
-            drawn.blocks.push(Block {
-                lo: [x0, y0, 0.0],
-                hi: [x1, y1, 0.08],
-                tone: 0.4,
-            });
-        };
-        // The four sides of a picture frame.
-        bar(0.72, 1.28, 2.02, 2.06);
-        bar(0.72, 1.28, 1.60, 1.64);
-        bar(0.72, 0.76, 1.64, 2.02);
-        bar(1.24, 1.28, 1.64, 2.02);
         let scanned = |room: &DrawnRoom| Arc::new(drawn_scan(PROJECTOR, room.scan()));
         Self {
-            room: scanned(&drawn),
+            room: scanned(&furnished()),
             blank: scanned(&DrawnRoom::bare(1.5)),
         }
     }
