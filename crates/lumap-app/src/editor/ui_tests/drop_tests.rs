@@ -2,7 +2,9 @@
 
 #![allow(clippy::unwrap_used)]
 use super::*;
-use crate::editor::panels::file_sheet::{ONE_AFTER_ANOTHER, ONE_ON_EACH, PASTE};
+use crate::editor::panels::file_sheet::{
+    ADD_SOUND, DISMISS_FILM, ONE_AFTER_ANOTHER, ONE_ON_EACH, PASTE,
+};
 use lumap_core::project::SourceKind;
 use lumap_session::state::dropped::LIVE;
 use lumap_sources::live_input::clipboard::{Copied, FakeClipboard};
@@ -278,4 +280,141 @@ fn add_media_goes_on_the_selected_surface() {
     fake(&mut h, |d| d.media = vec![file]);
     menu(&mut h, "Menu", "Add media…");
     assert_eq!(shown_on(&h, "logo"), "beach");
+}
+
+/// A film in `dir`, `size` large and with sound when it is `loud`. `None` on a machine without
+/// ffmpeg that need not have one.
+fn film(dir: &Path, name: &str, size: &str, loud: bool) -> Option<PathBuf> {
+    let tools = lumap_sources::video::Tools::from_env();
+    if !tools.available() {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG is set but ffmpeg does not run"
+        );
+        return None;
+    }
+    let path = dir.join(name);
+    let mut ffmpeg = std::process::Command::new(&tools.ffmpeg);
+    ffmpeg.args(["-v", "error", "-y", "-f", "lavfi", "-i"]);
+    ffmpeg.arg(format!("testsrc=size={size}:rate=5:duration=1"));
+    if loud {
+        ffmpeg.args(["-f", "lavfi", "-i", "sine=duration=1", "-c:a", "aac"]);
+    }
+    ffmpeg.args(["-c:v", "mjpeg", "-pix_fmt", "yuvj420p"]);
+    assert!(ffmpeg.arg(&path).status().unwrap().success());
+    Some(path)
+}
+
+#[test]
+fn a_film_with_sound_says_it_is_silent_and_one_press_puts_the_sound_in_the_music() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let Some(clip) = film(dir.path(), "clip.mov", "64x36", true) else {
+        return;
+    };
+    let (mut h, map) = on_the_right();
+    h.hover_at(map.to_screen(surface_warp(&h, "logo").centre()));
+    let_go(&mut h, &[clip]);
+    wait(&mut h, "the film", |h| shown_on(h, "logo") == "clip");
+    // In the very frame that puts it up, before a picture of it was decoded.
+    let says = "\"clip.mov\" plays without its sound.";
+    assert!(h.query_by_label(says).is_some());
+    assert!(h.state().editor.project.soundtrack.is_empty());
+
+    click(&mut h, ADD_SOUND);
+    wait(&mut h, "the sound in the music", |h| {
+        !h.state().editor.project.soundtrack.is_empty()
+    });
+    let project = &h.state().editor.project;
+    let SourceKind::Video { path, .. } = &project.source("clip").unwrap().kind else {
+        panic!("clip is a film");
+    };
+    assert_eq!(&project.soundtrack.tracks[0].path, path);
+    assert!(h.query_by_label(says).is_none(), "the card has gone");
+}
+
+#[test]
+fn a_4k_film_says_it_is_shown_at_1080p_until_it_is_put_away_or_undone() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let Some(clip) = film(dir.path(), "big.mov", "3840x2160", false) else {
+        return;
+    };
+    let (mut h, map) = on_the_right();
+    let logo = map.to_screen(surface_warp(&h, "logo").centre());
+    let says = "\"big.mov\" is shown at 1080p, smaller than its own 3840 by 2160.";
+    h.hover_at(logo);
+    let_go(&mut h, std::slice::from_ref(&clip));
+    wait(&mut h, "the film", |h| shown_on(h, "logo") == "big");
+    assert!(h.query_by_label(says).is_some());
+    assert!(h.query_by_label(ADD_SOUND).is_none(), "it has no sound");
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert!(h.query_by_label(says).is_none(), "the film is not there");
+
+    h.hover_at(logo);
+    let_go(&mut h, &[clip]);
+    wait(&mut h, "the film again", |h| shown_on(h, "logo") == "big");
+    click(&mut h, DISMISS_FILM);
+    assert!(h.query_by_label(says).is_none());
+    assert_eq!(shown_on(&h, "logo"), "big");
+}
+
+#[test]
+fn a_film_lumap_cannot_read_never_takes_the_place_of_what_a_surface_shows() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let Some(odd) = film(dir.path(), "odd.mov", "64x36", false) else {
+        return;
+    };
+    // A kind of film no ffmpeg knows: its size can be read and its pictures cannot.
+    let mut bytes = std::fs::read(&odd).unwrap();
+    let stsd = bytes.windows(4).position(|w| w == b"stsd").unwrap();
+    let kind = bytes[stsd..].windows(4).position(|w| w == b"jpeg").unwrap();
+    bytes[stsd + kind..][..4].copy_from_slice(b"zzzz");
+    std::fs::write(&odd, bytes).unwrap();
+
+    let (mut h, map) = on_the_right();
+    let before = content(&h);
+    h.hover_at(map.to_screen(surface_warp(&h, "logo").centre()));
+    let_go(&mut h, &[odd]);
+    wait(&mut h, "the reason", |h| h.state().panels.error.is_some());
+    let said = h.state().panels.error.clone().unwrap();
+    assert!(
+        said.starts_with("\"odd.mov\" is a kind of film lumap cannot play"),
+        "{said}"
+    );
+    settle(&mut h);
+    assert_eq!(content(&h), before);
+}
+
+#[test]
+fn the_question_about_several_files_says_what_the_films_lose() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let Some(clip) = film(dir.path(), "clip.mov", "64x36", true) else {
+        return;
+    };
+    let files = [clip, photo(dir.path(), "one.png")];
+    let (mut h, map) = on_the_right();
+    let logo = map.to_screen(surface_warp(&h, "logo").centre());
+    let before = content(&h);
+    let says = "\"clip.mov\" plays without its sound.";
+    for answer in [None, Some(ONE_AFTER_ANOTHER)] {
+        h.hover_at(logo);
+        let_go(&mut h, &files);
+        wait(&mut h, "the question", |h| h.state().files.ask.is_some());
+        settle(&mut h);
+        assert!(h.query_by_label(says).is_some());
+        assert_eq!(content(&h), before, "nothing before the answer");
+        if let Some(button) = answer {
+            click(&mut h, button);
+            assert_eq!(shown_on(&h, "logo"), "clip-and-1-more");
+            assert!(h.query_by_label(ADD_SOUND).is_some());
+        } else {
+            h.key_press(Key::Escape);
+            settle(&mut h);
+            assert!(h.query_by_label(says).is_none(), "no film, no words");
+        }
+    }
 }

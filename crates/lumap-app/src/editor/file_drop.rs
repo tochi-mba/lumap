@@ -23,6 +23,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod films;
+
 /// How long files that were let go wait for the pointer's place.
 const WAIT: Duration = Duration::from_secs(3);
 /// How often a frame is drawn while files are over a window or on their way.
@@ -62,6 +64,8 @@ pub struct Ask {
     pub files: Vec<PathBuf>,
     /// Where they were let go.
     pub place: Place,
+    /// What the films among them lose, a sentence each.
+    pub films: Vec<String>,
 }
 
 /// What a projector's window knows of files: filled while it is drawn, read after it.
@@ -164,6 +168,10 @@ type Pasting = Receiver<Result<Copied, String>>;
 pub struct FileDrop {
     hover: Option<Hover>,
     waiting: Option<Waiting>,
+    /// Files whose films are looked at before they go up.
+    looking: Vec<films::Looking>,
+    /// What films that went up lose, until it is put away.
+    losing: Vec<films::Losing>,
     /// The question about several files, while it is open.
     pub ask: Option<Ask>,
     pasting: Option<Pasting>,
@@ -184,6 +192,8 @@ impl Default for FileDrop {
         Self {
             hover: None,
             waiting: None,
+            looking: Vec::new(),
+            losing: Vec::new(),
             ask: None,
             pasting: None,
             clipboard: Arc::new(SystemClipboard),
@@ -302,6 +312,7 @@ impl LumapApp {
             self.take_dropped(&let_go, window, now);
         }
         self.settle_files(ctx, now);
+        self.settle_films(now);
         self.settle_paste(ctx);
         if self.files.hovering() || self.files.waiting.is_some() || self.files.pasting.is_some() {
             ctx.request_repaint_after(LOOK);
@@ -463,11 +474,19 @@ impl LumapApp {
         if let Some(waiting) = self.files.waiting.take() {
             let seen = place.is_some();
             self.editor.status.clear();
-            self.hand_over(waiting.media, place.unwrap_or(Place::Selected));
-            if !seen {
-                let said = std::mem::take(&mut self.editor.status);
-                self.editor.status = format!("{said} {NOT_SEEN}").trim_start().to_string();
-            }
+            self.look_at_films(waiting.media, place.unwrap_or(Place::Selected), seen);
+        }
+    }
+
+    /// Puts files at `place`, and says so when lumap had not `seen` where they were let go.
+    fn put_where(&mut self, media: Vec<PathBuf>, place: Place, seen: bool) {
+        if !seen {
+            self.editor.status.clear();
+        }
+        self.hand_over(media, place);
+        if !seen {
+            let said = std::mem::take(&mut self.editor.status);
+            self.editor.status = format!("{said} {NOT_SEEN}").trim_start().to_string();
         }
     }
 
@@ -489,6 +508,7 @@ impl LumapApp {
             self.files.ask = Some(Ask {
                 files: media,
                 place,
+                films: Vec::new(),
             });
         } else {
             self.editor
@@ -499,7 +519,7 @@ impl LumapApp {
     /// Takes files that were picked or pasted: they go on what is selected.
     pub(super) fn take_picked(&mut self, paths: &[PathBuf]) {
         if let Some(media) = self.sort_out(paths) {
-            self.hand_over(media, Place::Selected);
+            self.look_at_films(media, Place::Selected, true);
         }
     }
 
@@ -531,8 +551,13 @@ impl LumapApp {
         }
     }
 
-    /// While files are over the editor: where they would go, lit up and in words.
-    pub(super) fn file_overlay(&self, ctx: &egui::Context) {
+    /// While files are over the editor: where they would go, lit up and in words. After it,
+    /// what the films that went up lose.
+    pub(super) fn file_overlay(&mut self, ctx: &egui::Context) {
+        self.film_card(ctx);
+        if !self.files.looking.is_empty() {
+            ctx.request_repaint_after(LOOK);
+        }
         let Some(h) = &self.files.hover else {
             return;
         };

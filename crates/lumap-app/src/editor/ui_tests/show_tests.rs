@@ -870,6 +870,16 @@ fn media_dialog_accepts_video_when_ffmpeg_exists() {
     click(&mut h, "right");
     fake(&mut h, |d| d.media = vec![clip.clone()]);
     menu(&mut h, "Menu", "Add media…");
+    // A film is looked at before it goes up, on a thread.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while h.state().editor.project.source("clip").is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the film never went up"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        h.run_steps(1);
+    }
     assert!(matches!(
         h.state().editor.project.source("clip").unwrap().kind,
         lumap_core::project::SourceKind::Video { .. }
