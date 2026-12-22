@@ -14,6 +14,7 @@ pub mod bands;
 pub mod banner;
 pub mod borrow_colour_src;
 pub mod camera_hub;
+pub mod cards;
 pub mod clock;
 pub mod companion;
 pub mod companion_rig;
