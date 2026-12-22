@@ -514,9 +514,13 @@ public static class LumapInput {
     impl Worker {
         /// Starts the helper. Called on the helper's own thread (see `input_helper.rs`).
         pub(super) fn spawn() -> Result<Self, String> {
-            let script = build_ps_script();
+            Self::spawn_script(&build_ps_script())
+        }
+
+        /// Starts a hidden `PowerShell` that runs `script`, which answers line by line.
+        pub(super) fn spawn_script(script: &str) -> Result<Self, String> {
             let mut child = super::super::background("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -573,6 +577,12 @@ public static class LumapInput {
     }
 }
 
+/// Starts a helper of the same kind that runs `script` (the window hand's, `web_page/win.rs`).
+#[cfg(target_os = "windows")]
+pub(super) fn start_line_helper(script: &str) -> Result<Box<dyn LineHelper>, String> {
+    win_helper::Worker::spawn_script(script).map(|w| Box::new(w) as Box<dyn LineHelper>)
+}
+
 /// Live OS [`InputInjector`] backed by Windows `SendInput` and desktop security APIs.
 ///
 /// None of its calls waits for the helper: moves and keys are queued for the helper's own
@@ -616,6 +626,16 @@ impl OsInputInjector {
         Self {
             link: Some(helper::HelperLink::new(start)),
         }
+    }
+
+    /// How many moves and keys are still to be done, and how many are over since the start,
+    /// whatever came of them. They are done on the helper's thread, which can be seconds after
+    /// they were asked for: whoever wants to know whose a click is has to look here.
+    #[must_use]
+    pub fn injections(&self) -> (usize, u64) {
+        self.link
+            .as_ref()
+            .map_or((0, 0), helper::HelperLink::injections)
     }
 }
 

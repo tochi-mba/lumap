@@ -144,6 +144,8 @@ pub fn show_picker_window(
         .max_height(560.0)
         .show(ctx, |ui| {
             picker_header(ui, editor);
+            close_now |= super::super::super::web_page_ui::picker_address(ui, editor);
+            ui.separator();
             if !editor.sources.screens().supported() {
                 ui.colored_label(crate::theme::LIVE, ERR_ONLY_ON_WINDOWS);
             } else if let Some(err) = editor.screens.picker.catalog.error.as_deref() {

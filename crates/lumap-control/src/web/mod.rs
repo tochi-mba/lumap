@@ -85,6 +85,7 @@ mod stream;
 pub mod tls;
 pub mod trackpad_keyboard;
 mod widget_routes;
+pub mod window_remote;
 pub mod wire;
 pub use auth::RemoteAuth;
 use companion::companion_view_response;

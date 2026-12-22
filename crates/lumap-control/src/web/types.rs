@@ -128,6 +128,9 @@ pub struct RemoteState {
     /// True while screens are auto-locked until the owner sits back down at the computer.
     #[serde(default)]
     pub auto_locked: bool,
+    /// Pages and shared windows, for full links ([`super::window_remote`]).
+    #[serde(default, skip)]
+    pub window: super::window_remote::WindowState,
 }
 
 /// Summary of one live screen/window share exposed on the Phone Remote Cover bar.
@@ -538,6 +541,9 @@ pub enum RemoteCommand {
     ClearPrivateInbox,
     /// Screen cover/uncover, OS trackpad, or Couch Keyboard/Clipboard command.
     TrackpadKeyboard(super::trackpad_keyboard::TrackpadKeyboardCommand),
+    /// A page on a surface, or a shared window worked from the phone (`/api/page/*`,
+    /// `/api/window/*`).
+    Window(super::window_remote::WindowRequest),
     /// Walk-the-Room 3-step calibration command (`/api/room-walk/*`).
     RoomWalk(super::room_walk::RoomWalkAction),
     /// Interactive Crowd voting, cheering, or Watch toggle command (`/api/game/crowd/*`).

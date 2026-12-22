@@ -51,6 +51,8 @@ pub struct ScreenPickerState {
     pub hover_surface: Option<String>,
     /// Last inline error message inside the picker.
     pub error: Option<String>,
+    /// The web address being pasted for **Put web page on**. Never in the debug text.
+    pub web_address: String,
     /// Latest window/display catalog snapshot while the picker is open.
     pub catalog: ScreenCatalog,
     previews: HashMap<ScreenTarget, PreviewSlot>,

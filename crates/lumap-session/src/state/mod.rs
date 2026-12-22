@@ -444,6 +444,8 @@ pub struct Editor {
     pub trackpad_arbiter: lumap_core::couch_input::TrackpadArbiter,
     /// Platform-isolated synthetic mouse/keyboard injector (`live_input::input_inject`).
     pub input_injector: lumap_sources::live_input::input_inject::OsInputInjector,
+    /// Web pages on surfaces and shared windows worked from a phone.
+    pub window_remote: window_remote::WindowRemote,
     /// Timestamp (secs) of previous desktop-lock/sleep-gap check.
     pub last_lock_check_secs: Option<f64>,
     /// Timestamp (secs) of last synchronous OS desktop-security query (throttled to >= 0.25 s).
@@ -677,6 +679,7 @@ impl Editor {
             couch_policy: lumap_control::web::trackpad_keyboard::CouchAccessPolicy::default(),
             trackpad_arbiter: lumap_core::couch_input::TrackpadArbiter::new(),
             input_injector: lumap_sources::live_input::input_inject::OsInputInjector::new(),
+            window_remote: window_remote::WindowRemote::new(),
             last_lock_check_secs: None,
             last_desktop_poll_secs: None,
         }
@@ -823,6 +826,7 @@ mod beat;
 pub mod bedside_dock;
 mod camera_zones;
 pub mod cast;
+mod cast_qr;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
@@ -831,6 +835,7 @@ pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
 mod control_batch7;
+mod control_midi;
 mod control_room_ext;
 pub mod copilot_card;
 pub mod crowd;
@@ -894,6 +899,7 @@ pub mod try_out;
 mod wall_check;
 pub mod wall_says;
 pub mod widget_publish;
+pub mod window_remote;
 pub use av_sync::{AvSyncCoordinator, AvSyncPhase, AvSyncStep, ShowAvSyncMode};
 pub(crate) use companion_runtime::surface_shape;
 pub use music::{Transport, CROSSFADE};

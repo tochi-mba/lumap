@@ -170,6 +170,9 @@ pub(super) enum Wait {
     },
 }
 
+/// Said when input that still waited was thrown away.
+const QUESTION_CAME_UP: &str =
+    "A phone's question came up for the person at the editor, so the rest was not done: try again.";
 /// Why a scan, a check or a pattern waits while a check has the wall.
 const CHECKING: &str = "A wall check is running: wait for it to finish.";
 
@@ -778,7 +781,10 @@ impl LabCore {
                 UiEvent::Scroll { x, y, dy } => plugin::scroll(egui::pos2(*x, *y), *dy),
             })
         })?;
-        self.plugin_state(|s| s.queue.extend(frames));
+        self.plugin_state(|s| {
+            s.queue.extend(frames);
+            s.dropped = false;
+        });
         Ok(())
     }
 
@@ -889,8 +895,14 @@ impl LabCore {
                 None
             }
             Wait::Input { pending } => {
-                if self.plugin_state(|s| s.queue.is_empty() && s.settled_frames > 0) {
-                    pending.reply(if plugin::was_refused(ctx) {
+                let (done, dropped) = self.plugin_state(|s| {
+                    let known = s.dropped || s.settled_frames > 0;
+                    (s.queue.is_empty() && known, s.dropped)
+                });
+                if done {
+                    pending.reply(if dropped {
+                        Reply::Error(409, QUESTION_CAME_UP.into())
+                    } else if plugin::was_refused(ctx) {
                         Reply::Error(403, plugin::ONLY_A_PERSON.into())
                     } else {
                         Reply::Json(serde_json::json!({ "ok": true }))

@@ -261,6 +261,7 @@ impl LumapApp {
             &mut self.panels,
             &mut actions,
         );
+        self.web_pages(ctx);
         self.sync_speaker_panel_state();
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
@@ -394,6 +395,7 @@ impl LumapApp {
             },
             &mut actions,
         );
+        self.web_pages(ctx);
         panels::steps::screens_picker::show_picker_window(
             ctx,
             &mut self.editor,
@@ -811,6 +813,7 @@ impl LumapApp {
         self.flight_pictures(Instant::now());
         self.pace.done(pace::Part::Windows, Instant::now());
         self.part("saving the settings");
+        self.keep_window_phones();
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {

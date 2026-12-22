@@ -211,6 +211,9 @@ enum Write {
 #[serde(default)]
 struct PersistedFile {
     version: u32,
+    /// The number after the last one given out, so the id of a phone that was removed is never
+    /// another phone's (what a phone was allowed is kept by its id). 0 in older files.
+    next_id: u64,
     phones: Vec<KnownPhoneRecord>,
 }
 #[derive(Debug, Clone)]
@@ -262,7 +265,7 @@ impl PhoneStore {
     /// Creates an in-memory phone store (useful for unit tests).
     #[must_use]
     pub fn new_in_memory() -> Self {
-        Self::from_parts(Vec::new(), None, None)
+        Self::from_parts(PersistedFile::default(), None, None)
     }
     /// Loads `phones.json` from `dir` (alongside `settings.toml`).
     #[must_use]
@@ -275,17 +278,12 @@ impl PhoneStore {
         let path = phones_path_in(dir);
         let text = std::fs::read_to_string(&path).ok();
         let file = text.and_then(|r| serde_json::from_str::<PersistedFile>(&r).ok());
-        Self::from_parts(
-            file.map(|f| f.phones).unwrap_or_default(),
-            Some(path),
-            hmac_key,
-        )
+        Self::from_parts(file.unwrap_or_default(), Some(path), hmac_key)
     }
-    fn from_parts(
-        phones: Vec<KnownPhoneRecord>,
-        path: Option<PathBuf>,
-        key: Option<Vec<u8>>,
-    ) -> Self {
+    fn from_parts(file: PersistedFile, path: Option<PathBuf>, key: Option<Vec<u8>>) -> Self {
+        let PersistedFile {
+            phones, next_id, ..
+        } = file;
         let max_id = phones
             .iter()
             .filter_map(|p| p.summary.id.strip_prefix("phone-")?.parse::<u64>().ok())
@@ -300,7 +298,7 @@ impl PhoneStore {
             pin_blocked_until: 0,
             revoked_ids: HashSet::new(),
             revoked_order: VecDeque::new(),
-            next_id: max_id + 1,
+            next_id: next_id.max(max_id.saturating_add(1)),
             save_seq: 0,
             hmac_key: key,
             path,
@@ -919,6 +917,7 @@ fn snapshot(s: &mut StoreInner) -> Option<save::Snapshot> {
     let path = s.path.clone()?;
     let json = serde_json::to_string_pretty(&PersistedFile {
         version: 1,
+        next_id: s.next_id,
         phones: s.phones.clone(),
     })
     .ok()?;

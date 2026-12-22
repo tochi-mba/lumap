@@ -12,6 +12,7 @@ mod comeback;
 mod copilot;
 mod displays;
 pub mod docs_reference;
+mod dropped_files;
 #[cfg(test)]
 mod e2e_tests;
 mod event_loop;
@@ -62,6 +63,7 @@ mod wall;
 mod wall_sim;
 mod wall_sim_paint;
 mod watching;
+mod web_page_ui;
 mod window_size;
 
 pub use lumap_session::resume::{resume, Resumed};
@@ -819,45 +821,6 @@ impl LumapApp {
         } else {
             // All of it is in the show's own file: nothing is left to recover.
             self.editor.drop_autosave();
-        }
-    }
-
-    /// Files dropped onto any lumap window: songs join the music, a `.lumap-map.toml` applies a
-    /// room mapping, and everything else becomes a source.
-    fn handle_dropped_files(&mut self, ctx: &egui::Context) {
-        let dropped: Vec<PathBuf> = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .collect()
-        });
-        if dropped.is_empty() {
-            return;
-        }
-        let mut media = Vec::new();
-        for path in dropped {
-            if crate::mappings::is_mapping_file(&path) {
-                match self.editor.apply_mapping_file(&path) {
-                    Ok(_) => {
-                        self.panels.home = false;
-                        self.panels.workspace = panels::shell::Workspace::Design;
-                        self.panels.design_tab = panels::DesignTab::Surfaces;
-                    }
-                    Err(e) => self.panels.error = Some(e),
-                }
-            } else {
-                media.push(path);
-            }
-        }
-        if !media.is_empty() {
-            let (songs, _) = self.editor.add_dropped(&media);
-            self.panels.home = false;
-            if songs > 0 {
-                // The songs land on the Music card: show it.
-                self.panels.workspace = panels::shell::Workspace::Perform;
-                self.panels.show_tab = panels::steps::controllers::ShowTab::Show;
-            }
         }
     }
 

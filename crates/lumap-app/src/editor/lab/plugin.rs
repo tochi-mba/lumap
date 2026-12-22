@@ -91,6 +91,8 @@ pub fn was_refused(ctx: &egui::Context) -> bool {
 pub struct Shared {
     /// Batches of events, one batch per frame, for the editor window.
     pub queue: VecDeque<Vec<Event>>,
+    /// Some of it was thrown away by [`let_go`] since the last event was put in.
+    pub dropped: bool,
     /// The latest widget tree.
     pub tree: Vec<Widget>,
     /// Frames the tree has been seen (to wait for a fresh one).
@@ -270,6 +272,26 @@ pub fn find<'a>(tree: &'a [Widget], label: &str, nth: usize) -> Option<&'a Widge
     tree.iter().filter(|w| w.label.contains(label)).nth(nth)
 }
 
+/// Throws away everything the lab has not done yet. A button or key it holds down is still let
+/// go, or it would stay down.
+pub fn let_go(shared: &mut Shared) {
+    if shared.queue.is_empty() {
+        return;
+    }
+    let first = shared
+        .queue
+        .drain(..)
+        .flatten()
+        .find(|e| matches!(e, Event::PointerButton { .. } | Event::Key { .. }));
+    if let Some(
+        up @ (Event::PointerButton { pressed: false, .. } | Event::Key { pressed: false, .. }),
+    ) = first
+    {
+        shared.queue.push_back(vec![up]);
+    }
+    shared.dropped = true;
+}
+
 /// The frames of events for a click at `pos`: move there, press, release.
 pub fn click(pos: Pos2) -> Vec<Vec<Event>> {
     vec![
@@ -414,6 +436,21 @@ mod tests {
         assert_eq!(find(&tree, "now", 0).unwrap().label, "Go live now");
         assert!(find(&tree, "Scan", 0).is_none());
         assert_eq!(tree[1].centre(), Pos2::new(25.0, 5.0));
+    }
+
+    #[test]
+    fn letting_go_drops_what_waits_and_only_lets_a_held_button_up() {
+        let mut shared = Shared::default();
+        let_go(&mut shared);
+        assert!(!shared.dropped, "nothing waited");
+        shared.queue.extend(click(Pos2::ZERO));
+        let_go(&mut shared);
+        assert!(shared.queue.is_empty() && shared.dropped);
+        // The press has gone out: its release still follows, and the next click does not.
+        shared.queue.extend(click(Pos2::ZERO).into_iter().skip(2));
+        shared.queue.extend(click(Pos2::ZERO));
+        let_go(&mut shared);
+        assert_eq!(shared.queue, [vec![button(Pos2::ZERO, false)]]);
     }
 
     #[test]

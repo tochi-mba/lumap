@@ -539,7 +539,11 @@ fn parse_routes(
             Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
         },
         _ => {
-            if let Some(res) = super::batch6_routes::parse_batch6_route(
+            if let Some(res) =
+                super::window_remote::parse_window_route(role, phone_id, method, url, body, state)
+            {
+                res
+            } else if let Some(res) = super::batch6_routes::parse_batch6_route(
                 role,
                 method,
                 path,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../perform/control.md, ../perform/go-live.md]
 ---
 # Phone remote
@@ -107,6 +107,8 @@ In the **Room** tab (`Full` and `Room` phones), tap **Start Walk the Room** for 
 ## Screen Cover, Trackpad & Couch Keyboard
 
 Shared live windows and displays (see [Screens and windows](../design/screens.md#cover-and-privacy)) appear in the **Cover** bar across the Room tab: every role can tap **Cover** to black them out (`#000000`), while only **Full** remotes can **Uncover** (except after OS lock/sleep, which requires desktop **Uncover**). When enabled on the computer (**Let phones move the pointer** / **Allow remote keyboard**), Full/Room phones also unlock the OLED **Phone Trackpad** and collapsible **Couch Keyboard & Clipboard Drop** drawer with an inline **Cast this URL** shortcut.
+
+**Web pages and shared windows.** With the **Full** link, and after a yes at the computer, a phone can put a web page on a surface. A paired phone can also use a shared window, after a yes for that window; see [Use a shared window from a phone](../design/screens.md#use-a-shared-window-from-a-phone). The routes are `GET /api/window` (what this phone may do, and how its last request went), `GET /api/window/picture?screen=<id>`, `POST /api/page/open` with `url` and `surface`, `POST /api/page/close`, and `POST /api/window/ask`, `/tap`, `/scroll`, `/type` and `/button`. The window's picture is sent only to a phone with the yes for that window, when shared screens may be shown on phones and the screen is not covered. To pair the phone, choose **Full remote** in **Perform -> Control -> Phone remote**, press **Make 10-minute PIN**, and enter the PIN on the phone.
 
 On Windows the moves and keys go through a small helper program that runs beside lumap and
 never holds up the picture: each move is passed on at once, and when Windows refuses one (an

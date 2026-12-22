@@ -75,6 +75,10 @@ struct Heard {
     cursor: Option<(i32, i32)>,
     /// What went wrong with the last move or key, until one goes through.
     fault: Option<InjectOutcome>,
+    /// Moves and keys that wait for the helper, the one it is at included.
+    waiting: usize,
+    /// Moves and keys it is through with, whatever came of them.
+    done: u64,
     desk_asked: bool,
     cursor_asked: bool,
     /// When the helper was handed the line it is working on.
@@ -117,6 +121,8 @@ impl HelperLink {
                 desktop: DesktopSecurityState::Unknown,
                 cursor: None,
                 fault: None,
+                waiting: 0,
+                done: 0,
                 desk_asked: false,
                 cursor_asked: false,
                 busy_since: None,
@@ -176,11 +182,23 @@ impl HelperLink {
         let Some(queue) = self.queue() else {
             return InjectOutcome::Unavailable(STOPPED.into());
         };
-        match queue.try_send(Ask::Inject(line)) {
-            Ok(()) => fault.unwrap_or(InjectOutcome::Applied),
-            Err(TrySendError::Full(_)) => InjectOutcome::Unavailable(BUSY.into()),
-            Err(TrySendError::Disconnected(_)) => InjectOutcome::Unavailable(STOPPED.into()),
-        }
+        // Counted before it is sent, so there is no moment at which it is under way uncounted.
+        self.heard().waiting += 1;
+        let refused = match queue.try_send(Ask::Inject(line)) {
+            Ok(()) => return fault.unwrap_or(InjectOutcome::Applied),
+            Err(TrySendError::Full(_)) => BUSY,
+            Err(TrySendError::Disconnected(_)) => STOPPED,
+        };
+        self.heard().waiting -= 1;
+        InjectOutcome::Unavailable(refused.into())
+    }
+
+    /// How many moves and keys are still to be done, and how many are over. A helper that
+    /// hangs on one is ended here too. Never waits.
+    pub(super) fn injections(&self) -> (usize, u64) {
+        let _ = self.silent();
+        let heard = self.heard();
+        (heard.waiting, heard.done)
     }
 
     /// The desktop's state as the helper said it last, asking it afresh. Never waits.
@@ -248,6 +266,8 @@ fn serve(start: &HelperStarter, asks: &Receiver<Ask>, heard: &Mutex<Heard>) {
         heard.busy_since = None;
         match ask {
             Ask::Inject(_) => {
+                heard.waiting = heard.waiting.saturating_sub(1);
+                heard.done += 1;
                 heard.fault = match reply.map(|r| parse_helper_reply(&r)) {
                     Ok(InjectOutcome::Applied) => None,
                     Ok(other) => Some(other),
@@ -431,6 +451,20 @@ mod tests {
             InjectOutcome::Applied
         );
         assert_eq!(sent.recv().unwrap(), "W 0 1");
+    }
+
+    #[test]
+    fn a_click_counts_as_under_way_until_the_helper_has_done_it() {
+        let (inj, start, sent, answers) = held();
+        assert_eq!(inj.injections(), (0, 0));
+        // Queued while the helper is still starting: it can land any time from now.
+        inj.inject_pointer(PointerInjectOp::Click(super::super::MouseButton::Left));
+        assert_eq!(inj.injections(), (1, 0));
+        start.send(()).unwrap();
+        assert_eq!(sent.recv().unwrap(), "C L");
+        assert_eq!(inj.injections(), (1, 0));
+        answers.send("OK".into()).unwrap();
+        until(&(0, 1), || inj.injections());
     }
 
     /// A helper stuck on its first line until it is ended (the first one started), or one that

@@ -183,6 +183,7 @@ impl Editor {
     pub fn remove_known_phone(&mut self, phone_id: &str) -> Option<String> {
         let removed = self.phone_store().remove_phone_from_computer(phone_id);
         if removed.is_some() {
+            self.forget_gone_phones();
             self.remote_dirty = true;
         }
         removed

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [media.md, ../interactive/phone-remote.md, ../perform/go-live.md]
 ---
 # Screens and windows
@@ -12,6 +12,37 @@ On Windows (with the bundled `ffmpeg` `gfxcapture` filter), the Library's **Scre
 - **Projector safety.** Displays hosting a lumap projector window are locked out of capture so you cannot create a mirror loop. On Windows 10 (2004 / build 19041) or newer, capturing the editor's own display automatically excludes the lumap window itself. If you drag an open projector onto a captured display, capture stops cleanly and says why.
 - **Show it, Choose again, Take off.** Screen sources start in *Waiting* on show load or Undo so nothing shares your screen unasked. Use *Show it* to start, *Choose again* if a window closed, or *Take off* to restore whatever was on the surface before.
 - **A capture that will not start waits before it tries again.** When a capture fails to start, or a whole-display capture ends, lumap tries again after 2, 4 and then every 8 seconds, as it does for a camera, instead of on every frame.
+
+## Put a web page on a surface
+
+On Windows, paste a link and the page plays on the wall. No window has to be open first.
+
+1. Select a surface, then open **Screen or window** in the Library.
+2. Paste the link beside **Web page** and press **Put web page on ...** (or Enter).
+3. The page opens in a browser window of lumap's own (Microsoft Edge, or Google Chrome when Edge is not there), on a display without a projector. A YouTube film then goes full screen, so it fills the picture and also covers that display. Press `Esc` there to get the display back.
+
+- **Your own tabs are never touched.** lumap's browser has its own folder for sign-ins and cookies. If a site asks you to sign in or about cookies, answer it once in that window and it is remembered.
+- **Take off** closes that window, and only that one. So do Undo, opening another show, and closing lumap. lumap asks the window again until it is gone. If lumap stops unexpectedly, the browser window stays open: close it yourself.
+- **What can be opened.** Links that start with `http://` or `https://` and lead out on the internet. Links to this computer or to a device on your own network are refused, also when the server says at the first request that it sends visitors on to one. A link that cannot be checked is not opened. This is a check of the link, not a wall round the page: a server can send only the browser on, and a page's own scripts can reach devices on your network once it is open.
+- **Downloads and pop-ups are not blocked.** The page is in an ordinary browser window, so open only sites you trust.
+- **Films that stay black.** Netflix, Disney+ and other sites with copy-protected films give lumap a black picture. There is no way round that.
+- **If it does not open**, lumap says why, closes the window if it still comes in the next half minute, and offers **Show the link as a QR code**, for people to open on their own phone. A web link cast from a phone shows as a QR code too.
+- **Sound** comes from the computer, like any other browser window.
+- A show file keeps the site's name and never the address, so a show somebody sends you cannot open a page. While show mode is on or the show runs, no page is opened.
+
+## Use a shared window from a phone
+
+A phone with the **Full** link can ask to open a page. A phone that is also paired (see [Known phones](../interactive/phone-remote.md#known-phones)) can ask to use a window you share: see it, tap, scroll, type, and play or pause, go 10 seconds back or on, next, full screen and volume.
+
+- **The computer is asked first.** *A phone asks* names the phone, and the page's whole site or the window. Only a person at the computer can say yes: not a script, a show file or a phone. A phone you let move the pointer cannot press it either: while a phone moves the pointer, types or works a window, and for a second after that, no yes counts. After a no, the phone has to wait half a minute.
+- **For a page**, **Open it** lets the phone open web pages and nothing more. **Open it and let this phone work it** also lets it see that page and tap and type in it, which includes accounts you signed in to in lumap's browser. **Always let this phone open web pages** is kept, in every show and after lumap is started again, until you stop it or remove the phone. A phone that is not paired is asked about for each page, and nothing is remembered.
+- **For a window**, lumap's own page included, **Allow this phone** covers that window only, not the next one you share in its place. A terminal, File Explorer or any other window that is not lumap's own page gives the phone the use of your computer, not only of that window.
+- Every yes but the kept one ends when lumap closes or another show is opened.
+- **The top bar says so** the whole time, in show mode too, with the phone's name and what it may do. One press stops every phone at once, also the ones you always let open pages, and what they had asked for and was not done yet.
+- **Only the shared window is touched.** lumap brings it to the front, checks that the spot belongs to it at that moment, presses, and puts your pointer back. If another window lies over it, somebody is using the mouse or keyboard, the computer is locked, or the program runs as administrator, nothing is pressed and the phone is told why.
+- Covered screens, blackout, show mode and a running show win, also over taps that were already on their way: a phone cannot use a window or close a page then. A window on the projector's display cannot be used either.
+- When two phones use one window, it stays with the first until that one has let go for a second and a half.
+- What is typed, and the address of a page, are never written to a log.
 
 ## Cover and privacy
 

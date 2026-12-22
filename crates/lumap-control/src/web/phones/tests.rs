@@ -30,6 +30,22 @@ fn phone_key_persists_across_restart_without_plaintext_secrets_or_ips() {
 }
 
 #[test]
+fn the_id_of_a_removed_phone_is_never_given_to_another_also_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let pair = |store: &PhoneStore| {
+        let pin = store.issue_role_pin(RemoteRole::Full, 1_000);
+        store.redeem_pin(&pin.pin, None, 1_001, false).unwrap().0.id
+    };
+    let store = PhoneStore::load_from_dir(dir.path());
+    let kept = pair(&store);
+    let removed = pair(&store);
+    assert!(store.remove_phone(&removed).is_some());
+    let store = PhoneStore::load_from_dir(dir.path());
+    let next = pair(&store);
+    assert!(next != removed && next != kept, "{next}");
+}
+
+#[test]
 fn show_and_full_invitations_require_two_digit_allow_gate() {
     let store = PhoneStore::new_in_memory();
     for (idx, role) in [RemoteRole::Show, RemoteRole::Full].into_iter().enumerate() {

@@ -9,6 +9,10 @@
 //! dialog its click opened and a scan it started are its own to go on with. And only a person
 //! who is there: after [`AWAY`] without a key, a click or a move, nothing that was left open
 //! counts any more.
+//!
+//! A phone's question and the web pages of `web_page_ui.rs` are a person's alone. While such a
+//! question is up the lab can press nothing at all, and [`lab_was_last`] tells the editor whose
+//! click it has just heard.
 
 use super::plugin::{Opened, Shared};
 use crate::editor::scan::Phase as ScanPhase;
@@ -36,6 +40,10 @@ pub fn holds_up(
 ) -> Option<&'static str> {
     if !request.is_mutating() {
         return None;
+    }
+    // Not only its yes: whatever is clicked now could be the question's next frame.
+    if matches!(request, LabRequest::UiInput(_)) && app.editor.window_question().is_some() {
+        return Some("answering a phone's question");
     }
     hands_busy(app, shared, now)
         .or_else(|| adjusting_a_scan(app, shared, now).filter(|_| !answers_a_scan(request)))
@@ -71,6 +79,15 @@ fn asks(app: &LumapApp) -> bool {
         &app.editor,
         app.panels.golive || app.panels.settings_open,
     )
+}
+
+/// The last click or key at the editor came from the lab. One in the same frame as a person's
+/// counts as the lab's.
+#[must_use]
+pub fn lab_was_last(shared: &Shared) -> bool {
+    shared
+        .lab_at
+        .is_some_and(|lab| shared.pressed_at.is_none_or(|person| person <= lab))
 }
 
 /// True when the person at the editor interacted within [`NO_STEAL_WINDOW`].

@@ -575,6 +575,11 @@ fn build_cast_content(kind: CastKind, payload: &str, title: Option<&str>) -> Con
             Content::Kind(SourceKind::Widget(w))
         }
         CastKind::Url => {
+            if let Some(path) = super::cast_qr::qr_picture(payload) {
+                return Content::Kind(SourceKind::Image {
+                    path: path.to_string_lossy().into_owned(),
+                });
+            }
             let mut w = WidgetConfig::preset(WidgetKind::MessageBoard);
             w.title = title.unwrap_or("WEB LINK").to_string();
             w.text = payload.to_string();

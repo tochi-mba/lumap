@@ -197,6 +197,7 @@ impl RemoteRole {
             | RemoteCommand::AssistantUndo
             | RemoteCommand::Bus(_)
             | RemoteCommand::BusCall(_)
+            | RemoteCommand::Window(_)
             | RemoteCommand::Preview(_) => self == Self::Full,
             RemoteCommand::Tracked { command, .. }
             | RemoteCommand::Asked { command, .. }

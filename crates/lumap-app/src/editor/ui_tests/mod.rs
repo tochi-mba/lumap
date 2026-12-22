@@ -362,6 +362,7 @@ mod turn_tests;
 mod unused_scans_tests;
 mod update_tests;
 mod wall_sim_tests;
+mod web_page_tests;
 mod wifi_camera_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through

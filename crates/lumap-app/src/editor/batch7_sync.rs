@@ -235,6 +235,7 @@ pub(super) fn top_bar_privacy_and_pointer(ui: &mut egui::Ui, editor: &mut Editor
             editor.set_allow_phone_pointer(false);
         }
     }
+    super::web_page_ui::phones_line(ui, editor);
 
     let screen_ids: Vec<String> = editor
         .project

@@ -86,6 +86,7 @@ pub mod terms;
 pub mod timeline;
 pub mod undo;
 pub mod warp;
+pub mod web_page;
 pub mod widget_controls;
 pub mod words;
 

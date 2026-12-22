@@ -132,6 +132,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
             role,
         ),
         "screens": state.screens,
+        "window": state.window.wire(role),
         "allow_phone_pointer": role == RemoteRole::Full && state.couch_policy.allow_phone_pointer,
         "allow_remote_keyboard": room && state.couch_policy.allow_remote_keyboard,
         "auto_locked": role == RemoteRole::Full && state.auto_locked,
@@ -568,7 +569,8 @@ mod tests {
                 "surface_names",
                 "transport",
                 "wall",
-                "wall_items"
+                "wall_items",
+                "window"
             ],
             "no companion_zones, no companion_events"
         );
