@@ -19,6 +19,7 @@ mod licences;
 mod prints;
 mod scripts;
 mod secrets;
+mod shelf_film;
 mod site_docs;
 
 /// Longest a source file may be; longer ones get split into modules.
@@ -638,6 +639,12 @@ fn main() -> anyhow::Result<()> {
                 "assets/lumap.ico",
             ]),
         ),
+        "shelf-film" => {
+            let mut film = shelf_film::command();
+            film.args(std::env::args().skip(2));
+            run("shelf film", film)
+        }
+        "check-shelf-films" => shelf_film::check(&root()),
         "scan-bench" => {
             let mut bench = cargo(&[
                 "run",
@@ -673,7 +680,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|scan-bench|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|scan-bench|shelf-film ID|check-shelf-films|coverage|check-coverage FILE>"),
     }
 }
 

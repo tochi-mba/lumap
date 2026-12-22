@@ -198,6 +198,14 @@ frame up to each moment, so a flash is not missed. `--color 1,1,1` tints every e
 `--jobs 1` on a quiet computer for timings you can trust. A new effect in `RoomEffect::ALL` is
 included by itself, and nothing of the tool is in a release.
 
+`cargo xtask shelf-film fireflies --out C:/some/folder` films one effect, or one look by its name, for the
+Shelf, a page of things to get that is planned and not there yet. Every film has the same drawn practice
+room, camera and light, somebody walking through, eight silent seconds that loop, a poster and a note of how
+often it flashes. It needs an `ffmpeg` with `libx264`, which the one that comes with lumap does not have.
+For a thing in `shelf/<id>/` leave out `--out` and the film goes beside its `thing.toml`; the `[film]` part of that file says what to
+show (see the top of `crates/lumap-session/examples/shelf_film/film.rs`). `cargo xtask check-shelf-films`
+names the films that are missing, too heavy or older than their thing.
+
 What the effects share (glow, light on real edges, afterglow, easing, the clock of big moments) is in
 `room_fx/fx_kit.rs` and `paint/light.rs` in `crates/lumap-vision/src`.
 

@@ -1,0 +1,133 @@
+//! `cargo xtask shelf-film <id>...` films things of the Shelf (`shelf/<id>/`) on lumap's drawn
+//! practice room, and `cargo xtask check-shelf-films` says which films are missing, too heavy
+//! or older than the thing they show. The filming itself is
+//! `crates/lumap-session/examples/shelf_film/`.
+
+use anyhow::{bail, Context};
+use std::path::Path;
+use std::process::Command;
+
+/// The most a clip and a poster may weigh, in bytes: `CLIP_MOST` and `POSTER_MOST` of the
+/// example's `film.rs`, checked here too because a file can be put there by hand.
+const HEAVIEST: [(&str, u64); 2] = [("clip.mp4", 1_500_000), ("poster.jpg", 80_000)];
+
+/// The film maker, waiting for its arguments. Folders are read from the repository's root.
+pub fn command() -> Command {
+    super::cargo(&[
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "lumap-session",
+        "--features",
+        "test-sandbox",
+        "--example",
+        "shelf_film",
+        "--",
+    ])
+}
+
+/// What is wrong with the film in the thing's folder `home`, if anything.
+fn wrong(home: &Path) -> anyhow::Result<Option<String>> {
+    for (file, most) in HEAVIEST {
+        match std::fs::metadata(home.join(file)) {
+            Err(_) => return Ok(Some(format!("has no {file}"))),
+            Ok(m) if m.len() > most => {
+                return Ok(Some(format!("{file} is over {} KB", most / 1000)))
+            }
+            Ok(_) => {}
+        }
+    }
+    let thing: toml::Table = toml::from_str(&std::fs::read_to_string(home.join("thing.toml"))?)?;
+    let Some(version) = thing.get("version") else {
+        return Ok(Some("thing.toml has no version".into()));
+    };
+    let version = version
+        .as_str()
+        .map_or_else(|| version.to_string(), str::to_string);
+    let Ok(note) = std::fs::read_to_string(home.join("film.json")) else {
+        return Ok(Some("has no film.json".into()));
+    };
+    let note: serde_json::Value = serde_json::from_str(&note)?;
+    let filmed = note["version"].as_str().unwrap_or("no version");
+    if filmed != version {
+        return Ok(Some(format!(
+            "is version {version}, its film is of {filmed}"
+        )));
+    }
+    // A shorter one was a try (`--seconds`), not the film.
+    if !(6.0..=12.0).contains(&note["seconds"].as_f64().unwrap_or(0.0)) {
+        return Ok(Some("its film is not 6 to 12 seconds".into()));
+    }
+    Ok(None)
+}
+
+/// Every thing in the folder `shelf` whose film is missing, too heavy or old, with why. None
+/// when there is no Shelf yet.
+pub fn stale(shelf: &Path) -> anyhow::Result<Vec<String>> {
+    let mut out = Vec::new();
+    if !shelf.is_dir() {
+        return Ok(out);
+    }
+    for entry in std::fs::read_dir(shelf)? {
+        let home = entry?.path();
+        if home.join("thing.toml").is_file() {
+            let name = home.file_name().unwrap_or_default().to_string_lossy();
+            let found = wrong(&home).with_context(|| format!("checking {}", home.display()))?;
+            out.extend(found.map(|why| format!("{name}: {why}")));
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Fails with [`stale`]'s list when there is anything on it.
+pub fn check(root: &Path) -> anyhow::Result<()> {
+    let bad = stale(&root.join("shelf"))?;
+    if !bad.is_empty() {
+        bail!(
+            "films to make again with `cargo xtask shelf-film <id>`:\n{}",
+            bad.join("\n")
+        );
+    }
+    println!("==> shelf films ok");
+    Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_film_that_is_missing_heavy_short_or_older_than_its_thing_is_named() {
+        let root = std::env::temp_dir().join(format!("xtask-shelf-film-{}", std::process::id()));
+        let home = root.join("shelf").join("glow");
+        // No Shelf yet: nothing to complain of.
+        assert_eq!(stale(&root.join("shelf")).unwrap(), Vec::<String>::new());
+        std::fs::create_dir_all(&home).unwrap();
+        let put = |file: &str, bytes: &[u8]| std::fs::write(home.join(file), bytes).unwrap();
+        let said = || stale(&root.join("shelf")).unwrap().join("\n");
+        put("thing.toml", b"name = \"Glow\"\nversion = \"1.0\"\n");
+        assert_eq!(said(), "glow: has no clip.mp4");
+        put("clip.mp4", b"film");
+        assert_eq!(said(), "glow: has no poster.jpg");
+        put("poster.jpg", "x".repeat(80_001).as_bytes());
+        assert_eq!(said(), "glow: poster.jpg is over 80 KB");
+        put("poster.jpg", b"still");
+        assert_eq!(said(), "glow: has no film.json");
+        put("film.json", br#"{"version": "1.0", "seconds": 2.0}"#);
+        assert_eq!(said(), "glow: its film is not 6 to 12 seconds");
+        put("film.json", br#"{"version": "1.0", "seconds": 8.0}"#);
+        assert_eq!(said(), "");
+        assert!(check(&root).is_ok());
+        put("thing.toml", b"name = \"Glow\"\nversion = \"1.1\"\n");
+        assert_eq!(said(), "glow: is version 1.1, its film is of 1.0");
+        assert!(check(&root).is_err());
+        // A version written as a number is the same version.
+        put("thing.toml", b"version = 2\n");
+        put("film.json", br#"{"version": "2", "seconds": 8.0}"#);
+        assert_eq!(said(), "");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

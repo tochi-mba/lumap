@@ -43,6 +43,10 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "the room effects' contact sheets: what each took is its output",
     ),
     (
+        "crates/lumap-session/examples/shelf_film/main.rs",
+        "the Shelf's films: what it made is its output",
+    ),
+    (
         "crates/lumap-vision/examples/follow_bench.rs",
         "the hand-following bench: the numbers it prints are its output",
     ),
