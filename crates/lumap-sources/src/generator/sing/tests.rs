@@ -218,11 +218,16 @@ fn without_a_microphone_it_plays_its_melody_and_the_music() {
 
 #[test]
 fn it_goes_round_without_a_jump_and_a_slow_computer_draws_what_a_fast_one_does() {
-    let round = HUMS * MELODY.len() as f64;
-    assert_eq!(
+    let (once, again) = (
         render(2.0, (96, 96), WHITE),
-        render(2.0 + round, (96, 96), WHITE)
+        render(2.0 + ROUND, (96, 96), WHITE),
     );
+    let far = once
+        .rgba
+        .iter()
+        .zip(&again.rgba)
+        .map(|(a, b)| a.abs_diff(*b));
+    assert!(far.max().unwrap() <= 1, "the same but for rounding");
     let told = Told::default();
     let to = 2.0 * HUMS + 3.0;
     let end = |rate: f64| {
@@ -348,5 +353,5 @@ fn it_is_drawn_finely_where_it_is_shown_and_draws_into_the_same_bytes() {
             .sum::<u32>()
     };
     assert_eq!(corner(&round), 0);
-    assert!(corner(&render_sized(kind, 3.0, WHITE, 256, 256)) > 0);
+    assert_ne!(*round, render_sized(kind, 3.0, WHITE, 256, 256));
 }

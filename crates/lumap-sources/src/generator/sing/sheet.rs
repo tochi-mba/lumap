@@ -84,12 +84,14 @@ pub fn sheets() -> Vec<(String, u32, u32, Vec<u8>)> {
 #[must_use]
 pub fn costs() -> Vec<String> {
     let mut look = Sing::new((960, 540), false);
-    let mut took = Vec::new();
+    let (mut took, mut lit) = (Vec::new(), Vec::new());
     for i in 0..360 {
         let key = 50 + i / 60 * 5;
         let start = Instant::now();
-        std::hint::black_box(sing(&mut look, f64::from(i) / 60.0, key));
+        let f = sing(&mut look, f64::from(i) / 60.0, key);
         took.push((i % 60, start.elapsed().as_secs_f64() * 1000.0));
+        let sum: f64 = f.rgba.chunks_exact(4).map(|p| f64::from(p[1])).sum();
+        lit.push(sum / f64::from(f.width * f.height));
     }
     let of = |name: &str, range: std::ops::Range<i32>| {
         let ms: Vec<f64> = took
@@ -102,7 +104,13 @@ pub fn costs() -> Vec<String> {
         let most = ms.iter().copied().fold(0.0, f64::max);
         format!("{name}: {mean:.2} ms a frame, at most {most:.2}")
     };
+    let light: Vec<String> = lit[60..]
+        .iter()
+        .step_by(6)
+        .map(|l| format!("{l:.1}"))
+        .collect();
     vec![
+        format!("light, ten times a second: {}", light.join(" ")),
         of("new note", 0..3),
         of("in flight", 3..40),
         of("resting", 55..60),

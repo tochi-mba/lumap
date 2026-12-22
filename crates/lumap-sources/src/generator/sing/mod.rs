@@ -42,6 +42,8 @@ const MELODY: [i32; 16] = [
     57, 64, 69, 60, 72, 67, 76, 64, 81, 74, 69, 62, 79, 71, 64, 52,
 ];
 const HUMS: f64 = 6.4;
+/// How long the melody lasts. Whatever sways or glints does so a whole number of times in it.
+const ROUND: f64 = HUMS * MELODY.len() as f64;
 /// The least time between two figures, in seconds: under three a second whoever sings.
 const FASTEST: f64 = 0.36;
 /// The least time between two figures that music makes.
@@ -243,7 +245,7 @@ impl Sing {
                     let heap = gap * 0.16 * share(10).sqrt();
                     self.plate.powder(p).map(|p| (p, [cos, sin], heap, 0.0))
                 } else {
-                    // Two shares make a bell: most of the sand lies in the middle of its line.
+                    // Three shares make a bell: most of the sand lies in the middle of its line.
                     let bell = share(9) + share(10) + share(11) - 1.5;
                     self.plate
                         .sand(p)
@@ -304,7 +306,8 @@ impl Sing {
         let mut off = g.off * spread * e;
         if self.loud > 0.01 {
             // The sand dances on a plate that is sung to loudly.
-            let beat = (t * f64::from(9.0 + 7.0 * g.own) + f64::from(g.own) * 40.0).fract() as f32;
+            let times = f64::from((920.0 + 720.0 * g.own).floor());
+            let beat = (t / ROUND * times + f64::from(g.own) * 40.0).fract() as f32;
             off += self.loud * self.plate.gap * 0.055 * e * (beat * TAU).sin();
         }
         let (a, b, c) = (left_of(e), 2.0 * e * (1.0 - e), e * e);
@@ -333,7 +336,8 @@ impl Sing {
             let bright = 0.45 + 0.55 * g.own * g.own.sqrt();
             let gone = (((t - g.starts) as f32) / g.takes).clamp(0.0, 1.0);
             let mut light = mix(g.was, g.ink, gone);
-            let turn = (f64::from(g.own) * 991.0 + t * f64::from(0.11 + 0.2 * bright)).fract();
+            let times = f64::from((11.0 + 21.0 * bright).floor());
+            let turn = (f64::from(g.own) * 991.0 + t / ROUND * times).fract();
             let face = (turn as f32 * TAU).cos();
             let mut glint = if face > 0.93 { face.powi(60) } else { 0.0 };
             let mut shine = bright * g.lit;
