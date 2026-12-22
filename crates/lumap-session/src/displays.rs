@@ -59,6 +59,11 @@ impl Fits {
         }
     }
 
+    /// True when it fits by its place: enough to go by until lumap knows which display it is.
+    pub(crate) fn by_place(self) -> bool {
+        self.place && (self.size || self.name)
+    }
+
     /// How well it fits, 0 the best; `None` when it is not the display at all.
     fn rank(self) -> Option<u8> {
         match (self.name, self.place, self.size) {
@@ -93,7 +98,8 @@ pub(crate) fn best_fit<'m>(
 
 /// Returns `(index, monitor)` for the display `output` was placed on: the best fit by name, place
 /// and size. While lumap is reading which display is which, only one that fits by its place counts, and none
-/// does once lumap knows that the projector's own is not there (see
+/// does once lumap knows that the projector's own is not there, or while a display that came
+/// during a show is being read (see
 /// [`crate::state::Editor::settle_displays`]).
 pub fn placed_on_index<'m>(
     output: &Output,
@@ -101,14 +107,13 @@ pub fn placed_on_index<'m>(
 ) -> Option<(usize, &'m MonitorInfo)> {
     let found = best_fit(output, monitors.iter().enumerate())?;
     match output.display_mark().map(|m| m.standing) {
-        Some(Standing::Away) => None,
+        Some(Standing::Away | Standing::Unsure) => None,
         Some(Standing::Looking) => {
             let placed = placement(output)?;
-            let held = |f: Fits| f.place && (f.size || f.name);
             monitors
                 .iter()
                 .enumerate()
-                .find(|(_, m)| held(Fits::of(output, placed, m)))
+                .find(|(_, m)| Fits::of(output, placed, m).by_place())
         }
         Some(Standing::Placed) | None => Some(found),
     }

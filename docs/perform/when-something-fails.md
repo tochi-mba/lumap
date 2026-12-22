@@ -31,7 +31,8 @@ sentence. Close lumap and start it again yourself, and update the graphics drive
 
 When a projector's cable comes out during a show, the health strip says **Projector: unplugged** in
 red, its picture on the console is dimmed and says so too, and the status line no longer counts its
-window. Plug it back in and the picture returns by itself. The strip can also say *Projector: off* (no
+window. Plug it back in and the picture returns by itself. On another socket, or with another
+projector, it stays dark until you press **Put ... on ...** on the live bar. The strip can also say *Projector: off* (no
 projector window is open), *Projector: not full screen* (the window does not fill its display) or
 *Projector: in a window* (it is not on a display of its own: choose one in Rig). All is well when it
 says *Projector: on*. Errors show over the console until you

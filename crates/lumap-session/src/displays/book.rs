@@ -74,6 +74,16 @@ enum State {
     Read,
 }
 
+/// The display a projector's picture is on.
+#[derive(Debug)]
+pub(super) struct On {
+    output: String,
+    /// The display's name when it was last looked at.
+    pub(super) name: String,
+    /// Which monitor it is, when that was known.
+    pub(super) identity: Option<DisplayIdentity>,
+}
+
 /// What is known of the connected displays.
 #[derive(Debug, Default)]
 pub struct DisplayBook {
@@ -91,6 +101,11 @@ pub struct DisplayBook {
     pub(super) put_away: Vec<DisplayAsk>,
     /// Displays that came back smaller or larger in the same shape, still to be said.
     pub(super) resized: Vec<(String, (u32, u32))>,
+    /// The display each projector was last put on: during a show it may stay there, and goes on
+    /// no other monitor without a person.
+    on: Vec<On>,
+    /// The displays that came during a show and are still being read, by their names.
+    pub(super) came: Vec<String>,
     /// The open projectors whose display was missing before the last change, until what came of
     /// it can be told.
     missing_before: Option<Vec<String>>,
@@ -153,8 +168,28 @@ impl DisplayBook {
                 .iter()
                 .any(|m| same_name(&m.name, &s.name) && before.contains(m))
         });
+        let new = listed.iter().filter(|m| !before.contains(m));
+        self.came.extend(new.map(|m| m.name.clone()));
         self.answer = None;
         self.state = State::Looking(now);
+    }
+
+    /// The display projector `output` was last put on.
+    pub(super) fn last_on(&self, output: &str) -> Option<&On> {
+        self.on.iter().find(|on| on.output == output)
+    }
+
+    /// Projector `output` is on the display `name` now.
+    pub(super) fn is_on(&mut self, output: &str, name: &str) {
+        let now = On {
+            output: output.to_string(),
+            name: name.to_string(),
+            identity: self.identity(name).cloned(),
+        };
+        match self.on.iter_mut().find(|on| on.output == output) {
+            Some(on) => *on = now,
+            None => self.on.push(now),
+        }
     }
 
     fn of(&self, name: &str) -> Option<&Seen> {
@@ -228,6 +263,8 @@ impl ScreensState {
             seen: known.seen,
             state: known.state,
             answer: known.answer,
+            on: known.on,
+            came: known.came,
             ..DisplayBook::default()
         };
     }

@@ -36,6 +36,8 @@ lens while you plug cables.
 5. In Windows' display settings set the projector to another resolution of the same shape,
    then to a 4:3 one.
 6. Do steps 2 and 4 again during a live show (**Go live**, then twice `Escape` to leave).
+7. During a live show, move the projector to another socket. *See:* the wall stays dark, and the
+   live bar offers **Put ... on ...**. Press it: the picture starts there.
 
 ## What good looks like
 

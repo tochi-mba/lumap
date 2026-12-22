@@ -56,6 +56,9 @@ pub enum Standing {
     Placed,
     /// The displays have just changed, and which is which is being read.
     Looking,
+    /// As `Looking`, and the display in its place came during a show: it may be another one, so
+    /// none counts until it is known.
+    Unsure,
     /// None of the displays is this projector's, whatever the placement's name says.
     Away,
 }

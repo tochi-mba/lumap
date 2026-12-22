@@ -126,3 +126,49 @@ fn a_question_about_a_projector_can_be_put_away() {
         .is_none());
     assert!(h.state().wall.contains_key("left"));
 }
+
+#[test]
+fn during_a_show_another_monitor_waits_for_a_press_on_the_live_bar() {
+    let mut h = harness(on_the_projector());
+    let hd = (1920, 1080);
+    let laptop = display("DISPLAY1", 0, hd);
+    let both = vec![laptop.clone(), display("DISPLAY2", 1920, hd)];
+    {
+        let app = h.state_mut();
+        app.editor_monitor = Some("DISPLAY1".into());
+        app.take_displays(both.clone());
+        app.editor.screens.displays.heard(vec![
+            seen("DISPLAY1", LAPTOP, Kind::BuiltIn),
+            seen("DISPLAY2", PROJECTOR, Kind::Plain),
+        ]);
+    }
+    settle(&mut h);
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert!(
+        h.state().wall.contains_key("left"),
+        "going live moves nothing"
+    );
+
+    // The projector goes, and another monitor of its size comes on the same socket.
+    h.state_mut().take_displays(vec![laptop]);
+    settle(&mut h);
+    h.state_mut().take_displays(both);
+    settle(&mut h);
+    assert!(
+        !h.state().wall.contains_key("left"),
+        "no window opens while lumap is looking"
+    );
+    h.state_mut().editor.screens.displays.heard(vec![
+        seen("DISPLAY1", LAPTOP, Kind::BuiltIn),
+        seen("DISPLAY2", DESK, Kind::Plain),
+    ]);
+    settle(&mut h);
+    assert!(!h.state().wall.contains_key("left"), "nor once it knows");
+    assert!(h
+        .query_by_label_contains("The display of left is not here")
+        .is_some());
+    click(&mut h, "Put left on Display 2");
+    assert_eq!(h.state().editor.status, "left is on Display 2 now.");
+    assert!(h.state().wall.contains_key("left"), "its window is open");
+}

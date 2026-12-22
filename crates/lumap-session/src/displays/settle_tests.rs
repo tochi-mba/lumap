@@ -428,6 +428,101 @@ fn another_show_in_the_same_room_knows_the_displays() {
     );
 }
 
+/// The projector's cable comes out during a show, and `came` are the displays when something is
+/// plugged in again. Nothing is known of the new one yet.
+fn replugged_live(came: &[MonitorInfo]) -> Editor {
+    let mut e = mapped();
+    let t = Instant::now();
+    e.show_mode = true;
+    let alone = [monitor(1, 0, SMALL)];
+    e.screens
+        .displays
+        .changed(&laptop_and_projector(), &alone, t);
+    e.settle_displays(&alone, t);
+    e.screens
+        .displays
+        .heard(vec![seen(1, LAPTOP, Kind::BuiltIn)]);
+    e.settle_displays(&alone, t);
+    assert_eq!(on(&e, "left", &alone), None);
+    e.screens.displays.changed(&alone, came, t);
+    e.settle_displays(came, t);
+    assert_eq!(on(&e, "left", came), None, "it may be another display");
+    assert!(has_a_display(e.project.output("left").unwrap(), came));
+    e
+}
+
+#[test]
+fn during_a_show_no_other_display_is_taken_without_a_person() {
+    let two = laptop_and_projector();
+    let mut three = two.clone();
+    three.push(monitor(3, 3286, HD));
+    let cases = [
+        ("another monitor in its place", &two, vec![DESK]),
+        ("the same model on another connection", &two, vec![TWIN]),
+        ("two that look the same", &three, vec![TWIN, TWIN_3]),
+    ];
+    for (case, monitors, came) in cases {
+        let mut e = replugged_live(monitors);
+        let mut said = vec![seen(1, LAPTOP, Kind::BuiltIn)];
+        said.extend(
+            (2..)
+                .zip(came)
+                .map(|(n, which)| seen(n, which, Kind::Plain)),
+        );
+        e.screens.displays.heard(said);
+        e.settle_displays(monitors, Instant::now());
+        assert_eq!(on(&e, "left", monitors), None, "{case}");
+        assert_eq!(doubt(&e), Some(Doubt::NotHere { free: name(2) }), "{case}");
+        let ask = e.screens.displays.asks()[0].clone();
+        assert!(e.answer_display(&ask), "{case}");
+        e.settle_displays(monitors, Instant::now());
+        assert_eq!(on(&e, "left", monitors), Some(name(2)), "{case}");
+        assert_eq!(doubt(&e), None, "{case}");
+    }
+}
+
+#[test]
+fn during_a_show_the_projectors_own_display_is_used_once_it_is_known() {
+    let monitors = laptop_and_projector();
+    let mut e = replugged_live(&monitors);
+    e.screens.displays.heard(vec![
+        seen(1, LAPTOP, Kind::BuiltIn),
+        seen(2, PROJECTOR, Kind::Plain),
+    ]);
+    e.settle_displays(&monitors, Instant::now());
+    assert_eq!(on(&e, "left", &monitors), Some(name(2)));
+    assert_eq!(doubt(&e), None);
+}
+
+/// Going live, or plugging something else in, never darkens a picture that is on the wall.
+#[test]
+fn during_a_show_a_picture_stays_on_the_display_it_is_on() {
+    let mut e = mapped();
+    let two = laptop_and_projector();
+    restart(
+        &mut e,
+        &two,
+        vec![seen(1, LAPTOP, Kind::BuiltIn), seen(2, DESK, Kind::Plain)],
+    );
+    let t = Instant::now();
+    e.show_mode = true;
+    e.settle_displays(&two, t);
+    assert_eq!(on(&e, "left", &two), Some(name(2)));
+    let mut three = two.clone();
+    three.push(monitor(3, 3286, HD));
+    e.screens.displays.changed(&two, &three, t);
+    e.settle_displays(&three, t);
+    assert_eq!(on(&e, "left", &three), Some(name(2)), "while it is read");
+    // Even one that looks like the projector the show was made with.
+    e.screens.displays.heard(vec![
+        seen(1, LAPTOP, Kind::BuiltIn),
+        seen(2, DESK, Kind::Plain),
+        seen(3, TWIN, Kind::Plain),
+    ]);
+    e.settle_displays(&three, t);
+    assert_eq!(on(&e, "left", &three), Some(name(2)), "once it is known");
+}
+
 /// Last night's show put back while the projector is off and the laptop has its name.
 #[test]
 fn last_night_comes_back_on_the_projector_or_waits_for_it() {

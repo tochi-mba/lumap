@@ -45,6 +45,11 @@ the live bar during a show:
 | Two projectors look the same and both changed connection | Uses the nearest | Swap them, or **They are right** |
 | The display has another shape, such as 4:3 for 16:9 | Keeps the picture's shape between black bars | **Use the whole display** and scan the room again, or **Leave it** |
 
+During a live show lumap uses no other display by itself. The projector's own display gets its
+picture back when it returns. Another projector, another connection, or one of two that look the
+same stays dark until you press **Put ... on ...** on the live bar. A picture that is already on a
+display stays there.
+
 A display that comes back smaller or larger in the same shape needs nothing: the picture still
 fits, and lumap says so. While a show runs, a press that would move a picture waits until the show
 is stopped. Putting a dark projector on a free display always works.

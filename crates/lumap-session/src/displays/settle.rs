@@ -8,6 +8,9 @@
 //! 3. Failing that, another monitor of its size in its place is, and a person is asked.
 //! 4. Failing that, its window waits, even when another display carries its old name.
 //!
+//! During a show, 2 and 3 wait for a person as well: the projector's own monitor is the only one
+//! its picture comes back on by itself, and a picture stays on the display it is already on.
+//!
 //! Nothing here is a guess onto the computer's own screen, a display made by a program, or the
 //! display the editor is on: a projector is only ever there because somebody put it there. A
 //! show without marks goes by names, places and sizes as it always did, and is marked once two
@@ -42,8 +45,12 @@ enum Found {
     At(usize, How),
     /// Nothing more is known than the placement says.
     AsPlaced,
+    /// It may be the display at this place in the list, but a show runs: a person says so first.
+    Held(usize),
     /// Not known yet.
     Looking,
+    /// Not known yet, and the display in its place came during a show.
+    Unsure,
     /// It is none of them.
     Away,
 }
@@ -54,6 +61,7 @@ struct Desk<'a> {
     editor: Option<&'a str>,
     book: &'a DisplayBook,
     looking: bool,
+    live: bool,
 }
 
 impl Desk<'_> {
@@ -188,6 +196,43 @@ impl Desk<'_> {
             .map_or(Found::Away, |(index, _)| Found::At(index, How::Same))
     }
 
+    /// The display `output` is on already, when it is still there and no other projector has it.
+    fn already_on(&self, output: &Output, taken: &[usize]) -> Option<usize> {
+        let on = self.book.last_on(&output.id)?;
+        self.open_ones(taken)
+            .find(|(i, m)| match &on.identity {
+                Some(was) => self.identity(*i) == Some(was),
+                None => same_name(&on.name, &m.name),
+            })
+            .map(|(i, _)| i)
+    }
+
+    /// True when the display where `output` was came during the show and is not known yet.
+    fn just_came(&self, output: &Output) -> bool {
+        placement(output).is_some_and(|placed| {
+            self.monitors.iter().any(|m| {
+                Fits::of(output, placed, m).by_place()
+                    && self.book.came.iter().any(|name| same_name(name, &m.name))
+            })
+        })
+    }
+
+    /// `found`, but during a show no display is taken for a projector's own that may be another
+    /// one: it stays where it is, or stays dark until a person says so.
+    fn unless_live(&self, output: &Output, found: Found, taken: &[usize]) -> Found {
+        match found {
+            Found::At(index, how) if self.live && how != How::Same => {
+                match self.already_on(output, taken) {
+                    Some(on) if on == index => found,
+                    Some(on) => Found::At(on, How::NewDisplay),
+                    None => Found::Held(index),
+                }
+            }
+            Found::Looking if self.live && self.just_came(output) => Found::Unsure,
+            _ => found,
+        }
+    }
+
     /// What was found out about every projector, in the show's order; `None` for one that is on
     /// no display by name.
     fn find_all(&self, project: &Project) -> Vec<Option<Found>> {
@@ -198,8 +243,8 @@ impl Desk<'_> {
             .iter()
             .map(|o| {
                 placement(o)?;
-                let found = self.find(o, &owned, &taken);
-                if let Found::At(index, _) = found {
+                let found = self.unless_live(o, self.find(o, &owned, &taken), &taken);
+                if let Found::At(index, _) | Found::Held(index) = found {
                     taken.push(index);
                 }
                 Some(found)
@@ -277,7 +322,16 @@ fn asks(
         .iter()
         .filter_map(|o| placed_on_index(o, desk.monitors).map(|(i, _)| i))
         .collect();
-    let free: Vec<String> = desk.open_ones(&used).map(|(_, m)| m.name.clone()).collect();
+    // A display held for one projector is not offered to another.
+    let held = found.iter().filter_map(|f| match f {
+        Some(Found::Held(index)) => Some(*index),
+        _ => None,
+    });
+    let spoken_for: Vec<usize> = used.iter().copied().chain(held).collect();
+    let free: Vec<String> = desk
+        .open_ones(&spoken_for)
+        .map(|(_, m)| m.name.clone())
+        .collect();
     let alike: Vec<&str> = project
         .outputs
         .iter()
@@ -292,7 +346,10 @@ fn asks(
             continue;
         };
         let Some((_, m)) = placed_on_index(o, desk.monitors) else {
-            let free = for_the_missing.next().cloned();
+            let free = match found {
+                Found::Held(index) => desk.monitors.get(*index).map(|m| m.name.clone()),
+                _ => for_the_missing.next().cloned(),
+            };
             if let Some(free) = free.or_else(|| desk.under_the_editor(o, &used)) {
                 all.push(DisplayAsk {
                     output: o.id.clone(),
@@ -363,7 +420,7 @@ pub fn has_a_display(output: &Output, monitors: &[MonitorInfo]) -> bool {
     placed_on_index(output, monitors).is_some()
         || output
             .display_mark()
-            .is_some_and(|m| m.standing == Standing::Looking)
+            .is_some_and(|m| matches!(m.standing, Standing::Looking | Standing::Unsure))
 }
 
 /// True while `output` has a named display that is not known to be there: being read, or known
@@ -389,7 +446,11 @@ impl Editor {
             self.screens.displays.listed = monitors.to_vec();
         }
         let looking = self.screens.displays.looking(now);
+        let live = self.show_mode;
         let mut book = std::mem::take(&mut self.screens.displays);
+        if !(live && looking) {
+            book.came.clear();
+        }
         // Until it is known, the first display, as `free_displays_excluding` takes it.
         let editor = self
             .screens
@@ -401,6 +462,7 @@ impl Editor {
             editor,
             book: &book,
             looking,
+            live,
         };
         let found = desk.find_all(&self.project);
         for (output, found) in self.project.outputs.iter_mut().zip(&found) {
@@ -412,7 +474,16 @@ impl Editor {
                 }
                 Some(Found::AsPlaced) | None => stand(output, Standing::Placed),
                 Some(Found::Looking) => stand(output, Standing::Looking),
-                Some(Found::Away) => stand(output, Standing::Away),
+                Some(Found::Unsure) => stand(output, Standing::Unsure),
+                Some(Found::Held(_) | Found::Away) => stand(output, Standing::Away),
+            }
+        }
+        // Live, a display that is still being read may be another one than it was.
+        if !(live && looking) {
+            for output in &self.project.outputs {
+                if let Some((_, m)) = placed_on_index(output, monitors) {
+                    book.is_on(&output.id, &m.name);
+                }
             }
         }
         let desk = Desk {
@@ -420,6 +491,7 @@ impl Editor {
             editor,
             book: &book,
             looking,
+            live,
         };
         book.asks = asks(&self.project, &self.open_outputs, &desk, &found);
         self.screens.displays = book;
