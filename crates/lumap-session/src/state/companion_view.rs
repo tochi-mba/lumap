@@ -633,14 +633,19 @@ pub fn maybe_publish_companion_view(
 /// How long the live camera's picture may leave after a person's words went to an outside AI.
 pub const CAMERA_VIEW_AFTER_ASK: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Whether `asker` is known to be a person whose ask opens the camera view: the owner in lumap, a
-/// voice in the room, or a phone lumap remembers (`who`). A phone nobody named may be a program
-/// holding the link (`/api/keyboard` does not say who typed), and a guest does not decide this.
+/// Whether `asker` is known to be a person whose ask opens the camera view: the owner in lumap, or
+/// a phone lumap remembers (`who`). A phone nobody named may be a program holding the link
+/// (`/api/keyboard` does not say who typed), and a guest does not decide this. A voice alone is
+/// not enough: it may be talk the microphone overheard after a program made the companion ask
+/// something. The microphone, which knows, opens the view for words meant for the companion.
 fn is_a_known_person(asker: CompanionAsker, who: Option<&str>) -> bool {
     match asker {
-        CompanionAsker::Owner | CompanionAsker::Voice => true,
+        CompanionAsker::Owner => true,
         CompanionAsker::Phone => who.is_some(),
-        CompanionAsker::GuestPhone | CompanionAsker::OutsideAi | CompanionAsker::CoPilot => false,
+        CompanionAsker::Voice
+        | CompanionAsker::GuestPhone
+        | CompanionAsker::OutsideAi
+        | CompanionAsker::CoPilot => false,
     }
 }
 
@@ -678,8 +683,14 @@ impl Editor {
         now: std::time::Instant,
     ) {
         if is_a_known_person(asker, who) {
-            self.companion.camera_view_until = Some(now + CAMERA_VIEW_AFTER_ASK);
+            self.open_camera_view_for_an_ask(now);
         }
+    }
+
+    /// A person's own words went to an outside AI at `now`: it may look through the camera for
+    /// [`CAMERA_VIEW_AFTER_ASK`]. Only for words known to be a person's and meant for the companion.
+    pub(super) fn open_camera_view_for_an_ask(&mut self, now: std::time::Instant) {
+        self.companion.camera_view_until = Some(now + CAMERA_VIEW_AFTER_ASK);
     }
 
     /// Takes the companion's published picture down at once: `GET /api/companion/view.png`

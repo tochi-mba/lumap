@@ -1,6 +1,7 @@
 //! Non-blocking local microphone capture, privacy gating, wake-word, and offline STT setup
 //! for the AI Companion (`companion-real-ears`).
 
+use super::companion_tell::{Listener, TellFrom};
 use super::Editor;
 pub use lumap_core::companion::privacy::*;
 use lumap_core::companion::{CompanionEventKind, CompanionMood, CompanionTurn};
@@ -403,6 +404,9 @@ struct HubState {
     ptt_tracker: SoundIntervalTracker,
     deaf_tracker: SoundIntervalTracker,
     follow_up_until_s: Option<f64>,
+    /// Until when words count as said to the companion because somebody said its name alone. A
+    /// follow-up window that a question opened, perhaps a program's, does not count.
+    named_until_s: Option<f64>,
     last_question_sig: Option<String>,
     mic_open: bool,
     device_name: Option<String>,
@@ -419,11 +423,15 @@ impl HubState {
         self.mic_open = false;
         self.level = 0.0;
         self.partial = None;
-        self.follow_up_until_s = None;
+        self.close_follow_up();
         if clear_device {
             self.device_name = None;
             self.stream_offset_s = 0.0;
         }
+    }
+
+    fn close_follow_up(&mut self) {
+        (self.follow_up_until_s, self.named_until_s) = (None, None);
     }
 
     fn apply_event(
@@ -459,21 +467,46 @@ impl HubState {
         None
     }
 
+    /// When the words were heard, on the hub's clock.
+    fn heard_span(&self, s0: Option<f64>, s1: Option<f64>, now_s: f64) -> (f64, f64) {
+        let a = s0.map(|t| t + self.stream_offset_s);
+        let b = s1.map(|t| t + self.stream_offset_s);
+        (
+            a.or(b).unwrap_or(now_s),
+            b.unwrap_or_else(|| a.map_or(now_s, |t| t.max(now_s))),
+        )
+    }
+
+    /// Whether somebody meant `text` for the companion: they said its name, now or alone just
+    /// before, or held the button to talk. Talk heard only because the companion had asked
+    /// something is not that: a program can make it ask, and the room was talking anyway.
+    fn meant_for_companion(
+        &self,
+        text: &str,
+        span: (f64, f64),
+        now_s: f64,
+        ptt: bool,
+        wake: &str,
+    ) -> bool {
+        let named = match match_wake_word(text, wake) {
+            // A name with nothing to say in it ("***") matches all talk and takes no word off it.
+            WakeMatch::Command(rest) => rest.len() < text.trim().len(),
+            WakeMatch::WakeOnly => true,
+            WakeMatch::Ignored => false,
+        };
+        named
+            || self.named_until_s.is_some_and(|u| now_s <= u)
+            || (ptt && self.ptt_tracker.overlaps_sound(span.0, span.1))
+    }
+
     fn decide(
         &self,
         text: &str,
-        s0: Option<f64>,
-        s1: Option<f64>,
+        span: (f64, f64),
         now_s: f64,
         ptt: bool,
         wake: &str,
     ) -> UtteranceDecision {
-        let a = s0.map(|t| t + self.stream_offset_s);
-        let b = s1.map(|t| t + self.stream_offset_s);
-        let span = (
-            a.or(b).unwrap_or(now_s),
-            b.unwrap_or_else(|| a.map_or(now_s, |t| t.max(now_s))),
-        );
         let follow = self.follow_up_until_s.is_some_and(|u| now_s <= u);
         decide_utterance(
             text,
@@ -774,9 +807,13 @@ impl Editor {
             let Some((text, s0, s1)) = hub.s.apply_event(ev, now_s, gate.allows_capture()) else {
                 continue;
             };
-            match hub.s.decide(&text, s0, s1, now_s, ptt_mode, wake) {
+            let span = hub.s.heard_span(s0, s1, now_s);
+            match hub.s.decide(&text, span, now_s, ptt_mode, wake) {
                 UtteranceDecision::Emit(utt) => {
-                    hub.s.follow_up_until_s = None;
+                    let meant = hub
+                        .s
+                        .meant_for_companion(&text, span, now_s, ptt_mode, wake);
+                    hub.s.close_follow_up();
                     let data = json!({ "transcript": utt, "push_to_talk": ptt_mode });
                     self.push_companion_event(
                         CompanionEventKind::UserSpeech,
@@ -785,12 +822,18 @@ impl Editor {
                         Some(data),
                     );
                     self.remote_dirty = true;
-                    let _ = self.tell_companion(&utt, super::companion_tell::TellFrom::Speech);
+                    let went_to = self.tell_companion(&utt, TellFrom::Speech);
+                    if meant && went_to == Some(Listener::OutsideAi) {
+                        self.open_camera_view_for_an_ask(Instant::now());
+                    }
                     emitted += 1;
                 }
-                UtteranceDecision::OpenFollowUp => hub.open_follow_up_window(),
+                UtteranceDecision::OpenFollowUp => {
+                    hub.open_follow_up_window();
+                    hub.s.named_until_s = hub.s.follow_up_until_s;
+                }
                 UtteranceDecision::Drop if hub.s.follow_up_until_s.is_some_and(|u| now_s <= u) => {
-                    hub.s.follow_up_until_s = None;
+                    hub.s.close_follow_up();
                 }
                 UtteranceDecision::Drop => {}
             }

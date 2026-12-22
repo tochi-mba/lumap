@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used)]
+use super::super::companion_mic::{CompanionMicHub, FakeMicStt};
 use super::super::companion_tell::{Listener, TellFrom};
 use super::*;
 use lumap_control::mcp::McpProfile;
@@ -526,7 +527,14 @@ fn opens(tell: impl FnOnce(&mut Editor)) -> bool {
 #[test]
 fn only_words_a_known_person_sent_to_an_outside_ai_open_the_camera_view() {
     assert!(opens(|e| {
-        e.tell_companion(NOT_LUMAPS, TellFrom::Speech);
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap);
+    }));
+    // A voice that does not say whether it spoke to the companion: only the microphone knows.
+    assert!(!opens(|e| {
+        assert_eq!(
+            e.tell_companion(NOT_LUMAPS, TellFrom::Speech),
+            Some(Listener::OutsideAi)
+        );
     }));
     // What lumap does by itself (the quick buttons send these words too) goes to no AI.
     assert!(!opens(|e| {
@@ -571,4 +579,150 @@ fn only_words_a_known_person_sent_to_an_outside_ai_open_the_camera_view() {
         });
         assert_eq!(got, want, "{role:?} {phone:?} {path}");
     }
+}
+
+/// The microphone open, a program listening on the phone remote, and the room talking.
+struct TalkingRoom {
+    e: Editor,
+    hub: CompanionMicHub,
+    ears: FakeMicStt,
+    token: String,
+}
+
+impl TalkingRoom {
+    fn new(push_to_talk: bool) -> Self {
+        let mut e = camera_view_on();
+        assert!(e.companion_settings(|c| {
+            c.name = "Nova".into();
+            c.mic.enabled = true;
+            c.mic.push_to_talk = push_to_talk;
+        }));
+        let ears = FakeMicStt::default();
+        let mut hub = CompanionMicHub::default();
+        hub.set_bridge(Box::new(ears.clone()));
+        let token = e.remote.as_ref().unwrap().token().to_string();
+        let mut room = Self {
+            e,
+            hub,
+            ears,
+            token,
+        };
+        room.at(1.0);
+        // The program reads the events, so what lumap does not know goes to it.
+        let (status, _) = request(
+            &room.e,
+            &room.token,
+            "GET",
+            "/api/companion/events?since=0",
+            "",
+        );
+        assert_eq!(status, 200);
+        room
+    }
+
+    /// One look at the microphone at `t`: how many utterances reached the companion.
+    fn at(&mut self, t: f64) -> usize {
+        self.hub.set_clock_for_test(t);
+        self.e.poll_companion_mic(&mut self.hub)
+    }
+
+    /// `words` heard in the second before `t`.
+    fn heard(&mut self, t: f64, words: &str) -> usize {
+        self.ears.push_final(words, Some(t - 1.0), Some(t));
+        self.at(t)
+    }
+
+    /// The program posts `body` to `path` over the remote, and the microphone is looked at.
+    fn program_posts(&mut self, t: f64, path: &str, body: &str) {
+        let (status, answer) = request(&self.e, &self.token, "POST", path, body);
+        assert_eq!(status, 200, "{answer}");
+        self.e.poll_remote(t);
+        assert_eq!(self.at(t), 0);
+    }
+
+    /// The program makes the companion ask something in the room.
+    fn program_alerts(&mut self, t: f64) {
+        let body = r#"{"text":"Is anybody there?","mood":"alert"}"#;
+        self.program_posts(t, "/api/companion/say", body);
+        assert!(self.e.ears_snapshot().follow_up_remaining_secs > 0.0);
+    }
+
+    /// What the program polling for the picture is answered.
+    fn picture(&mut self) -> u16 {
+        polled_at(&mut self.e, std::time::Instant::now())
+    }
+}
+
+#[test]
+fn talk_overheard_after_a_programs_alert_opens_no_camera_view() {
+    // Waiting for its name, and waiting for the button.
+    for push_to_talk in [false, true] {
+        let mut room = TalkingRoom::new(push_to_talk);
+        room.program_alerts(10.0);
+        assert_eq!(room.heard(12.0, NOT_LUMAPS), 1, "{push_to_talk}");
+        // The words did go to the program: only the picture is kept back.
+        assert_eq!(
+            room.e.companion.tell.last_sent_to,
+            Some(Listener::OutsideAi)
+        );
+        assert_eq!(room.picture(), 503, "{push_to_talk}");
+        assert!(!mcp_gives_a_picture(&room.e), "{push_to_talk}");
+
+        // Typed in lumap, it is a person's ask.
+        room.e.companion.tell.draft = NOT_LUMAPS.into();
+        assert_eq!(room.e.send_companion_draft(), Some(Listener::OutsideAi));
+        assert_eq!(room.picture(), 200, "{push_to_talk}");
+    }
+}
+
+#[test]
+fn overheard_talk_does_not_make_a_persons_ask_last_longer() {
+    let mut room = TalkingRoom::new(false);
+    assert_eq!(room.heard(10.0, &format!("Nova, {NOT_LUMAPS}")), 1);
+    let until = room.e.companion.camera_view_until;
+    assert!(until.is_some());
+    room.program_alerts(12.0);
+    assert_eq!(room.heard(14.0, NOT_LUMAPS), 1);
+    assert_eq!(room.e.companion.camera_view_until, until);
+}
+
+#[test]
+fn speech_meant_for_the_companion_opens_the_camera_view_even_after_an_alert() {
+    // Its name in the same breath.
+    let mut room = TalkingRoom::new(false);
+    room.program_alerts(10.0);
+    assert_eq!(room.heard(12.0, &format!("Hey Nova, {NOT_LUMAPS}")), 1);
+    assert_eq!(room.picture(), 200);
+
+    // Its name alone, then the ask.
+    let mut room = TalkingRoom::new(false);
+    assert_eq!(room.heard(10.0, "Hey Nova"), 0);
+    assert_eq!(room.heard(13.0, NOT_LUMAPS), 1);
+    assert_eq!(room.picture(), 200);
+
+    // The button held in lumap.
+    let mut room = TalkingRoom::new(true);
+    room.program_alerts(10.0);
+    room.e.set_ears_ui_ptt(true);
+    assert_eq!(room.at(11.0), 0);
+    assert_eq!(room.heard(13.0, NOT_LUMAPS), 1);
+    assert_eq!(room.picture(), 200);
+}
+
+#[test]
+fn a_name_said_before_an_alert_does_not_cover_talk_after_its_own_six_seconds() {
+    let mut room = TalkingRoom::new(false);
+    assert_eq!(room.heard(10.0, "Hey Nova"), 0);
+    // The program's question keeps the window open to 20 s; the name counted to 16 s.
+    room.program_alerts(14.0);
+    assert_eq!(room.heard(18.0, NOT_LUMAPS), 1);
+    assert_eq!(room.picture(), 503);
+}
+
+#[test]
+fn a_name_that_cannot_be_said_opens_no_camera_view() {
+    let mut room = TalkingRoom::new(false);
+    assert!(room.e.companion_settings(|c| c.name = "***".into()));
+    assert_eq!(room.heard(10.0, NOT_LUMAPS), 1);
+    assert_eq!(room.picture(), 503);
 }
