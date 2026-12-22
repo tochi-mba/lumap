@@ -16,8 +16,49 @@ goes one page back, and **I need help** opens a few tips for the page you are on
 Download [the Windows installer](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
 and run it. It installs for you only and does not ask for an administrator.
 
-The installer is not signed, so Windows stops it with a blue box that says "Windows protected your
-PC" and has only a "Don't run" button. Click "More info" in that box, then "Run anyway".
+Windows stops the installer with a blue box:
+
+1. The box says "Windows protected your PC", and its only button is "Don't run". Click the words
+   "More info".
+
+   ![The box, titled Windows protected your PC. The words More info, under the message, are marked: click there. The only button is Don't run.](../images/windows-warning-more-info.png)
+
+2. The box now shows the name of the file and "Unknown publisher", and a second button. Click "Run
+   anyway".
+
+   ![The same box after More info. It names lumap-Setup.exe and an unknown publisher. A new button, Run anyway, is marked: click there. It is beside Don't run.](../images/windows-warning-run-anyway.png)
+
+These are drawings; on your screen the box is blue. The box means that Windows does not know this
+file, not that it found something wrong in it. It comes because the installer is not
+signed: a signature tells Windows who made a program, it costs money, and lumap does not pay for one.
+The box is part of Windows, and is called Microsoft Defender SmartScreen.
+
+### Check that your download is the real one
+
+Every file has a fingerprint, called its SHA-256: 64 letters and digits that change when anything in
+the file changes. Compare yours with the one lumap publishes.
+
+1. Open [lumap's newest release on GitHub](https://github.com/tochi-mba/lumap/releases/latest).
+   Under Assets, download the file whose name ends in `.exe.sha256` and open it with Notepad. The
+   fingerprint is the long first word.
+2. Click Start, type PowerShell and press Enter. Paste this command and press Enter. If you saved the
+   installer somewhere else, change the folder in it.
+
+   ```powershell
+   Get-FileHash "$HOME\Downloads\lumap-Setup*.exe"
+   ```
+
+3. Compare the long word under Hash with the one in Notepad. Capital or small letters make no
+   difference.
+
+The same: you have the file that release lists, and it arrived whole. Not the same: do not run it.
+Delete it and download it again from the release.
+
+### The box has no "More info"
+
+On some Windows 11 PCs a stricter part of Windows, Smart App Control, can stop lumap instead. It has
+no "Run anyway", and Windows has no way to let one program past it. If it stops lumap, lumap does not
+run on that PC while Smart App Control is on.
 
 ## Before you start
 

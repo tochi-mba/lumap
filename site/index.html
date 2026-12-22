@@ -58,6 +58,7 @@
           <a class="button button-secondary" href="#how">See how it works</a>
         </div>
         <p class="hero-meta" id="download-meta">Windows 10 and 11, 64-bit</p>
+        <p class="hero-warning">Windows stops the installer with a blue box. Click "More info", then "Run anyway". <a href="#windows-warning">See the box, and why it comes</a></p>
         <p class="unsupported" id="unsupported">lumap runs on Windows today. Versions for Mac and Linux are planned, with no date yet. To hear when there is one, open <a href="https://github.com/tochi-mba/lumap">lumap on GitHub</a>, press Watch, then Custom, and tick Releases.</p>
       </div>
       <figure class="frame">
@@ -168,7 +169,29 @@
         <li><strong>Download and run <a href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe" data-latest-installer>the Windows installer</a>.</strong> It installs for you only and does not ask for an administrator. What lumap needs to play films comes with it.</li>
         <li><strong>Open lumap and press Light up my wall.</strong> With a projector plugged in, it lights your wall and saves a show, one question a page. With none, press I have no projector here on the first page and go on with the practice wall, or press Start from the demo. <a href="docs/get-started/first-light.html">Light up your wall, step by step</a></li>
       </ol>
-      <p class="install-note">The installer is not signed, so Windows stops it with a blue box that says "Windows protected your PC" and has only a "Don't run" button. Click "More info" in that box, then "Run anyway". It comes from <a href="https://github.com/tochi-mba/lumap/releases/latest">lumap's releases on GitHub</a>, where there is also a zip you can unpack and run without installing.</p>
+      <div class="windows-warning" id="windows-warning">
+        <h3>The blue box from Windows, and what to click</h3>
+        <ol class="warning-steps" role="list">
+          <li><p>The box says "Windows protected your PC", and its only button is "Don't run". Click the words "More info".</p><img src="images/windows-warning-more-info.png" width="340" height="300" alt="The box, titled Windows protected your PC. The words More info, under the message, are marked: click there. The only button is Don't run." loading="lazy"></li>
+          <li><p>The box now shows the name of the file and "Unknown publisher", and a second button. Click "Run anyway".</p><img src="images/windows-warning-run-anyway.png" width="340" height="300" alt="The same box after More info. It names lumap-Setup.exe and an unknown publisher. A new button, Run anyway, is marked: click there. It is beside Don't run." loading="lazy"></li>
+        </ol>
+        <p>These are drawings; on your screen the box is blue. The box means that Windows does not know this file, not that it found something wrong in it. It comes because the installer is not signed: a signature tells Windows who made a program, it costs money, and lumap does not pay for one. The box is part of Windows, and is called Microsoft Defender SmartScreen.</p>
+        <div class="faq">
+          <details><summary>How do I check that my download is the real one?</summary>
+            <p>Every file has a fingerprint, called its SHA-256: 64 letters and digits that change when anything in the file changes. Compare yours with the one lumap publishes.</p>
+            <ol>
+              <li>Open <a href="https://github.com/tochi-mba/lumap/releases/latest">lumap's newest release on GitHub</a>. Under Assets, download the file whose name ends in <code>.exe.sha256</code> and open it with Notepad. The fingerprint is the long first word.</li>
+              <li>Click Start, type PowerShell and press Enter. Paste this command and press Enter:
+                <div class="command-row"><code>Get-FileHash "$HOME\Downloads\lumap-Setup*.exe"</code><button class="copy-button" type="button" data-copy="Get-FileHash &quot;$HOME\Downloads\lumap-Setup*.exe&quot;" aria-label="Copy the fingerprint command">Copy</button></div>
+                If you saved the installer somewhere else, change the folder in the command.</li>
+              <li>Compare the long word under Hash with the one in Notepad. Capital or small letters make no difference.</li>
+            </ol>
+            <p>The same: you have the file that release lists, and it arrived whole. Not the same: do not run it. Delete it and download it again from the release.</p>
+          </details>
+          <details><summary>My box has no "More info". What now?</summary><p>On some Windows 11 PCs a stricter part of Windows, Smart App Control, can stop lumap instead. It has no "Run anyway", and Windows has no way to let one program past it. If it stops lumap, lumap does not run on that PC while Smart App Control is on.</p></details>
+        </div>
+      </div>
+      <p class="install-note">The installer comes from <a href="https://github.com/tochi-mba/lumap/releases/latest">lumap's releases on GitHub</a>, where there is also a zip you can unpack and run without installing. Windows can show the same box for it.</p>
     </section>
 
     <section class="section container" id="faq">
