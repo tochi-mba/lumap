@@ -208,10 +208,23 @@ fn worst_rises(seconds: usize, mut draw: impl FnMut(f64) -> Frame) -> usize {
 
 #[test]
 fn no_place_brightens_more_than_three_times_a_second_at_any_speed_or_song() {
-    for speed in [1.0, 4.0, 10.0] {
+    for speed in [1.0, 4.0, 10.0, -10.0] {
         let n = worst_rises(7, |t| at(t * speed, 40, 40));
         assert!((1..=3).contains(&n), "{n} rises a second at speed {speed}");
     }
+    // Music that jumps from nothing to all of it and back at every frame.
+    let mut bass = 0.0;
+    let n = worst_rises(7, |t| {
+        bass = 1.0 - bass;
+        let pulse = AudioPulse {
+            env: 1.0,
+            bass,
+            beat_phase: 0.0,
+            beat_hit: bass,
+        };
+        render_live(KIND, t * 10.0, WHITE, 40, 40, pulse)
+    });
+    assert!((1..=3).contains(&n), "{n} rises a second with wild music");
     // Held to a fast song by the shortest round anybody can ask for.
     assert!(KIND.cycle().unwrap().1 >= KIND.fewest_beats_per_cycle());
     assert!(KIND.fewest_beats_per_cycle() >= 8.0);

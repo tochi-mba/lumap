@@ -15,9 +15,11 @@
 //! and comes back at most twice, and a press takes a fifth of a round, so even at ten times
 //! the speed nothing rises three times in a second. A beat does nothing: only the slow body of
 //! the music presses the hand a little deeper. To land each press on the beat, the look has a
-//! round ([`GeneratorKind::cycle`]) that a song can hold.
+//! round ([`GeneratorKind::cycle`]) that a song can hold, never in less than eight beats
+//! ([`GeneratorKind::fewest_beats_per_cycle`]).
 //!
 //! [`GeneratorKind::cycle`]: lumap_core::project::GeneratorKind::cycle
+//! [`GeneratorKind::fewest_beats_per_cycle`]: lumap_core::project::GeneratorKind::fewest_beats_per_cycle
 
 use super::super::canvas::{smoothstep, Canvas};
 use super::super::hash;
@@ -255,7 +257,7 @@ struct Cloth {
 }
 
 impl Cloth {
-    /// Works the cloth out. Once in the life of the program: a few hundredths of a second.
+    /// Works the cloth out. Once in the life of the program: a tenth of a second or two.
     fn bake() -> Self {
         let hand = hand();
         let top = hand.iter().copied().fold(f64::MIN, f64::max);

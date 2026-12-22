@@ -61,10 +61,6 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
-            // A press lasts a fifth of its thirty-second round, and a place dips and comes back
-            // at most twice in it. Never over the limit by speed; it keeps a round held to a
-            // song (`cycle`) from being asked for in less than nine beats.
-            Self::HandInTheDoor => 0.3,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,
@@ -91,9 +87,13 @@ impl GeneratorKind {
 
     /// The fewest beats of a song one cycle may last when the kind keeps the beat, so that a
     /// kind that flashes more than once in a cycle still flashes at most once a beat. Zero for
-    /// every other kind.
+    /// every other kind but one: *Hand in the door* does not flash, but its press is a fifth of
+    /// its round, and a round shorter than two bars would make a jab of it.
     #[must_use]
     pub fn fewest_beats_per_cycle(self) -> f64 {
+        if self == Self::HandInTheDoor {
+            return 8.0;
+        }
         let flashes = self
             .cycle()
             .zip(self.flashes_per_second(1.0))
@@ -177,6 +177,9 @@ mod tests {
         assert_eq!(GeneratorKind::Scan.fewest_beats_per_cycle(), 3.0);
         assert_eq!(GeneratorKind::Disco.fewest_beats_per_cycle(), 0.0);
         assert_eq!(GeneratorKind::Radar.fewest_beats_per_cycle(), 0.0);
+        // Two bars at the least for a hand to press and draw back in, though it is no flash.
+        assert_eq!(GeneratorKind::HandInTheDoor.fewest_beats_per_cycle(), 8.0);
+        assert_eq!(GeneratorKind::HandInTheDoor.flashes_per_second(10.0), None);
         for kind in GeneratorKind::ALL {
             if let Some((_, beats)) = kind.cycle() {
                 assert!(beats >= kind.fewest_beats_per_cycle(), "{kind:?}");
