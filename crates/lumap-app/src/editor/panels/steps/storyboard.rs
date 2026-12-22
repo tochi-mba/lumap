@@ -382,7 +382,7 @@ fn moment_card(
         state.cue_scrolled = Some(i);
     }
     // The song strip is dragged over this moment: its card comes into view as it passes.
-    let peek = crate::editor::panels::steps::beat_strip::peek_id();
+    let peek = beat_strip::peek_id();
     if ui.data(|d| d.get_temp::<usize>(peek)) == Some(i) {
         frame.response.scroll_to_me(Some(egui::Align::Center));
         ui.data_mut(|d| d.remove::<usize>(peek));
