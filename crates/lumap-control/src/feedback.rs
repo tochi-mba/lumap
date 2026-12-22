@@ -41,6 +41,15 @@ impl OscFeedback {
         self.send_message(addr, values.iter().copied().map(OscType::Float).collect());
     }
 
+    /// Encodes and sends a sentence and a count, as a string and an int: what lumap answers a
+    /// message it refused with. Errors are logged, never fatal.
+    pub fn send_text_and_count(&self, addr: &str, text: &str, count: i32) {
+        self.send_message(
+            addr,
+            vec![OscType::String(text.to_string()), OscType::Int(count)],
+        );
+    }
+
     /// Encodes and sends an arbitrary OSC message with multiple arguments. Errors are logged,
     /// never fatal.
     pub fn send_message(&self, addr: &str, args: Vec<OscType>) {

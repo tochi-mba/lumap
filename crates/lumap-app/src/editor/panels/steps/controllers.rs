@@ -756,6 +756,13 @@ fn osc_card(
         }
     });
     ui.label(RichText::new(osc_status(port, osc_seen(ui.ctx()))).small());
+    // What was refused, in words: a misspelled address is otherwise only a count that stays.
+    if let Some(refused) = editor.bus.osc_refused().line() {
+        ui.label(RichText::new(refused).small());
+    }
+    if let Some(let_go) = editor.bus.osc_refused().let_go_line() {
+        ui.label(RichText::new(let_go).small());
+    }
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Try it: send").weak().small());
         ui.label(RichText::new(OSC_EXAMPLE).monospace().small());

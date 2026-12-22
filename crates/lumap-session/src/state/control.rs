@@ -285,6 +285,8 @@ impl Editor {
         self.remote = old.remote.take();
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
+        // Counted since lumap started, not since this show was opened.
+        self.bus.osc_refused = std::mem::take(&mut old.bus.osc_refused);
         self.edit_on_wall = old.edit_on_wall;
         if self.room_file.is_none() {
             self.room_file.clone_from(&old.room_file);
