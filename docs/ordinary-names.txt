@@ -40,6 +40,7 @@ A place
 A plain four-corner surface again
 A projector's brightness
 A quarter turn
+A scan
 A second camera
 A short tap on both motors
 A show is running
@@ -61,6 +62,8 @@ Add a projector
 Add a projector first
 Add a projector to use this display
 Add a show first
+Add a straight screen
+Add a surface
 Add a surface first
 Add a surface to this projector
 Add a zone
@@ -190,6 +193,7 @@ Auto-avoid shadows
 Auto-dismiss away
 Automatic
 Avatar style
+Avoid blurry zones
 Away
 Back
 Back to 1
@@ -784,6 +788,7 @@ Fullscreen
 G / S
 GALLERY
 Game
+Game hears lumap
 Game paused
 Game sound volume
 Game sounds
@@ -1419,6 +1424,8 @@ Put back
 Put back as left.take-back
 Read this scan again
 Reading the scan again
+Right size
+Scan this projector again
 Scans moved away
 Stretch
 Reset the point
