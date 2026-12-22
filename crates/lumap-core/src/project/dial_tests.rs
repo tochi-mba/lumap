@@ -103,6 +103,9 @@ fn the_birds_evening_lasts_from_2_to_120_minutes_and_30_unset() {
     assert_eq!(d.value(Some(0.0)), 2.0);
     assert_eq!(d.value(Some(1.0)), 120.0);
     assert!(GeneratorKind::TwoBirds.has_beginning());
+    // Moved while it runs it starts again; a count of stars does not.
+    assert!(GeneratorKind::TwoBirds.dial_sets_its_length());
+    assert!(!GeneratorKind::Stars.dial_sets_its_length());
 }
 
 #[test]

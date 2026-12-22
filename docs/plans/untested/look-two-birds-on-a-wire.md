@@ -87,6 +87,8 @@ as with every look added before.)
 - `the_same_moment_is_the_same_picture_at_any_shape`
 - `start_again_puts_them_far_apart`
 - `the_dial_sets_how_long_the_evening_lasts` (second reader)
+- `the_dial_dragged_mid_evening_holds_their_beginning_and_never_flickers` (third reader)
+- `a_rise_is_counted_once_and_small_ones_not_at_all` (third reader)
 
 `cargo nextest run -p lumap-app two_birds_go_on_the_chosen_surface_and_start_again_from_their_settings`
 
@@ -189,5 +191,46 @@ ours to edit. The dial's label is eight words, which that check takes for a mess
 
 **Most likely to be rejected by a build:** the UI test, if the dial's label or `Start again` is not in the
 tree where the settings are; then the parity count above.
+
+**Verdict:** ready for the proving lane.
+
+## Third reading
+
+Read 2026-12-22 by a third agent: the second reader's lines, after merging `crew5/base` at 00202ac.
+Nothing was built or run. Numbers are from a throwaway Python copy of the formulas, not the program.
+
+**The dial as it was wired:** no fault found. 28/118 kept as an `f32` gives 30 within a millionth and
+`Dial::value` rounds it to 30; the tests in `dial_tests.rs` hold; `render` (`None`) and `render_dialled` at
+the default are both `draw_over` at 30 minutes; `render_tuned` and `Tuning` are `pub(super)` in
+`generator/helpers.rs`, so everything under `generator` sees them, this look's tests included.
+
+**Changed: moving the dial mid-evening.** It used to put both birds at once where the other evening would
+have them (the second reading's point 3; no longer so). `GeneratorKind::dial_sets_its_length` now names
+`TwoBirds`, so each step of the dial starts the evening again. At its first moment the look is the same
+picture for every length from 2 to 120 minutes (nobody has shuffled or poses, a third of the light), so a
+drag shows that picture, held, and the light comes up over 4 s when the hand stops.
+
+**Tests added:**
+- `the_dial_dragged_mid_evening_holds_their_beginning_and_never_flickers`: ten minutes in, a step at each
+  of 30 pictures a second, once end to end in a second and once with an end-to-end pass every 4 pictures.
+  No place rises more than three times, every picture is the beginning, and the evening then runs at the
+  length left. Against the old behaviour both cases fail, but not for the same reason: in the sketch a
+  single smooth drag gives a place only 1 rise (the birds cross it once), and it fails for not being the
+  beginning; the shaken slider gives 8 rises, and fails on the count.
+- `a_rise_is_counted_once_and_small_ones_not_at_all`, so the count is itself tested.
+- `dial_tests.rs`: the birds' dial sets a length, the stars' does not.
+
+**Left, and worth knowing:**
+- Steps slower than the pictures let the light start up between them. At speed 1 or 4 that is at most 0.012 of
+  full light in any place (steps 0.3 s apart). At speed 10, past what the slider offers, it comes up in 0.4 s
+  and a place can swing by 0.08, about four times a second: under the tenth that counts as a flash, and
+  only in a bird's own place.
+- Any move of the dial starts the evening again, even one too small to change the whole minute, so a MIDI
+  fader that trembles would hold the birds at their beginning. The slider's hover text does not say that it
+  starts again; that is for the panel, for every such dial.
+- The first step of a drag is a cut from the evening to its dim beginning, as Start again is.
+
+**To check by hand:** ten minutes in, drag "How long it takes" slowly and then shake it: the birds should sit
+far apart and dim until the hand stops.
 
 **Verdict:** ready for the proving lane.

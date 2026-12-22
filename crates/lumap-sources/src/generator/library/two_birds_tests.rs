@@ -270,23 +270,25 @@ fn the_same_moment_is_the_same_picture_at_any_shape() {
     }
 }
 
+/// The look as a show sets it: its dial, and how often Start again was pressed.
+fn set_to(dial: Option<f32>, restart_token: u32) -> SourceKind {
+    SourceKind::Generator {
+        pattern: KIND,
+        speed: 1.0,
+        color: WHITE,
+        audio_reactive: false,
+        beats_per_cycle: None,
+        dial,
+        restart_token,
+    }
+}
+
 #[test]
 fn start_again_puts_them_far_apart() {
     let mut g = GeneratorSource::new(KIND, 1.0, WHITE);
     let late = g.frame(2000.0).unwrap();
     assert_eq!(*late, render_sized(KIND, 2000.0, WHITE, 256, 256));
-    FrameSource::configure(
-        &mut g,
-        &SourceKind::Generator {
-            pattern: KIND,
-            speed: 1.0,
-            color: WHITE,
-            audio_reactive: false,
-            beats_per_cycle: None,
-            dial: None,
-            restart_token: 1,
-        },
-    );
+    FrameSource::configure(&mut g, &set_to(None, 1));
     assert_eq!(
         *g.frame(2010.0).unwrap(),
         render_sized(KIND, 0.0, WHITE, 256, 256)
@@ -315,4 +317,68 @@ fn the_dial_sets_how_long_the_evening_lasts() {
     assert_eq!(at(900.0, Some(1.0)), quiet(900.0, size, 120.0));
     assert_ne!(at(900.0, Some(0.0)), at(900.0, None));
     assert_ne!(at(900.0, Some(1.0)), at(900.0, None));
+}
+
+/// How often a place's light, given picture by picture, comes up by a tenth of full light or
+/// more from its last dip: what `flash_tests.rs` counts as the rising half of a flash.
+fn rises(lit: impl Iterator<Item = f64>) -> usize {
+    let (mut low, mut high, mut up, mut count) = (f64::MAX, 0.0_f64, false, 0);
+    for v in lit {
+        if up {
+            high = high.max(v);
+            if high - v >= 0.1 {
+                (up, low) = (false, v);
+            }
+        } else {
+            low = low.min(v);
+            if v - low >= 0.1 {
+                (up, high) = (true, v);
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+#[test]
+fn the_dial_dragged_mid_evening_holds_their_beginning_and_never_flickers() {
+    // How many pictures one pass from end to end takes: one slow drag, and a shaken slider.
+    for pass in [30.0, 4.0] {
+        let mut g = GeneratorSource::new(KIND, 1.0, WHITE);
+        g.size = (32, 32);
+        let mut seen = vec![g.frame(600.0).unwrap()];
+        let mut dial = 0.0;
+        // One second of it, ten minutes into the show, a step at every picture.
+        for i in 0..=30_u8 {
+            let along = (f64::from(i) / pass) % 2.0;
+            dial = (1.0 - (along - 1.0).abs()) as f32;
+            FrameSource::configure(&mut g, &set_to(Some(dial), 0));
+            seen.push(g.frame(600.0 + f64::from(i) / 30.0).unwrap());
+        }
+        let lit: Vec<Vec<f64>> = seen.iter().map(|f| places(f)).collect();
+        for place in 0..64 {
+            let n = rises(lit.iter().map(|l| l[place]));
+            assert!(n <= 3, "{pass}: place {place} comes up {n} times a second");
+        }
+        // The birds wait at their dim beginning for the hand to stop, the same at any length.
+        let beginning = quiet(0.0, (32, 32), MINUTES);
+        assert_ne!(*seen[0], beginning, "they were well into their evening");
+        for (i, f) in seen[1..].iter().enumerate() {
+            assert_eq!(**f, beginning, "{pass}: step {i}");
+        }
+        // Let go, the evening runs from there, as long as the dial was left at.
+        let minutes = KIND.dial().unwrap().value(Some(dial));
+        assert_eq!(
+            *g.frame(601.0 + 900.0).unwrap(),
+            quiet(900.0, (32, 32), minutes)
+        );
+    }
+}
+
+#[test]
+fn a_rise_is_counted_once_and_small_ones_not_at_all() {
+    let count = |lit: &[f64]| rises(lit.iter().copied());
+    assert_eq!(count(&[0.0, 0.2, 0.0, 0.2, 0.0, 0.2]), 3);
+    assert_eq!(count(&[0.0, 0.06, 0.12, 0.3, 0.25, 0.3]), 1);
+    assert_eq!(count(&[0.3, 0.0, 0.05, 0.0, 0.09]), 0);
 }
