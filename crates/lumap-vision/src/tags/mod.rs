@@ -100,10 +100,11 @@ impl TagGrid {
 
 /// The pattern of a tag: 36 dots, along the rows from the lowest bit, a set bit a light dot.
 ///
-/// The dots are a hash of the tag's number and size, so nothing needs a table. Two tags of one
-/// picture differ in at least 4 dots however either is turned (the test
-/// `no_two_tags_look_alike_however_they_are_turned`), and the reader wants all 36 right: 190
-/// patterns out of 2^36 are far too few for a square thing in the room to pass for one.
+/// The dots are a hash of the tag's number and size, so nothing needs a table. Nothing in the hash
+/// keeps two tags apart: the test `no_two_tags_look_alike_however_they_are_turned` does, for the
+/// picture sizes it lists, up to 3840x2160 (at least 4 dots however either is turned). The reader
+/// wants all 36 right: 190 patterns out of 2^36 are far too few for a square thing in the room to
+/// pass for one.
 fn pattern(dot: u32, number: u32) -> u64 {
     mix((u64::from(dot) << 32) | u64::from(number)) >> (64 - PATTERN * PATTERN)
 }
