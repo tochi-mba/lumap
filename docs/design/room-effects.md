@@ -19,7 +19,7 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
-clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+clear) and the Camera itself. Nine more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`).
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
@@ -99,6 +99,39 @@ the controller or one anchor after another; a trigger starts a new wave) and *Sh
 edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
 reaction* on, answers to people's shadows too.
 
+## The room comes apart
+
+*The room comes apart* draws your room as thousands of points of light, exactly on top of itself.
+Then the points let go of the wall, drift and swirl, are pulled together into a shape that bursts,
+and every one of them falls back onto the place it came from. When the last one lands, the edges of
+the room flash. It takes about 40 seconds, and no two rounds are the same:
+
+- the points **lift off**, the nearest things first;
+- or a **doorway or a picture frame** swallows them, if the scan found one;
+- or they **pour off the shelves** like sand and heap up on the floor, if the scan found shelves;
+- or a **wind** carries them off sideways.
+
+It needs no camera, no controller and no music. Darken the room for the best result.
+
+- **With music**, the beat pushes the points, a loud passage makes the flow faster, and the turns of
+  the story wait for the beat.
+- **With controllers** placed in the room, the points near each one circle it in the colour of its light.
+  Hold a trigger to pull them in tight. Let go, or shake the controller, to throw them off. With several
+  controllers, each has its share. A controller thuds softly when a crowd of points lands round it. An
+  Xbox controller cannot tell that it is shaken.
+- **With *Live camera reaction* on**, people's shadows push the points aside.
+- **With no scan**, a drawn room comes apart in place of yours. On a bare wall, drifts of stars do.
+
+Its settings are above the ones every room effect has:
+
+| Setting | What it does | Address |
+| --- | --- | --- |
+| *The room's own colours* | On, each point has the colour of its place, made stronger. Off, *Tint* and *Second colour* are used | `/source/<id>/room_colors` |
+| *Second colour* | The second of your two colours | `/source/<id>/second_r`, `second_g`, `second_b` |
+| *How wild* | From a slow drift to a storm | `/source/<id>/wildness`, 0 to 1 |
+| *How many points* | From about 3,000 to 40,000 | `/source/<id>/points`, 0 to 1 |
+| *Stays apart for* | How long the room is out of its place each round | `/source/<id>/apart_seconds`, 4 to 90 |
+
 ## Settings and the physics effects
 
 A room effect's source also carries four settings, in the project file and live as
@@ -106,7 +139,7 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+effects that read them (the nine newest effects, whose content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
 learn button, under badges for the scan layers the effect reads); the first seven draw the
 same whatever they say.
