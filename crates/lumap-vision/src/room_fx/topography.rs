@@ -118,11 +118,23 @@ impl Topography {
     /// The level (in lines from the bottom, fractional) the lines have climbed by clock `t`.
     #[must_use]
     pub fn drift(t: f64) -> f32 {
-        if t.is_finite() {
-            (t * DRIFT).rem_euclid(1.0) as f32
-        } else {
-            0.0
+        Self::climb(t).1
+    }
+
+    /// How far the lines have climbed by clock `t`: the whole lines gone by, counted round the
+    /// index lines' spacing, and the part of a line since ([`Topography::drift`]). The whole
+    /// part keeps a line the line it was when the part wraps: without it every line would take
+    /// its upper neighbour's number there, and the bright index lines would jump.
+    fn climb(t: f64) -> (i64, f32) {
+        if !t.is_finite() {
+            return (0, 0.0);
         }
+        let levels = t * DRIFT;
+        let whole = levels.floor();
+        (
+            whole.rem_euclid(INDEX_EVERY as f64) as i64,
+            (levels - whole) as f32,
+        )
     }
 
     /// What lights the relief at clock `t`, in pixels: the lamps in the frame, otherwise a
@@ -153,7 +165,7 @@ impl Topography {
         let strength = drive.strength();
         let rgb = drive.rgb();
         let audio = unit(drive.audio);
-        let drift = Self::drift(drive.clock());
+        let (climbed, drift) = Self::climb(drive.clock());
         let short = w.min(h) as f32;
         let lamps = self.lamps(drive);
         let lamp_z = short * 0.45;
@@ -198,7 +210,7 @@ impl Topography {
                     glint = glint.max((nx * hx + ny * hy + nz * hz) / (nl * hl));
                 }
                 let glint = glint.powi(24);
-                let index = (near as i64).rem_euclid(INDEX_EVERY) == 0;
+                let index = (near as i64 - climbed).rem_euclid(INDEX_EVERY) == 0;
                 let mut bright = if index { 1.0 } else { 0.55 };
                 let mut white = glint * 0.7 + audio * 0.25;
                 if people.is_some_and(|p| p.data[i] > 0) {
@@ -342,6 +354,48 @@ mod tests {
         };
         topo.render(&mut out, &cluttered, &careless);
         assert!(alpha(&out, right, 80) > 0);
+    }
+
+    #[test]
+    fn no_line_jumps_when_the_drift_wraps_and_a_month_on_they_climb_as_ever() {
+        let (n, r) = (161u32, 70.0f32);
+        let fields = cone(n, r);
+        let topo = Topography::new(&fields);
+        // The most any pixel changes between the frames 10 ms either side of clock `t`,
+        // under a lamp that stays put.
+        let step = |t: f64| {
+            let (mut a, mut b) = (Rgba::default(), Rgba::default());
+            let at = |t: f64| Drive {
+                t,
+                lamps: Lamps::one([100.0, 40.0], [1.0; 3]),
+                ..Drive::default()
+            };
+            topo.render(&mut a, &fields, &at(t - 0.01));
+            topo.render(&mut b, &fields, &at(t + 0.01));
+            // How bright each pixel is: its alpha, the tint being white.
+            let bright =
+                |o: &Rgba| -> Vec<u8> { o.data.iter().skip(3).step_by(4).copied().collect() };
+            let (a, b) = (bright(&a), bright(&b));
+            a.iter().zip(&b).map(|(p, q)| p.abs_diff(*q)).max().unwrap()
+        };
+        // The drift wraps every 12.5 s. Across the wrap a frame changes as little as across
+        // any other 20 ms (a line moves 0.008 px): an index line that jumped to its neighbour
+        // would change both by some 70 of 255.
+        let (ordinary, wrap) = (step(6.0), step(12.5));
+        assert!(ordinary <= 8, "{ordinary}");
+        assert!(wrap <= 8, "a pixel changed by {wrap} across the wrap");
+        // And across the fifth wrap, where the count of whole lines wraps too.
+        assert!(step(62.5) <= 8, "{}", step(62.5));
+        assert_eq!(Topography::climb(12.49).0, 0);
+        assert_eq!(Topography::climb(12.51).0, 1);
+        assert_eq!(Topography::climb(62.51), (0, Topography::drift(0.01)));
+        assert_eq!(Topography::climb(-0.01).0, 4);
+        // Thirty days on the lines climb a thirtieth of a second's worth in a frame, as at 10 s.
+        let month = 30.0 * 86_400.0;
+        let per_frame = |t: f64| Topography::drift(t + 1.0 / 30.0) - Topography::drift(t);
+        assert!((per_frame(10.0) - 0.08 / 30.0).abs() < 1e-6);
+        assert!((per_frame(month + 3.0) - 0.08 / 30.0).abs() < 1e-6);
+        assert!(step(month + 3.0) <= 8);
     }
 
     #[test]

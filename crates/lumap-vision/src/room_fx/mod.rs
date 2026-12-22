@@ -3,6 +3,7 @@
 
 pub mod fx_kit;
 mod lamps;
+mod steady_mask;
 pub use lamps::{Lamp, Lamps, MAX_LAMPS};
 
 // Light and relief

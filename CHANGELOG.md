@@ -239,6 +239,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Room effects no longer speed up or stop after days of running: fireflies still circle a lamp, the wave tank's lamp still hums and Shadow portals' glow still moves after a month. Relief contours' bright lines no longer jump every 12 seconds, fireflies wander up and down as well as sideways (the same at any frame rate), and the outline round someone standing still no longer fizzes in Shadow portals or Wave tank.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

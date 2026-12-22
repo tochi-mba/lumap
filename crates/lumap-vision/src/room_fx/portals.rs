@@ -4,8 +4,10 @@
 //!
 //! A scan that found no cast shadows lends the rims of its depth steps instead, and one with
 //! neither the edges it found. While the show lets the camera add to it, the borders of the
-//! shadows people cast burn too, and shed embers of their own.
+//! shadows people cast burn too, and shed embers of their own (read from a mask steadied over
+//! time, so the outline round someone standing still does not fizz with the camera's noise).
 
+use super::fx_kit::SteadyMask;
 use super::light_kit::{abyss, allowed, fits, tinted, unit, Drive, Rng};
 use crate::image::{Gray, Rgba};
 use crate::paint::light;
@@ -22,6 +24,14 @@ pub const EMBER_LIFE: f32 = 2.4;
 pub const EMBER_RISE: f32 = 0.3;
 /// How far an ember sways side to side, at most, in pixels.
 pub const EMBER_SWAY: f32 = 3.0;
+
+/// How fast each of the plasma's four waves runs, in radians a second.
+const PLASMA_PACE: [f64; 4] = [1.7, 1.3, 0.9, 2.1];
+
+/// The angle `a` wrapped into one turn, as an `f32`.
+fn turn(a: f64) -> f32 {
+    a.rem_euclid(std::f64::consts::TAU) as f32
+}
 
 /// What the rims are made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +68,8 @@ pub struct ShadowPortals {
     band: Vec<(u32, f32, f32)>,
     /// The rim pixels embers rise from.
     rim: Vec<u32>,
+    /// People's shadows, steadied over time.
+    steady: SteadyMask,
     /// The borders of people's shadows this frame (kept, so finding them never allocates).
     live: Vec<u32>,
     /// The most border pixels `live` keeps.
@@ -141,6 +153,7 @@ impl ShadowPortals {
             from,
             band,
             rim,
+            steady: SteadyMask::new(w, h),
             live: Vec::with_capacity(live_room),
             live_room,
             embers: Vec::with_capacity(room),
@@ -173,12 +186,16 @@ impl ShadowPortals {
         self.embers.iter().map(|e| [e.x, e.y])
     }
 
-    /// The borders of the shadows people cast this frame, into `self.live`.
-    fn find_live(&mut self, people: Option<&Gray>) {
+    /// The borders of the shadows people cast, as the steadied mask has them, into
+    /// `self.live`: the camera's own mask this frame (`None` while the show keeps the camera
+    /// out of it) is followed over `dt` real seconds first.
+    fn find_live(&mut self, people: Option<&Gray>, dt: f32) {
         self.live.clear();
-        let Some(p) = people else {
+        let Some(raw) = people else {
+            self.steady.clear();
             return;
         };
+        let p = self.steady.settle(raw, dt);
         let (w, h) = (p.width as usize, p.height as usize);
         for y in 0..h {
             for x in 0..w {
@@ -195,6 +212,12 @@ impl ShadowPortals {
                 }
             }
         }
+    }
+
+    /// The borders of people's shadows the last frame drew, as indexes into the frame.
+    #[must_use]
+    pub fn live_border(&self) -> &[u32] {
+        &self.live
     }
 
     /// Lets the embers rise and burn out, and new ones rise off the rims.
@@ -245,18 +268,20 @@ impl ShadowPortals {
             return;
         }
         let dt = drive.step();
-        let t = drive.clock() as f32;
         let audio = unit(drive.audio);
         let strength = drive.strength();
         let rgb = drive.rgb();
         let reach = Self::reach(w.min(h));
         let respect = drive.respect_clutter;
-        self.find_live(drive.people_at(w, h));
+        self.find_live(drive.people_at(w, h), drive.real_step());
+        // Where each of the plasma's four waves is, each wrapped on its own turn while the
+        // clock is still an f64: an f32 clock moves in quarter seconds after a month.
+        let [t0, t1, t2, t3] = PLASMA_PACE.map(|pace| turn(drive.clock() * pace));
         let plasma = |x: f32, y: f32| {
-            let s = (x * 0.21 + t * 1.7).sin()
-                + (y * 0.17 - t * 1.3).sin()
-                + ((x + y) * 0.11 + t * 0.9).sin()
-                + ((x - y) * 0.13 - t * 2.1).sin();
+            let s = (x * 0.21 + t0).sin()
+                + (y * 0.17 - t1).sin()
+                + ((x + y) * 0.11 + t2).sin()
+                + ((x - y) * 0.13 - t3).sin();
             0.5 + 0.5 * (s * 0.8).sin()
         };
         for &(i, d, leak) in &self.band {
@@ -451,5 +476,131 @@ mod tests {
         let mut empty = ShadowPortals::new(&RoomFields::default(), 1);
         empty.render(&mut out, &RoomFields::default(), &Drive::default());
         assert!(out.data.is_empty());
+    }
+
+    /// How much of the picture changes from one frame to the next, on average over a second
+    /// at 30 frames a second from clock `from`, with no embers; and the least any frame did.
+    fn plasma_motion(from: f64) -> (f64, u64) {
+        let fields = shadowed();
+        let mut portals = ShadowPortals::new(&fields, 4);
+        let (mut was, mut out) = (Rgba::default(), Rgba::default());
+        let (mut total, mut least) = (0u64, u64::MAX);
+        for f in 0..=30 {
+            let drive = Drive {
+                t: from + f64::from(f) / 30.0,
+                ..Drive::default()
+            };
+            portals.render(&mut out, &fields, &drive);
+            if f > 0 {
+                let moved: u64 = out
+                    .data
+                    .iter()
+                    .zip(&was.data)
+                    .map(|(a, b)| u64::from(a.abs_diff(*b)))
+                    .sum();
+                total += moved;
+                least = least.min(moved);
+            }
+            std::mem::swap(&mut was, &mut out);
+        }
+        (total as f64 / 30.0, least)
+    }
+
+    #[test]
+    fn the_plasma_moves_after_thirty_days_as_it_does_at_ten_seconds() {
+        let (early, early_least) = plasma_motion(10.0);
+        let (late, late_least) = plasma_motion(30.0 * 86_400.0);
+        assert!(early > 1000.0, "{early}");
+        // The same pace (the waves stand elsewhere, so not the same numbers)...
+        assert!(
+            (0.75..1.33).contains(&(late / early)),
+            "{late} a frame after 30 days, {early} at 10 s"
+        );
+        // ...and in every frame: a clock cut to f32 stands still for seven frames in eight.
+        assert!(
+            late_least as f64 > early_least as f64 * 0.5 && late_least > 0,
+            "the stillest frame moved {late_least} after 30 days, {early_least} at 10 s"
+        );
+        assert!(
+            (turn(30.0 * 86_400.0 * 1.7 + 1.0) - turn(30.0 * 86_400.0 * 1.7) - 1.0).abs() < 1e-3
+        );
+    }
+
+    #[test]
+    fn the_outline_round_someone_standing_still_holds_steady_in_a_noisy_camera() {
+        use crate::room_fx::steady_mask::{border, changed, noisy_person};
+        let none = Gray::new(160, 90);
+        let bare = scan(160, 90, &none, &none, &none);
+        let mut portals = ShadowPortals::new(&bare, 1);
+        let mut out = Rgba::default();
+        let mut frame = |portals: &mut ShadowPortals, f: u64| {
+            let raw = noisy_person(160, 90, f);
+            let drive = Drive {
+                people: Some(&raw),
+                dt: 1.0 / 30.0,
+                ..Drive::default()
+            };
+            portals.render(&mut out, &bare, &drive);
+            (border(&raw), portals.live_border().to_vec())
+        };
+        let (mut raw_was, mut drawn_was) = (Vec::new(), Vec::new());
+        for f in 0..30 {
+            (raw_was, drawn_was) = frame(&mut portals, f);
+        }
+        assert!(
+            drawn_was.len() > 140,
+            "an outline is drawn ({})",
+            drawn_was.len()
+        );
+        let (mut raw_moved, mut drawn_moved) = (0, 0);
+        for f in 30..90 {
+            let (raw, drawn) = frame(&mut portals, f);
+            raw_moved += changed(&raw_was, &raw);
+            drawn_moved += changed(&drawn_was, &drawn);
+            (raw_was, drawn_was) = (raw, drawn);
+        }
+        // Over two seconds the camera's outline changes by some 250 px a frame (what was
+        // drawn before); the outline drawn now by about one.
+        assert!(raw_moved > 60 * 100, "{raw_moved}");
+        assert!(drawn_moved < 60 * 2, "{drawn_moved}");
+        // The show's speed for the effect is no part of it: with the plasma stopped the outline
+        // still follows someone out of the light, and run four times as fast it still holds.
+        let mut fast_moved = 0;
+        for f in 90..150 {
+            let raw = noisy_person(160, 90, f);
+            let drive = Drive {
+                people: Some(&raw),
+                dt: 4.0 / 30.0,
+                real_dt: Some(1.0 / 30.0),
+                ..Drive::default()
+            };
+            portals.render(&mut out, &bare, &drive);
+            fast_moved += changed(&drawn_was, portals.live_border());
+            drawn_was = portals.live_border().to_vec();
+        }
+        assert!(fast_moved < 60 * 2, "{fast_moved}");
+        let stopped = Drive {
+            people: Some(&none),
+            real_dt: Some(1.0 / 30.0),
+            ..Drive::default()
+        };
+        for _ in 0..8 {
+            portals.render(&mut out, &bare, &stopped);
+        }
+        assert!(portals.live_border().is_empty());
+        // The camera turned off: the outline goes at once.
+        for _ in 0..8 {
+            portals.render(
+                &mut out,
+                &bare,
+                &Drive {
+                    people: Some(&noisy_person(160, 90, 0)),
+                    ..stopped
+                },
+            );
+        }
+        assert!(!portals.live_border().is_empty());
+        portals.render(&mut out, &bare, &Drive::default());
+        assert!(portals.live_border().is_empty());
     }
 }

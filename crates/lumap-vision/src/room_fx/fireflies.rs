@@ -54,6 +54,12 @@ const LINGER: f32 = 0.45;
 /// heights a second.
 const RING_EVERY: (f32, f32) = (15.0, 22.0);
 const RING_SPEED: f32 = 1.3;
+/// How fast they circle a lantern, in radians a second.
+const ORBIT_PACE: f32 = 1.2;
+/// How hard a firefly wanders: the push it gets in a frame at [`WANDER_RATE`] frames a
+/// second is up to this, either way along each axis, in pixels a second squared.
+const WANDER: f32 = 20.0;
+const WANDER_RATE: f32 = 30.0;
 /// No perch.
 const NONE: u32 = u32::MAX;
 
@@ -87,7 +93,9 @@ pub struct Fireflies {
     cell_of: Vec<u32>,
     turn: Vec<f32>,
     rng: Rng,
-    time: f32,
+    /// How long the swarm has flown, in seconds: an f64, which still counts single frames
+    /// after centuries (an f32 counts double from the sixth day and stops on the twelfth).
+    time: f64,
     active: usize,
     work: usize,
     /// Where the flash and the ring of light start from.
@@ -95,6 +103,15 @@ pub struct Fireflies {
     moments: BigMoments,
     glow: Afterglow,
     bloom: Bloom,
+}
+
+/// This frame's wandering push on one firefly, across and down. A random push in every
+/// frame adds up like a random walk, so it is scaled by the square root of the frame rate:
+/// what a second of it does to a firefly's speed is then the same at 30 frames a second
+/// (where it is what it always was, across) and at 60 or 144.
+fn wander(rng: &mut Rng, dt: f32) -> [f32; 2] {
+    let k = 2.0 * WANDER / (WANDER_RATE * dt.max(1e-4)).sqrt();
+    [(rng.unit() as f32 - 0.5) * k, (rng.unit() as f32 - 0.5) * k]
 }
 
 /// `v` at unit length, or zero.
@@ -254,7 +271,7 @@ impl Fireflies {
             return;
         }
         let dt = dt.min(0.1);
-        self.time += dt;
+        self.time += f64::from(dt);
         self.glow.fade(dt, LINGER);
         if self.moments.step(dt, drive.hit()) {
             self.start_ring(drive);
@@ -385,7 +402,7 @@ impl Fireflies {
                 f.v = [(self.rng.unit() as f32 - 0.5) * 20.0, -20.0];
             }
         } else {
-            let acc = self.steer(i, &mut f, drive);
+            let acc = self.steer(i, &mut f, drive, dt);
             let top = if f.scared > 0.0 { SCATTER } else { FLY };
             f.v = [f.v[0] + acc[0] * dt, f.v[1] + acc[1] * dt];
             let speed = f.v[0].hypot(f.v[1]);
@@ -410,14 +427,16 @@ impl Fireflies {
 
     /// Where a flying firefly wants to go: its perch (or the lantern's circle), clear of its
     /// neighbours, along with them, toward darker wall and away from clutter.
-    fn steer(&mut self, i: usize, f: &mut Fly, drive: &Drive<'_>) -> [f32; 2] {
+    fn steer(&mut self, i: usize, f: &mut Fly, drive: &Drive<'_>, dt: f32) -> [f32; 2] {
         let mut acc = [0.0f32; 2];
         if let Some(Lamp { pos: c, .. }) = lantern_of(i, drive) {
             if f.slot != NONE {
                 self.land_off(i);
                 f.slot = NONE;
             }
-            let a = self.time * 1.2 + i as f32 * 2.399;
+            // The circle's angle, wrapped on its turn before it is cut to an f32.
+            let round = (self.time * f64::from(ORBIT_PACE)).rem_euclid(std::f64::consts::TAU);
+            let a = round as f32 + i as f32 * 2.399;
             let goal = [c[0] + ORBIT * a.cos(), c[1] + ORBIT * a.sin()];
             let to = [goal[0] - f.p[0], goal[1] - f.p[1]];
             acc = [to[0] * 4.0 - f.v[0] * 1.5, to[1] * 4.0 - f.v[1] * 1.5];
@@ -469,8 +488,11 @@ impl Fireflies {
             dark.sample(me[0] + 4.0, me[1]) - dark.sample(me[0] - 4.0, me[1]),
             dark.sample(me[0], me[1] + 4.0) - dark.sample(me[0], me[1] - 4.0),
         ];
-        let wander = (self.rng.unit() as f32 - 0.5) * 40.0;
-        acc = [acc[0] + g[0] * 30.0 + wander, acc[1] + g[1] * 30.0];
+        let wander = wander(&mut self.rng, dt);
+        acc = [
+            acc[0] + g[0] * 30.0 + wander[0],
+            acc[1] + g[1] * 30.0 + wander[1],
+        ];
         let ahead = [me[0] + f.v[0] * 0.2, me[1] + f.v[1] * 0.2];
         if !drive.open(ahead) {
             let k = &drive.fields.clutter_keep;
@@ -561,6 +583,12 @@ impl Fireflies {
     #[must_use]
     pub fn perches(&self) -> &[[f32; 2]] {
         &self.slots
+    }
+
+    /// Sets how long the swarm has flown, for a test of a room left running for weeks.
+    #[cfg(test)]
+    pub(crate) fn set_clock(&mut self, seconds: f64) {
+        self.time = seconds;
     }
 
     /// How many neighbour pairs the last step looked at.
