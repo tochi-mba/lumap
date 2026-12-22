@@ -3,7 +3,7 @@
 //! paint, unaligned hard edges against real scanned room edges, and fine lines in soft focus.
 
 use crate::ambient_lint::{LintFinding, LintSeverity};
-use crate::correspondence::ProjectorMap;
+use crate::correspondence::{pixel_at, ProjectorMap};
 use crate::depth::Steps;
 use crate::{Gray, Rgba};
 use lumap_core::blend::EdgeBlend;
@@ -111,13 +111,11 @@ pub fn check_wall_frame(input: &WallLintInput<'_>) -> Vec<LintFinding> {
                         if input.steps.is_some_and(|st| st.is_step(cam)) {
                             gap_hits += 1;
                         }
-                        let cx = (cam.x.round() as i64).max(0) as u32;
-                        let cy = (cam.y.round() as i64).max(0) as u32;
                         // 3. Bright overdrive caps on pale high-ambient surfaces.
                         if l > 0.80 {
                             if let Some(white) = input.white {
-                                if cx < white.width && cy < white.height && white.get(cx, cy) > 200
-                                {
+                                let lit = pixel_at(cam, white.width, white.height);
+                                if lit.is_some_and(|(cx, cy)| white.get(cx, cy) > 200) {
                                     bright_pale_hits += 1;
                                 }
                             }
@@ -130,7 +128,8 @@ pub fn check_wall_frame(input: &WallLintInput<'_>) -> Vec<LintFinding> {
                                 && px_luma(input.frame, x, y + 2) < 0.08;
                             if thin_x || thin_y {
                                 if let Some(sharp) = input.sharp {
-                                    let f = crate::focus::of(sharp, [(cx, cy)]);
+                                    let read = pixel_at(cam, sharp.width, sharp.height);
+                                    let f = crate::focus::of(sharp, read);
                                     if f.sharpest_px.is_some_and(|px| px > 8) {
                                         thin_soft_hits += 1;
                                     }

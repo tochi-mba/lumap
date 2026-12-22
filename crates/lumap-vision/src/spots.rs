@@ -1,4 +1,5 @@
 //! Track a compact bright torch or laser spot against projected light or a learned background.
+use crate::correspondence::pixel_near;
 use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 /// Detection limits.
@@ -392,8 +393,7 @@ pub fn locate_beacon(dark: &Rgba, lit: &Rgba) -> Option<BeaconHit> {
     }
 
     best.map(|(_, c, confidence)| {
-        let cam_px_x = (c.x.round() as i64).clamp(0, i64::from(lit.width - 1)) as u32;
-        let cam_px_y = (c.y.round() as i64).clamp(0, i64::from(lit.height - 1)) as u32;
+        let (cam_px_x, cam_px_y) = pixel_near(c, lit.width, lit.height);
         BeaconHit {
             camera_pos: Vec2::new(
                 (c.x / f64::from(lit.width)).clamp(0.0, 1.0),

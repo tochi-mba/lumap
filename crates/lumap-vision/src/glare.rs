@@ -2,7 +2,7 @@
 //! pale overdrive (> 25%), and stray light landing outside mapped surfaces, resolving each
 //! back into projector coordinates for one-click dimming or masking.
 
-use crate::correspondence::Correspondence;
+use crate::correspondence::{pixel_near, Correspondence};
 use crate::image::Gray;
 use lumap_core::geom::Vec2;
 
@@ -112,8 +112,7 @@ fn projector_bounds_in_rect(
         for cx in rect[0]..rect[2].min(corr.cam_w) {
             if let Some(p) = corr.get(cx, cy) {
                 any = true;
-                let x = p.x.round().max(0.0) as u32;
-                let y = p.y.round().max(0.0) as u32;
+                let (x, y) = pixel_near(p, corr.proj_w, corr.proj_h);
                 px0 = px0.min(x);
                 py0 = py0.min(y);
                 px1 = px1.max(x + 1).min(corr.proj_w);

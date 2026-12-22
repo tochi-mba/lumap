@@ -84,7 +84,8 @@ bumped. Put the picture back?*, with these choices:
 
 - *Put it back* takes the two photos above and puts every surface back where it belongs.
 - *Choose new places* offers a new place for each piece that no longer lands on its own face of
-  the wall. You see the proposals first, on a sheet called *Redesign ambient layout*; *Apply
+  the wall. You see the proposals first, on a sheet called *Redesign ambient layout*, each with
+  how the new face compares in size and how sharp and flat the scan measured it; *Apply
   redesign* takes them, *Hand to lab* copies a note about the move for a script.
 - *Leave it where it is* leaves everything as it is.
 

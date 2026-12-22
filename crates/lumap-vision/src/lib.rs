@@ -71,4 +71,7 @@ pub mod walkaround_sample;
 pub mod wall_lint;
 pub mod wand;
 
+#[cfg(test)]
+mod pixel_rule_tests;
+
 pub use image::{Gray, Rgba};

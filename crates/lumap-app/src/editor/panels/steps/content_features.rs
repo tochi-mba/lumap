@@ -517,12 +517,36 @@ fn look_menu(
     picked.filter(|l| look != Some(*l))
 }
 
+/// What of a surface decides whether text reads on it: when this is the same, so is the answer.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct SurfaceShown {
+    id: String,
+    output: String,
+    source: String,
+    visible: bool,
+    warp: lumap_core::warp::WarpKind,
+    masks: Vec<lumap_core::mask::Mask>,
+}
+
+impl SurfaceShown {
+    pub(super) fn of(s: &lumap_core::project::Surface) -> Self {
+        Self {
+            id: s.id.clone(),
+            output: s.output.clone(),
+            source: s.source.clone(),
+            visible: s.visible,
+            warp: s.warp.clone(),
+            masks: s.masks.clone(),
+        }
+    }
+}
+
 /// Cached Step 3 hint highlighting the cleanest scanned surface for text or a clock widget.
 pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
     #[derive(Clone)]
     struct CachedBest {
         scan_ptrs: Vec<(String, usize)>,
-        surface_sig: Vec<(String, String, bool, lumap_core::warp::WarpKind)>,
+        surface_sig: Vec<SurfaceShown>,
         best: Option<crate::editor::scan::surface::TextRank>,
     }
 
@@ -542,12 +566,14 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
         .project
         .surfaces
         .iter()
-        .map(|s| (s.id.clone(), s.output.clone(), s.visible, s.warp.clone()))
+        .map(SurfaceShown::of)
         .collect();
     let cache_id = egui::Id::NULL.with("lumap-best-text-rank-cache");
     let cached = ui.ctx().data(|d| d.get_temp::<CachedBest>(cache_id));
     let best = match cached {
         Some(hit) if hit.scan_ptrs == scan_ptrs && hit.surface_sig == surface_sig => hit.best,
+        // A corner is being dragged: the answer waits until it is let go.
+        Some(hit) if ui.input(|i| i.pointer.any_down()) => hit.best,
         _ => {
             let ranked = crate::editor::scan::surface::rank_surfaces_for_text(
                 &editor.scans,
@@ -555,8 +581,7 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
             );
             let best = ranked
                 .into_iter()
-                .next()
-                .filter(|r| !r.washed && r.score >= 0.45);
+                .find(|r| r.fits && !r.washed && r.score >= 0.45);
             ui.ctx().data_mut(|d| {
                 d.insert_temp(
                     cache_id,
@@ -587,8 +612,8 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
                 .frame(false),
         )
         .on_hover_text(format!(
-            "{} · click to select {} for clocks, lyrics, or labels",
-            best.reason, best.surface_id
+            "{}: {}. Click to select it for a clock, lyrics or labels.",
+            best.surface_id, best.reason
         ))
         .clicked()
     {

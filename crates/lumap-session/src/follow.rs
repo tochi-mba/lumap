@@ -8,6 +8,7 @@
 //! moves unless the projector did: somebody in the light is waited for, and after three checks
 //! in a row lumap asks ([`LightNotice`]).
 
+use super::scan::text_bands::measure_face;
 use super::scan::ScanData;
 use super::Editor;
 use lumap_core::geom::{Homography, Vec2};
@@ -276,11 +277,14 @@ pub enum FollowOutcome {
     Alerted(MovedAlert),
 }
 
-/// Extracts ranked [`CandidateFace`]s from a projector's scan suggestions and focus data.
+/// The faces a scan found, as places for a fallen piece: each with the focus and flatness the
+/// scan measured on it, or none where it did not. A face with other than four corners offers the
+/// largest upright rectangle that lies on it, never the box around it.
 #[must_use]
 pub fn candidates_from_scan(scan: &ScanData) -> Vec<CandidateFace> {
     let pw = f64::from(scan.photo.width.max(1));
     let ph = f64::from(scan.photo.height.max(1));
+    let share = |c: [Vec2; 4]| c.map(|p| Vec2::new(p.x / pw, p.y / ph));
     scan.found
         .iter()
         .enumerate()
@@ -288,42 +292,18 @@ pub fn candidates_from_scan(scan: &ScanData) -> Vec<CandidateFace> {
             if sug.points.len() < 3 {
                 return None;
             }
-            let proj_quad = if sug.points.len() == 4 {
-                [
-                    Vec2::new(sug.points[0].x / pw, sug.points[0].y / ph),
-                    Vec2::new(sug.points[1].x / pw, sug.points[1].y / ph),
-                    Vec2::new(sug.points[2].x / pw, sug.points[2].y / ph),
-                    Vec2::new(sug.points[3].x / pw, sug.points[3].y / ph),
-                ]
-            } else {
-                let mut min_x = f64::INFINITY;
-                let mut min_y = f64::INFINITY;
-                let mut max_x = f64::NEG_INFINITY;
-                let mut max_y = f64::NEG_INFINITY;
-                for p in &sug.points {
-                    min_x = min_x.min(p.x);
-                    min_y = min_y.min(p.y);
-                    max_x = max_x.max(p.x);
-                    max_y = max_y.max(p.y);
-                }
-                [
-                    Vec2::new(min_x / pw, min_y / ph),
-                    Vec2::new(max_x / pw, min_y / ph),
-                    Vec2::new(max_x / pw, max_y / ph),
-                    Vec2::new(min_x / pw, max_y / ph),
-                ]
-            };
-            let area = surface_area_norm(&proj_quad).clamp(0.01, 1.0);
+            let face = measure_face(scan, &sug.points);
+            let corners = <[Vec2; 4]>::try_from(sug.points.as_slice()).ok();
+            let proj_quad = share(corners.or(face.rectangle)?);
+            // The projector's light grazing a face spoils it as a bend in it does.
+            let grazed = scan.stretch.get(i).copied().flatten();
+            let evenly = grazed.map_or(1.0, |st| (1.0 / st.max(1.0)).clamp(0.1, 1.0));
             Some(CandidateFace {
                 name: format!("face-{}", i + 1),
                 proj_quad,
-                area,
-                sharpness: 0.85,
-                flatness: scan
-                    .stretch
-                    .get(i)
-                    .and_then(|s| *s)
-                    .map_or(0.9, |st| (1.0 / st.max(1.0)).clamp(0.1, 1.0)),
+                area: surface_area_norm(&proj_quad).clamp(0.01, 1.0),
+                sharpness: face.sharp,
+                flatness: face.flat.map(|flat| flat * evenly),
             })
         })
         .collect()

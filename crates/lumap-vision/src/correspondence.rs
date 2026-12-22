@@ -13,6 +13,26 @@ pub enum Edge {
     /// Bottom boundary.
     Bottom,
 }
+/// The pixel the point `p` lies in, `None` outside a picture of `width` by `height`.
+///
+/// A picture's first pixel covers 0 to 1 and has its middle at 0.5, and so do the points of
+/// [`Correspondence`] and [`ProjectorMap`]. The pixel a point lies in is therefore its floor;
+/// rounding reads the next pixel for every point past a middle.
+#[must_use]
+pub fn pixel_at(p: Vec2, width: u32, height: u32) -> Option<(u32, u32)> {
+    let inside = p.x >= 0.0 && p.y >= 0.0 && p.x < f64::from(width) && p.y < f64::from(height);
+    inside.then(|| (p.x.floor() as u32, p.y.floor() as u32))
+}
+/// [`pixel_at`] for a point that may lie just outside: the pixel of the picture nearest to it.
+/// An empty picture has none; ask only of one that holds pixels.
+#[must_use]
+pub fn pixel_near(p: Vec2, width: u32, height: u32) -> (u32, u32) {
+    let last = |side: u32| f64::from(side.max(1) - 1);
+    (
+        p.x.floor().clamp(0.0, last(width)) as u32,
+        p.y.floor().clamp(0.0, last(height)) as u32,
+    )
+}
 /// Projector coordinates for every camera pixel.
 #[derive(Debug, Clone)]
 pub struct Correspondence {

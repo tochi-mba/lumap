@@ -8,7 +8,7 @@
 //! projector), so a phone's exposure, which moves between photos, cancels out; white over black
 //! would not (in daylight the exposure shifts between them).
 
-use crate::correspondence::ProjectorMap;
+use crate::correspondence::{pixel_at, pixel_near, ProjectorMap};
 use crate::{Gray, Rgba};
 
 /// The stripe widths measured, projector pixels, finest first: one channel each.
@@ -221,7 +221,7 @@ pub fn field(sharp: &Rgba, map: &ProjectorMap, cells: u32) -> BlurField {
                     let (x, y) = ((x as u32).min(pw - 1), (y as u32).min(ph - 1));
                     // A guess (the camera never saw where it lands) says nothing of focus.
                     let c = map.get(x, y).filter(|_| !map.is_guessed(x, y))?;
-                    Some((c.x.round().max(0.0) as u32, c.y.round().max(0.0) as u32))
+                    pixel_at(c, sharp.width, sharp.height)
                 });
             px.push(blur_px(of(sharp, at).kept).map(|b| b as f32));
         }
@@ -267,8 +267,7 @@ fn reference_contrast_f32(
             let Some(c) = map.get(x, y) else {
                 continue;
             };
-            let cx = (c.x.round().max(0.0) as u32).min(ww - 1).min(bw - 1);
-            let cy = (c.y.round().max(0.0) as u32).min(wh - 1).min(bh - 1);
+            let (cx, cy) = pixel_near(c, ww.min(bw), wh.min(bh));
             let wi = (cy * ww + cx) as usize;
             let bi = (cy * bw + cx) as usize;
             diffs.push((white_f[wi] - black_f[bi]).max(0.0));
@@ -354,12 +353,11 @@ pub fn room_optics_with_gains(
                         l_sum += if map.is_guessed(px, py) { 0.45 } else { 1.0 };
                         continue;
                     }
-                    let cx = (c.x.round().max(0.0) as u32)
-                        .min(white.width - 1)
-                        .min(black.width - 1);
-                    let cy = (c.y.round().max(0.0) as u32)
-                        .min(white.height - 1)
-                        .min(black.height - 1);
+                    let (cx, cy) = pixel_near(
+                        c,
+                        white.width.min(black.width),
+                        white.height.min(black.height),
+                    );
                     let blk = black_f[(cy * black.width + cx) as usize];
                     let wht = white_f[(cy * white.width + cx) as usize];
                     let diff = (wht - blk).max(0.0);

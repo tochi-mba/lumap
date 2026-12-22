@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [clocks.md, ../rig/scan.md]
 ---
 # Focus map and room realism
@@ -25,13 +25,21 @@ projectors themselves always stay sharp, and toggling it off shows the clean uns
 Words and clock figures need a surface that is in focus, flat and dark.
 
 - After a scan, the Library says *Best for clock/text: \<surface>* (click it to select that
-  surface), and warns in the live colour when a target surface is out of focus or read badly; hover for why.
+  surface; hover for why). It names a surface only when a line of text fits on a flat, clear part
+  of it at a height you can read from across the room. It also warns in the live colour when a target surface is out of focus or read badly; hover for why.
 - The *Widget gallery* checks the surface first. A surface smaller than 48 x 32 projector pixels,
   or one the scan found blurred, greys out every *Add* button with the reason, for example
   *... is too blurry for small text: pick a sharper surface, or refocus the projector and scan
   again.* With no scan only the size is checked.
-- A clock's inspector offers *Flat sharp bands for text* from the scan: *Use \<projector> ·
-  \<band>* moves the surface showing the clock onto that band.
+- The settings of a clock, a ticker or a widget list up to five places under *Where this text
+  reads well*, best first. Each is the largest upright rectangle that lies wholly on one thing: one
+  of your own surfaces first, then a face the scan found, then the bare wall. It keeps clear of
+  every edge, of what stands in front and of what the scan could not read. A place is named after
+  its thing and says why it is good, such as "On the door, upper half: sharp, bright, wide". Point
+  at one to see it in the picture, and click it to put the text there, in front of what is there.
+  One Undo puts it back.
+- When no place is good enough, that list says why and what helps: scan the room, move what blocks
+  the light, focus the projector, or point it at a barer stretch of wall.
 - A widget is light on black: nothing is drawn behind it, so where it is clear the wall stays
   dark.
 

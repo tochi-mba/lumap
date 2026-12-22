@@ -111,7 +111,7 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     finish_drag(editor, &halo_resp);
     finish_drag(editor, &color_resp);
     colour_menu(&color_resp, editor, id);
-    suggested_text_bands_ui(ui, editor, id, 48);
+    super::text_places_ui::offer(ui, editor, id, 48);
     clock_piece_audio_hook(ui, editor, id);
 }
 
@@ -322,7 +322,7 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
     if let Some(r) = &scale_resp {
         finish_drag(editor, r);
     }
-    suggested_text_bands_ui(ui, editor, id, 36);
+    super::text_places_ui::offer(ui, editor, id, 36);
 }
 
 /// A banner picture's brightness and size (greyed out while pictures are off), each with the
@@ -448,96 +448,6 @@ fn notice_timing_controls(
     );
     hold(&wd_r, wide, was);
     (sp_r, col_r, ps_r, wd_r)
-}
-
-/// Bands of wall flat and sharp enough to read text on, each a button that puts the surface
-/// showing source `source_id` there: of an ambient piece, or one placed by hand.
-pub(super) fn suggested_text_bands_ui(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    source_id: &str,
-    min_height_px: u32,
-) {
-    #[derive(Clone)]
-    struct CachedBands {
-        ptrs: Vec<usize>,
-        min_height_px: u32,
-        bands: Vec<crate::editor::scan::text_bands::TextBand>,
-    }
-
-    let ready = editor.scans.ready();
-    let ptrs: Vec<usize> = ready
-        .iter()
-        .map(|s| std::sync::Arc::as_ptr(s) as usize)
-        .collect();
-    let cache_id = egui::Id::NULL.with("lumap-suggested-text-bands");
-    let bands = match ui.ctx().data(|d| d.get_temp::<CachedBands>(cache_id)) {
-        Some(hit) if hit.ptrs == ptrs && hit.min_height_px == min_height_px => hit.bands,
-        _ => {
-            let mut out = Vec::new();
-            for scan in &ready {
-                out.extend(crate::editor::scan::text_bands::suggest_text_bands(
-                    scan,
-                    min_height_px,
-                    2,
-                ));
-            }
-            out.sort_by(|a, b| b.score.total_cmp(&a.score));
-            out.truncate(3);
-            ui.ctx().data_mut(|d| {
-                d.insert_temp(
-                    cache_id,
-                    CachedBands {
-                        ptrs,
-                        min_height_px,
-                        bands: out.clone(),
-                    },
-                );
-            });
-            out
-        }
-    };
-    if bands.is_empty() {
-        return;
-    }
-    ui.add_space(4.0);
-    ui.label(RichText::new("Sharper places for this text").weak().small());
-    let mut chosen = None;
-    for b in bands {
-        if ui
-            .small_button(format!("Use {} · {}", b.projector, b.label))
-            .on_hover_text("Fits the surface showing this text source into this crisp, flat band")
-            .clicked()
-        {
-            chosen = Some(b);
-        }
-    }
-    if let Some(band) = chosen {
-        let corners = band.quad_corners();
-        let src = source_id.to_string();
-        let proj = band.projector.clone();
-        editor.edit(move |p| {
-            let sid = p
-                .surfaces
-                .iter()
-                .find(|s| s.source == src)
-                .map(|s| s.id.clone())
-                .or_else(|| {
-                    p.ambient
-                        .pieces
-                        .iter()
-                        .find(|pc| pc.source == src)
-                        .map(|pc| pc.surface.clone())
-                });
-            if let Some(sid) = sid {
-                if let Some(s) = p.surface_mut(&sid) {
-                    s.output = proj;
-                    s.warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad { corners });
-                }
-            }
-        });
-        editor.status = format!("Placed {source_id} on crisp band ({})", band.label);
-    }
 }
 
 /// How a banner draws its words: its style, its entrance, its plate and its app colours.

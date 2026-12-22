@@ -267,6 +267,34 @@ fn text_readability_prefers_sharp_dark_high_lift_over_washed_or_soft() {
             .unwrap()
             .washed
     );
+    // Each of the three is 64 px across, too narrow for a 48 px clock.
+    assert!(ranked.iter().all(|r| !r.fits), "{ranked:?}");
+    assert_eq!(
+        ranked[0].reason,
+        "sharp, bright, but no flat and clear part is big enough for text you can read from \
+         across the room"
+    );
+}
+
+#[test]
+fn a_big_surface_and_a_small_one_are_ranked_by_whether_text_fits() {
+    let mut scan = crate::scan::leaning_scan("wall");
+    let (w, h) = (scan.white.width, scan.white.height);
+    scan.sharp = Rgba::from_fn(w, h, |_, _| [95, 90, 98, 100]);
+    let mut big = surface("wall", 0.4, 0.95);
+    big.id = "big".into();
+    let mut small = surface("wall", 0.05, 0.15);
+    small.id = "small".into();
+    let mut store = super::super::ScanStore::default();
+    store.put(scan);
+    let ranked = rank_surfaces_for_text(&store, &[small, big]);
+    assert_eq!(ranked[0].surface_id, "big", "{ranked:?}");
+    assert!(ranked[0].fits && !ranked[1].fits, "{ranked:?}");
+    assert_eq!(
+        ranked[0].reason,
+        "sharp, bright, with room for text you can read from across the room"
+    );
+    assert!(!ranked.iter().any(|r| r.reason.contains('%')));
 }
 
 #[test]

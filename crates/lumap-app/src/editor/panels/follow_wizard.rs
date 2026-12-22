@@ -107,18 +107,11 @@ fn redesign_wizard_dialog(
                         );
                     } else {
                         for prop in &alert.proposals {
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new(&prop.piece_id).strong());
                                 ui.label("->");
                                 ui.label(&prop.target_face);
-                                ui.label(
-                                    RichText::new(format!(
-                                        "({:.0}% match)",
-                                        (prop.score * 100.0).min(100.0)
-                                    ))
-                                    .weak()
-                                    .small(),
-                                );
+                                ui.label(RichText::new(&prop.words).weak().small());
                             });
                         }
                     }

@@ -211,3 +211,31 @@ fn a_scan_folder_whose_pictures_are_of_another_size_is_refused_with_a_reason() {
     std::fs::write(&toml, huge).unwrap();
     assert!(ScanData::load("wall", dir.path()).is_err());
 }
+
+#[test]
+fn a_shadow_is_read_in_the_camera_pixel_a_map_point_lies_in() {
+    use lumap_core::geom::Vec2;
+    // Projector pixel (x, y) is seen three quarters into camera pixel (x, y), where rounding
+    // would read the next one.
+    let mut scan = crate::scan::leaning_scan("wall");
+    let (w, h) = (160u32, 90u32);
+    scan.map = ProjectorMap {
+        proj_w: w,
+        proj_h: h,
+        cam: (0..h)
+            .flat_map(|y| (0..w).map(move |x| [x as f32 + 0.75, y as f32 + 0.75]))
+            .collect(),
+        filled: Vec::new(),
+        guessed: Vec::new(),
+    };
+    scan.unreached.mask = Gray::from_fn(w, h, |x, _| if x == 41 { 255 } else { 0 });
+    scan.unreached.occluder_edges = Gray::new(w, h);
+    scan.unreached.unreached_fraction = 0.01;
+    let reached = |x: f64| crate::scan::surface::reaches(&scan, Vec2::new((x + 0.5) / 160.0, 0.5));
+    assert!(reached(40.0) && reached(42.0));
+    assert!(!reached(41.0));
+    // Drawn a pixel wide all round, the shadow's column is the middle of three.
+    let heat = scan.unreached_heat(w, [255, 0, 0]).unwrap();
+    let shaded: Vec<u32> = (0..w).filter(|x| heat.get(*x, 45)[3] > 0).collect();
+    assert_eq!(shaded, [40, 41, 42]);
+}

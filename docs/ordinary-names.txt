@@ -732,7 +732,6 @@ Flash slow
 Flash steady
 Flash surface colour
 Flash surface duration
-Flat sharp bands for text
 Flatten the curve
 Flip
 Flip horizontal
@@ -1794,7 +1793,6 @@ Share one picture
 Share the live camera
 Shared secret (kept private)
 Sharpen the unsure spots
-Sharper places for this text
 Sharpness
 Sheet columns
 Sheet rows
@@ -2319,6 +2317,7 @@ Where it should stand, across the wall
 Where it should stand, down the wall
 Where no light reaches
 Where the ring waits
+Where this text reads well
 White
 Whole display
 Whole displays

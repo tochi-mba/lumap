@@ -14,10 +14,12 @@
 use super::ambient_recipes::{day_and_night_spans, Backdrop, Placed, SEASON_LAYER};
 pub use super::ambient_recipes::{month_of_day, AmbientPreset, Season, When, PIECE_IDS};
 use super::Editor;
-use lumap_core::ambient::zones::{lay_out, Sharpness, Want};
+use lumap_core::ambient::zones::{lay_out, Sharpness, Want, SOFT};
 use lumap_core::geom::Vec2;
 use lumap_core::project::ambient_sound::PieceSound;
-use lumap_core::project::{BlendMode, Piece, PieceLayer, Project, Source, SourceKind, OWN_SOURCE};
+use lumap_core::project::{
+    BlendMode, Piece, PieceLayer, Project, Source, SourceKind, Surface, OWN_SOURCE,
+};
 use std::collections::HashMap;
 
 /// A piece showing a source made for it: the source goes in, replacing one of the same id.
@@ -219,7 +221,7 @@ fn ensure_a_surface(p: &mut Project) {
         return;
     };
     let id = p.fresh_id("surface");
-    p.surfaces.push(lumap_core::project::Surface {
+    p.surfaces.push(Surface {
         id,
         output,
         source,
@@ -243,26 +245,25 @@ fn ensure_a_surface(p: &mut Project) {
 }
 
 impl Editor {
-    /// Where each surface is sharp, from the projectors' scans: flat for a surface whose
-    /// projector was never scanned.
+    /// How well each surface reads across, from the light and focus its projector's scan
+    /// measured: flat for a surface whose projector was never scanned.
     #[must_use]
     pub fn surface_sharpness(&self) -> HashMap<String, Sharpness> {
-        let ready = self.scans.ready();
-        let bands: Vec<crate::scan::text_bands::TextBand> = ready
-            .iter()
-            .flat_map(|scan| crate::scan::text_bands::suggest_text_bands(scan, 48, 6))
-            .collect();
+        const ACROSS: usize = 8;
+        let share = |i: usize| (i as f64 + 0.5) / ACROSS as f64;
+        let measured = |s: &Surface| {
+            let scan = self.scans.get(&s.output)?;
+            let reads = crate::scan::text_bands::readability(&scan)?;
+            let cells = (0..ACROSS * ACROSS)
+                .map(|i| Vec2::new(share(i % ACROSS), share(i / ACROSS)))
+                .map(|uv| reads(s.warp.uv_to_output(uv)).max(SOFT))
+                .collect();
+            Some(Sharpness::new(ACROSS, ACROSS, cells))
+        };
         self.project
             .surfaces
             .iter()
-            .map(|s| {
-                let mine: Vec<([f64; 4], f64)> = bands
-                    .iter()
-                    .filter(|b| b.projector == s.output)
-                    .map(|b| (b.rect, b.score))
-                    .collect();
-                (s.id.clone(), Sharpness::from_bands(&s.warp, &mine))
-            })
+            .map(|s| (s.id.clone(), measured(s).unwrap_or_else(Sharpness::flat)))
             .collect()
     }
 

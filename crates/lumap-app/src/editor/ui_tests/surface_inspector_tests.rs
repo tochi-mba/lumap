@@ -471,10 +471,10 @@ fn the_inspector_says_what_does_not_fit_the_wall() {
     picture_tests::picture(&mut h, "map inspector what does not fit the wall", &[]);
 }
 
-/// A wall widget placed by hand has words to read too: its settings offer the crisp bands a
-/// clock's do, and one click puts its surface there.
+/// A wall widget placed by hand has words to read too: its settings offer the places in the room
+/// a clock's do, one click puts its surface there and one Undo puts it back.
 #[test]
-fn a_widgets_settings_offer_crisp_bands_of_wall() {
+fn a_widgets_settings_offer_the_places_its_text_reads_well() {
     use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
     let mut h = on_transform();
     let left = h.state().editor.project.outputs[0].id.clone();
@@ -487,10 +487,15 @@ fn a_widgets_settings_offer_crisp_bands_of_wall() {
         s.source = "quote".into();
     });
     h.state_mut().editor.reload_sources();
-    scan_left(&mut h);
     h.state_mut().editor.selection = Selection::Source("quote".into());
     settle(&mut h);
-    let band = format!("Use {left} ");
+    // Before a scan it says what a scan would give.
+    assert!(h
+        .query_all_by_label_contains("Scan the room, and lumap offers the places")
+        .next()
+        .is_some());
+    scan_left(&mut h);
+    let band = format!("(projector {left})");
     let before = h
         .state()
         .editor
@@ -501,7 +506,7 @@ fn a_widgets_settings_offer_crisp_bands_of_wall() {
     let button = h.query_all_by_label_contains(&band).next().unwrap();
     button.scroll_to_me();
     h.run_steps(20);
-    picture_tests::picture(&mut h, "widget settings crisp bands of wall", &[]);
+    picture_tests::picture(&mut h, "widget settings places for its text", &[]);
     h.query_all_by_label_contains(&band).next().unwrap().click();
     settle(&mut h);
     let after = h
@@ -512,5 +517,10 @@ fn a_widgets_settings_offer_crisp_bands_of_wall() {
         .cloned()
         .unwrap();
     assert_eq!(after.output, left);
-    assert_ne!(after.warp, before.warp, "it moved to the band");
+    assert_ne!(after.warp, before.warp, "it moved to the place");
+    let status = h.state().editor.status.clone();
+    assert!(status.contains("is now here: On the "), "{status}");
+    assert!(h.state_mut().editor.undo());
+    let back = h.state().editor.project.surface("wall-left").cloned();
+    assert_eq!(back, Some(before));
 }

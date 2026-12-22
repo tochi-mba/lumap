@@ -221,6 +221,7 @@ fn bezier_mesh_refit_preserves_mesh_and_redesign_stores_camera_quad() {
             target_face: "door-panel".into(),
             target_quad,
             score: 0.9,
+            words: "about the same size, sharp, flat".into(),
         }],
         wizard_open: false,
     };

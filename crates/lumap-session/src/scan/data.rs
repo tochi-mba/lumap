@@ -13,7 +13,7 @@ use super::store::{
     load_gray, load_rgba, room_model_io, same_size, sane_projector, save_gray, save_rgba, stretches,
 };
 use lumap_core::camview::CameraView;
-use lumap_vision::correspondence::{Correspondence, ProjectorMap};
+use lumap_vision::correspondence::{pixel_near, Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
 use lumap_vision::merge::MergedProjectorMap;
 use lumap_vision::{find, photo, room_features, screen, snap, unreached, Gray, Rgba};
@@ -652,10 +652,7 @@ impl ScanData {
             for x in 0..width {
                 let (px, py) = (px_at(x, pw, width), px_at(y, ph, height));
                 let alpha = if let Some(cam) = self.map.get(px, py) {
-                    let (cx, cy) = (
-                        clip(cam.x.round() as i64, cw),
-                        clip(cam.y.round() as i64, ch),
-                    );
+                    let (cx, cy) = pixel_near(cam, cw, ch);
                     let (mut edge, mut mask) = (false, false);
                     for dy in -1..=1i64 {
                         for dx in -1..=1i64 {

@@ -7,6 +7,7 @@ use super::ScanData;
 use lumap_core::geom::Vec2;
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
+use lumap_vision::correspondence::pixel_near;
 use lumap_vision::focus::{self, Focus};
 
 /// Black level (0 to 255) under which a surface counts as dark with the projector off.
@@ -87,7 +88,8 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
         let Some(cam) = to_camera(uv) else {
             continue;
         };
-        let (cx, cy) = (cam.x.round() as i64, cam.y.round() as i64);
+        // The pixel the point lies in; it may lie outside the picture.
+        let (cx, cy) = (cam.x.floor() as i64, cam.y.floor() as i64);
         for dy in -AROUND..=AROUND {
             for dx in -AROUND..=AROUND {
                 let (x, y) = (cx + dx, cy + dy);
@@ -340,13 +342,12 @@ pub fn reaches(scan: &ScanData, at: Vec2) -> bool {
     if pw == 0 || ph == 0 || mask.width == 0 || mask.height == 0 || !at.is_finite() {
         return true;
     }
-    let px = (at.x * f64::from(pw)).floor().clamp(0.0, f64::from(pw - 1)) as u32;
-    let py = (at.y * f64::from(ph)).floor().clamp(0.0, f64::from(ph - 1)) as u32;
+    let at = Vec2::new(at.x * f64::from(pw), at.y * f64::from(ph));
+    let (px, py) = pixel_near(at, pw, ph);
     let Some(cam) = scan.map.get(px, py) else {
         return true;
     };
-    let cx = cam.x.round().clamp(0.0, f64::from(mask.width - 1)) as u32;
-    let cy = cam.y.round().clamp(0.0, f64::from(mask.height - 1)) as u32;
+    let (cx, cy) = pixel_near(cam, mask.width, mask.height);
     mask.get(cx, cy) == 0
 }
 
@@ -568,8 +569,36 @@ pub struct TextRank {
     pub dark: bool,
     /// True when daylight/room spill washed out parts of this surface.
     pub washed: bool,
-    /// Short human summary explaining the score (shown on hover).
+    /// Whether a clock or a line of text fits on it, flat, clear and high enough to read from
+    /// across the room.
+    pub fits: bool,
+    /// Why, in plain words (shown on hover).
     pub reason: String,
+}
+
+/// The height a clock or a line of text needs to be worth a surface, projector pixels.
+const TEXT_PX: u32 = 48;
+
+/// Why a surface suits text or does not, in plain words.
+fn text_reason(seen: &Seen, washed: bool, fits: bool) -> String {
+    let focus = match seen.focus.sharpest_px {
+        Some(_) if seen.soft() => "too soft for small text",
+        Some(_) => "sharp",
+        None => "focus not measured",
+    };
+    let light = match seen.lift {
+        _ if washed => "washed out by the light in the room",
+        Some(90..) => "bright",
+        Some(45..) => "fairly bright",
+        Some(_) => "dim",
+        None => "light not measured",
+    };
+    let room = if fits {
+        ", with room for text you can read from across the room"
+    } else {
+        ", but no flat and clear part is big enough for text you can read from across the room"
+    };
+    format!("{focus}, {light}{room}")
 }
 
 /// Scores a single scanned [`Seen`] region in `0.0..=1.0` for daytime text/clock contrast and
@@ -596,7 +625,7 @@ pub fn text_readability_score(seen: &Seen) -> f64 {
 }
 
 /// Ranks visible project surfaces that have matching scan coverage from best to worst for
-/// readable text, clocks, or UI widgets.
+/// readable text, clocks, or UI widgets: those it fits on first.
 #[must_use]
 pub fn rank_surfaces_for_text(scans: &super::ScanStore, surfaces: &[Surface]) -> Vec<TextRank> {
     let mut out = Vec::new();
@@ -609,25 +638,8 @@ pub fn rank_surfaces_for_text(scans: &super::ScanStore, surfaces: &[Surface]) ->
         };
         let score = text_readability_score(&seen);
         let washed = seen.troubles.iter().any(|t| t.kind == "washed");
-        let mut notes = Vec::new();
-        match seen.focus.sharpest_px {
-            Some(px) if seen.soft() => notes.push(format!("soft ({px} px)")),
-            Some(px) => notes.push(format!("sharp ({px} px)")),
-            None => {}
-        }
-        if let Some(lift) = seen.lift {
-            notes.push(format!("{lift} lift"));
-        }
-        if washed {
-            notes.push("washed by room light".into());
-        } else if seen.dark() {
-            notes.push("dark shadow".into());
-        }
-        let reason = if notes.is_empty() {
-            format!("{}% seen", (score * 100.0).round() as u32)
-        } else {
-            notes.join(" · ")
-        };
+        let fits = super::text_bands::on_surface(&scan, s, TEXT_PX).is_some();
+        let reason = text_reason(&seen, washed, fits);
         out.push(TextRank {
             surface_id: s.id.clone(),
             score,
@@ -635,12 +647,14 @@ pub fn rank_surfaces_for_text(scans: &super::ScanStore, surfaces: &[Surface]) ->
             sharpest_px: seen.focus.sharpest_px,
             dark: seen.dark(),
             washed,
+            fits,
             reason,
         });
     }
     out.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
+        b.fits
+            .cmp(&a.fits)
+            .then_with(|| b.score.total_cmp(&a.score))
             .then_with(|| a.surface_id.cmp(&b.surface_id))
     });
     out
