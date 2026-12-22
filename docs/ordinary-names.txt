@@ -1189,7 +1189,6 @@ Music stops
 Mute game sounds
 Mute in Focus / Do Not Disturb
 Mute piece chimes
-Mute Room
 Muted
 MY DAY
 My phone can't open it
@@ -2612,3 +2611,28 @@ Big moment of
 Big moment with this cue
 Big moments
 Every effect on the wall
+
+# The phone remote: the Room tab, a guest, a photo and the bedside screen
+Back to the remote
+Cover every screen
+Draw on the wall
+Fades away
+Good night
+Join the game
+Kept on this phone
+More for the scene
+Mute
+Mute the room
+On the walls
+Open the bedside screen
+Point and draw
+Put something up
+Send a photo
+Send to a wall
+Set up the room
+Sounds
+Stays
+The computer
+The scene
+This phone
+This screen

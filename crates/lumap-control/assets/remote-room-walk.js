@@ -191,6 +191,9 @@
         if (res.ok && data.phone) { model.phone = data.phone; globalThis.sentField?.(dom.nameInput); onToast(`lumap now calls this phone "${data.phone.name}"`); return true; }
         onToast(data.error || 'Could not rename this phone', 'bad');
         return false;
+      } catch (_err) {
+        onToast('The name was not saved: lumap did not answer.', 'bad');
+        return false;
       } finally { model.saving = false; renderIdentity(); }
     }
 

@@ -88,7 +88,7 @@ the show has a notifications banner the glow keeps that banner's time whatever i
 
 ## Safety alerts and private notifications
 
-With *Focus / Do Not Disturb* on, or with *Keep personal on phone* switched on in the phone
+With *Focus / Do Not Disturb* on, or with *Keep personal messages here* switched on in the phone
 remote, a notification stays off the wall (a quiet corner dot, or your phone's private inbox).
 Only a safety alert still reaches the wall, and lumap decides what is one by where it came from,
 never by what it says. List those sources in *Safety alert sources* on the Focus card: the app

@@ -392,7 +392,12 @@
       pageBtn.hidden = selectedKind !== 'url' || !canOpenPage();
     }
 
-    async function submitCast(targetSurface, flickData) {
+    // No answer, or given up because the page went out of sight: said like any other refusal.
+    const sendImpl = (url, init) => Promise.resolve(fetchImpl(url, init)).catch(() => ({
+      ok: false, status: 0, json: async () => ({ error: 'It was not sent: lumap did not answer.' }),
+    }));
+
+    async function castNow(targetSurface, flickData) {
       const surface = targetSurface || selectedSurface || getAimSurface();
       if (!surface) {
         statusLine.textContent = 'Pick a wall first.';
@@ -407,7 +412,7 @@
         }
         activeAbort = typeof AbortController === 'function' ? new AbortController() : null;
         const up = await uploadCastMedia(
-          fetchImpl,
+          sendImpl,
           selectedKind,
           file,
           surface,
@@ -435,7 +440,7 @@
           return { ok: false };
         }
       }
-      const res = await sendCast(fetchImpl, {
+      const res = await sendCast(sendImpl, {
         kind: selectedKind,
         surface,
         payload: input.value,
@@ -453,6 +458,17 @@
       setTimeout(() => { undoBtn.hidden = true; }, UNDO_TOAST_MS);
       statusLine.textContent = `Sent to ${nameOf(surface)}.`;
       return res;
+    }
+
+    // One at a time: a second press while the first is on its way would put it up twice.
+    async function submitCast(targetSurface, flickData) {
+      if (sendBtn.disabled) return { ok: false };
+      sendBtn.disabled = true;
+      try {
+        return await castNow(targetSurface, flickData);
+      } finally {
+        sendBtn.disabled = false;
+      }
     }
 
     const kindButtons = [];

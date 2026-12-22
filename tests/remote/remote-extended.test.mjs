@@ -265,7 +265,7 @@ test('controls-phone: names, holds, aria-pressed on all lit toggles, Say recover
 
   // HTML labels reflect plain copy.
   assert.ok(HTML.includes('>Style</label>'));
-  assert.ok(HTML.includes('About (alert, doorbell...)'));
+  assert.ok(HTML.includes('About, such as doorbell'));
   assert.ok(HTML.includes('>Show a message on the wall</button>'));
 });
 
