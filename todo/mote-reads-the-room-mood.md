@@ -15,7 +15,7 @@ Left from companion-somebody-is-in-there: MoodState::suggested_pet_mood and sugg
 Where it lives. `MoodState::suggested_pet_mood` and `suggested_pet_pose` are in
 `crates/lumap-core/src/companion/mood.rs` and grep finds no caller. Mote's own `pose` and
 `mood` are fields of `PetConfig` in `crates/lumap-core/src/pet.rs`, set by hand in the pet's
-panel today. The companion's running state is in
+panel today (`crates/lumap-app/src/editor/panels/steps/pet_illusion_ui.rs`) or by a rule. The companion's running state is in
 `crates/lumap-session/src/state/companion_runtime.rs` and `companion_runtime_life.rs`; that is
 where the room's mood is known each tick. `companion-somebody-is-in-there`, which this is left
 from, is no longer on the list.
