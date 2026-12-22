@@ -413,8 +413,8 @@ pub const STREAM_VISION: &str = "Send what the camera sees to the game (OSC)";
 fn external_section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     ui.label(
         RichText::new(
-            "Making your own game in Unity or another engine? It can draw on your walls and \
-             hear what the room's camera sees.",
+            "Making your own game or picture in Unity, TouchDesigner or another program? It can \
+             draw on your walls and hear what the room's camera sees.",
         )
         .weak()
         .small(),

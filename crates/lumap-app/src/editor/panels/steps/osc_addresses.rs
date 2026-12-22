@@ -646,6 +646,24 @@ pub const VISION_OSC: &[Osc] = &[
         "/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17",
     ),
     command(
+        "/lumap/stage/audio/beat",
+        "The beat of the song that plays, when lumap has listened to that song",
+        "1 on the beat, down to 0 in a quarter of a second",
+        "/lumap/stage/audio/beat 0.8",
+    ),
+    command(
+        "/lumap/stage/audio/energy",
+        "How loud the show's songs or the ambient sound are now",
+        "0 to 1",
+        "/lumap/stage/audio/energy 0.6",
+    ),
+    command(
+        "/lumap/stage/audio/bands",
+        "How loud the low, middle and high notes are now",
+        "low, middle, high, each 0 to 1",
+        "/lumap/stage/audio/bands 0.8 0.5 0.3",
+    ),
+    command(
         "/lumap/player/<seat>/here",
         "A controller took that player's seat, or left it",
         "1 or 0",

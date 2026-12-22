@@ -232,8 +232,8 @@ enum Command {
         /// Also export baked 16-bit UV warp maps, L8 edge-blend masks, and `LumapBakedWarp.shader`.
         #[arg(long)]
         baked_warp: bool,
-        /// Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP) and
-        /// Godot 4 starter packs.
+        /// Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP),
+        /// Godot 4 and `TouchDesigner` starter packs.
         #[arg(long)]
         complete: bool,
     },

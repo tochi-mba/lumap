@@ -97,7 +97,8 @@ walls.
 
 ## Other engines
 
-Godot, Unreal, TouchDesigner or your own program work the same way, if it can publish a Spout sender
+TouchDesigner has [a page and a script of its own](touchdesigner.md). Godot, Unreal or your own
+program work the same way, if it can publish a Spout sender
 on Windows and read JSON:
 
 - read the canvas size and each surface's `bounds` and `aspect_ratio` from `stage.json`, or line

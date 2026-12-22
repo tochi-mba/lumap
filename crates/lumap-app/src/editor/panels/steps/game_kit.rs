@@ -24,6 +24,8 @@ pub const KIT_URP: &str = "Unity URP";
 pub const KIT_HDRP: &str = "Unity HDRP";
 /// The Godot 4 pack.
 pub const KIT_GODOT: &str = "Godot 4";
+/// The `TouchDesigner` script.
+pub const KIT_TOUCHDESIGNER: &str = "TouchDesigner";
 /// Asks for the folder and writes the kit.
 pub const KIT_EXPORT: &str = "Choose a folder and export the kit";
 /// Closes the dialog.
@@ -47,7 +49,7 @@ pub fn open_button(ui: &mut egui::Ui, state: &mut PanelState) {
         .on_hover_text(
             "Writes stage.json (every surface's corners, masks and role, the room's features \
              and readable places), the template picture, each projector's baked warp, and \
-             starter scripts and shaders for Unity (Built-in, URP, HDRP) and Godot 4",
+             starter scripts for Unity (Built-in, URP, HDRP), Godot 4 and TouchDesigner",
         )
         .clicked()
     {
@@ -75,8 +77,8 @@ pub fn dialog(
             ui.heading(KIT_TITLE);
             ui.label(
                 RichText::new(
-                    "Everything a Unity or Godot game needs to play on this room: the layout as \
-                 stage.json (version 2), and what to start from.",
+                    "Everything Unity, Godot or TouchDesigner needs to draw on this room: the \
+                 layout as stage.json (version 2), and what to start from.",
                 )
                 .weak()
                 .small(),
@@ -91,6 +93,11 @@ pub fn dialog(
             ui.checkbox(&mut packs.unity_hdrp, KIT_HDRP)
                 .on_hover_text("For HDRP's Fullscreen Custom Pass (HDRP 14 and later)");
             ui.checkbox(&mut packs.godot, KIT_GODOT);
+            ui.checkbox(&mut packs.touchdesigner, KIT_TOUCHDESIGNER)
+                .on_hover_text(
+                    "A script to paste into a Text DAT: it sends your picture to the wall and \
+                     brings the beat, hands and controllers in",
+                );
             ui.add_space(6.0);
             roles(ui, editor);
             ui.add_space(8.0);

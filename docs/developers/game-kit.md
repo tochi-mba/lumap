@@ -18,7 +18,7 @@ writes the same surfaces, roles and room features for Blender and video editors:
 The button opens a dialog:
 
 - **Packs**: *Baked warps for every projector*, *Unity Built-in pipeline*, *Unity URP*,
-  *Unity HDRP*, *Godot 4*. All are ticked to start with. **URP** and **HDRP** are Unity's two newer ways
+  *Unity HDRP*, *Godot 4*, *TouchDesigner*. All are ticked to start with. **URP** and **HDRP** are Unity's two newer ways
   of drawing a scene; you chose one, or the built-in one, when you made the Unity project.
 - **Surface roles**: a *Role of \<surface>* menu for each surface. *Auto (...)* keeps the role
   the surface's name suggests (a surface called `door-left` is a door); any other choice is kept
@@ -34,6 +34,7 @@ The button opens a dialog:
 | `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapSpout` (gives the picture and its name to KlakSpout's sender), `LumapInput` (keys and buttons with either of Unity's input systems), `LumapWarpOutput` (the baked warp on a camera of its own), `LumapVisionOsc` (camera, players and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
 | `unity/builtin`, `unity/urp`, `unity/hdrp` | The baked warp shader for each pipeline. |
 | `godot/` | `lumap_stage.gd`, `lumap_osc.gd`, `lumap_audio.gd`, and `lumap_baked_warp.gdshader`. |
+| `touchdesigner/` | `lumap_touchdesigner.py`, a script that builds the network in TouchDesigner and knows this kit's folder: see [TouchDesigner, step by step](touchdesigner.md). |
 | `unreal/` | `LumapStageAdapter.h` (C++ struct helper for `layout_profile` and `spatial_audio`). |
 | `unity/*.cs` | Also includes `LumapSpatialAudio.cs` (maps stage coordinates onto calibrated audio speakers). |
 | `README.md` | What is in the kit, for this room: canvas size, Spout name, ports, each surface's role. |

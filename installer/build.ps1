@@ -44,8 +44,8 @@ if ($LASTEXITCODE -ne 0) { throw "Bundled python -m lumap_assistant --version fa
 
 New-Item -ItemType Directory -Path (Join-Path $payload "examples") | Out-Null
 Copy-Item (Join-Path $root "examples\*.lumap.toml") (Join-Path $payload "examples")
-# The Unity and Godot starter packs the Complete Game Kit guide (docs\developers\game-kit.md) points at.
-foreach ($pack in @("unity-starter", "godot-starter")) {
+# The Unity, Godot and TouchDesigner starter packs the Complete Game Kit guide (docs\developers\game-kit.md) points at.
+foreach ($pack in @("unity-starter", "godot-starter", "touchdesigner-starter")) {
     Copy-Item -Recurse (Join-Path $root "examples\$pack") (Join-Path $payload "examples\$pack")
 }
 New-Item -ItemType Directory -Path (Join-Path $payload "docs") | Out-Null

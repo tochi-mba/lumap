@@ -327,7 +327,7 @@ lumap export-stage [OPTIONS] <PROJECT>
 | `<PROJECT>` | Project file | you must give it |
 | `--out <OUT>` | Output directory for `stage.json` and `stage_template.png` | `stage-kit` |
 | `--baked-warp` | Also export baked 16-bit UV warp maps, L8 edge-blend masks, and `LumapBakedWarp.shader` | - |
-| `--complete` | Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP) and Godot 4 starter packs | - |
+| `--complete` | Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP), Godot 4 and `TouchDesigner` starter packs | - |
 
 Example: Write everything a Unity or Godot game needs to know about the room.
 

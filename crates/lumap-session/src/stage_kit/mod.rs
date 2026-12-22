@@ -5,7 +5,7 @@
 pub mod film_kit;
 mod packs;
 
-pub use packs::{pack_files, KitPacks};
+pub use packs::{pack_files, touchdesigner_script, KitPacks};
 
 use anyhow::Context;
 use lumap_core::game::StageKit;
@@ -58,7 +58,7 @@ pub struct GameKitReport {
 
 /// Writes the Complete Game Kit into `dir`: `stage.json` (from `kit`, which may carry the room
 /// features and the legibility map the editor knows), `stage_template.png`, the baked warps
-/// when asked, and the chosen engine starter packs in `unity/` and `godot/`.
+/// when asked, and the chosen engine starter packs in `unity/`, `godot/` and `touchdesigner/`.
 pub fn write_game_kit(
     project: &Project,
     kit: &StageKit,
@@ -78,7 +78,7 @@ pub fn write_game_kit(
             files.push(dir.join(&out.blend_file));
         }
     }
-    for (rel, contents) in pack_files(packs, kit) {
+    for (rel, contents) in pack_files(packs, kit, dir) {
         let path = dir.join(&rel);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
@@ -187,6 +187,8 @@ mod tests {
             "godot/lumap_audio.gd",
             "godot/lumap_baked_warp.gdshader",
             "unreal/LumapStageAdapter.h",
+            "touchdesigner/lumap_touchdesigner.py",
+            "touchdesigner/README.md",
         ] {
             assert!(dir.path().join(rel).is_file(), "{rel} missing");
             assert!(
@@ -245,7 +247,7 @@ mod tests {
         };
         assert!(urp_only.unity());
         assert!(!KitPacks::NONE.unity());
-        let files = pack_files(urp_only, &kit);
+        let files = pack_files(urp_only, &kit, dir.path());
         assert!(files.iter().any(|(p, _)| p == "unity/LumapStage.cs"));
         assert!(files
             .iter()
@@ -253,6 +255,33 @@ mod tests {
         assert!(!files.iter().any(|(p, _)| p.starts_with("unity/hdrp")));
         assert!(!files.iter().any(|(p, _)| p.starts_with("unity/builtin")));
         assert!(!files.iter().any(|(p, _)| p.starts_with("godot")));
+        assert!(!files.iter().any(|(p, _)| p.starts_with("touchdesigner")));
         assert_eq!(KitPacks::default(), KitPacks::ALL);
+    }
+
+    #[test]
+    fn the_touchdesigner_script_knows_the_folder_of_its_kit() {
+        let dir = tempfile::tempdir().unwrap();
+        // A name with a space and an accent, as people's folders have.
+        let folder = dir.path().join("My ré kit");
+        let project = demo_project();
+        let kit = lumap_core::game::build_stage_kit(&project);
+        let only = KitPacks {
+            touchdesigner: true,
+            ..KitPacks::NONE
+        };
+        write_game_kit(&project, &kit, &folder, only).unwrap();
+        let script =
+            std::fs::read_to_string(folder.join("touchdesigner/lumap_touchdesigner.py")).unwrap();
+        let line = script
+            .lines()
+            .find_map(|l| l.strip_prefix("KIT = "))
+            .unwrap();
+        let named: String = serde_json::from_str(line).unwrap();
+        assert!(Path::new(&named).is_absolute(), "{named}");
+        assert!(Path::new(&named).join("stage.json").is_file(), "{named}");
+        let readme = std::fs::read_to_string(folder.join("README.md")).unwrap();
+        assert!(readme.contains("`touchdesigner/`"), "{readme}");
+        assert!(!folder.join("unity").exists());
     }
 }
