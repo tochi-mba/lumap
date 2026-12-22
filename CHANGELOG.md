@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *New here? Follow the first show* on the welcome screen, the README and the website all lead a new person to the guide's page about **Light up my wall**, and the guide says what `F1` and `?` do today.
 - A web page opened on a surface where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, instead of adding another.
 - `Ctrl+V` puts a picture or files copied in another program on the selected surface on Linux too, through `wl-paste` or `xclip`; when that program is missing, lumap says which one to install.
 - For developers: `cargo xtask check-uncalled` lists public code that nothing outside tests uses. The check before a push does not run it yet. Nothing in the app changes.
