@@ -166,7 +166,8 @@ fn two_cameras(small: &str, large: &str) -> (Harness<'static, LumapApp>, Wall) {
     (h, wall)
 }
 
-/// Runs lumap in real time, its wall seen by the cameras, until the scan that waited starts.
+/// Runs lumap in real time, its wall seen by the cameras, until the scan that waited starts and
+/// its sheet is up.
 fn until_scanning(h: &mut Harness<'static, LumapApp>, wall: &Wall) {
     let asked = Instant::now();
     while h.state().scan_session().is_none() {
@@ -178,6 +179,8 @@ fn until_scanning(h: &mut Harness<'static, LumapApp>, wall: &Wall) {
         std::thread::sleep(Duration::from_millis(5));
         h.run_steps(1);
     }
+    // The scan starts at the end of a frame: the next one draws its sheet.
+    settle(h);
 }
 
 #[test]
