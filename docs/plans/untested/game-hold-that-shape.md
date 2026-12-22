@@ -88,3 +88,12 @@ it. The tests give `push` a true time taken, so they say nothing about a wrong d
 For the lane to watch: clippy on `(area > 0).then(..)` in `fit` (thought clean), and nothing else.
 
 Verdict: ready for the lane, with doubts (the two `taken_secs` traps, for step 2 and not for this one)
+
+## Proved by the lane
+
+On the fourth crew's integration branch, merged on top of the pull request's tip 8eff8319, built on Linux.
+
+- Stands at: tests pass.
+- `cargo nextest run -p lumap-core -p lumap-vision --all-features --no-fail-fast`: 1546 tests run: 1545 passed, 1 failed, 2 skipped; the one failure, `every_reading_s_error_is_honest_on_twelve_drawn_rooms`, also fails on the pull request's tip. `cargo nextest run -p lumap-session -p lumap-app --all-features --no-fail-fast`: 3190 tests run: 3156 passed (1 slow), 34 failed, 8 skipped; the same 34 fail on the untouched tip 8eff8319 (34 run: 0 passed, 34 failed), none is this change's. `cargo clippy --workspace --all-targets --all-features -- -D warnings`: finished, no warning.
+- Formatting, file lengths and the website's docs check pass on the same tree.
+- Not done here: the Windows and macOS builds, and everything under "To check by hand" and "To check on the real rig".

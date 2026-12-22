@@ -87,3 +87,12 @@ Read, not built or run in Rust.
   one at a time, and check that the named test and room go red.
 
 Verdict: ready for the lane
+
+## Proved by the lane
+
+On the fourth crew's integration branch, merged on top of the pull request's tip 8eff8319, built on Linux.
+
+- Stands at: tests pass.
+- `cargo nextest run -p lumap-core -p lumap-vision --all-features --no-fail-fast`: 1546 tests run: 1545 passed, 1 failed, 2 skipped; the one failure, `every_reading_s_error_is_honest_on_twelve_drawn_rooms`, also fails on the pull request's tip (the run without the guard, to see the test go red, is still owed).
+- Formatting, file lengths and the website's docs check pass on the same tree.
+- Not done here: the Windows and macOS builds, and everything under "To check by hand" and "To check on the real rig".

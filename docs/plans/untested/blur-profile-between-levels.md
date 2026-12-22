@@ -119,3 +119,12 @@ The lane should watch, in order:
 4. `docs/rig/scan-details.md` changed, so `cargo xtask docs` has to be run and its HTML committed.
 
 Verdict: ready for the lane, with doubts (it changes every scan's readings: the 13-room bench decides, and scan time is not measured)
+
+## Proved by the lane
+
+On the fourth crew's integration branch, merged on top of the pull request's tip 8eff8319, built on Linux.
+
+- Stands at: compiles.
+- `cargo nextest run -p lumap-core -p lumap-vision --all-features --no-fail-fast`: 1546 tests run: 1545 passed, 1 failed, 2 skipped; the one failure, `every_reading_s_error_is_honest_on_twelve_drawn_rooms`, also fails on the pull request's tip: that failing bench is this change's judge, so no "tests pass" until the bench is mended and compared with and without it.
+- Formatting, file lengths and the website's docs check pass on the same tree.
+- Not done here: the Windows and macOS builds, and everything under "To check by hand" and "To check on the real rig".
