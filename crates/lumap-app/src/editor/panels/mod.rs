@@ -886,7 +886,7 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
     param_menu::param_menu(&r, editor, address, None, param_menu::plain);
 }
 
-pub use show_mode::{live_lock_screen, LiveCtx};
+pub use show_mode::{live_lock_screen, LiveCtx, LIGHT_BACK};
 pub(super) use status_bar::update_banner;
 pub use status_bar::{status_bar, StatusBarCtx};
 

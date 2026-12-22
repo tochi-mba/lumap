@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../reference/troubleshooting.md, ../ambient/after-a-restart.md]
 ---
 # When something fails in a show
@@ -10,8 +10,9 @@ If the graphics card stops answering (a driver that hangs, a display that reconn
 starts itself again with the same show, its projector windows and show mode, and says so in
 the status line. Edits since the last save come back from the autosave, also in a show that was
 never saved: going live writes it first, and what is kept while live goes into it too. The cue that
-was on the wall runs again from its start; a song starts with its cue. Blackout and Master come
-back as they were, also when they were pressed live: a wall that was blacked out stays dark. A live show whose picture
+was on the wall runs again from its start, behind a wall that is held black until you bring the
+light back (see [The wall comes back black](#the-wall-comes-back-black)). Master comes
+back as it was, also when it was moved live. A live show whose picture
 stands still because lumap is stuck (20 seconds in one part of a frame) comes back in the same way,
 at most once in ten minutes. The log names what it was stuck in. An editor with nothing to draw is
 never restarted. lumap starts itself again at most three times in half an hour: after that,
@@ -24,7 +25,7 @@ unplugged, or a display that goes to sleep takes it along on some drivers), noth
 on it again, so lumap starts itself again in the same way within about a second, with the same
 limits. Until it does, a projector keeps the last picture it was given or goes black, as its
 driver decides; while the new lumap opens, for a few seconds, the projector shows the computer's
-desktop, and then the show is back. If lumap started itself again less than a minute before, it
+desktop, and then the show is back, held black. If lumap started itself again less than a minute before, it
 waits out that minute first, with the wall standing still. Once it has started itself again three
 times in half an hour it stops trying: the wall stays as it is and the log says so in one
 sentence. Close lumap and start it again yourself, and update the graphics driver.
@@ -37,6 +38,23 @@ projector window is open), *Projector: not full screen* (the window does not fil
 says *Projector: on*. Errors show over the console until you
 press **Dismiss**. `Ctrl+S` in a live show that was never saved asks nothing: it saves under the
 show's own name beside the show you opened last, or in `lumap` among your documents.
+
+## The wall comes back black
+
+When lumap stopped without being closed (a crash, a power cut, a restart of the computer) while a
+show was live or Blackout was on, the projectors stay black at the next start. A line across the
+top of lumap's window on the laptop says why, for example *Blackout was on when lumap stopped, so
+the wall is still black. Press B to bring the light back.*
+
+- **To bring the light back**, press `B`, **Blackout** or **Bring the light back** at the
+  computer. That is one press, and Blackout is ordinary again from then on.
+- **Nothing else lights the wall.** Not a phone, OSC, MIDI, a cue, a rule, a shortcut, the
+  playlist or an AI. The show itself goes on behind the black, without its music.
+- **After more than a day** lumap asks instead: **Keep it black** or **Bring the light back**. The
+  wall is black until you answer.
+
+lumap keeps this in `held-black.toml` beside `settings.toml` on this computer, never in the show,
+so a show you send to somebody does not arrive blacked out. Closing lumap yourself clears it.
 
 `--restart-on-stall 5` makes that guard act after five seconds, and outside a live show too.
 Autosaves go next to the project; on the next open lumap offers to recover one.

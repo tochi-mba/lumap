@@ -29,6 +29,7 @@ mod gpu_caches;
 mod handed;
 mod handles;
 mod handles_draw;
+mod held_black;
 mod idle;
 mod journal;
 mod lab;
@@ -170,6 +171,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     clean_unsaved_scans(&settings);
     // With no show to go live with, the editor opens instead of the demo going live.
     let launch_for_app = opening::launch_with(launch, &editor, not_opened.as_ref(), &settings);
+    let black_mark = lumap_session::held_black::mark_path();
+    let mark = black_mark.clone();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("lumap")
@@ -215,6 +218,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
                 monitors,
                 render_state.target_format,
             );
+            // Before any window is drawn: no projector shows a picture first.
+            app.wake_in_the_dark(mark, launch_for_app.resumed.as_ref());
             app.editor_monitor = editor_monitor;
             app.guard(launch_for_app.restart_on_stall);
             (app.flight).take_off(
@@ -254,6 +259,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             Ok(Box::new(app))
         }),
     )?;
+    // Only a lumap somebody closed gets here: one that lost its window is an error above.
+    lumap_session::held_black::closed_by_hand(black_mark.as_deref());
     Ok(ExitCode::SUCCESS)
 }
 
@@ -341,6 +348,8 @@ pub struct LumapApp {
     last_resume: Option<crate::recover::Resume>,
     /// Periodic (60 s) and on-close persistence for Welcome -> Continue last night.
     last_night: crate::recover::LastNightRecorder,
+    /// Says on this computer that a show is live or Blackout is on, for a start after a crash.
+    black_mark: lumap_session::held_black::Keeper,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
     /// used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize, bool),
@@ -429,6 +438,7 @@ impl LumapApp {
             rule_feeds: rule_feeds::RuleFeeds::default(),
             last_resume: None,
             last_night: crate::recover::LastNightRecorder::default(),
+            black_mark: lumap_session::held_black::Keeper::default(),
             last_prune_key: (0, 0, 0, 0, false),
             settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),

@@ -319,6 +319,7 @@ mod grey_depth_tests;
 mod hand_over_tests;
 mod hand_tests;
 mod handle_drag_tests;
+mod held_black_tests;
 mod journey_tests;
 mod lab_batch3_tests;
 mod lab_guard_tests;

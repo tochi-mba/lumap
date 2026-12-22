@@ -175,7 +175,8 @@ impl Editor {
                 if self.project.blackout == want {
                     false
                 } else {
-                    self.toggle_blackout(now)
+                    self.toggle_blackout_by(Actor::PhoneRemote, now)
+                        .unwrap_or(false)
                 }
             }
             DockAction::Dimmer(dim) => self.set_dock_dimmer(dim),

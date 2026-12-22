@@ -471,8 +471,7 @@ fn apply_free_fix(
 ) {
     match fix {
         CameraFreeFix::Readiness(Fix::BlackoutOff) => {
-            editor.set_param("/show/blackout", ParamValue::Bool(false));
-            editor.commit();
+            editor.fix_wall(crate::editor::state::wall_says::WallFix::EndBlackout);
         }
         CameraFreeFix::Readiness(Fix::MasterFull) => {
             editor.set_param("/show/master", ParamValue::Number(1.0));

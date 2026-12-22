@@ -293,6 +293,9 @@ impl Editor {
         if self.show_mode {
             return false;
         }
+        if self.held_black_refuses(address, &value) {
+            return false;
+        }
         // Game Mode is switched whole, the receiver and the wall with the flag.
         if address == super::game::switch::ENABLED {
             return self.game_enabled_control(&value, true);

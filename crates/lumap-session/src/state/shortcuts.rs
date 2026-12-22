@@ -2,6 +2,7 @@
 //! and spatial chime confirmation for scoped [`RoomShortcut`] NFC stickers and deep links.
 
 use super::Editor;
+use lumap_core::command::Actor;
 use lumap_core::project::Project;
 use lumap_core::shortcuts::{
     cooldown_elapsed, fresh_shortcut_id, fresh_shortcut_secret, read_room_shortcuts,
@@ -276,7 +277,10 @@ impl Editor {
                 let _ = self.set_night_mode(*on);
                 true
             }
-            ShortcutTarget::ToggleBlackout => self.toggle_blackout(now_s),
+            // Pressed from a phone or another program, never at this computer.
+            ShortcutTarget::ToggleBlackout => self
+                .toggle_blackout_by(Actor::PhoneRemote, now_s)
+                .unwrap_or(false),
             ShortcutTarget::PathLight => {
                 let next = !self.project.night_mode.orientation_sliver;
                 let _ = self.edit_night_mode("Toggle path light", |cfg| {

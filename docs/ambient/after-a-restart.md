@@ -10,7 +10,7 @@ with one button the next evening.
 ## After a restart: keep the room running
 
 A room that is always on has to come back by itself when the computer restarts (an update, a
-power cut), with nobody at the keyboard. Open the show, save it, then tick **Settings ▸ Keep the room running ▸ Keep the room running (start with Windows)**. While active for the open show, the bottom status bar shows a subtle **Keeping room** pill. From then on, when you sign in to
+power cut). Open the show, save it, then tick **Settings ▸ Keep the room running ▸ Keep the room running (start with Windows)**. While active for the open show, the bottom status bar shows a subtle **Keeping room** pill. From then on, when you sign in to
 Windows, lumap runs
 
     lumap show "D:\Rooms\lounge.lumap.toml" --start-up --restart-on-stall 30
@@ -20,6 +20,11 @@ and the room comes back on its own:
 - **Live, with the ambient scene up.** Show mode at once and the ambient scene on the wall,
   even if the room switch is *Off*, until the first GO. A show with no ambient scene goes
   live as it is.
+- **Black first, if it was live when the computer stopped.** After a power cut, a crash or a
+  restart that Windows made while the room was running, the room comes back live but its wall is
+  held black until somebody presses `B` or **Bring the light back** at the computer: see
+  [The wall comes back black](../perform/when-something-fails.md#the-wall-comes-back-black). To
+  have it come back lit, close lumap yourself before you restart the computer.
 - **Each projector on its display.** Every enabled output opens on the display it was placed
   on. A projector often wakes after Windows has signed in: until its display is there the
   window waits, closed, and lumap looks for the display every two seconds and opens the window

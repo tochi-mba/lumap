@@ -751,7 +751,7 @@ impl LumapApp {
         }
         self.flight_frame(now);
         let clock = self.tick(&ctx, now);
-        super::web_page_ui::say_whose_hands(&ctx, &mut self.editor);
+        self.whose_hands(&ctx);
         self.pace.done(pace::Part::Show, Instant::now());
         self.part("the updater");
         self.update_tick(now);
@@ -791,7 +791,7 @@ impl LumapApp {
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         self.editor.begin_edge_glow();
-        self.party_strip(ui);
+        self.strips(ui);
         if self.editor.show_mode {
             // Its thread draws pictures: not during a show.
             self.panels.versions = None;
@@ -828,6 +828,7 @@ impl LumapApp {
                 0
             },
         );
+        self.mark_the_black(&ctx, now);
         // Freed with the main window's own pass, once it has been painted.
         self.textures.release(&ctx);
         self.editor.frame_scenes = None;

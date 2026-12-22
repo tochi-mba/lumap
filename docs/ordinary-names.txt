@@ -278,6 +278,7 @@ Bring layer to front
 Bring piece forward
 Bring pointer to the wall
 Bring surface forward
+Bring the light back
 Bring surface to front
 Bring the paint back
 Bring to front
@@ -952,6 +953,7 @@ Keep game window focused
 Keep it
 Keep it hidden
 Keep it in my show
+Keep it black
 Keep it on
 Keep it shown
 Keep it until I change it

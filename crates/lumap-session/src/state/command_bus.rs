@@ -492,7 +492,7 @@ impl Editor {
             Command::StoreCue { name, fade_seconds } => {
                 message = Some(self.store_cue(&name, fade_seconds));
             }
-            Command::ToggleBlackout => changed = self.toggle_blackout(now),
+            Command::ToggleBlackout => changed = self.toggle_blackout_by(env.actor, now)?,
             Command::Identify => {
                 self.identify(Instant::now());
             }

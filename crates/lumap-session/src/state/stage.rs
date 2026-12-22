@@ -328,7 +328,7 @@ impl Editor {
     }
 
     fn undimmed_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
-        if self.project.blackout {
+        if self.project.blackout || self.wall_held_black() {
             let mut scene = crate::helpers::scene_for(self, output)?;
             let black = Arc::make_mut(&mut scene);
             black.post.blackout = true;

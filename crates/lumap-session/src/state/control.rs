@@ -80,6 +80,11 @@ impl Editor {
             .iter()
             .map(String::as_str)
             .collect();
+        if self.wall_held_black()
+            && self.held_black_refuses(&patch.address.to_string(), &patch.value)
+        {
+            return false;
+        }
         // Changes nothing of the show: no step in Undo, nothing to save, no hand on a value.
         if let Some(handled) = self.moment_control(&segs, &patch.value) {
             return handled;
@@ -339,13 +344,19 @@ impl Editor {
         std::mem::swap(&mut self.input_injector, &mut old.input_injector);
         self.window_remote.adopt(&mut old.window_remote);
         self.screens.adopt_displays(&mut old.screens);
+        self.adopt_held_black(old);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }
 
     /// Blackout on or off (B, the Blackout button). In the editor it is one undo step; in
-    /// show mode, where edits are locked, it goes live like a controller would.
+    /// show mode, where edits are locked, it goes live like a controller would. A person's: the
+    /// black a start holds the wall in is lifted here, and programs go through
+    /// `toggle_blackout_by`.
     pub fn toggle_blackout(&mut self, now: f64) -> bool {
+        if self.wall_held_black() {
+            return self.lift_held_black();
+        }
         let value = ParamValue::Bool(!self.project.blackout);
         if self.show_mode {
             let Ok(address) = ParamAddress::parse("/show/blackout") else {

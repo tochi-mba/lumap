@@ -1,0 +1,89 @@
+//! The wall held black after lumap stopped without being closed: the start that holds it, the
+//! line on the laptop that says why and how to bring the light back, and the mark on this
+//! computer (see `lumap_session::held_black`). Nothing of it is drawn on a projector.
+
+use super::{LumapApp, Resumed};
+use eframe::egui;
+use lumap_session::held_black::{Held, Keeper, Mark};
+use std::path::PathBuf;
+use std::time::Instant;
+
+/// The button that brings the light back.
+pub const LIGHT: &str = "Bring the light back";
+/// The answer to a black of more than a day ago that leaves the wall as it is.
+pub const KEEP: &str = "Keep it black";
+/// How, on a page that does not hear `B`.
+const PRESS_THE_BUTTON: &str = "Press the button to bring the light back.";
+
+impl LumapApp {
+    /// Holds the wall black when the mark at `mark` says lumap stopped in a live show or a
+    /// Blackout, or `resumed` does. Called once, before the first frame.
+    pub(super) fn wake_in_the_dark(&mut self, mark: Option<PathBuf>, resumed: Option<&Resumed>) {
+        let found = mark.as_deref().and_then(Mark::read);
+        self.black_mark = Keeper::new(mark, found);
+        let now = crate::recover::now_unix_secs();
+        if let Some(held) = Held::at_start(found, resumed, now) {
+            log::warn!("the wall is held black: {}", held.says("", now));
+            let told = resumed.is_some_and(|r| r.blackout);
+            self.editor.hold_black(held, told);
+        }
+    }
+
+    /// Whose hands are on this computer, before any key or click of the frame is read, and the
+    /// wall kept black while it is held.
+    pub(super) fn whose_hands(&mut self, ctx: &egui::Context) {
+        super::web_page_ui::say_whose_hands(ctx, &mut self.editor);
+        let by_program = super::lab::plugin::is_the_lab(ctx) || super::web_page_ui::is_a_phone(ctx);
+        self.editor.keep_held_black(by_program);
+    }
+
+    /// The lines across the top of whatever page is up: the party's, and the held black's.
+    pub(super) fn strips(&mut self, ui: &mut egui::Ui) {
+        self.party_strip(ui);
+        self.held_black_strip(ui);
+    }
+
+    /// Why the wall is held black, while it is.
+    fn held_black_strip(&mut self, ui: &mut egui::Ui) {
+        let Some(held) = self.editor.held_black().copied() else {
+            return;
+        };
+        let hears_b =
+            self.editor.show_mode || !(self.panels.home || self.panels.first_light.is_some());
+        let how = if hears_b {
+            super::panels::LIGHT_BACK
+        } else {
+            PRESS_THE_BUTTON
+        };
+        let says = held.says(how, crate::recover::now_unix_secs());
+        let (mut light, mut keep) = (false, false);
+        egui::Panel::top("lumap-held-black")
+            .frame(
+                egui::Frame::new()
+                    .fill(crate::theme::INK)
+                    .inner_margin(egui::Margin::symmetric(12, 6)),
+            )
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    crate::theme::pill(ui, "HELD BLACK", true);
+                    ui.label(says);
+                    light = crate::theme::primary_button(ui, LIGHT).clicked();
+                    keep = held.asks && ui.button(KEEP).clicked();
+                });
+            });
+        if light {
+            self.editor.lift_held_black();
+        } else if keep {
+            self.editor.keep_it_black();
+        }
+    }
+
+    /// Keeps the mark on this computer as the wall is, once the projectors have been drawn.
+    pub(super) fn mark_the_black(&mut self, ctx: &egui::Context, now: Instant) {
+        let want = self.editor.black_after_a_stop();
+        let unix = crate::recover::now_unix_secs();
+        if let Some(soon) = self.black_mark.keep(want, now, unix) {
+            ctx.request_repaint_after(soon);
+        }
+    }
+}

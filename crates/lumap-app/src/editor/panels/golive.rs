@@ -346,11 +346,7 @@ fn apply(
             actions.check_placed = true;
         }
         Fix::BlackoutOff => {
-            editor.set_param(
-                "/show/blackout",
-                lumap_core::params::ParamValue::Bool(false),
-            );
-            editor.commit();
+            editor.fix_wall(super::super::state::wall_says::WallFix::EndBlackout);
         }
         Fix::MasterFull => {
             editor.set_param("/show/master", lumap_core::params::ParamValue::Number(1.0));

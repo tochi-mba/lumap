@@ -16,3 +16,5 @@ Found 2026-12-22 by the second reader of night-a-restart-does-not-wake-the-room,
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a0b354132bdf401eb): Written 2026-12-22, not built or run: see docs/plans/untested/blackout-held-through-a-computer-restart.md

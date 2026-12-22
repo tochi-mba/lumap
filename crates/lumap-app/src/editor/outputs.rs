@@ -366,8 +366,9 @@ pub fn show_output_windows(
             .scan_pattern
             .as_ref()
             .map(|(pid, f)| (*pid == id, Arc::clone(f)));
-        // Blackout, or this projector switched off during the show: the wall is black.
-        let off = dark_in_show(editor, &id);
+        // Blackout, this projector switched off during the show, or the black a start holds the
+        // wall in: the wall is black.
+        let off = dark_in_show(editor, &id) || editor.wall_held_black();
         let blackout = editor.project.blackout || off;
         let scene = if scan.is_some() || beacon_running || off {
             None

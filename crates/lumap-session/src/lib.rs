@@ -34,6 +34,7 @@ pub mod hand_point;
 pub mod hand_shutter;
 pub mod hand_sight;
 pub mod hand_watch;
+pub mod held_black;
 pub mod helpers;
 pub mod lab;
 pub mod last_light_room;

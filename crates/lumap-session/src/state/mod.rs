@@ -162,6 +162,8 @@ pub struct Editor {
     live_set: undo_live::LiveSet,
     /// What the made show holds of the person's own surfaces (see [`show_gives_back`]).
     taken: show_gives_back::Taken,
+    /// The black a start holds the wall in after lumap stopped (see [`held_black`]).
+    black: held_black::HeldBlack,
     /// Inspector selection.
     pub selection: Selection,
     /// Unsaved changes.
@@ -540,6 +542,7 @@ impl Editor {
             history: History::default(),
             live_set: undo_live::LiveSet::default(),
             taken: show_gives_back::Taken::default(),
+            black: held_black::HeldBlack::default(),
             selection: Selection::None,
             dirty: false,
             show_mode: false,
@@ -826,6 +829,7 @@ pub mod game_players;
 pub mod game_scores;
 pub mod groups;
 pub mod hands;
+pub mod held_black;
 pub mod keep;
 pub mod lamp_glow;
 pub mod lamp_placing;

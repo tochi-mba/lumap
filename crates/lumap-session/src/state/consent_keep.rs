@@ -482,6 +482,7 @@ impl Editor {
         // A switch of Game Mode during the show is not the show's (see `game_switch.rs`).
         file.game.enabled = self.saved_game_flag();
         self.give_back_in_file(&mut file);
+        self.held_black_in_file(&mut file);
         file
     }
 
