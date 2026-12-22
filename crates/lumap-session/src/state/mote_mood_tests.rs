@@ -17,10 +17,29 @@ fn evening() -> (Editor, String) {
     // Nothing else in this show asks who is there.
     e.project.ambient.pieces.clear();
     let id = e.add_source(SourceKind::Pet(PetConfig::default()));
+    let wall = e.project.surfaces.iter_mut().find(|s| s.visible).unwrap();
+    wall.source.clone_from(&id);
+    e.set_mote_follows_room(&id, true);
+    (e, id)
+}
+
+#[test]
+fn only_a_mote_on_the_wall_uses_the_camera_and_only_with_presence_switched_on() {
+    let (mut e, id) = evening();
+    assert!(e.presence_wants_camera());
+
+    // The switch never turns the camera on by itself: Wake on camera motion is asked first.
+    e.project.ambient.presence.enabled = false;
+    assert!(!e.presence_wants_camera());
+    e.project.ambient.presence.enabled = true;
+
+    e.set_mote_follows_room(&id, false);
     assert!(!e.presence_wants_camera());
     e.set_mote_follows_room(&id, true);
-    assert!(e.presence_wants_camera());
-    (e, id)
+    for s in &mut e.project.surfaces {
+        s.visible = false;
+    }
+    assert!(!e.presence_wants_camera());
 }
 
 /// The seconds of `when`, with this much moving in the room.

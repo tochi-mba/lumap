@@ -87,14 +87,18 @@ impl Editor {
             .map_or(MoteSetBy::You, |f| f.now)
     }
 
-    /// True while a Mote follows the room.
-    pub(super) fn a_mote_follows_the_room(&self) -> bool {
-        !self.mote.following.is_empty()
+    /// True while a Mote that follows the room is on the wall: one that nobody sees gives no
+    /// reason to look through the camera.
+    pub(super) fn a_mote_on_the_wall_follows(&self) -> bool {
+        self.project
+            .surfaces
+            .iter()
+            .any(|s| s.visible && s.opacity > 0.0 && self.mote.following.contains_key(&s.source))
     }
 
     /// Reads the room's mood now, and gives each Mote that follows it its pose and mood.
     pub(crate) fn tell_pets(&mut self) -> HashMap<String, PetLook> {
-        if !self.a_mote_follows_the_room() {
+        if self.mote.following.is_empty() {
             return HashMap::new();
         }
         let now = self.sources.time();
@@ -125,8 +129,7 @@ impl Editor {
             let kept = match f.now {
                 MoteSetBy::Room(Some(worn)) => {
                     worn == next
-                        || (next.0 != PetPose::Greet
-                            && worn.0 != PetPose::Greet
+                        || ((next.0 == PetPose::Greet) == (worn.0 == PetPose::Greet)
                             && (0.0..KEEPS_SECS).contains(&(now - f.since)))
                 }
                 _ => false,

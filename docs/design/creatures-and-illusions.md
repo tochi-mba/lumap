@@ -23,7 +23,8 @@ Mote is on.* Addresses: `/source/<id>/pose`, `mood` (by name), `position`, `scal
 sits up while they are here, and curls up when the room is empty or the companion is hushed. The
 hour and the music count too. To see who is there it needs a camera and *Wake on camera motion* on
 the Ambient card (see [Presence](../ambient/presence.md)); without them only the hour and the music
-move it. The line under the switch says who sets Mote now. Pick a
+move it. The camera then watches while Mote is on the wall; the switch alone never turns it on, and
+*Turn the camera off* still turns it off. The line under the switch says who sets Mote now. Pick a
 pose or a mood yourself, or let a rule or OSC set one, and yours stays until you turn the switch on
 again. While a show runs, Mote does what the show says. The switch starts off, and goes off again
 when the show is closed.

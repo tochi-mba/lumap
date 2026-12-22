@@ -343,15 +343,15 @@ pub fn command_takes_over(command: &lumap_core::command::Command) -> bool {
 
 impl Editor {
     /// True while presence wants the camera's motion: switched on, with a scene to rest or a
-    /// Last Light on the wall whose sunset an empty room brings forward, or a Mote that follows
-    /// the room.
+    /// Last Light on the wall whose sunset an empty room brings forward, or a Mote on the
+    /// wall that follows the room.
     #[must_use]
     pub fn presence_wants_camera(&self) -> bool {
         let a = &self.project.ambient;
         a.presence.enabled
             && (!a.pieces.is_empty()
                 || self.last_light_on_the_wall()
-                || self.a_mote_follows_the_room())
+                || self.a_mote_on_the_wall_follows())
     }
 
     /// What presence does to the ambient scene now: nothing while the room is taken over by
