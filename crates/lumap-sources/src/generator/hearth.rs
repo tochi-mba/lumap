@@ -1,7 +1,9 @@
-//! The hearth and the deep sky: smouldering embers with sparks curling up, a swirling solar
-//! nebula, and luminous ink unfurling in black water. Each is a pure function of the time and
-//! the music's [`AudioPulse`] on a canvas of any shape, lights only what glows (the rest is true
-//! black), and fades to black before the picture's edge.
+//! The hearth and the deep sky: smouldering embers with sparks curling up, one wax candle, a
+//! swirling solar nebula, and luminous ink unfurling in black water. Each is a pure function of
+//! the time and the music's [`AudioPulse`] on a canvas of any shape, lights only what glows (the
+//! rest is true black), and fades to black before the picture's edge.
+
+mod candle;
 
 use super::canvas::{smoothstep, Canvas};
 use super::nature::blackbody;
@@ -25,6 +27,7 @@ pub(super) fn render(
     let hit = f64::from(pulse.beat_hit);
     Some(match kind {
         GeneratorKind::HearthEmbers => embers(t, c, color, bass, hit),
+        GeneratorKind::Candle => candle::draw(t, c, color, pulse),
         GeneratorKind::SolarNebula => nebula(t, c, color, bass, hit),
         GeneratorKind::InkFlow => ink(t, c, color, bass, hit),
         _ => return None,

@@ -1,4 +1,4 @@
-//! Water, fire, candlelight and sky. Each lights only what it draws: the water between the
+//! Water, fire and sky. Each lights only what it draws: the water between the
 //! rings, the air above the flames and the sky between the stars are true black, so a projector
 //! throws nothing there.
 
@@ -115,15 +115,6 @@ fn drops(t: f64, c: &Canvas) -> [(f64, f64, f64, f64); DROPS] {
     })
 }
 
-/// A candle's flame at time `t`: how tall it stands, how far its tip leans, and how bright it
-/// burns, each wavering a little.
-fn flicker(t: f64) -> (f64, f64, f64) {
-    let tall = 0.46 * (1.0 + 0.05 * (t * 2.3).sin() + 0.03 * (t * 5.9 + 1.3).sin());
-    let lean = 0.030 * (t * 1.7).sin() + 0.012 * (t * 4.3 + 0.7).sin();
-    let burn = 0.90 + 0.06 * (t * 3.1 + 0.4).sin() + 0.04 * (t * 7.7 + 2.0).sin();
-    (tall, lean, burn)
-}
-
 /// The night sky at time `t` with `count` stars, tinted with `color`.
 pub(super) fn starry(t: f64, c: &Canvas, color: [f32; 4], count: usize) -> Frame {
     let sky = Arc::new(night_sky(t, c, count));
@@ -180,35 +171,6 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                     + fine.noise(u * 11.0, v * 6.0 + t * 3.5, t * 0.6) * 0.3;
                 let heat = (flame - (1.0 - v) * 1.2 + 0.45).clamp(0.0, 1.0);
                 blackbody(heat * smoothstep(0.0, 0.2, v))
-            })
-        }
-        GeneratorKind::Candle => {
-            let (tall, lean, burn) = flicker(t);
-            c.paint(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let (px, py) = c.sq(u, v);
-                // The wick is a little under the middle; `up` runs 0 there to 1 at the tip.
-                let up = (0.30 - py) / tall;
-                // The halo: the wall around a flame, lit softly and not at all past its reach,
-                // which ends inside the picture on every side.
-                let from_heart = px.hypot(py - 0.30 + 0.4 * tall) / 0.36;
-                let halo = 0.22 * burn * (1.0 - from_heart * from_heart).max(0.0).powi(3);
-                let mut rgb = [halo, halo * 0.82, halo * 0.55];
-                if (0.0..1.0).contains(&up) {
-                    // Tapered: widest a third of the way up, drawn to a point at the tip, which
-                    // leans as the flame wavers.
-                    let half = 0.19 * up.powf(0.45) * (1.0 - up).powf(0.9);
-                    let off = (px - lean * up * up) / half.max(1e-6);
-                    let body = (1.0 - off * off).max(0.0);
-                    if body > 0.0 {
-                        let heat = burn * body.sqrt() * (0.55 + 0.45 * (1.0 - up));
-                        let flame = blackbody(heat);
-                        for (part, lit) in rgb.iter_mut().zip(flame) {
-                            *part = part.max(lit * body.min(1.0).powf(0.35));
-                        }
-                    }
-                }
-                rgb
             })
         }
         GeneratorKind::Aurora => {
@@ -367,32 +329,5 @@ mod tests {
         assert_eq!(bump(1.0), 0.0);
         assert_eq!(bump(-3.0), 0.0);
         assert!(bump(0.5) > 0.0 && bump(0.5) < 1.0);
-    }
-
-    #[test]
-    fn a_candle_wavers_but_never_goes_out() {
-        for i in 0..500 {
-            let (tall, lean, burn) = flicker(f64::from(i) * 0.137);
-            assert!((0.40..0.52).contains(&tall), "{tall}");
-            assert!(lean.abs() < 0.05, "{lean}");
-            assert!((0.78..=1.0).contains(&burn), "{burn}");
-        }
-        let f = render(GeneratorKind::Candle, 3.0, Canvas::new(96, 96), [1.0; 4]).unwrap();
-        // The flame is narrow: lit down the middle, black at the sides and in the corners.
-        assert!(f.pixel(48, 60)[0] > 200, "{:?}", f.pixel(48, 60));
-        assert_eq!(f.pixel(2, 60), [0, 0, 0, 255]);
-        assert_eq!(f.pixel(93, 60), [0, 0, 0, 255]);
-        for (x, y) in [(0, 0), (95, 0), (0, 95), (95, 95)] {
-            assert_eq!(f.pixel(x, y), [0, 0, 0, 255], "corner {x},{y}");
-        }
-        // Tapered: narrower near the tip than a third of the way up.
-        let lit = |y: i64| (0..96).filter(|&x| f.pixel(x, y)[1] > 150).count();
-        assert!(
-            lit(62) > lit(42),
-            "{} at the belly, {} near the tip",
-            lit(62),
-            lit(42)
-        );
-        assert!(lit(42) >= 1);
     }
 }
