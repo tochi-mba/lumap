@@ -183,3 +183,65 @@ How they could still be wrong:
    clamps, such as a range up to 2 on Master). There it goes by steps from where the light is, not by
    place. Look for a way it could climb without the fader ending higher, or stay lit with the fader at
    the bottom.
+
+## Last reading 2026-12-22
+
+**READY for the lane** (read, not built). Read: the last unread code and every function it touches.
+Changed, no behaviour: one test could not pass.
+`a_range_that_starts_above_the_value_raises_it_only_as_far_as_the_fader_moves` sent 127 and then 0 and
+expected 0; the code gives 0.2 there, the bottom of the range. It goes down step by step now, which
+gives 0. The row "0 again at the bottom" in the table above is true only for that slow way.
+
+The hold logic was ported to Python again from the Rust, without the second reader's model. 50,000
+random sequences of 60 messages (3,000,000 messages; ranges short, upside down, above and below the
+value, and 0 to 2; fades and undo in between; two faders on one value, one fader on two values):
+
+- P1, never brighter by more than the fader's own movement and a step: holds. Nor was the light ever
+  raised above the fader's own place.
+- P2, a tremble of one step changes nothing: holds in 50,000 more runs where the fader rests more than
+  4 steps from where it meets the value. Two limits. A hand that stops one or two steps lower and then
+  trembles has come down three, and that counts as a pull: value 0.9, messages 53, 51, 50 gives 0.39.
+  And "where it meets the value" is the end of the range when the value is outside it: range 0.2 to
+  0.8, value 0, resting at 1, the light trembles between 0 and 0.009.
+- P3, a pull of 3 steps or more in one message from below is followed in it: holds (108,935 pulls).
+- P4, the first message after the port opens sets no number a fader has to meet: holds. A button, a
+  switch, a command and a fader on an on/off value still act on it (noted on the to-do).
+
+Pulls to the dark end: 128 of 10,003 missed 0 with starts spread evenly, against 4 in the second
+reading. Neither port misreads the Rust: every miss started at 1 or 2, under three steps, and with the
+second reader's way of drawing the pulls this port misses 6 of 9,845.
+
+The three doubts:
+
+1. False. `landed` is reached whenever the value was set (`handle_control` is true also when the number
+   did not change) and stores what `get_param` gives back, rounded or clamped. A refused message only
+   loses the hold.
+2. False while the mapping is there: a waiting fader is never more than two steps under its `tops`. True
+   in one case: `patches` moves `places` for a control with no mapping but not `tops`. A fader waits at
+   100, its mapping is forgotten, it is pulled to 50, Undo brings the mapping back: one step down then
+   dims to 0.39. Darker only.
+3. Half true. It never ends above the fader's place. It does stay lit at the bottom: range 0.2 to 0.8,
+   light at 0.6, fader from 127 to 0 in one message gives 0.2, step by step 0.
+
+What outlives its moment: all of it is kept per control and address in the `Editor` (`places` per
+control), never in the show. Another show clears holds and tops and keeps the places, which are still
+true; opening a port clears everything; learning a control clears that control's. A hold counts only
+while fader and value both stand where it left them, so an old one cannot act. Only one port is open at
+a time. Two devices behind one port name with the same CC and channel are one fader to lumap: one at 10
+and one at 100 can raise the light from one place to the other (to-do part 4).
+
+Can wait, none stops it:
+
+- `is_light_level` on opacity is upside down for a layer that is blended with Multiply: a pull shows more
+  of the bright picture behind it, at once. The same kind as the dark layer the guide warns of.
+- Not in the set though it multiplies light: a colour's `a` (`/source/<id>/color/a`), and `r`, `g`, `b`
+  as decided. They wait from both sides. With a range that starts above the value they jump to its
+  bottom, brighter. Nothing in the set but opacity has "down" as brighter.
+- The changed test in `ui_tests/control_tests.rs` guards the range, not the pull rule: it passes without
+  it. The one in `perform_tests.rs` fails without it, and so does
+  `a_range_that_ends_below_the_light_dims_it_by_a_pull_only`. The test with the range turned round in
+  `perform_tests.rs` guards the range too; the hold is guarded by
+  `a_second_fader_or_a_new_range_takes_the_first_ones_hold_away`.
+
+Most likely not to compile: the slice patterns in `is_light_level`, the tuple in `Touch::patches`, `?`
+inside `find_map` in `say_a_fader_waits`. I found nothing wrong in them.

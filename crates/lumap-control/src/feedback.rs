@@ -196,7 +196,7 @@ mod tests {
     fn echoes_patches_over_loopback() {
         let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
         receiver
-            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let fb = OscFeedback::new(receiver.local_addr().unwrap()).unwrap();
         assert_eq!(fb.target(), receiver.local_addr().unwrap());

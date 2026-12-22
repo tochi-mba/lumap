@@ -104,3 +104,22 @@ likely not to compile: `keep_feedback_off_own_port` (the closure over `feedback`
 (`RefCell` in `Aim`), `whose` in the tests. Most likely to fail:
 `numbers_only_the_system_reads_as_this_computer_are_refused_once_looked_up` where the system reads
 those numbers differently.
+
+## Last reading 2026-12-22
+
+**READY for the lane** (read, not built). Changed, no behaviour: a test in `feedback.rs` wrote
+`std::time::Duration` where `Duration` is imported now, which `unused_qualifications` refuses with
+`-D warnings`.
+
+Can a change still reach lumap's own port on this computer? By spelling: no way found. Every sender ends
+in `send_message`, which asks about the address itself, IPv6 and `::ffff:` included. A name is looked up
+once, checked when it is found, and never looked up again. By timing: only as written above, for at most
+250 ms after the target's address becomes this computer's. When lumap's own port changes the kept answer
+is dropped at once (`keep_off`).
+
+Can a far target on another port be refused? No: `comes_back` answers `No` before it asks the system
+whenever the port is not lumap's own. On the same port number a far one is refused only where the system
+gives another error than `AddrNotAvailable`: an IPv6 target on a computer without IPv6, `fe80::1` without
+its network, or Linux with `ip_nonlocal_bind`.
+
+Can wait: the game's OSC sender in `live_camera.rs` is still not checked, as the writer says.

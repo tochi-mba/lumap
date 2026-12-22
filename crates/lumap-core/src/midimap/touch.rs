@@ -478,7 +478,11 @@ mod tests {
         }
         assert!((d.value - 2.0 * step).abs() < 1e-9, "{}", d.value);
         assert!((d.send(127) - 0.6).abs() < 1e-9);
-        assert!(d.send(0).abs() < 1e-9, "and all of it goes again");
+        // Step by step: one message to the bottom would stop at the range's own bottom, 0.2.
+        for at in (0..127).rev() {
+            d.send(at);
+        }
+        assert!(d.value.abs() < 1e-9, "and all of it goes again");
         // Coming down onto the bottom of such a range does not raise anything either.
         let mut d = Desk::ranged(LIGHT, 0.0, 0.2, 0.8, 40);
         assert_eq!(d.send(0), 0.0);
