@@ -19,10 +19,12 @@ use super::super::canvas::{cover, off_line, smoothstep, Canvas};
 use super::super::hash;
 use super::super::scratch;
 use crate::{AudioPulse, Frame};
+use lumap_core::project::GeneratorKind;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-/// How long the evening lasts at speed 1, in minutes: from far apart to touching.
+/// How long the evening lasts at speed 1 unless its dial says, in minutes: from far apart to
+/// touching.
 const MINUTES: f64 = 30.0;
 /// One thing happens in this many seconds, or nothing does.
 const SLOT: f64 = 8.0;
@@ -437,9 +439,19 @@ fn draw_bird(
     });
 }
 
-/// Draws the look at `t` (seconds on its own clock) tinted `color`: the usual evening.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    draw_over(t, c, color, pulse, MINUTES)
+/// Draws the look at `t` (seconds on its own clock) tinted `color`, for an evening as long as
+/// its dial says (`None`: the usual one).
+pub(super) fn draw(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Frame {
+    let minutes = GeneratorKind::TwoBirds
+        .dial()
+        .map_or(MINUTES, |d| d.value(dial));
+    draw_over(t, c, color, pulse, minutes)
 }
 
 /// Draws the look at `t` for an evening `minutes` long.

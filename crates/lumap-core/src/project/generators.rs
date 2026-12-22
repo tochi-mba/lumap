@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::TwoBirds => Some(Dial {
+                label: "How long it takes (2 to 120 minutes)",
+                range: (2.0, 120.0),
+                default: 28.0 / 118.0,
+                whole: true,
+            }),
             _ => None,
         }
     }

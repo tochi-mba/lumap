@@ -1,9 +1,10 @@
 //! Tests of *Two birds on a wire* ([`super`]).
 
 use super::*;
+use crate::generator::helpers::{render_tuned, Tuning};
 use crate::generator::{render_live, render_sized, GeneratorSource};
 use crate::FrameSource;
-use lumap_core::project::{GeneratorKind, SourceKind};
+use lumap_core::project::SourceKind;
 
 const KIND: GeneratorKind = GeneratorKind::TwoBirds;
 const WHITE: [f32; 4] = [1.0; 4];
@@ -295,4 +296,23 @@ fn start_again_puts_them_far_apart() {
         render_sized(KIND, 5.0, WHITE, 256, 256),
         "and the evening runs on from there"
     );
+}
+
+#[test]
+fn the_dial_sets_how_long_the_evening_lasts() {
+    let size = (128, 128);
+    let at = |t: f64, dial: Option<f32>| {
+        let tuning = Tuning { dial, hour: None };
+        render_tuned(KIND, t, WHITE, 128, 128, AudioPulse::QUIET, tuning)
+    };
+    let usual = Some(KIND.dial().unwrap().default);
+    for t in [0.0, 900.0, over_at(MINUTES) + 60.0] {
+        assert_eq!(at(t, None), quiet(t, size, MINUTES), "{t} s");
+        assert_eq!(at(t, usual), at(t, None), "unset is half an hour, at {t} s");
+    }
+    // A quarter of an hour in, the shortest evening is over and the longest has hardly begun.
+    assert_eq!(at(900.0, Some(0.0)), quiet(900.0, size, 2.0));
+    assert_eq!(at(900.0, Some(1.0)), quiet(900.0, size, 120.0));
+    assert_ne!(at(900.0, Some(0.0)), at(900.0, None));
+    assert_ne!(at(900.0, Some(1.0)), at(900.0, None));
 }

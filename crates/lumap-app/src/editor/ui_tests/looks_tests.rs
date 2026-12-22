@@ -113,6 +113,8 @@ fn two_birds_go_on_the_chosen_surface_and_start_again_from_their_settings() {
     // The evening has a beginning, and its settings go back to it.
     h.state_mut().editor.selection = Selection::Source(id.into());
     settle(&mut h);
+    let how_long = GeneratorKind::TwoBirds.dial().unwrap().label;
+    assert!(h.query_all_by_label(how_long).next().is_some());
     click(&mut h, "Start again");
     assert_eq!(restarts(&h), 1);
 }

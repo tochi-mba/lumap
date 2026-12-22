@@ -1,7 +1,7 @@
 # Two birds on a wire
 
 Written 2026-12-22, not built or run. The look is drawn, registered and in the Library list. Its
-dial is not: see "Left on the to-do".
+dial was wired by the second reader: see "Second reading".
 
 ## Files changed
 
@@ -18,13 +18,6 @@ dial is not: see "Left on the to-do".
 No `SCHEMA_VERSION` bump: the kind is one more word a file may use, no older file contains it, and
 nothing about an older file is read differently. (An older lumap cannot read a show that uses it,
 as with every look added before.)
-
-**A line another file needs before the tests can pass.** In
-`crates/lumap-sources/src/generator/looks.rs`, the test
-`the_look_generators_render_and_the_first_batch_kinds_do_not` does not know the `library` folder,
-so it fails for this look and for every other one put there. Its `elsewhere` chain needs, once for all of them:
-
-    .or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))
 
 ### The four things about people
 
@@ -46,18 +39,18 @@ so it fails for this look and for every other one put there. Its `elsewhere` cha
    - `looks_tests.rs`: unique name, ASCII, a look for the kind, label equal to the name, count and
      music list updated. Not in `BEST` or `FEATURED`.
    - `project/tests.rs`: the length of `ALL`, unique labels. The Seasonal list is untouched.
-   - `project/dial_tests.rs`: it has no dial yet, so the list of dials stands.
+   - `project/dial_tests.rs`: it is in the list of looks with a dial.
    - `project/flashing.rs`: no rate, so any speed is left as set.
    - `generator/mod.rs`: the same picture twice; 1.25 s and 2.3 s differ (breathing, and the light
      coming up); tint and alpha come from `Canvas::shade`; any shape; silence is the plain picture,
      because a quiet pulse gives no bob.
    - `flash_tests.rs`: point 1. `wall_tests.rs`: 12 s and 20 s are ordinary moments inside a slot;
      its native size is square.
-   - `helpers_tests.rs`: with no dial it is drawn as `render_live` draws it.
+   - `helpers_tests.rs`: with no dial, and with it at its default, it is drawn as `render_live` draws it.
    - `parity_all_content.rs`: lit at its first moment, on a 64 by 36 picture (counted by hand, see
      "Least sure of").
    - the app's `content_tests.rs` pins "Romance (2)": one more reason it is in Nature.
-   - `generator/looks.rs`: fails until the line above is added.
+   - `generator/looks.rs`: the base now asks the `library` folder too.
 
 ### Claims in the to-do that are not so
 
@@ -93,6 +86,7 @@ so it fails for this look and for every other one put there. Its `elsewhere` cha
 - `it_comes_up_softly_and_nothing_ever_pops`
 - `the_same_moment_is_the_same_picture_at_any_shape`
 - `start_again_puts_them_far_apart`
+- `the_dial_sets_how_long_the_evening_lasts` (second reader)
 
 `cargo nextest run -p lumap-app two_birds_go_on_the_chosen_surface_and_start_again_from_their_settings`
 
@@ -123,7 +117,7 @@ And the ones that go over every look: `cargo nextest run -p lumap-core`,
   constants above it; the `match n - slots` with a constant as a pattern beside guards;
   `draw_bird`, which has seven arguments, the most clippy allows.
 - `parity_all_content.rs` needs more than 20 lit pixels of 64 by 36 at the first moment, when the
-  look is at a third of its light. By hand it is about 60 (the wire's 54 columns and the birds).
+  look is at a third of its light. By a sketch of the same formulas it is about 34 (see "Second reading").
 - The tolerances in the tests (3 pixels for the feet, 5 % between two frames, a twentieth of full light in a
   beat) were worked out by hand, not measured.
 - The bob follows `beat_phase`, which is 0 until a tempo is known: until then the birds sit a
@@ -140,17 +134,60 @@ half an hour until one falls asleep on the other.
 
 ## Left on the to-do
 
-- **The dial**, "How long it takes (2 to 120 minutes)". The drawing already takes the minutes; four
-  places have to let them through, together, or the slider would do nothing:
-  - `generators.rs`, in `dial`:
-    `Self::TwoBirds => Some(Dial { label: "How long it takes (2 to 120 minutes)", range: (2.0, 120.0), default: 28.0 / 118.0, whole: true }),`
-  - `two_birds.rs`: make `draw_over` `pub(in crate::generator)`; `library/mod.rs`: `pub(super) mod two_birds;`
-  - `helpers.rs`, in `render_tuned` (and `library` in its `use super::{..}`):
-    `(GeneratorKind::TwoBirds, Tuning { dial: Some(_), .. }) => library::two_birds::draw_over(t, Canvas::new(width, height), color, pulse, kind.dial().map_or(30.0, |d| d.value(tuning.dial))),`
-  - `dial_tests.rs`: `GeneratorKind::TwoBirds` after `Stars` in the list of dials.
 - Starting from far apart when it is put up mid-show (`generator/mod.rs`: a look with a beginning
   would start its phase at its first frame), and when a cue brings it in again.
 - The pictures: `render_look_previews`, renders at door, shelf and square shapes, and looking at them.
 - Frame time, measured.
 - The counts and words in the docs ("63 patterns", "fifty-nine"), `docs/design/looks.md`,
   `CHANGELOG.md` and what's new.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it, after merging `crew5/base`. Nothing was built or
+run. A throwaway Python copy of the look's formulas, outside the repository, gave the numbers below;
+they are a sketch's, not the program's.
+
+**Checked as a compiler:** every import, visibility, signature and field; `const fn pose` does no
+arithmetic, it only fills a struct; `TWIG_SLOT` is an `i64` constant, so a legal pattern, and the arms
+beside it that share a body have guards, which clippy leaves alone; `draw_bird` has seven arguments
+and `clippy.toml` allows eight; no `match` over `GeneratorKind` in the workspace is left without an
+arm; the pinned music list is in the order of `LOOKS`; the UI test's names, `Selection` included,
+come in through `super::*`.
+
+**Fixed or added:**
+- The dial: `GeneratorKind::dial` (`project/generators.rs`), its arm in `render_dialled` and `None` in
+  `render`'s arm (`library/mod.rs`), and `two_birds::draw` takes the dial, so set at its default and
+  unset are one path. Tests: `the_birds_evening_lasts_from_2_to_120_minutes_and_30_unset` and the pinned
+  list (`dial_tests.rs`), `the_dial_sets_how_long_the_evening_lasts` (`two_birds_tests.rs`), and the
+  slider is looked for by its label in the UI test.
+- What this file said about the dial and about `generator/looks.rs` was out of date and is corrected.
+
+**The four checks:**
+1. FLASH: no light follows the music. `bob` is a cosine of `beat_phase`, so from just under 1 back to 0
+   it is the same place at the same slope: no snap. When the ear corrects its beat, or the sound stops,
+   the phase itself may jump; the bird then moves at most a twentieth of its size, about one pixel of
+   the picture it is drawn on. In the sketch a whole beat at the loudest changes no eighth-wide place by
+   more than 0.006 of full light, against 0.1 for a flash. Poses at speed 10 move only a bird or two, far
+   under a quarter of the picture.
+2. WHITE: the brightest value is 0.85 (the eye), 217 of 255 in the sketch, and 97 % is black. Asserted by
+   `nothing_is_near_white_and_nearly_all_of_it_is_black`.
+3. EASING: 4 s up from 0.35 of its light; every pose starts and ends its slot at nothing; no loop. In the
+   sketch no thirtieth of a second changes the picture's light by more than 1.4 %. Start again puts the
+   clock at 0 (`Phase::put`), so it is a cut back to far apart, at a third of the light, on a person's
+   press. Moving the dial also moves the birds at once to where that evening would be.
+4. LOOPS: the tests over every look and every kind were read against it; none is expected to fail.
+   `parity_all_content.rs` wants over 20 lit pixels of 64 by 36 at the first moment: 34 in the sketch
+   (the wall is 341 by 192 there and is read without mipmaps, so the wire shows in only some columns).
+
+**The assistant:** `assistant_tools.rs` pins two prompts, "something for halloween" and "christmas", and
+"calm ocean evening"; each has an occasion or a theme, which comes before any description. The blurb
+changes none of them, nor any answer pinned in `looks/occasions_tests.rs`.
+
+**For the lead:** `Two birds on a wire` needs an entry in `docs/terms.json` (group "Looks", as *Ink flow*
+has) or a line in `docs/ordinary-names.txt` before `cargo xtask check-site-docs` can pass; neither file is
+ours to edit. The dial's label is eight words, which that check takes for a message.
+
+**Most likely to be rejected by a build:** the UI test, if the dial's label or `Start again` is not in the
+tree where the settings are; then the parity count above.
+
+**Verdict:** ready for the proving lane.
