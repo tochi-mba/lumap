@@ -9,7 +9,10 @@
 //! his chair and bangs on his ceiling with a broom on every fourth beat.
 //!
 //! No lamp ever blinks. The hour alone switches one, over half a second, and the music only
-//! moves the people. Everything that moves repeats within [`ROUND`], so the picture has no seam
+//! moves the people. And nothing here can flash, whatever moves it and however fast: the rooms
+//! are lit so low ([`WALL`], [`NEAR_LAMP`], [`BULB`]) that no sixty-fourth of the picture ever
+//! gives a tenth of full light, so none can come up by that much, even where a dial that is
+//! dragged or a clock that is set switches lamps at a step. Everything that moves repeats within [`ROUND`], so the picture has no seam
 //! and may be moved by whole rounds onto the beat of a song. A resident sways once in four
 //! seconds, an arm swings once in eight and the broom goes up once in two.
 //!
@@ -47,8 +50,16 @@ const NARROWEST: f64 = 0.66;
 /// How much of the room's light a silhouette and a piece of furniture let through.
 const PERSON: f64 = 0.05;
 const WOOD: f64 = 0.38;
-/// The lamp itself, the brightest thing in the picture.
-const BULB: [f64; 3] = [0.85, 0.82, 0.74];
+/// How bright a lit wall is far from the lamp, and how much brighter right beside it. Together
+/// they stay under 0.35, a tenth of full light once the projector has turned it into light:
+/// somebody dark moving in front of a wall takes less than that away. Raise them, or the lamp,
+/// and dragging the time of day can flash; the tests measure it.
+const WALL: f64 = 0.22;
+const NEAR_LAMP: f64 = 0.12;
+/// The lamp itself, the brightest thing in the picture, and how big it is in the room's units:
+/// a small disc, or its own light would be a flash when the dial switches it.
+const BULB: [f64; 3] = [0.7, 0.67, 0.58];
+const BULB_R: f64 = 0.024;
 /// The cat in the moonlight.
 const MOONLIT: [f64; 3] = [0.3, 0.33, 0.4];
 /// The wallpapers.
@@ -475,7 +486,7 @@ fn wash(pen: &mut Pen<'_>, n: usize, at: Cell, bulb: (f64, f64), on: f64) {
     c.around(across_and_down(&c, middle), reach, |i, dx, dy| {
         let k = cover((half.0 - dx.abs()).min(half.1 - dy.abs()), c.px);
         let far = (dx - bulb.0).hypot(dy - bulb.1) / at.scale;
-        let light = on * (0.3 + 0.36 / (1.0 + 6.0 * far * far));
+        let light = on * (WALL + NEAR_LAMP / (1.0 + 6.0 * far * far));
         Ink::solid(paper.map(|p| p * light)).on(&mut pen.lit[i], k);
     });
 }
@@ -533,7 +544,7 @@ pub(super) fn draw(
         wash(&mut pen, n, at, bulb, on);
         if on > 0.0 {
             pen.limb((bulb.0, high), bulb, 0.005, Ink::shade(WOOD));
-            pen.limb(bulb, bulb, 0.028, Ink::solid(BULB.map(|b| b * on)));
+            pen.limb(bulb, bulb, BULB_R, Ink::solid(BULB.map(|b| b * on)));
             furnish(&mut pen, n, high, on, beat);
         }
     }

@@ -277,12 +277,33 @@ fn running(speed: f32, (w, h): (u32, u32)) -> GeneratorSource {
 }
 
 #[test]
-fn nowhere_does_it_brighten_more_than_three_times_a_second() {
+fn no_place_ever_gives_a_tenth_of_full_light_so_none_can_flash() {
+    // The shapes a surface can have, from four times as tall to four times as wide, and the two
+    // where the most lamplight falls in one place.
+    let sizes = [(128, 512), (205, 319), (224, 287), (512, 128)];
+    for size in SHAPES.into_iter().chain(sizes) {
+        let mut most = 0.0_f64;
+        for half_hour in 0..48 {
+            let f = house(5.3, size, f64::from(half_hour) / 2.0, AudioPulse::QUIET);
+            most = places(&f).into_iter().fold(most, f64::max);
+            // One pixel at a time only the lamps give that much: 89 of 255 is a tenth of full
+            // light, and nobody ever passes in front of a lamp.
+            let over = f.rgba.chunks_exact(4).filter(|p| p[1] > 89).count();
+            let share = over as f64 / f64::from(f.width * f.height);
+            assert!(share < 0.005, "{size:?} at {half_hour}: {share}");
+        }
+        assert!(most < 0.1, "{size:?}: {most:.3}");
+        assert!(most > 0.03, "{size:?} is seen at all: {most:.3}");
+    }
+}
+
+#[test]
+fn nowhere_does_it_brighten_by_a_tenth_at_any_speed_or_to_any_music() {
     for size in SHAPES {
         for speed in [1.0, 10.0] {
             let mut g = running(speed, size);
             let n = most_rises(4, |i| places(&g.frame(i as f64 / 60.0).unwrap()));
-            assert!(n <= 3, "{n} at speed {speed}, {size:?}");
+            assert_eq!(n, 0, "at speed {speed}, {size:?}");
             // Held on a fast song, and at a cycle far shorter than it should be asked for.
             let mut g = running(speed, size)
                 .with_audio_reactive(true)
@@ -297,7 +318,22 @@ fn nowhere_does_it_brighten_more_than_three_times_a_second() {
                 });
                 places(&g.frame(i as f64 / 60.0).unwrap())
             });
-            assert!(n <= 3, "{n} to music at speed {speed}, {size:?}");
+            assert_eq!(n, 0, "to music at speed {speed}, {size:?}");
+            // And music that comes and goes from one picture to the next.
+            let mut g = running(speed, size).with_audio_reactive(true);
+            let n = most_rises(2, |i| {
+                g.set_audio_pulse(match i % 3 {
+                    0 => AudioPulse::QUIET,
+                    1 => SONG,
+                    _ => AudioPulse {
+                        bass: 1.0,
+                        beat_phase: 0.5,
+                        ..SONG
+                    },
+                });
+                places(&g.frame(i as f64 / 60.0).unwrap())
+            });
+            assert_eq!(n, 0, "to broken music at speed {speed}, {size:?}");
         }
     }
     // The count does see a lamp that blinks.
@@ -306,13 +342,19 @@ fn nowhere_does_it_brighten_more_than_three_times_a_second() {
 }
 
 #[test]
-fn dragging_the_time_of_day_from_end_to_end_in_a_second_is_no_flash() {
+fn dragging_the_time_of_day_or_setting_the_clock_is_no_flash() {
     for size in SHAPES {
         let mut g = running(1.0, size);
-        g.set_hour(Some(at(20.0)));
-        let n = most_rises(2, |i| {
-            // Ten minutes into the show: a second of dragging, and a second at rest.
-            let dial = Some((i as f32 / 59.0).min(1.0));
+        let n = most_rises(3, |i| {
+            // Ten minutes into the show: twenty steps up in a second, twenty back down, and
+            // then a clock that is told another hour twenty times a second.
+            let step = i / 3;
+            let dial = Some(match step {
+                0..20 => step as f32 / 19.0,
+                20..40 => (39 - step) as f32 / 19.0,
+                _ => 0.0,
+            });
+            g.set_hour(Some(at(if step % 2 == 0 { 20.0 } else { 3.0 })));
             FrameSource::configure(
                 &mut g,
                 &SourceKind::Generator {
@@ -327,7 +369,7 @@ fn dragging_the_time_of_day_from_end_to_end_in_a_second_is_no_flash() {
             );
             places(&g.frame(600.0 + i as f64 / 60.0).unwrap())
         });
-        assert!(n <= 3, "{n} in {size:?}");
+        assert_eq!(n, 0, "{size:?}");
     }
 }
 
@@ -338,8 +380,8 @@ fn no_part_is_white_and_only_the_lamps_come_near() {
             for pulse in [AudioPulse::QUIET, SONG] {
                 let f = house(1.5, size, hour, pulse);
                 let pixels = || f.rgba.chunks_exact(4).map(|p| p[0].max(p[1]).max(p[2]));
-                assert!(pixels().max().unwrap() <= 220, "{size:?} at {hour} h");
-                let bright = pixels().filter(|&p| p > 180).count();
+                assert!(pixels().max().unwrap() <= 180, "{size:?} at {hour} h");
+                let bright = pixels().filter(|&p| p > 100).count();
                 let share = bright as f64 / f64::from(f.width * f.height);
                 assert!(share < 0.01, "{size:?} at {hour} h: {share}");
             }

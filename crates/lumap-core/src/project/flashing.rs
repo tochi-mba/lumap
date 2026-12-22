@@ -61,9 +61,6 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
-            // A broom goes up once in two seconds, the quickest thing in the house. Far less than
-            // a quarter of the picture, but a cycle of few beats must not make it a flicker.
-            Self::WhoLivesInTheWardrobe => 0.5,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,
