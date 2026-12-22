@@ -17,6 +17,11 @@ use std::path::Path;
 /// Spokes of the radial spectrum.
 pub const SPOKES: usize = 36;
 
+/// How much brighter the record's label is on a beat, of full light. On a door the label is a
+/// large disc, so its rise is kept under a tenth: too little to count as a flash however fast
+/// the beats come.
+const LABEL_LIFT: f32 = 0.08;
+
 /// How loud the music is now for drawing: the pulse's loudness, or a slow idle wave while
 /// nothing plays.
 fn level(c: &Ctx<'_, '_>) -> f32 {
@@ -76,8 +81,8 @@ pub(crate) fn vinyl_still(c: &mut Ctx<'_, '_>) {
     track_words_still(c);
 }
 
-/// A record turning at 33 1/3 while music plays, its label lit by the beat, and the tonearm
-/// across it as far in as the track has played.
+/// A record turning at 33 1/3 while music plays, its label a little brighter on the beat, and
+/// the tonearm across it as far in as the track has played.
 pub(crate) fn vinyl(c: &mut Ctx<'_, '_>) {
     let (gx, gy, side) = c.graphic();
     let r = side * 0.46;
@@ -95,7 +100,7 @@ pub(crate) fn vinyl(c: &mut Ctx<'_, '_>) {
         c.canvas
             .arc(gx, gy, r * 0.8, 1.2 * s, a, 0.5, c.soft_ink(0.35));
     }
-    let label = c.accent_ink(0.5 + 0.35 * p.beat_hit).glow(0.25, 5.0);
+    let label = c.accent_ink(0.5 + LABEL_LIFT * p.beat_hit).glow(0.25, 5.0);
     c.canvas.disc(gx, gy, r * 0.32, label);
     c.canvas.line(
         (gx + r * 0.1 * turn.cos(), gy + r * 0.1 * turn.sin()),

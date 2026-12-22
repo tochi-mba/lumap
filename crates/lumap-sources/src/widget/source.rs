@@ -128,6 +128,14 @@ impl WidgetSource {
         }
     }
 
+    /// The same widget on `clock`: with [`WidgetSource::with_feeds`], one that reads nothing of
+    /// the computer it runs on.
+    #[cfg(test)]
+    pub(super) fn on_clock(mut self, clock: Box<dyn WallClock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
     /// How many times the part that does not move has been drawn: once, until something it is
     /// drawn from changes.
     #[must_use]
@@ -278,7 +286,8 @@ impl FrameSource for WidgetSource {
         let files = super::files::changes();
         if files != self.files_seen {
             self.files_seen = files;
-            self.cached = None;
+            // Looked at again, not thrown away: a file of another widget's changes nothing here.
+            self.last_key = None;
         }
         let offset = self.clock.utc_offset();
         if self.last_offset != Some(offset) {

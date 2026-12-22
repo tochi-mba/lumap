@@ -100,6 +100,8 @@ pub fn wrap_lines(
                 piece.push(c);
                 if measure(&piece, size) > max_w && piece.chars().count() > 1 {
                     piece.pop();
+                    #[cfg(test)]
+                    cuts::note(word);
                     lines.push(std::mem::take(&mut piece));
                     piece.push(c);
                 }
@@ -187,7 +189,8 @@ pub fn draw_lines(
     }
 }
 
-/// What was cut short with an ellipsis on this thread, so a test can say that nothing was.
+/// What was cut on this thread, short with an ellipsis or a word in two, so a test can say that
+/// nothing was.
 #[cfg(test)]
 pub(crate) mod cuts {
     use std::cell::RefCell;

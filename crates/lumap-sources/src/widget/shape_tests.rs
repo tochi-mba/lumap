@@ -1,4 +1,4 @@
-//! A widget on a door, on a square and on a shelf: it has the shape of its surface, keeps
+//! A widget on a pillar, a door, a square and a shelf: it has the shape of its surface, keeps
 //! inside it, cuts no words, and draws the part that does not move once.
 #![allow(clippy::unwrap_used)]
 
@@ -6,7 +6,7 @@ use super::layout::cuts;
 use super::*;
 use crate::live_input::localtime::wait_ready;
 use crate::live_input::now_playing::{Direct, NoMedia};
-use crate::live_input::telemetry::FakeTelemetry;
+use crate::live_input::telemetry::{FakeTelemetry, Reading};
 use crate::timepiece::WallClock;
 use crate::{AudioPulse, FrameSource, SourceSet};
 use lumap_core::project::{demo_project, Crop, Project, Source, SourceKind};
@@ -15,8 +15,9 @@ use lumap_core::Vec2;
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-/// A door, a square and a long shelf, in the pixels of a 1920 by 1080 projector.
-const PLACES: [(&str, f64, f64); 3] = [
+/// A pillar, a door, a square and a long shelf, in the pixels of a 1920 by 1080 projector.
+const PLACES: [(&str, f64, f64); 4] = [
+    ("pillar", 250.0, 1000.0),
     ("door", 450.0, 900.0),
     ("square", 900.0, 900.0),
     ("shelf", 1600.0, 400.0),
@@ -52,6 +53,22 @@ impl WallClock for Moved {
     fn unix_secs(&mut self) -> i64 {
         self.unix()
     }
+}
+
+/// A widget that reads nothing of the computer the test runs on: its time is `clock`'s, no
+/// player plays, and the readings are these.
+fn on_a_wall(cfg: WidgetConfig, clock: &Moved) -> WidgetSource {
+    let readings = Reading {
+        cpu: Some(100.0),
+        memory: Some(58.0),
+        ..Reading::default()
+    };
+    WidgetSource::with_feeds(
+        cfg,
+        Box::new(Direct::new(Arc::new(NoMedia))),
+        Box::new(FakeTelemetry::new(readings)),
+    )
+    .on_clock(Box::new(clock.clone()))
 }
 
 /// Every kind in every look it has.
@@ -173,7 +190,7 @@ fn no_widget_cuts_its_own_words_short_at_any_shape() {
     for (place, wide, tall) in PLACES {
         for cfg in every_look() {
             let what = format!("{:?} {} on a {place}", cfg.kind, cfg.mode);
-            let mut src = WidgetSource::with_clock(cfg, Box::new(Moved::new()));
+            let mut src = on_a_wall(cfg, &Moved::new());
             assert!(src.set_shown_aspect(Some(wide / tall)), "{what}");
             let _ = cuts::take();
             assert!(src.frame(3.5).is_some(), "{what}");
@@ -183,10 +200,48 @@ fn no_widget_cuts_its_own_words_short_at_any_shape() {
     // Words that cannot fit are cut, and the list says so.
     let mut cfg = WidgetConfig::preset(WidgetKind::MessageBoard);
     cfg.text = "more words than any door has room for ".repeat(200);
-    let mut src = WidgetSource::with_clock(cfg, Box::new(Moved::new()));
+    let mut src = on_a_wall(cfg, &Moved::new());
     src.set_shown_aspect(DOOR);
     src.frame(3.5).unwrap();
     assert_eq!(cuts::take().len(), 1);
+}
+
+/// How much light a pixel gives, 0 to 1 (WCAG's relative luminance).
+fn light(p: &[u8]) -> f64 {
+    let part = |c: u8| {
+        let c = f64::from(c) / 255.0 * f64::from(p[3]) / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2])
+}
+
+#[test]
+fn a_beat_lifts_the_records_label_by_too_little_to_flash() {
+    // A flash is a rise of a tenth of full light. Under that at every place, no song and no
+    // broken beat (one at every picture) can make one, however large the label is.
+    let time = WidgetTime::sample();
+    let mut cfg = WidgetConfig::preset(WidgetKind::AudioScope);
+    cfg.color = [1.0; 4];
+    for shape in [DOOR, Some(1.0), None] {
+        let (w, h) = shaped_size(&cfg, shape);
+        let at = |hit: f32| {
+            let mut live = WidgetLive::sample();
+            live.pulse.beat_hit = hit;
+            render_widget_frame_live(&cfg, w, h, &time, None, None, &live)
+        };
+        let (between, on) = (at(0.0), at(1.0));
+        let rise = between
+            .rgba
+            .chunks_exact(4)
+            .zip(on.rgba.chunks_exact(4))
+            .map(|(a, b)| light(b) - light(a))
+            .fold(0.0, f64::max);
+        assert!((0.02..0.1).contains(&rise), "{shape:?}: {rise}");
+    }
 }
 
 #[test]
@@ -208,7 +263,7 @@ fn a_widget_nothing_shows_keeps_its_panel_and_a_wide_one_its_finer_picture() {
     let wide = pixels(shaped_size(&cfg, Some(2.5)));
     assert!(wide > plain * 1.5, "{wide} and {plain}");
     // It goes back to its panel when it is taken off its surface.
-    let mut src = WidgetSource::with_clock(cfg, Box::new(Moved::new()));
+    let mut src = on_a_wall(cfg, &Moved::new());
     assert!(src.set_shown_aspect(DOOR));
     let door = src.frame(0.5).unwrap();
     assert!(door.height > door.width);
@@ -220,7 +275,6 @@ fn a_widget_nothing_shows_keeps_its_panel_and_a_wide_one_its_finer_picture() {
 
 #[test]
 fn a_moving_widget_draws_its_still_part_once() {
-    assert!(wait_ready(LONG_WAIT), "a zone that arrives draws it again");
     let moving = every_look().into_iter().filter(|cfg| {
         matches!(
             cfg.kind,
@@ -232,11 +286,7 @@ fn a_moving_widget_draws_its_still_part_once() {
     });
     for cfg in moving {
         let what = format!("{:?} {}", cfg.kind, cfg.mode);
-        let mut src = WidgetSource::with_feeds(
-            cfg.clone(),
-            Box::new(Direct::new(Arc::new(NoMedia))),
-            Box::new(FakeTelemetry::default()),
-        );
+        let mut src = on_a_wall(cfg.clone(), &Moved::new());
         src.set_audio_pulse(AudioPulse {
             env: 0.6,
             ..AudioPulse::QUIET
@@ -278,7 +328,7 @@ fn a_picture_over_a_kept_layer_is_the_one_drawn_whole() {
     for cfg in every_look() {
         let what = format!("{:?} {}", cfg.kind, cfg.mode);
         let clock = Moved::new();
-        let mut src = WidgetSource::with_clock(cfg.clone(), Box::new(clock.clone()));
+        let mut src = on_a_wall(cfg.clone(), &clock);
         src.set_shown_aspect(DOOR);
         let (w, h) = shaped_size(&cfg, DOOR);
         // Now, a minute and a second on, and the day after: what a kept layer must notice.
@@ -314,7 +364,7 @@ fn a_widget_with_nothing_new_to_show_gives_the_same_picture() {
     ] {
         let clock = Moved::new();
         let cfg = WidgetConfig::preset(kind);
-        let mut src = WidgetSource::with_clock(cfg, Box::new(clock.clone()));
+        let mut src = on_a_wall(cfg, &clock);
         let first = src.frame(0.5).unwrap();
         for i in 1..=5 {
             clock.on(1);
@@ -337,11 +387,11 @@ fn a_list_read_from_a_file_replaces_the_layer_drawn_before_it_came() {
     std::fs::write(&file, "[ ] Water the plants\n[x] Feed the cat").unwrap();
     let mut cfg = WidgetConfig::preset(WidgetKind::TodoList);
     let typed = {
-        let mut src = WidgetSource::with_clock(cfg.clone(), Box::new(Moved::new()));
+        let mut src = on_a_wall(cfg.clone(), &Moved::new());
         src.frame(0.5).unwrap()
     };
     cfg.path = file.to_string_lossy().to_string();
-    let mut src = WidgetSource::with_clock(cfg, Box::new(Moved::new()));
+    let mut src = on_a_wall(cfg, &Moved::new());
     src.frame(0.5).unwrap();
     assert!(wait_for_files(LONG_WAIT));
     let read = src.frame(0.6).unwrap();
