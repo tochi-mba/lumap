@@ -310,7 +310,7 @@ fn parse_routes(
             Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
         },
         ("POST", "/api/companion/tell") => match parse_companion_tell(body) {
-            Ok(text) => ok(vec![RemoteCommand::CompanionTell(text)]),
+            Ok(command) => ok(vec![command]),
             Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
         },
         ("POST", "/api/companion/hush") => ok(vec![RemoteCommand::CompanionHush]),

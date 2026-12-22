@@ -80,11 +80,13 @@ impl CompanionAsk {
     /// The question the companion says, and lumap shows beside Yes and No.
     #[must_use]
     pub fn question(&self) -> String {
-        format!(
-            "Shall I {} ({})? Say yes, or tap Yes in lumap.",
-            self.says,
-            self.asker.asked_in_words()
-        )
+        format!("{} Say yes, or tap Yes in lumap.", self.asks())
+    }
+
+    /// The question alone, for a page that draws its own Yes and No beside it.
+    #[must_use]
+    pub fn asks(&self) -> String {
+        format!("Shall I {} ({})?", self.says, self.asker.asked_in_words())
     }
 }
 
@@ -144,6 +146,10 @@ pub fn ask_lapsed_sentence(says: &str) -> String {
 
 /// What a Yes or No tapped for a question that has since changed is told.
 const STALE_ANSWER: &str = "The question changed before you answered; look again.";
+/// What a yes or no is told when the question it was for waits no longer.
+const NO_LONGER_ASKED: &str = "That question is no longer open, so your answer did nothing.";
+/// What a yes or no is told when it came after the question lapsed.
+const LAPSED: &str = "That question lapsed; nothing was done.";
 
 /// The sentence for a guest's second change inside 20 seconds, with how long is left.
 #[must_use]
@@ -445,6 +451,37 @@ impl Editor {
         }
     }
 
+    /// A message from a page that had the question `on_page` on it (`0`: none). A yes or no
+    /// answers that question or nothing: `Err` says so when another one waits now, or none.
+    /// Who may answer, and everything else, is as in [`Self::tell_companion_as`].
+    pub(super) fn answer_companion_from_page(
+        &mut self,
+        on_page: u64,
+        text: &str,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+    ) -> Result<bool, String> {
+        // Somebody who may not answer is told that, whichever question waits.
+        if may_say_yes(asker) && (says_yes(text) || says_no(text)) {
+            if self.expire_companion_ask(now) {
+                return Err(LAPSED.into());
+            }
+            let waiting = self.bus.companion_ask.as_ref().map_or(0, |ask| ask.id);
+            if waiting != on_page {
+                let why = if waiting == 0 {
+                    NO_LONGER_ASKED
+                } else {
+                    STALE_ANSWER
+                };
+                return Err(why.into());
+            }
+        }
+        self.tell_companion_as(text, TellFrom::Phone, asker, who, now);
+        self.remote_dirty = true;
+        Ok(true)
+    }
+
     /// The owner (or `by`) says yes to what the companion asked first: it runs now.
     pub fn approve_companion_ask(&mut self, by: CompanionAsker, now: f64) -> Result<(), String> {
         self.approve_companion_ask_for(by, None, now)
@@ -462,7 +499,7 @@ impl Editor {
             return Err("Only the owner can say yes to that.".into());
         }
         if self.expire_companion_ask(now) {
-            return Err("That question lapsed; nothing was done.".into());
+            return Err(LAPSED.into());
         }
         if id.is_some() && self.bus.companion_ask.as_ref().map(|a| a.id) != id {
             return Err(STALE_ANSWER.into());
@@ -470,6 +507,8 @@ impl Editor {
         let Some(ask) = self.bus.companion_ask.take() else {
             return Err("Nothing is waiting for a yes.".into());
         };
+        // Every page that shows the question stops showing it.
+        self.remote_dirty = true;
         match ask.action {
             AskedAction::Intent { intent, text, from } => {
                 let listing = self.ambient_listing(true);
@@ -614,6 +653,9 @@ impl Editor {
                 self.tell_companion_as(&text, TellFrom::Phone, asker, who.as_deref(), now);
                 self.remote_dirty = true;
                 Ok(true)
+            }
+            RemoteCommand::CompanionAnswer { question, text } => {
+                self.answer_companion_from_page(question, &text, asker, who.as_deref(), now)
             }
             RemoteCommand::AssistantApprove { id, allow } => {
                 self.answer_copilot_card_as(id, allow, asker, who)

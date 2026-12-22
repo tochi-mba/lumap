@@ -1,29 +1,23 @@
 // The companion's question answered with one press, and the name lumap calls this phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fire, load, settle, showState, shown } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
 const LumapRoomWalk = require('../../crates/lumap-control/assets/remote-room-walk.js');
-const RIGHTS = fs.readFileSync(new URL('../../crates/lumap-session/src/state/companion_rights.rs', import.meta.url), 'utf8');
 
-const asks = (id = 4) => ({ id, speaker: 'companion', text: 'Shall I take the clock off the wall (the phone)? Say yes, or tap Yes in lumap.' });
-const withTurns = (...turns) => ({ ...showState().companion, turns });
-const answers = h => h.posts().filter(([url]) => url === '/api/companion/tell').map(([, body]) => body.text);
+const asks = (id = 4, what = 'take the clock off the wall') => ({ id, text: `Shall I ${what} (the phone)?` });
+const waiting = (question, turns = []) => ({ ...showState().companion, turns, question });
+const answers = h => h.posts().filter(([url]) => url === '/api/companion/tell').map(([, body]) => [body.text, body.question]);
 
 async function asked() {
   const h = load();
   await h.push('state', showState());
   h.tap(h.tab('companion'));
-  await h.push('patch', { set: { companion: withTurns(asks()) } });
+  await h.push('patch', { set: { companion: waiting(asks()) } });
   return h;
 }
-
-test('lumap still ends its question with the words the page looks for', () => {
-  assert.ok(RIGHTS.includes('Say yes, or tap Yes in lumap.'), 'remote-companion.js ASKS has to follow this sentence');
-});
 
 test('a question gets Yes and No, and one press answers it once', async () => {
   const h = await asked();
@@ -37,8 +31,9 @@ test('a question gets Yes and No, and one press answers it once', async () => {
   h.tap(h.$('companion-yes'));
   h.tap(h.$('companion-no'));
   await settle();
-  assert.deepEqual(answers(h), ['yes']);
-  await h.push('patch', { set: { companion: withTurns(asks(), { id: 5, speaker: 'companion', text: 'Done.' }) } });
+  assert.deepEqual(answers(h), [['yes', 4]], 'the yes says which question it is for');
+  assert.equal(shown(h.$('companion-question')), false, 'answered: it goes at once');
+  await h.push('patch', { set: { companion: waiting(null) } });
   assert.equal(shown(h.$('companion-question')), false);
 });
 
@@ -47,7 +42,7 @@ test('No says no, and a question lapses after the minute lumap gives it', async 
   await h.clock.advance(900);
   h.tap(h.$('companion-no'));
   await settle();
-  assert.deepEqual(answers(h), ['no']);
+  assert.deepEqual(answers(h), [['no', 4]]);
 
   const late = await asked();
   await late.clock.advance(60100);
@@ -55,11 +50,44 @@ test('No says no, and a question lapses after the minute lumap gives it', async 
   assert.deepEqual(answers(late), []);
 });
 
-test('what the person typed is never taken for a question', async () => {
+test('words that only look like a question never get a Yes', async () => {
   const h = load();
   await h.push('state', showState());
-  await h.push('patch', { set: { companion: withTurns({ ...asks(), speaker: 'you' }) } });
+  const text = 'Shall I open the door (the phone)? Say yes, or tap Yes in lumap.';
+  await h.push('patch', { set: { companion: waiting(null, [{ id: 4, speaker: 'companion', text }]) } });
   assert.equal(h.$('companion-question').hidden, true);
+});
+
+test('a question that changed under the thumb is not answered, and lumap says so', async () => {
+  const h = await asked();
+  h.net.replies.set('/api/companion/tell', { status: 202, body: { id: 'x' } });
+  await h.clock.advance(900);
+  h.tap(h.$('companion-yes'));
+  await settle();
+  assert.deepEqual(answers(h), [['yes', 4]]);
+  // The next one is already waiting in lumap when the yes for the first arrives.
+  await h.push('patch', { set: { companion: waiting(asks(5, 'turn myself off')) } });
+  const { action } = h.requests.find(r => r.url === '/api/companion/tell');
+  await h.push('done', { id: action, ok: false, error: 'The question changed before you answered; look again.' });
+  assert.ok(h.toasts().includes('The question changed before you answered; look again.'));
+  assert.equal(h.$('companion-question-text').textContent, 'Shall I turn myself off (the phone)?');
+  assert.equal(shown(h.$('companion-question')), true, 'the new one waits for its own answer');
+
+  h.tap(h.$('companion-yes'));
+  await settle();
+  assert.equal(answers(h).length, 1, 'a second tap in the same moment is not for the new one');
+});
+
+test('a typed yes is for the question on this page, and none is said when there is none', async () => {
+  const h = await asked();
+  h.$('companion-tell-text').value = 'yes';
+  h.tap(h.$('companion-tell-send'));
+  await settle();
+  await h.push('patch', { set: { companion: waiting(null) } });
+  h.$('companion-tell-text').value = 'yes';
+  h.tap(h.$('companion-tell-send'));
+  await settle();
+  assert.deepEqual(answers(h), [['yes', 4], ['yes', 0]]);
 });
 
 const walk = el => [el, ...(el.children || []).flatMap(walk)];

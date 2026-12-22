@@ -364,6 +364,106 @@ fn an_outside_ai_over_http_and_mcp_follows_the_same_table_and_cannot_say_yes() {
     assert!(e.project.ambient.piece("globe").is_none());
 }
 
+/// The question every page is told, as the phone's page gets it.
+fn question_on_the_page(e: &Editor) -> serde_json::Value {
+    e.companion_api_json()["question"].clone()
+}
+
+#[test]
+fn a_yes_from_a_page_answers_only_the_question_that_was_on_it() {
+    let mut e = room();
+    let keep_out = |label: &str| CompanionCommand::AddDeadZone {
+        label: label.into(),
+        rect: [0.1, 0.1, 0.2, 0.2],
+        reason: DeadZoneReason::Window,
+    };
+    e.apply_companion_command(keep_out("Window"));
+    let phone =
+        |e: &Editor, path: &str, body: &str| post(e, RemoteRole::Room, Some("phone-r"), path, body);
+    let say = |e: &Editor, text: &str, on_page: &serde_json::Value| {
+        let id = on_page["id"].as_u64().unwrap_or(0);
+        let body = serde_json::json!({ "text": text, "question": id }).to_string();
+        phone(e, "/api/companion/tell", &body)
+    };
+    assert_eq!(question_on_the_page(&e), serde_json::Value::Null);
+
+    // A question is on the phone, and another takes its place before the thumb is down.
+    let clear = phone(&e, "/api/companion/dead_zones", r#"{"clear":true}"#);
+    assert_eq!(run_all(&mut e, clear.clone(), 1.0), Ok(false));
+    let first = question_on_the_page(&e);
+    let text = first["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("Shall I ") && text.ends_with(")?"),
+        "{text}"
+    );
+    assert_eq!(run_all(&mut e, clear, 2.0), Ok(false));
+    let second = question_on_the_page(&e);
+    assert_ne!(first["id"], second["id"]);
+
+    for text in ["yes", "no", "Go ahead."] {
+        let late = say(&e, text, &first);
+        assert_eq!(run_all(&mut e, late, 3.0), Err(STALE_ANSWER.into()));
+        assert_eq!(question_on_the_page(&e), second, "{text}: it still waits");
+        assert_eq!(e.project.companion.dead_zones.len(), 1);
+    }
+    // Nor does a "yes" typed on a page that showed no question yet.
+    let blind = say(&e, "yes", &serde_json::Value::Null);
+    assert_eq!(run_all(&mut e, blind, 3.0), Err(STALE_ANSWER.into()));
+
+    // Who may say yes is as it was: a guest's phone and an outside AI may not, with the right id.
+    let id = second["id"].as_u64().unwrap();
+    let body = serde_json::json!({ "text": "yes", "question": id }).to_string();
+    for (role, who) in [
+        (RemoteRole::Guest, Some("phone-g")),
+        (RemoteRole::Full, None),
+    ] {
+        let sent = post(&e, role, who, "/api/companion/tell", &body);
+        assert_eq!(run_all(&mut e, sent, 3.0), Ok(true), "{role:?} is heard");
+        assert_eq!(e.status, "Only the owner can say yes to that.", "{role:?}");
+        assert_eq!(e.project.companion.dead_zones.len(), 1, "{role:?}");
+    }
+
+    let yes = say(&e, "yes", &second);
+    assert_eq!(run_all(&mut e, yes.clone(), 4.0), Ok(true));
+    assert!(e.project.companion.dead_zones.is_empty(), "its own yes");
+    assert_eq!(question_on_the_page(&e), serde_json::Value::Null);
+    assert_eq!(run_all(&mut e, yes, 5.0), Err(NO_LONGER_ASKED.into()));
+
+    // Late: the question lapsed, and a page that asks nothing talks as before.
+    e.apply_companion_command(keep_out("Door"));
+    let clear = phone(&e, "/api/companion/dead_zones", r#"{"clear":true}"#);
+    assert_eq!(run_all(&mut e, clear, 10.0), Ok(false));
+    let third = question_on_the_page(&e);
+    let late = say(&e, "yes", &third);
+    assert_eq!(
+        run_all(&mut e, late, 11.0 + ASK_LAPSES_AFTER_SECS),
+        Err(LAPSED.into())
+    );
+    assert_eq!(e.project.companion.dead_zones.len(), 1);
+    let chat = say(&e, "dimmer", &serde_json::Value::Null);
+    assert_eq!(run_all(&mut e, chat, 90.0), Ok(true));
+}
+
+#[test]
+fn a_question_of_the_next_show_never_has_the_number_of_the_last_ones() {
+    let mut old = room();
+    let clear = |e: &mut Editor| {
+        let sent = post(
+            e,
+            RemoteRole::Room,
+            Some("phone-r"),
+            "/api/companion/dead_zones",
+            r#"{"clear":true}"#,
+        );
+        assert_eq!(run_all(e, sent, 1.0), Ok(false));
+        question_on_the_page(e)["id"].as_u64().unwrap()
+    };
+    let before = clear(&mut old);
+    let mut next = room();
+    next.adopt_services(&mut old);
+    assert!(clear(&mut next) > before, "the page may still show the old");
+}
+
 #[test]
 fn a_paired_room_phone_on_the_real_route_is_a_phone_and_may_say_yes() {
     let mut e = room();

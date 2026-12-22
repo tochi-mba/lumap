@@ -724,6 +724,10 @@ impl Editor {
                 "focus_active": self.is_focus_active(),
             })),
             "turns": self.companion.tell.recent_turns(4),
+            "question": self.bus.companion_ask.as_ref().map(|ask| json!({
+                "id": ask.id,
+                "text": ask.asks(),
+            })),
             "listener_line": self.companion_listener_line(),
             "quiet": self.companion.tell.is_quiet(),
             "ambient_showing": self.ambient.showing(),
