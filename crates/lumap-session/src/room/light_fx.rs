@@ -1,22 +1,27 @@
-//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals,
-//! The room comes apart):
-//! what a room source keeps of them between frames, and one frame of each.
+//! The room effects of light on the room's lines and relief (Trace the room, Letters, Relief
+//! contours, Tesla arcs, Kintsugi, Shadow portals, Christmas room, The room comes apart): what a
+//! room source keeps of them between frames, and one frame of each.
 //!
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
 //! here; the render thread's state is rebuilt when the scan changes, so they are too), the
 //! source's [`RoomTuning`] and what is happening in the room ([`super::LiveSignals`]). With
-//! no scan they draw from empty fields: contours over a dome and arcs round a ring, and
-//! nothing for the effects that need the scan's seams or shadows.
+//! no scan they draw from empty fields: each has a figure, a land or gates of its own
+//! for that.
 
 use super::fields::fields_for;
-use super::Inputs;
+use super::{solids, Inputs};
 use lumap_core::haptics::RumblePulse;
 use crate::scan::ScanData;
 use lumap_core::project::{RoomEffect, RoomTuning};
+use lumap_sources::glyphs;
+use lumap_vision::letters::{LetterRain, Shape};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::apart::{room_seed, ApartLook, RoomApart};
 use lumap_vision::room_fx::fx_kit::sure_only;
-use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
+use lumap_vision::room_fx::{
+    ChristmasRoom, Evening, Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography,
+};
+use lumap_vision::trace::Trace;
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -38,10 +43,14 @@ pub fn take_landings() -> u32 {
     LANDINGS.swap(0, Ordering::Relaxed)
 }
 
-/// The lamps bolts struck since the app last asked, a bit each: what their rumble answers to.
+/// The lamps an effect touched since the app last asked, a bit each (a bolt struck it, its
+/// trigger let something go, a splash, a gust, a ball of light or its portal reached it): what their rumble answers to.
 static STRIKES: AtomicU32 = AtomicU32::new(0);
 
-/// The tap a lamp feels when a Tesla arc strikes it: short and light, on the high motor.
+/// What Letters spells when nothing else is set.
+const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
+
+/// The tap a lamp feels when an effect touches it (a Tesla arc, a splash, a gust, its own trigger): short and light, on the high motor.
 pub const ARC_TAP: RumblePulse = RumblePulse {
     left: 0.0,
     right: 0.4,
@@ -49,20 +58,30 @@ pub const ARC_TAP: RumblePulse = RumblePulse {
     rate_hz: 0.0,
 };
 
-/// The lamps a Tesla arc has struck since this was last asked: bit `n` is the lamp numbered
+/// The lamps an effect has touched since this was last asked: bit `n` is the lamp numbered
 /// `n + 1`. The app taps each (it honours blackout and the show's vibration).
 pub fn take_strikes() -> u32 {
     STRIKES.swap(0, Ordering::Relaxed)
+}
+
+/// Notes that an effect touched the lamps in `bits` (see [`take_strikes`]).
+pub(super) fn strike(bits: u32) {
+    if bits != 0 {
+        STRIKES.fetch_or(bits, Ordering::Relaxed);
+    }
 }
 
 /// Whether `effect` is one of the light and relief effects drawn here.
 pub(super) fn draws(effect: RoomEffect) -> bool {
     matches!(
         effect,
-        RoomEffect::Topography
+        RoomEffect::Trace
+            | RoomEffect::Letters
+            | RoomEffect::Topography
             | RoomEffect::RoomArcs
             | RoomEffect::Kintsugi
             | RoomEffect::ShadowPortals
+            | RoomEffect::ChristmasRoom
             | RoomEffect::RoomApart
     )
 }
@@ -72,15 +91,28 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
 pub(super) struct LightFx {
     fields: Option<Arc<RoomFields>>,
     /// The effect's own time in seconds, real time scaled by its speed.
-    clock: f64,
+    pub(super) clock: f64,
+    pub(super) trace: Option<Trace>,
+    pub(super) letters: Option<LetterRain>,
+    /// The text `letters` rains.
+    letters_text: String,
     topography: Option<Topography>,
     arcs: Option<RoomArcs>,
     kintsugi: Option<Kintsugi>,
     portals: Option<ShadowPortals>,
+    christmas: Option<ChristmasRoom>,
     apart: Option<RoomApart>,
 }
 
-/// Fields with nothing in them, for a source with no scan yet.
+/// The fields of `inputs`' scan at `size` without the ledges it doubts, or ones with nothing
+/// in them for a source with no scan yet.
+pub(super) fn fields_of(inputs: &Inputs, size: (u32, u32)) -> Arc<RoomFields> {
+    match &inputs.scan {
+        Some(scan) => sure_only(&fields_for(scan, size), &scan.features),
+        None => Arc::new(empty_fields(size)),
+    }
+}
+
 fn empty_fields(size: (u32, u32)) -> RoomFields {
     let (w, h) = size;
     RoomFields::compute(&Layers {
@@ -125,11 +157,45 @@ pub(super) struct Frame<'a> {
     pub(super) effect: RoomEffect,
     pub(super) color: [f32; 4],
     pub(super) speed: f32,
+    /// What Letters spells; empty for the words it comes with.
+    pub(super) text: &'a str,
     pub(super) tuning: &'a RoomTuning,
     /// People's shadows at the source size (empty when nobody watches for them).
     pub(super) shadow: &'a Gray,
     /// Real seconds since the last frame.
     pub(super) dt: f64,
+}
+
+impl Frame<'_> {
+    /// What drives the effect this frame: the show's tuning and the room's live signals, with
+    /// its `clock` moved on at the source's speed.
+    pub(super) fn drive(&self, inputs: &Inputs, size: (u32, u32), clock: &mut f64) -> Drive<'_> {
+        let pace = if self.speed.is_finite() {
+            f64::from(self.speed.max(0.0))
+        } else {
+            0.0
+        };
+        let dt = self.dt.max(0.0) * pace;
+        *clock += dt;
+        let signals = &inputs.signals;
+        let tuning = self.tuning.sane();
+        Drive {
+            color: self.color,
+            intensity: tuning.intensity,
+            audio: signals.audio_drive(tuning.audio_react),
+            raw_beat: signals.raw_beat(tuning.audio_react),
+            respect_clutter: tuning.respect_clutter,
+            lamps: signals.lamps_px(size),
+            trigger: signals.trigger_pulse,
+            // Letters always land on people: that is what its camera is for.
+            people: (self.effect.watches_camera(tuning.camera_react)
+                || self.effect == RoomEffect::Letters)
+                .then_some(self.shadow),
+            t: *clock,
+            dt,
+            real_dt: Some(self.dt),
+        }
+    }
 }
 
 /// Draws one frame of a light or relief effect into `out`, at `size`.
@@ -140,52 +206,72 @@ pub(super) fn render(
     frame: &Frame<'_>,
     size: (u32, u32),
 ) {
-    let fields = Arc::clone(fx.fields.get_or_insert_with(|| match &inputs.scan {
-        Some(scan) => sure_only(&fields_for(scan, size), &scan.features),
-        None => Arc::new(empty_fields(size)),
-    }));
-    let pace = if frame.speed.is_finite() {
-        f64::from(frame.speed.max(0.0))
-    } else {
-        0.0
-    };
-    let dt = frame.dt.max(0.0) * pace;
-    fx.clock += dt;
-    let signals = &inputs.signals;
-    let tuning = frame.tuning.sane();
-    let drive = Drive {
-        color: frame.color,
-        intensity: tuning.intensity,
-        audio: signals.audio_drive(tuning.audio_react),
-        raw_beat: signals.raw_beat(tuning.audio_react),
-        respect_clutter: tuning.respect_clutter,
-        lamps: signals.lamps_px(size),
-        trigger: signals.trigger_pulse,
-        people: tuning.camera_react.then_some(frame.shadow),
-        t: fx.clock,
-        dt,
-        real_dt: Some(frame.dt),
-    };
-    match frame.effect {
-        RoomEffect::Topography => fx
-            .topography
-            .get_or_insert_with(|| Topography::new(&fields))
-            .render(out, &fields, &drive),
+    let fields = Arc::clone(fx.fields.get_or_insert_with(|| fields_of(inputs, size)));
+    let drive = frame.drive(inputs, size, &mut fx.clock);
+    // Each says which lamps it answered, for their rumble.
+    let struck = match frame.effect {
+        RoomEffect::Trace => {
+            let trace = fx.trace.get_or_insert_with(|| Trace::new(&fields, 13));
+            trace.render(out, &fields, &drive);
+            trace.take_strikes()
+        }
+        RoomEffect::Letters => {
+            let text = if frame.text.trim().is_empty() {
+                POEM
+            } else {
+                frame.text
+            };
+            if fx.letters.is_none() || fx.letters_text != text {
+                fx.letters = Some(rain(inputs, &fields, text, size));
+                text.clone_into(&mut fx.letters_text);
+            }
+            fx.letters.as_mut().map_or(0, |rain| {
+                rain.render(out, &fields, &drive);
+                rain.take_strikes()
+            })
+        }
+        RoomEffect::Topography => {
+            let land = fx
+                .topography
+                .get_or_insert_with(|| Topography::new(&fields, 19));
+            land.render(out, &fields, &drive);
+            land.take_strikes()
+        }
         RoomEffect::RoomArcs => {
             let arcs = fx.arcs.get_or_insert_with(|| RoomArcs::new(&fields, 17));
             arcs.render(out, &fields, &drive);
-            STRIKES.fetch_or(arcs.take_strikes(), Ordering::Relaxed);
+            arcs.take_strikes()
         }
-        RoomEffect::Kintsugi => fx
-            .kintsugi
-            .get_or_insert_with(|| Kintsugi::new(&fields, 23))
-            .render(out, &fields, &drive),
-        RoomEffect::ShadowPortals => fx
-            .portals
-            .get_or_insert_with(|| ShadowPortals::new(&fields, 29))
-            .render(out, &fields, &drive),
+        RoomEffect::Kintsugi => {
+            let gold = fx
+                .kintsugi
+                .get_or_insert_with(|| Kintsugi::new(&fields, 23));
+            gold.render(out, &fields, &drive);
+            gold.take_strikes()
+        }
+        RoomEffect::ShadowPortals => {
+            let portals = fx
+                .portals
+                .get_or_insert_with(|| ShadowPortals::new(&fields, 29));
+            portals.render(out, &fields, &drive);
+            portals.take_strikes()
+        }
+        RoomEffect::ChristmasRoom => {
+            let tuning = frame.tuning.sane();
+            let signals = &inputs.signals;
+            let evening = Evening {
+                look: tuning.christmas,
+                clock: signals.clock,
+                quiet: signals.quiet,
+            };
+            let (look, clutter) = (&evening.look, tuning.respect_clutter);
+            fx.christmas
+                .get_or_insert_with(|| ChristmasRoom::new(&fields, look, clutter, 24))
+                .render(out, &fields, &drive, &evening);
+            0
+        }
         RoomEffect::RoomApart => {
-            let t = tuning.apart;
+            let t = frame.tuning.sane().apart;
             let look = ApartLook {
                 wild: t.wildness,
                 amount: t.points,
@@ -197,9 +283,30 @@ pub(super) fn render(
             let apart = fx.apart.get_or_insert_with(|| come_apart(scan, &fields));
             apart.render(out, &fields, &drive, &look);
             LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
+            0
         }
-        _ => {}
-    }
+        _ => 0,
+    };
+    strike(struck);
+}
+
+/// The rain of `text` in the app's own font, over the ledges of the scan.
+fn rain(inputs: &Inputs, fields: &RoomFields, text: &str, size: (u32, u32)) -> LetterRain {
+    let ledges = inputs
+        .scan
+        .as_deref()
+        .map(|scan| solids::seal(&solids::structure(scan, size)));
+    let draw = |c: char, cap: f32| {
+        glyphs::bold(c, cap).map(|g| Shape {
+            wide: g.wide,
+            tall: g.tall,
+            cover: g.cover,
+            left: g.left,
+            top: g.top,
+            advance: g.advance,
+        })
+    };
+    LetterRain::new(fields, ledges.as_ref(), text, &draw, 7)
 }
 
 #[cfg(test)]
@@ -245,10 +352,13 @@ mod tests {
             ..Inputs::default()
         };
         for effect in [
+            RoomEffect::Trace,
+            RoomEffect::Letters,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::ChristmasRoom,
         ] {
             assert!(draws(effect));
             let mut state = State::default();
@@ -275,18 +385,21 @@ mod tests {
     }
 
     #[test]
-    fn with_no_scan_contours_and_arcs_still_draw_and_the_rest_wait_for_one() {
+    fn with_no_scan_each_draws_but_the_gold() {
         let inputs = Inputs::default();
         for (effect, drawn) in [
+            (RoomEffect::Trace, true),
+            (RoomEffect::Letters, true),
             (RoomEffect::Topography, true),
             (RoomEffect::RoomArcs, true),
             (RoomEffect::Kintsugi, false),
-            (RoomEffect::ShadowPortals, false),
+            (RoomEffect::ShadowPortals, true),
+            (RoomEffect::ChristmasRoom, true),
         ] {
             let mut state = State::default();
             let k = kind(effect, RoomTuning::default());
             let mut drew = 0;
-            for _ in 0..4 {
+            for _ in 0..12 {
                 let frame = render_room(&k, &inputs, &mut state, 1.0 / 30.0, 0.0, 0);
                 assert_eq!((frame.width, frame.height), (640, 360));
                 drew = drew.max(lit(&frame));
@@ -350,6 +463,35 @@ mod tests {
         }
         assert_eq!(struck, 0b1_0010, "a bolt struck each lamp");
         assert_eq!(take_strikes(), 0, "taken");
+        // A trigger blows that lamp's own gate, sets off its dancer and its monster, and shoots
+        // a handful of its marbles; a bumper is knocked by the balls.
+        for effect in [
+            RoomEffect::ShadowPortals,
+            RoomEffect::ShadowFill,
+            RoomEffect::ShadowMonsters,
+            RoomEffect::MarbleRun,
+            RoomEffect::Bounce,
+        ] {
+            let k = kind(effect, tuning);
+            let mut state = State::default();
+            let mut struck = 0;
+            for i in 0..300 {
+                let mut pulled = inputs.clone();
+                let mut lamps: Vec<Lamp> = pulled.signals.lamps.iter().copied().collect();
+                lamps[1].trigger = if i == 5 { 1.0 } else { 0.0 };
+                pulled.signals.lamps = lamps.into_iter().collect();
+                render_room(&k, &pulled, &mut state, 1.0 / 30.0, 0.0, 0);
+                struck |= take_strikes();
+            }
+            assert!(
+                struck & 0b1_0000 != 0 || effect == RoomEffect::Bounce,
+                "{effect:?}"
+            );
+            assert!(
+                struck != 0 && struck & !0b1_0010 == 0,
+                "{effect:?}: {struck:b}"
+            );
+        }
         assert!(!ARC_TAP.is_stop());
         // At speed 0 the contours' clock stands still.
         let still = SourceKind::Room {

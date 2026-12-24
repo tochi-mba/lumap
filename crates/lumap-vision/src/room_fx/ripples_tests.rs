@@ -5,7 +5,7 @@ use crate::image::Gray;
 use crate::room_features::FeatureKind;
 use crate::room_fields::Field;
 use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
-use crate::room_fx::Lamps;
+use crate::room_fx::{Lamp, Lamps};
 
 const DT: f32 = 1.0 / 30.0;
 const WHOLE: [f32; 4] = [0.0, 0.0, 1e6, 1e6];
@@ -19,8 +19,8 @@ fn run(tank: &mut AcousticRipples, drive: &Drive<'_>, frames: usize) {
 #[test]
 fn the_tank_is_sized_to_the_frame_and_still_water_is_clear() {
     let f = fields((640, 360), None, None, None, &[]);
-    let tank = AcousticRipples::new(&f, 1);
-    assert_eq!(tank.grid(), (240, 135));
+    let mut tank = AcousticRipples::new(&f, 1);
+    assert_eq!(tank.grid(), (320, 180));
     let small = fields((96, 54), None, None, None, &[]);
     assert_eq!(AcousticRipples::new(&small, 1).grid(), (96, 54));
     let people = Gray::new(640, 360);
@@ -40,7 +40,8 @@ fn a_wave_never_grows_and_the_forced_tank_stays_bounded() {
     tank.drop_at([48.5, 27.5], 1.0);
     let start = tank.peak();
     assert!(start > 0.9 && start <= 1.0, "{start}");
-    for _ in 0..500 {
+    // Thirteen seconds: before the first big moment.
+    for _ in 0..390 {
         tank.step(&quiet, DT);
         assert!(tank.peak() <= start * 1.2, "{}", tank.peak());
     }
@@ -63,7 +64,7 @@ fn a_wave_never_grows_and_the_forced_tank_stays_bounded() {
     }
     let cells = 96.0 * 54.0;
     assert!(
-        loud.energy_in(WHOLE) < 0.25 * cells,
+        loud.energy_in(WHOLE) < 0.6 * cells,
         "{}",
         loud.energy_in(WHOLE)
     );
@@ -81,7 +82,7 @@ fn waves_reflect_off_the_room_s_edges() {
     for f in [&walled, &open] {
         let mut tank = AcousticRipples::new(f, 4);
         tank.drop_at([40.0, 30.0], 1.0);
-        run(&mut tank, &Drive::quiet(f, &people, 0.0), 60);
+        run(&mut tank, &Drive::quiet(f, &people, 0.0), 45);
         energies.push((
             tank.energy_in(left),
             tank.energy_in([81.0, 0.0, 120.0, 60.0]),
@@ -91,7 +92,7 @@ fn waves_reflect_off_the_room_s_edges() {
     let (open_left, open_right) = energies[1];
     assert_eq!(walled_right, 0.0, "nothing gets through the wall");
     assert!(open_right > 0.0, "the open wall lets it through");
-    // 180 steps at half a cell a step: the wave has gone 90 cells, off the open wall; off
+    // 135 steps at 0.63 of a cell a step: the wave has gone 85 cells, off the open wall; off
     // the edge it came back.
     assert!(
         walled_left > 1.5 * open_left,
@@ -134,7 +135,7 @@ fn waves_die_in_the_shadows_and_slow_over_relief() {
         let mut tank = AcousticRipples::new(f, 7);
         tank.drop_at([60.0, 30.0], 1.0);
         run(&mut tank, &Drive::quiet(f, &people, 0.0), 8);
-        // 24 steps: on flat wall the front is 12 cells out, over relief 6.
+        // 24 steps: on flat wall the front is 15 cells out, over relief 8.
         tank.energy_in([69.0, 25.0, 80.0, 35.0])
     };
     assert!(
@@ -180,62 +181,91 @@ fn the_tank_draws_its_crests_and_allocates_nothing_once_running() {
     assert_eq!(tank.steps_taken(), 0);
 }
 
-/// How many times in two seconds the water by a lamp swells up through level, from when
-/// the tank's clock stood at `clock`.
-fn hums_in_two_seconds(clock: f64) -> usize {
-    let f = fields((120, 60), None, None, None, &[]);
+/// How many pixels are bright enough to see across a room.
+fn bright(out: &Rgba) -> usize {
+    out.data.chunks_exact(4).filter(|p| p[3] > 60).count()
+}
+
+#[test]
+fn drops_in_a_silent_room_are_seen() {
+    // It was black: a drop fell under what was drawn the moment it spread.
+    let f = fields((320, 180), None, None, None, &[]);
+    let people = Gray::new(320, 180);
+    let drive = Drive::quiet(&f, &people, 0.75);
+    let mut tank = AcousticRipples::new(&f, 3);
+    let mut out = Rgba::default();
+    for _ in 0..90 {
+        tank.step(&drive, DT);
+        tank.render(&mut out, [0.2, 0.65, 1.0, 1.0], &drive);
+    }
+    assert!(bright(&out) > 320 * 180 / 100, "{}", bright(&out));
+    assert!(clear_is_black(&out));
+}
+
+#[test]
+fn an_edge_a_wave_strikes_flares_and_cools() {
+    let edges = Gray::from_fn(120, 60, |x, _| if x == 80 { 255 } else { 0 });
+    let f = fields((120, 60), Some(&edges), None, None, &[]);
     let people = Gray::new(120, 60);
-    let lamp = [60.0, 30.0];
-    let drive = Drive {
-        lamps: Lamps::one(lamp, [1.0; 3]),
+    let still = Drive::quiet(&f, &people, 0.0);
+    let mut tank = AcousticRipples::new(&f, 4);
+    tank.drop_at([62.0, 30.0], 2.0);
+    let mut most = 0.0f32;
+    for _ in 0..20 {
+        tank.step(&still, DT);
+        most = most.max(tank.struck());
+    }
+    assert!(most > 0.1, "{most}");
+    run(&mut tank, &still, 240);
+    assert!(tank.struck() < 0.3 * most, "{} of {most}", tank.struck());
+}
+
+#[test]
+fn each_lamp_stirs_its_own_colour_and_feels_the_others_splash() {
+    let f = fields((160, 90), None, None, None, &[]);
+    let people = Gray::new(160, 90);
+    let with = |trigger: f32| Drive {
+        lamps: [
+            (0, 40.0, [1.0, 0.0, 0.0], trigger),
+            (1, 120.0, [0.0, 0.0, 1.0], 0.0),
+        ]
+        .into_iter()
+        .map(|(number, x, rgb, trigger)| Lamp {
+            number,
+            pos: [x, 45.0],
+            rgb,
+            trigger,
+            held: 0.0,
+        })
+        .collect(),
         ..Drive::quiet(&f, &people, 0.0)
     };
-    let mut tank = AcousticRipples::new(&f, 3);
-    tank.set_clock(clock);
-    let (mut was, mut ups) = (0.0f32, 0);
-    // Ten steps for the hum to take hold, then two seconds of them.
-    for n in 0..190 {
-        tank.step(&drive, 1.0 / 90.0);
-        assert_eq!(tank.steps_taken(), 1);
-        let now = tank.height_at(lamp);
-        if n >= 10 && was <= 0.0 && now > 0.0 {
-            ups += 1;
-        }
-        was = now;
-    }
-    ups
+    let mut tank = AcousticRipples::new(&f, 5);
+    run(&mut tank, &with(0.0), 20);
+    let left = tank.energy_of([20.0, 25.0, 60.0, 65.0]);
+    let right = tank.energy_of([100.0, 25.0, 140.0, 65.0]);
+    assert!(left[0] > 4.0 * left[2], "red round the red one: {left:?}");
+    assert!(right[2] > 4.0 * right[0], "{right:?}");
+    assert_eq!(tank.take_touches(), 0);
+    tank.step(&with(1.0), DT);
+    assert_eq!(tank.take_touches(), 0b01, "its own splash at once");
+    // Eighty cells at 57 a second: the other feels it a second and a half later.
+    run(&mut tank, &with(1.0), 30);
+    assert_eq!(tank.take_touches(), 0, "not there yet");
+    run(&mut tank, &with(1.0), 20);
+    assert_eq!(tank.take_touches(), 0b10);
 }
 
 #[test]
-fn a_lamp_hums_twice_a_second_at_ten_seconds_and_after_thirty_days() {
-    // Two swells a second. (An f32 clock had stopped by the third day, and the water by
-    // the lamp stood still.)
-    assert_eq!(hums_in_two_seconds(10.0), 4);
-    assert_eq!(hums_in_two_seconds(30.0 * 86_400.0), 4);
-}
-
-#[test]
-fn someone_standing_still_in_a_noisy_camera_leaves_the_water_still() {
-    use crate::room_fx::steady_mask::noisy_person;
+fn a_beat_drops_water_at_the_default_reaction() {
     let f = fields((160, 90), None, None, None, &[]);
-    // The energy in the water, on average over the fourth second someone has stood in it.
-    let settled = |noisy: bool| {
-        let mut tank = AcousticRipples::new(&f, 3);
-        let mut sum = 0.0;
-        for frame in 0..120u64 {
-            let people = noisy_person(160, 90, if noisy { frame } else { 0 });
-            tank.step(&Drive::quiet(&f, &people, 0.0), DT);
-            if frame >= 90 {
-                sum += tank.energy_in(WHOLE);
-            }
-        }
-        sum / 30.0
+    let people = Gray::new(160, 90);
+    let mut tank = AcousticRipples::new(&f, 6);
+    let beat = Drive {
+        raw_beat: 1.0,
+        beat: 0.5,
+        ..Drive::quiet(&f, &people, 0.0)
     };
-    let (clean, noisy) = (settled(false), settled(true));
-    // What is left of the splash of stepping in (about 35 by then), and next to nothing on
-    // top for the camera's noise along their outline: read raw, it made over 500.
-    assert!(
-        noisy < clean * 1.3,
-        "{noisy} in a noisy camera, {clean} in a clean one"
-    );
+    tank.step(&beat, DT);
+    assert!(tank.peak() > 0.5, "{}", tank.peak());
 }

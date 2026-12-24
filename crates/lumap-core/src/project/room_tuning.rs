@@ -6,7 +6,7 @@
 //! did. Each is a parameter of the source (`/source/<id>/intensity` and the rest), so OSC,
 //! MIDI, cues and undo reach it like any other.
 
-use super::ApartTuning;
+use super::{ApartTuning, ChristmasLook};
 use crate::params::ParamValue;
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +19,7 @@ pub const ROOM_AUDIO_REACT: f32 = 0.5;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RoomTuning {
     /// How strong the effect is, 0 (barely there) to 1 (all of it): how much light, how many
-    /// particles, how far it reaches. Each effect reads it its own way; the first seven
-    /// effects draw as they always have and do not read it.
+    /// particles, how far it reaches. Each effect reads it its own way.
     #[serde(default = "default_intensity", skip_serializing_if = "is_intensity")]
     pub intensity: f32,
     /// How much the effect moves with the room's sound, 0 (not at all) to 1; read by the
@@ -37,6 +36,9 @@ pub struct RoomTuning {
     /// hands join in while a camera watches. Off, such an effect never opens the camera.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera_react: bool,
+    /// How *Christmas room* is dressed; read by that effect alone.
+    #[serde(flatten)]
+    pub christmas: ChristmasLook,
     /// What only The room comes apart has.
     #[serde(flatten)]
     pub apart: ApartTuning,
@@ -49,6 +51,7 @@ impl Default for RoomTuning {
             audio_react: ROOM_AUDIO_REACT,
             respect_clutter: true,
             camera_react: false,
+            christmas: ChristmasLook::default(),
             apart: ApartTuning::default(),
         }
     }
@@ -104,7 +107,12 @@ impl RoomTuning {
             "audio_react" => ParamValue::Number(f64::from(self.audio_react)),
             "respect_clutter" => ParamValue::Bool(self.respect_clutter),
             "camera_react" => ParamValue::Bool(self.camera_react),
-            _ => return self.apart.param(name),
+            _ => {
+                return self
+                    .christmas
+                    .param(name)
+                    .or_else(|| self.apart.param(name))
+            }
         })
     }
 
@@ -119,7 +127,12 @@ impl RoomTuning {
             "audio_react" => number().map(|n| self.audio_react = n.clamp(0.0, 1.0) as f32),
             "respect_clutter" => v.as_bool().map(|b| self.respect_clutter = b),
             "camera_react" => v.as_bool().map(|b| self.camera_react = b),
-            _ => return self.apart.apply(name, v),
+            _ => {
+                return self
+                    .christmas
+                    .apply(name, v)
+                    .or_else(|| self.apart.apply(name, v))
+            }
         };
         Some(ok.is_some())
     }
@@ -131,6 +144,7 @@ impl RoomTuning {
         Self {
             intensity: share(self.intensity, ROOM_INTENSITY),
             audio_react: share(self.audio_react, ROOM_AUDIO_REACT),
+            christmas: self.christmas.sane(),
             apart: self.apart.sane(),
             ..self
         }

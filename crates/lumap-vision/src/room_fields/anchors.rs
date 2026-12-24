@@ -24,8 +24,11 @@ pub struct Rail {
     /// The way off the surface the scan gave it (unit length, y down, so `[0, -1]` is up), or
     /// zero where it gave none.
     pub normal: [f32; 2],
-    /// How sure the scan is of it, 0 to 1.
+    /// How good it looked to the scan, 0 to 1.
     pub score: f32,
+    /// Whether the scan is sure it stands out from the wall. One it doubts may be a shadow or
+    /// paint: [`RoomAnchors::rails`] leaves it out.
+    pub sure: bool,
 }
 
 impl Rail {
@@ -81,9 +84,9 @@ pub struct Peak {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RoomAnchors {
     /// The level and the upright edges, as the line each runs along, at the angle it leans:
-    /// in the scan's order, the ones it is sure of first.
+    /// in the scan's order, the ones it is sure of first and then the ones it doubts.
     pub ledges: Vec<Rail>,
-    /// The lips, as their top edge.
+    /// The lips, as their top edge, doubted ones too.
     pub lips: Vec<Rail>,
     /// The corners.
     pub corners: Vec<Anchor>,
@@ -132,6 +135,7 @@ impl RoomAnchors {
                 b,
                 normal,
                 score,
+                sure: f.sure,
             };
             match f.kind {
                 FeatureKind::Ledge | FeatureKind::Upright => out.ledges.push(rail),
@@ -147,13 +151,15 @@ impl RoomAnchors {
         out
     }
 
-    /// Every rail, ledges first and then lips.
+    /// Every rail the scan is sure of, ledges first and then lips: what an effect may put
+    /// weight on. With none, Cascade and pool only rains, Room wave tank drops anywhere and
+    /// Fireflies perch in corners and along edges.
     pub fn rails(&self) -> impl Iterator<Item = &Rail> {
-        self.ledges.iter().chain(&self.lips)
+        self.ledges.iter().chain(&self.lips).filter(|r| r.sure)
     }
 
-    /// Every single place: the corners, both ends of every rail, and the peaks. What an
-    /// effect strings something between.
+    /// Every single place: the corners, both ends of every rail the scan is sure of, and the
+    /// peaks. What an effect strings something between.
     pub fn points(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
         self.corners
             .iter()
@@ -162,13 +168,10 @@ impl RoomAnchors {
             .chain(self.peaks.iter().map(|p| p.at))
     }
 
-    /// True when the scan gave nothing to hold on to.
+    /// True when the scan gave nothing to hold on to that it is sure of.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.ledges.is_empty()
-            && self.lips.is_empty()
-            && self.corners.is_empty()
-            && self.peaks.is_empty()
+        self.points().next().is_none()
     }
 }
 

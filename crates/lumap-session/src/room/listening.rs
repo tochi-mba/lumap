@@ -5,7 +5,7 @@ use super::{signals, LiveSignals, Runtime};
 use crate::Editor;
 use lumap_core::game::ControllerLocation;
 use lumap_core::rules::shake::ShakeDetector;
-use lumap_vision::room_fx::{Lamp, Lamps};
+use lumap_vision::room_fx::{ChristmasClock, Lamp, Lamps};
 use std::time::Instant;
 
 /// The beat of the song the jukebox is heard playing, at clock time `now` of the room's
@@ -76,7 +76,14 @@ impl Runtime {
         };
         self.ear.hear(level, secs);
         self.ear.know(known);
+        let date = editor.show_hour().date;
         let mut out = LiveSignals {
+            clock: Some(ChristmasClock {
+                date,
+                // The time it really is: an hour held on the wall holds no midnight back.
+                seconds: editor.local_hour() * 3600.0,
+            }),
+            quiet: editor.is_quiet(),
             room_rgb: editor.game.active_lightbar.map(|c| f32::from(c) / 255.0),
             ..LiveSignals::default()
         };
@@ -128,8 +135,19 @@ impl Runtime {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_hour_held_on_the_wall_does_not_hide_the_real_midnight() {
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        e.fixed_clock_secs = Some(5.0);
+        e.hold_hour(Some(20.0));
+        assert!((e.show_hour().seconds - 72_000.0).abs() < 1.0, "held");
+        let heard = Runtime::default().listen(&e, Instant::now());
+        assert!((heard.clock.unwrap().seconds - 5.0).abs() < 0.01);
+    }
 
     #[test]
     fn a_shaken_lamp_gives_one_pulse_and_a_resting_one_none() {

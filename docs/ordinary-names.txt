@@ -1981,8 +1981,8 @@ Square, with a checkerboard
 Stage Layout
 Stage/Wall
 Standing by
-Staring time (12 to 30 s)
 Stands outside every projector's light
+Staring time (12 to 30 s)
 Stars
 Stays apart for
 Start

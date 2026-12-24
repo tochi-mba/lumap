@@ -700,7 +700,9 @@ fn scan_note(
                 crate::theme::LIVE,
                 effect
                     .and_then(|e| wonder_notes::no_scan(e, projector))
-                    .unwrap_or_else(|| format!("{projector} has no scan yet - {without}")),
+                    .unwrap_or_else(|| {
+                        format!("{projector} has no scan yet - {without}")
+                    }),
             );
             if ui.small_button("Scan the room").clicked() {
                 actions.scan = Some((crate::editor::scan::Kind::Full, Some(projector.to_string())));

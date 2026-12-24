@@ -266,11 +266,14 @@ pub enum RoomEffect {
     BlackHole,
     /// Lightning flashes through the room from front to back.
     Thunderstorm,
+    // Festive
+    /// The room dresses itself for Christmas in light.
+    ChristmasRoom,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -298,6 +301,8 @@ impl RoomEffect {
         Self::Cobwebs,
         Self::BlackHole,
         Self::Thunderstorm,
+        // Festive
+        Self::ChristmasRoom,
         // The room itself
         Self::RoomApart,
     ];
@@ -332,6 +337,9 @@ impl RoomEffect {
             Self::Cobwebs => "Corner cobwebs",
             Self::BlackHole => "Black hole",
             Self::Thunderstorm => "Thunderstorm",
+            // Festive
+            Self::ChristmasRoom => "Christmas room",
+            // The room itself
             Self::RoomApart => "The room comes apart",
         }
     }
@@ -368,6 +376,9 @@ impl RoomEffect {
             Self::Cobwebs => [0.85, 0.92, 1.0, 1.0],
             Self::BlackHole => [1.0, 0.8, 0.6, 1.0],
             Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
+            // Festive
+            Self::ChristmasRoom => [1.0, 0.94, 0.86, 1.0],
+            // The room itself
             Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
         }
     }
@@ -377,15 +388,15 @@ impl RoomEffect {
         match self {
             Self::Trace => "Light runs along every real edge the scan found.",
             Self::Letters => "Letters rain down and land on anyone standing in the light.",
-            Self::ShadowFill => "Your shadow fills with moving colour.",
-            Self::ShadowMonsters => "Shadows grow eyes and teeth.",
+            Self::ShadowFill => "Your shadow opens onto a sky of moving colour and stars.",
+            Self::ShadowMonsters => "Your shadow grows fur, horns and a face that watches you.",
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
-            Self::Bounce => "Balls of light bounce off the room and off people.",
-            Self::MarbleRun => "Marbles roll along the room's edges.",
+            Self::Bounce => "Balls of light bounce off the room and light up what they strike.",
+            Self::MarbleRun => "Glass marbles roll along the room's edges and light them up.",
             Self::Topography => "Contour lines map the depth of the room under a moving lamp.",
             Self::RoomArcs => "Lightning jumps between the room's corners, ledges and peaks.",
             Self::Kintsugi => "Waves of molten gold run along the room's seams.",
-            Self::ShadowPortals => "Cast shadows burn at the rim and leak rising embers.",
+            Self::ShadowPortals => "Shadows burn at the rim, and gates tear open in the wall.",
             // Physics and nature
             Self::Waterfall => "Water pools on real ledges and spills off their ends.",
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
@@ -402,6 +413,9 @@ impl RoomEffect {
             Self::Cobwebs => "Webs grow in the real corners, and a spider comes down.",
             Self::BlackHole => "A black hole opens in the wall and pulls the room into it.",
             Self::Thunderstorm => "Lightning throws hard shadows off everything in the room.",
+            // Festive
+            Self::ChristmasRoom => "Lights, garlands, snow and a tree dress your own shelves.",
+            // The room itself
             Self::RoomApart => {
                 "Your room, drawn in points of light on top of itself, flies apart and lands again."
             }
@@ -447,6 +461,7 @@ impl RoomEffect {
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies
+            | Self::ChristmasRoom
             | Self::RoomApart => true,
             // The room wonders: a hand melts frost, someone near sends the eyes down.
             Self::Frost | Self::Peekaboo => true,
@@ -474,15 +489,14 @@ impl RoomEffect {
     #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_audio(self) -> bool {
         match self {
+            // The room's lines, those to play with, light and relief, physics and nature.
             Self::Trace
             | Self::Letters
             | Self::ShadowFill
             | Self::ShadowMonsters
-            | Self::Snow
             | Self::Bounce
-            | Self::MarbleRun => false,
-            // Light and relief, physics and nature.
-            Self::Topography
+            | Self::MarbleRun
+            | Self::Topography
             | Self::RoomArcs
             | Self::Kintsugi
             | Self::ShadowPortals
@@ -490,6 +504,8 @@ impl RoomEffect {
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies
+            | Self::Snow
+            | Self::ChristmasRoom
             | Self::RoomApart => true,
             // The room wonders: a beat or a bar starts each one's moment.
             Self::Tide
@@ -511,22 +527,24 @@ impl RoomEffect {
     #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_controller(self) -> bool {
         match self {
+            // A comet's start, a wind, a dancer, a monster, a bumper, a marble cannon, a gate;
+            // a hill, a beacon, a spring of gold; a fountain, a sun, a subwoofer, a lantern, a gust.
             Self::Trace
             | Self::Letters
             | Self::ShadowFill
             | Self::ShadowMonsters
-            | Self::Snow
             | Self::Bounce
             | Self::MarbleRun
-            | Self::ShadowPortals => false,
-            // A lamp, a beacon, a wave's origin; a fountain, a sun, a subwoofer, a lantern.
-            Self::Topography
+            | Self::ShadowPortals
+            | Self::Topography
             | Self::RoomArcs
             | Self::Kintsugi
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies
+            | Self::Snow
+            | Self::ChristmasRoom
             | Self::RoomApart => true,
             // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
             // measured point, a laser each, what the lanterns lean to, a light behind the
@@ -543,14 +561,15 @@ impl RoomEffect {
     }
 
     /// The layers of the scan it draws from, in badge order; empty for an effect that draws
-    /// from the live camera alone. Trace runs along every edge; letters, snow, balls and
+    /// from the live camera alone. Trace runs along every edge
+    /// outside the clutter; letters, snow, balls and
     /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
     /// depth step) and never on its clutter.
     #[must_use]
     #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
-            Self::Trace => &[ScanLayer::Edges],
+            Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
             Self::ShadowFill | Self::ShadowMonsters => &[],
             Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
                 ScanLayer::Edges,
@@ -631,6 +650,14 @@ impl RoomEffect {
                 ScanLayer::Clutter,
             ],
             Self::BlackHole => &[ScanLayer::Edges, ScanLayer::Clutter],
+            // Festive
+            Self::ChristmasRoom => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            // The room itself
             Self::RoomApart => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,
@@ -764,9 +791,10 @@ mod tests {
     #[test]
     fn every_effect_says_what_it_draws_from_and_answers_to() {
         for e in FIRST_SEVEN {
-            // The first seven take nothing from sound or the controller, and none of them
-            // treats the camera as an extra: they need it, or never look.
-            assert!(!e.uses_audio() && !e.uses_controller());
+            // All of the first seven answer to sound and the controllers. None of them treats
+            // the camera as an extra: they need it, or never look.
+            assert!(e.uses_audio(), "{e:?}");
+            assert!(e.uses_controller(), "{e:?}");
             assert!(!e.uses_live_camera_bonus());
             // So a show's camera reaction changes nothing about who watches the camera.
             assert_eq!(e.watches_camera(true), e.needs_camera());
@@ -784,7 +812,10 @@ mod tests {
                 .collect();
             assert!(order.windows(2).all(|w| w[0] < w[1]), "{e:?}");
         }
-        assert_eq!(RoomEffect::Trace.scan_tags(), [ScanLayer::Edges]);
+        assert_eq!(
+            RoomEffect::Trace.scan_tags(),
+            [ScanLayer::Edges, ScanLayer::Clutter]
+        );
         assert!(RoomEffect::ShadowFill.scan_tags().is_empty());
         assert!(RoomEffect::ShadowMonsters.scan_tags().is_empty());
         // What lands on the room's solids reads the layers the solids are made from.
@@ -831,11 +862,11 @@ mod tests {
         assert!(RoomEffect::ShadowPortals
             .scan_tags()
             .contains(&ScanLayer::Unreached));
-        // The lamp, the beacon and the wave's origin follow the controller; the portals do not.
+        // The lamp, the beacon, the wave's origin and a gate follow the controller.
         assert!(RoomEffect::Topography.uses_controller());
         assert!(RoomEffect::RoomArcs.uses_controller());
         assert!(RoomEffect::Kintsugi.uses_controller());
-        assert!(!RoomEffect::ShadowPortals.uses_controller());
+        assert!(RoomEffect::ShadowPortals.uses_controller());
         assert_eq!(
             serde_json::to_string(&RoomEffect::ShadowPortals).unwrap(),
             "\"shadow_portals\""

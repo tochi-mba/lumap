@@ -256,3 +256,24 @@ fn a_reader_that_died_never_says_it_is_listening() {
         FeedState::Unsupported
     );
 }
+
+#[test]
+fn a_reader_that_died_never_says_it_is_listening() {
+    let on = FeedState::Listening;
+    assert_eq!(on.as_heard(Health::Well), FeedState::Listening);
+    assert_eq!(on.as_heard(Health::Idle), FeedState::Listening);
+    for (health, words) in [
+        (Health::Returning, "starting it again"),
+        (Health::Missing, "keeps stopping"),
+    ] {
+        let says = on.as_heard(health).says();
+        assert!(
+            says.contains(words) && !says.contains("listening"),
+            "{says}"
+        );
+    }
+    assert_eq!(
+        FeedState::Unsupported.as_heard(Health::Missing),
+        FeedState::Unsupported
+    );
+}

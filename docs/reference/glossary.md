@@ -1690,6 +1690,36 @@ More about it: [Room effects](../design/room-effects.md#settings-and-the-physics
 
 Used on: [Controllers as lamps](../ambient/controller-lamps.md).
 
+### Christmas room
+
+A room effect: strings of light, garlands and snow dress your own shelves, door and frames, and a tree of light stands where the wall is barest.
+
+More about it: [Room effects](../design/room-effects.md#christmas-room).
+
+### Christmas lights
+
+The colour of the lights in Christmas room: warm and golden, coloured, or white and icy.
+
+More about it: [Room effects](../design/room-effects.md#christmas-room).
+
+### Falling snow
+
+How much snow falls and lies in Christmas room.
+
+More about it: [Room effects](../design/room-effects.md#christmas-room).
+
+### Tree of light
+
+The tree in Christmas room. It stands on the barest part of the wall, if it has room.
+
+More about it: [Room effects](../design/room-effects.md#christmas-room).
+
+### Christmas visitors
+
+A sleigh, a robin or a jumping present that comes by in Christmas room every few minutes.
+
+More about it: [Room effects](../design/room-effects.md#christmas-room).
+
 ### Letters
 
 A room effect: your words, written in light in the room.

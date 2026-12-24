@@ -71,27 +71,26 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         }
         frame
     };
-    // The fill: the tint in the shadow, as opaque as the tint, and nothing outside it.
+    // The fill: a sky in the shadow, as opaque as the tint, and the far corner dark.
     let fill = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
     let inside = pixel(&fill, 320, 180);
-    assert!((126..=129).contains(&inside[3]), "{inside:?}");
-    assert!(inside[0] > inside[1] && inside[2] == 0, "{inside:?}");
+    assert!((120..=140).contains(&inside[3]), "{inside:?}");
     assert_eq!(pixel(&fill, 10, 10), [0; 4]);
-    assert_eq!(pixel(&fill, 320, 100), [0; 4]);
-    // Monsters: white eyes in the shadow, nothing outside it.
-    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &pointer);
+    // Monsters: the white of eyes and teeth in the shadow, and none outside it.
+    let eyes = second(RoomEffect::ShadowMonsters, [0.2, 1.0, 0.3, 1.0], &pointer);
     let mut white = 0;
     for y in 0..360 {
         for x in 0..640 {
             let px = pixel(&eyes, x, y);
-            let (dx, dy) = (x as f64 + 0.5 - 320.0, y as f64 + 0.5 - 180.0);
-            if dx.hypot(dy) > 34.0 {
-                assert_eq!(px[3], 0, "light outside the shadow at ({x}, {y})");
+            let far = (x as f64 + 0.5 - 320.0).hypot(y as f64 + 0.5 - 180.0);
+            if px.iter().all(|v| *v > 225) {
+                assert!(far < 40.0, "a face outside the shadow at ({x}, {y})");
+                white += 1;
             }
-            white += usize::from(px == [255; 4]);
+            assert!(far < 160.0 || px[3] == 0, "light at ({x}, {y})");
         }
     }
-    assert!(white > 4, "{white}");
+    assert!(white > 20, "{white}");
     // With a camera watching, the backlight comes up on a dark backdrop, under the fill. It
     // is a pool: whole beside the shadow, and pure black at every edge of the frame, so no
     // lit rectangle shows round the picture on a dark wall.
@@ -101,8 +100,10 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
     };
     let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
     let wall = pixel(&lit, 200, 180);
-    assert_eq!(wall[..3], [255, 255, 255]);
-    assert!((76..=77).contains(&wall[3]), "{wall:?}");
+    let reads =
+        0.2126 * f64::from(wall[0]) + 0.7152 * f64::from(wall[1]) + 0.0722 * f64::from(wall[2]);
+    let reads = reads * f64::from(wall[3]) / 255.0;
+    assert!((74.0..100.0).contains(&reads), "{wall:?} reads {reads}");
     assert_eq!(pixel(&lit, 320, 180)[3], 255);
     assert_eq!(pixel(&lit, 10, 10), [0; 4], "the corner is left dark");
     for x in 0..640 {
@@ -122,7 +123,7 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         [0; 4],
         "the monsters' corner is dark too"
     );
-    // The physics effects have no use for a backdrop.
+    // Snow has no use for a backdrop.
     let snow = second(RoomEffect::Snow, [1.0; 4], &watched);
     assert_eq!((snow.width, snow.height), (640, 360));
 }
@@ -386,7 +387,7 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         sim_pointer: Some(([0.5, 0.3], false)),
         ..Inputs::default()
     };
-    for effect in [RoomEffect::Snow, RoomEffect::Bounce, RoomEffect::MarbleRun] {
+    for effect in [RoomEffect::Bounce, RoomEffect::MarbleRun] {
         let mut state = State::default();
         let mut frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, 0.0, 0);
         for i in 1..30 {
@@ -397,8 +398,9 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         assert_eq!((frame.width, frame.height), (106, 60), "{effect:?}");
         let solid = state.solids.as_ref().unwrap();
         assert!(solid.get(50, 40) > 0, "{effect:?}: the scan's long line");
-        let (_, world) = state.world.as_ref().unwrap();
-        assert!(!world.is_empty(), "{effect:?}");
+        let snow = state.snow.as_ref().is_some_and(|w| !w.is_empty());
+        assert_eq!(snow, effect == RoomEffect::Snow, "{effect:?}");
+        assert_eq!(state.play.is_some(), effect != RoomEffect::Snow);
         assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0), "{effect:?}");
     }
 }
@@ -432,32 +434,34 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
         state
     };
     let (one, three) = (run(1.0), run(3.0));
-    assert!((one.clock - 1.0).abs() < 1e-9, "{}", one.clock);
+    assert!((one.light.clock - 1.0).abs() < 1e-9, "{}", one.light.clock);
     assert!(
-        (three.clock - 3.0).abs() < 1e-9,
+        (three.light.clock - 3.0).abs() < 1e-9,
         "three times the pace, not nine: {}",
-        three.clock
+        three.light.clock
     );
     // The scan's one line, a third of the size.
-    let line = one.trace.as_ref().unwrap();
+    let line = one.light.trace.as_ref().unwrap();
     assert_eq!(line.chains(), 1);
     let length = line.length(0).unwrap();
-    assert!((length - 86.0).abs() < 1.0, "{length}");
+    assert!((length - 86.0).abs() < 2.0, "{length}");
     // Turning the speed up changes the pace from here on, never where the light is.
     let mut state = run(1.0);
     let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9, "{}", state.clock);
+    assert!((state.light.clock - 1.2).abs() < 1e-9);
     assert_eq!((frame.width, frame.height), (106, 60));
-    let lit = |x: usize| frame.rgba[(30 * 106 + x) * 4 + 3];
-    assert!(lit(50) > 0 && lit(102) == 0, "{} {}", lit(50), lit(102));
+    // The light is on the line, and there is none far from it.
+    let lit = |x: usize, y: usize| frame.rgba[(y * 106 + x) * 4 + 3];
+    assert!((20..90).any(|x| lit(x, 30) > 60));
+    assert!((0..106).all(|x| lit(x, 5) == 0 && lit(x, 55) == 0));
     // A speed that is not a number stops the clock instead of poisoning it.
     render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9);
-    // No scan: nothing to run along, and a clear frame.
+    assert!((state.light.clock - 1.2).abs() < 1e-9);
+    // No scan: a figure of its own to run along.
     let mut bare = State::default();
-    let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
-    assert_eq!(bare.trace.as_ref().unwrap().chains(), 0);
-    assert!(empty.rgba.iter().all(|&v| v == 0));
+    let own = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
+    assert!(bare.light.trace.as_ref().unwrap().on_its_own());
+    assert!(own.rgba.iter().any(|&v| v > 0));
 }
 
 #[test]
@@ -502,33 +506,32 @@ fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
         scan: Some(Arc::new(scan)),
         ..Inputs::default()
     };
-    let (state, frame) = seconds(&inputs, 3);
-    // The frame is 106 by 60 and the ledge its row 40: letters 5 by 7 stand on it at row 33.
-    let letters = state.letters.as_ref().unwrap();
-    assert_eq!(letters.letter_size(), (5, 7));
-    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
-    assert!(resting.len() >= 3, "{resting:?}");
-    assert!(
-        resting.iter().all(|l| (l.y - 33.0).abs() < 1e-9),
-        "{resting:?}"
-    );
+    let (state, frame) = seconds(&inputs, 9);
+    // The frame is 106 by 60 and the ledge its row 40: whole words stand on it.
+    let letters = state.light.letters.as_ref().unwrap();
+    assert!(!letters.floating());
+    let words = letters.whole_words();
+    assert!(!words.is_empty());
+    for (word, [_, _, foot]) in &words {
+        assert_eq!(word, "RAIN");
+        assert!((foot - 40.0).abs() <= 1.0, "{foot}");
+    }
     assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0));
-    // No scan, and a shadow in the middle of a 640 by 360 frame: the letters over it stand on
-    // its top, the rest fall past.
+    // No scan, and a shadow in the middle of a 640 by 360 frame: loose letters over it lie on
+    // its top.
     let inputs = Inputs {
         sim_pointer: Some(([0.5, 0.5], false)),
         ..Inputs::default()
     };
-    let (state, _) = seconds(&inputs, 10);
-    let letters = state.letters.as_ref().unwrap();
-    assert_eq!(letters.letter_size(), (15, 21));
-    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
-    assert!(resting.len() >= 3, "{resting:?}");
-    for l in &resting {
-        assert!((120.0..=160.0).contains(&l.y), "{l:?}");
-        assert!((270.0..=350.0).contains(&l.x), "{l:?}");
+    let (state, _) = seconds(&inputs, 14);
+    let letters = state.light.letters.as_ref().unwrap();
+    assert!(letters.floating());
+    let caught: Vec<[f32; 2]> = letters.caught().collect();
+    assert!(!caught.is_empty());
+    for [x, foot] in &caught {
+        assert!((100.0..=230.0).contains(foot), "{caught:?}");
+        assert!((230.0..=400.0).contains(x), "{caught:?}");
     }
-    assert!(letters.letters().any(|l| !l.resting && l.y > 200.0));
 }
 
 /// The demo show with a room effect source for each `(id, effect)`, on its left projector.

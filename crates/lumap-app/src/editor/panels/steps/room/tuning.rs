@@ -11,7 +11,7 @@ use crate::editor::panels::steps::locate_ui::{projector_first, PLACE_HELP};
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+use lumap_core::project::{ChristmasMood, RoomEffect, RoomTuning, ScanLayer, SourceKind};
 use lumap_session::state::lamp_placing::Stands;
 
 /// Under an effect that plays round controllers with a place.
@@ -26,7 +26,7 @@ const FOLLOWS: &str = "Following where you point. Give the controller a place an
 const PLACE_FOR_EFFECT: &str = "Place a controller";
 
 /// Whether `effect` reads its tuning: one that answers to sound, the controller or the camera
-/// as an extra. The first seven draw the same whatever it says, so they do not show it.
+/// as an extra. One that draws the same whatever it says does not show it.
 pub(super) fn reads_tuning(effect: RoomEffect) -> bool {
     effect.uses_audio() || effect.uses_controller() || effect.uses_live_camera_bonus()
 }
@@ -120,6 +120,9 @@ pub(super) fn controls(
         return;
     }
     let t = tuning.sane();
+    if effect == RoomEffect::ChristmasRoom {
+        christmas(ui, editor, id, &t);
+    }
     if effect == RoomEffect::RoomApart {
         super::apart::controls(ui, editor, id, t.apart);
     }
@@ -141,14 +144,17 @@ pub(super) fn controls(
             |tuning, v| tuning.audio_react = v,
         );
     }
-    switch(
-        ui,
-        editor,
-        id,
-        ("Respect keep-dark clutter", "respect_clutter"),
-        t.respect_clutter,
-        |tuning, on| tuning.respect_clutter = on,
-    );
+    // The shadow effects are drawn for people, wherever they stand: no clutter to keep off.
+    if effect.scan_tags().contains(&ScanLayer::Clutter) {
+        switch(
+            ui,
+            editor,
+            id,
+            ("Respect keep-dark clutter", "respect_clutter"),
+            t.respect_clutter,
+            |tuning, on| tuning.respect_clutter = on,
+        );
+    }
     if effect.uses_live_camera_bonus() {
         switch(
             ui,
@@ -190,6 +196,61 @@ pub(super) fn controls(
                 .small(),
         );
     }
+}
+
+/// How *Christmas room* is dressed: the colour of its lights, how much snow falls, and whether
+/// there is a tree and somebody comes by.
+fn christmas(ui: &mut egui::Ui, editor: &mut Editor, id: &str, t: &RoomTuning) {
+    let look = t.christmas;
+    let mut mood = look.mood;
+    egui::ComboBox::from_label("Christmas lights")
+        .selected_text(mood.label())
+        .show_ui(ui, |ui| {
+            for m in ChristmasMood::ALL {
+                ui.selectable_value(&mut mood, m, m.label());
+            }
+        });
+    if mood != look.mood {
+        set(editor, id, true, |t| t.christmas.mood = mood);
+    }
+    share(
+        ui,
+        editor,
+        id,
+        ("Falling snow", "christmas_snow"),
+        look.snow,
+        |t, v| t.christmas.snow = v,
+    );
+    switch(
+        ui,
+        editor,
+        id,
+        ("Tree of light", "christmas_tree"),
+        look.tree,
+        |t, on| t.christmas.tree = on,
+    );
+    ui.label(
+        RichText::new(if look.tree {
+            "It stands where the wall is barest. A wall with no room for it has none."
+        } else {
+            "The lights start from the middle of the ceiling."
+        })
+        .weak()
+        .small(),
+    );
+    switch(
+        ui,
+        editor,
+        id,
+        ("Christmas visitors", "christmas_visitors"),
+        look.visitors,
+        |t, on| t.christmas.visitors = on,
+    );
+    ui.label(
+        RichText::new("Every few minutes a sleigh, a robin or a present that jumps.")
+            .weak()
+            .small(),
+    );
 }
 
 /// Whether a room effect of the show plays round the controllers standing in the room.
@@ -234,13 +295,19 @@ mod tests {
 
     #[test]
     fn only_the_effects_that_read_their_tuning_show_it() {
-        assert!(!reads_tuning(RoomEffect::Trace));
-        assert!(!reads_tuning(RoomEffect::Snow));
         for e in [
+            RoomEffect::Trace,
+            RoomEffect::Letters,
+            RoomEffect::Snow,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::Bounce,
+            RoomEffect::MarbleRun,
+            RoomEffect::ShadowFill,
+            RoomEffect::ShadowMonsters,
+            RoomEffect::ChristmasRoom,
             RoomEffect::RoomApart,
         ] {
             assert!(reads_tuning(e), "{e:?}");

@@ -7,16 +7,19 @@
 //!
 //! The flash runs across the room rather than coming everywhere at once, each perched firefly
 //! lights the ledge under it, and every fifteen to twenty-odd seconds (on the bar, with music)
-//! a ring of light goes out from one place and every firefly it passes blazes up.
+//! a ring of light goes out from one place: every edge of the room it passes lights up and
+//! cools down behind it, and every firefly on its way blazes.
 //!
 //! [`FLIES`] boids, their neighbours found through a spatial hash rebuilt every step with a
 //! counting sort into fixed buffers: nothing is allocated once it runs.
 
-use super::fx_kit::{light_edges_near, swell, Afterglow, BigMoments, Canvas};
+use super::fx_kit::{
+    light_edges_near, light_edges_passed, swell, Afterglow, BigMoments, Bloom, Canvas, RoomEdges,
+};
 use super::nature::{share, wrap_angle, Drive};
 use super::Lamp;
 use crate::image::Rgba;
-use crate::paint::light::{self, Bloom};
+use crate::paint::light;
 use crate::physics::rng::Rng;
 use crate::room_fields::RoomFields;
 use lumap_core::geom::Vec2;
@@ -60,6 +63,8 @@ const ORBIT_PACE: f32 = 1.2;
 /// second is up to this, either way along each axis, in pixels a second squared.
 const WANDER: f32 = 20.0;
 const WANDER_RATE: f32 = 30.0;
+/// How deep the ring's front is on the room's edges, in frame heights.
+const RING_WIDTH: f32 = 0.12;
 /// No perch.
 const NONE: u32 = u32::MAX;
 
@@ -101,6 +106,7 @@ pub struct Fireflies {
     /// Where the flash and the ring of light start from.
     centre: [f32; 2],
     moments: BigMoments,
+    edges: RoomEdges,
     glow: Afterglow,
     bloom: Bloom,
 }
@@ -210,6 +216,7 @@ impl Fireflies {
             work: 0,
             centre,
             moments: BigMoments::new(seed, RING_EVERY.0, RING_EVERY.1),
+            edges: RoomEdges::new(fields),
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
         }
@@ -523,12 +530,28 @@ impl Fireflies {
                 let [r, g, b] = tone;
                 let lit = [r, g, b, alpha * (0.45 * own).max(0.9 * ring)];
                 let (radius, decay) = (14.0 + 20.0 * ring, 6.0 + 8.0 * ring);
-                light_edges_near(&mut self.glow, drive.fields, f.p, lit, radius, decay);
+                light_edges_near(&mut self.glow, &self.edges, f.p, lit, radius, decay);
             } else if !f.perched {
                 // A thread of light behind it as it flies.
                 let trail = light::tint(tone, alpha * (0.22 + 0.4 * flash), 0.0);
                 self.glow.shine(f.p[0] as i64, f.p[1] as i64, trail);
             }
+        }
+        // The big ring lights the room itself as it runs, not only the fireflies.
+        let tall = self.height as f32;
+        let reach = self.moments.since() * tall * RING_SPEED;
+        if reach < 2.0 * tall.max(self.width as f32) {
+            let [r, g, b] = rgb;
+            let front = [r, g, b, alpha];
+            let width = tall * RING_WIDTH;
+            light_edges_passed(
+                &mut self.glow,
+                &self.edges,
+                self.centre,
+                front,
+                reach,
+                width,
+            );
         }
         self.glow.draw(out);
         for i in 0..self.active {

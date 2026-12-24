@@ -1,53 +1,138 @@
 //! Kintsugi ("Architectural kintsugi"): the room's seams (every edge the scan found, and every
-//! depth step it measured) are veins of gold, and waves of molten metal run along them from
-//! a point (each lamp in turn, once located, else one anchor after another), white-hot at the
-//! crest and cooling through gold and orange behind it, as gold glows when it is poured.
+//! depth step it measured) are veins of gold, and molten metal is poured into them. It creeps
+//! along slowly, white-hot at its front and swollen past the seam, cools behind it over seconds
+//! through gold to a dim leaf that glitters, and lets a drop run down the wall here and there.
 //!
-//! A wave runs along the seams, not through the air: the time it reaches a seam pixel is the
-//! length of the shortest way there along the seams, from wherever the wave can first leap
-//! onto them (leaping through the air costs [`AIR`] times as much a pixel). That is worked
-//! out once per wave (a Dijkstra over the seam pixels only), so a frame only reads it.
+//! A pour runs along the seams, not through the air: the time it reaches a seam pixel is the
+//! length of the shortest way there along the seams, from wherever it can first leap onto them
+//! (leaping through the air costs [`AIR`] times as much a pixel). That is worked out once per
+//! pour (a Dijkstra over the seam pixels only), so a frame only reads it.
+//!
+//! Several pours run at once, each lamp's in its own colour, and where two meet they flash. A
+//! seam keeps its own heat, so a new pour never puts an old one out. Every fourteen to
+//! twenty-four seconds, on the bar when music plays, gold is poured from three places at once
+//! and the whole room glows. A wall with no seam is mended like a broken bowl.
 
-use super::light_kit::{allowed, blackbody, fits, tinted, unit, Drive, Rng};
+use super::fx_kit::{light_edges_near, swell, Afterglow, BigMoments, Canvas};
+use super::light_kit::{blackbody, tinted, unit, Drive, Rng};
+use super::lines::{bit, cracks, dist, lamp_tone, mixed, room_lines, Ears};
+use super::{apply_clutter_mask, MAX_LAMPS};
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
+use lumap_core::geom::Vec2;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-/// How much a pixel of air costs a wave to cross, against 1 for a pixel of seam.
+/// How much a pixel of air costs a pour to cross, against 1 for a pixel of seam.
 pub const AIR: f32 = 3.0;
-/// Pixels within this of an edge the scan found are seam.
+/// Pixels within this of a line are seam.
 const SEAM_REACH: f32 = 1.5;
-/// How hot a seam glows with no wave on it, 0 to 1.
-const RESTING: f32 = 0.22;
+/// How far molten gold may swell past the middle of its seam, in pixels.
+const SWELL: f32 = 4.5;
+/// How hot a seam rests, 0 to 1.
+const RESTING: f32 = 0.2;
+/// How long hot gold takes to cool to a third, in seconds.
+const COOL: f32 = 1.9;
+/// What a lamp's own colour turns to as it runs on.
+const GOLD: [f32; 3] = [1.0, 0.62, 0.14];
+/// The most pours that run at once.
+const MOST_POURS: usize = 8;
+/// The least and most seconds between two great pours.
+const GREAT_EVERY: (f32, f32) = (14.0, 24.0);
+/// Two fronts this near each other on a seam, in pixels, have met.
+const MEET: f32 = 5.0;
+const MOST_DRIPS: usize = 40;
+const MOST_FLASHES: usize = 12;
 /// No seam pixel: in the frame's index.
 const NONE: u32 = u32::MAX;
 
-/// Gold seams and the waves along them. Made once per scan; a frame allocates nothing (the
-/// first wave sizes the queue every later one reuses).
+/// A pixel gold can light.
+#[derive(Debug, Clone, Copy)]
+struct Gold {
+    at: u32,
+    /// The seam pixel it belongs to.
+    seam: u32,
+    /// How far it is from the middle of the seam, in pixels.
+    d: f32,
+    /// Its place in the slow swirl of the metal, in radians.
+    grain: f32,
+    /// When it glitters, 0 for one that never does.
+    glint: f32,
+}
+
+/// One pour.
+#[derive(Debug, Clone)]
+struct Pour {
+    /// When it reaches each seam pixel, in pixels of seam.
+    arrival: Vec<f32>,
+    last_arrival: f32,
+    /// How long it has run, in seconds.
+    t: f32,
+    /// The colour of what is poured; gold when it is nobody's.
+    rgb: Option<[f32; 3]>,
+    running: bool,
+}
+
+/// A drop of gold running down the wall.
+#[derive(Debug, Clone, Copy)]
+struct Drip {
+    p: [f32; 2],
+    v: f32,
+    left: f32,
+    rgb: Option<[f32; 3]>,
+}
+
+/// Two pours that met.
+#[derive(Debug, Clone, Copy)]
+struct Flash {
+    p: [f32; 2],
+    age: f32,
+}
+
+/// Gold seams and what is poured into them. Made once per scan; a frame allocates nothing (the
+/// first pour sizes the queue every later one reuses).
 #[derive(Debug, Clone)]
 pub struct Kintsugi {
     width: u32,
     height: u32,
+    lines: RoomFields,
+    bare: bool,
     /// The seam pixels, as indices into the frame.
     seams: Vec<u32>,
-    /// How much of each seam pixel is seam, 0 to 1.
-    weight: Vec<f32>,
     /// The frame's pixels' places in `seams`, or [`NONE`].
     index: Vec<u32>,
-    /// When the current wave reaches each seam pixel, in pixels of seam.
-    arrival: Vec<f32>,
-    /// The latest arrival of the current wave.
-    last_arrival: f32,
+    gold: Vec<Gold>,
+    /// How hot each seam pixel is, and what was last poured there.
+    heat: Vec<f32>,
+    tone: Vec<Option<[f32; 3]>>,
+    pours: Vec<Pour>,
     queue: BinaryHeap<Reverse<(u32, u32)>>,
-    /// The current wave's origin and how long it has run, in seconds.
-    wave: Option<([f32; 2], f32)>,
-    /// Which lamp, or with none which anchor, the next wave starts from.
+    drips: Vec<Drip>,
+    flashes: Vec<Flash>,
+    spill: Afterglow,
+    bloom: Bloom,
+    ears: Ears,
+    moments: BigMoments,
+    /// Seconds since the last pour, and until the next in silence.
+    since: f32,
+    wait: f32,
+    lamp_waits: [f32; MAX_LAMPS],
+    /// Which anchor the next pour starts from.
     next_anchor: usize,
+    strikes: u32,
     rng: Rng,
-    /// The trigger was down last frame.
-    trigger_down: bool,
+}
+
+/// A pour that is not running, with room for `count` seam pixels.
+fn blank_pour(count: usize) -> Pour {
+    Pour {
+        arrival: vec![f32::MAX; count],
+        last_arrival: 0.0,
+        t: 0.0,
+        rgb: None,
+        running: false,
+    }
 }
 
 impl Kintsugi {
@@ -55,36 +140,40 @@ impl Kintsugi {
     #[must_use]
     pub fn new(fields: &RoomFields, seed: u32) -> Self {
         let (w, h) = (fields.width, fields.height);
-        let n = w as usize * h as usize;
+        let (lines, bare) = room_lines(fields, cracks, seed);
         let mut seams = Vec::new();
-        let mut weight = Vec::new();
-        let mut index = vec![NONE; n];
-        if fits(fields, w, h) {
-            for (i, slot) in index.iter_mut().enumerate() {
-                let edge = 1.0 - fields.edge_dt.data[i] / SEAM_REACH;
-                let step = fields.steps_proj.data[i];
-                let k = unit(edge.max(step));
-                if k > 0.0 {
-                    *slot = seams.len() as u32;
-                    seams.push(i as u32);
-                    weight.push(k);
-                }
+        let mut index = vec![NONE; w as usize * h as usize];
+        for (i, slot) in index.iter_mut().enumerate() {
+            if lines.edge_dt.data[i] < SEAM_REACH {
+                *slot = seams.len() as u32;
+                seams.push(i as u32);
             }
         }
         let count = seams.len();
         Self {
             width: w,
             height: h,
+            gold: veins(&lines, &index, &mut Rng::new(seed ^ 0x601d)),
+            bare,
+            lines,
             seams,
-            weight,
             index,
-            arrival: vec![f32::MAX; count],
-            last_arrival: 0.0,
+            heat: vec![0.0; count],
+            tone: vec![None; count],
+            pours: vec![blank_pour(count); MOST_POURS],
             queue: BinaryHeap::new(),
-            wave: None,
+            drips: Vec::with_capacity(MOST_DRIPS),
+            flashes: Vec::with_capacity(MOST_FLASHES),
+            spill: Afterglow::new(w, h),
+            bloom: Bloom::default(),
+            ears: Ears::default(),
+            moments: BigMoments::new(u64::from(seed) + 0x601d, GREAT_EVERY.0, GREAT_EVERY.1),
+            since: f32::MAX,
+            wait: 0.0,
+            lamp_waits: [0.0; MAX_LAMPS],
             next_anchor: 0,
+            strikes: 0,
             rng: Rng::new(seed),
-            trigger_down: false,
         }
     }
 
@@ -94,58 +183,95 @@ impl Kintsugi {
         self.seams.len()
     }
 
-    /// When the current wave reaches pixel `(x, y)`, in pixels of seam; `None` off the seams
-    /// or with no wave yet.
+    /// Whether the wall gave no seam, so it is mended like a broken bowl.
+    #[must_use]
+    pub fn on_its_own(&self) -> bool {
+        self.bare
+    }
+
+    /// How many pours are running.
+    #[must_use]
+    pub fn pours(&self) -> usize {
+        self.pours.iter().filter(|p| p.running).count()
+    }
+
+    /// How hot the seam at pixel `(x, y)` is, 0 to 1; `None` off the seams.
+    #[must_use]
+    pub fn heat_at(&self, x: u32, y: u32) -> Option<f32> {
+        self.seam_at(x, y).map(|s| self.heat[s])
+    }
+
+    /// When the first pour that runs reaches pixel `(x, y)`, in pixels of seam; `None` off the
+    /// seams or with none running.
     #[must_use]
     pub fn arrival_at(&self, x: u32, y: u32) -> Option<f32> {
+        let s = self.seam_at(x, y)?;
+        let running = self.pours.iter().filter(|p| p.running);
+        running.map(|p| p.arrival[s]).reduce(f32::min)
+    }
+
+    fn seam_at(&self, x: u32, y: u32) -> Option<usize> {
         if x >= self.width || y >= self.height {
             return None;
         }
         let s = *self.index.get((y * self.width + x) as usize)?;
-        (s != NONE && self.wave.is_some()).then(|| self.arrival[s as usize])
+        (s != NONE).then_some(s as usize)
     }
 
-    /// How fast a wave runs, in pixels of seam a second: three fifths of the frame's shorter
-    /// side.
+    /// How fast gold runs, in pixels of seam a second: slowly.
     #[must_use]
     pub fn speed(&self) -> f32 {
-        self.width.min(self.height).max(1) as f32 * 0.6
+        self.width.min(self.height).max(1) as f32 * 0.3
     }
 
-    /// How far the current wave's crest has run, in pixels of seam (0 with no wave).
-    #[must_use]
-    pub fn crest(&self) -> f32 {
-        self.wave.map_or(0.0, |(_, t)| t * self.speed())
+    /// Which lamps gold was poured from since this was last asked, cleared by asking: bit `n`
+    /// is the lamp numbered `n`. What each lamp's rumble answers to.
+    pub fn take_strikes(&mut self) -> u32 {
+        std::mem::take(&mut self.strikes)
     }
 
-    /// Starts a wave from `origin` (in pixels): works out when it reaches every seam pixel.
-    pub fn start_wave(&mut self, origin: [f32; 2]) {
+    /// Pours from `origin` (in pixels) in `rgb`, or gold: works out when it reaches every seam
+    /// pixel. False when as many run as can, unless it `must`: then the one that has run the
+    /// longest stops where it is, and what it poured goes on cooling.
+    pub fn pour(&mut self, origin: [f32; 2], rgb: Option<[f32; 3]>, must: bool) -> bool {
+        let free = self.pours.iter().position(|p| !p.running);
+        let oldest = || {
+            let by_age = |a: &usize, b: &usize| self.pours[*a].t.total_cmp(&self.pours[*b].t);
+            (0..self.pours.len()).max_by(by_age)
+        };
+        let Some(k) = free.or_else(|| oldest().filter(|_| must)) else {
+            return false;
+        };
+        let mut pour = std::mem::replace(&mut self.pours[k], blank_pour(0));
+        self.reach(&mut pour.arrival, origin);
+        pour.last_arrival = pour.arrival.iter().copied().fold(0.0, f32::max);
+        pour.t = 0.0;
+        pour.rgb = rgb;
+        pour.running = true;
+        self.pours[k] = pour;
+        self.since = 0.0;
+        true
+    }
+
+    /// Fills `arrival` with the length of the way from `origin` to every seam pixel.
+    fn reach(&mut self, arrival: &mut [f32], origin: [f32; 2]) {
         let w = self.width as usize;
         self.queue.clear();
         for (s, &i) in self.seams.iter().enumerate() {
             let (x, y) = ((i as usize % w) as f32 + 0.5, (i as usize / w) as f32 + 0.5);
             let leap = AIR * (x - origin[0]).hypot(y - origin[1]);
-            self.arrival[s] = leap;
+            arrival[s] = leap;
             self.queue.push(Reverse((leap.to_bits(), s as u32)));
         }
         let (wi, hi) = (i64::from(self.width), i64::from(self.height));
         while let Some(Reverse((bits, s))) = self.queue.pop() {
             let d = f32::from_bits(bits);
-            if d > self.arrival[s as usize] {
+            if d > arrival[s as usize] {
                 continue;
             }
             let i = self.seams[s as usize] as usize;
             let (x, y) = ((i % w) as i64, (i / w) as i64);
-            for (dx, dy, cost) in [
-                (1, 0, 1.0),
-                (-1, 0, 1.0),
-                (0, 1, 1.0),
-                (0, -1, 1.0),
-                (1, 1, std::f32::consts::SQRT_2),
-                (1, -1, std::f32::consts::SQRT_2),
-                (-1, 1, std::f32::consts::SQRT_2),
-                (-1, -1, std::f32::consts::SQRT_2),
-            ] {
+            for (dx, dy) in ROUND {
                 let (nx, ny) = (x + dx, y + dy);
                 if nx < 0 || ny < 0 || nx >= wi || ny >= hi {
                     continue;
@@ -154,239 +280,355 @@ impl Kintsugi {
                 if t == NONE {
                     continue;
                 }
-                let nd = d + cost;
-                if nd < self.arrival[t as usize] {
-                    self.arrival[t as usize] = nd;
+                let slant = dx != 0 && dy != 0;
+                let nd = d + if slant { std::f32::consts::SQRT_2 } else { 1.0 };
+                if nd < arrival[t as usize] {
+                    arrival[t as usize] = nd;
                     self.queue.push(Reverse((nd.to_bits(), t)));
                 }
             }
         }
-        self.last_arrival = self.arrival.iter().copied().fold(0.0, f32::max);
-        self.wave = Some((origin, 0.0));
     }
 
-    /// Where the next wave starts: the lamps in the frame in turn (one whose trigger was just
-    /// pulled first), else the next of the scan's anchors, else a seam pixel picked at random.
-    fn next_origin(&mut self, fields: &RoomFields, drive: &Drive<'_>) -> Option<[f32; 2]> {
-        let lamps = drive.lamps.within(self.width, self.height);
-        if let Some(lamp) = lamps.whose_turn(self.next_anchor) {
-            self.next_anchor = self.next_anchor.wrapping_add(1);
-            return Some(lamp.pos);
-        }
+    /// The next place the show itself pours from: the scan's anchors one after another, a few
+    /// passed over so two in turn are far apart, else a seam pixel picked at random.
+    fn next_origin(&mut self, fields: &RoomFields) -> [f32; 2] {
         let count = fields.anchors.points().count();
-        if count > 0 {
-            let k = self.next_anchor % count;
-            self.next_anchor = self.next_anchor.wrapping_add(1);
-            return fields.anchors.points().nth(k);
-        }
-        if self.seams.is_empty() {
-            return None;
+        if count > 0 && !self.bare {
+            self.next_anchor = (self.next_anchor + 1 + count * 2 / 5) % count;
+            if let Some(p) = fields.anchors.points().nth(self.next_anchor) {
+                return p;
+            }
         }
         let i = self.seams[self.rng.below(self.seams.len())] as usize;
         let w = self.width as usize;
-        Some([(i % w) as f32 + 0.5, (i / w) as f32 + 0.5])
+        [(i % w) as f32 + 0.5, (i / w) as f32 + 0.5]
     }
 
-    /// Moves one frame on and draws it into `out`. A new wave starts when the last one has
-    /// cooled, on a strong beat, or when a trigger is pulled.
+    /// Starts what is due: each lamp's own pour, the show's, one on a beat, and the great one.
+    fn start(&mut self, fields: &RoomFields, drive: &Drive<'_>, dt: f32) {
+        let heard = self.ears.step(drive, dt);
+        self.since += dt;
+        self.wait -= dt;
+        let lamps = drive.lamps.within(self.width, self.height);
+        for (i, lamp) in lamps.iter().enumerate() {
+            self.lamp_waits[i] -= dt;
+            let pulled = heard.from(lamp.number);
+            if !pulled && self.lamp_waits[i] > 0.0 {
+                continue;
+            }
+            let rgb = lamp_tone(lamp.rgb, [1.0, 0.7, 0.2]);
+            if self.pour(lamp.pos, Some(rgb), pulled) {
+                self.strikes |= bit(lamp.number);
+            }
+            // One after another, and seldom enough that every one has room to run.
+            let n = lamps.len() as f32;
+            self.lamp_waits[i] = 4.0 + 1.3 * n + 1.5 * self.rng.unit();
+        }
+        let great = self.moments.step(dt, drive.hit());
+        if great {
+            for _ in 0..3 {
+                let origin = self.next_origin(fields);
+                self.pour(origin, None, true);
+            }
+        }
+        // Only a few of its own at once, so a front always has dark gold to run into.
+        let crowded = self.pours() >= if lamps.is_empty() { 4 } else { 2 };
+        let beat = heard.beat && self.since > 1.8;
+        let stray = heard.any && heard.pulled == 0;
+        if stray || (!crowded && (beat || self.wait <= 0.0)) {
+            let origin = self.next_origin(fields);
+            self.pour(origin, None, stray);
+            self.wait = 3.5 + 2.0 * self.rng.unit();
+        }
+    }
+
+    /// Runs every pour on by `dt` seconds: heats what its front has reached, lets drops go and
+    /// finds where two fronts meet.
+    fn run(&mut self, dt: f32) {
+        let short = self.width.min(self.height).max(1) as f32;
+        let speed = self.speed();
+        let lead = (speed * 0.05).max(2.0);
+        let w = self.width as usize;
+        for k in 0..self.pours.len() {
+            if !self.pours[k].running {
+                continue;
+            }
+            let before = self.pours[k].t * speed;
+            self.pours[k].t += dt;
+            let (others, rest) = self.pours.split_at(k);
+            let Some((pour, later)) = rest.split_first() else {
+                continue;
+            };
+            let crest = pour.t * speed;
+            let mut met: Option<[f32; 2]> = None;
+            let mut fresh: Option<usize> = None;
+            for (s, &a) in pour.arrival.iter().enumerate() {
+                if a > crest + lead {
+                    continue;
+                }
+                if a > crest {
+                    // The glow ahead of the front.
+                    self.heat[s] = self.heat[s].max(0.8 * (1.0 - (a - crest) / lead));
+                    continue;
+                }
+                if a <= before && before > 0.0 {
+                    continue;
+                }
+                self.heat[s] = self.heat[s].max((-(crest - a) / speed / COOL).exp());
+                // A lamp's own colour round the lamp, turning to gold as it runs on.
+                let far = unit((a / short - 0.35) / 0.9);
+                self.tone[s] = pour
+                    .rgb
+                    .filter(|_| far < 1.0)
+                    .map(|c| mixed(c, GOLD, far * far * (3.0 - 2.0 * far)));
+                if s % 13 == 0 {
+                    fresh = Some(s);
+                }
+                let meets =
+                    |o: &Pour| o.running && o.t > 0.4 && (o.t * speed - o.arrival[s]).abs() < MEET;
+                if met.is_none() && pour.t > 0.4 && others.iter().chain(later).any(meets) {
+                    let i = self.seams[s] as usize;
+                    met = Some([(i % w) as f32 + 0.5, (i / w) as f32 + 0.5]);
+                }
+            }
+            let (rgb, over) = (pour.rgb, crest > pour.last_arrival + lead);
+            self.pours[k].running = !over;
+            if let Some(p) = met {
+                let apart = |f: &Flash| dist(f.p, p) > 24.0 || f.age > 0.8;
+                if self.flashes.len() < MOST_FLASHES && self.flashes.iter().all(apart) {
+                    self.flashes.push(Flash { p, age: 0.0 });
+                }
+            }
+            if let Some(s) = fresh.filter(|_| self.rng.unit() < 2.2 * dt) {
+                self.drip(s, rgb);
+            }
+        }
+    }
+
+    /// Lets a drop go from seam pixel `s`, if it is the underside of something level.
+    fn drip(&mut self, s: usize, rgb: Option<[f32; 3]>) {
+        let i = self.seams[s];
+        let (x, y) = (i64::from(i % self.width), i64::from(i / self.width));
+        let dt = &self.lines.edge_dt;
+        let level = dt.at(x - 3, y) < SEAM_REACH && dt.at(x + 3, y) < SEAM_REACH;
+        if level && dt.at(x, y + 7) > 5.0 && self.drips.len() < MOST_DRIPS {
+            self.drips.push(Drip {
+                p: [x as f32 + 0.5, y as f32 + 1.0],
+                v: 6.0 + 10.0 * self.rng.unit(),
+                left: 1.4 + 1.6 * self.rng.unit(),
+                rgb,
+            });
+        }
+    }
+
+    /// Moves the drops and the flashes on, laying the light they leave behind.
+    fn spill(&mut self, drive: &Drive<'_>, dt: f32) {
+        let strength = drive.strength();
+        self.spill.fade(dt, 0.9);
+        for d in &mut self.drips {
+            d.left -= dt;
+            // Gathers, runs, and thickens as it cools.
+            d.v = (d.v + 55.0 * dt) * (-dt * 1.1).exp();
+            let from = d.p[1];
+            d.p[1] += d.v * dt;
+            let a = strength * 0.8 * unit(d.left);
+            let lit = light::tint(molten(0.55, d.rgb), a, 0.0);
+            for y in from.floor() as i64..=d.p[1].floor() as i64 {
+                self.spill.shine(d.p[0] as i64, y, lit);
+            }
+        }
+        self.drips.retain(|d| d.left > 0.0);
+        for f in &mut self.flashes {
+            if f.age <= 0.0 {
+                let gold = [1.0, 0.8, 0.4, strength];
+                light_edges_near(&mut self.spill, &self.lines, f.p, gold, 60.0, 22.0);
+            }
+            f.age += dt.max(1e-3);
+        }
+        self.flashes.retain(|f| f.age < 1.0);
+    }
+
+    /// Draws the veins: each pixel as hot as its seam, a hot one swollen past the seam.
+    fn draw_veins(&self, out: &mut Rgba, drive: &Drive<'_>) {
+        let strength = drive.strength();
+        let audio = unit(drive.audio);
+        // The great pour gilds every vein, and lets it go slowly.
+        let gild = 0.45 * swell(self.moments.since(), 1.2, 2.4);
+        let t = (drive.clock() % 7200.0) as f32;
+        let w = self.width;
+        for g in &self.gold {
+            let s = g.seam as usize;
+            let own = self.heat[s];
+            let swirl = 0.88 + 0.12 * (g.grain + t * 1.7).sin();
+            let heat = unit((own * (1.0 + 0.6 * audio)).max(RESTING + gild + 0.18 * audio) * swirl);
+            // A thread of leaf at rest, a bead of metal at the front.
+            let half = 0.7 + 2.9 * heat * heat;
+            let cover = unit(half - g.d + 0.5);
+            if cover <= 0.0 {
+                continue;
+            }
+            let poured = self.tone[s].filter(|_| own > 0.04);
+            // A round bead: deep at its rims, the light along its ridge, rippling as it runs.
+            let ridge = unit(1.0 - g.d / (half + 0.5));
+            let ripple = 0.5 + 0.5 * (g.grain * 2.3 - t * 2.9).sin();
+            let round = unit(heat * 2.2 - 0.5);
+            let shade = 1.0 - round * (0.62 - 0.62 * ridge);
+            let mut rgb = tinted(molten(heat, poured), drive.rgb(), 0.3).map(|c| c * shade);
+            let shine = round * ridge * ridge * ripple * (0.12 + 0.5 * heat * heat);
+            rgb = mixed(rgb, [1.0, 0.93, 0.66], shine);
+            let mut a = strength * cover * (0.36 + 0.64 * heat);
+            if g.glint > 0.0 {
+                let k = (t * (0.7 + 0.6 * g.glint) + g.glint * 40.0).sin().max(0.0);
+                let k = k.powi(28);
+                rgb = mixed(rgb, [1.0, 0.95, 0.8], k);
+                a = a.max(strength * k);
+            }
+            let (x, y) = (i64::from(g.at % w), i64::from(g.at / w));
+            light::blend(out, x, y, light::tint(rgb, a, 0.0));
+        }
+    }
+
+    /// Moves one frame on and draws it into `out`.
     pub fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>) {
-        let (w, h) = (self.width, self.height);
-        light::begin(out, w, h);
+        light::begin(out, self.width, self.height);
         if self.seams.is_empty() {
-            light::finish(out);
             return;
         }
-        let short = w.min(h) as f32;
-        let cool = short * 0.5;
-        let audio = unit(drive.audio);
-        let pulled = drive.trigger > 0.9;
-        let fresh_pull = pulled && !self.trigger_down;
-        self.trigger_down = pulled;
-        let done = self.wave.is_none_or(|(_, t)| {
-            t * self.speed() > self.last_arrival + cool * 2.0
-                || (drive.hit() > 0.7 && t > 2.0)
-                || fresh_pull
-        });
-        if done {
-            if let Some(origin) = self.next_origin(fields, drive) {
-                self.start_wave(origin);
-            }
-        } else if let Some((_, t)) = &mut self.wave {
-            *t += drive.step();
+        let dt = drive.step();
+        let keep = (-dt / COOL).exp();
+        for h in &mut self.heat {
+            *h = if *h * keep < 0.004 { 0.0 } else { *h * keep };
         }
-        let crest = self.crest();
-        let width = (short * 0.04).max(2.0);
+        self.start(fields, drive, dt);
+        self.run(dt);
+        if let Some(people) = drive.people_at(self.width, self.height) {
+            // A hand on a seam melts it, and it stays molten a while after.
+            for (s, &i) in self.seams.iter().enumerate() {
+                if people.data[i as usize] > 0 {
+                    self.heat[s] = self.heat[s].max(0.85);
+                }
+            }
+        }
+        self.spill(drive, dt);
+        self.draw_veins(out, drive);
+        self.spill.draw(out);
         let strength = drive.strength();
-        let rgb = drive.rgb();
-        let people = drive.people_at(w, h);
-        for (s, &i) in self.seams.iter().enumerate() {
-            let behind = crest - self.arrival[s];
-            let peak = (-(behind / width) * (behind / width)).exp();
-            let afterglow = if behind > 0.0 {
-                0.7 * (-behind / cool).exp()
-            } else {
-                0.0
-            };
-            let mut heat = RESTING.max(peak).max(afterglow) + audio * 0.2;
-            if people.is_some_and(|p| p.data[i as usize] > 0) {
-                // A hand on a seam melts it.
-                heat = heat.max(0.9);
-            }
-            let heat = unit(heat);
-            let (x, y) = (i % w, i / w);
-            let a = strength
-                * self.weight[s]
-                * (0.35 + 0.65 * heat)
-                * allowed(fields, x, y, drive.respect_clutter);
-            let colour = tinted(blackbody(heat), rgb, 0.35);
-            light::blend(out, i64::from(x), i64::from(y), light::tint(colour, a, 0.0));
+        for d in &self.drips {
+            let at = Vec2::new(f64::from(d.p[0]), f64::from(d.p[1]));
+            let a = strength * unit(d.left);
+            light::radial_add(out, at, 4.0, |d2, _| {
+                light::tint(molten(0.85, d.rgb), a * light::glow(d2, 1.7), 0.2)
+            });
         }
-        light::finish(out);
+        for f in &self.flashes {
+            let at = Vec2::new(f64::from(f.p[0]), f64::from(f.p[1]));
+            let a = strength * swell(f.age, 0.06, 0.28);
+            light::radial_add(out, at, 24.0, |d, _| {
+                let near = light::glow(d, 8.0);
+                light::tint(blackbody(0.7), a * near, near)
+            });
+        }
+        self.bloom.finish(out, 1.2);
+        apply_clutter_mask(out, fields, drive.respect_clutter);
+    }
+}
+
+/// The eight pixels round one.
+const ROUND: [(i64, i64); 8] = [
+    (1, 0),
+    (-1, 0),
+    (0, 1),
+    (0, -1),
+    (1, 1),
+    (1, -1),
+    (-1, 1),
+    (-1, -1),
+];
+
+/// Every pixel gold can light: those near a line, each with the seam pixel it belongs to.
+fn veins(lines: &RoomFields, index: &[u32], rng: &mut Rng) -> Vec<Gold> {
+    let (w, h) = (i64::from(lines.width), i64::from(lines.height));
+    let near = SWELL.ceil() as i64;
+    let mut out = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) as usize;
+            let d = lines.edge_dt.data[i];
+            if d > SWELL {
+                continue;
+            }
+            // The seam pixel nearest it.
+            let mut best = (f32::MAX, index[i]);
+            if best.1 == NONE {
+                for ny in (y - near).max(0)..=(y + near).min(h - 1) {
+                    for nx in (x - near).max(0)..=(x + near).min(w - 1) {
+                        let s = index[(ny * w + nx) as usize];
+                        let far = ((nx - x) as f32).hypot((ny - y) as f32);
+                        if s != NONE && far < best.0 {
+                            best = (far, s);
+                        }
+                    }
+                }
+            }
+            if best.1 == NONE {
+                continue;
+            }
+            let (fx, fy) = (x as f32, y as f32);
+            // A line of pixels is a flight of steps; its distances evened out are not.
+            let (mut sum, mut n) = (0.0, 0.0);
+            for ny in (y - 1).max(0)..=(y + 1).min(h - 1) {
+                for nx in (x - 1).max(0)..=(x + 1).min(w - 1) {
+                    sum += lines.edge_dt.data[(ny * w + nx) as usize];
+                    n += 1.0;
+                }
+            }
+            let even = (sum / n - 0.45).max(0.0);
+            let grain = 3.0 * (fx * 0.11).sin() + 3.0 * (fy * 0.13 + fx * 0.05).sin();
+            let spark = d < 0.5 && rng.unit() < 0.03;
+            out.push(Gold {
+                at: i as u32,
+                seam: best.1,
+                d: even,
+                grain,
+                glint: if spark { 0.05 + 0.95 * rng.unit() } else { 0.0 },
+            });
+        }
+    }
+    out
+}
+
+/// The colour of gold at `heat`, 0 (dim leaf) to 1 (white-hot); of `poured`, a lamp's colour,
+/// while it is warm, cooling to gold like the rest.
+fn molten(heat: f32, poured: Option<[f32; 3]>) -> [f32; 3] {
+    const STOPS: [(f32, [f32; 3]); 5] = [
+        (0.0, [0.5, 0.29, 0.05]),
+        (0.25, [0.78, 0.46, 0.09]),
+        (0.55, [1.0, 0.6, 0.1]),
+        (0.82, [1.0, 0.82, 0.32]),
+        (1.0, [1.0, 0.97, 0.84]),
+    ];
+    let h = unit(heat);
+    let mut out = STOPS[4].1;
+    for pair in STOPS.windows(2) {
+        let ((a, ca), (b, cb)) = (pair[0], pair[1]);
+        if h <= b {
+            out = mixed(ca, cb, (h - a) / (b - a));
+            break;
+        }
+    }
+    match poured {
+        Some(rgb) => {
+            // Its own colour from the front to where it is nearly cold, as a metal of that
+            // colour: white-hot at the front, deeper as it cools, a little gold in it always.
+            let metal = mixed(rgb, out, 0.16).map(|c| c * (0.5 + 0.6 * h).min(1.0));
+            let hot = mixed(metal, [1.0, 0.97, 0.9], (h - 0.78) * 4.0);
+            mixed(out, hot, (h - 0.12) * 5.0)
+        }
+        None => out,
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests {
-    use super::super::Lamps;
-    use super::*;
-    use crate::image::Gray;
-    use crate::room_fields::{Field, Layers};
-
-    /// The fields of a scan whose edges are `edges` and whose depth steps are `steps`.
-    fn scan(edges: &Gray, steps: &Gray) -> RoomFields {
-        let size = (edges.width, edges.height);
-        RoomFields::compute(&Layers {
-            size,
-            edges,
-            off_wall: &Field::new(size.0, size.1),
-            steps,
-            unreached: &Gray::new(size.0, size.1),
-            features: &[],
-            photo: &Rgba::default(),
-            blur: None,
-            projector_per_px: 1.0,
-            reach: None,
-        })
-    }
-
-    /// One edge along row 20 from x 10 to 109 of a 120 by 40 frame.
-    fn line() -> RoomFields {
-        let mut edges = Gray::new(120, 40);
-        for x in 10..110 {
-            edges.set(x, 20, 255);
-        }
-        scan(&edges, &Gray::new(120, 40))
-    }
-
-    #[test]
-    fn a_wave_runs_along_the_seam_not_through_the_air() {
-        let fields = line();
-        let mut k = Kintsugi::new(&fields, 1);
-        // Row 20 (on the edge) and the rows either side (a pixel off it) are seam, and so is
-        // everything within a pixel and a half of its ends: one beyond each end and the two
-        // diagonals there.
-        assert_eq!(k.seam_count(), 300 + 6);
-        assert!(k.arrival_at(60, 20).is_none(), "no wave yet");
-        k.start_wave([10.5, 20.5]);
-        assert_eq!(k.arrival_at(10, 20), Some(0.0));
-        let along = k.arrival_at(60, 20).unwrap();
-        assert!((along - 50.0).abs() < 0.01, "50 px of seam, not {along}");
-        assert!(along < AIR * 50.0, "far less than leaping there");
-        // Later along the seam is later for the wave.
-        let row: Vec<f32> = (10..110).map(|x| k.arrival_at(x, 20).unwrap()).collect();
-        assert!(row.windows(2).all(|p| p[1] > p[0]));
-        assert!(k.arrival_at(60, 5).is_none(), "off the seam");
-        assert!(k.arrival_at(999, 5).is_none());
-    }
-
-    #[test]
-    fn the_crest_moves_along_the_seam_white_hot_and_leaves_it_cooling() {
-        let fields = line();
-        let mut k = Kintsugi::new(&fields, 1);
-        let mut out = Rgba::default();
-        // The first frame starts a wave from the only place it can: a seam pixel. Start our own.
-        k.render(&mut out, &fields, &Drive::default());
-        k.start_wave([10.5, 20.5]);
-        assert!((k.speed() - 24.0).abs() < 1e-3);
-        let brightest = |out: &Rgba| {
-            (0..120)
-                .max_by_key(|x| (out.get(*x, 20)[3], Reverse(*x)))
-                .unwrap()
-        };
-        let mut crests = Vec::new();
-        for _ in 0..2 {
-            // 1 s on (the longest step a frame may take): the crest has run 24 px of seam.
-            k.render(
-                &mut out,
-                &fields,
-                &Drive {
-                    dt: 1.0,
-                    ..Drive::default()
-                },
-            );
-            crests.push((k.crest(), brightest(&out)));
-        }
-        assert!((crests[0].0 - 24.0).abs() < 1e-3, "{crests:?}");
-        assert!((crests[1].0 - 48.0).abs() < 1e-3, "{crests:?}");
-        assert!((crests[0].1 as i32 - 34).abs() <= 1, "{crests:?}");
-        assert!((crests[1].1 as i32 - 58).abs() <= 1, "{crests:?}");
-        // Ahead of the crest the gold only rests; behind it, it is still warm.
-        let at = |x: u32| out.get(x, 20)[3];
-        assert!(at(100) < at(58));
-        assert!(at(50) > at(100), "cooling behind, resting ahead");
-        // Off the seams, true black.
-        assert_eq!(out.get(60, 5), [0, 0, 0, 0]);
-        // The crest is white-hot: more blue in it than in the resting gold.
-        assert!(out.get(58, 20)[2] > out.get(100, 20)[2]);
-    }
-
-    #[test]
-    fn depth_steps_are_seams_and_the_controller_starts_the_wave() {
-        let mut steps = Gray::new(60, 30);
-        for y in 0..30 {
-            steps.set(40, y, 255);
-        }
-        let fields = scan(&Gray::new(60, 30), &steps);
-        let mut k = Kintsugi::new(&fields, 2);
-        assert_eq!(k.seam_count(), 30, "one column of depth step");
-        let mut out = Rgba::default();
-        let drive = Drive {
-            lamps: Lamps::one([40.5, 0.5], [0.0; 3]),
-            dt: 0.1,
-            ..Drive::default()
-        };
-        k.render(&mut out, &fields, &drive);
-        assert_eq!(k.arrival_at(40, 0), Some(0.0), "from the controller");
-        assert_eq!(k.arrival_at(40, 29), Some(29.0));
-        assert!(out.get(40, 15)[3] > 0 && out.get(39, 15)[3] == 0);
-        // Clutter over the seam keeps it dark.
-        let mut kept = fields.clone();
-        kept.clutter_keep = Field::new(60, 30);
-        k.render(&mut out, &kept, &drive);
-        assert!(out.data.chunks_exact(4).all(|p| p[3] == 0));
-        // A trigger pulled starts a new wave; a hand on the seam melts it.
-        let mut people = Gray::new(60, 30);
-        people.set(40, 20, 255);
-        let pulled = Drive {
-            lamps: Lamps::one([40.5, 29.5], [0.0; 3]),
-            trigger: 1.0,
-            people: Some(&people),
-            ..drive
-        };
-        k.render(&mut out, &fields, &pulled);
-        assert_eq!(
-            k.arrival_at(40, 29),
-            Some(0.0),
-            "the new wave starts at the controller"
-        );
-        assert!(out.get(40, 20)[3] > out.get(40, 10)[3]);
-        // Nothing to draw on: nothing drawn.
-        let empty = scan(&Gray::new(20, 10), &Gray::new(20, 10));
-        let mut none = Kintsugi::new(&empty, 1);
-        none.render(&mut out, &empty, &drive);
-        assert_eq!(none.seam_count(), 0);
-        assert!(out.data.iter().all(|v| *v == 0));
-        assert_eq!(none.crest(), 0.0);
-    }
-}
+#[path = "kintsugi_tests.rs"]
+mod tests;
