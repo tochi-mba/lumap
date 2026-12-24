@@ -26,8 +26,8 @@
 //! has them (the `swipe` module). Distances are measured in palms, so none of this depends on how
 //! far the hand is from the camera, how large it is, or which hand it is.
 
-use lumap_core::cammap::{Gesture, OPEN_HOLD, SIGN_HOLD, SIGN_LETS_GO};
 use crate::swipe::{Moves, Swipes};
+use lumap_core::cammap::{Gesture, OPEN_HOLD, SIGN_HOLD, SIGN_LETS_GO};
 use lumap_core::Vec2;
 use std::collections::VecDeque;
 use std::ops::RangeInclusive;

@@ -456,22 +456,19 @@ fn render_paint(
 #[allow(clippy::too_many_arguments)]
 fn render_room_effect(
     state: &mut State,
-    inputs: &Inputs,
-    shadow: &Gray,
+    _inputs: &Inputs,
+    _shadow: &Gray,
     effect: RoomEffect,
-    color: [f32; 4],
+    _color: [f32; 4],
     speed: f32,
     dt: f64,
 ) {
-    let (w, h) = state.size;
-    let scan = inputs.scan.as_deref();
     let pace = if speed.is_finite() {
         f64::from(speed)
     } else {
         0.0
     };
     state.clock += dt * pace;
-    let t = state.clock;
     match effect {
         // Drawn before this is reached: by `light_fx`, `play`, `nature` and `wonders`, from
         // `render`.

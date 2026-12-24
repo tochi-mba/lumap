@@ -187,6 +187,7 @@ fn every_lamp_holds_a_gate_of_its_colour_open_and_feels_it_blow() {
             rgb,
             trigger,
             held: 0.0,
+            shake: 0.0,
         };
         let pull = if i == 20 { 1.0 } else { 0.0 };
         let lamps = [

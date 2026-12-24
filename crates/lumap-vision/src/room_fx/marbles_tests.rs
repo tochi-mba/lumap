@@ -93,6 +93,7 @@ fn each_lamp_shoots_marbles_of_its_colour_and_a_handful_at_its_trigger() {
             rgb,
             trigger,
             held: 0.0,
+            shake: 0.0,
         };
         let pull = if i == 100 { 1.0 } else { 0.0 };
         let lamps: Lamps = [lamp(0, 60.0, red, 0.0), lamp(5, 250.0, blue, pull)]

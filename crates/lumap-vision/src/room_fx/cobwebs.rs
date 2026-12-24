@@ -24,8 +24,9 @@ use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
 use std::f32::consts::{PI, TAU};
 
-/// The most webs spun, and how many of them have a spider.
+/// The most webs spun.
 pub const MOST: usize = 6;
+/// How many of them have a spider.
 pub const SPIDERS: usize = 3;
 /// How many threads run out from a web's corner, the two along its edges among them.
 const THREADS: usize = 7;

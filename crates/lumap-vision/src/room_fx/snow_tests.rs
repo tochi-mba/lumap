@@ -124,6 +124,7 @@ fn each_lamp_melts_the_drift_by_it_in_its_own_colour_and_a_pull_is_a_blast() {
             rgb,
             trigger: if number == 1 { trigger } else { 0.0 },
             held: 0.0,
+            shake: 0.0,
         })
         .collect()
     };

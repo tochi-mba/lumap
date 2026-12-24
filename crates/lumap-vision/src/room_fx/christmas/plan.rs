@@ -42,7 +42,7 @@ impl Frame {
 
     /// Whether the level rail `r` is one of its own sides.
     fn owns(&self, r: &Rail, u: f32) -> bool {
-        let y = (r.a[1] + r.b[1]) / 2.0;
+        let y = f32::midpoint(r.a[1], r.b[1]);
         let on = (y - self.y0).abs() < 9.0 * u || (y - self.y1).abs() < 9.0 * u;
         on && r.a[0] < self.x1 && r.b[0] > self.x0
     }
@@ -191,10 +191,10 @@ fn frames(rails: &[Rail], w: f32, h: f32, u: f32) -> Vec<Frame> {
             if wide < 18.0 * u || wide > 0.45 * w || (l.a[1] - r.a[1]).abs() > 12.0 * u {
                 continue;
             }
-            let (top, low) = ((l.a[1] + r.a[1]) / 2.0, (l.b[1] + r.b[1]) / 2.0);
+            let (top, low) = (f32::midpoint(l.a[1], r.a[1]), f32::midpoint(l.b[1], r.b[1]));
             let joined = |y: f32| {
                 rails.iter().filter(|v| v.is_level()).any(|v| {
-                    let on = ((v.a[1] + v.b[1]) / 2.0 - y).abs() < 9.0 * u;
+                    let on = (f32::midpoint(v.a[1], v.b[1]) - y).abs() < 9.0 * u;
                     let over = v.b[0].min(r.a[0]) - v.a[0].max(l.a[0]) > 0.6 * wide;
                     on && over && v.b[0] - v.a[0] < wide + 30.0 * u
                 })
@@ -204,9 +204,9 @@ fn frames(rails: &[Rail], w: f32, h: f32, u: f32) -> Vec<Frame> {
                 continue;
             }
             let frame = Frame {
-                x0: (l.a[0] + l.b[0]) / 2.0,
+                x0: f32::midpoint(l.a[0], l.b[0]),
                 y0: top,
-                x1: (r.a[0] + r.b[0]) / 2.0,
+                x1: f32::midpoint(r.a[0], r.b[0]),
                 y1: low,
                 door,
             };
@@ -288,7 +288,7 @@ fn barest(taken: &Taken, rails: &[Rail], u: f32) -> Option<Spot> {
     let ledges = rails.iter().filter(|r| r.is_level());
     // The picture fades out at its border: the tree keeps clear of it.
     let floor = (h * 0.965, 0.03 * w, 0.97 * w, 1.05);
-    let stands = ledges.map(|r| ((r.a[1] + r.b[1]) / 2.0 - u, r.a[0], r.b[0], 0.6));
+    let stands = ledges.map(|r| (f32::midpoint(r.a[1], r.b[1]) - u, r.a[0], r.b[0], 0.6));
     let mut best: Option<(f32, Spot)> = None;
     for (base, left, right, room) in std::iter::once(floor).chain(stands) {
         for step in 0..15u8 {
@@ -459,7 +459,7 @@ impl Plan {
                 continue;
             }
             let size = ((f.x1 - f.x0) * 0.30).min(30.0 * u);
-            let (cx, cy) = ((f.x0 + f.x1) / 2.0, f.y0 + size * 1.9);
+            let (cx, cy) = (f32::midpoint(f.x0, f.x1), f.y0 + size * 1.9);
             let round = |i: u8| {
                 let a = -FRAC_PI_2 + TAU * f32::from(i) / 48.0;
                 [cx + size * a.cos(), cy + size * a.sin()]

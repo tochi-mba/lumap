@@ -239,19 +239,19 @@ fn a_beat_starts_a_wave_of_gold_at_the_default_reactivity() {
         for _ in 0..25 {
             gold.render(&mut out, &f, &quiet);
         }
-        let before = gold.crest();
+        let before = gold.pours();
         let beat = LightDrive {
             audio: HALF * raw_beat,
             raw_beat,
             ..quiet
         };
         gold.render(&mut out, &f, &beat);
-        (before, gold.crest())
+        (before, gold.pours())
     };
     let (before, after) = run(1.0);
-    assert!(before > 0.0 && after == 0.0, "{before} then {after}");
+    assert!(after >= before && after > 0, "{before} then {after}");
     let (before, after) = run(0.0);
-    assert!(after > before, "with no beat the wave runs on");
+    assert!(after <= before, "with no beat no new pour starts");
     // Not a number is no beat.
     let odd = LightDrive {
         raw_beat: f32::NAN,

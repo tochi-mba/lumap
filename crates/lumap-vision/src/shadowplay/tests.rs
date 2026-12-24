@@ -306,6 +306,7 @@ fn every_lamp_has_a_player_of_its_colour_and_feels_its_trigger() {
         rgb,
         trigger,
         held: 0.0,
+        shake: 0.0,
     };
     for monsters in [false, true] {
         let mut play = ShadowPlay::new(320, 180);

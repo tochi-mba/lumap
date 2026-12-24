@@ -262,6 +262,7 @@ fn signals(scene: Scene, t: f64) -> LiveSignals {
                 rgb: [1.0, 0.2, 0.75],
                 trigger,
                 held: 0.0,
+                shake: 0.0,
             };
             out.lamps = std::iter::once(lamp).collect();
         }

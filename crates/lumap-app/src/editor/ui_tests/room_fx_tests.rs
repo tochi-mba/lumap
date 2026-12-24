@@ -365,7 +365,12 @@ fn the_room_comes_apart_shows_its_own_settings_and_two_colours_only_when_asked()
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
     set_test_preview(&mut h, &id);
-    for slider in ["How wild", "How many points", "Stays apart for", "Intensity"] {
+    for slider in [
+        "How wild",
+        "How many points",
+        "Stays apart for",
+        "Intensity",
+    ] {
         assert!(
             h.query_by_role_and_label(Role::Slider, slider).is_some(),
             "{slider}"

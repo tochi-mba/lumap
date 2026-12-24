@@ -67,7 +67,11 @@ impl Flow {
             }
             let k = 1.0 / (2.0 * scale);
             let lift = &self.lift;
-            let into = if front { &mut self.front } else { &mut self.back };
+            let into = if front {
+                &mut self.front
+            } else {
+                &mut self.back
+            };
             for (i, v) in into.iter_mut().enumerate() {
                 let at = (i / across + 1) * wide + i % across + 1;
                 *v = [
@@ -82,7 +86,10 @@ impl Flow {
                     let at = (i / across + 1) * wide + i % across + 1;
                     let up = lift[at] * 4.5;
                     let off = up.round() - up;
-                    let (gx, gy) = (lift[at + 1] - lift[at - 1], lift[at + wide] - lift[at - wide]);
+                    let (gx, gy) = (
+                        lift[at + 1] - lift[at - 1],
+                        lift[at + wide] - lift[at - wide],
+                    );
                     let steep = gx.hypot(gy).max(0.02);
                     *v = [gx / steep * off * 2.0, gy / steep * off * 2.0];
                     let (x, y) = ((i % across) as f32 * 0.13, (i / across) as f32 * 0.13);
@@ -189,7 +196,11 @@ impl World {
                     if r.a[0] <= r.b[0] {
                         *r
                     } else {
-                        Rail { a: r.b, b: r.a, ..*r }
+                        Rail {
+                            a: r.b,
+                            b: r.a,
+                            ..*r
+                        }
                     }
                 })
                 .collect(),
@@ -322,7 +333,11 @@ impl World {
                 let turn = arm + 2.6 * r.ln() * story.turn + loose + spin * (1.3 - 0.6 * r);
                 let thick = (b * 3.0).fract() - 0.5;
                 let (s, co) = turn.sin_cos();
-                (co * r * 0.62, s * r * 0.24 + co * r * 0.1 + thick * 0.05 * (1.2 - r), s * r)
+                (
+                    co * r * 0.62,
+                    s * r * 0.24 + co * r * 0.1 + thick * 0.05 * (1.2 - r),
+                    s * r,
+                )
             }
             Shape::Ball => {
                 let up = 1.0 - 2.0 * a;
@@ -330,7 +345,11 @@ impl World {
                 let turn = b * TAU + spin;
                 let deep = if c < 0.8 { 1.0 } else { c };
                 let (s, co) = turn.sin_cos();
-                (co * round * 0.36 * deep, up * 0.36 * deep + s * round * 0.09, s * round * deep)
+                (
+                    co * round * 0.36 * deep,
+                    up * 0.36 * deep + s * round * 0.09,
+                    s * round * deep,
+                )
             }
             Shape::Knot => {
                 let q = a * TAU;
@@ -434,7 +453,11 @@ impl World {
             if before <= top + 0.5 && p.p[1] >= top {
                 p.p[1] = top;
                 p.v[1] = 0.0;
-                let way = if along + (p.dice[1] - 0.5) * 0.5 < 0.5 { -1.0 } else { 1.0 };
+                let way = if along + (p.dice[1] - 0.5) * 0.5 < 0.5 {
+                    -1.0
+                } else {
+                    1.0
+                };
                 p.v[0] += way * self.h * 0.03;
             }
         }

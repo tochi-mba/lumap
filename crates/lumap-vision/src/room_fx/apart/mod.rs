@@ -25,9 +25,15 @@ use story::{Act, Plan, Story, Way};
 
 /// TIMING
 #[doc(hidden)]
-pub static TT: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4]; // TIMING
+pub static TT: [std::sync::atomic::AtomicU64; 4] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 4]; // TIMING
 #[doc(hidden)] // TIMING
-pub fn tt(i: usize, s: std::time::Instant) { TT[i].fetch_add(s.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); } // TIMING
+pub fn tt(i: usize, s: std::time::Instant) {
+    TT[i].fetch_add(
+        s.elapsed().as_nanos() as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+} // TIMING
 
 /// The most points there are.
 pub const MOST_POINTS: usize = 40_000;
@@ -137,7 +143,13 @@ impl RoomApart {
         let door = openings
             .iter()
             .filter(|o| o.iter().all(|v| v.is_finite()))
-            .map(|o| ([(o[0] + o[2]) / 2.0, (o[1] + o[3]) / 2.0], o[2] - o[0], o[3] - o[1]))
+            .map(|o| {
+                (
+                    [f32::midpoint(o[0], o[2]), f32::midpoint(o[1], o[3])],
+                    o[2] - o[0],
+                    o[3] - o[1],
+                )
+            })
             .filter(|(at, ow, oh)| {
                 let inside = at[0] > w * 0.08 && at[0] < w * 0.92 && at[1] > h * 0.08;
                 inside && *ow > h * 0.12 && *oh > h * 0.12 && *ow < w * 0.45 && *oh < h * 0.97
@@ -198,11 +210,18 @@ impl RoomApart {
     }
 
     /// Moves on by `drive.dt` and draws the frame into `out`.
-    pub fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>, look: &ApartLook) {
+    pub fn render(
+        &mut self,
+        out: &mut Rgba,
+        fields: &RoomFields,
+        drive: &Drive<'_>,
+        look: &ApartLook,
+    ) {
         self.plan = Plan::whole(look.apart);
         let s0 = std::time::Instant::now(); // TIMING
         self.step(drive.step(), drive, look);
-        tt(0, s0); let s0 = std::time::Instant::now(); // TIMING
+        tt(0, s0);
+        let s0 = std::time::Instant::now(); // TIMING
         self.draw(out, drive, look);
         tt(1, s0); // TIMING
         apply_clutter_mask(out, fields, drive.respect_clutter);
@@ -308,7 +327,11 @@ impl RoomApart {
             dt: TICK,
             wild: share(look.wild),
             loud: self.loud,
-            kick: if beat { 0.25 + 0.9 * share(drive.audio) } else { 0.0 },
+            kick: if beat {
+                0.25 + 0.9 * share(drive.audio)
+            } else {
+                0.0
+            },
             people: drive.people_at(self.size.0, self.size.1),
             hold: (self.plan.apart * 0.3).clamp(1.8, 5.5),
         };
@@ -346,7 +369,9 @@ impl RoomApart {
                     }
                 }
             }
-            Act::Burst => self.world.burst(&mut self.points, &self.story, share(look.wild)),
+            Act::Burst => self
+                .world
+                .burst(&mut self.points, &self.story, share(look.wild)),
             Act::Home => {
                 for p in &mut self.points {
                     // The far wall first, then what stands in front of it.
@@ -405,7 +430,10 @@ impl RoomApart {
                 (Way::Swallow, Some((door, _))) => door,
                 _ => [w * 0.5, h * 0.5],
             },
-            sway: [(now * 0.37).sin() * h * 0.07, (now * 0.29).cos() * h * 0.035],
+            sway: [
+                (now * 0.37).sin() * h * 0.07,
+                (now * 0.29).cos() * h * 0.035,
+            ],
             shiver: if self.story.act == Act::Shiver {
                 unit * 1.6 * share(at / self.plan.shiver).powi(2)
             } else {
@@ -423,24 +451,29 @@ impl RoomApart {
 
     /// The colour of point `p`: its own place's, the air's, or that of who holds it.
     fn colour(&self, p: &Point, view: &View, look: &ApartLook) -> [f32; 3] {
-        let blend = |a: [f32; 3], b: [f32; 3], k: f32| std::array::from_fn(|c| a[c] + (b[c] - a[c]) * k);
+        let blend =
+            |a: [f32; 3], b: [f32; 3], k: f32| std::array::from_fn(|c| a[c] + (b[c] - a[c]) * k);
         let mut rgb: [f32; 3] = if look.own_colours {
             p.rgb
         } else {
             blend(view.tint, look.second, p.tone)
         };
         if p.aired > 0.01 {
-            let in_air = if !look.own_colours {
-                blend(view.tint, look.second, p.air)
-            } else {
+            let in_air = if look.own_colours {
                 self.air[((p.air * points::AIR as f32) as usize).min(points::AIR - 1)]
+            } else {
+                blend(view.tint, look.second, p.air)
             };
             rgb = blend(rgb, in_air, p.aired * 0.85);
         }
         if p.lent_by > 0.01 {
             // Not one flat colour: some burn nearly white, some keep a little of their own.
             let hot = 0.45 * p.dice[0].powi(3);
-            rgb = blend(rgb, p.lent.map(|c| c + (1.0 - c) * hot), p.lent_by.min(0.88));
+            rgb = blend(
+                rgb,
+                p.lent.map(|c| c + (1.0 - c) * hot),
+                p.lent_by.min(0.88),
+            );
         }
         rgb
     }
@@ -534,7 +567,8 @@ impl RoomApart {
             }
         }
         // The wall itself, for a breath: the real room is there again.
-        self.light.ring(heart, r, h * 0.1, [0.2, 0.18, 0.15].map(|c| c * fade), 0.6);
+        self.light
+            .ring(heart, r, h * 0.1, [0.2, 0.18, 0.15].map(|c| c * fade), 0.6);
     }
 }
 

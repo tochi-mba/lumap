@@ -10,8 +10,8 @@
 
 use super::fields::fields_for;
 use super::{solids, Inputs};
-use lumap_core::haptics::RumblePulse;
 use crate::scan::ScanData;
+use lumap_core::haptics::RumblePulse;
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_sources::glyphs;
 use lumap_vision::letters::{LetterRain, Shape};

@@ -15,7 +15,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::{Project, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_session::scan::surface::{self, seen, text_readability_score};
-use lumap_session::scan::text_bands::suggest_text_bands;
+use lumap_session::scan::text_bands;
 use lumap_session::scan::ScanData;
 use serde_json::json;
 use std::path::Path;
@@ -66,10 +66,11 @@ fn snap_trial(scan: &ScanData, s: &Surface, right: &[Vec2; 4], size: (f64, f64))
                     q.corners = bad;
                 }
                 let start = apart(&bad, right, size);
-                let end = surface::snap_surface_to_edges(scan, &tried, REACH).map_or(start, |p| {
-                    moved += 1;
-                    apart(&p.map(|[x, y]| Vec2::new(x, y)), right, size)
-                });
+                let end =
+                    surface::snap_surface_to_edges(scan, &tried, Some(REACH)).map_or(start, |p| {
+                        moved += 1;
+                        apart(&p.corners.map(|[x, y]| Vec2::new(x, y)), right, size)
+                    });
                 before += start;
                 after += end;
             }
@@ -108,9 +109,10 @@ fn one(folder: &Path) -> Result<serde_json::Value> {
                    "points": f.points.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>()})
         })
         .collect();
-    let bands: Vec<_> = suggest_text_bands(&scan, 48, 3)
+    let bands: Vec<_> = text_bands::find(&scan, &[], None, &|_| None, 48)
+        .places
         .iter()
-        .map(|b| json!({"rect": b.rect, "label": b.label}))
+        .map(|b| json!({"corners": b.corners.map(|p| [p.x, p.y]), "words": b.words}))
         .collect();
     let edges: Vec<_> = scan
         .features

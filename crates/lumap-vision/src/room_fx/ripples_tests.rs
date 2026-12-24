@@ -236,6 +236,7 @@ fn each_lamp_stirs_its_own_colour_and_feels_the_others_splash() {
             rgb,
             trigger,
             held: 0.0,
+            shake: 0.0,
         })
         .collect(),
         ..Drive::quiet(&f, &people, 0.0)

@@ -11,7 +11,6 @@ use crate::status::canvas::{self, Canvas, Ink, TextMask, Tiles, Writing, TILE};
 use crate::Frame;
 use ab_glyph::FontRef;
 use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
 use std::sync::Arc;
 
 /// How long the short side of every scene is, in the units a widget draws in, however many

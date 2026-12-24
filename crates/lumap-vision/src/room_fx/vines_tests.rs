@@ -222,6 +222,7 @@ fn it_flowers_for_each_lamp_and_a_pull_bursts_only_those() {
             rgb,
             trigger: if number == 1 { trigger } else { 0.0 },
             held: 0.0,
+            shake: 0.0,
         })
         .collect(),
         ..Drive::quiet(&f, &people, 1.0)

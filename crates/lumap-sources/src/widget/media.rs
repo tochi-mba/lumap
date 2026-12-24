@@ -182,7 +182,10 @@ pub(crate) fn oscilloscope(c: &mut Ctx<'_, '_>) {
         (c.b.body[1] + c.b.body[3]) * 0.5,
     );
     let size = 0.25 + 0.75 * level(c).clamp(0.0, 1.0);
-    let (ax, ay) = ((c.b.body[2] - c.b.body[0]) * 0.46 * size, (c.b.body[3] - c.b.body[1]) * 0.44 * size);
+    let (ax, ay) = (
+        (c.b.body[2] - c.b.body[0]) * 0.46 * size,
+        (c.b.body[3] - c.b.body[1]) * 0.44 * size,
+    );
     let bass = c.live.pulse.clamped().bass;
     let s = c.look.stroke;
     let t = c.time.elapsed as f32;

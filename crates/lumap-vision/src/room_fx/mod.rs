@@ -3,8 +3,8 @@
 
 pub mod fx_kit;
 mod lamps;
-mod steady_mask;
 pub(crate) mod play_kit;
+mod steady_mask;
 pub use lamps::{Lamp, Lamps, MAX_LAMPS};
 
 // At play

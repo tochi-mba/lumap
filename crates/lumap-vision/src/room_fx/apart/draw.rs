@@ -194,7 +194,8 @@ impl Light {
             }
             px[3] = top;
         }
-        super::tt(2, s0); let s0 = std::time::Instant::now(); // TIMING
+        super::tt(2, s0);
+        let s0 = std::time::Instant::now(); // TIMING
         self.bloom.finish(out, glow);
         super::tt(3, s0); // TIMING
     }

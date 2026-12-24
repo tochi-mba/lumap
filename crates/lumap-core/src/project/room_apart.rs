@@ -183,7 +183,13 @@ mod tests {
     #[test]
     fn the_defaults_stay_out_of_a_file_and_the_rest_comes_back() {
         let plain = show(ApartTuning::default()).to_toml().unwrap();
-        for name in ["wildness", "points", "apart_seconds", "room_colors", "second_color"] {
+        for name in [
+            "wildness",
+            "points",
+            "apart_seconds",
+            "room_colors",
+            "second_color",
+        ] {
             assert!(!plain.contains(name), "{name}");
         }
         let set = ApartTuning {

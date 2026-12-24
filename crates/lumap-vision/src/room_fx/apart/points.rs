@@ -231,11 +231,12 @@ pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; AIR] {
     let mut hues = [0.58f32, 0.93, 0.1];
     let all: f32 = found.iter().sum();
     for hue in &mut hues {
-        let (i, most) = found
-            .iter()
-            .copied()
-            .enumerate()
-            .fold((0, 0.0), |m, v| if v.1 > m.1 { v } else { m });
+        let (i, most) =
+            found
+                .iter()
+                .copied()
+                .enumerate()
+                .fold((0, 0.0), |m, v| if v.1 > m.1 { v } else { m });
         if most * 25.0 < all || most <= 0.0 || all * 40.0 < points.len() as f32 {
             continue;
         }
@@ -251,7 +252,11 @@ pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; AIR] {
     // Round the wheel from one to the next, the short way: straight through would be grey.
     std::array::from_fn(|i| {
         let k = i as f32 / (AIR - 1) as f32 * 2.0;
-        let (from, to, k) = if k < 1.0 { (hues[0], hues[1], k) } else { (hues[1], hues[2], k - 1.0) };
+        let (from, to, k) = if k < 1.0 {
+            (hues[0], hues[1], k)
+        } else {
+            (hues[1], hues[2], k - 1.0)
+        };
         let way = (to - from + 0.5).rem_euclid(1.0) - 0.5;
         light::hsv(f64::from((from + way * k).rem_euclid(1.0)), 0.76, 1.0)
     })
@@ -271,12 +276,7 @@ pub(super) fn cloud(x: f32, y: f32, seed: u64) -> f32 {
 
 /// The points of the room in `fields`, seen in `photo`, at most `most` of them, in an order in
 /// which the first few already show the whole room.
-pub(super) fn choose(
-    fields: &RoomFields,
-    photo: &Rgba,
-    most: usize,
-    seed: u64,
-) -> Vec<Point> {
+pub(super) fn choose(fields: &RoomFields, photo: &Rgba, most: usize, seed: u64) -> Vec<Point> {
     let (w, h) = (fields.width, fields.height);
     let n = w as usize * h as usize;
     if n == 0 || fields.edge_dt.data.len() != n || fields.steps_proj.data.len() != n {
@@ -320,7 +320,11 @@ pub(super) fn choose(
             }
             // On a bare wall the fill is the picture: drifts of stars, thick and thin.
             let drift = cloud(x as f32 / scale, y as f32 / scale, seed);
-            let fill = if poor { 0.02 + 0.22 * drift.powi(3) } else { FILL * (0.4 + 1.2 * drift) };
+            let fill = if poor {
+                0.02 + 0.22 * drift.powi(3)
+            } else {
+                FILL * (0.4 + 1.2 * drift)
+            };
             want.data[i] = want.data[i].max(fill);
         }
     }

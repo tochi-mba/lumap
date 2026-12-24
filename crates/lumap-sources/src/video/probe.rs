@@ -219,9 +219,9 @@ pub struct ColorInfo {
 /// A film with transparency kept in a second, hidden picture that ffmpeg's own decoder drops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClearVpx {
-    /// VP8 in a WebM.
+    /// VP8 in a `WebM`.
     Vp8,
-    /// VP9 in a WebM.
+    /// VP9 in a `WebM`.
     Vp9,
 }
 
@@ -559,7 +559,7 @@ fn is_untagged_hd(stream: &serde_json::Value, w: u32, h: u32) -> bool {
         && (h >= 720 || w >= 1280)
 }
 
-/// The kind of see-through WebM film a stream is: its `alpha_mode` tag says 1.
+/// The kind of see-through `WebM` film a stream is: its `alpha_mode` tag says 1.
 fn extract_clear_vpx(stream: &serde_json::Value) -> Option<ClearVpx> {
     let tags = stream.get("tags")?.as_object()?;
     let clear = tags.iter().any(|(key, value)| {

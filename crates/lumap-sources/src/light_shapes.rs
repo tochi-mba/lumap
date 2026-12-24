@@ -164,7 +164,7 @@ impl Falloff {
             LightShape::PictureLight => {
                 // A lamp on an arm above: brightest under it, and wider and dimmer on its way
                 // down.
-                let down = (v + 1.0) / 2.0;
+                let down = f64::midpoint(v, 1.0);
                 let beam = u / (0.85 + 0.6 * down);
                 let fall = (1.0 + 1.1 * down).powi(-2);
                 fall * (-1.2 * beam * beam).exp() * inside((0.2 * self.soft).min(0.5))

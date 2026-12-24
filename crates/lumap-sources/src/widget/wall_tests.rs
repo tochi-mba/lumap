@@ -160,7 +160,7 @@ fn a_new_note_gives_way_smoothly_and_then_the_wall_rests() {
     let mut src = held(cfg.clone());
     let first = src.frame(1.0).unwrap();
     assert!(
-        std::sync::Arc::ptr_eq(&first, &src.frame(2.5).unwrap()),
+        Arc::ptr_eq(&first, &src.frame(2.5).unwrap()),
         "nothing is painted at rest"
     );
     cfg.text = "Dinner is ready".into();
@@ -168,7 +168,7 @@ fn a_new_note_gives_way_smoothly_and_then_the_wall_rests() {
     let mut seen = vec![first];
     for i in 0..60 {
         let f = src.frame(3.0 + f64::from(i) / 60.0).unwrap();
-        if !std::sync::Arc::ptr_eq(seen.last().unwrap(), &f) {
+        if !Arc::ptr_eq(seen.last().unwrap(), &f) {
             seen.push(f);
         }
     }
@@ -178,7 +178,7 @@ fn a_new_note_gives_way_smoothly_and_then_the_wall_rests() {
         "about 0.4 s at 30 a second: {moved}"
     );
     let last = seen.last().unwrap();
-    assert!(std::sync::Arc::ptr_eq(last, &src.frame(9.0).unwrap()));
+    assert!(Arc::ptr_eq(last, &src.frame(9.0).unwrap()));
 }
 
 #[test]

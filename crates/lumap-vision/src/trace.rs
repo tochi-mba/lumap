@@ -451,7 +451,7 @@ impl Trace {
         }
         if heard.beat {
             self.rush = self.rush.max(0.5 + 1.2 * audio);
-            for _ in 0..1 + (audio * 7.0) as usize {
+            for _ in 0..=((audio * 7.0) as usize) {
                 self.light_up(0.5 + 0.5 * audio);
             }
         } else if self.rng.unit() < 0.35 * dt {

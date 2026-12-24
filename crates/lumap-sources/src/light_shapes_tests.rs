@@ -77,7 +77,7 @@ fn a_light_that_fills_a_wall_has_no_crease_in_its_corners() {
                     .sum::<f64>()
                     / 64.0
             };
-            let bend = mean(d, d) - (mean(d - 6, d + 6) + mean(d + 6, d - 6)) / 2.0;
+            let bend = mean(d, d) - f64::midpoint(mean(d - 6, d + 6), mean(d + 6, d - 6));
             assert!(bend < 14.0, "{shape:?} at {d}: {bend}");
         }
     }
@@ -255,7 +255,7 @@ fn the_evening_warms_the_light_and_leaves_no_brown_on_the_wall() {
 fn an_old_light_keeps_its_look_to_the_last_pixel() {
     let mut p = show(LightSettings::default());
     // As an older lumap wrote it.
-    let old: lumap_core::lamps::ExtraTable = serde_json::from_value(serde_json::json!({
+    let old: ExtraTable = serde_json::from_value(serde_json::json!({
         "lamp": { "warmth_k": 2400.0, "soft_edge_pct": 15.0 }
     }))
     .unwrap();

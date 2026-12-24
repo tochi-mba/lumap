@@ -92,6 +92,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::float_cmp)]
     fn a_show_saved_with_a_white_dome_opens_dark_and_keeps_its_settings() {
         let old = old_show();
         let back = Project::from_toml(&old.to_toml().unwrap()).unwrap();
@@ -105,6 +106,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::float_cmp)]
     fn a_cue_or_a_fader_cannot_light_a_stand_in() {
         let mut p = old_show();
         darken(&mut p);

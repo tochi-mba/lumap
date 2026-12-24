@@ -398,9 +398,7 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         assert_eq!((frame.width, frame.height), (106, 60), "{effect:?}");
         let solid = state.solids.as_ref().unwrap();
         assert!(solid.get(50, 40) > 0, "{effect:?}: the scan's long line");
-        let snow = state.snow.as_ref().is_some_and(|w| !w.is_empty());
-        assert_eq!(snow, effect == RoomEffect::Snow, "{effect:?}");
-        assert_eq!(state.play.is_some(), effect != RoomEffect::Snow);
+        assert!(state.play.is_some(), "{effect:?}");
         assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0), "{effect:?}");
     }
 }

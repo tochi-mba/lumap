@@ -341,7 +341,7 @@ pub(super) fn stroke(
 ) {
     let d = [b[0] - a[0], b[1] - a[1]];
     let long = (d[0] * d[0] + d[1] * d[1]).max(1e-6);
-    let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let middle = [f32::midpoint(a[0], b[0]), f32::midpoint(a[1], b[1])];
     let (rx, ry) = (d[0].abs() / 2.0 + half + 1.0, d[1].abs() / 2.0 + half + 1.0);
     on.each(middle, rx, ry, |on, dx, dy, i| {
         let (x, y) = (dx + d[0] / 2.0, dy + d[1] / 2.0);

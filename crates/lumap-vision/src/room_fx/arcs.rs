@@ -219,7 +219,7 @@ impl RoomArcs {
             let mut best: Option<(f32, usize)> = None;
             for (i, n) in self.nodes.iter().enumerate() {
                 let d = dist(*n, p);
-                let after = d > last.0 || (d <= last.0 && d >= last.0 && i > last.1);
+                let after = d > last.0 || (d == last.0 && i > last.1);
                 if i != last.1 && after && best.is_none_or(|b| d < b.0) {
                     best = Some((d, i));
                 }

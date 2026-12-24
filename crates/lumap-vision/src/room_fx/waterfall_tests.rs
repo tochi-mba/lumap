@@ -152,6 +152,7 @@ fn water_parts_round_each_lamp_and_carries_its_colour_down() {
             rgb,
             trigger: if number == 1 { trigger } else { 0.0 },
             held: 0.0,
+            shake: 0.0,
         })
         .collect::<Lamps>(),
         ..Drive::quiet(&f, &people, 1.0)

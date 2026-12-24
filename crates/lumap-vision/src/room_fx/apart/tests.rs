@@ -105,7 +105,10 @@ fn every_point_leaves_and_lands_on_its_own_place_exactly_whichever_way_it_goes()
         run_until(&mut fx, &fields, &step, |fx| fx.story.act == Act::Drift);
         ways.push(fx.story.way);
         let (out, far) = fx.astray();
-        assert!(out > fx.points.len() * 9 / 10 && far > 10.0, "{out} by {far}");
+        assert!(
+            out > fx.points.len() * 9 / 10 && far > 10.0,
+            "{out} by {far}"
+        );
         run_until(&mut fx, &fields, &step, |fx| fx.story.act == Act::Lock);
         // Not near: on it, bit for bit.
         assert_eq!(fx.astray(), (0, 0.0), "{:?}", fx.story.way);
@@ -159,10 +162,7 @@ fn points_stand_close_on_edges_and_thin_on_the_plain_wall() {
     let near_edges = fields.edge_dt.data.iter().filter(|d| **d < 2.0).count();
     let plain = fx.points.len() - edgy;
     let bare = fields.edge_dt.data.len() - near_edges;
-    let (thick, thin) = (
-        edgy as f32 / near_edges as f32,
-        plain as f32 / bare as f32,
-    );
+    let (thick, thin) = (edgy as f32 / near_edges as f32, plain as f32 / bare as f32);
     assert!(thick > thin * 3.0, "{thick} on edges, {thin} between");
     assert!(plain > 0, "but the wall is not empty");
 }
@@ -189,9 +189,7 @@ fn several_controllers_each_gather_their_own_share_in_their_own_colour() {
     };
     run_until(&mut fx, &fields, &both, |fx| fx.story.act == Act::Drift);
     let round = |at: [f32; 2], colour: usize| {
-        let near = |p: &&Point| {
-            (p.p[0] - at[0]).hypot(p.p[1] - at[1]) < 22.0 && p.lent_by > 0.5
-        };
+        let near = |p: &&Point| (p.p[0] - at[0]).hypot(p.p[1] - at[1]) < 22.0 && p.lent_by > 0.5;
         let held: Vec<&Point> = fx.points.iter().filter(near).collect();
         let own = held.iter().filter(|p| p.lent[colour] > 0.6).count();
         (held.len(), own)
@@ -238,14 +236,19 @@ fn a_shake_throws_and_a_crowd_that_lands_is_felt_by_the_controller_it_lands_roun
     };
     run_until(&mut fx, &fields, &still, |fx| fx.story.act == Act::Drift);
     let speed = |fx: &RoomApart| {
-        let near = fx.points.iter().filter(|p| {
-            (p.p[0] - 50.0).hypot(p.p[1] - 40.0) < 30.0
-        });
+        let near = fx
+            .points
+            .iter()
+            .filter(|p| (p.p[0] - 50.0).hypot(p.p[1] - 40.0) < 30.0);
         near.map(|p| p.v[0].hypot(p.v[1])).fold(0.0, f32::max)
     };
     let before = speed(&fx);
     let shaken = Drive {
-        lamps: still.lamps.iter().map(|l| Lamp { shake: 1.0, ..*l }).collect(),
+        lamps: still
+            .lamps
+            .iter()
+            .map(|l| Lamp { shake: 1.0, ..*l })
+            .collect(),
         ..still
     };
     let mut out = Rgba::default();
@@ -290,7 +293,10 @@ fn it_never_grows_and_a_frame_s_work_has_a_ceiling() {
     let (mut fx, fields) = effect(4);
     let loud = Drive {
         audio: 1.0,
-        lamps: lamps(&[(0, [50.0, 40.0], [1.0; 3], 1.0), (1, [120.0, 60.0], [1.0; 3], 0.2)]),
+        lamps: lamps(&[
+            (0, [50.0, 40.0], [1.0; 3], 1.0),
+            (1, [120.0, 60.0], [1.0; 3], 0.2),
+        ]),
         ..drive(1.0 / 30.0)
     };
     let wild = ApartLook { wild: 1.0, ..LOOK };
@@ -342,7 +348,10 @@ fn the_beat_turns_the_page_and_silence_does_not_wait_for_one() {
     let Some((at, on_beat)) = left else {
         panic!("it never left");
     };
-    assert!(on_beat && at >= silent && at <= silent + 40, "{at} after {silent}");
+    assert!(
+        on_beat && at >= silent && at <= silent + 40,
+        "{at} after {silent}"
+    );
 }
 
 #[test]
@@ -356,7 +365,10 @@ fn the_short_version_starts_and_ends_whole_and_may_be_skipped_through() {
         most = most.max(fx.astray().0);
         assert!(clear_is_black(&out));
     }
-    assert!(most > fx.points.len() * 9 / 10, "all of it came off: {most}");
+    assert!(
+        most > fx.points.len() * 9 / 10,
+        "all of it came off: {most}"
+    );
     assert_eq!(fx.astray().0, 0, "and all of it is home");
     assert!(lit(&out) > 200, "still lit at the end");
     // Back to the start, then straight to the end, with a controller standing in it.

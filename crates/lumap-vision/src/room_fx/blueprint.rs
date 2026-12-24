@@ -722,13 +722,7 @@ impl Wonder for Blueprint {
         }
         self.measure_lamps(out, fields, drive, marked);
         let lit_up = self.lit_up();
-        finish_glowing(
-            out,
-            fields,
-            drive,
-            &mut self.bloom,
-            0.8 + 0.8 * lit_up,
-        );
+        finish_glowing(out, fields, drive, &mut self.bloom, 0.8 + 0.8 * lit_up);
     }
 }
 

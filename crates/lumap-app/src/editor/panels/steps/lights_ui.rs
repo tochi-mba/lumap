@@ -1,9 +1,9 @@
 //! The Library's lights: their tiles, putting one on a surface, and the card with a light's
 //! brightness, warmth and softness.
 
-use super::super::param_menu::{moved, param_menu};
 use super::super::super::{Editor, Selection};
 use super::super::finish_drag;
+use super::super::param_menu::{moved, param_menu};
 use super::content::{LibraryState, Tile, PREVIEW_EVERY};
 use super::content_drop::TAG_ONE_SURFACE;
 use super::library_menu::LibraryMenu;

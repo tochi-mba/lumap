@@ -105,7 +105,7 @@ fn main() {
     report("Room wave tank", &mut times);
 
     let mut portals = ShadowPortals::new(&fields, 7);
-    let contours = Topography::new(&fields);
+    let mut contours = Topography::new(&fields, 19);
     times.clear();
     for f in 0..FRAMES {
         let drive = LightDrive {
