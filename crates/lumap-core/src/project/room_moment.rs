@@ -18,6 +18,7 @@ impl RoomEffect {
             Self::Fireflies => Some("A ring of light spreads out through the fireflies."),
             Self::SecondAgo => Some("Everybody on the wall moves as one, then falls apart again."),
             Self::KeepShadow => None,
+            Self::Stillness => None,
             _ => None,
         }
     }

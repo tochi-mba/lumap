@@ -63,5 +63,9 @@ required-features = ["test-sandbox"]
 name = "river_sheet"
 required-features = ["test-sandbox"]
 
+[[example]]
+name = "stillness_sheet"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

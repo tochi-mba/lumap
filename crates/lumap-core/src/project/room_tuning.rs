@@ -41,6 +41,18 @@ pub struct RoomTuning {
     pub apart: ApartTuning,
 }
 
+impl super::RoomEffect {
+    /// The tuning it starts with when a person adds it. *Hold still* is about people, so it
+    /// starts with the camera's reaction on; every other effect as [`RoomTuning::default`].
+    #[must_use]
+    pub fn start_tuning(self) -> RoomTuning {
+        RoomTuning {
+            camera_react: self == Self::Stillness,
+            ..RoomTuning::default()
+        }
+    }
+}
+
 impl Default for RoomTuning {
     fn default() -> Self {
         Self {

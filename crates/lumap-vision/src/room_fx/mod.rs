@@ -37,6 +37,7 @@ mod nature_kit;
 pub mod ripples;
 pub mod snow;
 pub mod river;
+pub mod stillness;
 pub mod vines;
 pub mod waterfall;
 
@@ -49,6 +50,7 @@ pub use ripples::AcousticRipples;
 pub use snow::Snowfall;
 pub use second_ago::SecondAgo;
 pub use river::River;
+pub use stillness::Stillness;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
 
