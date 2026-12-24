@@ -59,5 +59,9 @@ required-features = ["test-sandbox"]
 name = "second_ago_sheet"
 required-features = ["test-sandbox"]
 
+[[example]]
+name = "river_sheet"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

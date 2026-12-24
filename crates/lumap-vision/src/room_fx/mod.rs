@@ -36,6 +36,7 @@ pub mod nature;
 mod nature_kit;
 pub mod ripples;
 pub mod snow;
+pub mod river;
 pub mod vines;
 pub mod waterfall;
 
@@ -47,6 +48,7 @@ pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
 pub use snow::Snowfall;
 pub use second_ago::SecondAgo;
+pub use river::River;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
 
