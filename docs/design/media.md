@@ -129,6 +129,17 @@ in view.
 - **Anything larger.** It is refused, with a sentence that says it is too big to open.
 - **During a show.** A new photo, GIF or sequence opens in the background. The surface keeps what it
   showed until the new one is ready.
+- **Colours.** A photo saved in Display P3 (iPhones do), Adobe RGB or another wide colour space is shown in
+  the right colours for a projector, from the colour profile in the file. A film of 720 lines or more (or
+  1280 wide) that does not say how its colours are stored is read as BT.709, as video players do. An HDR
+  film (iPhone, HDR10) is brought to the projector's range. A VP8 or VP9 WebM with a transparent
+  background stays transparent.
+- **A file still being copied.** A photo that is only partly copied is refused until it is all there. In a
+  sequence such a frame is passed over, with the one before it held.
+- **Frames of a sequence.** They play in the order you would count them (`frame2` before `frame10`). One
+  with a side over 1920 pixels is shrunk to 1920, smoothly.
+- **Kinds lumap cannot open.** HEIC, WebP, TIFF, BMP and AVIF pictures do not open yet: save them as JPEG
+  or PNG.
 
 ## Content that cannot be shown
 
