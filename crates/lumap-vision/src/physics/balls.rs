@@ -184,7 +184,7 @@ pub(crate) struct Ball {
     gone: bool,
     /// Seconds spent still and touching something (a marble: without getting anywhere).
     pub(super) still: f64,
-    pub(super) phase: f64,
+    pub(crate) phase: f64,
     /// Where a marble last got somewhere: it starts again when it stays near it too long.
     anchor: Vec2,
 }

@@ -15,7 +15,9 @@ use crate::image::Rgba;
 use crate::paint::light;
 pub use crate::paint::light::Bloom;
 use crate::physics::rng::Rng;
-use crate::room_fields::RoomFields;
+use crate::room_features::{FeatureKind, RoomFeature};
+use crate::room_fields::{RoomAnchors, RoomFields};
+use std::sync::Arc;
 
 pub use super::steady_mask::SteadyMask;
 
@@ -77,6 +79,25 @@ impl RoomEdges {
     }
 }
 
+/// Something the room's real edges can be read from: a [`RoomEdges`] made once, or the scan's
+/// [`RoomFields`] themselves (read afresh each time, so slower).
+pub trait EdgesOf {
+    /// The edges, borrowed when they are already made.
+    fn edges_of(&self) -> std::borrow::Cow<'_, RoomEdges>;
+}
+
+impl EdgesOf for RoomEdges {
+    fn edges_of(&self) -> std::borrow::Cow<'_, RoomEdges> {
+        std::borrow::Cow::Borrowed(self)
+    }
+}
+
+impl EdgesOf for RoomFields {
+    fn edges_of(&self) -> std::borrow::Cow<'_, RoomEdges> {
+        std::borrow::Cow::Owned(RoomEdges::new(self))
+    }
+}
+
 /// Lights the room's real edges (the scan's edges and depth steps) within `radius` pixels of
 /// `point`, in `colour` (straight RGBA, its alpha how strong), falling to about a third every
 /// `decay` pixels and white-hot close by. Use it where something touches the room: a landing,
@@ -84,12 +105,13 @@ impl RoomEdges {
 /// cool down after, on the frame to light it now. Nothing is drawn where there is no edge.
 pub fn light_edges_near(
     onto: &mut impl Canvas,
-    edges: &RoomEdges,
+    edges: &impl EdgesOf,
     point: [f32; 2],
     colour: [f32; 4],
     radius: f32,
     decay: f32,
 ) {
+    let edges = &*edges.edges_of();
     let (rgb, alpha) = light::split(colour);
     let sane = point.iter().chain([&radius, &decay]).all(|v| v.is_finite());
     if !sane || radius <= 0.0 || alpha <= 0.0 {
@@ -121,12 +143,13 @@ pub fn light_edges_near(
 /// [`Afterglow`], and every shelf and frame flares in turn and cools down behind it.
 pub fn light_edges_passed(
     onto: &mut impl Canvas,
-    edges: &RoomEdges,
+    edges: &impl EdgesOf,
     centre: [f32; 2],
     colour: [f32; 4],
     reach: f32,
     width: f32,
 ) {
+    let edges = &*edges.edges_of();
     let (rgb, alpha) = light::split(colour);
     let sane = centre.iter().chain([&reach, &width]).all(|v| v.is_finite());
     if !sane || reach <= 0.0 || width <= 0.0 || alpha <= 0.0 {
@@ -410,6 +433,30 @@ impl BigMoments {
     pub fn since(&self) -> f32 {
         self.since
     }
+}
+
+/// `fields` for effects that put weight on ledges: without the ledges, upright edges and lips
+/// the scan is not sure of ([`RoomFeature::sure`]), which may be a shadow or paint. `features`
+/// are the scan's own. The same fields, not a copy, when it doubts none.
+#[must_use]
+pub fn sure_only(fields: &Arc<RoomFields>, features: &[RoomFeature]) -> Arc<RoomFields> {
+    let doubted = |f: &RoomFeature| {
+        let rail = matches!(
+            f.kind,
+            FeatureKind::Ledge | FeatureKind::Upright | FeatureKind::Lip
+        );
+        rail && !f.sure
+    };
+    if !features.iter().any(doubted) {
+        return Arc::clone(fields);
+    }
+    let sure: Vec<RoomFeature> = features.iter().filter(|f| !doubted(f)).cloned().collect();
+    let mut anchors = RoomAnchors::from_features(&sure, (fields.width, fields.height));
+    anchors.peaks.clone_from(&fields.anchors.peaks);
+    Arc::new(RoomFields {
+        anchors,
+        ..RoomFields::clone(fields)
+    })
 }
 
 #[cfg(test)]
