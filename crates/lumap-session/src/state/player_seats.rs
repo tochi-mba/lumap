@@ -8,12 +8,16 @@
 //! and a `20 s` `nics.rs` Wi-Fi diagnostic hint when nobody has joined yet.
 
 use super::Editor;
+use join::format_wifi_diagnostic;
 use lumap_core::arcade::lobby::{ArcadeLobby, PHONE_HEARTBEAT_TIMEOUT_SECS, PHONE_LATE_DECAY_SECS};
 use lumap_core::arcade::lobby_seat::{JoinOutcome, PadKind, PhoneSeatInfo, SeqGuard};
 use lumap_core::arcade::{ArcadeInput, Difficulty, GameKind, Held, PadAim, MAX_PLAYERS};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+#[path = "player_seats_join.rs"]
+mod join;
 
 /// Decoded game input packet from one phone's `HttpOnly` seat cookie.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -278,6 +282,7 @@ impl Editor {
     ) -> JoinOutcome {
         let kind = self.builtin_game_kind().unwrap_or_default();
         let parties = self.phone_store().parties();
+        let (played, lying) = self.seats_of_pads();
         let outcome = with_seats_mut(self.session_id, |hub| {
             hub.left_at.remove(seat_id);
             // The first seat taken is the party the next Party's over ends.
@@ -285,6 +290,7 @@ impl Editor {
             if hub.lobby.game_kind() != kind && hub.lobby.player_count() == 0 {
                 hub.lobby.reset_for_game(kind, now_s);
             }
+            hub.lobby.keep_for_pads(played, lying);
             let out = hub.lobby.join(seat_id, is_full_controller, now_s);
             // Only a phone the lobby put in line is remembered: one turned away at a full
             // line (`MAX_CROWD`) is not, so a flood grows neither.
@@ -588,6 +594,8 @@ impl Editor {
         let timeout = heartbeat_timeout();
         let release_after = Duration::from_secs_f32(PHONE_SEAT_RELEASE_SECS);
         let paused_by_someone_else = self.game.paused;
+        // Nothing runs yet that could wait for a phone: the wall shows it hollow meanwhile.
+        let joining = self.room_game_asks();
         let between_rounds = self.builtin_game_hud().is_some_and(|h| h.game_over);
         let (away, released, resumed) = with_seats_mut(self.session_id, |hub| {
             if (paused_by_someone_else || between_rounds) && !hub.paused_by_phone_timeout {
@@ -621,7 +629,9 @@ impl Editor {
                 .map(|(&seat, _)| seat)
                 .collect();
             away.sort_unstable();
-            if !away.is_empty() {
+            if joining {
+                (Vec::new(), released, false)
+            } else if !away.is_empty() {
                 hub.paused_by_phone_timeout = true;
                 (away, released, false)
             } else if hub.paused_by_phone_timeout {
@@ -690,24 +700,6 @@ impl Editor {
                 .map(|(&seat, st)| (st.seat_id.clone(), seat))
                 .collect()
         })
-    }
-}
-
-fn format_wifi_diagnostic() -> String {
-    let ifaces = lumap_control::web::lan_interfaces();
-    let ip = lumap_control::web::lan_ip();
-    match (ip, ifaces.first()) {
-        (Some(addr), Some(nic)) => format!(
-            "Is the phone on the same Wi-Fi? Lumap is listening on {} ({}).",
-            addr,
-            nic.label()
-        ),
-        (Some(addr), None) => {
-            format!("Is the phone on the same Wi-Fi? Lumap is listening on {addr}.")
-        }
-        (None, _) => {
-            "Is the phone on the same Wi-Fi? No active Wi-Fi or Ethernet address was found.".into()
-        }
     }
 }
 

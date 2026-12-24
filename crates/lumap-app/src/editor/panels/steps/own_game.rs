@@ -134,7 +134,7 @@ fn one(
             .add_enabled(problem.is_none(), egui::Button::new(PLAY_THIS))
             .on_hover_text("It begins again whenever you change a word")
             .on_disabled_hover_text("Nobody could win it");
-        if play.clicked() && editor.start_own_game(place) && editor.open_outputs.is_empty() {
+        if play.clicked() && editor.open_own_game(place) && editor.open_outputs.is_empty() {
             act.open_placed_outputs = true;
         }
         if ui.button(REMOVE_THIS).clicked() {

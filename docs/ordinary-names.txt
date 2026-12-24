@@ -313,6 +313,8 @@ By shape
 By the hour
 Called
 Calm
+Calm corner alert
+Camera and room
 Camera awareness
 Camera busy
 Camera delay
@@ -589,6 +591,7 @@ Device
 Devices bar
 Digits
 Digits clock
+Difficulty and sound
 Dim
 Dim Lamp (25%)
 Dimmed & hatched
@@ -676,6 +679,7 @@ Enable or disable room grab-and-snap movement
 Enabled
 End Evening wind-down
 End hour
+End this round and go on
 End the game
 End the party
 ENDS
@@ -851,6 +855,7 @@ Go live anyway
 Go live now
 Go on lighting up my wall
 Go on without a camera
+Go on
 Goes at
 Gold
 Good spot - take the photo
@@ -954,6 +959,7 @@ Import mapping...
 In a row
 In a stack
 In shadow / blocked
+In the game
 In the beam
 In this show
 In use
@@ -1304,6 +1310,8 @@ New Year's Eve show
 New zone name
 Newer docs online
 News
+Next
+Next game
 Next show
 Next: 3 · Finale
 Night
@@ -1552,6 +1560,7 @@ Playful
 Playlist
 Playing, off the list
 PlayStation controllers
+Plays on from where it was paused
 PM
 Point
 Pointed
@@ -2089,9 +2098,11 @@ Start from a saved spot
 Start from the demo
 Start hour
 Start listening
+Start now
 Start or stop recording
 Start remote
 Start remote address
+Start the game
 Start timer
 Start without saving
 Starting installer...
@@ -2210,6 +2221,7 @@ Text size
 That lamp glows with the room's colour
 That lamp's brightness, of the room's
 That player's colour
+The arrows or WASD, and Space
 The camera
 The camera did not see
 The camera does not see the light

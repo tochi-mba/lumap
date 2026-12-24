@@ -5,9 +5,9 @@
 use super::stage::WallOwner;
 use super::Editor;
 use lumap_core::arcade::{
-    most_players, room_for, Dark, GameKind, Night, OwnGame, PadAim, RoomGame, MAX_PLAYERS,
+    most_players, room_for, Dark, GameKind, Join, Night, OwnGame, PadAim, RoomGame, MAX_PLAYERS,
 };
-use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
+use lumap_core::game::{build_stage_kit, RumblePulse, StageKit, GAME_SOURCE_ID};
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons, GamepadState};
 use lumap_sources::{Frame, FrameSource};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -113,12 +113,12 @@ impl Editor {
     /// difficulty, without touching the saved show or its undo history. A game already
     /// running is replaced.
     pub fn start_room_game(&mut self, kind: GameKind) {
-        self.start_game_with(kind, None);
+        self.start_game_with(kind, None, false);
     }
 
-    /// Starts `kind`, or the game that the `own` rules say.
-    pub(super) fn start_game_with(&mut self, kind: GameKind, own: Option<&OwnGame>) {
-        self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
+    /// The room as the built-in games are played in it.
+    #[must_use]
+    pub fn stage_kit_for_games(&self) -> StageKit {
         let mut kit = if self.project.game_surface().is_some() {
             // The game is the whole of one surface: where the controller and the room's ledges
             // are along the stage is not where they are along the picture.
@@ -134,6 +134,14 @@ impl Editor {
             // A lamp is not where a player stands.
             kit.controller_location = None;
         }
+        kit
+    }
+
+    /// Starts `kind`, or the game that the `own` rules say; when it `asks`, with the question who
+    /// plays on the wall before it ([`Join`]).
+    pub(super) fn start_game_with(&mut self, kind: GameKind, own: Option<&OwnGame>, asks: bool) {
+        self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
+        let kit = self.stage_kit_for_games();
         // Which games a party picks is different every evening.
         let luck = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -145,12 +153,18 @@ impl Editor {
             None => Night::new(kind, &kit, difficulty, mode, luck),
         };
         self.game.own_running = None;
-        let arcade: SharedGame = Arc::new(Mutex::new(Box::new(night)));
+        let game: Box<dyn RoomGame> = if asks {
+            Box::new(Join::new(Box::new(night), &kit))
+        } else {
+            Box::new(night)
+        };
+        let arcade: SharedGame = Arc::new(Mutex::new(game));
         self.game.arcade = Some(Arc::clone(&arcade));
         self.game.last_tick = Some(Instant::now());
         self.game.ticks = 0;
         self.game.queued_input = None;
         self.game.paused = false;
+        self.game.shared_control = super::game_input::SharedControl::default();
         self.new_players();
         self.reset_crowd();
         self.reset_phone_seats(kind, self.sources.time());
@@ -169,7 +183,12 @@ impl Editor {
         );
         self.poll_game_source();
         self.invalidate_frame_scenes();
-        self.status = format!("{} live on stage: {}", kind.title(), kind.how_to_play());
+        self.status = if asks {
+            let title = own.map_or(kind.title(), |rules| rules.name.as_str());
+            format!("{title}: who plays? Press any button on a controller, or Space")
+        } else {
+            format!("{} live on stage: {}", kind.title(), kind.how_to_play())
+        };
         if let Some(notice) = self.builtin_game_notice() {
             self.status = format!("{} ({notice})", self.status);
         }

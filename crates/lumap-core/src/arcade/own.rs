@@ -4,6 +4,7 @@
 //! Every so often another surface lights. At that moment, and only then, whoever stands where it
 //! hurts pays for it, so there is always the whole time between two lights to get away.
 
+use super::games::pointing;
 use super::players::{colour, leader, seated, tally, MAX_PLAYERS};
 use super::render::{hud_scale, Canvas};
 use super::table::{table_game, Table, GOLD, WHITE};
@@ -681,7 +682,30 @@ impl OwnPlay {
     }
 }
 
-table_game!(OwnPlay, GameKind::OwnGame);
+impl OwnPlay {
+    /// Where the rules send somebody, whatever they are.
+    fn next_move(&self) -> ArcadeInput {
+        let zones = &self.table.zones;
+        let hand = self.table.hands[0];
+        let place = match self.rules.goal {
+            Goal::InOrder => Some(self.visited[0] % zones.len()),
+            Goal::StayOff => (0..zones.len()).find(|&i| Some(i) != self.lit && !self.red[i]),
+            _ => self.lit,
+        };
+        let there = place.is_some_and(|i| self.table.under(hand) == Some(i));
+        let mut input = pointing(place.map_or(hand, |i| zones[i].centre()));
+        input.launch = self.phase != Phase::Running || (self.rules.goal == Goal::Press && there);
+        input
+    }
+}
+
+table_game!(
+    OwnPlay,
+    GameKind::OwnGame;
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
+    }
+);
 
 #[cfg(test)]
 #[path = "own_tests.rs"]

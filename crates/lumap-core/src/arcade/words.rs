@@ -164,6 +164,10 @@ impl ArcadeHud {
     /// What the player is to do next.
     #[must_use]
     pub const fn prompt(&self) -> &'static str {
+        if self.joining.is_some() {
+            return "Press any button on a controller to join: everybody holds Cross (A) to \
+                    start, or press Start now";
+        }
         if let Some(NightHud { next: Some(_), .. }) = self.night {
             return "Left and Right choose the next game, Space or Cross starts it";
         }
@@ -242,6 +246,9 @@ impl ArcadeHud {
     /// Score, details and where the game is, in one line for the phone.
     #[must_use]
     pub fn line(&self) -> String {
+        if let Some(join) = self.joining {
+            return join.words();
+        }
         let mut parts = vec![self.headline()];
         parts.extend(self.details());
         if self.game_over {
