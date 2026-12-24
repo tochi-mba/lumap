@@ -356,6 +356,41 @@ it too, with no need to scan again.
 
 </details>
 
+## How surfaces are found and put in order
+
+lumap looks at the camera's photo in three ways at once, because each one misses things the
+others see:
+
+- **Straight edges that cross.** Two edges that run alike and two that cross both make a shape when
+  an edge shows along most of its outline. This finds doors, walls, frames and shelves on a real,
+  grained and shaded wall, where one colour never fills a clean patch.
+- **The ground between closed edges.** A panel in a door touches its frame, and the frame the wall.
+  What lies between the edges is each thing by itself. A shape both ways agree on counts for more.
+- **Patches of one colour, and circles**, for round things and shapes with more than four corners.
+
+Each shape is carried to the projector by the flat surface most of the readings inside it lie on.
+A reading that missed the finest stripes weighs less. Where a dark thing gave too few readings,
+those just around it are used.
+
+**What is thrown out.** A shape has to be one lit surface. It is left out when most of its inside
+gets no light from the projector (told by comparing the photos with the projector white and
+black), when its readings need more than one flat surface, when a corner lies well outside the
+projector's picture, and when nearly half of its outline or more runs along the border of the
+light. Two shapes with three sides in common are one place, and the better one is kept.
+
+**What comes first.** Shapes whose sides show from end to end, the larger ones before the smaller.
+Narrow strips come last. The first six are the ones to look at; the rest are less sure. The same
+scan always gives the same list.
+
+**Names.** A tall shape with two panels or more, one above the other, is a *Door*, and what is set
+into it is a *Door panel*. Everything else is named by its shape and place, because a wrong name
+is worse than a plain one.
+
+**What it can get wrong.** A strip of plain wall between two things can look like a surface of its
+own. A thing with the colour of the wall behind it, or half hidden, may be missed: outline it with
+[*Pick Surface*](../design/picking-surfaces.md). When the list is empty, lumap says why: no
+readable stripes, no clear edges, nothing in the projector's light, or nothing flat.
+
 ## Relief and the lens bend
 
 From one scan lumap works out how far things stand off the wall, and how much the camera's lens bends straight lines. In the results,
