@@ -153,10 +153,10 @@ impl Report {
 
 /// The heading of the lines [`Report::row`] gives.
 pub const HEADING: &str = concat!(
-    "                    read    fine   wrong  faces",
-    "   first 6 offers  all 12 offers   corner, px\n",
-    "camera            of lit of read  of all  drawn",
-    "  found  extra  found  extra   middle  worst"
+    "\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20read\x20\x20\x20\x20fine\x20\x20\x20wrong\x20\x20faces",
+    "\x20\x20\x20first 6 offers\x20\x20all 12 offers\x20\x20\x20corner, px\n",
+    "camera\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20of lit of read\x20\x20of all\x20\x20drawn",
+    "\x20\x20found\x20\x20extra\x20\x20found\x20\x20extra\x20\x20\x20middle\x20\x20worst"
 );
 
 /// The table of several cameras, and under it one line that holds all of it, for comparing two

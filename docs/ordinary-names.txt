@@ -2794,6 +2794,15 @@ The camera cannot be set
 The camera was moved, not P1: ...
 Type the place the weather is for
 What the film would show
+Coloured lights
+Door
+Door panel
+New Year
+No heading
+Not shown: the photos say it all
+Warm amber
+Warm and golden
+White and icy
 # opens a paragraph of a guide: the guide's own words, no name in the app
 A second camera
 A tile's menu
@@ -2815,22 +2824,13 @@ To move where a part begins
 Unclear is never guessed
 When a song cannot be listened to
 A place that was not read
-Coloured lights
-Door
-Door panel
 In quiet hours
-New Year
-No heading
-Not shown: the photos say it all
 On a door or a square
 On a strip
 On a usual wall
 Patches of one colour, and circles
 Round things
-Warm amber
-Warm and golden
 Where two faces meet
-White and icy
 With *Live camera reaction* on
 With a controller
 With controllers

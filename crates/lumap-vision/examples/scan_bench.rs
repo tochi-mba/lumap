@@ -15,8 +15,7 @@ Scans random drawn rooms whose sides are known, and prints how close the scan ca
 The same numbers draw the same rooms, so run it before and after a change and compare.
 
 cargo xtask scan-bench [ROOMS] [--first N] [--clean] [--full] [--each] [--threads N]
-cargo xtask scan-bench --cameras NAMES [ROOMS] [--first N] [--without FAULTS] [--each]
-                       [--photos FOLDER] [--threads N]
+cargo xtask scan-bench --cameras NAMES [ROOMS] [--first N] [--without FAULTS] [--each] [--photos FOLDER] [--threads N]
 
 - ROOMS: how many rooms to scan (40, or 10 with --cameras)
 - --first N: the number of the first room (1)

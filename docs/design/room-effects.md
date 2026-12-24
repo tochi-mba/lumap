@@ -297,7 +297,7 @@ by themselves too, with nobody in the room.
   it. In an empty room two dancers of light have the wall.
 - **Shadow monsters**: your shadow grows fur, horns and one face. Its eyes follow what moves, and its
   mouth opens on the beat. Now and then everybody roars. In an empty room a small choir hops about.
-- **Shadow portals**: see *Light and relief* above.
+- **Shadow portals**: see [Light and relief](#light-and-relief) above.
 
 The big moment comes every 12 to 20 seconds, on the bar when music plays.
 
