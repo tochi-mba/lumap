@@ -61,6 +61,8 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
+            // Its twelve edges sweep past a place as it turns, near ones and far ones: measured.
+            Self::Wireframe => 0.6,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,
