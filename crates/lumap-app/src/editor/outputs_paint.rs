@@ -273,14 +273,64 @@ pub(super) fn draw_hand_cursor(
         rect.min.x + p.x as f32 * rect.width(),
         rect.min.y + p.y as f32 * rect.height(),
     );
-    let r = rect.height() * 0.018;
-    painter.circle_stroke(at, r, egui::Stroke::new(3.0, crate::theme::SIGNAL));
-    if pinching {
-        painter.circle_filled(at, r * 0.45, crate::theme::SIGNAL);
-    }
+    let r = (rect.height() * 0.018).max(10.0);
+    // Dark contrast halo so the ring stays clearly visible on both dark and bright walls.
+    painter.circle_stroke(
+        at,
+        r,
+        egui::Stroke::new(6.0, crate::theme::INK.gamma_multiply(0.85)),
+    );
+    painter.circle_stroke(at, r, egui::Stroke::new(3.5, crate::theme::SIGNAL));
+    let dot_r = if pinching {
+        r * 0.48
+    } else {
+        (r * 0.2).max(2.5)
+    };
+    painter.circle_filled(at, dot_r + 1.5, crate::theme::INK.gamma_multiply(0.85));
+    painter.circle_filled(at, dot_r, crate::theme::SIGNAL);
     if let Some(ring) = held {
         closing_ring(painter, at, r * 1.9, ring);
     }
+}
+
+/// A reticle where a gyro controller aims on a projector, in its player lightbar colour, with a
+/// dark halo and crosshair ticks so it is easy to spot before pulling the trigger.
+pub(super) fn draw_pad_cursor(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    pos: [f64; 2],
+    rgb: [u8; 3],
+    trigger_down: bool,
+) {
+    let at = egui::pos2(
+        rect.min.x + (pos[0] as f32).clamp(0.0, 1.0) * rect.width(),
+        rect.min.y + (pos[1] as f32).clamp(0.0, 1.0) * rect.height(),
+    );
+    let r = (rect.height() * 0.018).max(10.0);
+    let accent = if rgb == [0, 0, 0] {
+        crate::theme::SIGNAL
+    } else {
+        egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2])
+    };
+    let halo = crate::theme::INK.gamma_multiply(0.85);
+    painter.circle_stroke(at, r, egui::Stroke::new(5.5, halo));
+    painter.circle_stroke(at, r, egui::Stroke::new(3.0, accent));
+    // Short crosshair ticks outside the ring so aim position reads at a glance.
+    let inner = r * 1.15;
+    let outer = r * 1.55;
+    for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        let a = at + egui::vec2(dx * inner, dy * inner);
+        let b = at + egui::vec2(dx * outer, dy * outer);
+        painter.line_segment([a, b], egui::Stroke::new(4.5, halo));
+        painter.line_segment([a, b], egui::Stroke::new(2.2, accent));
+    }
+    let dot_r = if trigger_down {
+        r * 0.45
+    } else {
+        (r * 0.2).max(2.5)
+    };
+    painter.circle_filled(at, dot_r + 1.5, halo);
+    painter.circle_filled(at, dot_r, accent);
 }
 
 /// How far the ring round the hand has closed, `0..=1`, and its colour: while a sign is held

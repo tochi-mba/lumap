@@ -5,8 +5,13 @@
 //! `hands_bench MODELS_FOLDER HAND.raw [--quick]`, where `HAND.raw` is `drawn-hand.png` as two
 //! little-endian `u32` (width, height) and then RGB bytes. Everything is seeded: the same run gives
 //! the same numbers, apart from the times.
-#![allow(clippy::print_stdout, clippy::print_stderr)]
-#![allow(clippy::pedantic, clippy::print_stdout, clippy::unwrap_used)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::unwrap_used
+)]
 
 use lumap_core::cammap::Gesture;
 use lumap_core::geom::Vec2;

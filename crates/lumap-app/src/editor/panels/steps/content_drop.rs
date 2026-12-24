@@ -255,7 +255,6 @@ fn render_light_group(
         super::last_light_ui::last_light_controls(ui, editor);
         super::borrow_colour_ui::borrow_colour_controls(ui, editor);
     }
-    if state.library.filter == Filter::Light {}
     (true, clicked)
 }
 

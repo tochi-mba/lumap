@@ -176,6 +176,35 @@ impl LumapApp {
                 on.push((scan.projector.clone(), n));
             }
         }
+        // When painting by hand or trying hands on a projector with no scan yet, mirror the
+        // camera view directly onto that projector so the hand ring still appears immediately.
+        if seen.size.0 > 0 && seen.size.1 > 0 {
+            let mirrored = Vec2::new(
+                (1.0 - hand.at.x / f64::from(seen.size.0)).clamp(0.0, 1.0),
+                (hand.at.y / f64::from(seen.size.1)).clamp(0.0, 1.0),
+            );
+            for output in &self.editor.project.outputs {
+                if on.iter().any(|(pid, _)| pid == &output.id) {
+                    continue;
+                }
+                let has_hand_paint = self.editor.project.surfaces.iter().any(|s| {
+                    s.output == output.id
+                        && s.visible
+                        && self.editor.project.source(&s.source).is_some_and(|src| {
+                            matches!(
+                                src.kind,
+                                SourceKind::Paint {
+                                    input: PaintInput::Hand,
+                                    ..
+                                }
+                            )
+                        })
+                });
+                if self.editor.hands.trying || has_hand_paint {
+                    on.push((output.id.clone(), mirrored));
+                }
+            }
+        }
         let trying = self.editor.hands.trying;
         let rings = if trying {
             &mut self.editor.hands.tried

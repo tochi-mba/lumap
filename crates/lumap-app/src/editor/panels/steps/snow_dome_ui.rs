@@ -2,6 +2,7 @@
 //! one is gone), `Dome size`, `What falls`, `Shake dome`, `Shake with controller`, `Matte
 //! surface` and `Take dome off`.
 
+#![allow(clippy::needless_pass_by_value)]
 use super::super::super::Editor;
 use super::super::midi_learn_button;
 use super::super::param_menu::{moved, param_menu, plain};

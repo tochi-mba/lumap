@@ -1,6 +1,7 @@
 //! The Library's lights: their tiles, putting one on a surface, and the card with a light's
 //! brightness, warmth and softness.
 
+#![allow(clippy::unnecessary_wraps)]
 use super::super::super::{Editor, Selection};
 use super::super::finish_drag;
 use super::super::param_menu::{moved, param_menu};

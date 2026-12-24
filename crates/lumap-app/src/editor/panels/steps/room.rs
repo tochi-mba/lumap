@@ -430,6 +430,17 @@ pub fn controls(
             }
             if i == PaintInput::Hand {
                 ui.horizontal_wrapped(|ui| super::try_hand::door(ui, state));
+                let mut ring = editor.project.camera.hand_ring_live;
+                let ring_switch = crate::theme::toggle(ui, &mut ring, super::try_hand::RING_LIVE)
+                    .on_hover_text(
+                        "Keep the ring that marks your hand visible on the projector during live \
+                         shows too.",
+                    );
+                if ring_switch.changed() {
+                    editor.edit_named(super::try_hand::RING_LIVE, |p| {
+                        p.camera.hand_ring_live = ring;
+                    });
+                }
                 if let Some(why) = hands_missing() {
                     ui.colored_label(
                         crate::theme::LIVE,

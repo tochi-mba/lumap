@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
-    draw_countdown, draw_hand_cursor, draw_wall_calm_dot, draw_wall_toast, held_ring,
-    paint_edge_glow, paint_pattern, paint_reveal,
+    draw_countdown, draw_hand_cursor, draw_pad_cursor, draw_wall_calm_dot, draw_wall_toast,
+    held_ring, paint_edge_glow, paint_pattern, paint_reveal,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -478,6 +478,31 @@ pub fn show_output_windows(
             }
             if !blackout && scan.is_none() && !beacon_running && revealed.is_none() {
                 super::lamp_marks::ring_on_wall(ui, editor, rect, &id, now);
+                if !editor.builtin_game_active() {
+                    let paint_by_pad = editor.project.surfaces.iter().any(|s| {
+                        s.output == id
+                            && s.visible
+                            && editor.project.source(&s.source).is_some_and(|src| {
+                                matches!(
+                                    src.kind,
+                                    lumap_core::project::SourceKind::Paint {
+                                        input: lumap_core::project::PaintInput::Controller,
+                                        ..
+                                    }
+                                )
+                            })
+                    });
+                    let mut drew_pad = false;
+                    for pad in editor.controller_pointers() {
+                        if paint_by_pad || editing || pad.trigger_down {
+                            draw_pad_cursor(ui.painter(), rect, pad.pos, pad.rgb, pad.trigger_down);
+                            drew_pad = true;
+                        }
+                    }
+                    if drew_pad {
+                        ui.ctx().request_repaint_after(Duration::from_millis(16));
+                    }
+                }
                 for (bridge, mix) in super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
