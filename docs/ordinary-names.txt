@@ -2961,3 +2961,9 @@ The columns are the bars
 To move where a part begins
 Unclear is never guessed
 When a song cannot be listened to
+# Sing to the door: the heading over what the microphone hears, in a live show
+Singing
+
+# Sing to the door: what the line under the box says, and where Windows keeps the switch
+Hearing A4
+Privacy & security

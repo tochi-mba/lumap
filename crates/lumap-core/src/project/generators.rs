@@ -329,7 +329,8 @@ impl GeneratorKind {
             | Self::Kaleidoscope
             | Self::LissajousLaser
             | Self::MirrorBallSpots
-            | Self::LoudspeakerDoor => GeneratorCategory::Party,
+            | Self::LoudspeakerDoor
+            | Self::SingToTheDoor => GeneratorCategory::Party,
             Self::Hearts | Self::Candle | Self::WrittenInTheSteam => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
                 GeneratorCategory::Seasonal
@@ -411,6 +412,7 @@ impl GeneratorKind {
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
             Self::MirrorBallSpots => "Mirror ball spots",
+            Self::SingToTheDoor => "Sing to the door",
         }
     }
 }

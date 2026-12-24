@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use lumap_core::project::RoomEffect;
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::{demo_project, RoomTuning, Source};

@@ -231,6 +231,7 @@ impl SourceCore {
         src.set_last_light_room(&self.last_light_room);
         src.set_light_room(self.light_room);
         src.set_shown_place(crate::shown_place(project, id));
+        src.set_place(id, crate::shown_round(project, id));
         // A light opens as the light it is, never as one frame of its flat colour; and at once,
         // not at the next sync: until it is told, it is a plain solid, and a lamp that lights a
         // dark bedroom for a frame wakes whoever sleeps there.
@@ -279,6 +280,7 @@ impl SourceCore {
             }
         }
         src.configure_project(project);
+        src.set_place(id, crate::shown_round(project, id));
         let shaped = matches!(
             s.kind,
             SourceKind::Generator { .. }

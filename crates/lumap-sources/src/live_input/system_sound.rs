@@ -212,6 +212,26 @@ pub fn open() -> Box<dyn SystemSound> {
     }
 }
 
+/// Whether [`open_microphone`] can open one on this system yet.
+#[must_use]
+pub const fn microphone_works_here() -> bool {
+    cfg!(target_os = "windows")
+}
+
+/// Opens this computer's microphone, as the same kind of stream. Only ever called for somebody
+/// who has said yes to it ([`crate::room_note::listen`]).
+#[must_use]
+pub fn open_microphone() -> Box<dyn SystemSound> {
+    #[cfg(target_os = "windows")]
+    {
+        Box::new(WindowsSystemSound::start_microphone())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Box::new(StubSystemSound)
+    }
+}
+
 /// Binary packet magic (`LPCM`).
 const PACKET_MAGIC: [u8; 4] = *b"LPCM";
 /// Maximum samples accepted in a single framed packet (protects against corrupt streams).
@@ -429,7 +449,8 @@ public static class LumapSystemSound {
         return hr == unchecked((int)0x80070005) || hr == unchecked((int)0x8889000A);
     }
 
-    public static void Run(uint pid) {
+    // flow 0: what the computer plays. flow 1: its microphone.
+    public static void Run(uint pid, int flow) {
         Stream stdout = Console.OpenStandardOutput();
         var en = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
         float[] mono = new float[8192];
@@ -441,7 +462,7 @@ public static class LumapSystemSound {
             IAudioClient client = null;
             IAudioCaptureClient cap = null;
             try {
-                int hr = en.GetDefaultAudioEndpoint(0, 1, out dev);
+                int hr = en.GetDefaultAudioEndpoint(flow, 1, out dev);
                 if (hr != 0 || dev == null) {
                     WritePacket(stdout, 2, 48000, mono, 0);
                     Thread.Sleep(250);
@@ -452,7 +473,7 @@ public static class LumapSystemSound {
                 int ch = 2;
                 int bits = 32;
                 bool isFloat = true;
-                bool usedProc = TryProcessLoopback(pid, rate, out client, out ch, out bits, out isFloat);
+                bool usedProc = flow == 0 && TryProcessLoopback(pid, rate, out client, out ch, out bits, out isFloat);
                 if (!usedProc) {
                     var iidC = IID_IAudioClient;
                     object o;
@@ -482,7 +503,7 @@ public static class LumapSystemSound {
                             Marshal.Copy(IntPtr.Add(fmt, 24), gb, 0, 16);
                             isFloat = (new Guid(gb) == SUBTYPE_FLOAT);
                         } else isFloat = false;
-                        hr = client.Initialize(0, 0x00020000u, 2000000L, 0, fmt, IntPtr.Zero);
+                        hr = client.Initialize(0, flow == 0 ? 0x00020000u : 0u, 2000000L, 0, fmt, IntPtr.Zero);
                     } finally {
                         Marshal.FreeCoTaskMem(fmt);
                     }
@@ -512,7 +533,7 @@ public static class LumapSystemSound {
                     if ((ticks % 50) == 0) {
                         try { System.Diagnostics.Process.GetProcessById((int)pid); } catch { return; }
                         IMMDevice curDev;
-                        if (en.GetDefaultAudioEndpoint(0, 1, out curDev) != 0 || curDev == null) break;
+                        if (en.GetDefaultAudioEndpoint(flow, 1, out curDev) != 0 || curDev == null) break;
                         string curId; curDev.GetId(out curId);
                         try { Marshal.ReleaseComObject(curDev); } catch {}
                         if (curId != devId) break;
@@ -581,7 +602,7 @@ public static class LumapSystemSound {
 }
 '@
 Add-Type -TypeDefinition $code
-[LumapSystemSound]::Run([uint32]$env:LUMAP_PID)
+[LumapSystemSound]::Run([uint32]$env:LUMAP_PID, [int]$env:LUMAP_FLOW)
 "#;
 
     struct Shared {
@@ -601,6 +622,16 @@ Add-Type -TypeDefinition $code
         /// Spawns the background capture worker thread.
         #[must_use]
         pub fn start() -> Self {
+            Self::start_on(false)
+        }
+
+        /// Spawns the worker on the computer's microphone instead of what it plays.
+        #[must_use]
+        pub fn start_microphone() -> Self {
+            Self::start_on(true)
+        }
+
+        fn start_on(microphone: bool) -> Self {
             let shared = Arc::new(Mutex::new(Shared {
                 sample_rate: DEFAULT_SAMPLE_RATE,
                 samples: VecDeque::with_capacity(DEFAULT_SAMPLE_RATE as usize),
@@ -611,7 +642,7 @@ Add-Type -TypeDefinition $code
             let st = Arc::clone(&stop);
             let worker = std::thread::Builder::new()
                 .name("lumap-system-sound".into())
-                .spawn(move || run_worker(&sh, &st))
+                .spawn(move || run_worker(&sh, &st, microphone))
                 .ok();
             Self {
                 shared,
@@ -669,12 +700,13 @@ Add-Type -TypeDefinition $code
         None
     }
 
-    fn run_worker(shared: &Mutex<Shared>, stop: &AtomicBool) {
+    fn run_worker(shared: &Mutex<Shared>, stop: &AtomicBool, microphone: bool) {
         let mut pcm_bytes = Vec::new();
         let mut pcm = Vec::new();
         while !stop.load(Ordering::Acquire) {
             let Ok(mut child) = super::super::background("powershell")
                 .env("LUMAP_PID", std::process::id().to_string())
+                .env("LUMAP_FLOW", if microphone { "1" } else { "0" })
                 .args([
                     "-NoProfile",
                     "-NonInteractive",

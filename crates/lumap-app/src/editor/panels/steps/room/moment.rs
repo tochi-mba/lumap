@@ -31,9 +31,9 @@ fn watch(ui: &egui::Ui, busy: bool) {
     }
 }
 
-/// The button of source `id`, with what will happen on the wall. Nothing for an effect that has
-/// no big moment.
-pub(super) fn button(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+/// The button of source `id`, with what will happen on the wall. Nothing for an effect or a look
+/// that has no big moment.
+pub(in crate::editor::panels) fn button(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
     let now = Instant::now();
     let Some(moment) = editor.moment(id, now) else {
         return;

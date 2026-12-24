@@ -17,11 +17,16 @@ mod scenes;
 mod scenes_odyssey;
 mod scratch;
 mod seasonal;
+mod sing;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod wall_tests;
 mod window;
 
+#[doc(hidden)]
+pub use sing::sheet as sing_sheet;
+
+use crate::bands::Bands;
 use crate::phase::Phase;
 use crate::song_lock::SongLock;
 use crate::{AudioPulse, Frame, FrameSource, ShowHour, SongPlace};
@@ -82,6 +87,10 @@ pub fn native_size(kind: GeneratorKind) -> (u32, u32) {
 pub fn size_for(kind: GeneratorKind, aspect: Option<f64>) -> (u32, u32) {
     let native = native_size(kind);
     match aspect {
+        // Grains this fine need the pixels.
+        Some(aspect) if kind == GeneratorKind::SingToTheDoor => {
+            crate::size_at_aspect(aspect, sing::SIDE)
+        }
         Some(aspect) if native == (GENERATOR_SIZE, GENERATOR_SIZE) => {
             crate::size_at_aspect(aspect, GENERATOR_SIZE)
         }
@@ -105,6 +114,9 @@ pub fn render_sized(
     width: u32,
     height: u32,
 ) -> Frame {
+    if kind == GeneratorKind::SingToTheDoor {
+        return sing::render(t, (width, height), color);
+    }
     let c = Canvas::new(width, height);
     if let Some(frame) = moving(kind, t, c, color, AudioPulse::QUIET) {
         return frame;
@@ -295,6 +307,8 @@ pub struct GeneratorSource {
     dial_moved: Option<f64>,
     /// What time it is in the show, as last told, for a look that knows the hour.
     hour: Option<ShowHour>,
+    /// What only *Sing to the door* needs: what it hears, and its grains.
+    singer: sing::Singer,
 }
 
 impl GeneratorSource {
@@ -320,6 +334,7 @@ impl GeneratorSource {
             spare: None,
             audio_reactive: false,
             pulse: AudioPulse::QUIET,
+            singer: sing::Singer::default(),
         }
     }
 
@@ -410,9 +425,12 @@ impl FrameSource for GeneratorSource {
             };
             let (w, h) = self.size;
             let pulse = self.drawn_pulse();
-            let next = Arc::new(helpers::render_tuned(
-                self.kind, phase, self.color, w, h, pulse, tuning,
-            ));
+            let next = Arc::new(if self.kind == GeneratorKind::SingToTheDoor {
+                let speed = self.kind.safe_speed(self.speed);
+                self.singer.frame(phase, speed, pulse, (w, h), self.color)
+            } else {
+                helpers::render_tuned(self.kind, phase, self.color, w, h, pulse, tuning)
+            });
             self.spare = self.frame.replace(next);
             self.last_t = Some(t);
         }
@@ -481,6 +499,12 @@ impl FrameSource for GeneratorSource {
     fn set_hour(&mut self, hour: Option<ShowHour>) {
         // Likewise: the hour moves on with the frames, and only a look that knows it reads it.
         self.hour = hour;
+    }
+    fn set_audio_bands(&mut self, bands: Option<Bands>) {
+        self.singer.bands = bands;
+    }
+    fn set_place(&mut self, id: &str, round: bool) {
+        self.singer.set_place(id, round);
     }
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
         self.aspect = aspect;
