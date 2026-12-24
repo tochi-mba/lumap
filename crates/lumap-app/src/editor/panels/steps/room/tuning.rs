@@ -26,7 +26,7 @@ const FOLLOWS: &str = "Following where you point. Give the controller a place an
 const PLACE_FOR_EFFECT: &str = "Place a controller";
 
 /// Whether `effect` reads its tuning: one that answers to sound, the controller or the camera
-/// as an extra. The first seven draw the same whatever it says, so they do not show it.
+/// as an extra. One that draws the same whatever it says does not show it.
 pub(super) fn reads_tuning(effect: RoomEffect) -> bool {
     effect.uses_audio() || effect.uses_controller() || effect.uses_live_camera_bonus()
 }
@@ -231,9 +231,10 @@ mod tests {
 
     #[test]
     fn only_the_effects_that_read_their_tuning_show_it() {
-        assert!(!reads_tuning(RoomEffect::Trace));
         assert!(!reads_tuning(RoomEffect::Snow));
         for e in [
+            RoomEffect::Trace,
+            RoomEffect::Letters,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,

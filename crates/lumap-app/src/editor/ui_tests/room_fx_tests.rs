@@ -76,9 +76,19 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
         Some(format!("/source/{id}/intensity"))
     );
 
-    // Trace draws the same whatever its tuning says, so it shows none.
+    // Trace answers to the music and the controller; the camera adds nothing to it.
     let trace = h.state_mut().editor.add_source(room(RoomEffect::Trace));
     h.state_mut().editor.selection = Selection::Source(trace);
+    settle(&mut h);
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Audio reactivity")
+        .is_some());
+    assert!(h
+        .query_by_label("Follows the game controller once it is located in the room.")
+        .is_some());
+    // Snow draws the same whatever its tuning says, so it shows none.
+    let snow = h.state_mut().editor.add_source(room(RoomEffect::Snow));
+    h.state_mut().editor.selection = Selection::Source(snow);
     settle(&mut h);
     assert!(h
         .query_by_role_and_label(Role::Slider, "Intensity")

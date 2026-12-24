@@ -15,7 +15,7 @@ use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind}
 use lumap_sources::{Frame, FrameSource};
 use lumap_vision::reach::Reach;
 use lumap_vision::room_fx::Lamp;
-use lumap_vision::{letters, paint, physics, shadowplay, trace, Gray, Rgba};
+use lumap_vision::{paint, physics, shadowplay, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -50,8 +50,6 @@ pub use wipes::{bring_paint_back, clear_paint, has_paint, note_strokes};
 const FPS: f64 = 30.0;
 /// Fraction of the projector's resolution room content renders at.
 const SCALE: u32 = 3;
-/// What Letters spells when nothing else is set.
-const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
 
 /// What a room or paint source reads every frame: the scan (once loaded) and the camera's
 /// reports (once the camera runs).
@@ -193,17 +191,12 @@ impl FrameSource for RoomSource {
 pub(crate) struct State {
     scan_key: usize,
     size: (u32, u32),
-    /// Every edge the scan found, at the source size: what Trace runs along.
-    edges: Option<Gray>,
     /// The projector's reach at the source size: every room effect fades to nothing before
     /// its border, so none shows the projector's rectangle.
     reach: Reach,
     /// The edges a particle treats as solid (see `solids::structure`), made when first asked for.
     solids: Option<Gray>,
-    trace: Option<trace::Trace>,
     world: Option<(physics::Kind, physics::World)>,
-    letters: Option<letters::LetterRain>,
-    letters_text: String,
     /// The shadows settled over time, for the effects that draw in them.
     shadows: Option<shadowplay::ShadowPlay>,
     canvas: Option<paint::Canvas>,
@@ -214,7 +207,7 @@ pub(crate) struct State {
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
     clock: f64,
-    /// The light and relief effects' fields and state.
+    /// The fields and state of the effects of light on the room's lines and relief.
     light: light_fx::LightFx,
     /// A physics and nature effect's simulation.
     nature: Option<nature::Nature>,
@@ -277,14 +270,13 @@ impl State {
         self.canvas.as_ref().map_or(0, paint::Canvas::strokes) + self.pads.strokes()
     }
 
-    /// What a render thread starts from for `scan` at `size`: its edges at that size and its
-    /// reach (the whole picture with no scan), nothing drawn yet.
+    /// What a render thread starts from for `scan` at `size`: its reach (the whole picture
+    /// with no scan), nothing drawn yet.
     fn fresh(scan: Option<&ScanData>, scan_key: usize, size: (u32, u32)) -> Self {
         let reach = scan.map_or_else(|| Reach::whole(size.0, size.1), |s| s.reach_at(size));
         Self {
             scan_key,
             size,
-            edges: scan.map(|s| reach.keep_room_edges(&solids::shrink_edges(&s.edges, size))),
             reach,
             out: Rgba::new(size.0, size.1),
             ..Self::default()
@@ -313,6 +305,7 @@ pub(crate) fn render(
             effect,
             color,
             speed,
+            text,
             tuning,
             ..
         } if light_fx::draws(*effect) => {
@@ -320,6 +313,7 @@ pub(crate) fn render(
                 effect: *effect,
                 color: *color,
                 speed: *speed,
+                text,
                 tuning,
                 shadow: &shadow,
                 dt,
@@ -356,10 +350,9 @@ pub(crate) fn render(
             effect,
             color,
             speed,
-            text,
             ..
         } => {
-            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, text, dt);
+            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, dt);
         }
         SourceKind::Paint {
             input,
@@ -462,7 +455,6 @@ fn render_room_effect(
     effect: RoomEffect,
     color: [f32; 4],
     speed: f32,
-    text: &str,
     dt: f64,
 ) {
     let (w, h) = state.size;
@@ -475,33 +467,6 @@ fn render_room_effect(
     state.clock += dt * pace;
     let t = state.clock;
     match effect {
-        RoomEffect::Trace => {
-            if state.trace.is_none() {
-                // Cut into chains once per scan; the edge map itself is only ever borrowed.
-                state.trace = Some(match &state.edges {
-                    Some(edges) => trace::Trace::new(edges),
-                    None => trace::Trace::new(&Gray::new(w, h)),
-                });
-            }
-            if let Some(tr) = &state.trace {
-                tr.render(&mut state.out, color, t);
-            }
-        }
-        RoomEffect::Letters => {
-            let active = if text.trim().is_empty() { POEM } else { text };
-            if state.letters.is_none() || state.letters_text != active {
-                let scale = (h as f32 / 120.0).max(1.0);
-                state.letters = Some(letters::LetterRain::new(w, h, active, scale, 7));
-                state.letters_text = active.to_string();
-            }
-            // Letters land on the room's ledges as well as on people's shadows.
-            room_solids(state, scan);
-            let ledges = state.solids.as_ref();
-            if let Some(rain) = &mut state.letters {
-                rain.step(dt * pace, ledges, shadow);
-                rain.render(&mut state.out, color);
-            }
-        }
         RoomEffect::ShadowFill | RoomEffect::ShadowMonsters => {
             let play = state
                 .shadows
@@ -536,7 +501,9 @@ fn render_room_effect(
             }
         }
         // Drawn before this is reached: by `light_fx`, and by `nature::render` from `render`.
-        RoomEffect::Topography
+        RoomEffect::Trace
+        | RoomEffect::Letters
+        | RoomEffect::Topography
         | RoomEffect::RoomArcs
         | RoomEffect::Kintsugi
         | RoomEffect::ShadowPortals

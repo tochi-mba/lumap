@@ -1,26 +1,34 @@
-//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals):
-//! what a room source keeps of them between frames, and one frame of each.
+//! The room effects of light on the room's lines and relief (Trace the room, Letters, Relief
+//! contours, Tesla arcs, Kintsugi, Shadow portals): what a room source keeps of them between
+//! frames, and one frame of each.
 //!
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
 //! here; the render thread's state is rebuilt when the scan changes, so they are too), the
 //! source's [`RoomTuning`] and what is happening in the room ([`super::LiveSignals`]). With
-//! no scan they draw from empty fields: contours over a dome and arcs round a ring, and
-//! nothing for the effects that need the scan's seams or shadows.
+//! no scan they draw from empty fields: each has a figure or a land of its own for that, and
+//! only the portals, which need the scan's shadows, draw nothing.
 
 use super::fields::fields_for;
-use super::Inputs;
+use super::{solids, Inputs};
 use lumap_core::haptics::RumblePulse;
 use lumap_core::project::{RoomEffect, RoomTuning};
+use lumap_sources::glyphs;
+use lumap_vision::letters::{LetterRain, Shape};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
+use lumap_vision::trace::Trace;
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-/// The lamps bolts struck since the app last asked, a bit each: what their rumble answers to.
+/// The lamps an effect answered since the app last asked, a bit each (a bolt struck it, its
+/// trigger let something go): what their rumble answers to.
 static STRIKES: AtomicU32 = AtomicU32::new(0);
 
-/// The tap a lamp feels when a Tesla arc strikes it: short and light, on the high motor.
+/// What Letters spells when nothing else is set.
+const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
+
+/// The tap a lamp feels when a Tesla arc strikes it, or its trigger lets something go: short and light, on the high motor.
 pub const ARC_TAP: RumblePulse = RumblePulse {
     left: 0.0,
     right: 0.4,
@@ -28,7 +36,7 @@ pub const ARC_TAP: RumblePulse = RumblePulse {
     rate_hz: 0.0,
 };
 
-/// The lamps a Tesla arc has struck since this was last asked: bit `n` is the lamp numbered
+/// The lamps an effect has answered since this was last asked: bit `n` is the lamp numbered
 /// `n + 1`. The app taps each (it honours blackout and the show's vibration).
 pub fn take_strikes() -> u32 {
     STRIKES.swap(0, Ordering::Relaxed)
@@ -38,7 +46,9 @@ pub fn take_strikes() -> u32 {
 pub(super) fn draws(effect: RoomEffect) -> bool {
     matches!(
         effect,
-        RoomEffect::Topography
+        RoomEffect::Trace
+            | RoomEffect::Letters
+            | RoomEffect::Topography
             | RoomEffect::RoomArcs
             | RoomEffect::Kintsugi
             | RoomEffect::ShadowPortals
@@ -50,7 +60,11 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
 pub(super) struct LightFx {
     fields: Option<Arc<RoomFields>>,
     /// The effect's own time in seconds, real time scaled by its speed.
-    clock: f64,
+    pub(super) clock: f64,
+    pub(super) trace: Option<Trace>,
+    pub(super) letters: Option<LetterRain>,
+    /// The text `letters` rains.
+    letters_text: String,
     topography: Option<Topography>,
     arcs: Option<RoomArcs>,
     kintsugi: Option<Kintsugi>,
@@ -79,6 +93,8 @@ pub(super) struct Frame<'a> {
     pub(super) effect: RoomEffect,
     pub(super) color: [f32; 4],
     pub(super) speed: f32,
+    /// What Letters spells; empty for the words it comes with.
+    pub(super) text: &'a str,
     pub(super) tuning: &'a RoomTuning,
     /// People's shadows at the source size (empty when nobody watches for them).
     pub(super) shadow: &'a Gray,
@@ -115,31 +131,82 @@ pub(super) fn render(
         respect_clutter: tuning.respect_clutter,
         lamps: signals.lamps_px(size),
         trigger: signals.trigger_pulse,
-        people: tuning.camera_react.then_some(frame.shadow),
+        // Letters always land on people: that is what its camera is for.
+        people: (tuning.camera_react || frame.effect == RoomEffect::Letters)
+            .then_some(frame.shadow),
         t: fx.clock,
         dt,
         real_dt: Some(frame.dt),
     };
-    match frame.effect {
-        RoomEffect::Topography => fx
-            .topography
-            .get_or_insert_with(|| Topography::new(&fields))
-            .render(out, &fields, &drive),
+    // Each says which lamps it answered, for their rumble.
+    let struck = match frame.effect {
+        RoomEffect::Trace => {
+            let trace = fx.trace.get_or_insert_with(|| Trace::new(&fields, 13));
+            trace.render(out, &fields, &drive);
+            trace.take_strikes()
+        }
+        RoomEffect::Letters => {
+            let text = if frame.text.trim().is_empty() {
+                POEM
+            } else {
+                frame.text
+            };
+            if fx.letters.is_none() || fx.letters_text != text {
+                fx.letters = Some(rain(inputs, &fields, text, size));
+                text.clone_into(&mut fx.letters_text);
+            }
+            fx.letters.as_mut().map_or(0, |rain| {
+                rain.render(out, &fields, &drive);
+                rain.take_strikes()
+            })
+        }
+        RoomEffect::Topography => {
+            let land = fx
+                .topography
+                .get_or_insert_with(|| Topography::new(&fields, 19));
+            land.render(out, &fields, &drive);
+            land.take_strikes()
+        }
         RoomEffect::RoomArcs => {
             let arcs = fx.arcs.get_or_insert_with(|| RoomArcs::new(&fields, 17));
             arcs.render(out, &fields, &drive);
-            STRIKES.fetch_or(arcs.take_strikes(), Ordering::Relaxed);
+            arcs.take_strikes()
         }
-        RoomEffect::Kintsugi => fx
-            .kintsugi
-            .get_or_insert_with(|| Kintsugi::new(&fields, 23))
-            .render(out, &fields, &drive),
-        RoomEffect::ShadowPortals => fx
-            .portals
-            .get_or_insert_with(|| ShadowPortals::new(&fields, 29))
-            .render(out, &fields, &drive),
-        _ => {}
-    }
+        RoomEffect::Kintsugi => {
+            let gold = fx
+                .kintsugi
+                .get_or_insert_with(|| Kintsugi::new(&fields, 23));
+            gold.render(out, &fields, &drive);
+            gold.take_strikes()
+        }
+        RoomEffect::ShadowPortals => {
+            fx.portals
+                .get_or_insert_with(|| ShadowPortals::new(&fields, 29))
+                .render(out, &fields, &drive);
+            0
+        }
+        _ => 0,
+    };
+    STRIKES.fetch_or(struck, Ordering::Relaxed);
+}
+
+/// The rain of `text` in the app's own font, over the ledges of the scan.
+fn rain(inputs: &Inputs, fields: &RoomFields, text: &str, size: (u32, u32)) -> LetterRain {
+    let ledges = inputs
+        .scan
+        .as_deref()
+        .map(|scan| solids::seal(&solids::structure(scan, size)));
+    let draw = |c: char, cap: f32| {
+        glyphs::bold(c, cap).map(|g| Shape {
+            wide: g.wide,
+            tall: g.tall,
+            cover: g.cover,
+            left: g.left,
+            top: g.top,
+            advance: g.advance,
+        })
+    };
+    LetterRain::new(fields, ledges.as_ref(), text, &draw, 7)
 }
 
 #[cfg(test)]
@@ -185,6 +252,8 @@ mod tests {
             ..Inputs::default()
         };
         for effect in [
+            RoomEffect::Trace,
+            RoomEffect::Letters,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
@@ -215,12 +284,14 @@ mod tests {
     }
 
     #[test]
-    fn with_no_scan_contours_and_arcs_still_draw_and_the_rest_wait_for_one() {
+    fn with_no_scan_every_one_but_the_portals_still_draws() {
         let inputs = Inputs::default();
         for (effect, drawn) in [
+            (RoomEffect::Trace, true),
+            (RoomEffect::Letters, true),
             (RoomEffect::Topography, true),
             (RoomEffect::RoomArcs, true),
-            (RoomEffect::Kintsugi, false),
+            (RoomEffect::Kintsugi, true),
             (RoomEffect::ShadowPortals, false),
         ] {
             let mut state = State::default();
