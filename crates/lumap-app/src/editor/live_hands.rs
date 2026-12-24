@@ -200,7 +200,7 @@ impl LumapApp {
                             )
                         })
                 });
-                if self.editor.hands.trying || has_hand_paint {
+                if has_hand_paint {
                     on.push((output.id.clone(), mirrored));
                 }
             }
