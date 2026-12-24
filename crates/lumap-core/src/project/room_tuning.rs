@@ -6,7 +6,7 @@
 //! did. Each is a parameter of the source (`/source/<id>/intensity` and the rest), so OSC,
 //! MIDI, cues and undo reach it like any other.
 
-use super::ChristmasLook;
+use super::{ApartTuning, ChristmasLook};
 use crate::params::ParamValue;
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +39,9 @@ pub struct RoomTuning {
     /// How *Christmas room* is dressed; read by that effect alone.
     #[serde(flatten)]
     pub christmas: ChristmasLook,
+    /// What only The room comes apart has.
+    #[serde(flatten)]
+    pub apart: ApartTuning,
 }
 
 impl Default for RoomTuning {
@@ -49,6 +52,7 @@ impl Default for RoomTuning {
             respect_clutter: true,
             camera_react: false,
             christmas: ChristmasLook::default(),
+            apart: ApartTuning::default(),
         }
     }
 }
@@ -103,7 +107,12 @@ impl RoomTuning {
             "audio_react" => ParamValue::Number(f64::from(self.audio_react)),
             "respect_clutter" => ParamValue::Bool(self.respect_clutter),
             "camera_react" => ParamValue::Bool(self.camera_react),
-            _ => return self.christmas.param(name),
+            _ => {
+                return self
+                    .christmas
+                    .param(name)
+                    .or_else(|| self.apart.param(name))
+            }
         })
     }
 
@@ -118,7 +127,12 @@ impl RoomTuning {
             "audio_react" => number().map(|n| self.audio_react = n.clamp(0.0, 1.0) as f32),
             "respect_clutter" => v.as_bool().map(|b| self.respect_clutter = b),
             "camera_react" => v.as_bool().map(|b| self.camera_react = b),
-            _ => return self.christmas.apply(name, v),
+            _ => {
+                return self
+                    .christmas
+                    .apply(name, v)
+                    .or_else(|| self.apart.apply(name, v))
+            }
         };
         Some(ok.is_some())
     }
@@ -131,6 +145,7 @@ impl RoomTuning {
             intensity: share(self.intensity, ROOM_INTENSITY),
             audio_react: share(self.audio_react, ROOM_AUDIO_REACT),
             christmas: self.christmas.sane(),
+            apart: self.apart.sane(),
             ..self
         }
     }

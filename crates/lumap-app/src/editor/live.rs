@@ -759,6 +759,10 @@ impl LumapApp {
         let strikes = lumap_session::room::light_fx::take_strikes();
         self.editor
             .feel_strikes(strikes, lumap_session::room::light_fx::ARC_TAP);
+        // A crowd of points that landed round a lamp thuds in it.
+        let landings = lumap_session::room::light_fx::take_landings();
+        self.editor
+            .feel_strikes(landings, lumap_session::room::light_fx::LANDING_THUD);
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         self.panels.desk_seen = self.live.desk.as_ref().map(Vision::seen);
         self.tell_of_the_hand(now);

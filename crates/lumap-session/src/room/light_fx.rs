@@ -1,6 +1,6 @@
 //! The room effects of light on the room's lines and relief (Trace the room, Letters, Relief
-//! contours, Tesla arcs, Kintsugi, Shadow portals, Christmas room): what a room source keeps of
-//! them between frames, and one frame of each.
+//! contours, Tesla arcs, Kintsugi, Shadow portals, Christmas room, The room comes apart): what a
+//! room source keeps of them between frames, and one frame of each.
 //!
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
 //! here; the render thread's state is rebuilt when the scan changes, so they are too), the
@@ -11,10 +11,12 @@
 use super::fields::fields_for;
 use super::{solids, Inputs};
 use lumap_core::haptics::RumblePulse;
+use crate::scan::ScanData;
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_sources::glyphs;
 use lumap_vision::letters::{LetterRain, Shape};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
+use lumap_vision::room_fx::apart::{room_seed, ApartLook, RoomApart};
 use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{
     ChristmasRoom, Evening, Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography,
@@ -23,6 +25,23 @@ use lumap_vision::trace::Trace;
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+
+/// The lamps a crowd of points landed round since the app last asked, a bit each.
+static LANDINGS: AtomicU32 = AtomicU32::new(0);
+
+/// The thud a lamp feels when a crowd of points lands round it: soft and low.
+pub const LANDING_THUD: RumblePulse = RumblePulse {
+    left: 0.55,
+    right: 0.1,
+    duration_ms: 110,
+    rate_hz: 0.0,
+};
+
+/// The lamps the points of The room comes apart have landed round since this was last asked:
+/// bit `n` is the lamp numbered `n + 1`, as in [`take_strikes`].
+pub fn take_landings() -> u32 {
+    LANDINGS.swap(0, Ordering::Relaxed)
+}
 
 /// The lamps an effect touched since the app last asked, a bit each (a bolt struck it, its
 /// trigger let something go, a splash, a gust, a ball of light or its portal reached it): what their rumble answers to.
@@ -63,6 +82,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::Kintsugi
             | RoomEffect::ShadowPortals
             | RoomEffect::ChristmasRoom
+            | RoomEffect::RoomApart
     )
 }
 
@@ -81,6 +101,7 @@ pub(super) struct LightFx {
     kintsugi: Option<Kintsugi>,
     portals: Option<ShadowPortals>,
     christmas: Option<ChristmasRoom>,
+    apart: Option<RoomApart>,
 }
 
 /// The fields of `inputs`' scan at `size` without the ledges it doubts, or ones with nothing
@@ -106,6 +127,29 @@ fn empty_fields(size: (u32, u32)) -> RoomFields {
         projector_per_px: 1.0,
         reach: None,
     })
+}
+
+/// The room of `scan` as points of light that can come apart, for the fields made from it; a
+/// drawn room with no scan.
+#[must_use]
+pub fn come_apart(scan: Option<&ScanData>, fields: &RoomFields) -> RoomApart {
+    let Some(scan) = scan else {
+        return RoomApart::new(fields, &Rgba::default(), &[], room_seed("drawn"));
+    };
+    let (kx, ky) = (
+        fields.width as f32 / scan.map.proj_w.max(1) as f32,
+        fields.height as f32 / scan.map.proj_h.max(1) as f32,
+    );
+    // The doorways and frames among what the scan found, each as the box round it.
+    let boxed = scan.found.iter().filter(|f| f.points.len() == 4).map(|f| {
+        let start = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        f.points.iter().fold(start, |[l, t, r, b], p| {
+            let (x, y) = (p.x as f32 * kx, p.y as f32 * ky);
+            [l.min(x), t.min(y), r.max(x), b.max(y)]
+        })
+    });
+    let openings: Vec<[f32; 4]> = boxed.collect();
+    RoomApart::new(fields, &scan.photo, &openings, room_seed(&scan.projector))
 }
 
 /// What one frame of a light or relief effect sees.
@@ -224,6 +268,21 @@ pub(super) fn render(
             fx.christmas
                 .get_or_insert_with(|| ChristmasRoom::new(&fields, look, clutter, 24))
                 .render(out, &fields, &drive, &evening);
+            0
+        }
+        RoomEffect::RoomApart => {
+            let t = frame.tuning.sane().apart;
+            let look = ApartLook {
+                wild: t.wildness,
+                amount: t.points,
+                own_colours: t.room_colors,
+                second: t.second_color,
+                apart: t.apart_seconds,
+            };
+            let scan = inputs.scan.as_deref();
+            let apart = fx.apart.get_or_insert_with(|| come_apart(scan, &fields));
+            apart.render(out, &fields, &drive, &look);
+            LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
             0
         }
         _ => 0,

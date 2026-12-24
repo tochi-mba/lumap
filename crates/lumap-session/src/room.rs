@@ -500,7 +500,8 @@ fn render_room_effect(
         | RoomEffect::Cobwebs
         | RoomEffect::BlackHole
         | RoomEffect::Thunderstorm
-        | RoomEffect::ChristmasRoom => {}
+        | RoomEffect::ChristmasRoom
+        | RoomEffect::RoomApart => {}
     }
 }
 
@@ -655,6 +656,8 @@ pub struct Runtime {
     ear: signals::Ear,
     /// Follows each lamp's triggers for the effects, by the controller's id.
     triggers: HashMap<String, signals::Trigger>,
+    /// Follows how each lamp is shaken, the same way.
+    shakes: HashMap<String, listening::Shaken>,
     /// The lamps located when the room was last listened to, with where each stands.
     lamps: Vec<(Lamp, ControllerLocation)>,
     /// Each paint source's newest frame, by source id, shared with the thread that draws it.

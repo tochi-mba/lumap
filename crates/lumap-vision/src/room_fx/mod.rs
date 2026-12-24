@@ -15,6 +15,7 @@ pub use bounce::Bounce;
 pub use marbles::MarbleRun;
 
 // Light and relief
+pub mod apart;
 mod arcs;
 mod christmas;
 mod kintsugi;
@@ -23,6 +24,7 @@ pub(crate) mod lines;
 mod portals;
 mod topography;
 
+pub use apart::{ApartLook, RoomApart};
 pub use arcs::RoomArcs;
 pub use christmas::{ChristmasRoom, Clock as ChristmasClock, Evening};
 pub use kintsugi::Kintsugi;

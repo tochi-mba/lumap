@@ -46,7 +46,7 @@ fn badges(ui: &mut egui::Ui, effect: RoomEffect) {
 }
 
 /// Sets one setting of source `id`'s tuning (and its family's, over the whole room).
-fn set(editor: &mut Editor, id: &str, commit: bool, f: impl Fn(&mut RoomTuning)) {
+pub(super) fn set(editor: &mut Editor, id: &str, commit: bool, f: impl Fn(&mut RoomTuning)) {
     edit_kin(editor, id, commit, |k| {
         if let SourceKind::Room { tuning, .. } = k {
             f(tuning);
@@ -55,7 +55,7 @@ fn set(editor: &mut Editor, id: &str, commit: bool, f: impl Fn(&mut RoomTuning))
 }
 
 /// A share from 0 to 1 with its MIDI learn button.
-fn share(
+pub(super) fn share(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     id: &str,
@@ -83,7 +83,7 @@ fn share(
 }
 
 /// A switch with its MIDI learn button.
-fn switch(
+pub(super) fn switch(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     id: &str,
@@ -122,6 +122,9 @@ pub(super) fn controls(
     let t = tuning.sane();
     if effect == RoomEffect::ChristmasRoom {
         christmas(ui, editor, id, &t);
+    }
+    if effect == RoomEffect::RoomApart {
+        super::apart::controls(ui, editor, id, t.apart);
     }
     share(
         ui,
@@ -305,6 +308,7 @@ mod tests {
             RoomEffect::ShadowFill,
             RoomEffect::ShadowMonsters,
             RoomEffect::ChristmasRoom,
+            RoomEffect::RoomApart,
         ] {
             assert!(reads_tuning(e), "{e:?}");
         }
