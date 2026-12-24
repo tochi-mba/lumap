@@ -1,6 +1,12 @@
 //! Films the ten wonders in the drawn room: `shots DIR SCENE t1,t2 effects..` or
 //! `raw EFFECT SCENE START SECS` (rgb24 on stdout).
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
 use lumap_core::project::RoomEffect;
 use lumap_session::room_stage::{Run, Scene, Stage};
 use std::io::Write;
