@@ -21,14 +21,14 @@ use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-/// The lamps an effect answered since the app last asked, a bit each (a bolt struck it, its
-/// trigger let something go): what their rumble answers to.
+/// The lamps an effect touched since the app last asked, a bit each (a bolt struck it, its
+/// trigger let something go, a splash or a gust reached it): what their rumble answers to.
 static STRIKES: AtomicU32 = AtomicU32::new(0);
 
 /// What Letters spells when nothing else is set.
 const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
 
-/// The tap a lamp feels when a Tesla arc strikes it, or its trigger lets something go: short and light, on the high motor.
+/// The tap a lamp feels when an effect touches it (a Tesla arc, a splash, a gust, its own trigger): short and light, on the high motor.
 pub const ARC_TAP: RumblePulse = RumblePulse {
     left: 0.0,
     right: 0.4,
@@ -36,10 +36,17 @@ pub const ARC_TAP: RumblePulse = RumblePulse {
     rate_hz: 0.0,
 };
 
-/// The lamps an effect has answered since this was last asked: bit `n` is the lamp numbered
+/// The lamps an effect has touched since this was last asked: bit `n` is the lamp numbered
 /// `n + 1`. The app taps each (it honours blackout and the show's vibration).
 pub fn take_strikes() -> u32 {
     STRIKES.swap(0, Ordering::Relaxed)
+}
+
+/// Notes that an effect touched the lamps in `bits` (see [`take_strikes`]).
+pub(super) fn strike(bits: u32) {
+    if bits != 0 {
+        STRIKES.fetch_or(bits, Ordering::Relaxed);
+    }
 }
 
 /// Whether `effect` is one of the light and relief effects drawn here.

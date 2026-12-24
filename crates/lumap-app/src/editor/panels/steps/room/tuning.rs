@@ -231,10 +231,11 @@ mod tests {
 
     #[test]
     fn only_the_effects_that_read_their_tuning_show_it() {
-        assert!(!reads_tuning(RoomEffect::Snow));
+        assert!(!reads_tuning(RoomEffect::Bounce));
         for e in [
             RoomEffect::Trace,
             RoomEffect::Letters,
+            RoomEffect::Snow,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,

@@ -481,9 +481,8 @@ fn render_room_effect(
                 play.monsters(&mut state.out, shadow, &look, dt, t);
             }
         }
-        RoomEffect::Snow | RoomEffect::Bounce | RoomEffect::MarbleRun => {
+        RoomEffect::Bounce | RoomEffect::MarbleRun => {
             let pk = match effect {
-                RoomEffect::Snow => physics::Kind::Snow,
                 RoomEffect::Bounce => physics::Kind::Bounce,
                 _ => physics::Kind::Marble,
             };
@@ -511,6 +510,7 @@ fn render_room_effect(
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
         | RoomEffect::Fireflies
+        | RoomEffect::Snow
         | RoomEffect::Tide
         | RoomEffect::Blueprint
         | RoomEffect::LaserSweep

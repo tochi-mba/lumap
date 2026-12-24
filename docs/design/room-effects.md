@@ -158,25 +158,47 @@ effects that read them (every effect but the first seven, whose content panel sh
 learn button, under badges for the scan layers the effect reads); the other effects draw
 the same whatever they say.
 
-Four more room effects are simulations that run from the scan alone and answer to the room:
-*Cascade and pool* (`waterfall`) rains water down the wall that pools on the scan's level
-ledges and lips, runs along them and pours off their ends (faster the deeper the pool) and
-over their fronts when full; *Bioluminescent overgrowth* (`shadow_vines`) grows glowing vines
-out of the rims of the patches the projector's light never reached (and the room's corners)
-that creep along its real edges, spread until they are over most of the wall in a minute or
-two, and from then on wither and grow again; *Room wave tank* (`acoustic_ripples`) turns the wall into
-water whose waves bounce off the room's edges and ledges, slow over what stands off the wall
-and die in its blind spots, only the crests lit; *Perching fireflies* (`fireflies`) settle on
-the tops of the ledges and in the corners, the darker the wall the better, and come to flash
-together. For all four, *intensity* sets how much there is and how bright, the beat (by
-`audio_react`) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
-controller with a place on the projector is a fountain, a sun the vines lean toward, a humming
-subwoofer or a lantern half the fireflies circle (the Practice wall's light pointer stands
-in for it), and with `camera_react` on people's shadows and hands deflect the water, shed
-pollen from the vines, push waves and scatter the fireflies. With `respect_clutter` on
-(the default) nothing of them lights the scan's keep-dark clutter. A controller's value
+Five effects are simulations that run from the scan and answer to the room.
+For all of them, *Intensity* sets how much there is and how bright, *Audio reactivity* how
+strongly they answer the music, and with *Respect keep-dark clutter* on (the default) nothing of
+them lights the scan's keep-dark clutter. With no scan, no music and no controller they still run
+by themselves.
+
+- **Snow that settles** (`snow`) falls in three depths and piles up in soft drifts on the ledges,
+  with icicles under them. A beat makes the drifts puff and the icicles ring. Every 15 to 22
+  seconds a gust blows the snow across the wall. It settles on people's shoulders.
+- **Cascade and pool** (`waterfall`) falls in sheets from ledge to ledge and fills a glowing pool
+  on each. A beat sends a band of white water down. Every 17 to 24 seconds a flood comes down over
+  every ledge.
+- **Room wave tank** (`acoustic_ripples`) turns the wall into water. Rings of colour bounce off the
+  room's edges, which light up where a wave strikes them. Every 14 to 21 seconds a great ring runs
+  in to one point and bursts back out.
+- **Bioluminescent overgrowth** (`shadow_vines`) grows along the room's edges and curls out over
+  the wall, with leaves and flowers. A beat runs light up the stems. Every 15 to 22 seconds a wave
+  of bloom opens every flower it passes.
+- **Perching fireflies** (`fireflies`) settle on the tops of the ledges and in the corners, the
+  darker the wall the better, and come to flash together.
+
+With *Live camera reaction* on, people's shadows part the water, shut the flowers, push waves and
+scatter the fireflies. Snow always watches the camera. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
+
+## What each controller does in the simulations
+
+Every controller the camera has located changes the effect round it, in the colour of its light bar.
+Several work at once. On the Practice wall the light pointer stands in for one.
+
+| Effect | Round the controller | Its trigger |
+| --- | --- | --- |
+| Snow that settles | The snow swirls round it and melts near it | Blows a gust away from it |
+| Cascade and pool | The water parts round it and carries its colour down | Throws up a fountain |
+| Room wave tank | It drops waves of its colour, in a pattern of its own | Makes a big splash |
+| Bioluminescent overgrowth | The stems wind round it and flower in its colour | Bursts its flowers |
+| Perching fireflies | Half of them circle it | Nothing more |
+
+A controller gives a light tap when its own splash, gust or burst goes off, and when another
+controller's wave reaches it in the wave tank.
 
 ## Ten room wonders
 

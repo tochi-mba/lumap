@@ -466,7 +466,6 @@ impl RoomEffect {
         match self {
             Self::ShadowFill
             | Self::ShadowMonsters
-            | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
             // The room's lines, light and relief, physics and nature.
@@ -479,7 +478,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::Snow => true,
             // The room wonders: a beat or a bar starts each one's moment.
             Self::Tide
             | Self::Blueprint
@@ -502,11 +502,10 @@ impl RoomEffect {
         match self {
             Self::ShadowFill
             | Self::ShadowMonsters
-            | Self::Snow
             | Self::Bounce
             | Self::MarbleRun
             | Self::ShadowPortals => false,
-            // A comet's start, a wind, a hill, a beacon, a spring of gold; a fountain, a sun, a subwoofer, a lantern.
+            // A comet's start, a wind, a hill, a beacon, a spring of gold; a fountain, a sun, a subwoofer, a lantern, a gust.
             Self::Trace
             | Self::Letters
             | Self::Topography
@@ -515,7 +514,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::Snow => true,
             // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
             // measured point, a laser each, what the lanterns lean to, a light behind the
             // cobwebs, what lightning strikes, a hand in the sunlit dust.
@@ -745,9 +745,9 @@ mod tests {
     #[test]
     fn every_effect_says_what_it_draws_from_and_answers_to() {
         for e in FIRST_SEVEN {
-            // Of the first seven, Trace and Letters answer to sound and the controller, and
-            // none treats the camera as an extra: they need it, or never look.
-            let answers = matches!(e, RoomEffect::Trace | RoomEffect::Letters);
+            // Of the first seven, Trace, Letters and Snow answer to sound and the controller,
+            // and none treats the camera as an extra: they need it, or never look.
+            let answers = matches!(e, RoomEffect::Trace | RoomEffect::Letters | RoomEffect::Snow);
             assert_eq!(e.uses_audio(), answers, "{e:?}");
             assert_eq!(e.uses_controller(), answers, "{e:?}");
             assert!(!e.uses_live_camera_bonus());
