@@ -11,7 +11,7 @@ use crate::editor::panels::steps::locate_ui::{projector_first, PLACE_HELP};
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+use lumap_core::project::{RoomEffect, RoomTuning, ScanLayer, SourceKind};
 use lumap_session::state::lamp_placing::Stands;
 
 /// Under an effect that plays round controllers with a place.
@@ -138,14 +138,17 @@ pub(super) fn controls(
             |tuning, v| tuning.audio_react = v,
         );
     }
-    switch(
-        ui,
-        editor,
-        id,
-        ("Respect keep-dark clutter", "respect_clutter"),
-        t.respect_clutter,
-        |tuning, on| tuning.respect_clutter = on,
-    );
+    // The shadow effects are drawn for people, wherever they stand: no clutter to keep off.
+    if effect.scan_tags().contains(&ScanLayer::Clutter) {
+        switch(
+            ui,
+            editor,
+            id,
+            ("Respect keep-dark clutter", "respect_clutter"),
+            t.respect_clutter,
+            |tuning, on| tuning.respect_clutter = on,
+        );
+    }
     if effect.uses_live_camera_bonus() {
         switch(
             ui,
@@ -231,7 +234,6 @@ mod tests {
 
     #[test]
     fn only_the_effects_that_read_their_tuning_show_it() {
-        assert!(!reads_tuning(RoomEffect::Bounce));
         for e in [
             RoomEffect::Trace,
             RoomEffect::Letters,
@@ -240,6 +242,10 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::Bounce,
+            RoomEffect::MarbleRun,
+            RoomEffect::ShadowFill,
+            RoomEffect::ShadowMonsters,
         ] {
             assert!(reads_tuning(e), "{e:?}");
         }

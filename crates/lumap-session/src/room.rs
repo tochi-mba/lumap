@@ -15,7 +15,7 @@ use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind}
 use lumap_sources::{Frame, FrameSource};
 use lumap_vision::reach::Reach;
 use lumap_vision::room_fx::Lamp;
-use lumap_vision::{paint, physics, shadowplay, Gray, Rgba};
+use lumap_vision::{paint, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -29,6 +29,7 @@ pub mod light_fx;
 mod listening;
 pub mod moments;
 mod nature;
+mod play;
 pub(crate) mod shadows;
 pub mod signals;
 pub mod snow_dome;
@@ -196,9 +197,8 @@ pub(crate) struct State {
     reach: Reach,
     /// The edges a particle treats as solid (see `solids::structure`), made when first asked for.
     solids: Option<Gray>,
-    world: Option<(physics::Kind, physics::World)>,
-    /// The shadows settled over time, for the effects that draw in them.
-    shadows: Option<shadowplay::ShadowPlay>,
+    /// An effect to play with: its simulation.
+    play: Option<play::Play>,
     canvas: Option<paint::Canvas>,
     pads: crate::state::pad_motion::PadPaintCanvases,
     hand: hand_pen::HandPen,
@@ -308,7 +308,7 @@ pub(crate) fn render(
             text,
             tuning,
             ..
-        } if light_fx::draws(*effect) => {
+        } if light_fx::draws(*effect) || play::owns(*effect) => {
             let frame = light_fx::Frame {
                 effect: *effect,
                 color: *color,
@@ -318,7 +318,13 @@ pub(crate) fn render(
                 shadow: &shadow,
                 dt,
             };
-            light_fx::render(&mut state.light, &mut state.out, inputs, &frame, size);
+            if light_fx::draws(*effect) {
+                light_fx::render(&mut state.light, &mut state.out, inputs, &frame, size);
+            } else {
+                room_solids(state, inputs.scan.as_deref());
+                let (out, solids) = (&mut state.out, state.solids.as_ref());
+                play::render(&mut state.play, out, inputs, &frame, solids, size);
+            }
         }
         SourceKind::Room {
             effect,
@@ -467,41 +473,14 @@ fn render_room_effect(
     state.clock += dt * pace;
     let t = state.clock;
     match effect {
-        RoomEffect::ShadowFill | RoomEffect::ShadowMonsters => {
-            let play = state
-                .shadows
-                .get_or_insert_with(|| shadowplay::ShadowPlay::new(w, h).pooled());
-            let look = shadowplay::Look {
-                color,
-                backdrop: inputs.backdrop.as_deref(),
-            };
-            if effect == RoomEffect::ShadowFill {
-                play.fill(&mut state.out, shadow, &look, dt, t);
-            } else {
-                play.monsters(&mut state.out, shadow, &look, dt, t);
-            }
-        }
-        RoomEffect::Bounce | RoomEffect::MarbleRun => {
-            let pk = match effect {
-                RoomEffect::Bounce => physics::Kind::Bounce,
-                _ => physics::Kind::Marble,
-            };
-            if state.world.as_ref().is_none_or(|(k, _)| *k != pk) {
-                let mut world = physics::World::new(w, h, pk, 11);
-                if let Some(solid) = room_solids(state, scan) {
-                    world.set_static(solid);
-                }
-                state.world = Some((pk, world));
-            }
-            if let Some((_, world)) = &mut state.world {
-                world.set_dynamic(shadow);
-                world.step(dt * pace);
-                world.render(&mut state.out, color, t);
-            }
-        }
-        // Drawn before this is reached: by `light_fx`, and by `nature::render` from `render`.
+        // Drawn before this is reached: by `light_fx`, `play`, `nature` and `wonders`, from
+        // `render`.
         RoomEffect::Trace
         | RoomEffect::Letters
+        | RoomEffect::Bounce
+        | RoomEffect::MarbleRun
+        | RoomEffect::ShadowFill
+        | RoomEffect::ShadowMonsters
         | RoomEffect::Topography
         | RoomEffect::RoomArcs
         | RoomEffect::Kintsugi

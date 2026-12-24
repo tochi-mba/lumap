@@ -5,10 +5,15 @@
 //! Balls launch once the room is set, into cells it leaves open. A marble reads the slope under
 //! it over a few cells, so a staircase of edge pixels is a ramp, and it is kept rolling: down a
 //! slope, or along a level ledge the way it was heading until it falls off the end.
+//!
+//! What the show does to them ([`Play`]: lamps that are bumpers, a beat that kicks them, a
+//! burst, marbles poured in) comes from `room_fx::Bounce` and `room_fx::MarbleRun`, which also
+//! draw them; what they struck is left in `Play::hits` for those to light up.
 
+use super::rng::hash01;
 use super::{Grid, Kind, World, DYNAMIC, MAX_BALLS, MAX_MARBLES, STEP};
-use crate::image::Rgba;
-use crate::paint::light;
+use crate::room_fx::play_kit::lamp_light;
+use crate::room_fx::Lamps;
 use lumap_core::geom::Vec2;
 use std::f64::consts::{PI, TAU};
 
@@ -32,6 +37,29 @@ const LEVEL: f64 = 0.05;
 const ROLL: f64 = 0.10;
 /// How hard a slow marble is pushed along, as a fraction of the frame height per second squared.
 const ROLL_PUSH: f64 = 0.6;
+/// How far inside the frame a ball's walls and floor are, as a share of its shorter side: a
+/// room effect fades out before the very border, and a bounce should be seen.
+const INSET: f64 = 0.05;
+/// A ball that leaves a floor slower than this (fraction of the height per second) is thrown up
+/// again at [`THROW`], so none ever lies in a heap.
+const WEAK: f64 = 0.62;
+const THROW: (f64, f64) = (0.8, 1.15);
+/// The slowest strike that counts as one, as a fraction of the frame height per second.
+const STRIKE: f64 = 0.16;
+/// The least time between two strikes of one ball, in seconds.
+const STRIKE_GAP: f64 = 0.12;
+/// The most strikes kept for one frame.
+const MOST_HITS: usize = 48;
+/// How big a lamp's bumper is, as a fraction of the frame height, how far it draws balls in,
+/// how hard, and the slowest it throws one off.
+pub(crate) const BUMPER: f64 = 0.055;
+const DRAW_IN: f64 = 0.45;
+const DRAW_PULL: f64 = 0.7;
+const BUMP: f64 = 0.95;
+/// How long a ball keeps a lamp's colour, in seconds.
+const LENT: f64 = 9.0;
+/// Seconds between two marbles of a pour.
+const POUR_GAP: f64 = 0.11;
 
 /// How one kind of ball behaves.
 #[derive(Debug, Clone, Copy)]
@@ -53,13 +81,13 @@ pub(super) struct Feel {
 }
 
 const BOUNCE: Feel = Feel {
-    restitution: 0.82,
-    grip: 0.995,
-    drag: 0.05,
-    count: 36,
-    radius: 0.018,
+    restitution: 0.9,
+    grip: 0.998,
+    drag: 0.03,
+    count: 14,
+    radius: 0.03,
     walls: true,
-    patience: 1.5,
+    patience: 1.2,
     rolls: false,
 };
 
@@ -67,8 +95,8 @@ const MARBLE: Feel = Feel {
     restitution: 0.2,
     grip: 0.9995,
     drag: 0.02,
-    count: 16,
-    radius: 0.015,
+    count: 14,
+    radius: 0.021,
     walls: false,
     patience: 3.0,
     rolls: true,
@@ -86,16 +114,89 @@ pub(super) fn radius(feel: Feel, height: u32) -> f64 {
     (feel.radius * f64::from(height)).max(2.5)
 }
 
+/// Something a ball or marble struck.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Ball {
-    pub(super) p: Vec2,
-    pub(super) v: Vec2,
-    pub(super) r: f64,
+pub(crate) struct Hit {
+    /// Where it touched, and which way out is.
+    pub(crate) at: Vec2,
+    pub(crate) out: Vec2,
+    /// How hard, as a fraction of the frame height per second.
+    pub(crate) speed: f64,
+    /// Which of the family of colours the ball is, or the lamp's it carries.
+    pub(crate) tone: f32,
+    pub(crate) lent: Option<[f32; 3]>,
+    /// The number of the lamp it struck.
+    pub(crate) lamp: Option<u8>,
+}
+
+/// Marbles on their way in, one after another from the same place.
+#[derive(Debug, Clone, Copy)]
+struct Pour {
+    left: usize,
+    wait: f64,
+    at: Vec2,
+    v: Vec2,
+    lent: Option<[f32; 3]>,
+}
+
+/// What the show does to the balls, and what they did.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Play {
+    /// The lamps: bumpers for the balls of light.
+    pub(crate) lamps: Lamps,
+    /// Where the balls of light are being drawn together, through everything.
+    pub(crate) gather: Option<Vec2>,
+    /// Music plays: a slow ball waits for the beat to throw it up.
+    pub(crate) dancing: bool,
+    /// Columns with something under them to land on, in pixels, for the marbles.
+    pub(crate) drops: Vec<f64>,
+    /// What was struck since the drawer last cleared it.
+    pub(crate) hits: Vec<Hit>,
+    pours: Vec<Pour>,
+    born: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Ball {
+    pub(crate) p: Vec2,
+    pub(crate) v: Vec2,
+    pub(crate) r: f64,
+    /// Where in the family of colours it is, -1 to 1.
+    pub(crate) tone: f32,
+    /// The lamp's colour it carries, and for how many seconds more.
+    pub(crate) lent: Option<[f32; 3]>,
+    pub(crate) lent_for: f64,
+    /// How flat its last strike has pressed it, 1 dying away, and against what.
+    pub(crate) squash: f64,
+    pub(crate) flat: Vec2,
+    /// How far it has rolled, in radians.
+    pub(crate) turn: f64,
+    /// Seconds since it touched anything.
+    pub(crate) since: f64,
+    /// Where it was when last drawn.
+    pub(crate) drawn: Vec2,
+    /// How hard and against what it struck this sub-step.
+    struck: f64,
+    way: Vec2,
+    cool: f64,
+    /// Poured in: it leaves for good instead of starting again.
+    guest: bool,
+    gone: bool,
     /// Seconds spent still and touching something (a marble: without getting anywhere).
     pub(super) still: f64,
     pub(super) phase: f64,
     /// Where a marble last got somewhere: it starts again when it stays near it too long.
     anchor: Vec2,
+}
+
+impl Ball {
+    /// Notes that it ran into something facing `out` at `speed` pixels a second.
+    fn strike(&mut self, out: Vec2, speed: f64) {
+        if speed > self.struck {
+            self.struck = speed;
+            self.way = out;
+        }
+    }
 }
 
 /// A uniform grid of linked lists over the balls, rebuilt every sub-step without allocating.
@@ -279,14 +380,147 @@ fn escape(grid: &Grid, p: Vec2) -> Option<Vec2> {
 
 impl World {
     pub(super) fn new_ball(&mut self, p: Vec2, v: Vec2) -> Ball {
+        let id = self.play.born;
+        self.play.born = id.wrapping_add(1);
+        let of = |salt: u64| hash01(u64::from(id), salt);
+        // Balls of light come in sizes; marbles nearly match.
+        let size = match self.kind {
+            Kind::Marble => 0.88 + 0.24 * of(1),
+            Kind::Bounce | Kind::Snow => 0.68 + 0.62 * of(1),
+        };
         Ball {
             p,
             v,
-            r: radius(feel(self.kind), self.height),
+            r: radius(feel(self.kind), self.height) * size,
+            tone: (2.0 * (f64::from(id) * 0.618_034 + 0.1).fract() - 1.0) as f32,
+            lent: None,
+            lent_for: 0.0,
+            squash: 0.0,
+            flat: Vec2::new(0.0, -1.0),
+            turn: TAU * of(2),
+            since: f64::INFINITY,
+            drawn: p,
+            struck: 0.0,
+            way: Vec2::new(0.0, -1.0),
+            cool: 0.0,
+            guest: false,
+            gone: false,
             still: 0.0,
             phase: self.rng.range(0.0, TAU),
             anchor: p,
         }
+    }
+
+    /// The balls and marbles there are.
+    pub(crate) fn balls(&self) -> &[Ball] {
+        &self.balls
+    }
+
+    /// The same, to note where each was drawn.
+    pub(crate) fn balls_mut(&mut self) -> &mut [Ball] {
+        &mut self.balls
+    }
+
+    /// What the show does to them.
+    pub(crate) fn play_mut(&mut self) -> &mut Play {
+        &mut self.play
+    }
+
+    /// What they struck since the last [`Self::forget_hits`].
+    pub(crate) fn hits(&self) -> &[Hit] {
+        &self.play.hits
+    }
+
+    pub(crate) fn forget_hits(&mut self) {
+        self.play.hits.clear();
+    }
+
+    /// A beat, `size` 0 to 1 big: throws up the balls that are down, and hops the marbles that
+    /// are rolling.
+    pub(crate) fn kick(&mut self, size: f64) {
+        let h = f64::from(self.height);
+        let size = size.clamp(0.0, 1.0);
+        for i in 0..self.balls.len() {
+            let (up, aside) = (self.rng.unit(), self.rng.range(-0.3, 0.3));
+            let b = &mut self.balls[i];
+            if self.kind == Kind::Marble {
+                if b.since < 0.1 {
+                    b.v.y -= (0.12 + 0.2 * size) * (0.6 + 0.4 * up) * h;
+                    b.squash = 0.6;
+                }
+            } else if b.since < 0.3 || b.v.length() < 0.35 * h {
+                b.v = Vec2::new(b.v.x * 0.6 + aside * h, -(0.62 + 0.3 * size + 0.3 * up) * h);
+                b.still = 0.0;
+                b.squash = 1.0;
+                b.flat = Vec2::new(0.0, -1.0);
+            }
+        }
+    }
+
+    /// Pushes everything within `reach` pixels of `at` away from it, `speed` at its middle.
+    pub(crate) fn shove(&mut self, at: Vec2, speed: f64, reach: f64) {
+        for b in &mut self.balls {
+            let d = b.p - at;
+            let far = d.length();
+            if far < reach && far > 1e-6 {
+                b.v = b.v + d * (speed * (1.0 - far / reach) / far);
+            }
+        }
+    }
+
+    /// Throws every ball out from `at`, each its own way.
+    pub(crate) fn burst(&mut self, at: Vec2) {
+        let h = f64::from(self.height);
+        let n = self.balls.len().max(1) as f64;
+        let turn = self.rng.range(0.0, TAU);
+        for i in 0..self.balls.len() {
+            let speed = self.rng.range(0.95, 1.5) * h;
+            let a = turn + TAU * i as f64 / n;
+            let way = Vec2::new(a.cos(), a.sin() * 0.9 - 0.25);
+            let b = &mut self.balls[i];
+            b.p = at + way * b.r;
+            b.v = way * speed;
+            b.still = 0.0;
+        }
+    }
+
+    /// Pours `n` marbles in at `at`, one after another, heading `v`; in a lamp's colour, or
+    /// the family's.
+    pub(crate) fn pour(&mut self, n: usize, at: Vec2, v: Vec2, lent: Option<[f32; 3]>) {
+        if self.play.pours.len() < 24 {
+            self.play.pours.push(Pour {
+                left: n,
+                wait: 0.0,
+                at,
+                v,
+                lent,
+            });
+        }
+    }
+
+    fn step_pours(&mut self) {
+        let h = f64::from(self.height);
+        for i in 0..self.play.pours.len() {
+            let pour = &mut self.play.pours[i];
+            pour.wait -= STEP;
+            if pour.wait > 0.0 || pour.left == 0 {
+                continue;
+            }
+            pour.left -= 1;
+            pour.wait = POUR_GAP;
+            let pour = *pour;
+            if self.balls.len() >= MAX_MARBLES {
+                continue;
+            }
+            let v =
+                pour.v + Vec2::new(self.rng.range(-0.07, 0.07), self.rng.range(-0.05, 0.05)) * h;
+            let mut b = self.new_ball(pour.at, v);
+            b.guest = true;
+            b.lent = pour.lent;
+            b.lent_for = f64::INFINITY;
+            self.balls.push(b);
+        }
+        self.play.pours.retain(|p| p.left > 0);
     }
 
     /// Puts the balls of light in the air, each where the room and the shadows leave it room:
@@ -319,7 +553,13 @@ impl World {
     fn drop_marble(&mut self) -> Ball {
         let (w, h) = (f64::from(self.width), f64::from(self.height));
         let r = radius(MARBLE, self.height);
-        let p = Vec2::new(self.rng.range(0.1, 0.9) * w, -r * 2.0);
+        let any = self.rng.range(0.1, 0.9);
+        let x = if self.play.drops.is_empty() {
+            any * w
+        } else {
+            self.play.drops[(any * self.play.drops.len() as f64) as usize]
+        };
+        let p = Vec2::new(x, -r * 2.0);
         let v = Vec2::new(self.rng.range(-0.05, 0.05) * h, 0.0);
         self.new_ball(p, v)
     }
@@ -335,13 +575,130 @@ impl World {
                     self.balls.push(m);
                 }
             }
+            self.step_pours();
         }
         for i in 0..self.balls.len() {
             let mut b = self.balls[i];
+            if let Some(to) = self.play.gather {
+                self.draw_together(&mut b, to);
+                self.balls[i] = b;
+                continue;
+            }
             let touching = self.move_ball(&mut b, feel);
+            b.since = if touching { 0.0 } else { b.since + STEP };
+            b.turn += b.v.x * STEP / b.r;
+            b.squash *= 1.0 - STEP / 0.09;
+            b.lent_for -= STEP;
+            if b.lent_for <= 0.0 {
+                b.lent = None;
+            }
+            if self.kind == Kind::Bounce {
+                self.bumpers(&mut b);
+                self.spring(&mut b);
+            }
+            self.note_strike(&mut b);
             self.balls[i] = self.settle_ball(b, touching, feel);
         }
-        self.collide_balls();
+        self.balls.retain(|b| !b.gone);
+        if self.play.gather.is_none() {
+            self.collide_balls();
+        }
+    }
+
+    /// Winds a ball in toward `to`, round and round, faster the nearer.
+    fn draw_together(&self, b: &mut Ball, to: Vec2) {
+        let h = f64::from(self.height);
+        let d = to - b.p;
+        let far = d.length();
+        let round = Vec2::new(-d.y, d.x);
+        let want = d * 4.5 + round * 3.2;
+        let k = (STEP * 9.0).min(1.0);
+        b.v = b.v + (want - b.v) * k;
+        let speed = b.v.length();
+        if speed > 3.0 * h {
+            b.v = b.v * (3.0 * h / speed);
+        }
+        b.p = b.p + b.v * STEP;
+        b.since = f64::INFINITY;
+        if far < b.r {
+            b.p = to + (b.p - to) * 0.9;
+        }
+    }
+
+    /// Lamps draw balls in, throw them off and lend them their colour.
+    fn bumpers(&mut self, b: &mut Ball) {
+        let h = f64::from(self.height);
+        let lamps = self.play.lamps;
+        for lamp in lamps.iter() {
+            let at = Vec2::new(f64::from(lamp.pos[0]), f64::from(lamp.pos[1]));
+            let d = b.p - at;
+            let far = d.length().max(1e-6);
+            let out = d * (1.0 / far);
+            let touch = BUMPER * h + b.r;
+            if far >= touch {
+                if far < DRAW_IN * h {
+                    b.v = b.v - out * (DRAW_PULL * h * STEP);
+                }
+                continue;
+            }
+            b.p = at + out * touch;
+            let toward = -b.v.dot(out);
+            if toward > 0.0 {
+                b.v = b.v + out * (toward + (toward * 1.05).max(BUMP * h));
+            }
+            b.squash = 1.0;
+            b.flat = out;
+            b.cool = STRIKE_GAP;
+            b.lent = Some(lamp_light(lamp.rgb));
+            b.lent_for = LENT;
+            self.push_hit(Hit {
+                at: at + out * (BUMPER * h),
+                out,
+                speed: (toward / h).max(BUMP),
+                tone: b.tone,
+                lent: b.lent,
+                lamp: Some(lamp.number),
+            });
+        }
+    }
+
+    /// Throws a ball that has run out of bounce up off its floor again: at once, or on the
+    /// beat while there is one.
+    fn spring(&mut self, b: &mut Ball) {
+        let h = f64::from(self.height);
+        if b.struck <= 0.0 || b.way.y > -0.5 || self.play.dancing || -b.v.y >= WEAK * h {
+            return;
+        }
+        b.v.y = -self.rng.range(THROW.0, THROW.1) * h;
+        b.v.x += self.rng.range(-0.25, 0.25) * h;
+        b.struck = b.struck.max(WEAK * h);
+    }
+
+    /// Keeps a strike hard enough to see for the drawer.
+    fn note_strike(&mut self, b: &mut Ball) {
+        let h = f64::from(self.height);
+        b.cool -= STEP;
+        let speed = std::mem::take(&mut b.struck) / h;
+        if speed < STRIKE || b.cool > 0.0 {
+            return;
+        }
+        b.cool = STRIKE_GAP;
+        b.squash = (speed * 1.2).min(1.0);
+        b.flat = b.way;
+        self.push_hit(Hit {
+            at: b.p - b.way * b.r,
+            out: b.way,
+            speed,
+            tone: b.tone,
+            lent: b.lent,
+            lamp: None,
+        });
+    }
+
+    fn push_hit(&mut self, hit: Hit) {
+        if self.play.hits.len() < MOST_HITS {
+            self.play.hits.push(hit);
+        }
     }
 
     /// Integrates one ball and resolves it against the frame and solids; true when it touches.
@@ -358,18 +715,23 @@ impl World {
         let mut touching = false;
         if feel.walls {
             let e = feel.restitution;
-            if b.p.x < b.r {
-                b.p.x = b.r;
+            let edge = b.r + INSET * w.min(h);
+            if b.p.x < edge {
+                b.strike(Vec2::new(1.0, 0.0), -b.v.x);
+                b.p.x = edge;
                 b.v.x = b.v.x.abs() * e;
-            } else if b.p.x > w - b.r {
-                b.p.x = w - b.r;
+            } else if b.p.x > w - edge {
+                b.strike(Vec2::new(-1.0, 0.0), b.v.x);
+                b.p.x = w - edge;
                 b.v.x = -b.v.x.abs() * e;
             }
-            if b.p.y < b.r {
-                b.p.y = b.r;
+            if b.p.y < edge {
+                b.strike(Vec2::new(0.0, 1.0), -b.v.y);
+                b.p.y = edge;
                 b.v.y = b.v.y.abs() * e;
-            } else if b.p.y > h - b.r {
-                b.p.y = h - b.r;
+            } else if b.p.y > h - edge {
+                b.strike(Vec2::new(0.0, -1.0), b.v.y);
+                b.p.y = h - edge;
                 b.v.y = -b.v.y.abs() * e;
                 touching = true;
             }
@@ -412,6 +774,7 @@ impl World {
             }
             let vn = b.v.dot(n);
             if vn < 0.0 {
+                b.strike(n, -vn);
                 let slide = b.v - n * vn;
                 b.v = slide * feel.grip - n * (vn * feel.restitution);
             }
@@ -440,7 +803,21 @@ impl World {
                     b.still += STEP;
                 }
                 let gone = b.p.y - b.r > h || b.p.x + b.r < 0.0 || b.p.x - b.r > w;
-                if gone || b.still > feel.patience {
+                let stuck = b.still > feel.patience;
+                if stuck && !gone {
+                    // It goes with a pop.
+                    self.push_hit(Hit {
+                        at: b.p,
+                        out: Vec2::new(0.0, -1.0),
+                        speed: 0.5,
+                        tone: b.tone,
+                        lent: b.lent,
+                        lamp: None,
+                    });
+                }
+                if b.guest && (gone || stuck) {
+                    b.gone = true;
+                } else if gone || stuck {
                     return self.drop_marble();
                 }
             }
@@ -507,50 +884,4 @@ impl World {
             self.balls[j].v = b.v + n * k;
         }
     }
-
-    pub(super) fn render_balls(&self, out: &mut Rgba, rgb: [f32; 3], alpha: f32, t: f64) {
-        for b in &self.balls {
-            if self.kind == Kind::Marble {
-                marble(out, b, rgb, alpha);
-            } else {
-                let a = alpha * (0.85 + 0.15 * (t * 2.0 + b.phase).sin()) as f32;
-                let r = b.r;
-                light::radial(out, b.p, r * 3.2, |d, _| {
-                    let core = light::disc(d, r);
-                    let halo = light::glow(d, r * 1.6) * 0.55;
-                    let hot = (1.0 - d / r).clamp(0.0, 1.0) as f32 * 0.6;
-                    light::tint(rgb, core.max(halo) * a, hot * core)
-                });
-            }
-        }
-    }
-}
-
-/// A glossy sphere lit from the top left, with a faint glow around it.
-fn marble(out: &mut Rgba, b: &Ball, rgb: [f32; 3], alpha: f32) {
-    let r = b.r;
-    let l = [-0.45_f64, -0.6, 0.66];
-    let ll = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
-    let l = [l[0] / ll, l[1] / ll, l[2] / ll];
-    // Half-way vector between the light and a viewer straight ahead.
-    let hv = [l[0], l[1], l[2] + 1.0];
-    let hl = (hv[0] * hv[0] + hv[1] * hv[1] + hv[2] * hv[2]).sqrt();
-    let hv = [hv[0] / hl, hv[1] / hl, hv[2] / hl];
-    light::radial(out, b.p, r * 1.9, |d, o| {
-        let cover = light::disc(d, r);
-        if cover <= 0.0 {
-            let halo = light::glow(d - r, r * 0.5) * 0.25;
-            return light::tint(rgb, halo * alpha, 0.0);
-        }
-        let (nx, ny) = ((o.x / r).clamp(-1.0, 1.0), (o.y / r).clamp(-1.0, 1.0));
-        let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
-        let diffuse = (nx * l[0] + ny * l[1] + nz * l[2]).max(0.0);
-        let spec = (nx * hv[0] + ny * hv[1] + nz * hv[2]).max(0.0).powi(24);
-        let k = (0.3 + 0.7 * diffuse) as f32;
-        light::tint(
-            [rgb[0] * k, rgb[1] * k, rgb[2] * k],
-            cover * alpha,
-            (spec * 0.9) as f32,
-        )
-    });
 }

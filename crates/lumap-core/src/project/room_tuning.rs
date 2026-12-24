@@ -18,8 +18,7 @@ pub const ROOM_AUDIO_REACT: f32 = 0.5;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RoomTuning {
     /// How strong the effect is, 0 (barely there) to 1 (all of it): how much light, how many
-    /// particles, how far it reaches. Each effect reads it its own way; Shadow fill,
-    /// Shadow monsters, Snow, Bouncing light and Marble run do not read it.
+    /// particles, how far it reaches. Each effect reads it its own way.
     #[serde(default = "default_intensity", skip_serializing_if = "is_intensity")]
     pub intensity: f32,
     /// How much the effect moves with the room's sound, 0 (not at all) to 1; read by the
