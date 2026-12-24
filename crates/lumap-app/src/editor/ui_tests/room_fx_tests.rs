@@ -312,3 +312,39 @@ fn a_live_show_has_the_big_moments_and_the_key() {
     assert!(h.state().editor.moments.asked_at(&arcs).is_some());
     assert!(h.state().editor.show_mode);
 }
+
+#[test]
+fn the_room_comes_apart_shows_its_own_settings_and_two_colours_only_when_asked() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.set_size(egui::vec2(1400.0, 1800.0));
+    let id = h.state_mut().editor.add_source(room(RoomEffect::RoomApart));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    for slider in ["How wild", "How many points", "Stays apart for", "Intensity"] {
+        assert!(
+            h.query_by_role_and_label(Role::Slider, slider).is_some(),
+            "{slider}"
+        );
+    }
+    for param in ["wildness", "points", "apart_seconds", "room_colors"] {
+        let learn = format!("MIDI learn /source/{id}/{param}");
+        assert!(h.query_by_label(&learn).is_some(), "{learn}");
+    }
+    // With the room's own colours a tint would do nothing, so none is offered.
+    assert!(h.query_by_label("Tint").is_none());
+    assert!(h.query_by_label("Second colour").is_none());
+    click(&mut h, "The room's own colours");
+    assert!(!tuning_of(&h, &id).apart.room_colors);
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    for well in ["Tint", "Second colour"] {
+        assert!(
+            h.query_by_role_and_label(Role::ColorWell, well).is_some(),
+            "{well}"
+        );
+    }
+    assert!(h.state_mut().editor.undo());
+    assert!(tuning_of(&h, &id).apart.room_colors, "one step back");
+}

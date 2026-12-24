@@ -190,6 +190,7 @@ fn signals(scene: Scene, t: f64) -> LiveSignals {
                         rgb,
                         trigger: (-since / 0.25).exp() as f32,
                         held: 0.0,
+                        shake: 0.0,
                     }
                 })
                 .collect();

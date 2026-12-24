@@ -20,7 +20,7 @@ monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Biolu
 overgrowth, Room wave tank, Perching fireflies, and the ten [room wonders](#ten-room-wonders)
 (Rising tide to Thunderstorm); Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
-held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+held for a second to clear) and the Camera itself. Nine more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
@@ -114,6 +114,39 @@ run without one too.
 
 A place the camera found always wins over pointing. See
 [Controllers as lamps](../ambient/controller-lamps.md) for all of it.
+
+## The room comes apart
+
+*The room comes apart* draws your room as thousands of points of light, exactly on top of itself.
+Then the points let go of the wall, drift and swirl, are pulled together into a shape that bursts,
+and every one of them falls back onto the place it came from. When the last one lands, the edges of
+the room flash. It takes about 40 seconds, and no two rounds are the same:
+
+- the points **lift off**, the nearest things first;
+- or a **doorway or a picture frame** swallows them, if the scan found one;
+- or they **pour off the shelves** like sand and heap up on the floor, if the scan found shelves;
+- or a **wind** carries them off sideways.
+
+It needs no camera, no controller and no music. Darken the room for the best result.
+
+- **With music**, the beat pushes the points, a loud passage makes the flow faster, and the turns of
+  the story wait for the beat.
+- **With controllers** placed in the room, the points near each one circle it in the colour of its light.
+  Hold a trigger to pull them in tight. Let go, or shake the controller, to throw them off. With several
+  controllers, each has its share. A controller thuds softly when a crowd of points lands round it. An
+  Xbox controller cannot tell that it is shaken.
+- **With *Live camera reaction* on**, people's shadows push the points aside.
+- **With no scan**, a drawn room comes apart in place of yours. On a bare wall, drifts of stars do.
+
+Its settings are above the ones every room effect has:
+
+| Setting | What it does | Address |
+| --- | --- | --- |
+| *The room's own colours* | On, each point has the colour of its place, made stronger. Off, *Tint* and *Second colour* are used | `/source/<id>/room_colors` |
+| *Second colour* | The second of your two colours | `/source/<id>/second_r`, `second_g`, `second_b` |
+| *How wild* | From a slow drift to a storm | `/source/<id>/wildness`, 0 to 1 |
+| *How many points* | From about 3,000 to 40,000 | `/source/<id>/points`, 0 to 1 |
+| *Stays apart for* | How long the room is out of its place each round | `/source/<id>/apart_seconds`, 4 to 90 |
 
 ## Settings and the physics effects
 

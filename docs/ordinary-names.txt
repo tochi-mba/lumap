@@ -877,6 +877,7 @@ How far the cones move
 How loud its sounds are
 How loud the songs are
 How many stars
+How many points
 How much blue it shows
 How much green it shows
 How much red it shows
@@ -884,6 +885,7 @@ How sharp
 How solid a surface is
 How solid one piece is
 How strongly they vibrate
+How wild
 Hz
 I have no projector here
 I heard nothing
@@ -1762,6 +1764,7 @@ Search effects, looks and media
 Search library
 Seasonal
 Seat
+Second colour
 Seconds
 Seconds per photo
 Seconds without anybody before the room rests
@@ -1972,6 +1975,9 @@ Stage Layout
 Stage/Wall
 Standing by
 Staring time (12 to 30 s)
+Stands outside every projector's light
+Stars
+Stays apart for
 Start
 Start again
 Start again (R)
@@ -2114,6 +2120,7 @@ The phone game pad's restart button
 The phone game pad's stick
 The projector is gone
 The room notices whether somebody is there
+The room's own colours
 The room through this extra camera
 The same corner, down the picture
 The same point, down the picture

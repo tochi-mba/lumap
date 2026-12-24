@@ -232,6 +232,8 @@ pub enum RoomEffect {
     Kintsugi,
     /// The rims of the projector's cast shadows burn and leak embers.
     ShadowPortals,
+    /// The room, drawn in points of light on top of itself, comes apart and lands again.
+    RoomApart,
 
     // Physics and nature
     /// Water pools on the room's ledges and spills off them.
@@ -268,7 +270,7 @@ pub enum RoomEffect {
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -296,6 +298,8 @@ impl RoomEffect {
         Self::Cobwebs,
         Self::BlackHole,
         Self::Thunderstorm,
+        // The room itself
+        Self::RoomApart,
     ];
 
     /// What the library calls it.
@@ -328,6 +332,7 @@ impl RoomEffect {
             Self::Cobwebs => "Corner cobwebs",
             Self::BlackHole => "Black hole",
             Self::Thunderstorm => "Thunderstorm",
+            Self::RoomApart => "The room comes apart",
         }
     }
 
@@ -363,6 +368,7 @@ impl RoomEffect {
             Self::Cobwebs => [0.85, 0.92, 1.0, 1.0],
             Self::BlackHole => [1.0, 0.8, 0.6, 1.0],
             Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
+            Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
         }
     }
 
@@ -396,6 +402,9 @@ impl RoomEffect {
             Self::Cobwebs => "Webs grow in the real corners, and a spider comes down.",
             Self::BlackHole => "A black hole opens in the wall and pulls the room into it.",
             Self::Thunderstorm => "Lightning throws hard shadows off everything in the room.",
+            Self::RoomApart => {
+                "Your room, drawn in points of light on top of itself, flies apart and lands again."
+            }
         }
     }
 
@@ -437,7 +446,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::RoomApart => true,
             // The room wonders: a hand melts frost, someone near sends the eyes down.
             Self::Frost | Self::Peekaboo => true,
             Self::Tide
@@ -479,7 +489,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::RoomApart => true,
             // The room wonders: a beat or a bar starts each one's moment.
             Self::Tide
             | Self::Blueprint
@@ -515,7 +526,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::RoomApart => true,
             // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
             // measured point, a laser each, what the lanterns lean to, a light behind the
             // cobwebs, what lightning strikes, a hand in the sunlit dust.
@@ -619,6 +631,14 @@ impl RoomEffect {
                 ScanLayer::Clutter,
             ],
             Self::BlackHole => &[ScanLayer::Edges, ScanLayer::Clutter],
+            Self::RoomApart => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Steps,
+                ScanLayer::Clutter,
+                ScanLayer::Albedo,
+            ],
         }
     }
 }

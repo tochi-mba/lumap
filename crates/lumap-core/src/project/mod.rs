@@ -888,6 +888,7 @@ mod repair;
 mod repair_walk;
 mod rewrite;
 mod rewrite_extra;
+mod room_apart;
 mod room_moment;
 mod room_tuning;
 mod source_types;
@@ -919,6 +920,7 @@ pub use now_playing::{
     NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
 };
 pub use rewrite::IdKind;
+pub use room_apart::{ApartTuning, APART_SECONDS};
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use unknown::parts_lost;
