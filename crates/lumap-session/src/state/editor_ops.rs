@@ -92,6 +92,7 @@ impl Editor {
         }
         self.hear_music(std::time::Instant::now());
         self.sources.set_hour(Some(self.show_hour()));
+        self.tell_lights();
         if everything {
             if wait {
                 self.sources.poll_now();

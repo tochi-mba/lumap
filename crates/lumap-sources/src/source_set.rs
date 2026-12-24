@@ -27,6 +27,7 @@ pub(crate) struct SourceCore {
     pub song_place: Option<SongPlace>,
     pub hour: Option<ShowHour>,
     pub last_light_room: Arc<crate::last_light_src::LastLightRoom>,
+    pub light_room: crate::light_shapes::LightRoom,
     pub bands: Option<crate::bands::Bands>,
     pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
     /// The ffmpeg tools films open with: the ones lumap finds when `None`.
@@ -102,6 +103,7 @@ impl SourceCore {
             song_place: None,
             hour: None,
             last_light_room: Arc::default(),
+            light_room: crate::light_shapes::LightRoom::default(),
             bands: None,
             post_memo: HashMap::new(),
             video_tools: None,
@@ -114,6 +116,7 @@ impl SourceCore {
         (s.time, s.room_light, s.style_pack) = (self.time, self.room_light, self.style_pack);
         (s.pulse, s.song_place, s.bands) = (self.pulse, self.song_place, self.bands);
         (s.hour, s.last_light_room) = (self.hour, Arc::clone(&self.last_light_room));
+        s.light_room = self.light_room;
         s.cameras.clone_from(&self.cameras);
         s.opened_kinds.clone_from(&self.opened_kinds);
         s.source_ms.clone_from(&self.source_ms);
@@ -226,12 +229,12 @@ impl SourceCore {
     fn insert_configured(&mut self, id: &str, mut src: Box<dyn FrameSource>, project: &Project) {
         src.set_room_light(self.room_light);
         src.set_last_light_room(&self.last_light_room);
+        src.set_light_room(self.light_room);
         src.set_shown_place(crate::shown_place(project, id));
-        if crate::last_light_src::is_last_light_source(project, id)
-            || crate::borrow_colour_src::is_borrow_colour_source(project, id)
-        {
-            // At once, not at the next sync: until it is told, it is a plain solid, and a lamp
-            // that lights a dark bedroom for a frame wakes whoever sleeps there.
+        // A light opens as the light it is, never as one frame of its flat colour; and at once,
+        // not at the next sync: until it is told, it is a plain solid, and a lamp that lights a
+        // dark bedroom for a frame wakes whoever sleeps there.
+        if crate::light_shapes::draws_a_picture(project, id) {
             src.configure_project(project);
             src.set_hour(self.hour);
         }
@@ -282,8 +285,8 @@ impl SourceCore {
                 | SourceKind::TestPattern { .. }
                 | SourceKind::Clock { .. }
                 | SourceKind::Widget(_)
-        ) || crate::last_light_src::is_last_light_source(project, id)
-            || crate::borrow_colour_src::is_borrow_colour_source(project, id);
+                | SourceKind::Solid { .. }
+        );
         if shaped && src.set_shown_place(crate::shown_place(project, id)) && !src.is_live() {
             if let Some(frame) = src.frame(time) {
                 cache.insert(id.to_string(), frame);
@@ -518,6 +521,7 @@ impl SourceSet {
             song_place: self.core.song_place,
             hour: self.core.hour,
             last_light_room: Arc::clone(&self.core.last_light_room),
+            light_room: self.core.light_room,
             bands: self.core.bands,
             room_light: self.core.room_light,
             style_pack: self.core.style_pack,
@@ -853,6 +857,7 @@ impl SourceSet {
         source.set_song_place(self.core.song_place);
         source.set_hour(self.core.hour);
         source.set_last_light_room(&self.core.last_light_room);
+        source.set_light_room(self.core.light_room);
         source.set_audio_bands(self.core.bands);
         if let Some(c) = &mut self.content {
             c.forget_source(&id);

@@ -53,6 +53,7 @@ pub mod lamp_menu;
 pub mod lamp_ui;
 mod last_light_ui;
 pub mod library_menu;
+pub mod lights_ui;
 pub mod live_setlist;
 pub mod locate_ui;
 pub mod made_filter;

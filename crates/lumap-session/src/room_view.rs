@@ -132,6 +132,9 @@ impl FrameSource for Held {
     fn set_hour(&mut self, hour: Option<lumap_sources::ShowHour>) {
         self.inner.set_hour(hour);
     }
+    fn set_light_room(&mut self, room: lumap_sources::light_shapes::LightRoom) {
+        self.inner.set_light_room(room);
+    }
     fn configure(&mut self, kind: &SourceKind) {
         self.inner.configure(kind);
     }

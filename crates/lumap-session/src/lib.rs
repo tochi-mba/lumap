@@ -49,6 +49,7 @@ pub mod recover;
 pub mod resume;
 pub mod resume_note;
 pub mod room;
+pub mod room_lights;
 pub mod room_scan;
 #[cfg(any(test, feature = "test-sandbox"))]
 pub mod room_stage;

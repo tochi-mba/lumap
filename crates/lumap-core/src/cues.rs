@@ -116,6 +116,11 @@ pub fn live_addresses(project: &Project) -> Vec<String> {
                 out.push(format!("/source/{}/{p}", s.id));
             }
         }
+        if crate::lamps::light_in_cues(project, &s.id).is_some() {
+            for p in crate::lamps::LIGHT_CUE_PARAMS {
+                out.push(format!("/source/{}/{p}", s.id));
+            }
+        }
     }
     for p in ["r", "g", "b", "brightness"] {
         out.push(format!("/lightbar/{p}"));
@@ -148,6 +153,13 @@ pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
             out.insert(format!("/source/{}/play", s.id), Bool(!pb.paused));
             out.insert(format!("/source/{}/loop", s.id), Bool(pb.looping));
             out.insert(format!("/source/{}/speed", s.id), Number(pb.speed));
+        }
+        if let Some(light) = crate::lamps::light_in_cues(project, &s.id) {
+            for p in crate::lamps::LIGHT_CUE_PARAMS {
+                if let Some(value) = light.param(&[p]) {
+                    out.insert(format!("/source/{}/{p}", s.id), value);
+                }
+            }
         }
     }
     let lb = &project.game.lightbar;

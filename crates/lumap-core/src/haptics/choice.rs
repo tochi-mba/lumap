@@ -160,10 +160,11 @@ impl LampChoice {
 }
 
 /// Who may take the controller lamp, strongest first: the hoverable priority badge's text.
-pub const LAMP_PRIORITY: [&str; 6] = [
+pub const LAMP_PRIORITY: [&str; 7] = [
     "Blackout",
     "Game",
     "Notification",
+    "Wall light",
     "Show",
     "Ambient",
     "Manual",
@@ -355,7 +356,9 @@ mod tests {
     #[test]
     fn the_priority_badge_names_every_owner_in_order() {
         let text = priority_text();
-        assert!(text.contains("Blackout > Game > Notification > Show > Ambient > Manual"));
+        assert!(
+            text.contains("Blackout > Game > Notification > Wall light > Show > Ambient > Manual")
+        );
         for tile in LampTile::ALL {
             let expected = crate::terms::all()
                 .iter()

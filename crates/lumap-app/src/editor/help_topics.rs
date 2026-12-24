@@ -191,6 +191,7 @@ pub fn param_topic(address: &str) -> Option<(&'static str, &'static str)> {
         ["ambient", ..] => "ambient scene",
         ["room", ..] => "room effect",
         ["source", _, "speed"] => "generator",
+        ["source", _, "warmth"] => "warmth",
         _ => return None,
     };
     let entry = lookup_term(term_key)?;

@@ -131,6 +131,10 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/audio_reactive` | A look moves with the music | 0 or 1 | `/source/look/audio_reactive 1` | no |
 | `/source/<id>/beats_per_cycle` | A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed | 0 to 64 | `/source/look/beats_per_cycle 4` | no |
 | `/source/<id>/dial` | A look with a dial of its own sets it, such as how many stars the night sky has | 0 to 1 | `/source/sky/dial 0.75` | no |
+| `/source/<id>/brightness` | How bright a light looks | 0 to 1 | `/source/lamplight/brightness 0.4` | yes |
+| `/source/<id>/warmth` | How warm a light burns, in kelvin; lower is redder | 1800 to 6500 | `/source/lamplight/warmth 2200` | yes |
+| `/source/<id>/softness` | How gently a light fades | 0 to 1 | `/source/lamplight/softness 0.7` | yes |
+| `/source/<id>/match_controllers` | The controllers glow as this light does | 0 or 1 | `/source/lamplight/match_controllers 1` | no |
 
 ## /paint
 

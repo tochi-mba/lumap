@@ -158,6 +158,12 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
         }
         ["surface", id, "visible"] => project.surface(id).map(|_| ParamValue::Bool(true)),
         ["source", id, rest @ ..] => {
+            if let Some(light) = lumap_core::lamps::light_of(project, id) {
+                let fresh = lumap_core::lamps::LightSettings::new(light.shape);
+                if let Some(value) = fresh.param(rest) {
+                    return Some(value);
+                }
+            }
             let kind = &project.source(id)?.kind;
             source_default(kind, rest).or_else(|| fresh_number(kind, &addr))
         }

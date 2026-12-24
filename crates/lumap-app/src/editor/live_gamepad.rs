@@ -146,6 +146,8 @@ impl LumapApp {
             && (cfg.lightbar.lamp_mode != lumap_core::game::LampMode::FollowShow
                 || cfg.lightbar.ambient_lamp != lumap_core::game::AmbientLampMode::Off
                 || cfg.lightbar.effect != lumap_core::game::LampEffect::Solid
+                || self.editor.light_match()
+                    == Some(lumap_session::room_lights::MatchState::Matching)
                 || self.editor.show_mode);
         let optical_or_reveal = self.optical_scan_active()
             || self.live.beacon.is_some()

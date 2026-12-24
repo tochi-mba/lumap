@@ -94,6 +94,9 @@ impl Project {
                         return Some(val);
                     }
                 }
+                if let Some(val) = crate::lamps::light_param(self, id, rest) {
+                    return Some(val);
+                }
                 if matches!(s.kind, SourceKind::Clock { .. }) {
                     return super::clockface::clock_param(&s.kind, rest);
                 }
@@ -314,6 +317,11 @@ impl Project {
                 // An old cue may still carry the white the stand-in used to be.
                 if matches!(rest, ["color", ..]) && crate::stand_in::is_app_drawn(self, id) {
                     return Ok(());
+                }
+                match crate::lamps::apply_light(self, id, rest, &patch.value) {
+                    Some(true) => return Ok(()),
+                    Some(false) => return Err(bad()),
+                    None => {}
                 }
                 let s = self
                     .sources

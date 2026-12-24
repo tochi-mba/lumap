@@ -108,6 +108,10 @@ pattern = "plasma"
 id = "sky"
 kind = "generator"
 pattern = "stars"
+[[sources]]
+id = "lamplight"
+kind = "solid"
+color = [1.0, 1.0, 1.0, 1.0]
 [[outputs]]
 id = "left"
 width = 1920
@@ -123,6 +127,10 @@ id = "shelf"
 id = "moon"
 surface = "wall"
 source = "look"
+[solid_light.lamplight]
+shape = "lamplight"
+warmth_k = 2700.0
+soft_edge_pct = 20.0
 "#,
     )
     .context("the sample show")
@@ -134,6 +142,11 @@ fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
         "look"
     } else if pattern.ends_with("/dial") {
         "sky"
+    } else if ["brightness", "warmth", "softness", "match_controllers"]
+        .iter()
+        .any(|p| pattern.ends_with(p))
+    {
+        "lamplight"
     } else {
         "clip"
     };
