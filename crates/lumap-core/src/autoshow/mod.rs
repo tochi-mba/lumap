@@ -564,6 +564,7 @@ fn room_slug(effect: RoomEffect) -> &'static str {
         RoomEffect::BlackHole => "black-hole",
         RoomEffect::Thunderstorm => "thunderstorm",
         RoomEffect::RoomApart => "apart",
+        RoomEffect::SecondAgo => "second_ago",
     }
 }
 

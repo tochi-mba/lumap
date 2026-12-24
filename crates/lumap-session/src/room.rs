@@ -555,7 +555,8 @@ fn render_room_effect(
         | RoomEffect::Cobwebs
         | RoomEffect::BlackHole
         | RoomEffect::Thunderstorm
-        | RoomEffect::RoomApart => {}
+        | RoomEffect::RoomApart
+        | RoomEffect::SecondAgo => {}
     }
 }
 

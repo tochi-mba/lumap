@@ -220,6 +220,8 @@ pub enum RoomEffect {
     ShadowMonsters,
     /// Snow falls and settles on the room's real ledges.
     Snow,
+    /// People's shadows stay behind on the wall for a second.
+    SecondAgo,
     /// Balls of light bounce off edges and shadows.
     Bounce,
     /// Marbles roll down the room's edges.
@@ -333,6 +335,7 @@ impl RoomEffect {
             Self::BlackHole => "Black hole",
             Self::Thunderstorm => "Thunderstorm",
             Self::RoomApart => "The room comes apart",
+            Self::SecondAgo => "A second ago",
         }
     }
 
@@ -369,6 +372,7 @@ impl RoomEffect {
             Self::BlackHole => [1.0, 0.8, 0.6, 1.0],
             Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
             Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
+            Self::SecondAgo => [0.75, 0.6, 1.0, 1.0],
         }
     }
 
@@ -380,6 +384,7 @@ impl RoomEffect {
             Self::ShadowFill => "Your shadow opens onto a sky of moving colour and stars.",
             Self::ShadowMonsters => "Your shadow grows fur, horns and a face that watches you.",
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
+            Self::SecondAgo => "People's shadows stay behind on the wall for a second.",
             Self::Bounce => "Balls of light bounce off the room and light up what they strike.",
             Self::MarbleRun => "Glass marbles roll along the room's edges and light them up.",
             Self::Topography => "Contour lines map the depth of the room under a moving lamp.",
@@ -458,6 +463,7 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::BlackHole
             | Self::Thunderstorm => false,
+            Self::SecondAgo => false,
         }
     }
 
@@ -502,6 +508,7 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::BlackHole
             | Self::Thunderstorm => true,
+            Self::SecondAgo => false,
         }
     }
 
@@ -539,6 +546,7 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::WindowLight
             | Self::Thunderstorm => true,
+            Self::SecondAgo => false,
         }
     }
 
@@ -552,7 +560,7 @@ impl RoomEffect {
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
             Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
-            Self::ShadowFill | Self::ShadowMonsters => &[],
+            Self::ShadowFill | Self::ShadowMonsters | Self::SecondAgo => &[],
             Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,

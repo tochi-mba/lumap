@@ -39,10 +39,14 @@ pub mod snow;
 pub mod vines;
 pub mod waterfall;
 
+// Time
+mod second_ago;
+
 pub use fireflies::Fireflies;
 pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
 pub use snow::Snowfall;
+pub use second_ago::SecondAgo;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
 
