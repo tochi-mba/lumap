@@ -360,6 +360,7 @@ Choose a file in the box
 Choose a folder and export the kit
 Choose again
 Choose another
+Choose an object
 Choose content
 Choose how the procedural avatar face looks
 Choose its display

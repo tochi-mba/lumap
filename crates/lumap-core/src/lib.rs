@@ -90,6 +90,7 @@ pub mod song_parts;
 pub mod soundtrack;
 pub mod spatial_grab;
 pub mod spatial_menu;
+pub mod stand_in;
 pub mod style_pack;
 pub mod sun;
 pub mod terms;

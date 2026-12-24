@@ -73,6 +73,7 @@ impl Project {
             .try_into()
             .map_err(|e: toml::de::Error| ProjectError::Parse(e.to_string()))?;
         project.game.adopt_lamps();
+        crate::stand_in::darken(&mut project);
         let said = project.repair();
         Ok((project, said))
     }

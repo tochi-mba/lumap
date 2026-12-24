@@ -167,6 +167,8 @@ pub(in crate::editor::panels) fn source_settings(
                 });
             }
         }
+        // Its colour is a stand-in: what it shows is set in its own card.
+        SourceKind::Solid { .. } if lumap_core::stand_in::is_app_drawn(&editor.project, id) => {}
         SourceKind::Solid { color } => solid_controls(ui, editor, id, *color),
         SourceKind::TestPattern { pattern } => test_pattern_controls(ui, editor, id, *pattern),
         SourceKind::Spout { sender } => spout_controls(ui, editor, id, state, sender),

@@ -311,6 +311,10 @@ impl Project {
                         return Err(bad());
                     }
                 }
+                // An old cue may still carry the white the stand-in used to be.
+                if matches!(rest, ["color", ..]) && crate::stand_in::is_app_drawn(self, id) {
+                    return Ok(());
+                }
                 let s = self
                     .sources
                     .iter_mut()

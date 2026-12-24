@@ -566,6 +566,11 @@ impl RoomViews {
             .retain(|id, _| strip_ids.iter().any(|(sid, _)| sid == id));
         for (id, settings) in strip_ids {
             let Some(target) = editor.project.surface(&settings.target_surface) else {
+                // Nothing to glow behind: the lights go out rather than stay where it was.
+                if self.strips.remove(&id).is_some() {
+                    let dark = Arc::new(Frame::solid(16, 16, [0; 4]));
+                    editor.sources.insert(id, Box::new(StaticSource(dark)));
+                }
                 continue;
             };
             let output_id = target.output.clone();
