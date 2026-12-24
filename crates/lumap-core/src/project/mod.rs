@@ -924,7 +924,7 @@ pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use unknown::parts_lost;
 pub use widget::{
     is_date, mode_label, owner_only_address, owner_only_refusal, WidgetConfig, WidgetKind,
-    WidgetStyle, MAX_CHECKINS, MAX_TILES,
+    WidgetStyle, MAX_CHECKINS, MAX_TILES, NEW_YEAR,
 };
 
 #[cfg(test)]

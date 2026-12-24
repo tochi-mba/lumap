@@ -63,8 +63,12 @@ OSC, MIDI and cues can change every one of them live.
   it. They are worked out for the place set under *Day parts* in Ambient, or guessed from the time zone.
 - *Bauhaus*: like a Swiss poster.
 
-*Orbit* and *Pulse* have no seconds in figures, so they read from across the room. Give *Orbit*, *Hands*,
-*Words* and *Sun horizon* a square place: they have no wide form.
+*Orbit* and *Pulse* have no seconds in figures, so they read from across the room.
+
+On a surface a clock always takes that surface's shape and is never stretched. A dial stays round in
+the middle, digits stand in a row on a wall or a shelf and one above another on a door, the word clock
+is one line on a strip, and the sun horizon runs along it with the time beside it. *Wide digits* only
+matters while no surface shows the clock. One clock on several surfaces is drawn for the largest.
 
 In a bright room every face drops its faint marks and draws the rest thicker. *Hands*, *Digits* and
 *Bauhaus* then drop their seconds too.

@@ -21,9 +21,60 @@ pub fn size_at_aspect(aspect: f64, side: u32) -> (u32, u32) {
     )
 }
 
-/// How big `surface` is on its output, in that output's pixels, and how many times as wide as
-/// it is tall the whole of its source would be at the scale the surface shows its part of it.
-fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
+/// The fewest pixels the short side of a widget or clock is drawn with, however small its
+/// surface: under this the projector's own pixels are coarser than the picture.
+pub const SHORT_LEAST: u32 = 288;
+/// The most: a whole projector's height.
+pub const SHORT_MOST: u32 = 1080;
+/// The most pixels its long side is drawn with.
+const LONG_MOST: f64 = 2560.0;
+/// The short side is a multiple of this, so a corner being dragged does not ask for another
+/// size at every pixel.
+const SHORT_STEP: f64 = 72.0;
+/// Shapes are told apart in steps of this share: a picture is never stretched by more than half
+/// of one, which nobody can see.
+const SHAPE_STEP: f64 = 1.02;
+
+/// The place a source is shown in: its shape, and how many projector pixels it is worth.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShownPlace {
+    /// How many times as wide as it is tall the whole of the source would be.
+    pub aspect: f64,
+    /// The shorter side of the whole of the source, in projector pixels.
+    pub short: f64,
+}
+
+impl ShownPlace {
+    /// The size to draw a picture at for this place: its shape, sharp for as many pixels as the
+    /// projector gives it ([`SHORT_LEAST`] to [`SHORT_MOST`] on the short side).
+    #[must_use]
+    pub fn picture(self) -> (u32, u32) {
+        let aspect = if self.aspect.is_finite() && self.aspect > 0.0 {
+            self.aspect.clamp(1.0 / 16.0, 16.0)
+        } else {
+            1.0
+        };
+        let long = SHAPE_STEP.powf((aspect.ln().abs() / SHAPE_STEP.ln()).round());
+        let short = if self.short.is_finite() {
+            self.short
+        } else {
+            0.0
+        };
+        let short = ((short / SHORT_STEP).ceil() * SHORT_STEP)
+            .clamp(f64::from(SHORT_LEAST), f64::from(SHORT_MOST))
+            .min(LONG_MOST / long);
+        let (short, long) = (short.round() as u32, (short * long).round() as u32);
+        if aspect < 1.0 {
+            (short, long)
+        } else {
+            (long, short)
+        }
+    }
+}
+
+/// How big the whole of the source of `surface` would be on its output, in that output's
+/// pixels, at the scale the surface shows its part of it: wide and tall.
+fn size_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
     let output = project.output(&surface.output)?;
     let corners = match &surface.warp {
         WarpKind::Quad(quad) => quad.corners,
@@ -34,11 +85,17 @@ fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
         ((corners[a].x - corners[b].x) * ow).hypot((corners[a].y - corners[b].y) * oh)
     };
     // Corners run top left, top right, bottom right, bottom left.
-    let wide = 0.5 * (side(0, 1) + side(3, 2));
-    let tall = 0.5 * (side(0, 3) + side(1, 2));
-    let aspect = (wide / surface.crop.w) / (tall / surface.crop.h);
-    (wide > 0.0 && tall > 0.0 && aspect.is_finite() && aspect > 0.0)
-        .then_some((wide * tall, aspect))
+    let wide = 0.5 * (side(0, 1) + side(3, 2)) / surface.crop.w;
+    let tall = 0.5 * (side(0, 3) + side(1, 2)) / surface.crop.h;
+    let sound = |v: f64| v.is_finite() && v > 0.0;
+    (sound(wide) && sound(tall) && sound(wide / tall)).then_some((wide, tall))
+}
+
+/// How big `surface` is on its output, in that output's pixels, and how many times as wide as
+/// it is tall the whole of its source would be at the scale the surface shows its part of it.
+fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
+    let (wide, tall) = size_of(project, surface)?;
+    Some((wide * tall * surface.crop.w * surface.crop.h, wide / tall))
 }
 
 /// Whether `surface` takes a slanted part of its source. A source quad that is simply the whole
@@ -65,6 +122,44 @@ pub fn shown_aspect(project: &Project, source: &str) -> Option<f64> {
         .filter_map(|surface| shape_of(project, surface))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, aspect)| aspect)
+}
+
+/// The place the source `source` is shown in: that of the largest surface that shows it (see
+/// [`shown_aspect`]).
+pub fn shown_place(project: &Project, source: &str) -> Option<ShownPlace> {
+    project
+        .surfaces
+        .iter()
+        .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
+        .filter_map(|surface| {
+            let (area, aspect) = shape_of(project, surface)?;
+            let (wide, tall) = size_of(project, surface)?;
+            let place = ShownPlace {
+                aspect,
+                short: wide.min(tall),
+            };
+            Some((area, place))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, place)| place)
+}
+
+/// The surfaces that show `source` in another shape than the one it is drawn for (that of its
+/// largest surface): it is stretched there by more than a seventh.
+pub fn stretched_on(project: &Project, source: &str) -> Vec<String> {
+    let Some(place) = shown_place(project, source) else {
+        return Vec::new();
+    };
+    project
+        .surfaces
+        .iter()
+        .filter(|s| s.source == source && !takes_a_slanted_part(s))
+        .filter(|s| {
+            shape_of(project, s)
+                .is_some_and(|(_, aspect)| (aspect / place.aspect).ln().abs() > 0.14)
+        })
+        .map(|s| s.id.clone())
+        .collect()
 }
 
 #[cfg(test)]
@@ -256,5 +351,60 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         again.poll_at(0.2);
         assert_eq!(size(&again, "second"), (1368, 768));
+    }
+
+    #[test]
+    fn a_place_is_drawn_at_its_shape_and_as_sharp_as_its_surface() {
+        let at = |aspect, short| ShownPlace { aspect, short }.picture();
+        assert_eq!(at(1.0, 700.0), (720, 720));
+        assert_eq!(
+            at(1.0, 5000.0),
+            (1080, 1080),
+            "never past a projector's height"
+        );
+        assert_eq!(at(1.0, 40.0), (288, 288));
+        for aspect in [16.0 / 9.0, 0.4, 3.3, 8.0] {
+            let (w, h) = at(aspect, 600.0);
+            let drawn = f64::from(w) / f64::from(h);
+            assert!((drawn / aspect - 1.0).abs() < 0.011, "{aspect}: {drawn}");
+            assert!(w.max(h) <= 2560);
+        }
+        // A corner moved by a pixel asks for the same picture.
+        assert_eq!(at(1.5, 600.0), at(1.501, 601.0));
+        assert_eq!(at(f64::NAN, f64::NAN), (288, 288));
+    }
+
+    #[test]
+    fn a_source_on_two_shapes_takes_the_larger_and_names_the_other() {
+        let mut p = demo_project();
+        let mut big = p.surfaces[0].clone();
+        big.source = "both".into();
+        big.id = "wall".into();
+        big.source_quad = None;
+        big.crop = Crop::default();
+        let quad = |w: f64, h: f64| {
+            WarpKind::Quad(Quad {
+                corners: [
+                    Vec2::new(0.0, 0.0),
+                    Vec2::new(w, 0.0),
+                    Vec2::new(w, h),
+                    Vec2::new(0.0, h),
+                ],
+            })
+        };
+        big.warp = quad(0.8, 0.8);
+        let mut door = big.clone();
+        door.id = "door".into();
+        door.warp = quad(0.1, 0.6);
+        let mut same = big.clone();
+        same.id = "small wall".into();
+        same.warp = quad(0.2, 0.2);
+        p.surfaces = vec![door, big, same];
+        let place = shown_place(&p, "both").unwrap();
+        assert_eq!(Some(place.aspect), shown_aspect(&p, "both"));
+        assert!(place.aspect > 1.0, "the wall's: {}", place.aspect);
+        assert_eq!(stretched_on(&p, "both"), vec!["door".to_string()]);
+        assert!(stretched_on(&p, "nothing").is_empty());
+        assert_eq!(shown_place(&p, "nothing"), None);
     }
 }

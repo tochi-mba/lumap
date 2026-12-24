@@ -10,7 +10,9 @@
 //! (`LUMAP_CLOCK_TIME=10:10:30`; a clock held still also holds its date at the March equinox,
 //! so the sun horizon's arc stands still too).
 
-use crate::{Frame, FrameSource};
+use crate::widget::motion::drift;
+use crate::widget::stage::Stage;
+use crate::{Frame, FrameSource, ShownPlace};
 use lumap_core::project::{ClockFace, Project, SourceKind};
 use lumap_core::sun::{SunLocation, SunTimes};
 use std::sync::Arc;
@@ -27,6 +29,7 @@ const DAY: f64 = 86_400.0;
 mod art;
 mod flap;
 mod modern;
+mod placed;
 mod poster;
 
 /// Sunrise and sunset for a clock that has not been told the show's place: six and six.
@@ -566,6 +569,9 @@ pub struct ClockSource {
     /// Today's sunrise and sunset, and the local day, offset and place they were worked out for.
     sun: Option<SunTimes>,
     sun_for: Option<(i64, i32, Option<SunLocation>)>,
+    /// Where the clock is shown; `None` while no surface shows it.
+    shown: Option<ShownPlace>,
+    stage: Stage,
 }
 
 impl ClockSource {
@@ -580,7 +586,38 @@ impl ClockSource {
             place: None,
             sun: Some(DEFAULT_SUN),
             sun_for: None,
+            shown: None,
+            stage: Stage::default(),
         }
+    }
+
+    /// The clock at `s` seconds since midnight: at the size and shape of its surface, or as the
+    /// library shows it while it has none.
+    fn draw(&mut self, s: f64, t: f64) -> Arc<Frame> {
+        let Some(size) = self.shown.map(ShownPlace::picture) else {
+            let size = self.look.size();
+            return Arc::new(draw_with_sun(self.look, s, size, self.light, self.sun));
+        };
+        let shift = drift(t, f64::from(size.0.min(size.1)));
+        let adapt = self.light.unwrap_or_default();
+        let mut frame = if art::is_art(self.look.face) {
+            let fine = !adapt.drop_fine_detail;
+            let light = art::paint_art(self.look, s, size, fine, adapt.stroke_scale, self.sun);
+            let mut rgba = vec![0; size.0 as usize * size.1 as usize * 4];
+            light.write_tiles_into(1.0, light.touched(), shift, &mut rgba);
+            Arc::new(Frame {
+                width: size.0,
+                height: size.1,
+                rgba,
+            })
+        } else {
+            let scene = placed::scene(self.look, s, size, self.light);
+            self.stage.paint(scene, size, None, 1.0, shift)
+        };
+        if let Some(light) = self.light.filter(|l| !l.is_neutral()) {
+            light.apply_to_frame(Arc::make_mut(&mut frame));
+        }
+        frame
     }
 
     /// Works out today's sunrise and sunset again when the day or the place has changed since
@@ -605,7 +642,7 @@ impl ClockSource {
 }
 
 impl FrameSource for ClockSource {
-    fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+    fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         if !self.clock.ready() {
             return None;
         }
@@ -614,20 +651,21 @@ impl FrameSource for ClockSource {
             self.refresh_sun();
         }
         let (key, at) = art::frame_key(self.look, s);
-        match &self.drawn {
-            Some((drawn, frame)) if *drawn == key => Some(frame.clone()),
-            _ => {
-                let frame = Arc::new(draw_with_sun(
-                    self.look,
-                    at,
-                    self.look.size(),
-                    self.light,
-                    self.sun,
-                ));
-                self.drawn = Some((key, frame.clone()));
-                Some(frame)
-            }
+        if let Some((_, frame)) = self.drawn.as_ref().filter(|(drawn, _)| *drawn == key) {
+            return Some(Arc::clone(frame));
         }
+        let frame = self.draw(at, t);
+        self.drawn = Some((key, Arc::clone(&frame)));
+        Some(frame)
+    }
+    fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
+        let size = |p: Option<ShownPlace>| p.map(ShownPlace::picture);
+        let changed = size(place) != size(self.shown);
+        self.shown = place;
+        if changed {
+            self.drawn = None;
+        }
+        changed
     }
     fn is_live(&self) -> bool {
         true

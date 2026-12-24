@@ -31,7 +31,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 /// The longest side a photo is kept at: plenty for a widget, small in memory.
-const PHOTO_SIDE: u32 = 720;
+const PHOTO_SIDE: u32 = 1080;
 /// How many decoded photos are kept: per frame widget the one showing, the one fading in and
 /// the one decoded ahead, for two widgets at once.
 const KEPT: usize = 6;

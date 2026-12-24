@@ -27,6 +27,45 @@ fn x_of(hour: f64, u: f32) -> f32 {
     x0 + (x1 - x0) * (hour.rem_euclid(24.0) / 24.0) as f32
 }
 
+/// Where the square the horizon is laid out in goes on a picture: its side, how much wider it
+/// is drawn, and its left and top.
+#[derive(Debug, Clone, Copy)]
+struct Sky {
+    u: f32,
+    wide: f32,
+    x: f32,
+    y: f32,
+}
+
+impl Sky {
+    /// The middle of a picture `w` by `h`; on a wide one the horizon runs along it, and on a
+    /// strip it leaves the right third to the time.
+    fn of(w: f32, h: f32) -> Self {
+        if w > h * 2.5 {
+            let u = h * 1.2;
+            return Self {
+                u,
+                wide: (w * 0.64 / u).min(4.0),
+                x: 0.0,
+                y: 0.0,
+            };
+        }
+        let u = w.min(h);
+        let wide = (w / u).min(2.5);
+        Self {
+            u,
+            wide,
+            x: (w - u * wide) / 2.0,
+            y: (h - u) / 2.0,
+        }
+    }
+
+    /// A place in the square, on the picture.
+    fn at(self, (x, y): (f32, f32)) -> (f32, f32) {
+        (self.x + x * self.wide, self.y + y)
+    }
+}
+
 /// Today's arc of daylight in a square of side `u`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct DayArc {
@@ -74,13 +113,14 @@ pub(super) fn bead(sun: SunTimes, hour: f64, u: f32) -> ((f32, f32), bool) {
 #[allow(clippy::too_many_arguments)]
 fn path(
     c: &mut Canvas,
-    u: f32,
+    sky: Sky,
     (from, span): (f64, f64),
     lift: impl Fn(f32) -> f32,
     width: f32,
     ink: Ink,
     dashed: bool,
 ) {
+    let u = sky.u;
     let (x0, x1, y) = horizon(u);
     let at = |i: u32| {
         let t = i as f32 / 64.0;
@@ -92,7 +132,7 @@ fn path(
         }
         let (a, b) = (at(i), at(i + 1));
         if (b.0 - a.0).abs() < (x1 - x0) / 2.0 {
-            c.line(a, b, width, ink);
+            c.line(sky.at(a), sky.at(b), width, ink);
         }
     }
 }
@@ -100,16 +140,17 @@ fn path(
 /// The sun horizon face at `s` seconds since midnight; `sun` is today's sunrise and sunset, or
 /// `None` on a day with neither (polar day or night), when only the horizon and time show.
 pub(super) fn solar_horizon(c: &mut Canvas, p: &Paint, look: Look, s: f64, sun: Option<SunTimes>) {
-    let u = p.short();
+    let sky = Sky::of(p.w, p.h);
+    let u = sky.u;
     let (x0, x1, y) = horizon(u);
     let hair = (0.004 * u * p.stroke).max(1.0);
-    c.line((x0, y), (x1, y), hair, p.dim(0.45));
+    c.line(sky.at((x0, y)), sky.at((x1, y)), hair, p.dim(0.45));
     if let Some(sun) = sun {
         let arc = DayArc::of(sun, u);
         let day = sun.daylight_hours();
         path(
             c,
-            u,
+            sky,
             (sun.sunrise, day),
             |t| arc.height * (PI * t).sin(),
             0.007 * u * p.stroke,
@@ -119,7 +160,7 @@ pub(super) fn solar_horizon(c: &mut Canvas, p: &Paint, look: Look, s: f64, sun: 
         if p.fine {
             path(
                 c,
-                u,
+                sky,
                 (sun.sunset, 24.0 - day),
                 |t| -0.35 * arc.height * (PI * t).sin(),
                 0.005 * u * p.stroke,
@@ -140,7 +181,8 @@ pub(super) fn solar_horizon(c: &mut Canvas, p: &Paint, look: Look, s: f64, sun: 
             }
             let x = x_of(hour, u);
             let (reach, lum) = if big { (tick, 0.8) } else { (tick * 0.5, 0.4) };
-            c.line((x, y - reach), (x, y + reach), hair * 1.5, p.dim(lum));
+            let (a, b) = (sky.at((x, y - reach)), sky.at((x, y + reach)));
+            c.line(a, b, hair * 1.5, p.dim(lum));
         }
         if p.fine {
             let size = 0.034 * u;
@@ -158,28 +200,17 @@ pub(super) fn solar_horizon(c: &mut Canvas, p: &Paint, look: Look, s: f64, sun: 
             };
             let (rise, set) = (label(sun.sunrise), label(sun.sunset));
             let gap = 0.015 * u;
-            if arc.rise_x - gap - p.measure(&rise, size) > 0.02 * u {
-                p.text(
-                    c,
-                    &rise,
-                    (arc.rise_x - gap, y - 0.03 * u),
-                    size,
-                    1.0,
-                    p.dim(0.5),
-                );
+            let (left, line) = sky.at((arc.rise_x, y - 0.03 * u));
+            if left - gap - p.measure(&rise, size) > sky.x + 0.02 * u {
+                p.text(c, &rise, (left - gap, line), size, 1.0, p.dim(0.5));
             }
-            if arc.set_x + gap + p.measure(&set, size) < u - 0.02 * u {
-                p.text(
-                    c,
-                    &set,
-                    (arc.set_x + gap, y - 0.03 * u),
-                    size,
-                    0.0,
-                    p.dim(0.5),
-                );
+            let right = sky.at((arc.set_x, 0.0)).0;
+            if right + gap + p.measure(&set, size) < sky.x + (u - 0.02 * u) * sky.wide {
+                p.text(c, &set, (right + gap, line), size, 0.0, p.dim(0.5));
             }
         }
-        let ((bx, by), is_sun) = bead(sun, s.rem_euclid(DAY) / 3600.0, u);
+        let (bead, is_sun) = bead(sun, s.rem_euclid(DAY) / 3600.0, u);
+        let (bx, by) = sky.at(bead);
         if is_sun {
             let ink = p.lit(1.0).glow(0.55, 0.06 * u);
             c.disc(bx, by, 0.03 * u * p.stroke.min(1.4), ink);
@@ -188,12 +219,20 @@ pub(super) fn solar_horizon(c: &mut Canvas, p: &Paint, look: Look, s: f64, sun: 
         }
     }
     let text = clock_text(hms(s), look.seconds, look.hours24);
-    p.text(c, &text, (u / 2.0, 0.85 * u), 0.11 * u, 0.5, p.lit(1.0));
+    let (at, size) = if p.w > p.h * 2.5 {
+        let from = u * sky.wide;
+        let room = p.w - from - 0.1 * p.h;
+        let fits = room / p.measure(&text, 1000.0).max(1.0) * 1000.0;
+        ((from + room / 2.0, p.h / 2.0), fits.min(0.6 * p.h))
+    } else {
+        ((p.w / 2.0, sky.y + 0.85 * u), 0.11 * u)
+    };
+    p.text(c, &text, at, size, 0.5, p.lit(1.0));
 }
 
 /// Where the Bauhaus dial is in a picture `w` by `h`: its centre and radius.
 pub(super) fn bauhaus_dial(w: f32, h: f32) -> (f32, f32, f32) {
-    if w > h * 1.5 {
+    if w > h * 2.5 {
         (w - 0.62 * h, 0.5 * h, 0.4 * h)
     } else {
         let u = w.min(h);
@@ -210,16 +249,23 @@ fn on_dial((cx, cy): (f32, f32), turn: f32, r: f32) -> (f32, f32) {
 /// The Bauhaus face at `s` seconds since midnight.
 pub(super) fn bauhaus(c: &mut Canvas, p: &Paint, look: Look, s: f64) {
     let t = hms(s);
-    let (w, h) = (p.w, p.h);
+    // The poster is three to one or a square, in the middle of whatever it is shown on.
+    let wide = p.w > p.h * 2.5;
+    let (w, h) = if wide {
+        (p.w.min(p.h * 3.0), p.h)
+    } else {
+        (p.short(), p.short())
+    };
+    let (ox, oy) = ((p.w - w) / 2.0, (p.h - h) / 2.0);
     let (cx, cy, r) = bauhaus_dial(w, h);
-    let wide = w > h * 1.5;
+    let (cx, cy) = (ox + cx, oy + cy);
     let hair = (0.004 * h.min(w) * p.stroke).max(1.0);
     // The numbers: the hour oversized, the minutes small beside or under it.
     let hour = hour_text(t.h, look.hours24);
     let minutes = format!("{:02}", t.m);
     let cross_from = if wide {
         let size = 0.78 * h;
-        let x = 0.08 * h;
+        let x = ox + 0.08 * h;
         let hour_w = p.text(c, &hour, (x, 0.5 * h), size, 0.0, p.lit(1.0));
         let small = 0.3 * h;
         // On the hour's baseline.
@@ -229,11 +275,12 @@ pub(super) fn bauhaus(c: &mut Canvas, p: &Paint, look: Look, s: f64) {
         (mx + min_w + 0.1 * h).min(cx - 1.15 * r)
     } else {
         let u = w.min(h);
-        p.text(c, &hour, (0.07 * u, 0.19 * u), 0.3 * u, 0.0, p.lit(1.0));
+        let at = (ox + 0.07 * u, oy + 0.19 * u);
+        p.text(c, &hour, at, 0.3 * u, 0.0, p.lit(1.0));
         p.text(
             c,
             &minutes,
-            (0.075 * u, 0.4 * u),
+            (ox + 0.075 * u, oy + 0.4 * u),
             0.09 * u,
             0.0,
             p.lit(0.65),

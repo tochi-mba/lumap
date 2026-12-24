@@ -1,6 +1,7 @@
 //! What each widget shows, worked out without drawing: where the timer is in its focus and
-//! break, how long until a date, the moon's phase, today's quote, the to-do items and the
-//! weather a user typed in.
+//! break, how long until a date, the moon's phase and today's quote.
+
+use lumap_core::project::NEW_YEAR;
 
 /// Seconds one photo takes to fade into the next.
 pub const FADE: f64 = 1.5;
@@ -112,12 +113,26 @@ fn parse_target(text: &str) -> Option<i64> {
     Some(days_from_civil(y, m, d) * 86_400 + secs)
 }
 
-/// How far `target` (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time) is from `unix` in a time
-/// zone `utc_offset` seconds east of UTC; `None` when it is not a date.
+/// The next New Year at `local` seconds since the epoch: its first midnight, or today's when it
+/// is the first of January.
+fn new_year(local: i64) -> i64 {
+    let day = local.div_euclid(86_400);
+    let (y, m, d) = super::agenda::civil_from_days(day);
+    let year = if (m, d) == (1, 1) { y } else { y + 1 };
+    days_from_civil(year, 1, 1) * 86_400
+}
+
+/// How far `target` (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time, or `New Year` for the next
+/// one, year after year) is from `unix` in a time zone `utc_offset` seconds east of UTC; `None`
+/// when it is not a date.
 #[must_use]
 pub fn countdown(target: &str, unix: i64, utc_offset: i32) -> Option<Countdown> {
-    let local_target = parse_target(target)?;
     let local_now = unix + i64::from(utc_offset);
+    let local_target = if target.trim().eq_ignore_ascii_case(NEW_YEAR) {
+        new_year(local_now)
+    } else {
+        parse_target(target)?
+    };
     let diff = local_target - local_now;
     let gap = diff.abs();
     Some(Countdown {
@@ -188,84 +203,4 @@ pub fn quote_for_day(text: &str, unix: i64, utc_offset: i32) -> Option<String> {
     let day = (unix + i64::from(utc_offset)).div_euclid(86_400);
     let i = day.rem_euclid(lines.len() as i64) as usize;
     Some(lines[i].to_string())
-}
-
-/// The items of a to-do text: one per line, `[x]` marking one done and `[ ]`, `-` or `*`
-/// an open one. At most eight.
-#[must_use]
-pub fn todo_items(text: &str) -> Vec<(bool, String)> {
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(|line| {
-            let done = line
-                .strip_prefix("[x]")
-                .or_else(|| line.strip_prefix("[X]"));
-            let open = ["[ ]", "- ", "* "]
-                .iter()
-                .find_map(|mark| line.strip_prefix(mark));
-            match (done, open) {
-                (Some(rest), _) => (true, rest.trim().to_string()),
-                (None, Some(rest)) => (false, rest.trim().to_string()),
-                (None, None) => (false, line.to_string()),
-            }
-        })
-        .filter(|(_, label)| !label.is_empty())
-        .take(8)
-        .collect()
-}
-
-/// The weather as typed: `14 C Clear sky` on the first line, hourly temperatures after it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Weather {
-    /// The temperature with its unit, when the first line starts with one.
-    pub temp: Option<String>,
-    /// The rest of the first line.
-    pub sky: String,
-    /// The hourly temperatures (at most twelve).
-    pub hourly: Vec<f32>,
-}
-
-/// A temperature token: a number, maybe signed or decimal, maybe ending in `C` or `F`.
-fn temperature(token: &str) -> Option<(String, Option<char>)> {
-    let unit = token
-        .chars()
-        .last()
-        .filter(|c| matches!(c.to_ascii_uppercase(), 'C' | 'F'))
-        .map(|c| c.to_ascii_uppercase());
-    let number = if unit.is_some() {
-        &token[..token.len() - 1]
-    } else {
-        token
-    };
-    number.parse::<f32>().ok().filter(|v| v.is_finite())?;
-    Some((number.to_string(), unit))
-}
-
-/// Reads the weather a user typed (see [`Weather`]).
-#[must_use]
-pub fn weather(text: &str) -> Weather {
-    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-    let first = lines.next().unwrap_or_default();
-    let tokens: Vec<&str> = first.split_whitespace().collect();
-    let (temp, rest) = match tokens.first().and_then(|t| temperature(t)) {
-        Some((number, Some(unit))) => (Some(format!("{number} {unit}")), &tokens[1..]),
-        Some((number, None)) => match tokens.get(1).map(|t| t.to_ascii_uppercase()) {
-            Some(u) if u == "C" || u == "F" => (Some(format!("{number} {u}")), &tokens[2..]),
-            _ => (Some(number), &tokens[1..]),
-        },
-        // The mark for a temperature that is not known.
-        None if tokens.first() == Some(&"--") => (Some("--".to_string()), &tokens[1..]),
-        None => (None, &tokens[..]),
-    };
-    let hourly = lines
-        .flat_map(|l| l.split_whitespace())
-        .filter_map(|t| temperature(t).and_then(|(n, _)| n.parse::<f32>().ok()))
-        .take(12)
-        .collect();
-    Weather {
-        temp,
-        sky: rest.join(" "),
-        hourly,
-    }
 }

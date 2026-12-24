@@ -9,13 +9,18 @@
 //! enabled on internet-capable widgets (only the weather).
 //!
 //! A widget is light on a dark wall: it never draws a plate or a box behind itself, only its
-//! strokes, glyphs and photos, so where it is clear the wall stays dark. Words are fitted to
-//! their boxes ([`layout`]): wrapped, shrunk and trimmed so nothing runs off the widget, in the
-//! usual shape or the wide one. Most redraw once a second; the moving ones faster (see
-//! [`redraw_rate`]).
+//! strokes, glyphs and photos, so where it is clear the wall stays dark. It is drawn at the
+//! shape of the surface that shows it, never stretched, as sharp as that surface, and laid out
+//! in one of three ways ([`layout::Arrangement`]). Words are fitted to their boxes: wrapped,
+//! shrunk and trimmed so nothing runs off the widget. Most widgets are looked at again once a
+//! second and rest in between; while something moves they are drawn thirty times a second, and
+//! only the part of the picture that is different is painted ([`stage`]).
+//!
+//! How a widget is made is written in `docs/design/widgets.md`.
 
 pub mod age;
 pub mod agenda;
+mod ctx;
 mod draw;
 mod files;
 pub mod forecasts;
@@ -26,33 +31,42 @@ mod live;
 pub mod lyrics;
 pub mod media;
 pub mod memory_pin;
+pub mod motion;
 pub mod productivity;
+mod quiet;
+mod samples;
 mod source;
+pub mod stage;
 pub mod telemetry;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wall_tests;
 pub mod weather;
 pub mod wellness;
 mod words;
 
 use crate::room_light::LightAdaptation;
-use crate::status::canvas::{Canvas, Ink, Rgb};
+use crate::status::canvas::{Ink, Rgb};
 use crate::Frame;
 use ab_glyph::FontRef;
 use lumap_core::project::{WidgetConfig, WidgetKind, WidgetStyle};
 use lumap_core::sun::SunLocation;
+use motion::Motion;
+use stage::{Scene, Stage, SHORT};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub use kinds::{
-    countdown, moon_phase, pomodoro, quote_for_day, todo_items, weather, Countdown, MoonPhase,
-    Pomodoro, Weather,
-};
+pub use kinds::{countdown, moon_phase, pomodoro, quote_for_day, Countdown, MoonPhase, Pomodoro};
 pub use live::{FpsMeter, TrackInfo, WidgetLive, LEVELS};
 pub use memory_pin::{
     render_memory_pin_frame, MemoryPinRender, MemoryPinSource, DEFAULT_PIN_ACCENT, PIN_HEIGHT,
     PIN_WIDTH,
 };
+pub use quiet::{advice, letters_left_out};
+pub use samples::preview_frame;
 pub use source::WidgetSource;
+pub use words::{todo_items, weather, Weather};
 
 /// Standard panel dimensions (`448 x 288`, crisp for mapped wall surfaces and thumbnails).
 pub const WIDGET_SIZE: (u32, u32) = (448, 288);
@@ -74,7 +88,8 @@ pub fn file_changes() -> u64 {
     files::changes()
 }
 
-/// The size `cfg` is drawn at.
+/// The size `cfg` is drawn at while no surface shows it: on a surface its shape and size decide
+/// (see [`crate::ShownPlace::picture`]).
 #[must_use]
 pub fn widget_size(cfg: &WidgetConfig) -> (u32, u32) {
     if cfg.wide {
@@ -169,14 +184,14 @@ impl Look {
                 cfg.color[2].clamp(0.0, 1.0),
             ],
             text: [0.88, 0.90, 0.94],
-            soft: [0.56, 0.62, 0.70],
+            soft: [0.74, 0.78, 0.84],
             stroke: light.stroke_scale.clamp(1.0, 2.0),
             fine: !light.drop_fine_detail,
         }
     }
 }
 
-/// The boxes of a widget: its margin, the title line and the body below it.
+/// The boxes of a widget, in units: its margin, the title line and the body below it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Boxes {
     pub w: f32,
@@ -191,40 +206,40 @@ pub(crate) struct Boxes {
 }
 
 impl Boxes {
-    fn of(w: u32, h: u32) -> Self {
-        let (w, h) = (w as f32, h as f32);
-        let pad = (h * 0.08).max(4.0);
-        let title_size = (h * 0.075).clamp(9.0, 24.0);
+    /// The boxes for a picture `w` by `h` pixels, and how many pixels a unit is. Without a
+    /// title the body has the whole height.
+    fn of(w: u32, h: u32, titled: bool) -> (Self, f32) {
+        let scale = w.min(h).max(1) as f32 / SHORT;
+        let (w, h) = (w as f32 / scale, h as f32 / scale);
+        let pad = SHORT * 0.08;
+        let title_size = SHORT * 0.075;
         let title_y = pad + title_size * 0.5;
-        let top = title_y + title_size * 1.1;
-        Self {
+        let top = if titled {
+            title_y + title_size * 1.1
+        } else {
+            pad
+        };
+        let boxes = Self {
             w,
             h,
             pad,
             title_size,
             title_y,
             body: [pad, top, w - pad, h - pad],
-        }
-    }
-
-    pub fn body_w(&self) -> f32 {
-        self.body[2] - self.body[0]
-    }
-
-    pub fn body_h(&self) -> f32 {
-        self.body[3] - self.body[1]
+        };
+        (boxes, scale)
     }
 }
 
-/// Draws the frame style: hairline corner brackets (Card) or a rule under the title
-/// (Editorial). Never a filled plate.
-fn draw_style(canvas: &mut Canvas, cfg: &WidgetConfig, b: &Boxes, look: &Look) {
+/// Draws the frame style, for a widget that was given one: hairline corner brackets (Card) or
+/// a rule under the title (Editorial). Never a filled plate.
+fn draw_style(canvas: &mut Scene, cfg: &WidgetConfig, b: &Boxes, look: &Look) {
     let hair = 1.5 * look.stroke;
     match cfg.style {
         WidgetStyle::Minimal => {}
         WidgetStyle::Card => {
             let inset = b.pad * 0.45;
-            let arm = (b.h * 0.12).max(8.0);
+            let arm = SHORT * 0.12;
             let ink = Ink::new(look.accent, 0.6);
             let (l, t, r, btm) = (inset, inset, b.w - inset, b.h - inset);
             for (cx, cy, dx, dy) in [
@@ -237,6 +252,7 @@ fn draw_style(canvas: &mut Canvas, cfg: &WidgetConfig, b: &Boxes, look: &Look) {
                 canvas.line((cx, cy), (cx, cy + dy * arm), hair, ink);
             }
         }
+        WidgetStyle::Editorial if cfg.title.trim().is_empty() => {}
         WidgetStyle::Editorial => {
             let y = b.body[1] - b.title_size * 0.45;
             canvas.line(
@@ -253,6 +269,93 @@ fn draw_style(canvas: &mut Canvas, cfg: &WidgetConfig, b: &Boxes, look: &Look) {
             );
         }
     }
+}
+
+/// Draws the widget's title, if it was given one.
+fn draw_title(canvas: &mut Scene, cfg: &WidgetConfig, b: &Boxes, look: &Look, font: &FontRef<'_>) {
+    let title = cfg.title.trim();
+    if title.is_empty() {
+        return;
+    }
+    let x = if cfg.style == WidgetStyle::Editorial {
+        b.pad + b.w * 0.14
+    } else {
+        b.pad
+    };
+    let measure = layout::measure_with(font, 0.08);
+    let (size, title) =
+        layout::fit_line(&measure, title, b.w - b.pad - x, b.title_size, ctx::LEAST);
+    let ink = Ink::new(look.accent, 0.92).glow(0.3, 4.0);
+    canvas.text(&title, (x, b.title_y), size, 0.0, 0.08, ink);
+}
+
+/// Everything around a widget that its picture depends on besides its settings.
+pub(crate) struct Around<'a, 'f> {
+    pub time: &'a WidgetTime,
+    pub light: Option<LightAdaptation>,
+    pub font: Option<&'a FontRef<'f>>,
+    pub live: &'a WidgetLive,
+}
+
+/// The scene of `cfg` for a picture `size` pixels, the changes under way kept in `motion`.
+pub(crate) fn compose(
+    cfg: &WidgetConfig,
+    size: (u32, u32),
+    around: &Around<'_, '_>,
+    motion: &mut Motion,
+) -> Scene {
+    let mut scene = Scene::new(size.0, size.1);
+    let look = Look::of(cfg, around.light);
+    let (b, _) = Boxes::of(size.0, size.1, !cfg.title.trim().is_empty());
+    draw_style(&mut scene, cfg, &b, &look);
+    if let Some(font) = around.font {
+        draw_title(&mut scene, cfg, &b, &look, font);
+    }
+    motion.begin(around.time.elapsed);
+    let mut ctx = ctx::Ctx {
+        canvas: &mut scene,
+        cfg,
+        b,
+        look,
+        time: around.time,
+        font: around.font,
+        live: around.live,
+        motion,
+    };
+    match cfg.kind {
+        WidgetKind::TimerPomodoro => draw::timer(&mut ctx),
+        WidgetKind::Countdown => draw::countdown(&mut ctx),
+        WidgetKind::MoonSun => draw::moon_sun(&mut ctx),
+        WidgetKind::PhotoFrame => draw::photos(&mut ctx),
+        WidgetKind::QuoteOfDay => words::quote(&mut ctx),
+        WidgetKind::TodoList => words::todo(&mut ctx),
+        WidgetKind::MessageBoard => words::message(&mut ctx),
+        WidgetKind::WeatherLocal => words::draw_weather(&mut ctx),
+        WidgetKind::AudioScope => match cfg.mode_name() {
+            "radial" => media::radial(&mut ctx),
+            "oscilloscope" => media::oscilloscope(&mut ctx),
+            "vu" => media::vu(&mut ctx),
+            _ => media::vinyl(&mut ctx),
+        },
+        WidgetKind::HabitGrid => productivity::habit_grid(&mut ctx),
+        WidgetKind::DayAgenda => productivity::day_agenda(&mut ctx),
+        WidgetKind::SystemHud => telemetry::system_hud(&mut ctx),
+        WidgetKind::StatusTiles => productivity::status_tiles(&mut ctx),
+        WidgetKind::BreathPacer => wellness::breath_pacer(&mut ctx),
+        WidgetKind::KineticType => media::kinetic(&mut ctx),
+    }
+    motion.end();
+    scene
+}
+
+/// The brightest light `cfg` is drawn with: `0.88` of its `peak`.
+pub(crate) fn peak_of(cfg: &WidgetConfig) -> f32 {
+    let peak = if cfg.peak.is_finite() {
+        cfg.peak.clamp(0.05, 1.0)
+    } else {
+        1.0
+    };
+    0.88 * peak
 }
 
 /// Renders one widget frame at `width x height`, as it is at `time`, in a room `light` adapts
@@ -279,7 +382,8 @@ pub fn render_widget_frame(
 }
 
 /// [`render_widget_frame`] with what the music, the media session and the computer are doing.
-/// The brightest light is held under `0.88` of the widget's `peak`.
+/// The picture is of things as they are: a change is only seen by a [`WidgetSource`], which
+/// draws one picture after another.
 #[must_use]
 pub fn render_widget_frame_live(
     cfg: &WidgetConfig,
@@ -290,114 +394,29 @@ pub fn render_widget_frame_live(
     font: Option<&FontRef<'_>>,
     live: &WidgetLive,
 ) -> Frame {
-    let (w, h) = (width.max(64), height.max(64));
-    let mut canvas = Canvas::new(w, h);
-    let look = Look::of(cfg, light);
-    let b = Boxes::of(w, h);
-    draw_style(&mut canvas, cfg, &b, &look);
-    if let Some(f) = font {
-        let title = if cfg.title.trim().is_empty() {
-            cfg.kind.default_title()
-        } else {
-            cfg.title.as_str()
-        };
-        let measure = layout::measure_with(f, 0.08);
-        let x = if cfg.style == WidgetStyle::Editorial {
-            b.pad + b.w * 0.14
-        } else {
-            b.pad
-        };
-        let (size, title) = layout::fit_line(&measure, title, b.w - b.pad - x, b.title_size, 8.0);
-        canvas.text(
-            f,
-            &title,
-            (x, b.title_y),
-            size,
-            0.0,
-            0.08,
-            Ink::new(look.accent, 0.92).glow(0.3, 4.0),
-        );
-    }
-    let mut ctx = draw::Ctx {
-        canvas: &mut canvas,
-        cfg,
-        b,
-        look,
+    let size = (width.max(64), height.max(64));
+    let around = Around {
         time,
+        light,
         font,
         live,
     };
-    match cfg.kind {
-        WidgetKind::TimerPomodoro => draw::timer(&mut ctx),
-        WidgetKind::Countdown => draw::countdown(&mut ctx),
-        WidgetKind::MoonSun => draw::moon_sun(&mut ctx),
-        WidgetKind::PhotoFrame => draw::photos(&mut ctx),
-        WidgetKind::QuoteOfDay => words::quote(&mut ctx),
-        WidgetKind::TodoList => words::todo(&mut ctx),
-        WidgetKind::MessageBoard => words::message(&mut ctx),
-        WidgetKind::WeatherLocal => words::weather(&mut ctx),
-        WidgetKind::AudioScope => match cfg.mode_name() {
-            "radial" => media::radial(&mut ctx),
-            "oscilloscope" => media::oscilloscope(&mut ctx),
-            "vu" => media::vu(&mut ctx),
-            _ => media::vinyl(&mut ctx),
-        },
-        WidgetKind::HabitGrid => productivity::habit_grid(&mut ctx),
-        WidgetKind::DayAgenda => productivity::day_agenda(&mut ctx),
-        WidgetKind::SystemHud => telemetry::system_hud(&mut ctx),
-        WidgetKind::StatusTiles => productivity::status_tiles(&mut ctx),
-        WidgetKind::BreathPacer => wellness::breath_pacer(&mut ctx),
-        WidgetKind::KineticType => media::kinetic(&mut ctx),
-    }
-    let peak = if cfg.peak.is_finite() {
-        cfg.peak.clamp(0.05, 1.0)
-    } else {
-        1.0
-    };
-    canvas.into_frame(0.88 * peak)
+    let scene = compose(cfg, size, &around, &mut Motion::default());
+    let frame = Stage::default().paint(scene, size, font, peak_of(cfg), (0, 0));
+    Arc::try_unwrap(frame).unwrap_or_else(|shared| (*shared).clone())
 }
 
-/// A widget as it looks at work, for library tiles and gallery thumbnails: drawn with the
-/// panel font at [`WidgetTime::sample`], with a song playing and a busy computer.
-#[must_use]
-pub fn preview_frame(cfg: &WidgetConfig, width: u32, height: u32) -> Frame {
-    let font = crate::banner::font();
-    render_widget_frame_live(
-        cfg,
-        width,
-        height,
-        &WidgetTime::sample(),
-        None,
-        font.as_ref(),
-        &WidgetLive::sample(),
-    )
-}
-
-/// Frames a second a widget draws: the music and the breath move smoothly, lyrics a dozen
-/// times a second, the HUD twice, every other widget once.
+/// How many times a second a widget looks at the world again even when nothing it knows of is
+/// changing: the music and the breath never stand still, the readings come twice a second, and
+/// every other widget needs it once. While a widget says it is moving it is drawn
+/// [`motion::MOVING_FPS`] times a second whatever its rate.
 #[must_use]
 pub fn redraw_rate(cfg: &WidgetConfig) -> f64 {
     match cfg.kind {
-        WidgetKind::AudioScope | WidgetKind::BreathPacer => 24.0,
-        WidgetKind::KineticType => 12.0,
+        WidgetKind::AudioScope | WidgetKind::BreathPacer | WidgetKind::KineticType => {
+            motion::MOVING_FPS
+        }
         WidgetKind::SystemHud => 2.0,
         _ => 1.0,
-    }
-}
-
-/// When a widget redraws: at [`redraw_rate`], but fifteen times a second while a photo fades
-/// into the next.
-fn redraw_key(cfg: &WidgetConfig, t: f64) -> i64 {
-    if cfg.kind == WidgetKind::PhotoFrame {
-        let hold = f64::from(cfg.photo_seconds.max(2.0));
-        if t.rem_euclid(hold) >= hold - kinds::FADE {
-            return (t * 15.0).floor() as i64;
-        }
-    }
-    let rate = redraw_rate(cfg);
-    if rate > 1.0 {
-        (t * rate).floor() as i64
-    } else {
-        t.floor() as i64 * 15
     }
 }

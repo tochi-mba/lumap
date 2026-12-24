@@ -422,7 +422,7 @@ mod tests {
         assert!(parse_forecast(r#"{"current":{}}"#).is_err());
         let text = f.as_text("Lagos");
         assert_eq!(text, "28 C Light rain in Lagos\n28 29 30 30");
-        let drawn = crate::widget::kinds::weather(&text);
+        let drawn = crate::widget::weather(&text);
         assert_eq!(drawn.temp.as_deref(), Some("28 C"));
         assert_eq!(drawn.sky, "Light rain in Lagos");
         assert_eq!(drawn.hourly.len(), 4);
@@ -465,6 +465,7 @@ mod tests {
         let fake = Arc::new(Fake::default());
         let mut cfg = WidgetConfig::preset(WidgetKind::WeatherLocal);
         cfg.place = "Lagos".into();
+        cfg.text = "14 C Clear sky".into();
         // Internet off: the typed weather, and nothing asked.
         let mut src =
             crate::widget::WidgetSource::with_weather(cfg.clone(), WeatherFeed::new(fake.clone()));
@@ -526,7 +527,7 @@ mod tests {
         assert!(says.contains("the weather service could not be reached"));
         assert!(says.contains("The wall shows --."), "{says}");
         // The dashes stand where the temperature does.
-        let drawn = crate::widget::kinds::weather("-- Weather in Lagos");
+        let drawn = crate::widget::weather("-- Weather in Lagos");
         assert_eq!(drawn.temp.as_deref(), Some("--"));
         assert_eq!(drawn.sky, "Weather in Lagos");
         let fresh = Forecasts::new();

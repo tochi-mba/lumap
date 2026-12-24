@@ -1,7 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::status::canvas::Canvas;
 use crate::{AudioPulse, FrameSource};
 use lumap_core::project::{Project, SourceKind};
 use std::sync::Arc;
@@ -105,10 +104,10 @@ fn card_and_editorial_draw_hairlines_not_plates() {
 fn the_moon_is_carved_to_its_phase_not_shaded_grey() {
     let ink = Ink::new([1.0; 3], 1.0);
     let at = |phase: f64, x: u32| {
-        let mut canvas = Canvas::new(100, 100);
-        draw::moon(&mut canvas, (50.0, 50.0, 40.0), phase, ink);
-        let f = canvas.into_frame(1.0);
-        f.rgba[((50 * 100 + x) * 4 + 3) as usize]
+        let mut scene = Scene::new(288, 288);
+        draw::moon(&mut scene, (50.0, 50.0, 40.0), phase, ink);
+        let f = Stage::default().paint(scene, (288, 288), None, 1.0, (0, 0));
+        f.rgba[((50 * 288 + x) * 4 + 3) as usize]
     };
     // New: nothing lit. First quarter: the right half. Full: all. Last quarter: the left half.
     assert_eq!((at(0.0, 30), at(0.0, 70)), (0, 0));
@@ -184,6 +183,16 @@ fn a_countdown_counts_days_hours_and_minutes_to_a_local_date() {
     let c = countdown("2026-06-10", now, 7200).unwrap();
     assert_eq!((c.days, c.hours, c.minutes), (0, 1, 0));
     assert!(!c.today);
+    // The next New Year, whichever year it is, and the day itself.
+    let c = countdown("New Year", now, 0).unwrap();
+    assert_eq!((c.days, c.hours, c.past), (205, 3, false));
+    let first = kinds::days_from_civil(2027, 1, 1) * 86_400;
+    let c = countdown("new year", first - 60, 0).unwrap();
+    assert_eq!((c.days, c.minutes, c.past), (0, 1, false));
+    let c = countdown("New Year", first + 3600, 0).unwrap();
+    assert!(c.past && c.today, "all of the first of January");
+    let c = countdown("New Year", first + 86_400, 0).unwrap();
+    assert_eq!((c.days, c.past), (364, false), "and then the one after");
     for bad in ["2026-02-30", "soon", "2026-06-19 25:00", "2026-13-01", ""] {
         assert!(countdown(bad, now, 0).is_none(), "{bad}");
     }
@@ -233,7 +242,7 @@ fn todo_items_read_done_and_open_marks() {
 
 #[test]
 fn typed_weather_reads_temperature_sky_and_hours() {
-    let w = weather(&WidgetConfig::preset(WidgetKind::WeatherLocal).text);
+    let w = weather("14 C Clear sky\n11 12 14 15 13 10");
     assert_eq!(w.temp.as_deref(), Some("14 C"));
     assert_eq!(w.sky, "Clear sky");
     assert_eq!(w.hourly.len(), 6);
@@ -286,7 +295,7 @@ fn all_fifteen_widgets_keep_black_margins_and_stay_under_their_peak() {
         };
         for mode in modes {
             for wide in [false, true] {
-                let mut cfg = WidgetConfig::preset(kind);
+                let mut cfg = samples::at_work(&WidgetConfig::preset(kind));
                 cfg.mode = mode.to_string();
                 cfg.wide = wide;
                 cfg.peak = 0.4;
@@ -347,7 +356,7 @@ fn the_audio_scope_moves_with_the_music_in_every_mode() {
         src.live().vu[0]
     );
     assert_eq!(src.live().levels.len(), 2);
-    assert!((redraw_rate(&WidgetConfig::preset(WidgetKind::AudioScope)) - 24.0).abs() < 1e-9);
+    assert!((redraw_rate(&WidgetConfig::preset(WidgetKind::AudioScope)) - 30.0).abs() < 1e-9);
     assert!((redraw_rate(&WidgetConfig::preset(WidgetKind::QuoteOfDay)) - 1.0).abs() < 1e-9);
 }
 
@@ -381,8 +390,11 @@ fn the_hud_draws_what_the_fake_telemetry_reads() {
         src.live().hud.as_ref().map(telemetry::HudHistory::len),
         Some(2)
     );
-    let third = src.frame(0.2).unwrap();
-    assert!(Arc::ptr_eq(&second, &third));
+    // The gauge glides to it, and then rests.
+    let gliding = src.frame(0.2).unwrap();
+    assert!(!Arc::ptr_eq(&second, &gliding));
+    let there = src.frame(0.7).unwrap();
+    assert!(Arc::ptr_eq(&there, &src.frame(1.7).unwrap()));
 }
 
 #[test]
@@ -401,7 +413,8 @@ fn kinetic_lyrics_follow_the_track_from_the_media_session() {
         }),
         ..MediaReading::default()
     };
-    let cfg = WidgetConfig::preset(WidgetKind::KineticType);
+    let mut cfg = WidgetConfig::preset(WidgetKind::KineticType);
+    cfg.text = "[00:00.00]Light finds the wall\n[00:04.00]Slow and bright\n[00:08.00]On".into();
     let mut src = WidgetSource::with_feeds(
         cfg.clone(),
         Box::new(Direct::new(Arc::new(FakeMedia::new(reading)))),

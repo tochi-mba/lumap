@@ -287,6 +287,9 @@ pub fn repair_widget_sources(text: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
+/// The `target_date` that is the next New Year, whichever year it is.
+pub const NEW_YEAR: &str = "New Year";
+
 /// Persistent settings for a `SourceKind::Widget` live source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WidgetConfig {
@@ -297,7 +300,7 @@ pub struct WidgetConfig {
     /// Visual framing preset.
     #[serde(default)]
     pub style: WidgetStyle,
-    /// Editable headline or label.
+    /// A heading above the widget; blank for none.
     #[serde(default = "default_title")]
     pub title: String,
     /// Editable text payload (quote list, todo lines, message text, or local weather note).
@@ -306,7 +309,7 @@ pub struct WidgetConfig {
     /// Duration in minutes for `TimerPomodoro`.
     #[serde(default = "default_minutes")]
     pub minutes: u32,
-    /// Target date label for `Countdown` (`YYYY-MM-DD`).
+    /// What a `Countdown` counts to: `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or [`NEW_YEAR`].
     #[serde(default = "default_target_date")]
     pub target_date: String,
     /// Local folder or file path (`PhotoFrame` folder or `TodoList` file).
@@ -334,7 +337,7 @@ pub struct WidgetConfig {
     /// Seconds each `PhotoFrame` photo stays before the next one fades in.
     #[serde(default = "default_photo_seconds")]
     pub photo_seconds: f32,
-    /// Lays the widget out twice as wide as it is tall, for long low surfaces.
+    /// Draws the widget wide while no surface shows it; on a surface its shape decides.
     #[serde(default)]
     pub wide: bool,
     /// Which look of its kind the widget draws (one of [`WidgetKind::modes`]; empty or unknown
@@ -408,14 +411,13 @@ impl Default for WidgetConfig {
 }
 
 impl WidgetConfig {
-    /// Convenience constructor for a specific widget kind with sensible local defaults.
+    /// A new widget of `kind`. It says nothing of its own: no title, no frame, and no fact about
+    /// a home, a day or the weather that nobody gave it. The quotes are its own, and a countdown
+    /// counts to the next New Year.
     #[must_use]
     pub fn preset(kind: WidgetKind) -> Self {
         let text = match kind {
-            WidgetKind::TimerPomodoro => "Stay with one calm step.",
-            WidgetKind::Countdown => "New Year's Eve show",
-            WidgetKind::MoonSun | WidgetKind::SystemHud => "",
-            WidgetKind::PhotoFrame => "Choose a folder of photos in the inspector",
+            WidgetKind::Countdown => NEW_YEAR,
             WidgetKind::QuoteOfDay => {
                 "Notice what the light already reveals.\n\
                  Slow is smooth, and smooth is fast.\n\
@@ -423,29 +425,14 @@ impl WidgetConfig {
                  Make one thing beautiful today.\n\
                  Rest is part of the work."
             }
-            WidgetKind::TodoList => "[x] Scan wall\n[ ] Check edge focus\n[ ] Go live",
-            WidgetKind::MessageBoard => "Dinner at eight. Back soon!",
-            WidgetKind::WeatherLocal => "14 C Clear sky\n11 12 14 15 13 10",
-            WidgetKind::AudioScope => "Side A",
-            WidgetKind::HabitGrid => "Twenty minutes of movement",
-            WidgetKind::DayAgenda => {
-                "07:30-08:00 Breakfast\n09:00-12:00 Studio session\n13:00-14:00 Lunch\n\
-                 18:30-20:00 Show\n21:00-22:00 Wind down"
-            }
-            WidgetKind::StatusTiles => {
-                "Front door: Locked\nLiving room: 21 C\nWasher: Done\nGarage: Closed\n\
-                 Plants: Water today\nNAS: Online"
-            }
-            WidgetKind::BreathPacer => "Breathe with the light",
-            WidgetKind::KineticType => {
-                "[00:00.00]Light finds the wall\n[00:04.00]Slow and bright\n\
-                 [00:08.00]The room breathes in\n[00:12.00]And the song goes on"
-            }
+            _ => "",
         };
         Self {
             kind,
-            title: kind.default_title().to_string(),
+            style: WidgetStyle::Minimal,
+            title: String::new(),
             text: text.to_string(),
+            target_date: NEW_YEAR.to_string(),
             mode: kind
                 .modes()
                 .first()
@@ -651,6 +638,10 @@ mod tests {
         assert_eq!(cfg.break_minutes, 5);
         assert!(!cfg.paused && !cfg.wide);
         assert_eq!(cfg.reset, 0);
+        // What it was drawn with stays: its frame, its heading and its date.
+        assert_eq!(cfg.style, WidgetStyle::Card);
+        assert_eq!(cfg.title, WidgetKind::TimerPomodoro.default_title());
+        assert_eq!(cfg.target_date, "2026-12-31");
         assert!((cfg.photo_seconds - 12.0).abs() < 1e-6);
     }
 
@@ -708,7 +699,11 @@ mod tests {
                 cfg.place.is_empty(),
                 "no place is sent anywhere until one is typed"
             );
-            assert!(!cfg.title.is_empty());
+            assert!(cfg.title.is_empty(), "no heading unless it is given one");
+            assert_eq!(cfg.style, WidgetStyle::Minimal);
+            assert_eq!(cfg.target_date, NEW_YEAR);
+            let says = matches!(kind, WidgetKind::QuoteOfDay | WidgetKind::Countdown);
+            assert_eq!(!cfg.text.is_empty(), says, "{kind:?} invents nothing");
             assert!(!kind.label().is_empty() && !kind.description().is_empty());
             assert_eq!(cfg.mode_name(), kind.modes().first().copied().unwrap_or(""));
             let back: WidgetConfig = toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap();
@@ -772,6 +767,9 @@ mod tests {
     fn tiles_are_set_one_line_at_a_time() {
         let t = |s: &str| ParamValue::Text(s.into());
         let mut cfg = WidgetConfig::preset(WidgetKind::StatusTiles);
+        cfg.text =
+            "Front door: Locked\nHall: 21 C\nWasher: Done\nGarage: Closed\nPlants: Dry\nNAS: Up"
+                .into();
         assert_eq!(cfg.param(&["tile", "0"]), Some(t("Front door: Locked")));
         assert_eq!(
             cfg.apply(&["tile", "0"], &t(" Front door: Open ")),
