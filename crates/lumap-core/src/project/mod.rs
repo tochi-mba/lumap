@@ -870,6 +870,7 @@ pub mod ambient_sound;
 mod camera;
 mod camera_looks;
 mod camera_slot;
+mod christmas;
 mod clockface;
 mod colour_params;
 mod demo;
@@ -904,6 +905,7 @@ pub use camera::{
     PaintInput, RoomEffect, ScanLayer, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 pub use camera_looks::LooksAt;
+pub use christmas::{ChristmasLook, ChristmasMood, CHRISTMAS_SNOW};
 pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;

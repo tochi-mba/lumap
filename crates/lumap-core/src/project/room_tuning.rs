@@ -6,6 +6,7 @@
 //! did. Each is a parameter of the source (`/source/<id>/intensity` and the rest), so OSC,
 //! MIDI, cues and undo reach it like any other.
 
+use super::ChristmasLook;
 use crate::params::ParamValue;
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +36,9 @@ pub struct RoomTuning {
     /// hands join in while a camera watches. Off, such an effect never opens the camera.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera_react: bool,
+    /// How *Christmas room* is dressed; read by that effect alone.
+    #[serde(flatten)]
+    pub christmas: ChristmasLook,
 }
 
 impl Default for RoomTuning {
@@ -44,6 +48,7 @@ impl Default for RoomTuning {
             audio_react: ROOM_AUDIO_REACT,
             respect_clutter: true,
             camera_react: false,
+            christmas: ChristmasLook::default(),
         }
     }
 }
@@ -98,7 +103,7 @@ impl RoomTuning {
             "audio_react" => ParamValue::Number(f64::from(self.audio_react)),
             "respect_clutter" => ParamValue::Bool(self.respect_clutter),
             "camera_react" => ParamValue::Bool(self.camera_react),
-            _ => return None,
+            _ => return self.christmas.param(name),
         })
     }
 
@@ -113,7 +118,7 @@ impl RoomTuning {
             "audio_react" => number().map(|n| self.audio_react = n.clamp(0.0, 1.0) as f32),
             "respect_clutter" => v.as_bool().map(|b| self.respect_clutter = b),
             "camera_react" => v.as_bool().map(|b| self.camera_react = b),
-            _ => return None,
+            _ => return self.christmas.apply(name, v),
         };
         Some(ok.is_some())
     }
@@ -125,6 +130,7 @@ impl RoomTuning {
         Self {
             intensity: share(self.intensity, ROOM_INTENSITY),
             audio_react: share(self.audio_react, ROOM_AUDIO_REACT),
+            christmas: self.christmas.sane(),
             ..self
         }
     }
@@ -218,6 +224,7 @@ effect = "snow"
             audio_react: 1.0,
             respect_clutter: false,
             camera_react: true,
+            ..RoomTuning::default()
         };
         let p = with_snow(tuned);
         let text = p.to_toml().unwrap();
@@ -265,6 +272,7 @@ effect = "snow"
                 audio_react: 1.0,
                 respect_clutter: false,
                 camera_react: true,
+                ..RoomTuning::default()
             }
         );
         // The source's older parameters are where they were.
@@ -341,6 +349,7 @@ effect = "snow"
             audio_react: 9.0,
             respect_clutter: false,
             camera_react: true,
+            ..RoomTuning::default()
         };
         let sane = wild.sane();
         assert_eq!(sane.intensity, ROOM_INTENSITY);

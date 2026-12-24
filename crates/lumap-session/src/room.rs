@@ -499,7 +499,8 @@ fn render_room_effect(
         | RoomEffect::Peekaboo
         | RoomEffect::Cobwebs
         | RoomEffect::BlackHole
-        | RoomEffect::Thunderstorm => {}
+        | RoomEffect::Thunderstorm
+        | RoomEffect::ChristmasRoom => {}
     }
 }
 

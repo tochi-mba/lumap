@@ -11,7 +11,7 @@ use crate::editor::panels::steps::locate_ui::{projector_first, PLACE_HELP};
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::{RoomEffect, RoomTuning, ScanLayer, SourceKind};
+use lumap_core::project::{ChristmasMood, RoomEffect, RoomTuning, ScanLayer, SourceKind};
 use lumap_session::state::lamp_placing::Stands;
 
 /// Under an effect that plays round controllers with a place.
@@ -120,6 +120,9 @@ pub(super) fn controls(
         return;
     }
     let t = tuning.sane();
+    if effect == RoomEffect::ChristmasRoom {
+        christmas(ui, editor, id, &t);
+    }
     share(
         ui,
         editor,
@@ -192,6 +195,61 @@ pub(super) fn controls(
     }
 }
 
+/// How *Christmas room* is dressed: the colour of its lights, how much snow falls, and whether
+/// there is a tree and somebody comes by.
+fn christmas(ui: &mut egui::Ui, editor: &mut Editor, id: &str, t: &RoomTuning) {
+    let look = t.christmas;
+    let mut mood = look.mood;
+    egui::ComboBox::from_label("Christmas lights")
+        .selected_text(mood.label())
+        .show_ui(ui, |ui| {
+            for m in ChristmasMood::ALL {
+                ui.selectable_value(&mut mood, m, m.label());
+            }
+        });
+    if mood != look.mood {
+        set(editor, id, true, |t| t.christmas.mood = mood);
+    }
+    share(
+        ui,
+        editor,
+        id,
+        ("Falling snow", "christmas_snow"),
+        look.snow,
+        |t, v| t.christmas.snow = v,
+    );
+    switch(
+        ui,
+        editor,
+        id,
+        ("Tree of light", "christmas_tree"),
+        look.tree,
+        |t, on| t.christmas.tree = on,
+    );
+    ui.label(
+        RichText::new(if look.tree {
+            "It stands where the wall is barest. A wall with no room for it has none."
+        } else {
+            "The lights start from the middle of the ceiling."
+        })
+        .weak()
+        .small(),
+    );
+    switch(
+        ui,
+        editor,
+        id,
+        ("Christmas visitors", "christmas_visitors"),
+        look.visitors,
+        |t, on| t.christmas.visitors = on,
+    );
+    ui.label(
+        RichText::new("Every few minutes a sleigh, a robin or a present that jumps.")
+            .weak()
+            .small(),
+    );
+}
+
 /// Whether a room effect of the show plays round the controllers standing in the room.
 #[must_use]
 pub fn plays_round_lamps(editor: &Editor) -> bool {
@@ -246,6 +304,7 @@ mod tests {
             RoomEffect::MarbleRun,
             RoomEffect::ShadowFill,
             RoomEffect::ShadowMonsters,
+            RoomEffect::ChristmasRoom,
         ] {
             assert!(reads_tuning(e), "{e:?}");
         }

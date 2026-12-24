@@ -1,6 +1,6 @@
 //! The room effects of light on the room's lines and relief (Trace the room, Letters, Relief
-//! contours, Tesla arcs, Kintsugi, Shadow portals): what a room source keeps of them between
-//! frames, and one frame of each.
+//! contours, Tesla arcs, Kintsugi, Shadow portals, Christmas room): what a room source keeps of
+//! them between frames, and one frame of each.
 //!
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
 //! here; the render thread's state is rebuilt when the scan changes, so they are too), the
@@ -16,7 +16,9 @@ use lumap_sources::glyphs;
 use lumap_vision::letters::{LetterRain, Shape};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::fx_kit::sure_only;
-use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
+use lumap_vision::room_fx::{
+    ChristmasRoom, Evening, Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography,
+};
 use lumap_vision::trace::Trace;
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -60,6 +62,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::RoomArcs
             | RoomEffect::Kintsugi
             | RoomEffect::ShadowPortals
+            | RoomEffect::ChristmasRoom
     )
 }
 
@@ -77,6 +80,7 @@ pub(super) struct LightFx {
     arcs: Option<RoomArcs>,
     kintsugi: Option<Kintsugi>,
     portals: Option<ShadowPortals>,
+    christmas: Option<ChristmasRoom>,
 }
 
 /// The fields of `inputs`' scan at `size` without the ledges it doubts, or ones with nothing
@@ -208,6 +212,20 @@ pub(super) fn render(
             portals.render(out, &fields, &drive);
             portals.take_strikes()
         }
+        RoomEffect::ChristmasRoom => {
+            let tuning = frame.tuning.sane();
+            let signals = &inputs.signals;
+            let evening = Evening {
+                look: tuning.christmas,
+                clock: signals.clock,
+                quiet: signals.quiet,
+            };
+            let (look, clutter) = (&evening.look, tuning.respect_clutter);
+            fx.christmas
+                .get_or_insert_with(|| ChristmasRoom::new(&fields, look, clutter, 24))
+                .render(out, &fields, &drive, &evening);
+            0
+        }
         _ => 0,
     };
     strike(struck);
@@ -281,6 +299,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::ChristmasRoom,
         ] {
             assert!(draws(effect));
             let mut state = State::default();
@@ -316,6 +335,7 @@ mod tests {
             (RoomEffect::RoomArcs, true),
             (RoomEffect::Kintsugi, false),
             (RoomEffect::ShadowPortals, true),
+            (RoomEffect::ChristmasRoom, true),
         ] {
             let mut state = State::default();
             let k = kind(effect, RoomTuning::default());

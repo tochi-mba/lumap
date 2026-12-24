@@ -51,5 +51,9 @@ required-features = ["test-sandbox"]
 name = "wonder_film"
 required-features = ["test-sandbox"]
 
+[[example]]
+name = "christmas_sheet"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

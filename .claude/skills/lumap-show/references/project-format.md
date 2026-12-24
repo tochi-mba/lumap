@@ -101,9 +101,10 @@ Other kinds, for live effects: `test_pattern` (`grid`, `bars`, `checker`, `ramp`
 `shadow_monsters` | `snow` | `bounce` | `marble_run` | `topography` | `room_arcs` | `kintsugi` |
 `shadow_portals` | `waterfall` | `shadow_vines` | `acoustic_ripples` | `fireflies` |
 `tide` | `blueprint` | `laser_sweep` | `frost` | `window_light` | `lanterns` | `peekaboo` |
-`cobwebs` | `black_hole` | `thunderstorm`, `color`, `speed`, and for the last eighteen `intensity`,
-`audio_react`, `respect_clutter`, `camera_react`: effects drawn from the
-scan and the live camera, such as snow settling on the room's real ledges), `paint`
+`cobwebs` | `black_hole` | `thunderstorm` | `christmas_room`, `color`, `speed`, and for the last
+nineteen `intensity`, `audio_react`, `respect_clutter`, `camera_react`: effects drawn from the
+scan and the live camera, such as snow settling on the room's real ledges; `christmas_room` also takes `christmas_mood` = `golden` | `coloured` | `icy`,
+`christmas_snow` 0 to 1, `christmas_tree` and `christmas_visitors`), `paint`
 (`projector`, `input` = `light` | `hand`, `brush` = `neon` | `ink` | `sparkle` | `rainbow`,
 `color`, `size`, `fade_seconds`), `spout` (Windows).
 

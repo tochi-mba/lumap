@@ -264,11 +264,14 @@ pub enum RoomEffect {
     BlackHole,
     /// Lightning flashes through the room from front to back.
     Thunderstorm,
+    // Festive
+    /// The room dresses itself for Christmas in light.
+    ChristmasRoom,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -296,6 +299,8 @@ impl RoomEffect {
         Self::Cobwebs,
         Self::BlackHole,
         Self::Thunderstorm,
+        // Festive
+        Self::ChristmasRoom,
     ];
 
     /// What the library calls it.
@@ -328,6 +333,8 @@ impl RoomEffect {
             Self::Cobwebs => "Corner cobwebs",
             Self::BlackHole => "Black hole",
             Self::Thunderstorm => "Thunderstorm",
+            // Festive
+            Self::ChristmasRoom => "Christmas room",
         }
     }
 
@@ -363,6 +370,8 @@ impl RoomEffect {
             Self::Cobwebs => [0.85, 0.92, 1.0, 1.0],
             Self::BlackHole => [1.0, 0.8, 0.6, 1.0],
             Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
+            // Festive
+            Self::ChristmasRoom => [1.0, 0.94, 0.86, 1.0],
         }
     }
 
@@ -396,6 +405,8 @@ impl RoomEffect {
             Self::Cobwebs => "Webs grow in the real corners, and a spider comes down.",
             Self::BlackHole => "A black hole opens in the wall and pulls the room into it.",
             Self::Thunderstorm => "Lightning throws hard shadows off everything in the room.",
+            // Festive
+            Self::ChristmasRoom => "Lights, garlands, snow and a tree dress your own shelves.",
         }
     }
 
@@ -437,7 +448,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::ChristmasRoom => true,
             // The room wonders: a hand melts frost, someone near sends the eyes down.
             Self::Frost | Self::Peekaboo => true,
             Self::Tide
@@ -479,7 +491,8 @@ impl RoomEffect {
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies
-            | Self::Snow => true,
+            | Self::Snow
+            | Self::ChristmasRoom => true,
             // The room wonders: a beat or a bar starts each one's moment.
             Self::Tide
             | Self::Blueprint
@@ -516,7 +529,8 @@ impl RoomEffect {
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies
-            | Self::Snow => true,
+            | Self::Snow
+            | Self::ChristmasRoom => true,
             // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
             // measured point, a laser each, what the lanterns lean to, a light behind the
             // cobwebs, what lightning strikes, a hand in the sunlit dust.
@@ -621,6 +635,13 @@ impl RoomEffect {
                 ScanLayer::Clutter,
             ],
             Self::BlackHole => &[ScanLayer::Edges, ScanLayer::Clutter],
+            // Festive
+            Self::ChristmasRoom => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
         }
     }
 }

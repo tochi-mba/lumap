@@ -20,7 +20,7 @@ monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Biolu
 overgrowth, Room wave tank, Perching fireflies, and the ten [room wonders](#ten-room-wonders)
 (Rising tide to Thunderstorm); Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
-held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+held for a second to clear) and the Camera itself. Nine more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
@@ -134,7 +134,7 @@ pulled on a controller nobody has located still does something: the room answers
 ## Effects that play round a controller
 
 *Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* play round a game controller that stands in the room. They
+*Room wave tank*, *Perching fireflies* and *Christmas room* play round a game controller that stands in the room. They
 run without one too.
 
 - **Give it a place.** While no controller has one, the effect's settings show *Place a controller*.
@@ -287,6 +287,31 @@ touch you. The soft pool of light on a dark wall takes the colours of the tint, 
 bright to the camera as before, because the camera needs that light to find your shadow. With no
 camera watching there is no pool.
 
+## Christmas room
+
+*Christmas room* dresses your own room in light. Strings of small lights run along the shelves, round
+the door and the picture frames, and hang in curves between them. Garlands and icicles hang from the
+ledges, and snow settles on them and slides off now and then. A tree with a star stands where the wall
+is barest. It needs no camera and no controller. Without a scan the strings hang from the top of the
+picture.
+
+| Setting | What it does | In a show file and live |
+|---|---|---|
+| *Christmas lights* | *Warm and golden*, *Coloured lights* or *White and icy* | `christmas_mood`: `golden`, `coloured` or `icy` |
+| *Falling snow* | how much snow falls and lies, 0 for none | `christmas_snow`, 0 to 1, 0.6 when not given |
+| *Tree of light* | a tree where the wall has room for one | `christmas_tree`, on when not given |
+| *Christmas visitors* | every few minutes a sleigh far off, a robin on a shelf or a present that jumps | `christmas_visitors`, on when not given |
+
+- **With a controller**: a small ring of lights in its own colour turns where it stands. Pull its trigger to
+  hang a bauble of that colour under it. The baubles stay while the effect runs, up to 24; the next one takes the
+  place of the oldest. A pull near a shelf also shakes the snow off it.
+- **Big moment now**: the room goes dark for a breath, the star catches, the light runs down the tree
+  and out along every string, and it snows gold. It also comes by itself every five to ten minutes, and
+  at midnight on Christmas Eve by this computer's clock if the effect is on the wall then.
+- **With music** the light chases along the strings.
+- **In quiet hours**, or while the room rests, the lights sink to a glow and nobody comes by. Midnight
+  on Christmas Eve still comes, softly.
+
 ## Colour and big moments
 
 Each effect starts in a colour of its own: warm gold for the fireflies, blue for the water, green for
@@ -306,7 +331,7 @@ plays: every edge it passes flares and cools down behind it, and every firefly o
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank*, *Perching fireflies* and *Christmas room* have the button; an effect with no such moment has none.
 
 | From | How |
 |---|---|

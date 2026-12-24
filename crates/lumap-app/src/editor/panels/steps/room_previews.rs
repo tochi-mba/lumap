@@ -24,6 +24,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomArcs, arcs),
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
+    (RoomEffect::ChristmasRoom, christmas),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -339,6 +340,43 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// A tree with a star and lights, and a string of lights hanging in a bow over it.
+fn christmas(img: Rect, out: &mut Vec<Shape>) {
+    let green = crate::theme::SIGNAL.linear_multiply(0.45);
+    for (top, low, half) in [(-0.24, 0.0, 0.08), (-0.1, 0.16, 0.12), (0.04, 0.34, 0.16)] {
+        out.push(Shape::convex_polygon(
+            vec![at(img, 0.0, top), at(img, half, low), at(img, -half, low)],
+            green,
+            Stroke::NONE,
+        ));
+    }
+    out.push(Shape::circle_filled(
+        at(img, 0.0, -0.27),
+        2.6,
+        crate::theme::TEXT,
+    ));
+    for (x, y) in [(-0.03, -0.04), (0.05, 0.08), (-0.07, 0.13), (0.02, 0.24)] {
+        out.push(Shape::circle_filled(
+            at(img, x, y),
+            1.4,
+            crate::theme::WARNING,
+        ));
+    }
+    for side in [-1.0, 1.0] {
+        let bow = |i: u8| {
+            let t = f32::from(i) / 5.0;
+            at(img, side * (0.08 + 0.34 * t), -0.36 + 0.56 * t * (1.0 - t))
+        };
+        out.push(Shape::line(
+            (0..=5).map(bow).collect(),
+            Stroke::new(0.8, crate::theme::MUTED),
+        ));
+        for i in 1..=5 {
+            out.push(Shape::circle_filled(bow(i), 1.5, crate::theme::WARNING));
+        }
+    }
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -397,6 +435,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::ChristmasRoom,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }
