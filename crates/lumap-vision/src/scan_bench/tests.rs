@@ -24,7 +24,7 @@ fn true_outlines(room: &Room) -> Vec<Vec<Vec2>> {
 }
 
 /// A map with no readings, for scoring outlines alone.
-fn no_map() -> Correspondence {
+pub(super) fn no_map() -> Correspondence {
     let ((cam_w, cam_h), (proj_w, proj_h)) = (Sizes::SMALL.camera, Sizes::SMALL.projector);
     let n = (cam_w * cam_h) as usize;
     Correspondence {
@@ -39,10 +39,9 @@ fn no_map() -> Correspondence {
 }
 
 fn scored(room: &Room, outlines: Vec<Vec<Vec2>>) -> Table {
-    let shoot = Shoot::new(room, Camera::PERFECT);
     let mut table = Table::default();
     let map = no_map();
-    table.add(room, &shoot, &Scanned { outlines, map });
+    table.add(room, &Scanned { outlines, map });
     table
 }
 
@@ -197,7 +196,7 @@ fn scan_plain(camera: Camera) -> Table {
     let room = Room::plain(Sizes::TINY);
     let shoot = Shoot::new(&room, camera);
     let mut table = Table::default();
-    table.add(&room, &shoot, &scan(&shoot));
+    table.add(&room, &scan(&shoot));
     println!("{table}");
     table
 }

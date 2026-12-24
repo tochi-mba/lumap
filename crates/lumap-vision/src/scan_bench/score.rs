@@ -6,7 +6,7 @@
 //! too, as it would be on the wall.
 
 use super::room::{Eye, Face, Hit, Room};
-use super::{Scanned, Shoot};
+use super::Scanned;
 use crate::features::{point_in_polygon, polygon_area};
 use crate::testroom::{add, sub};
 use lumap_core::geom::Vec2;
@@ -97,7 +97,10 @@ fn middle(points: &[Vec2]) -> Vec2 {
 /// the projector's light. The wall itself is not asked for: it has no sides in view.
 #[must_use]
 pub fn wanted(room: &Room) -> Vec<Wanted> {
-    let picture = f64::from(room.camera.size.0) * f64::from(room.camera.size.1);
+    // Of a wide picture: a phone standing upright sees more wall above and below, and the same
+    // things are asked of it.
+    let [_, _, wide, high] = room.camera.view().map(f64::from);
+    let picture = wide * high.min(wide * 9.0 / 16.0);
     let mut out = Vec::new();
     for (i, face) in room.faces.iter().enumerate().skip(1) {
         let Some(corners) = on_camera(room, face) else {
@@ -234,15 +237,70 @@ fn shared(a: &[Vec2], b: &[Vec2]) -> f64 {
     f64::from(both) / f64::from(either.max(1))
 }
 
+/// What an outline is held against to tell which face it stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Against {
+    /// The whole face, the part behind other things too.
+    Whole,
+    /// The part the camera sees in the projector's light, which is all a scan can know of.
+    InSight,
+}
+
+/// What the outline `on` (camera pixels) shares with the part of face `number` that is in sight
+/// and in the light, over what they fill together.
+fn shared_in_sight(room: &Room, number: usize, corners: &[Vec2], on: &[Vec2]) -> f64 {
+    const ACROSS: u32 = 40;
+    let (mut lo, mut hi) = (on[0], on[0]);
+    for p in corners.iter().chain(on) {
+        lo = Vec2::new(lo.x.min(p.x), lo.y.min(p.y));
+        hi = Vec2::new(hi.x.max(p.x), hi.y.max(p.y));
+    }
+    let step = (hi - lo).scale(1.0 / f64::from(ACROSS));
+    let (mut both, mut either) = (0u32, 0u32);
+    for k in 0..ACROSS * ACROSS {
+        let p = lo
+            + Vec2::new(
+                step.x * (f64::from(k % ACROSS) + 0.5),
+                step.y * (f64::from(k / ACROSS) + 0.5),
+            );
+        let there = point_in_polygon(p, corners)
+            && room
+                .seen(p)
+                .is_some_and(|h| h.face == number && room.lit(&h).is_some());
+        let outlined = point_in_polygon(p, on);
+        both += u32::from(there && outlined);
+        either += u32::from(there || outlined);
+    }
+    f64::from(both) / f64::from(either.max(1))
+}
+
+/// How many of the faces to find the first `many` outlines stand for, and how many of those
+/// outlines stand for none.
+#[must_use]
+pub fn first(room: &Room, scanned: &Scanned, many: usize, against: Against) -> (usize, usize) {
+    let outlines = &scanned.outlines[..scanned.outlines.len().min(many)];
+    let stands = matched(room, &wanted(room), outlines, against);
+    let found = stands.iter().flatten().count();
+    (found, outlines.len() - found)
+}
+
 /// Which outline stands for which wanted face, the best pairs first, each used once.
-fn matched(room: &Room, wanted: &[Wanted], outlines: &[Vec<Vec2>]) -> Vec<Option<usize>> {
+fn matched(
+    room: &Room,
+    wanted: &[Wanted],
+    outlines: &[Vec<Vec2>],
+    against: Against,
+) -> Vec<Option<usize>> {
     let mut pairs = Vec::new();
     for (w, want) in wanted.iter().enumerate() {
         for (o, outline) in outlines.iter().enumerate().filter(|o| o.1.len() >= 3) {
             let face = &room.faces[want.face];
             let on: Option<Vec<Vec2>> = outline.iter().map(|&p| carry(room, face, p)).collect();
             if let Some(on) = on {
-                let share = shared(&want.corners, &on);
+                let share = match against {
+                    Against::Whole => shared(&want.corners, &on),
+                    Against::InSight => shared_in_sight(room, want.face, &want.corners, &on),
+                };
                 if share >= SAME {
                     pairs.push((share, w, o));
                 }
@@ -290,12 +348,16 @@ pub struct Table {
 }
 
 impl Table {
+    /// Adds what `scanned` found in `room`, held against the whole of every face.
+    pub fn add(&mut self, room: &Room, scanned: &Scanned) {
+        self.add_against(room, scanned, Against::Whole);
+    }
+
     /// Adds what `scanned` found in `room`.
-    pub fn add(&mut self, room: &Room, shoot: &Shoot<'_>, scanned: &Scanned) {
-        debug_assert!(std::ptr::eq(room, shoot.room));
+    pub fn add_against(&mut self, room: &Room, scanned: &Scanned, against: Against) {
         let wanted = wanted(room);
         let outlines = &scanned.outlines;
-        let stands = matched(room, &wanted, outlines);
+        let stands = matched(room, &wanted, outlines, against);
         self.rooms += 1;
         self.faces += wanted.len();
         self.outlines += outlines.len();
@@ -413,12 +475,12 @@ fn false_sides(room: &Room, outline: &[Vec2], real: &[[Vec2; 2]]) -> usize {
         .count()
 }
 
-fn share(part: usize, all: usize) -> f64 {
+pub(super) fn share(part: usize, all: usize) -> f64 {
     100.0 * part as f64 / all.max(1) as f64
 }
 
 /// The value `part` of the way through `values` when they are in order.
-fn through(values: impl Iterator<Item = f64>, part: f64) -> Option<f64> {
+pub(super) fn through(values: impl Iterator<Item = f64>, part: f64) -> Option<f64> {
     let mut v: Vec<f64> = values.collect();
     v.sort_unstable_by(f64::total_cmp);
     let last = v.len().checked_sub(1)?;
