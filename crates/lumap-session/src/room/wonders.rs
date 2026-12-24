@@ -75,6 +75,7 @@ fn empty_fields(size: (u32, u32)) -> RoomFields {
         features: &[],
         photo: &Rgba::default(),
         blur: None,
+        reach: Some(&lumap_vision::reach::Reach::whole(w, h)),
         projector_per_px: 1.0,
     })
 }
@@ -128,6 +129,7 @@ pub(super) fn render(
         people: tuning.camera_react.then_some(shadow),
         t: fx.clock,
         dt: step,
+        real_dt: Some(dt.max(0.0)),
     };
     if let Some((_, wonder)) = &mut fx.running {
         // A show at speed 0 holds everything still, the real clock too.
