@@ -465,6 +465,37 @@ few straight edges, lumap falls back cleanly to camera-view squaring.
 
 </details>
 
+## The flat faces of the room
+
+From one scan lumap can work out every flat face the light reached: walls, a door leaf, the side
+of a box, a cabinet front. It uses the readings, not the colours of the photo, so a white box on
+a white wall still has its own faces, and a poster does not become one. Nothing in the app uses
+this yet: the scan still finds its surfaces as before.
+
+- **How it works.** On a flat face the relief (see "Relief and the lens bend") changes evenly. The
+  photo is cut into squares of 5 to 16 pixels, and squares join, the flattest first, for as long
+  as one plane fits their readings within what those readings can tell. Coarse readings count for
+  as much as they are fine. Where two planes put the light in the same place they become one.
+  After that each border is settled pixel by pixel.
+- **What each plane says.** The share of the readings inside its own outline that lie on it (not
+  of the whole room), how far off they are in projector pixels, how far off its corners may be,
+  and how sure it is from 0 to 1. Two doors in one wall are two faces of one plane.
+- **Where two faces meet** the line comes from the two planes, which is finer than any reading
+  beside the edge, and both outlines share it.
+- **Round things** such as a column are kept apart as bent. Two parts that one smooth sheet
+  follows better than two planes with a crease are not faces.
+- **A place that was not read**, such as a dark door panel, borrows a plane: it takes the plane
+  read round it on the most sides. If it has a few readings of its own that disagree with that
+  plane, they shift and tilt it. If nothing near was read, it takes the main plane of the room. The
+  answer says which of these it was, and is less sure each time.
+
+What it cannot see: a face less than about one projector pixel off its neighbour is one with it,
+and a face narrower than about two squares is lost. The same scan always gives the same planes.
+
+For people who work on lumap, `cargo run --release -p lumap-session --example planes` lists the
+planes of a saved scan, can draw them on its photo, and with `--bench 12` scores them on drawn
+rooms whose planes are known.
+
 ## Room up and per-face level rays
 
 How lumap finds which way is up, and which way is level on each wall.
