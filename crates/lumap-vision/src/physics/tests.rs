@@ -32,7 +32,7 @@ fn balls_take_to_the_air_once_the_room_is_set_and_never_inside_an_edge() {
     assert!(placed.is_empty(), "nothing launches before the room is set");
     placed.set_static(&barred_room());
     placed.launch_balls();
-    assert_eq!(placed.len(), 36);
+    assert_eq!(placed.len(), 14);
     for b in &placed.balls {
         let (cx, cy) = (placed.grid.col(b.p.x), placed.grid.row(b.p.y));
         assert_eq!(placed.grid.solid_at(cx, cy), 0, "inside an edge: {:?}", b.p);
@@ -42,14 +42,14 @@ fn balls_take_to_the_air_once_the_room_is_set_and_never_inside_an_edge() {
     let mut world = World::new(W, H, Kind::Bounce, 11);
     world.set_static(&barred_room());
     world.step(STEP);
-    assert_eq!(world.len(), 36);
+    assert_eq!(world.len(), 14);
     assert_eq!(world.kind(), Kind::Bounce);
     for b in &world.balls {
         assert!(b.v.length() < 0.55 * f64::from(H), "thrown: {:?}", b.v);
     }
     // A second step launches nobody else.
     world.step(STEP);
-    assert_eq!(world.len(), 36);
+    assert_eq!(world.len(), 14);
 }
 
 #[test]
@@ -66,7 +66,9 @@ fn the_same_seed_and_inputs_give_the_same_run() {
         let mut out = Rgba::default();
         a.render(&mut out, [1.0, 0.8, 0.6, 1.0], 0.5);
         assert_eq!((out.width, out.height), (W, H));
-        assert!(out.data.chunks_exact(4).any(|p| p[3] > 0), "{kind:?}");
+        // Balls and marbles are drawn by the effects that own them.
+        let lit = out.data.chunks_exact(4).any(|p| p[3] > 0);
+        assert_eq!(lit, kind == Kind::Snow, "{kind:?}");
     }
 }
 
