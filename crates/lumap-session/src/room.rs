@@ -483,30 +483,39 @@ fn render_room_effect(
     let t = state.clock;
     match effect {
         RoomEffect::Trace => {
-            if state.trace.is_none() {
-                // Cut into chains once per scan; the edge map itself is only ever borrowed.
-                state.trace = Some(match &state.edges {
-                    Some(edges) => trace::Trace::new(edges),
-                    None => trace::Trace::new(&Gray::new(w, h)),
-                });
-            }
-            if let Some(tr) = &state.trace {
-                tr.render(&mut state.out, color, t);
-            }
+            let fields = lumap_vision::room_fields::RoomFields {
+                width: w,
+                height: h,
+                ..Default::default()
+            };
+            let drive = lumap_vision::room_fx::LightDrive::default();
+            let tr = state
+                .trace
+                .get_or_insert_with(|| trace::Trace::new(&fields, 7));
+            tr.render(&mut state.out, &fields, &drive);
         }
         RoomEffect::Letters => {
             let active = if text.trim().is_empty() { POEM } else { text };
-            if state.letters.is_none() || state.letters_text != active {
-                let scale = (h as f32 / 120.0).max(1.0);
-                state.letters = Some(letters::LetterRain::new(w, h, active, scale, 7));
-                state.letters_text = active.to_string();
-            }
-            // Letters land on the room's ledges as well as on people's shadows.
             room_solids(state, scan);
             let ledges = state.solids.as_ref();
+            let fields = lumap_vision::room_fields::RoomFields {
+                width: w,
+                height: h,
+                ..Default::default()
+            };
+            let drive = lumap_vision::room_fx::LightDrive::default();
+            if state.letters.is_none() || state.letters_text != active {
+                state.letters = Some(letters::LetterRain::new(
+                    &fields,
+                    ledges,
+                    active,
+                    &|_, _| None,
+                    7,
+                ));
+                state.letters_text = active.to_string();
+            }
             if let Some(rain) = &mut state.letters {
-                rain.step(dt * pace, ledges, shadow);
-                rain.render(&mut state.out, color);
+                rain.render(&mut state.out, &fields, &drive);
             }
         }
         RoomEffect::Snow => {

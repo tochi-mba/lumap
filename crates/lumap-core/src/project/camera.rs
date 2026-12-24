@@ -474,12 +474,14 @@ impl RoomEffect {
     #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_audio(self) -> bool {
         match self {
-            Self::Trace | Self::Letters | Self::Snow => false,
-            // Those to play with, light and relief, physics and nature.
+            Self::Snow => false,
+            // Those to play with, the room's lines, light and relief, physics and nature.
             Self::ShadowFill
             | Self::ShadowMonsters
             | Self::Bounce
             | Self::MarbleRun
+            | Self::Trace
+            | Self::Letters
             | Self::Topography
             | Self::RoomArcs
             | Self::Kintsugi
@@ -509,14 +511,15 @@ impl RoomEffect {
     #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_controller(self) -> bool {
         match self {
-            Self::Trace | Self::Letters | Self::Snow => false,
-            // A dancer, a monster, a bumper, a marble cannon, a gate; a lamp, a beacon, a
-            // wave's origin; a fountain, a sun, a subwoofer, a lantern.
+            Self::Snow => false,
+            // A dancer, a monster, a bumper, a marble cannon, a gate; a comet's start, a wind, a hill, a beacon, a spring of gold; a fountain, a sun, a subwoofer, a lantern.
             Self::ShadowFill
             | Self::ShadowMonsters
             | Self::Bounce
             | Self::MarbleRun
             | Self::ShadowPortals
+            | Self::Trace
+            | Self::Letters
             | Self::Topography
             | Self::RoomArcs
             | Self::Kintsugi
@@ -540,14 +543,15 @@ impl RoomEffect {
     }
 
     /// The layers of the scan it draws from, in badge order; empty for an effect that draws
-    /// from the live camera alone. Trace runs along every edge; letters, snow, balls and
+    /// from the live camera alone. Trace runs along every edge
+    /// outside the clutter; letters, snow, balls and
     /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
     /// depth step) and never on its clutter.
     #[must_use]
     #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
-            Self::Trace => &[ScanLayer::Edges],
+            Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
             Self::ShadowFill | Self::ShadowMonsters => &[],
             Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
                 ScanLayer::Edges,
@@ -761,20 +765,11 @@ mod tests {
     #[test]
     fn every_effect_says_what_it_draws_from_and_answers_to() {
         for e in FIRST_SEVEN {
-            // Of the first seven those to play with answer to sound and the controllers. None
+            // Of the first seven, all except Snow answer to sound and the controllers. None
             // of them treats the camera as an extra: they need it, or never look.
-            let plays = matches!(
-                e,
-                RoomEffect::ShadowFill
-                    | RoomEffect::ShadowMonsters
-                    | RoomEffect::Bounce
-                    | RoomEffect::MarbleRun
-            );
-            assert_eq!(
-                (e.uses_audio(), e.uses_controller()),
-                (plays, plays),
-                "{e:?}"
-            );
+            let answers = !matches!(e, RoomEffect::Snow);
+            assert_eq!(e.uses_audio(), answers, "{e:?}");
+            assert_eq!(e.uses_controller(), answers, "{e:?}");
             assert!(!e.uses_live_camera_bonus());
             // So a show's camera reaction changes nothing about who watches the camera.
             assert_eq!(e.watches_camera(true), e.needs_camera());
@@ -792,7 +787,10 @@ mod tests {
                 .collect();
             assert!(order.windows(2).all(|w| w[0] < w[1]), "{e:?}");
         }
-        assert_eq!(RoomEffect::Trace.scan_tags(), [ScanLayer::Edges]);
+        assert_eq!(
+            RoomEffect::Trace.scan_tags(),
+            [ScanLayer::Edges, ScanLayer::Clutter]
+        );
         assert!(RoomEffect::ShadowFill.scan_tags().is_empty());
         assert!(RoomEffect::ShadowMonsters.scan_tags().is_empty());
         // What lands on the room's solids reads the layers the solids are made from.

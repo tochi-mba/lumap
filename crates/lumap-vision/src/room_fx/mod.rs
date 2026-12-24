@@ -18,7 +18,8 @@ pub use marbles::MarbleRun;
 pub mod apart;
 mod arcs;
 mod kintsugi;
-mod light_kit;
+pub(crate) mod light_kit;
+pub(crate) mod lines;
 mod portals;
 mod topography;
 
