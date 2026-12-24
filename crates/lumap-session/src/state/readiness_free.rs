@@ -142,9 +142,9 @@ impl Editor {
                     push(
                         "tool",
                         format!(
-                            "{} is on projector {} instead of your show.",
+                            "{} is on {} instead of your show.",
                             up.kind.label(),
-                            up.projector
+                            up.place()
                         ),
                         CameraFreeFix::TakeOffTool,
                     );

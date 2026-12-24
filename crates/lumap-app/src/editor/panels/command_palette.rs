@@ -47,6 +47,7 @@ impl PaletteState {
 }
 
 enum CommandOp {
+    TestCard(lumap_sources::cards::Card),
     Bus(lumap_core::command::Command),
     GoWorkspace(Workspace),
     GoDesignTab(DesignTab),
@@ -220,11 +221,11 @@ fn collect_items(
     use CommandOp::{
         AlignCheck, ApplySnow, Bus, GoDesignTab, GoLive, GoShowTab, GoWorkspace,
         OpenCalibrationStudio, OpenDocs, OpenHelp, OpenLabActivity, OpenSaveSpot, OpenSettings,
-        PlayRoomBreaker, Redo, RescanDisplays, ReviewScanWithCopilot, Save, ScanAll, ToggleCoach,
-        ToggleCopilot, ToggleDeadZones, ToggleFeatures, ToggleFocusMap, ToggleFocusPreview,
-        ToggleFound, ToggleGrid, ToggleLabPause, ToggleProjectors, ToggleUiMode, ToggleUnreached,
-        ToggleWallPhoto, ToggleWallSim, Undo, WallSimAllProjectors, WallSimRaw, WallSimSplitWipe,
-        WallSimToggleHost,
+        PlayRoomBreaker, Redo, RescanDisplays, ReviewScanWithCopilot, Save, ScanAll, TestCard,
+        ToggleCoach, ToggleCopilot, ToggleDeadZones, ToggleFeatures, ToggleFocusMap,
+        ToggleFocusPreview, ToggleFound, ToggleGrid, ToggleLabPause, ToggleProjectors,
+        ToggleUiMode, ToggleUnreached, ToggleWallPhoto, ToggleWallSim, Undo, WallSimAllProjectors,
+        WallSimRaw, WallSimSplitWipe, WallSimToggleHost,
     };
 
     use super::dialogs::help_topics::{
@@ -387,6 +388,12 @@ fn collect_items(
                 items.push(item);
             )*
         };
+    }
+    let no_card = super::steps::patterns::why_not(editor).map(str::to_string);
+    for card in lumap_sources::cards::Card::ALL {
+        let label = format!("Test card: {}", card.question());
+        let item = CommandItem::new("Action", label, card.found_by(), TestCard(card));
+        items.push(item.disabled_when(no_card.clone()));
     }
     actions! {
         "Undo", "undo history step", Some("Ctrl+Z"), no_undo => Undo;
@@ -629,6 +636,12 @@ fn execute(
             editor.show_mode,
             !editor.open_outputs.is_empty(),
         ),
+        CommandOp::TestCard(card) => {
+            if let Some(projector) = super::steps::patterns::projector_for(editor) {
+                let kind = lumap_session::state::tool_stage::ToolKind::Card(card);
+                editor.toggle_tool_stage(&projector, kind);
+            }
+        }
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
@@ -911,6 +924,15 @@ mod tests {
         assert_eq!(find("Blackout:").action_hint, Some("turn off"));
         assert!(items.iter().any(|i| i.label == "Undo"));
         assert!(items.iter().any(|i| i.label == "Redo"));
+
+        // Every card by its question, and by what it used to be called.
+        let sharp = find("Test card: Is it sharp?");
+        assert!(sharp.disabled_reason.is_none() && sharp.keywords.contains("focus"));
+        assert!(find("Test card: Are the").keywords.contains("colour bars"));
+        editor.enter_show_mode();
+        let items = collect_items(&ctx, &editor, &canvas, &state);
+        let blocked = items.iter().filter(|i| i.label.starts_with("Test card:"));
+        assert_eq!(blocked.filter(|i| i.disabled_reason.is_some()).count(), 4);
     }
 
     #[test]

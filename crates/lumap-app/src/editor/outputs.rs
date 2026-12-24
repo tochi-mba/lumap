@@ -436,6 +436,9 @@ pub fn show_output_windows(
             // Under Blackout the pattern is not drawn either; the scan sees Blackout and stops.
             if let Some((true, frame)) = scan.as_ref().filter(|_| !blackout) {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
+                // A Set up card is drawn a pixel for a pixel of this window.
+                let pixels = rect.size() * ui.ctx().pixels_per_point();
+                editor.tool_window(&id, (pixels.x.round() as u32, pixels.y.round() as u32));
                 // Tell the scan this pattern is on the wall, once the window fills its display
                 // (a window still opening or going full screen shows it somewhere else).
                 let filled =

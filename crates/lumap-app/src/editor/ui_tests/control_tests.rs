@@ -661,10 +661,10 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     assert!(!h.state().canvas.is_stage());
     click(&mut h, "Select projector left");
     click(&mut h, "Test pattern");
-    click(&mut h, "Crosshair");
+    click(&mut h, "Blend check (white)");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
-        Some(Overlay::Crosshair)
+        Some(Overlay::BlendCheck)
     );
     // The same press takes the grey steps away.
     click(&mut h, "Match the greys");

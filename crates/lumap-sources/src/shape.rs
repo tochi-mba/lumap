@@ -21,6 +21,24 @@ pub fn size_at_aspect(aspect: f64, side: u32) -> (u32, u32) {
     )
 }
 
+/// How many pixels across and down something of the shape `warp` is on a picture `width` by
+/// `height`: the middle of its two sides each way.
+#[must_use]
+pub fn pixels_across(warp: &WarpKind, (width, height): (u32, u32)) -> (f64, f64) {
+    let corners = match warp {
+        WarpKind::Quad(quad) => quad.corners,
+        WarpKind::Bezier(mesh) => mesh.outer_quad().corners,
+    };
+    let (ow, oh) = (f64::from(width), f64::from(height));
+    let side = |a: usize, b: usize| {
+        ((corners[a].x - corners[b].x) * ow).hypot((corners[a].y - corners[b].y) * oh)
+    };
+    (
+        0.5 * (side(0, 1) + side(3, 2)),
+        0.5 * (side(0, 3) + side(1, 2)),
+    )
+}
+
 /// The fewest pixels the short side of a widget or clock is drawn with, however small its
 /// surface: under this the projector's own pixels are coarser than the picture.
 pub const SHORT_LEAST: u32 = 288;

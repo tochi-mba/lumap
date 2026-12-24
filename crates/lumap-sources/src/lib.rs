@@ -14,6 +14,7 @@ pub mod bands;
 pub mod banner;
 pub mod borrow_colour_src;
 pub mod camera_hub;
+pub mod cards;
 pub mod clock;
 pub mod companion;
 pub mod companion_rig;
@@ -543,7 +544,8 @@ pub fn open_source_with(
 
 mod shape;
 pub use shape::{
-    shown_aspect, shown_place, size_at_aspect, stretched_on, surface_aspect, ShownPlace,
+    pixels_across, shown_aspect, shown_place, size_at_aspect, stretched_on, surface_aspect,
+    ShownPlace,
 };
 mod source_set;
 mod source_set_late;

@@ -1,9 +1,8 @@
-//! Step 3, Content: the library. Tiles for built-in looks, media, live inputs, Light (the lamps,
-//! Last Light), and Set up calibration tools (pixel-for-pixel Tool stage).
+//! Step 3, Content: the library. Tiles for built-in looks, media, live inputs, Light (White,
+//! warm/soft solids, Last Light), and Set up calibration tools (pixel-for-pixel Tool stage).
 
 use super::super::super::canvas::CanvasState;
 use super::super::super::{Editor, Selection};
-use super::super::missing::{self, Step, Want};
 use super::super::{Actions, PanelState};
 pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
@@ -16,15 +15,15 @@ use super::library_menu::LibraryMenu;
 use super::{content_drop, content_widgets};
 use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
-use lumap_core::lamps::LightShape;
 use lumap_core::looks::LOOKS;
-use lumap_core::pet::{PetConfig, PetKind};
-use lumap_core::project::{
-    Brush, GeneratorCategory, PaintInput, RoomEffect, RoomTuning, Source, SourceKind, TestPattern,
-};
+use lumap_core::pet::PetConfig;
+use lumap_core::project::{Brush, PaintInput, RoomEffect, Source, SourceKind};
 use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::borrow_colour_src::{is_borrow_colour_source, mark_borrow_colour_source};
+use lumap_sources::cards::Card;
 use lumap_sources::last_light_src::mark_last_light_source;
+const DEFAULT_SOFT_EDGE_PCT: f32 = 15.0;
+const DEFAULT_WARMTH_K: f32 = 3000.0;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -43,6 +42,31 @@ pub const ADVANCED: &str = "Advanced";
 /// The header of Project Media's fold holding the Spout receiver row.
 pub const SPOUT_FOLD: &str = "Video from another app (Spout)";
 
+/// Light solid presets (`name`, `blurb`, `rgba`, `warmth_k`, `soft_edge_pct`) shown alongside `White`.
+pub const SOLID_PRESETS: [(&str, &str, [f32; 4], f32, f32); 3] = [
+    (
+        "Warm amber",
+        "Soft warm amber light with feathered border",
+        [1.0, 0.78, 0.50, 1.0],
+        2400.0,
+        DEFAULT_SOFT_EDGE_PCT,
+    ),
+    (
+        "Candlelight",
+        "Deep 1800 K candlelight with wide soft edge",
+        [1.0, 0.65, 0.34, 1.0],
+        1800.0,
+        20.0,
+    ),
+    (
+        "Daylight",
+        "Clean 6500 K neutral light with feathered border",
+        [1.0, 1.0, 1.0, 1.0],
+        6500.0,
+        DEFAULT_SOFT_EDGE_PCT,
+    ),
+];
+
 /// What a tile puts on a surface or onto the Tool stage.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tile {
@@ -52,10 +76,14 @@ pub enum Tile {
     Source(String),
     /// A built-in live widget.
     Widget(WidgetPreset),
-    /// A Set up calibration test pattern.
-    Pattern(TestPattern),
-    /// A light: a lamp, a candle, a wash.
-    Light(LightShape),
+    /// A Set up card. It goes over the show, on a projector or a surface, and never into it.
+    Card(Card),
+    /// Plain white light (3000 K, 15 % soft edge).
+    White,
+    /// A light shape (lamplight, candle glow, picture light, soft wash).
+    Light(lumap_core::lamps::LightShape),
+    /// A Light solid preset (`index` into `SOLID_PRESETS`).
+    SolidLight(usize),
     /// Last Light whole-projector time-of-day scenery effect.
     LastLight,
     /// Borrow a Colour camera/phone spilled-paint flood source.
@@ -94,9 +122,9 @@ pub enum Filter {
     Creatures3d,
     /// User project media and live inputs (Camera, Spout).
     Media,
-    /// The lights, Last Light, Borrow a Colour and Hidden Strip Lights.
+    /// Soft-edged White, coloured solids, and Last Light.
     Light,
-    /// Calibration test patterns opened pixel-for-pixel on the Tool stage.
+    /// The Set up cards, shown over the show.
     SetUp,
 }
 
@@ -110,15 +138,13 @@ pub struct LibraryState {
     /// The All view shows every look by category, not only the best twelve.
     pub more_looks: bool,
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
-    pub(super) lights: HashMap<LightShape, super::lights_ui::Preview>,
-    pub(super) patterns: HashMap<&'static str, egui::TextureHandle>,
+    pub(super) cards: HashMap<Card, egui::TextureHandle>,
+    pub(super) lights: HashMap<lumap_core::lamps::LightShape, super::lights_ui::Preview>,
     pub(super) widgets: HashMap<WidgetPreset, egui::TextureHandle>,
     pub(super) budget: usize,
     pub(super) paused: bool,
     pub(super) missing: bool,
     pressed: Option<Pressed>,
-    /// The tile pressed while the show had no projector: offered again once it has one.
-    asked: Option<Tile>,
     prior_sources: HashMap<String, (String, lumap_core::project::Fit)>,
 }
 
@@ -149,14 +175,6 @@ impl std::fmt::Debug for LibraryState {
     }
 }
 
-/// The test patterns offered in Set up, with their names.
-pub const PATTERNS: [(&str, TestPattern); 4] = [
-    ("Grid", TestPattern::Grid),
-    ("Colour bars", TestPattern::Bars),
-    ("Checker", TestPattern::Checker),
-    ("Grey ramp", TestPattern::Ramp),
-];
-
 /// Puts a tile on one surface as a single undo step.
 pub fn apply_tile(editor: &mut Editor, tile: &Tile, surface: &str) {
     apply_tile_to_surfaces(editor, tile, &[surface.to_string()]);
@@ -167,7 +185,10 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
     let projector = || editor.project.surface(sid).map(|s| s.output.clone());
     Some(match tile {
         Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
-        Tile::Pattern(pattern) => SourceKind::TestPattern { pattern: *pattern },
+        Tile::White => SourceKind::Solid { color: [1.0; 4] },
+        Tile::SolidLight(i) => SourceKind::Solid {
+            color: SOLID_PRESETS.get(*i).map_or([1.0; 4], |p| p.2),
+        },
         Tile::LastLight => SourceKind::Solid {
             color: [1.0, 0.85, 0.65, 1.0],
         },
@@ -186,7 +207,7 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
             size: 12.0,
             fade_seconds: 0.0,
         },
-        Tile::Pet => SourceKind::Pet(PetConfig::of_kind(PetKind::Mote)),
+        Tile::Pet => SourceKind::Pet(PetConfig::default()),
         Tile::Illusion(shape) => SourceKind::Illusion(IllusionConfig {
             shape: *shape,
             viewpoint: editor
@@ -202,10 +223,13 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         },
         Tile::Look(_)
         | Tile::Source(_)
-        | Tile::Light(_)
         | Tile::Screen
         | Tile::HiddenStrip
-        | Tile::SnowDome => return None,
+        | Tile::SnowDome
+        | Tile::Card(_)
+        | Tile::Light(_) => {
+            return None;
+        }
     })
 }
 
@@ -241,6 +265,8 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
     if editor.edit_named(scope_label("Put content", surfaces), |p| {
         for (sid, kind) in pairs {
             let fixed = match tile {
+                Tile::White => Some("light-white"),
+                Tile::SolidLight(i) => SOLID_PRESETS.get(*i).map(|p| p.0),
                 Tile::LastLight => Some("last-light"),
                 Tile::BorrowColour => Some("borrow-colour"),
                 _ => None,
@@ -298,11 +324,6 @@ fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) ->
             }
             true
         }
-        Tile::Light(shape) => {
-            let label = scope_label(shape.label(), surfaces);
-            super::lights_ui::put(editor, *shape, surfaces, label);
-            true
-        }
         Tile::HiddenStrip => {
             let mut applied = false;
             for sid in surfaces {
@@ -322,7 +343,21 @@ fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) ->
 }
 
 fn apply_light_extra_for_tile(p: &mut lumap_core::Project, source_id: &str, tile: &Tile) {
+    let mut solid = |warmth_k, soft_edge_pct| {
+        lumap_core::lamps::LightSettings {
+            warmth_k,
+            soft_edge_pct,
+            ..lumap_core::lamps::LightSettings::flat()
+        }
+        .write(p, source_id);
+    };
     match tile {
+        Tile::White => solid(DEFAULT_WARMTH_K, DEFAULT_SOFT_EDGE_PCT),
+        Tile::SolidLight(i) => {
+            if let Some(&(_, _, _, w, s)) = SOLID_PRESETS.get(*i) {
+                solid(w, s);
+            }
+        }
         Tile::LastLight => mark_last_light_source(p, source_id),
         Tile::BorrowColour => {
             mark_borrow_colour_source(p, source_id);
@@ -493,12 +528,13 @@ fn render_library_header(
     let scope = crate::theme::notice(ui, &apply_to_text, color)
         .on_hover_text("Drag onto the canvas to target one surface.");
     crate::editor::ghost_overlay::Destination::Library.point(&scope);
-    if editor.project.outputs.is_empty() {
-        let wants = state.library.asked.iter().cloned().map(Want::Tile);
-        let wants = wants.collect();
-        missing::row(ui, editor, Step::AddProjector, "put content on it", wants);
-    } else {
-        state.library.asked = None;
+    if editor.project.outputs.is_empty()
+        && ui
+            .small_button("Go to Rig")
+            .on_hover_text("Add a projector in Rig first")
+            .clicked()
+    {
+        actions.open_stage_view = true;
     }
     super::content_features::warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
@@ -593,9 +629,7 @@ fn render_library_scroll(
                     ));
                 }
                 if matches!(filter, Filter::All | Filter::Light | Filter::SetUp) {
-                    take(render_light_and_setup(
-                        ui, editor, state, canvas, query, menu,
-                    ));
+                    take(render_light_and_setup(ui, editor, state, query, menu));
                 }
             }
             if !shown && !query.is_empty() {
@@ -649,7 +683,7 @@ fn render_creatures_section(
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
-    let show_pet = matches_query(query, "Mote Pet", "creature mascot pet interactive cat dog bunny dragon owl axolotl slime ghost octopus robot");
+    let show_pet = matches_query(query, "Mote Pet", "creature mascot pet interactive");
     let show_dome = matches_query(
         query,
         "Dome over Your Mug",
@@ -679,8 +713,7 @@ fn render_creatures_section(
                 &mut clicked,
                 Tile::Pet,
                 "Mote Pet",
-                "A small creature that lives on your wall and walks your real shelves. Make it a cat, a \
-                 dragon, a ghost and more, and dress it, in its settings.",
+                "Interactive room mascot with poses and moods",
                 |_| None,
             );
         }
@@ -713,30 +746,22 @@ fn render_creatures_section(
     (true, clicked)
 }
 
-/// What a tile pressed in a show without a projector says: the button is above the tiles.
-pub const NO_PROJECTOR: &str = "Add a projector first: the button is at the top of the Library.";
-
-/// Puts tile `t` where the line at the top says, or takes it off again; Set up patterns open
-/// pixel-for-pixel on the Tool stage without modifying the show.
-pub(in crate::editor) fn press_tile(
+/// Puts tile `t` where the line at the top says, or takes it off again; a Set up card goes
+/// over the show on the projector and changes nothing in it.
+pub(crate) fn press_tile(
     editor: &mut Editor,
     canvas: &CanvasState,
     library: &mut LibraryState,
     t: Tile,
 ) {
-    if editor.project.outputs.is_empty() {
-        library.asked = Some(t);
-        editor.problem(NO_PROJECTOR);
-        return;
-    }
-    if let Tile::Pattern(pattern) = t {
+    if let Tile::Card(card) = t {
         let preferred = super::map::current_projector(editor, canvas);
         let projector = super::room::target_projector(editor, preferred.as_deref());
         match projector {
             Some(projector) => {
-                editor.toggle_tool_stage(&projector, ToolKind::Pattern(pattern));
+                editor.toggle_tool_stage(&projector, ToolKind::Card(card));
             }
-            None => editor.problem(NO_PROJECTOR),
+            None => editor.problem("Add a projector in Rig first."),
         }
         return;
     }
@@ -772,7 +797,7 @@ pub(in crate::editor) fn press_tile(
             let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
                 .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
             else {
-                editor.problem(NO_PROJECTOR);
+                editor.problem("Add a projector in Rig first.");
                 return;
             };
             if lumap_session::room::whole::hidden_strip_for_surface(&editor.project, &sid).is_some()
@@ -816,7 +841,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
     match t {
         Tile::Room(_) | Tile::Paint(_) => {
             let Some(p) = proj else {
-                return editor.problem(NO_PROJECTOR);
+                return editor.problem("Add a projector in Rig first.");
             };
             let res = match t {
                 Tile::Room(e) => super::room::apply_room_effect(editor, &p, e),
@@ -833,7 +858,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
                     apply_tile_to_surfaces(editor, &Tile::LastLight, &[sid]);
                 }
             }
-            None => editor.problem(NO_PROJECTOR),
+            None => editor.problem("Add a projector in Rig first."),
         },
         Tile::Screen => {
             let mut surfaces = targets(editor, canvas);
@@ -845,7 +870,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
                 }
             }
             if surfaces.is_empty() {
-                editor.problem(NO_PROJECTOR);
+                editor.problem("Add a projector in Rig first.");
             } else {
                 editor.open_screen_picker(surfaces, None, None);
             }
@@ -860,7 +885,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
                 }
             }
             if surfaces.is_empty() {
-                editor.problem(NO_PROJECTOR);
+                editor.problem("Add a projector in Rig first.");
             } else {
                 apply_tile_to_surfaces(editor, &other, &surfaces);
             }
