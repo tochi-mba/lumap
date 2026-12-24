@@ -21,6 +21,8 @@ pub struct Hands {
     pub tried: HashMap<String, (Vec2, bool)>,
     /// How far a closed fist has come towards wiping the paint, `0..=1`, while it is held.
     pub wiping: Option<f64>,
+    /// How far the sign the hand holds has come towards counting, `0..=1`, until it does.
+    pub signing: Option<f64>,
     /// The last wipe, while it can be undone.
     wiped: Option<Wiped>,
 }

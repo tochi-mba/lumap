@@ -8,7 +8,7 @@
 
 use crate::gestures::HandPose;
 use crate::hand_track::{Cut, Follower, LookForHands, Palm, MOST_HANDS};
-use crate::Rgba;
+use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 use std::path::Path;
 use std::sync::Arc;
@@ -131,16 +131,21 @@ impl HandTracker {
     /// The hands in the next picture of a camera, `frame`, taken at `t` seconds, followed from
     /// the ones before (see [`Follower::follow`]). New hands are looked for in `search`: the
     /// same picture, without what is known to be the projector's own. A hand that was found is
-    /// read in `frame`, so nothing of it is ever missing.
+    /// read in `frame`, so nothing of it is ever missing. They are looked for near `people` too:
+    /// masks as large as the picture, with anything but black where somebody is.
     pub fn follow(
         &self,
         follower: &mut Follower,
         frame: &Rgba,
         search: &Rgba,
+        people: &[&Gray],
         t: f64,
     ) -> Vec<HandPose> {
         if !follower.full() {
             follower.notice(search);
+            for mask in people {
+                follower.see_people(mask);
+            }
         }
         let mut look = Looking {
             models: self,

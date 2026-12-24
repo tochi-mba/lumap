@@ -260,13 +260,13 @@ pub(super) fn paint_reveal(
 }
 
 /// A ring where a tracked hand points, in normalised projector coordinates, with a filled
-/// centre while it pinches. While a fist is held to wipe the paint (`wiping`, `0..=1`) a second
-/// ring closes round it.
+/// centre while it pinches. A second ring closes round it as far as `held` says (see
+/// [`held_ring`]).
 pub(super) fn draw_hand_cursor(
     painter: &egui::Painter,
     rect: egui::Rect,
     cursor: (lumap_core::geom::Vec2, bool),
-    wiping: Option<f64>,
+    held: Option<(f64, egui::Color32)>,
 ) {
     let (p, pinching) = cursor;
     let at = egui::pos2(
@@ -278,14 +278,28 @@ pub(super) fn draw_hand_cursor(
     if pinching {
         painter.circle_filled(at, r * 0.45, crate::theme::SIGNAL);
     }
-    if let Some(share) = wiping {
-        closing_ring(painter, at, r * 1.9, share);
+    if let Some(ring) = held {
+        closing_ring(painter, at, r * 1.9, ring);
     }
 }
 
-/// The part `share` (`0..=1`) of a ring, from the top round to the right: a fist that is about
-/// to wipe the paint. In the colour of what takes something away.
-pub(super) fn closing_ring(painter: &egui::Painter, at: egui::Pos2, radius: f32, share: f64) {
+/// How far the ring round the hand has closed, `0..=1`, and its colour: while a sign is held
+/// until it counts, and then, in the colour of what takes something away, while a fist is held
+/// until it wipes the paint.
+pub(super) fn held_ring(
+    hands: &lumap_session::state::hands::Hands,
+) -> Option<(f64, egui::Color32)> {
+    let wiping = hands.wiping.map(|share| (share, crate::theme::LIVE));
+    wiping.or(hands.signing.map(|share| (share, crate::theme::SIGNAL)))
+}
+
+/// The part `share` (`0..=1`) of a ring, from the top round to the right.
+pub(super) fn closing_ring(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    radius: f32,
+    (share, colour): (f64, egui::Color32),
+) {
     const STEPS: usize = 48;
     let share = share.clamp(0.0, 1.0) as f32;
     let points = (0..=STEPS)
@@ -294,10 +308,7 @@ pub(super) fn closing_ring(painter: &egui::Painter, at: egui::Pos2, radius: f32,
             at + radius * egui::vec2(turn.sin(), -turn.cos())
         })
         .collect();
-    painter.add(egui::Shape::line(
-        points,
-        egui::Stroke::new(5.0, crate::theme::LIVE),
-    ));
+    painter.add(egui::Shape::line(points, egui::Stroke::new(5.0, colour)));
 }
 
 /// Renders a dark-glass notification banner along the top edge of an active projector window.

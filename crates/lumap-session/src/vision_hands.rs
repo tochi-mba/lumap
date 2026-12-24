@@ -108,13 +108,19 @@ impl HandRunner {
         self.follower.full()
     }
 
+    /// How long the palm is, in pixels, of a hand that is there and cannot be read.
+    pub(super) fn glimpse(&self) -> Option<f32> {
+        self.follower.glimpse()
+    }
+
     /// The hands in the camera's picture `frame`, taken at `t` seconds; new ones are looked for
-    /// in `search`.
+    /// in `search`, near `people` among other places.
     #[cfg(feature = "hands")]
     pub(super) fn follow(
         &mut self,
         frame: &Rgba,
         search: &Rgba,
+        people: &[&Gray],
         t: f64,
         models: Option<&std::path::Path>,
     ) -> Vec<HandPose> {
@@ -129,7 +135,7 @@ impl HandRunner {
         let Some(tracker) = &self.tracker else {
             return Vec::new();
         };
-        tracker.follow(&mut self.follower, frame, search, t)
+        tracker.follow(&mut self.follower, frame, search, people, t)
     }
 
     #[cfg(not(feature = "hands"))]
@@ -138,6 +144,7 @@ impl HandRunner {
         &mut self,
         _frame: &Rgba,
         _search: &Rgba,
+        _people: &[&Gray],
         _t: f64,
         _models: Option<&std::path::Path>,
     ) -> Vec<HandPose> {

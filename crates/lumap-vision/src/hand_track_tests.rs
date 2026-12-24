@@ -170,18 +170,20 @@ fn a_hand_missed_for_a_moment_is_the_same_and_after_longer_another() {
 fn the_main_hand_stays_main_when_another_looks_surer() {
     let mut follower = Follower::new();
     let main = hand(400.0, 500.0, 190.0, 0.6);
+    follower.notice(&wall(&[]));
     let first = follower.follow(&mut Room::with(&[main]), HD, 0.0);
     let mut room = Room::with(&[hand(900.0, 500.0, 190.0, 0.99), main]);
     let mut seen = Vec::new();
-    for k in 1..=4u32 {
+    for k in 1..=15u32 {
+        follower.notice(&wall(&[(900, 470)]));
         seen = follower.follow(&mut room, HD, f64::from(k) * PICTURE);
         assert_eq!(seen[0].track, first[0].track, "picture {k}");
         assert!((wrist(&seen[0]) - 400.0).abs() < 0.01);
     }
-    assert_eq!(seen.len(), 2, "the other is found within a few pictures");
+    assert_eq!(seen.len(), 2, "the other is found within half a second");
     // Missed for a picture, it is still the main hand; the other does not step in.
     room.hands.pop();
-    let seen = follower.follow(&mut room, HD, 5.0 * PICTURE);
+    let seen = follower.follow(&mut room, HD, 16.0 * PICTURE);
     assert_eq!((seen[0].track, seen[0].carried), (first[0].track, true));
     assert!(!seen[1].carried);
 }
@@ -214,8 +216,20 @@ fn a_hand_lost_at_the_edge_comes_back() {
     assert_ne!(seen[0].track, number);
 }
 
+/// A picture of a bare wall with something at each of `places`, 40 pixels wide and tall.
+fn wall(places: &[(u32, u32)]) -> Rgba {
+    Rgba::from_fn(HD.0, HD.1, |x, y| {
+        let on = |(px, py): &(u32, u32)| x.abs_diff(*px) < 20 && y.abs_diff(*py) < 20;
+        if places.iter().any(on) {
+            [200, 160, 140, 255]
+        } else {
+            [60, 60, 60, 255]
+        }
+    })
+}
+
 #[test]
-fn a_hand_across_the_room_is_found_in_pieces_and_the_looking_is_bounded() {
+fn a_hand_across_the_room_is_found_and_no_picture_costs_more_than_one_look() {
     // 60 pixels tall: too small for the whole picture, large enough for a third of it.
     for (x, y) in [(200.0, 300.0), (640.0, 650.0), (1100.0, 200.0)] {
         let mut room = Room::with(&[hand(x, y, 60.0, 0.9)]);
@@ -223,48 +237,135 @@ fn a_hand_across_the_room_is_found_in_pieces_and_the_looking_is_bounded() {
         assert!(whole.is_empty(), "too far for the whole picture");
         let mut follower = Follower::new();
         let mut found = None;
-        for k in 0..4u32 {
+        for k in 0..9u32 {
             (room.looks, room.reads) = (0, 0);
             let seen = follower.follow(&mut room, HD, f64::from(k) * PICTURE);
-            assert!(room.looks <= 3 && room.reads <= 2, "picture {k}");
+            assert!(room.looks <= 1 && room.reads <= 2, "picture {k}");
             found = found.or(seen.first().map(|h| h.track));
         }
         assert!(found.is_some(), "a hand at {x}, {y}");
     }
-    // Two hands followed cost two readings and no looking at all, one costs one of each.
+}
+
+#[test]
+fn a_hand_that_is_held_is_not_slowed_by_looking_for_another() {
     let two = [
         hand(300.0, 500.0, 190.0, 0.9),
         hand(900.0, 500.0, 190.0, 0.9),
     ];
-    for (count, looks) in [(2, 0), (1, 1)] {
+    // Two hands cost two readings a picture and no looking at all; one costs one, and five looks
+    // a second however much moves.
+    for (count, most) in [(2, 0), (1, 5)] {
         let mut follower = Follower::new();
         let mut room = Room::with(&two[..count]);
         assert_eq!(follower.follow(&mut room, HD, 0.0).len(), count);
         (room.looks, room.reads) = (0, 0);
-        assert_eq!(follower.follow(&mut room, HD, PICTURE).len(), count);
-        assert_eq!((room.looks, room.reads), (looks, count));
+        for k in 1..=30u32 {
+            follower.notice(&wall(&[(100 + k * 30, 100)]));
+            let seen = follower.follow(&mut room, HD, f64::from(k) * PICTURE);
+            assert_eq!(seen.len(), count);
+        }
+        assert!(room.looks <= most, "{} looks", room.looks);
+        assert_eq!(room.reads, 30 * count);
     }
 }
 
 #[test]
 fn the_piece_where_something_moved_is_looked_at_first() {
-    let still = Rgba::from_fn(HD.0, HD.1, |_, _| [60, 60, 60, 255]);
-    let stirred = Rgba::from_fn(HD.0, HD.1, |x, y| {
-        if (1060..1140).contains(&x) && (140..200).contains(&y) {
-            [200, 160, 140, 255]
-        } else {
-            [60, 60, 60, 255]
-        }
-    });
     let mut follower = Follower::new();
-    follower.follow(&mut Room::default(), HD, 0.0);
-    follower.notice(&still);
-    follower.follow(&mut Room::default(), HD, PICTURE);
-    follower.notice(&stirred);
+    for k in 0..4u32 {
+        follower.notice(&wall(&[]));
+        follower.follow(&mut Room::default(), HD, f64::from(k) * PICTURE);
+    }
     let mut room = Room::with(&[hand(1100.0, 200.0, 60.0, 0.9)]);
-    let seen = follower.follow(&mut room, HD, 2.0 * PICTURE);
-    assert_eq!(seen.len(), 1);
-    assert_eq!(room.looks, 2, "the whole picture, then that piece");
+    follower.notice(&wall(&[(1100, 170)]));
+    let seen = follower.follow(&mut room, HD, 4.0 * PICTURE);
+    assert_eq!((seen.len(), room.looks), (1, 1));
+}
+
+#[test]
+fn a_hand_that_is_lost_is_looked_for_where_it_was() {
+    // 60 pixels tall and nothing in the picture says where: only its last place does.
+    let there = hand(1100.0, 200.0, 60.0, 0.9);
+    let mut follower = Follower::new();
+    let mut t = 0.0;
+    while follower.follow(&mut Room::with(&[there]), HD, t).is_empty() {
+        t += PICTURE;
+        assert!(t < 1.0);
+    }
+    for gone in [0.5, 1.5] {
+        for _ in 0..(gone / PICTURE) as u32 {
+            t += PICTURE;
+            follower.follow(&mut Room::default(), HD, t);
+        }
+        // Two pictures at the most, though the pieces are nine.
+        let back = (0..2).any(|_| {
+            t += PICTURE;
+            let seen = follower.follow(&mut Room::with(&[there]), HD, t);
+            seen.iter().any(|h| !h.carried)
+        });
+        assert!(back, "gone for {gone} s");
+    }
+}
+
+#[test]
+fn one_hand_in_two_pieces_is_one_hand() {
+    // Where four pieces of the picture overlap.
+    let mut room = Room::with(&[hand(500.0, 380.0, 60.0, 0.9)]);
+    room.doubled = true;
+    let mut follower = Follower::new();
+    let mut numbers = Vec::new();
+    for k in 0..90u32 {
+        let seen = follower.follow(&mut room, HD, f64::from(k) * PICTURE);
+        assert!(seen.len() <= 1, "picture {k}");
+        numbers.extend(seen.first().map(|h| h.track));
+    }
+    numbers.dedup();
+    assert_eq!(numbers.len(), 1, "{numbers:?}");
+}
+
+#[test]
+fn a_still_room_is_looked_through_slowly_and_one_that_stirs_is_not() {
+    let mut follower = Follower::new();
+    let looks = |follower: &mut Follower, from: u32, moving: bool| {
+        let mut room = Room::default();
+        for k in from..from + 60 {
+            let x = if moving { 100 + (k % 20) * 40 } else { 100 };
+            follower.notice(&wall(&[(x, 100)]));
+            follower.follow(&mut room, HD, f64::from(k) * PICTURE);
+        }
+        room.looks
+    };
+    assert_eq!(looks(&mut follower, 0, true), 60, "one in every picture");
+    looks(&mut follower, 60, false);
+    looks(&mut follower, 120, false);
+    // Two seconds, five looks in each.
+    let quiet = looks(&mut follower, 180, false);
+    assert!((8..=11).contains(&quiet), "{quiet}");
+    assert_eq!(looks(&mut follower, 240, true), 60, "at once again");
+}
+
+#[test]
+fn a_palm_too_small_to_read_is_told_of() {
+    struct Far;
+    impl LookForHands for Far {
+        fn palms(&mut self, _: &Cut) -> Vec<Palm> {
+            vec![Palm::of(&hand(640.0, 400.0, 30.0, 0.6))]
+        }
+        fn points(&mut self, _: &Cut) -> Option<HandPose> {
+            None
+        }
+    }
+    let mut follower = Follower::new();
+    assert_eq!(follower.glimpse(), None);
+    assert!(follower.follow(&mut Far, HD, 0.0).is_empty());
+    // From the wrist to the middle knuckle: 92 of 190.
+    let long = follower.glimpse().unwrap_or_default();
+    assert!((long - 30.0 * 92.0 / 190.0).abs() < 0.1, "{long}");
+    for k in 1..=40u32 {
+        follower.follow(&mut Room::default(), HD, f64::from(k) * PICTURE);
+    }
+    assert_eq!(follower.glimpse(), None, "a second later it is over");
 }
 
 #[test]
@@ -292,14 +393,4 @@ fn another_camera_starts_afresh_and_one_hand_is_followed_once() {
     once.sort_unstable();
     once.dedup();
     assert_eq!(once.len(), 4, "no number is given twice");
-}
-
-#[test]
-fn a_small_picture_has_no_pieces_and_a_wide_one_is_covered() {
-    assert!(pieces((160, 90)).is_empty());
-    let hd = pieces(HD);
-    assert_eq!(hd.len(), 8);
-    for p in [[1.0, 1.0], [1279.0, 719.0], [640.0, 360.0], [430.0, 300.0]] {
-        assert!(hd.iter().any(|piece| piece.cut.holds(p)), "{p:?}");
-    }
 }
