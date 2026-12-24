@@ -1,4 +1,6 @@
 //! THROWAWAY, never committed: looks at The room comes apart on a drawn bedroom.
+#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used)]
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 use lumap_core::geom::Vec2;
 use lumap_vision::reach::Reach;
 use lumap_vision::room_features::{FeatureKind, RoomFeature};

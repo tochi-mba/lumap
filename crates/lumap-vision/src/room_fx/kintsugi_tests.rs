@@ -1,5 +1,6 @@
 //! Tests of Kintsugi.
 
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 use super::super::nature::fixture::{clear_is_black, fields, lit};
 use super::super::{Lamp, Lamps};
 use super::*;

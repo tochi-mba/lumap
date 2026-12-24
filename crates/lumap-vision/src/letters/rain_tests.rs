@@ -1,5 +1,6 @@
 //! Tests of the rain of letters.
 
+#![allow(clippy::manual_midpoint)]
 use super::super::face::dots;
 use super::*;
 use crate::room_fx::nature::fixture::{clear_is_black, fields, lit};

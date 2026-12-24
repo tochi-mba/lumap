@@ -17,6 +17,7 @@
 //! from where the drawing starts, a leap through the air costing more than a run along a
 //! line), so a frame only compares each drawn pixel's time with the pen's.
 
+#![allow(clippy::needless_range_loop)]
 mod letters;
 
 use super::light_kit::{fits, tinted, unit, Drive};

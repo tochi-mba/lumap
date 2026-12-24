@@ -7,6 +7,7 @@
 //! that nowhere is left out. What is black in the picture hands are looked for in is the
 //! projector's own light, taken out; a piece with nothing else in it is not looked at.
 
+#![allow(clippy::struct_field_names)]
 use crate::hand_track::Cut;
 use crate::{Gray, Rgba};
 

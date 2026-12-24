@@ -1,6 +1,7 @@
 //! Following people's shadows on the grid: which patches of the mask belong to one person,
 //! how that person moves, where on them a face fits, and the silhouette settled over time.
 
+#![allow(clippy::needless_range_loop)]
 use super::{ShadowPlay, ARRIVE, EDGE, LEAVE};
 use crate::room_fx::play_kit::toward;
 use crate::Gray;

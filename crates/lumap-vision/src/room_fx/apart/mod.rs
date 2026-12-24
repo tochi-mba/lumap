@@ -7,6 +7,7 @@
 //! moves in ticks of a thirtieth of a second and draws between two of them, so the same
 //! clock always gives the same frame whatever the pace of the frames.
 
+#![allow(clippy::float_cmp)]
 mod draw;
 mod motion;
 mod points;

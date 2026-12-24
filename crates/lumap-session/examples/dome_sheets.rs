@@ -9,6 +9,11 @@
 //! shapes, one of the flakes turning at sunset, and one of the whole wall. The folder must be
 //! outside the repository.
 
+#![allow(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::redundant_closure_for_method_calls
+)]
 use anyhow::{bail, Context, Result};
 use image::{Rgb, RgbImage};
 use lumap_core::snow_dome::DomeParticleKind;

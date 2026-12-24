@@ -6,6 +6,7 @@
 //! [`Drive`] each frame, keeps every buffer it needs from one frame to the next, and draws
 //! light on true black: a pixel it does not light is transparent black.
 
+#![allow(dead_code)]
 use super::fx_kit::CALLED;
 use super::Lamps;
 use crate::image::Gray;

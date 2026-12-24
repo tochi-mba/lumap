@@ -8,6 +8,18 @@
 //! Until that last step the frame is premultiplied: no channel is ever over the alpha. After it
 //! the frame is straight, which is what the renderer (`surface.wgsl` and its oracle) expects.
 
+#![allow(
+    clippy::bind_instead_of_map,
+    clippy::unnecessary_lazy_evaluations,
+    clippy::option_filter_map,
+    clippy::manual_is_variant_and,
+    clippy::bool_to_int_with_if,
+    clippy::unnecessary_map_or,
+    clippy::filter_next,
+    clippy::redundant_closure,
+    clippy::map_identity,
+    clippy::if_then_some_else_none
+)]
 use crate::image::Rgba;
 use lumap_core::geom::Vec2;
 
@@ -489,7 +501,7 @@ fn down(from: &[Light], to: &mut [Light], cols: usize, lit: &[bool], kernel: &[f
         dest.fill([0.0; 4]);
         for (k, weight) in kernel.iter().enumerate() {
             let above = y.checked_sub(k);
-            let below = Some(y + k).filter(|_| k > 0);
+            let below = (k > 0).then_some(y + k);
             for i in above.into_iter().chain(below) {
                 if lit.get(i) == Some(&true) {
                     add_scaled(dest, &from[i * cols..(i + 1) * cols], *weight);

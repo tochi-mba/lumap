@@ -3,6 +3,7 @@
 //! along every string, and it snows gold. It comes on a press, now and then by itself, and at
 //! midnight on Christmas Eve.
 
+#![allow(clippy::unnecessary_wraps)]
 use super::super::fx_kit::BigMoments;
 use super::canvas::smooth;
 

@@ -13,6 +13,7 @@
 //!
 //! On a wall with nothing on it the land is made of ranges of its own.
 
+#![allow(clippy::unused_self)]
 use super::fx_kit::{ease_in_out, swell, BigMoments};
 use super::light_kit::{allowed, fits, unit, Drive, Rng};
 use super::lines::{bit, dist, lamp_tone, mixed, turned, Ears};

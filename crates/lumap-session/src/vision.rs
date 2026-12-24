@@ -5,6 +5,7 @@
 //! The worker only runs while something wants it (a paint or room source, a zone or gesture
 //! mapping, the lab), so an ordinary show pays nothing for the camera.
 
+#![allow(clippy::struct_excessive_bools)]
 #[path = "vision_catch.rs"]
 mod catch;
 #[path = "vision_clock.rs"]

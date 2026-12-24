@@ -5,6 +5,7 @@
 //! cargo run --release -p lumap-session --features test-sandbox --example christmas_sheet -- C:/some/folder
 //! ```
 
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 use anyhow::{Context, Result};
 use lumap_core::project::{ChristmasLook, ChristmasMood, RoomEffect};
 use lumap_session::room_stage::{Run, Scene, Stage, FPS};

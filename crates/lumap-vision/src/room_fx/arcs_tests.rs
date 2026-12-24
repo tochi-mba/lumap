@@ -1,5 +1,6 @@
 //! Tests of Tesla arcs.
 
+#![allow(clippy::float_cmp)]
 use super::*;
 use crate::room_fields::{Anchor, Field, Peak, RoomAnchors, VecField};
 

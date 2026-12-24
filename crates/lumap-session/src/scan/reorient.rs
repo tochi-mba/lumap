@@ -13,6 +13,7 @@
 //! A turned scan is not written to its folder: the files stay as they were scanned, so turning
 //! back gives the very scan, and trimming the bars off loses nothing.
 
+#![allow(clippy::clone_on_copy)]
 use super::data::{LensInfo, ScanData, ScanInfo};
 use super::multicam::AuxScanView;
 use super::store::{load_rgba, room_model_io::RoomState};

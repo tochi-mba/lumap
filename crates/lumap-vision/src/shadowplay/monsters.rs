@@ -6,6 +6,7 @@
 //! has one of its own colour, that roars at a pull of the trigger. All of them watch the
 //! nearest lamp when there is one.
 
+#![allow(clippy::needless_range_loop)]
 use super::face::{self, Face};
 use super::{ShadowPlay, WASH};
 use crate::paint::light;

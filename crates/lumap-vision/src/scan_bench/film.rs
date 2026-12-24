@@ -3,6 +3,7 @@
 //! in the order a camera makes them. Unlike [`super::Shoot`] a film remembers: the exposure of a
 //! photo depends on the ones before it, so photos are taken in the order of the scan.
 
+#![allow(clippy::trivially_copy_pass_by_ref)]
 use super::beam::Beam;
 use super::bounce::{Bounce, Stretch};
 use super::photo::{arrives, between, ends, luma, straight, Plane};

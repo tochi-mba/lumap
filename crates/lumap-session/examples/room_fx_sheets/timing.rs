@@ -118,7 +118,7 @@ pub fn run(stage: &Stage) {
     time("afterglow fade", &mut warm, nothing, |g| g.fade(1e-6, 1.0));
     let ready = |s: &mut (Afterglow, Rgba)| s.1.data.fill(0);
     time("afterglow draw", &mut (warm, dark()), ready, |s| {
-        s.0.draw(&mut s.1)
+        s.0.draw(&mut s.1);
     });
 
     let gold = [GOLD[0], GOLD[1], GOLD[2], 1.0];

@@ -4,7 +4,7 @@ title: Glass Lagoon: clear water, glass bubbles and sky that meet your real shel
 status: open
 priority: 1
 area: library
-files: [crates/lumap-vision/src/room_fx/mod.rs, crates/lumap-vision/src/room_fx/waterfall.rs, crates/lumap-vision/src/room_fx/ripples.rs, crates/lumap-core/src/project/camera.rs, crates/lumap-session/src/room/nature.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/panels/steps/room_previews.rs, crates/lumap-core/src/looks/occasions.rs, crates/lumap-session/examples/room_fx_sheets.rs]
+files: [crates/lumap-vision/src/room_fx/mod.rs, crates/lumap-vision/src/room_fx/waterfall.rs, crates/lumap-vision/src/room_fx/ripples.rs, crates/lumap-core/src/project/camera.rs, crates/lumap-session/src/room/nature.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/panels/steps/room_previews.rs, crates/lumap-core/src/looks/occasions.rs, crates/lumap-session/examples/room_fx_sheets/main.rs]
 depends: []
 added: 2026-12-22
 ---

@@ -1,6 +1,7 @@
 //! What is happening in the room, for its effects: the sound, the room's colour, and every
 //! lamp standing in it with its own trigger.
 
+#![allow(clippy::single_match, clippy::single_match_else)]
 use super::{signals, LiveSignals, Runtime};
 use crate::Editor;
 use lumap_core::game::ControllerLocation;

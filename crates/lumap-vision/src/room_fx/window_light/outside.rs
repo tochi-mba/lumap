@@ -2,6 +2,8 @@
 //! now and then somebody or something passing by. All of it is only ever seen as a soft
 //! shadow in the window's light.
 
+#![allow(clippy::decimal_bitwise_operands)]
+#![allow(clippy::verbose_bit_mask, clippy::decimal_literal_representation)]
 use crate::room_fields::Field;
 use crate::room_fx::light_kit::unit;
 use crate::room_fx::wonder_kit::{between, hash01, noise};

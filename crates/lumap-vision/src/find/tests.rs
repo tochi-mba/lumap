@@ -1,3 +1,4 @@
+#![allow(unused_qualifications)]
 use super::*;
 
 /// Whether two outlines are the same place.

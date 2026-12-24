@@ -1,4 +1,4 @@
-use super::*;
+use super::{lock_unpoison, wait_unpoison, Arc, Frame, HashMap, Shared, SourceCore, WorkerState};
 
 pub(super) enum ControlFlow {
     Continue,

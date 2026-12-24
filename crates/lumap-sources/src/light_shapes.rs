@@ -5,6 +5,7 @@
 //! surface ([`Field`]) and only rescaled each frame through a small table, so a light that lives
 //! costs little. Where a dim wall would show bands, an ordered dither spreads the steps.
 
+#![allow(clippy::float_cmp)]
 use crate::{Frame, SourceSet};
 use lumap_core::geom::Vec2;
 use lumap_core::lamps::{

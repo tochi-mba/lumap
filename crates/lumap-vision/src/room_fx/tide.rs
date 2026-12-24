@@ -11,6 +11,8 @@
 //! Every located controller is a moon: the water heaps up under it, and follows it along the
 //! wall.
 
+#![allow(clippy::decimal_bitwise_operands)]
+#![allow(clippy::verbose_bit_mask, clippy::decimal_literal_representation)]
 mod swimmers;
 
 use super::light_kit::{fits, tinted, unit, Drive};

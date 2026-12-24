@@ -6,6 +6,7 @@
 //! that a hand seen from the side looks pinched or closed as a real one does. The points shiver
 //! as the hand model's do. The same number gives the same person.
 
+#![allow(clippy::wrong_self_convention, clippy::too_many_lines)]
 use crate::gestures::HandPose;
 use lumap_core::cammap::Gesture;
 use lumap_core::Vec2;

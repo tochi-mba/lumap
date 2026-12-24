@@ -1,5 +1,6 @@
 //! Tests of Relief contours.
 
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 use super::super::Lamp;
 use super::*;
 

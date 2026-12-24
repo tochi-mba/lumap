@@ -2,6 +2,7 @@
 //! is a line, and the light that lands on a camera pixel is the mean of a stretch of that line:
 //! that is what makes a full-size photo quick to draw.
 
+#![allow(clippy::trivially_copy_pass_by_ref)]
 use super::photo::spot;
 use crate::graycode::{Axis, GrayCode, PatternFrame};
 

@@ -16,6 +16,7 @@
 //! nothing in falls back on points along its edges, and a room without edges on a ring round
 //! a ball in the middle, like a plasma globe.
 
+#![allow(clippy::float_cmp)]
 use super::fx_kit::{light_edges_near, Afterglow, BigMoments, Canvas};
 use super::light_kit::{fits, unit, Drive, Rng};
 use super::lines::{bit, dist, lamp_tone, mixed, room_lines, turned, Ears};

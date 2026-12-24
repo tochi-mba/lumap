@@ -7,6 +7,7 @@
 //! live: an always-on room is live all day, and adding a clock to the lamp must not need it to
 //! leave show mode. They touch the ambient scene and the sources made for it, nothing else.
 
+#![allow(clippy::too_many_lines)]
 use super::ambient_presets::clean;
 use super::Editor;
 

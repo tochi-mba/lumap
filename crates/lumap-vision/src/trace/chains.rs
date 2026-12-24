@@ -5,6 +5,7 @@
 //! chains of their own, and so are the two halves of a line another line has already crossed.
 //! Short chains (print, noise) are left out.
 
+#![allow(clippy::wrong_self_convention)]
 use crate::features::simplify;
 use crate::Gray;
 use lumap_core::geom::Vec2;

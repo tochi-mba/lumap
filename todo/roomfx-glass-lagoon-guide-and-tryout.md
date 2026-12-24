@@ -4,7 +4,7 @@ title: Glass Lagoon in the guide: its section, its words, its try-out card and a
 status: open
 priority: 3
 area: docs
-files: [docs/design/room-effects.md, docs/terms.json, crates/lumap-session/examples/room_fx_sheets.rs]
+files: [docs/design/room-effects.md, docs/terms.json, crates/lumap-session/examples/room_fx_sheets/main.rs]
 depends: [roomfx-glass-lagoon-core]
 added: 2026-12-22
 ---

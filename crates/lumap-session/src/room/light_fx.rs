@@ -8,6 +8,7 @@
 //! no scan they draw from empty fields: each has a figure, a land or gates of its own
 //! for that.
 
+#![allow(unused_qualifications)]
 use super::fields::fields_for;
 use super::{solids, Inputs};
 use crate::scan::ScanData;

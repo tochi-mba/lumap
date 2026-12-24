@@ -9,6 +9,7 @@
 //! first put up, and `time` measures. A `name` keeps to the widgets whose name holds it.
 //! `LUMAP_CLOCK_TIME=10:08:32` holds the clocks still.
 
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 use lumap_core::project::{
     demo_project, ClockFace, Project, Source, SourceKind, WidgetConfig, WidgetKind,
 };

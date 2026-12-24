@@ -1,4 +1,5 @@
 //! Prints the scan bench's table (see `lumap_vision::scan_bench`): `cargo xtask scan-bench`.
+#![allow(clippy::format_push_string)]
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use lumap_vision::graycode::{Axis, GrayCode, PatternFrame};

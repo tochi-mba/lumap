@@ -6,6 +6,7 @@
 //! are bars beside the edge they belong to. Here a step the scan has an edge for is that edge,
 //! and one it has none for is a line one pixel wide.
 
+#![allow(clippy::nonminimal_bool, clippy::needless_range_loop)]
 use super::light_kit::{fits, unit, Drive, Rng};
 use crate::image::Gray;
 use crate::room_fields::{distance, RoomFields};

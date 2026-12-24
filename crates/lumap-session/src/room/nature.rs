@@ -10,7 +10,6 @@
 use super::{fields, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
-use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{
     self, AcousticRipples, Drive, Fireflies, ShadowVines, Snowfall, Waterfall,
 };

@@ -10,6 +10,7 @@
 //! The big moment (`moment`): dark for a breath, the star, the light down the tree and out
 //! along every string, and gold snow.
 
+#![allow(clippy::trivially_copy_pass_by_ref)]
 mod canvas;
 mod decor;
 mod guests;

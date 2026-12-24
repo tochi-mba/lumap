@@ -2,6 +2,14 @@
 //! projector sees it, close together on real edges and details and thin over the plain wall,
 //! each with the colour of the place it stands on. With no scan, a drawn room stands in.
 
+#![allow(clippy::decimal_bitwise_operands)]
+#![allow(
+    clippy::needless_range_loop,
+    clippy::verbose_bit_mask,
+    clippy::unusual_byte_groupings,
+    clippy::bad_bit_mask,
+    clippy::decimal_literal_representation
+)]
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::physics::rng::{hash01, Rng};

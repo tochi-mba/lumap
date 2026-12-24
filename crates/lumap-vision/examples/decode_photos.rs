@@ -6,6 +6,7 @@
 //! of text, and `<file>.out` with five `f32` a camera pixel: projector x, y (NaN when unread),
 //! band, white and black as the decoder keeps them.
 
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 use lumap_vision::graycode::{DecodeSettings, Decoder, GrayCode};
 use lumap_vision::Gray;
 

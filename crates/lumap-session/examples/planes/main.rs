@@ -15,6 +15,7 @@
 //! rooms (`lumap_vision::scan_bench`), full size unless `--small`, scans them and compares
 //! today's patches of colour ("before") with the planes ("after"). Keep a scan of a real home,
 //! and any picture of it, out of the repository.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 #![allow(clippy::print_stdout)]
 
 mod bench;

@@ -10,6 +10,7 @@
 //! A folder holds what a scan keeps (`scan.toml`, `cam2proj.png`, ...). With a `show.toml`
 //! beside them its four-cornered surfaces are the answers to compare with.
 
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 use anyhow::{anyhow, Result};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Project, Surface};

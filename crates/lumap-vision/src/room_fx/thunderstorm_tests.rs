@@ -1,3 +1,4 @@
+#![allow(clippy::range_plus_one)]
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;

@@ -3,6 +3,7 @@
 //! the floor, a controller's pull, the shapes they are gathered into, and the way home, which
 //! ends on the very place each came from.
 
+#![allow(clippy::unused_self)]
 use super::points::{cloud, Point, State};
 use super::story::{Act, Shape, Story, Way};
 use crate::image::Gray;
