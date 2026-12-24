@@ -46,7 +46,7 @@ pub struct ShownPlace {
 
 impl ShownPlace {
     /// The size to draw a picture at for this place: its shape, sharp for as many pixels as the
-    /// projector gives it ([`SHORT_LEAST`] to [`SHORT_MOST`] on the short side).
+    /// projector gives it (`SHORT_LEAST` to `SHORT_MOST` on the short side).
     #[must_use]
     pub fn picture(self) -> (u32, u32) {
         let aspect = if self.aspect.is_finite() && self.aspect > 0.0 {

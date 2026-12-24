@@ -2,7 +2,7 @@
 //! then encoded, redder far from the middle, and black before the surface's edge.
 //!
 //! What a light *is* lives in [`lumap_core::lamps`]. Here its falloff is worked out once for a
-//! surface ([`Field`]) and only rescaled each frame through a small table, so a light that lives
+//! surface (`Field`) and only rescaled each frame through a small table, so a light that lives
 //! costs little. Where a dim wall would show bands, an ordered dither spreads the steps.
 
 #![allow(clippy::float_cmp)]

@@ -1,6 +1,6 @@
 //! Trace the room: electric comets race along the room's real edges.
 //!
-//! The edges are cut into chains (see [`chains`]) and joined where they meet, so a comet that
+//! The edges are cut into chains (see `chains`) and joined where they meet, so a comet that
 //! comes to the end of one leaps to the next. It sprints down the straights, brakes for a
 //! corner and throws sparks off it, and trails a tail as long as it is fast. Under the comets
 //! a faint current flows in every line.
