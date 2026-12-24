@@ -468,6 +468,8 @@ impl Step {
             photo: scan.photo.clone(),
             edges: scan.edges.clone(),
             found: scan.found.clone(),
+            found_first: scan.found_first,
+            found_nothing: scan.found_nothing.clone(),
             stretch: scan.stretch.clone(),
             snap: scan.snap.clone(),
             wall: scan.wall.as_ref().and_then(|w| self.wall(w, lens)),

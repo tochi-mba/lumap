@@ -239,7 +239,7 @@ fn a_hand_that_hangs_or_moves_or_shows_its_edge_makes_no_sign() {
         (edge, Lacks::Turned),
     ] {
         let mut c = GestureClassifier::new();
-        for i in 0..30 {
+        for i in 0..30_u32 {
             let held = if i < 10 { Held::Open } else { Held::Fist };
             // The moving hand sets off once it has closed.
             let gone = if lacks == Lacks::Still {

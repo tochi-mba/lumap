@@ -153,8 +153,9 @@ fn the_whole_crowd_comes_by_itself_and_one_ducks_from_a_controller_held_close() 
     let mut out = Rgba::default();
     let all = peek.places().len();
     let at = peek.places()[1].at;
+    let here = [at];
     let step = |near: bool| Drive {
-        lamps: lamps(if near { &[at] } else { &[] }, None),
+        lamps: lamps(if near { &here[..] } else { &[] }, None),
         dt: 0.1,
         ..Drive::default()
     };
