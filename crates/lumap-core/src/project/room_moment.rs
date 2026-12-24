@@ -17,6 +17,7 @@ impl RoomEffect {
             Self::AcousticRipples => Some("A big drop falls into the water and sends out a wave."),
             Self::Fireflies => Some("A ring of light spreads out through the fireflies."),
             Self::SecondAgo => Some("Everybody on the wall moves as one, then falls apart again."),
+            Self::KeepShadow => None,
             _ => None,
         }
     }

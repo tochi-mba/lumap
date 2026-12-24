@@ -17,6 +17,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::Letters, letters),
     (RoomEffect::ShadowFill, shadow_fill),
     (RoomEffect::ShadowMonsters, shadow_monsters),
+    (RoomEffect::KeepShadow, keep_shadow),
     (RoomEffect::Snow, snow),
     (RoomEffect::Bounce, bounce),
     (RoomEffect::MarbleRun, marble_run),
@@ -176,6 +177,35 @@ fn shadow_monsters(img: Rect, out: &mut Vec<Shape>) {
         1.5,
         crate::theme::TEXT,
     ));
+}
+
+/// A dark figure with its arms up on a glowing wall, in the ring that has just closed.
+fn keep_shadow(img: Rect, out: &mut Vec<Shape>) {
+    let h = img.height();
+    out.push(Shape::rect_filled(
+        img.shrink(4.0),
+        3.0,
+        crate::theme::SIGNAL.linear_multiply(0.35),
+    ));
+    out.push(Shape::circle_stroke(
+        img.center(),
+        h * 0.4,
+        Stroke::new(1.6, crate::theme::TEXT),
+    ));
+    let limb = |a: (f32, f32), b: (f32, f32), wide: f32| {
+        let p = |(x, y): (f32, f32)| img.center() + Vec2::new(x, y) * h;
+        line(p(a), p(b), wide * h, crate::theme::INK)
+    };
+    out.push(Shape::circle_filled(
+        at(img, 0.0, -0.17),
+        h * 0.065,
+        crate::theme::INK,
+    ));
+    out.push(limb((0.0, -0.1), (0.0, 0.1), 0.13));
+    for side in [-1.0, 1.0] {
+        out.push(limb((side * 0.04, -0.07), (side * 0.18, -0.24), 0.05));
+        out.push(limb((side * 0.03, 0.08), (side * 0.09, 0.3), 0.06));
+    }
 }
 
 fn snow(img: Rect, out: &mut Vec<Shape>) {
@@ -423,6 +453,7 @@ mod tests {
         for e in [
             RoomEffect::Trace,
             RoomEffect::Snow,
+            RoomEffect::KeepShadow,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,

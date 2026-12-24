@@ -73,3 +73,9 @@ pub mod black_hole;
 pub use black_hole::BlackHole;
 pub mod thunderstorm;
 pub use thunderstorm::Thunderstorm;
+
+// Shadows that stay
+mod keep_shadow;
+
+pub use keep_shadow::{KeepShadow, Watch as ShadowWatch, APART_LEAST};
+

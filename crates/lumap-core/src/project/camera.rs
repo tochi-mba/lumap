@@ -222,6 +222,8 @@ pub enum RoomEffect {
     Snow,
     /// People's shadows stay behind on the wall for a second.
     SecondAgo,
+    /// People's shadows stay on the wall after they step away.
+    KeepShadow,
     /// Balls of light bounce off edges and shadows.
     Bounce,
     /// Marbles roll down the room's edges.
@@ -336,6 +338,7 @@ impl RoomEffect {
             Self::Thunderstorm => "Thunderstorm",
             Self::RoomApart => "The room comes apart",
             Self::SecondAgo => "A second ago",
+            Self::KeepShadow => "Keep a shadow",
         }
     }
 
@@ -373,6 +376,7 @@ impl RoomEffect {
             Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
             Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
             Self::SecondAgo => [0.75, 0.6, 1.0, 1.0],
+            Self::KeepShadow => [0.55, 0.75, 1.0, 1.0],
         }
     }
 
@@ -385,6 +389,7 @@ impl RoomEffect {
             Self::ShadowMonsters => "Your shadow grows fur, horns and a face that watches you.",
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
             Self::SecondAgo => "People's shadows stay behind on the wall for a second.",
+            Self::KeepShadow => "People's shadows stay on the wall after they step away.",
             Self::Bounce => "Balls of light bounce off the room and light up what they strike.",
             Self::MarbleRun => "Glass marbles roll along the room's edges and light them up.",
             Self::Topography => "Contour lines map the depth of the room under a moving lamp.",
@@ -464,6 +469,7 @@ impl RoomEffect {
             | Self::BlackHole
             | Self::Thunderstorm => false,
             Self::SecondAgo => false,
+            Self::KeepShadow => false,
         }
     }
 
@@ -509,6 +515,7 @@ impl RoomEffect {
             | Self::BlackHole
             | Self::Thunderstorm => true,
             Self::SecondAgo => false,
+            Self::KeepShadow => false,
         }
     }
 
@@ -547,6 +554,7 @@ impl RoomEffect {
             | Self::WindowLight
             | Self::Thunderstorm => true,
             Self::SecondAgo => false,
+            Self::KeepShadow => false,
         }
     }
 
@@ -560,7 +568,7 @@ impl RoomEffect {
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
             Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
-            Self::ShadowFill | Self::ShadowMonsters | Self::SecondAgo => &[],
+            Self::ShadowFill | Self::ShadowMonsters | Self::SecondAgo | Self::KeepShadow => &[],
             Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,
