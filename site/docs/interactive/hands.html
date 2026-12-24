@@ -208,11 +208,17 @@
 MediaPipe, Apache-2.0). The installer puts them in a <code>models</code> folder beside <code>lumap.exe</code>. They run on
 this computer, and no picture leaves it. The <code>LUMAP_MODELS</code> environment variable points at another
 folder. If you build lumap yourself, <code>installer/fetch-models.ps1</code> downloads them.</p>
-<p>lumap follows two hands at most. The one it has followed longest is the one that draws and grabs,
-until it leaves the picture: somebody else's hand does not take over. A hand that is hidden for a
-moment, up to a third of a second, is still the same hand when it comes back.</p>
-<p><strong>Paint with your hand</strong> (Design, the <em><a class="term" data-term="room-effect" href="../design/room-effects.html">Room FX</a></em> group of the <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong>). Pinch thumb and finger to
-draw and open your hand to stop. Keep a fist closed for a second to wipe the paint: a ring closes
+<p>lumap follows two hands at most. The one it has followed longest is the one that draws, grabs and
+makes signs. Somebody else's hand takes over when it is held up open and the first has done nothing
+for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is hidden
+for a moment, up to a third of a second, is still the same hand when it comes back. Left or right
+hand makes no difference.</p>
+<p>A hand near the camera is found at once. One across the room can take most of a second: lumap looks
+at one part of the picture at a time, first where something moved and where it sees a shadow.</p>
+<p><strong>Paint with your hand</strong> (Design, the <em><a class="term" data-term="room-effect" href="../design/room-effects.html">Room FX</a></em> group of the <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong>). Open your hand, then
+pinch thumb and finger to draw, and open your hand to stop. The line starts the moment they meet. Before the first line, stop with your hand open for a fifth of
+a second, so that lumap can tell you from somebody who reaches for a glass. After that, draw one line
+after another. If a first line does not start, pinch again. Keep a fist closed for a second to wipe the paint: a ring closes
 round your hand meanwhile, and opening it stops that. Undo (<kbd>Ctrl+Z</kbd>) brings the paint back, in a live show
 too (there the closing ring is on the wall only with <em>Show the ring in a live show</em> on). Its panel has <em>Draw at this computer</em>: choose
 a <em>Drawing webcam</em> (a webcam on the desk, facing you) and draw in its mirrored preview. The scan
@@ -221,7 +227,7 @@ the projector's whole picture. <em>Clear the paint</em> wipes it too, and Undo b
 <p><strong>Grab corners with a pinch.</strong> In Design, on the projector's own picture (<em>View</em> ▸ <em>Projector</em>),
 turn on <em><a class="term" data-term="edit-on-the-wall" href="../design/canvas.html">Edit on the wall</a></em>; once the projector has a scan, <em>Hands</em> appears beside it. Pinch near a corner on the real wall to grab it, move, and open your
 hand to let go: one undo step per grab. The corner stays as far from your hand as it was, so it does
-not jump, and a pinch shorter than a fifth of a second grabs nothing. It moves the corners of four-corner surfaces only.</p>
+not jump, and a pinch shorter than a quarter of a second grabs nothing. Open your hand before you pinch. It moves the corners of four-corner surfaces only.</p>
 <h2 id="try-your-hands">Try your hands <a class="heading-link" href="#try-your-hands" aria-label="Link to: Try your hands"><span aria-hidden="true">#</span></a></h2>
 <p><em>Try your hands</em> is a window to practise in. Nothing in the show changes while it is open: no hand
 draws, wipes, moves a corner, plays a game or starts anything, and <em><a class="term" data-term="camera-learn" href="zones-and-gestures.html">Camera learn</a></em> waits. If you
@@ -232,10 +238,14 @@ for. A mark beside the first three says how it goes in a few words, while someth
 <p><strong>What you see.</strong> The camera's picture, with the points and bones lumap follows on each hand. Each
 hand has a number, which it keeps until it leaves the picture. A white ring marks the hand that
 draws and makes signs, and shows where it points. Under its number stand the sign it makes and a line
-that fills while you hold it: when the line is full, the sign counts. The <em>Camera</em> card and the
+that fills while you hold it: when the line is full, the sign counts. On the wall a second ring closes
+round your hand meanwhile. The <em>Camera</em> card and the
 <em>Drawing webcam</em> show the same marks. No picture is kept or sent.</p>
 <p><strong>Signs.</strong> Seven small drawings show how each sign is made: pinch, open hand, fist, swipe left, swipe
-right, thumbs up and point. Each gets a tick once lumap has read it from you.</p>
+right, thumbs up and point. Each gets a tick once lumap has read it from you. When your hand has the
+shape of a sign and it does not count, a line says what is missing: open your hand first (or close it first, for the open hand), close your fingers all the way, hold it
+still, hold it up, or turn it to the camera. <a href="zones-and-gestures.html#zones-and-gestures">Holding a sign</a>
+says how long each takes.</p>
 <p><strong>Switches.</strong> <em>Follow hands</em> turns all of it off: no hand draws, moves a corner or makes a sign until
 you turn it on again or start lumap anew. <em>Show the ring in a live show</em> is off at first: the ring
 that marks your hand on the wall is there while you <a class="term" data-term="show-maker" href="../perform/show-maker.html">make the show</a>, and gone when you go live. Turn

@@ -202,9 +202,11 @@
           <li class="level-2"><a href="#when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
           <li class="level-2"><a href="#what-counts-as-an-edge">What counts as an edge</a></li>
+          <li class="level-2"><a href="#how-surfaces-are-found-and-put-in-order">How surfaces are found and put in order</a></li>
           <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
           <li class="level-2"><a href="#checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs</a></li>
           <li class="level-2"><a href="#wall-directions-for-squaring">Wall directions for squaring</a></li>
+          <li class="level-2"><a href="#the-flat-faces-of-the-room">The flat faces of the room</a></li>
           <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
           <li class="level-2"><a href="#things-that-touch">Things that touch</a></li>
           <li class="level-2"><a href="#evening-out-the-cameras-exposure">Evening out the camera's exposure</a></li>
@@ -489,6 +491,35 @@ and rims of the projector's shadows that <a class="term" data-term="room-effect"
 <p>The edges are worked out again from the scan's photo every time a show opens, so a scan made before this rule follows
 it too, with no need to scan again.</p>
 </details>
+<h2 id="how-surfaces-are-found-and-put-in-order">How surfaces are found and put in order <a class="heading-link" href="#how-surfaces-are-found-and-put-in-order" aria-label="Link to: How surfaces are found and put in order"><span aria-hidden="true">#</span></a></h2>
+<p>lumap looks at the camera's photo in three ways at once, because each one misses things the
+others see:</p>
+<ul>
+<li><strong>Straight edges that cross.</strong> Two edges that run alike and two that cross both make a shape when
+an edge shows along most of its outline. This finds doors, walls, frames and shelves on a real,
+grained and shaded wall, where one colour never fills a clean patch.</li>
+<li><strong>The ground between closed edges.</strong> A panel in a door touches its frame, and the frame the wall.
+What lies between the edges is each thing by itself. A shape both ways agree on counts for more.</li>
+<li><strong>Patches of one colour, and circles</strong>, for round things and shapes with more than four corners.</li>
+</ul>
+<p>Each shape is carried to the projector by the flat surface most of the readings inside it lie on.
+A reading that missed the finest stripes weighs less. Where a dark thing gave too few readings,
+those just around it are used.</p>
+<p><strong>What is thrown out.</strong> A shape has to be one lit surface. It is left out when most of its inside
+gets no light from the projector (told by comparing the photos with the projector white and
+black), when its readings need more than one flat surface, when a corner lies well outside the
+projector's picture, and when nearly half of its outline or more runs along the border of the
+light. Two shapes with three sides in common are one place, and the better one is kept.</p>
+<p><strong>What comes first.</strong> Shapes whose sides show from end to end, the larger ones before the smaller.
+Narrow strips come last. The first six are the ones to look at; the rest are less sure. The same
+scan always gives the same list.</p>
+<p><strong>Names.</strong> A tall shape with two panels or more, one above the other, is a <em>Door</em>, and what is set
+into it is a <em>Door panel</em>. Everything else is named by its shape and place, because a wrong name
+is worse than a plain one.</p>
+<p><strong>What it can get wrong.</strong> A strip of plain wall between two things can look like a surface of its
+own. A thing with the colour of the wall behind it, or half hidden, may be missed: outline it with
+<a href="../design/picking-surfaces.html"><em>Pick Surface</em></a>. When the list is empty, lumap says why: no
+readable stripes, no clear edges, nothing in the projector's light, or nothing flat.</p>
 <h2 id="relief-and-the-lens-bend">Relief and the lens bend <a class="heading-link" href="#relief-and-the-lens-bend" aria-label="Link to: Relief and the lens bend"><span aria-hidden="true">#</span></a></h2>
 <p>From one scan lumap works out how far things stand off the wall, and how much the camera's lens bends straight lines. In the results,
 <strong>How deep</strong> and <strong>Grey by depth</strong> show it.</p>
@@ -580,6 +611,34 @@ non-upright edges on that face (or edges totaling at least a quarter of its widt
 available in the same menu when you want a surface rectangular from the camera's <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoint</a> instead. If a face has too
 few straight edges, lumap falls back cleanly to camera-view squaring.</p>
 </details>
+<h2 id="the-flat-faces-of-the-room">The flat faces of the room <a class="heading-link" href="#the-flat-faces-of-the-room" aria-label="Link to: The flat faces of the room"><span aria-hidden="true">#</span></a></h2>
+<p>From one scan lumap can work out every flat face the light reached: walls, a door leaf, the side
+of a box, a cabinet front. It uses the readings, not the colours of the photo, so a white box on
+a white wall still has its own faces, and a poster does not become one. Nothing in the app uses
+this yet: the scan still finds its surfaces as before.</p>
+<ul>
+<li><strong>How it works.</strong> On a flat face the <a class="term" data-term="relief" href="scan.html#what-it-found">relief</a> (see &quot;Relief and the lens bend&quot;) changes evenly. The
+photo is cut into squares of 5 to 16 pixels, and squares join, the flattest first, for as long
+as one plane fits their readings within what those readings can tell. Coarse readings count for
+as much as they are fine. Where two planes put the light in the same place they become one.
+After that each border is settled pixel by pixel.</li>
+<li><strong>What each plane says.</strong> The share of the readings inside its own outline that lie on it (not
+of the whole room), how far off they are in projector pixels, how far off its corners may be,
+and how sure it is from 0 to 1. Two doors in one wall are two faces of one plane.</li>
+<li><strong>Where two faces meet</strong> the line comes from the two planes, which is finer than any reading
+beside the edge, and both outlines share it.</li>
+<li><strong>Round things</strong> such as a column are kept apart as bent. Two parts that one smooth sheet
+follows better than two planes with a crease are not faces.</li>
+<li><strong>A place that was not read</strong>, such as a dark door panel, borrows a plane: it takes the plane
+read round it on the most sides. If it has a few readings of its own that disagree with that
+plane, they shift and tilt it. If nothing near was read, it takes the main plane of the room. The
+answer says which of these it was, and is less sure each time.</li>
+</ul>
+<p>What it cannot see: a face less than about one projector pixel off its neighbour is one with it,
+and a face narrower than about two squares is lost. The same scan always gives the same planes.</p>
+<p>For people who work on lumap, <code>cargo run --release -p lumap-session --example planes</code> lists the
+planes of a saved scan, can draw them on its photo, and with <code>--bench 12</code> scores them on drawn
+rooms whose planes are known.</p>
 <h2 id="room-up-and-per-face-level-rays">Room up and per-face level rays <a class="heading-link" href="#room-up-and-per-face-level-rays" aria-label="Link to: Room up and per-face level rays"><span aria-hidden="true">#</span></a></h2>
 <p>How lumap finds which way is up, and which way is level on each wall.</p>
 <details>

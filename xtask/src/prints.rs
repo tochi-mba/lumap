@@ -47,6 +47,46 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "the Christmas room contact sheet: the timings it prints are its output",
     ),
     (
+        "crates/lumap-session/examples/dome_sheets.rs",
+        "the dome contact sheets: what it prints is its output",
+    ),
+    (
+        "crates/lumap-session/examples/planes/bench.rs",
+        "the planes bench: the numbers it prints are its output",
+    ),
+    (
+        "crates/lumap-session/examples/planes/main.rs",
+        "the planes CLI example: what it prints is its output",
+    ),
+    (
+        "crates/lumap-session/examples/room_fx_sheets/main.rs",
+        "the room effects' contact sheets: what each took is its output",
+    ),
+    (
+        "crates/lumap-session/examples/room_fx_sheets/timing.rs",
+        "the room effects' contact sheets timing: what each took is its output",
+    ),
+    (
+        "crates/lumap-session/examples/wonder_film.rs",
+        "the room wonders film tool: what it prints is its output",
+    ),
+    (
+        "crates/lumap-sources/examples/widget_sheet.rs",
+        "the widget contact sheet tool: what it prints is its output",
+    ),
+    (
+        "crates/lumap-vision/examples/apart_look.rs",
+        "the room-comes-apart benchmark tool: what it prints is its output",
+    ),
+    (
+        "crates/lumap-vision/examples/decode_photos.rs",
+        "the scan photo decoder tool: what it prints is its output",
+    ),
+    (
+        "crates/lumap-vision/examples/hands_bench.rs",
+        "the hands benchmark tool: the table it prints is its output",
+    ),
+    (
         "crates/lumap-session/examples/room_fx_sheets.rs",
         "the room effects' contact sheets: what each took is its output",
     ),

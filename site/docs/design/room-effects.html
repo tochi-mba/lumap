@@ -193,16 +193,24 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#light-along-the-rooms-lines">Light along the room's lines</a></li>
           <li class="level-2"><a href="#paint-on-the-wall">Paint on the wall</a></li>
           <li class="level-2"><a href="#what-an-effect-reads-from-the-scan">What an effect reads from the scan</a></li>
           <li class="level-2"><a href="#effects-fade-before-the-border-of-the-picture">Effects fade before the border of the picture</a></li>
           <li class="level-2"><a href="#light-on-the-rooms-edges">Light on the room's edges</a></li>
           <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
+          <li class="level-2"><a href="#what-each-controller-does">What each controller does</a></li>
           <li class="level-2"><a href="#effects-that-play-round-a-controller">Effects that play round a controller</a></li>
+          <li class="level-2"><a href="#the-room-comes-apart">The room comes apart</a></li>
           <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
+          <li class="level-2"><a href="#what-each-controller-does-in-the-simulations">What each controller does in the simulations</a></li>
+          <li class="level-2"><a href="#ten-room-wonders">Ten room wonders</a></li>
+          <li class="level-2"><a href="#effects-to-play-with">Effects to play with</a></li>
+          <li class="level-2"><a href="#christmas-room">Christmas room</a></li>
           <li class="level-2"><a href="#colour-and-big-moments">Colour and big moments</a></li>
           <li class="level-3"><a href="#big-moment-now">Big moment now</a></li>
           <li class="level-2"><a href="#for-developers-see-every-effect-without-a-projector">For developers: see every effect without a projector</a></li>
+          <li class="level-3"><a href="#what-the-effects-share">What the effects share</a></li>
           <li class="level-2"><a href="#hidden-strip-lights">Hidden Strip Lights</a></li>
           <li class="level-2"><a href="#dome-over-your-mug">Dome over Your Mug</a></li>
         </ul>
@@ -222,9 +230,10 @@ it. The effects stay off it.</li>
 </ul>
 <p><strong>Room content</strong> (Design ▸ <em><a class="term" data-term="library" href="library.html">Library</a></em>, filter <em>Room FX</em>). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, <a class="term" data-term="cascade-and-pool" href="#settings-and-the-physics-effects">Cascade and pool</a>, <a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent
-overgrowth</a>, <a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a>, <a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a>; Paint with light (a phone torch, laser
+overgrowth</a>, <a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a>, <a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a>, and the ten <a href="#ten-room-wonders">room wonders</a>
+(<a class="term" data-term="rising-tide" href="#ten-room-wonders">Rising tide</a> to <a class="term" data-term="thunderstorm" href="#ten-room-wonders">Thunderstorm</a>); Paint with light (a phone torch, laser
 or glow stick), <a class="term" data-term="paint-with-your-hand" href="../interactive/hands.html">Paint with your hand</a> (pinch to draw, open hand to stop, a fist
-held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+held for a second to clear) and the Camera itself. Nine more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em>
@@ -233,8 +242,16 @@ of light where the wall is dark, so a shadow has light to stand in. The pool fad
 well before the edges of the picture, so no lit rectangle shows on a dark wall; stand near
 the middle of the projector's light to throw a shadow. Paint with your hand
 needs the hand tracking models (a <code>models</code> folder beside lumap, or <code>LUMAP_MODELS</code>).</p>
-<p><em>Letters</em> lets words fall and settle on the ledges. Type your own in <em>Letters text</em>; left empty, it
-uses the one it comes with (<em>Default falling poem</em>).</p>
+<h2 id="light-along-the-rooms-lines">Light along the room's lines <a class="heading-link" href="#light-along-the-rooms-lines" aria-label="Link to: Light along the room's lines"><span aria-hidden="true">#</span></a></h2>
+<p><em>Trace the room</em> sends comets of light along every edge the scan found. They leap from one
+edge to the next and throw sparks at the corners, and every edge goes on glowing for a moment behind
+them. With no scan they race round the tracks of a drawn circuit board.</p>
+<p><em>Letters</em> lets a poem fall letter by letter. Each word lands on a ledge of its own, flares up when
+its last letter arrives, stands for a few seconds and falls away. Loose letters land on anyone
+standing in the light. About every twenty seconds the letters fly together and write a whole line
+large across the wall. Type your own words in <em>Letters text</em>; left empty, it uses the ones it comes
+with (<em>Default falling poem</em>). Letters are always capitals. A mark the font does not have is left
+out. With no scan the words stand on rows of their own.</p>
 <h2 id="paint-on-the-wall">Paint on the wall <a class="heading-link" href="#paint-on-the-wall" aria-label="Link to: Paint on the wall"><span aria-hidden="true">#</span></a></h2>
 <p><em>Draw with</em> chooses the brush in your hand: <em>Torch or laser</em> (a point of light the camera follows) or
 <em>Webcam hand (pinch to draw)</em>. <em>Width (px)</em> is how thick the line is. <em>Fade after (s, 0 keeps)</em> is how
@@ -283,18 +300,37 @@ is out of focus. Each says why.</li>
 <li><strong>After a new scan</strong> a lit edge stays lit and keeps its row, also when the new scan misses it.</li>
 </ul>
 <h2 id="light-and-relief">Light and relief <a class="heading-link" href="#light-and-relief" aria-label="Link to: Light and relief"><span aria-hidden="true">#</span></a></h2>
-<p>Four more draw light on the room's shape from the scan alone,
-no camera needed: <em>Relief contours</em> (contour lines over whatever stands off the wall, lit by a
-lamp that drifts, or by a controller standing in the room), <em>Tesla arcs</em> (lightning between the
-room's corners, ledge ends and peaks, reaching for the controller, which feels a light tap when
-one strikes it), <em>Kintsugi</em> (waves of molten gold along the room's edges and depth steps, from
-the controller or one anchor after another; a trigger starts a new wave) and <em>Shadow portals</em>
-(the rims of the projector's cast shadows burn and shed embers; with none, the depth steps or
-edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with <em>Live camera
-reaction</em> on, answers to people's shadows too.</p>
+<p>Four more draw light on the room's shape from the scan alone, with no camera needed:</p>
+<ul>
+<li><em>Relief contours</em> draws the wall as a glowing map: lines round whatever stands off the wall,
+coloured by height. Two low hills wander over it, and now and then the whole land heaves;</li>
+<li><em>Tesla arcs</em> throws lightning between the room's corners, ledge ends and peaks. Now and then one
+bolt sets off the next until the whole room is one web;</li>
+<li><em>Kintsugi</em> pours molten gold along the room's edges and depth steps. It cools slowly behind the
+front, and two pours that meet flash;</li>
+<li><em>Shadow portals</em> burns the rims of the projector's cast shadows, which shed embers, and gates
+tear open in the wall. With no shadows, the depth steps or edges stand in, and a bare wall always
+has a gate.</li>
+</ul>
+<p>Each moves with the music, keeps off keep-dark clutter, and, with <em>Live camera reaction</em> on, answers
+to people's shadows too. With no scan, each draws a figure of its own.</p>
+<h2 id="what-each-controller-does">What each controller does <a class="heading-link" href="#what-each-controller-does" aria-label="Link to: What each controller does"><span aria-hidden="true">#</span></a></h2>
+<p>When the camera knows where your controllers are, each one does something different at its own place,
+in the colour of its light. Several work at once.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What each controller does"><table class="api-table">
+<thead><tr><th scope="col">Effect</th><th scope="col">Where the controller is</th><th scope="col">When you pull its trigger</th></tr></thead>
+<tbody>
+<tr><td><em>Trace the room</em></td><td>Comets start at the nearest edge</td><td>A front of light runs out over the edges</td></tr>
+<tr><td><em><a class="term" data-term="kintsugi" href="#light-and-relief">Kintsugi</a></em></td><td>Gold in its colour flows out</td><td>A new pour starts, and the ones before it go on</td></tr>
+<tr><td><em><a class="term" data-term="relief-contours" href="#light-and-relief">Relief contours</a></em></td><td>A hill rises under it and lights the lines</td><td>A ring of light runs out</td></tr>
+<tr><td><em><a class="term" data-term="tesla-arcs" href="#light-and-relief">Tesla arcs</a></em></td><td>Lightning leaps to the other controllers and the nearest corners</td><td>It strikes them all at once</td></tr>
+<tr><td><em>Letters</em></td><td>Letters are pushed aside and take its colour</td><td>Letters are blown away, and words find their way back</td></tr>
+</tbody></table></div>
+<p>A controller feels a light tap when its trigger does this, and when a bolt strikes it. A trigger
+pulled on a controller nobody has located still does something: the room answers for it.</p>
 <h2 id="effects-that-play-round-a-controller">Effects that play round a controller <a class="heading-link" href="#effects-that-play-round-a-controller" aria-label="Link to: Effects that play round a controller"><span aria-hidden="true">#</span></a></h2>
 <p><em><a class="term" data-term="relief-contours" href="#light-and-relief">Relief contours</a></em>, <em>Tesla arcs</em>, <em>Kintsugi</em>, <em>Cascade and pool</em>, <em>Bioluminescent overgrowth</em>,
-<em>Room wave tank</em> and <em>Perching fireflies</em> play round a game controller that stands in the room. They
+<em>Room wave tank</em>, <em>Perching fireflies</em> and <em>Christmas room</em> play round a game controller that stands in the room. They
 run without one too.</p>
 <ul>
 <li><strong>Give it a place.</strong> While no controller has one, the effect's settings show <em>Place a controller</em>.
@@ -305,35 +341,192 @@ where you point until you let go.</li>
 </ul>
 <p>A place the camera found always wins over pointing. See
 <a href="../ambient/controller-lamps.html">Controllers as lamps</a> for all of it.</p>
+<h2 id="the-room-comes-apart">The room comes apart <a class="heading-link" href="#the-room-comes-apart" aria-label="Link to: The room comes apart"><span aria-hidden="true">#</span></a></h2>
+<p><em>The room comes apart</em> draws your room as thousands of points of light, exactly on top of itself.
+Then the points let go of the wall, drift and swirl, are pulled together into a shape that bursts,
+and every one of them falls back onto the place it came from. When the last one lands, the edges of
+the room flash. It takes about 40 seconds, and no two rounds are the same:</p>
+<ul>
+<li>the points <strong>lift off</strong>, the nearest things first;</li>
+<li>or a <strong>doorway or a picture frame</strong> swallows them, if the scan found one;</li>
+<li>or they <strong>pour off the shelves</strong> like sand and heap up on the floor, if the scan found shelves;</li>
+<li>or a <strong>wind</strong> carries them off sideways.</li>
+</ul>
+<p>It needs no camera, no controller and no music. Darken the room for the best result.</p>
+<ul>
+<li><strong>With music</strong>, the beat pushes the points, a loud passage makes the flow faster, and the turns of
+the story wait for the beat.</li>
+<li><strong>With controllers</strong> placed in the room, the points near each one circle it in the colour of its light.
+Hold a trigger to pull them in tight. Let go, or shake the controller, to throw them off. With several
+controllers, each has its share. A controller thuds softly when a crowd of points lands round it. An
+Xbox controller cannot tell that it is shaken.</li>
+<li><strong>With <em>Live camera reaction</em> on</strong>, people's shadows push the points aside.</li>
+<li><strong>With no scan</strong>, a drawn room comes apart in place of yours. On a bare wall, drifts of stars do.</li>
+</ul>
+<p>Its settings are above the ones every room effect has:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The room comes apart"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">Address</th></tr></thead>
+<tbody>
+<tr><td><em>The room's own colours</em></td><td>On, each point has the colour of its place, made stronger. Off, <em>Tint</em> and <em>Second colour</em> are used</td><td><code>/source/&lt;id&gt;/room_colors</code></td></tr>
+<tr><td><em>Second colour</em></td><td>The second of your two colours</td><td><code>/source/&lt;id&gt;/second_r</code>, <code>second_g</code>, <code>second_b</code></td></tr>
+<tr><td><em>How wild</em></td><td>From a slow drift to a storm</td><td><code>/source/&lt;id&gt;/wildness</code>, 0 to 1</td></tr>
+<tr><td><em>How many points</em></td><td>From about 3,000 to 40,000</td><td><code>/source/&lt;id&gt;/points</code>, 0 to 1</td></tr>
+<tr><td><em>Stays apart for</em></td><td>How long the room is out of its place each round</td><td><code>/source/&lt;id&gt;/apart_seconds</code>, 4 to 90</td></tr>
+</tbody></table></div>
 <h2 id="settings-and-the-physics-effects">Settings and the physics effects <a class="heading-link" href="#settings-and-the-physics-effects" aria-label="Link to: Settings and the physics effects"><span aria-hidden="true">#</span></a></h2>
 <p>A room effect's source also carries four settings, in the project file and live as
 <code>/source/&lt;id&gt;/intensity</code> (0 to 1, 0.75 when not given), <code>/source/&lt;id&gt;/audio_react</code> (how far
 the music moves it, 0 to 1, 0.5 when not given), <code>/source/&lt;id&gt;/respect_clutter</code> (stay off the
 scan's keep-dark clutter, on when not given) and <code>/source/&lt;id&gt;/camera_react</code> (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as <em>Intensity</em>,
-<em>Audio reactivity</em>, <em>Respect keep-dark clutter</em> and <em>Live camera reaction</em>, each with a <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI
-learn</a> button, under badges for the scan layers the effect reads); the first seven draw the
-same whatever they say.</p>
-<p>Four more room effects are simulations that run from the scan alone and answer to the room:
-<em>Cascade and pool</em> (<code>waterfall</code>) rains water down the wall that pools on the scan's level
-ledges and lips, runs along them and pours off their ends (faster the deeper the pool) and
-over their fronts when full; <em>Bioluminescent overgrowth</em> (<code>shadow_vines</code>) grows glowing vines
-out of the rims of the patches the projector's light never reached (and the room's corners)
-that creep along its real edges, spread until they are over most of the wall in a minute or
-two, and from then on wither and grow again; <em>Room wave tank</em> (<code>acoustic_ripples</code>) turns the wall into
-water whose waves bounce off the room's edges and ledges, slow over what stands off the wall
-and die in its <a class="term" data-term="blind-spot" href="../rig/several-cameras.html">blind spots</a>, only the crests lit; <em>Perching fireflies</em> (<code>fireflies</code>) settle on
-the tops of the ledges and in the corners, the darker the wall the better, and come to flash
-together. For all four, <em>intensity</em> sets how much there is and how bright, the beat (by
-<code>audio_react</code>) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
-controller with a place on the projector is a fountain, a sun the vines lean toward, a humming
-subwoofer or a lantern half the fireflies circle (the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a>'s light pointer stands
-in for it), and with <code>camera_react</code> on people's shadows and hands deflect the water, shed
-pollen from the vines, push waves and scatter the fireflies. With <code>respect_clutter</code> on
-(the default) nothing of them lights the scan's keep-dark clutter. A controller's value
+effects that read them, whose content panel shows them as <em>Intensity</em>, <em>Audio reactivity</em>,
+<em>Respect keep-dark clutter</em> and <em>Live camera reaction</em>, each with a <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI learn</a> button, under badges
+for the scan layers the effect reads. An effect shows only the settings it uses.</p>
+<p>Five effects are simulations that run from the scan and answer to the room.
+For all of them, <em>Intensity</em> sets how much there is and how bright, <em>Audio reactivity</em> how
+strongly they answer the music, and with <em>Respect keep-dark clutter</em> on (the default) nothing of
+them lights the scan's keep-dark clutter. With no scan, no music and no controller they still run
+by themselves.</p>
+<ul>
+<li><strong>Snow that settles</strong> (<code>snow</code>) falls in three depths and piles up in soft drifts on the ledges,
+with icicles under them. A beat makes the drifts puff and the icicles ring. Every 15 to 22
+seconds a gust blows the snow across the wall. It settles on people's shoulders.</li>
+<li><strong>Cascade and pool</strong> (<code>waterfall</code>) falls in sheets from ledge to ledge and fills a glowing pool
+on each. A beat sends a band of white water down. Every 17 to 24 seconds a flood comes down over
+every ledge.</li>
+<li><strong>Room wave tank</strong> (<code>acoustic_ripples</code>) turns the wall into water. Rings of colour bounce off the
+room's edges, which light up where a wave strikes them. Every 14 to 21 seconds a great ring runs
+in to one point and bursts back out.</li>
+<li><strong>Bioluminescent overgrowth</strong> (<code>shadow_vines</code>) grows along the room's edges and curls out over
+the wall, with leaves and flowers. A beat runs light up the stems. Every 15 to 22 seconds a wave
+of bloom opens every flower it passes.</li>
+<li><strong>Perching fireflies</strong> (<code>fireflies</code>) settle on the tops of the ledges and in the corners, the
+darker the wall the better, and come to flash together.</li>
+</ul>
+<p>With <em>Live camera reaction</em> on, people's shadows part the water, shut the flowers, push waves and
+scatter the fireflies. Snow always watches the camera. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.</p>
+<h2 id="what-each-controller-does-in-the-simulations">What each controller does in the simulations <a class="heading-link" href="#what-each-controller-does-in-the-simulations" aria-label="Link to: What each controller does in the simulations"><span aria-hidden="true">#</span></a></h2>
+<p>Every controller the camera has located changes the effect round it, in the colour of its light bar.
+Several work at once. On the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a> the light pointer stands in for one.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What each controller does in the simulations"><table class="api-table">
+<thead><tr><th scope="col">Effect</th><th scope="col">Round the controller</th><th scope="col">Its trigger</th></tr></thead>
+<tbody>
+<tr><td>Snow that settles</td><td>The snow swirls round it and melts near it</td><td>Blows a gust away from it</td></tr>
+<tr><td><a class="term" data-term="cascade-and-pool" href="#settings-and-the-physics-effects">Cascade and pool</a></td><td>The water parts round it and carries its colour down</td><td>Throws up a fountain</td></tr>
+<tr><td><a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a></td><td>It drops waves of its colour, in a pattern of its own</td><td>Makes a big splash</td></tr>
+<tr><td><a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent overgrowth</a></td><td>The stems wind round it and flower in its colour</td><td>Bursts its flowers</td></tr>
+<tr><td><a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a></td><td>Half of them circle it</td><td>Nothing more</td></tr>
+</tbody></table></div>
+<p>A controller gives a light tap when its own splash, gust or burst goes off, and when another
+controller's wave reaches it in the wave tank.</p>
+<h2 id="ten-room-wonders">Ten room wonders <a class="heading-link" href="#ten-room-wonders" aria-label="Link to: Ten room wonders"><span aria-hidden="true">#</span></a></h2>
+<p>Ten more effects that only work because lumap knows your room. Each has a quiet state that can run
+all evening, and a moment that comes by itself every 12 to 40 seconds. A pull of a located
+controller's trigger brings the moment on at once. Pick one in <strong>Design &gt; Library</strong> (filter
+<strong>Room FX</strong>), or change a room effect you already have with <strong>Effect</strong> in its content panel.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Ten room wonders"><table class="api-table">
+<thead><tr><th scope="col">Effect</th><th scope="col">What you see</th><th scope="col">What it uses of the room</th><th scope="col">The moment</th></tr></thead>
+<tbody>
+<tr><td><strong>Rising tide</strong></td><td>Glowing water at the foot of the wall, with light playing in it.</td><td>Edges, ledges</td><td>The wall floods. Foam climbs the edges, light falls through the surface, and a school of fish or a whale swims past. Puddles stay on the shelves and drip.</td></tr>
+<tr><td><strong><a class="term" data-term="blueprint" href="../ambient/automations.html#starting-from-a-blueprint">Blueprint</a></strong></td><td>A glowing pen draws your room, with arrows, notes and lengths in pixels.</td><td>Edges, ledges, corners, depth</td><td>The finished drawing lights up and unfolds toward you.</td></tr>
+<tr><td><strong>Laser sweep</strong></td><td>A thick sheet of laser light crosses the wall and bends over what stands out. The outline burns behind it and cools.</td><td>Depth, ledges, edges</td><td>A second sheet crosses the first, and they flare white where they meet.</td></tr>
+<tr><td><strong>Creeping frost</strong></td><td>Ice grows from the corners and the shadows, along the edges, then thaws. A sparkle travels through it.</td><td>Corners, <a class="term" data-term="blind-spot" href="../rig/several-cameras.html">blind spots</a>, edges, ledges</td><td>It all freezes at once, and white light cracks out along every fern.</td></tr>
+<tr><td><strong><a class="term" data-term="window-light" href="library.html#light-and-set-up">Window light</a></strong></td><td>Golden sun through a window that is not there, with leaves moving outside and dust in the light.</td><td>Depth, ledges, edges</td><td>Somebody or something goes past: a cat, a walker, birds, a balloon, a bicycle.</td></tr>
+<tr><td><strong>Hanging lanterns</strong></td><td>Glowing paper lanterns hang under the shelves and sway.</td><td>Ledges, depth, edges</td><td>A gust sets them swinging one after another, and the shadows swing with them.</td></tr>
+<tr><td><strong>Peekaboo</strong></td><td><a class="term" data-term="creature" href="creatures-and-illusions.html">Creatures</a> look out from behind the shelves and out of the shadows, and blink.</td><td>Ledges, blind spots, depth</td><td>They all come up, in a wave across the room.</td></tr>
+<tr><td><strong>Corner cobwebs</strong></td><td>Webs hang in the real corners and under the shelf ends, with glowing dew.</td><td>Corners, ledges, edges</td><td>A spider lets itself down and stops at the shelf below.</td></tr>
+<tr><td><strong>Black hole</strong></td><td>A black hole with a glowing disc in the emptiest part of the wall. Stars stream into it.</td><td>Edges</td><td>It swells, pulls the lines of the room into it, then collapses in a burst.</td></tr>
+<tr><td><strong>Thunderstorm</strong></td><td>Clouds, moonlight on the edges, and rain that breaks on your shelves and drips off them.</td><td>Depth, edges, ledges</td><td>Lightning strikes something in the room, and every real thing throws a shadow.</td></tr>
+</tbody></table></div>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> Thunderstorm lights the whole wall in sudden flashes. Two flashes are always more than
+half a second apart, whatever <em>Speed</em> says. Do not use it with anyone who is sensitive to flashing
+light.</p>
+</div>
+<p>All ten have the same settings as the effects above: tint, speed, <em>Intensity</em>, <em><a class="term" data-term="audio-reactivity" href="#settings-and-the-physics-effects">Audio reactivity</a></em>
+and <em>Respect keep-dark clutter</em>. With music, each answers the beat in its own way: the laser flares,
+the lanterns get a push, the frost creeps on, and a loud beat can start a flood or a strike.
+<em>Live camera reaction</em> works for two of them: hands and shadows melt the frost, and the creatures in
+Peekaboo duck when someone comes near.</p>
+<p>Located controllers take part, and each one does something of its own, however many there are:</p>
+<ul>
+<li><strong>Rising tide</strong>: the water heaps up under each controller and follows it.</li>
+<li><strong>Blueprint</strong>: each is marked with a cross and its number, and a line measures it to the nearest
+real edge.</li>
+<li><strong>Laser sweep</strong>: each holds an upright laser line in its <a class="term" data-term="light-bar" href="../rig/controllers.html">light bar</a>'s colour, bent by what it crosses.</li>
+<li><strong>Creeping frost</strong>: each keeps a patch of wall warm.</li>
+<li><strong>Window light</strong>: the dust glitters round each of them.</li>
+<li><strong>Hanging lanterns</strong>: the lanterns lean toward the controllers near them. A trigger also pushes the
+nearest ones hardest.</li>
+<li><strong>Peekaboo</strong>: the creatures share their looks between the controllers, and all turn to one whose
+trigger is pulled. They duck from one held close.</li>
+<li><strong>Corner cobwebs</strong>: each lights the silk near it from behind. A trigger drops the spider nearest
+that controller, and a spider runs from one that comes close.</li>
+<li><strong>Black hole</strong>: each has a hole of its own, up to four, and a trigger swells that one. Bring two
+close and they circle each other and merge into a bigger one. Move them well apart and they part.</li>
+<li><strong>Thunderstorm</strong>: lightning strikes the controllers in turn, and the shadows are thrown away from
+the one it hit.</li>
+</ul>
+<p>Hanging lanterns, Peekaboo and Corner cobwebs need a shelf, a corner or a shadow to start from. If the
+scan found none, they show nothing or very little.</p>
+<h2 id="effects-to-play-with">Effects to play with <a class="heading-link" href="#effects-to-play-with" aria-label="Link to: Effects to play with"><span aria-hidden="true">#</span></a></h2>
+<p>Five effects are made to be played with, by people, by controllers and by the music. All of them run
+by themselves too, with nobody in the room.</p>
+<ul>
+<li><strong>Bouncing light</strong>: balls of light fly about the room. What one strikes lights up in its colour, and
+the light runs on along the edge. Now and then they wind together into one point and burst.</li>
+<li><strong>Marble run</strong>: glass marbles roll along the ledges and light them. Now and then one sets off a
+cascade. A wall with next to nothing to roll along gets a run of its own, drawn in light.</li>
+<li><strong>Shadow fill</strong>: your shadow opens onto a sky of moving colour and stars, and rings of light run off
+it. In an empty room two dancers of light have the wall.</li>
+<li><strong>Shadow monsters</strong>: your shadow grows fur, horns and one face. Its eyes follow what moves, and its
+mouth opens on the beat. Now and then everybody roars. In an empty room a small choir hops about.</li>
+<li><strong><a class="term" data-term="shadow-portals" href="#light-and-relief">Shadow portals</a></strong>: see <a href="#light-and-relief">Light and relief</a> above.</li>
+</ul>
+<p>The big moment comes every 12 to 20 seconds, on the bar when music plays.</p>
+<p><strong>With controllers.</strong> Once lumap has <a href="../rig/controllers.html#locate-controller">found a controller in the
+room</a>, each one does something of its own, in the colour of its light:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Effects to play with"><table class="api-table">
+<thead><tr><th scope="col">Effect</th><th scope="col">What each controller is</th><th scope="col">Its trigger</th></tr></thead>
+<tbody>
+<tr><td>Bouncing light</td><td>a bumper that knocks balls away and gives them its colour</td><td>blows the balls off</td></tr>
+<tr><td>Marble run</td><td>a cannon that shoots marbles of its colour</td><td>shoots a handful</td></tr>
+<tr><td>Shadow fill</td><td>a dancer, and people near it take its colour</td><td>the dancer leaps</td></tr>
+<tr><td>Shadow monsters</td><td>a monster, and every eye looks at the nearest controller</td><td>the monster roars</td></tr>
+<tr><td>Shadow portals</td><td>a gate held open round it</td><td>blows embers out of the gate</td></tr>
+</tbody></table></div>
+<p>A controller gives a light tap when a ball knocks it, and when its own trigger sets something off.</p>
+<p><strong>With a camera.</strong> The camera sees you about a tenth of a second late. So the light on somebody who
+walks is put a little ahead of them and trails behind like smoke, and balls turn away just before they
+touch you. The soft pool of light on a dark wall takes the colours of the tint, but it always reads as
+bright to the camera as before, because the camera needs that light to find your shadow. With no
+camera watching there is no pool.</p>
+<h2 id="christmas-room">Christmas room <a class="heading-link" href="#christmas-room" aria-label="Link to: Christmas room"><span aria-hidden="true">#</span></a></h2>
+<p><em>Christmas room</em> dresses your own room in light. Strings of small lights run along the shelves, round
+the door and the picture frames, and hang in curves between them. Garlands and icicles hang from the
+ledges, and snow settles on them and slides off now and then. A tree with a star stands where the wall
+is barest. It needs no camera and no controller. Without a scan the strings hang from the top of the
+picture.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Christmas room"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">In a show file and live</th></tr></thead>
+<tbody>
+<tr><td><em>Christmas lights</em></td><td><em>Warm and golden</em>, <em>Coloured lights</em> or <em>White and icy</em></td><td><code>christmas_mood</code>: <code>golden</code>, <code>coloured</code> or <code>icy</code></td></tr>
+<tr><td><em>Falling snow</em></td><td>how much snow falls and lies, 0 for none</td><td><code>christmas_snow</code>, 0 to 1, 0.6 when not given</td></tr>
+<tr><td><em>Tree of light</em></td><td>a tree where the wall has room for one</td><td><code>christmas_tree</code>, on when not given</td></tr>
+<tr><td><em>Christmas visitors</em></td><td>every few minutes a sleigh far off, a robin on a shelf or a present that jumps</td><td><code>christmas_visitors</code>, on when not given</td></tr>
+</tbody></table></div>
+<ul>
+<li><strong>With a controller</strong>: a small ring of lights in its own colour turns where it stands. Pull its trigger to
+hang a bauble of that colour under it. The baubles stay while the effect runs, up to 24; the next one takes the
+place of the oldest. A pull near a shelf also shakes the snow off it.</li>
+<li><strong>Big moment now</strong>: the room goes dark for a breath, the star catches, the light runs down the tree
+and out along every string, and it snows gold. It also comes by itself every five to ten minutes, and
+at midnight on Christmas Eve by this computer's clock if the effect is on the wall then.</li>
+<li><strong>With music</strong> the light chases along the strings.</li>
+<li><strong>In quiet hours</strong>, or while the room rests, the lights sink to a glow and nobody comes by. Midnight
+on Christmas Eve still comes, softly.</li>
+</ul>
 <h2 id="colour-and-big-moments">Colour and big moments <a class="heading-link" href="#colour-and-big-moments" aria-label="Link to: Colour and big moments"><span aria-hidden="true">#</span></a></h2>
 <p>Each effect starts in a colour of its own: warm gold for the fireflies, blue for the water, green for
 the overgrowth. <em>Tint</em> changes it, and <em>Reset colour</em> in its right-click menu brings it back. An
@@ -342,12 +535,13 @@ whose colour you never changed, the colour changes with it.</p>
 <p>With music, big moments such as a bloom, a drop on the water or a wave of gold come on the beat at
 any <em><a class="term" data-term="audio-reactivity" href="#settings-and-the-physics-effects">Audio reactivity</a></em> above 0. That setting decides how big they are.</p>
 <p><em><a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a></em> flash one after another across the room, and each lights the ledge it sits on.
-About every twenty seconds a ring of light runs out through all of them, on the bar when music plays.</p>
+About every twenty seconds a ring of light runs out <a class="term" data-term="across-the-whole-room" href="whole-room.html">across the whole room</a>, on the bar when music
+plays: every edge it passes flares and cools down behind it, and every firefly on its way blazes up.</p>
 <h3 id="big-moment-now">Big moment now <a class="heading-link" href="#big-moment-now" aria-label="Link to: Big moment now"><span aria-hidden="true">#</span></a></h3>
 <p>You do not have to wait for the big moment. Choose a room effect that is on the wall and press <strong>Big
 moment now</strong> in its controls. The line under the button says what will happen, and the wall does it
-within about a quarter of a second. <em><a class="term" data-term="tesla-arcs" href="#light-and-relief">Tesla arcs</a></em>, <em><a class="term" data-term="kintsugi" href="#light-and-relief">Kintsugi</a></em>, <em>Bioluminescent overgrowth</em>,
-<em>Room wave tank</em> and <em>Perching fireflies</em> have the button; an effect with no such moment has none.</p>
+within about a quarter of a second. <em><a class="term" data-term="tesla-arcs" href="#light-and-relief">Tesla arcs</a></em>, <em><a class="term" data-term="kintsugi" href="#light-and-relief">Kintsugi</a></em>, <em><a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent overgrowth</a></em>,
+<em>Room wave tank</em>, <em>Perching fireflies</em> and <em>Christmas room</em> have the button; an effect with no such moment has none.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Big moment now"><table class="api-table">
 <thead><tr><th scope="col">From</th><th scope="col">How</th></tr></thead>
 <tbody>
@@ -369,7 +563,7 @@ so the wall never flashes more than three times a second.</li>
 </ul>
 <h2 id="for-developers-see-every-effect-without-a-projector">For developers: see every effect without a projector <a class="heading-link" href="#for-developers-see-every-effect-without-a-projector" aria-label="Link to: For developers: see every effect without a projector"><span aria-hidden="true">#</span></a></h2>
 <p>This draws the effects in a drawn test room and writes one picture for each effect and scene (silent,
-beat, people, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
+beat, people, one lamp, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
 frame took.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="cargo run --release -p lumap-session --features test-sandbox --example room_fx_sheets -- C:/some/folder fireflies --scene beat">Copy</button><pre tabindex="0"><code class="language-text">cargo run --release -p lumap-session --features test-sandbox --example room_fx_sheets -- C:/some/folder fireflies --scene beat</code></pre></div>
 <p>Leave out the effects to draw them all, and <code>--scene</code> to draw every scene. The folder must be outside
@@ -384,8 +578,38 @@ often it flashes. It needs an <code>ffmpeg</code> with <code>libx264</code>, whi
 For a thing in <code>shelf/&lt;id&gt;/</code> leave out <code>--out</code> and the film goes beside its <code>thing.toml</code>; the <code>[film]</code> part of that file says what to
 show (see the top of <code>crates/lumap-session/examples/shelf_film/film.rs</code>). <code>cargo xtask check-shelf-films</code>
 names the films that are missing, too heavy or older than their thing.</p>
-<p>What the effects share (glow, light on real edges, afterglow, easing, the clock of big moments) is in
-<code>room_fx/fx_kit.rs</code> and <code>paint/light.rs</code> in <code>crates/lumap-vision/src</code>.</p>
+<p><code>--against C:/older/folder</code> says how far each picture is from the one of the same name made earlier,
+to check that a change meant to be only faster looks the same. <code>-- --time</code> draws nothing: it times
+each shared part alone at 960 by 540, the best of twelve runs beside the median. Trust the best on a
+busy computer.</p>
+<h3 id="what-the-effects-share">What the effects share <a class="heading-link" href="#what-the-effects-share" aria-label="Link to: What the effects share"><span aria-hidden="true">#</span></a></h3>
+<p>Glow, light on real edges, afterglow, easing and the clock of big moments are in <code>room_fx/fx_kit.rs</code>
+and <code>paint/light.rs</code> in <code>crates/lumap-vision/src</code>. An effect makes its <code>RoomEdges</code>, <code>Afterglow</code>,
+<code>Bloom</code> and <code>BigMoments</code> once, when it is made. A frame then goes in this order:</p>
+<ol>
+<li><code>afterglow.fade(dt, seconds)</code>, so last frame's light cools before new light goes on.</li>
+<li><code>moments.step(dt, drive.hit())</code>, true on the one frame a big moment starts.</li>
+<li><code>light::begin(out, width, height)</code>, which clears the frame to black.</li>
+<li><code>light_edges_near(&amp;mut afterglow, &amp;edges, ..)</code> where something touches the room, and
+<code>light_edges_passed</code> for a wave that takes in all of it.</li>
+<li><code>afterglow.draw(out)</code>.</li>
+<li><code>light::add</code> and <code>light::radial_add</code> for everything else. They add up where they cross.</li>
+<li><code>bloom.finish(out, 1.0)</code>, in place of <code>light::finish</code> and never as well as it.</li>
+<li><code>nature::apply_clutter_mask</code>, last.</li>
+</ol>
+<p>Four things that go wrong easily:</p>
+<ul>
+<li><a class="term" data-term="mask" href="masks-and-pins.html">Mask</a> the clutter after the bloom. The glow and the lit edges do not know where the clutter is, so
+a mask before them lets light spill back onto it.</li>
+<li>Use <code>drive.hit()</code> to decide when something happens, and <code>drive.beat</code> or the sound level to decide
+how big it is. <code>beat</code> follows <em><a class="term" data-term="audio-reactivity" href="#settings-and-the-physics-effects">Audio reactivity</a></em>, so a test on it never passes at a low setting.</li>
+<li><code>render</code> takes <code>&amp;mut self</code>, because the afterglow and the bloom keep their buffers.</li>
+<li><code>BigMoments</code> counts bars of four from the first beat it hears, which may not be the song's own
+first beat.</li>
+</ul>
+<p><code>fields.anchors.rails()</code> and <code>points()</code> give only what the scan is sure of. A ledge it doubts may be a
+shadow or paint, so nothing should land on it. Doubted ones are still in <code>anchors.ledges</code> and
+<code>anchors.lips</code>, with <code>sure</code> false.</p>
 <p>A new effect gets the button by a sentence in <code>crates/lumap-core/src/project/room_moment.rs</code>. A press
 reaches the effect as a trigger pulse and as a beat of <code>fx_kit::CALLED</code>, which <code>BigMoments::step</code>
 answers whatever its own clock says. A test in <code>lumap-session</code> fails when an effect with a sentence
@@ -400,11 +624,11 @@ with music</em>. When a scan's unreached-shadow <a class="term" data-term="mask"
 object, the glow starts past the shadow edge and balances the opposite side so the strip reads
 evenly all around.</p>
 <h2 id="dome-over-your-mug">Dome over Your Mug <a class="heading-link" href="#dome-over-your-mug" aria-label="Link to: Dome over Your Mug"><span aria-hidden="true">#</span></a></h2>
-<p><em>Dome over Your Mug</em> (Design &gt; <em><a class="term" data-term="library" href="library.html">Library</a></em> under <em>Creatures &amp; 3D</em>) places a thin glass dome with a
-wall-side wooden foot around one mapped object surface (such as a mug on a shelf). Particles stay
-inside the dome, occlude behind the object, light up in front, drift along the object's top edge,
-and swirl when shaken by a controller, <em>Shake dome</em>, musical bars, <code>/source/&lt;id&gt;/shake</code>, or a hand
-passing through. See <a href="creatures-and-illusions.html#dome-over-your-mug">Mote and 3D illusions</a>.</p>
+<p><em>Dome over Your Mug</em> (Design &gt; <em><a class="term" data-term="library" href="library.html">Library</a></em> under <em>Creatures &amp; 3D</em>) stands a glass snow globe on a
+wooden foot round one mapped object, such as a mug on a shelf. Its snow lies on the object's own
+top edge and flies up when you shake a controller, press <em>Shake dome</em>, set <code>/source/&lt;id&gt;/shake</code> or
+pass a hand through it.
+See <a href="creatures-and-illusions.html#dome-over-your-mug">Mote and 3D illusions</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

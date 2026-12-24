@@ -487,12 +487,12 @@ Also: lightbar.
 
 More about it: [Controllers](../rig/controllers.md).
 
-Used on: [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Players and their controllers](../interactive/players.md), [The room games, one by one](../interactive/each-game.md), [OSC addresses](osc.md).
+Used on: [Room effects](../design/room-effects.md), [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Players and their controllers](../interactive/players.md), [The room games, one by one](../interactive/each-game.md).
 
 <details>
-<summary>and 5 more</summary>
+<summary>and 6 more</summary>
 
-[What's new in lumap 0.14](whats-new/0-14.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[OSC addresses](osc.md), [What's new in lumap 0.14](whats-new/0-14.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -624,8 +624,6 @@ How soft the edge of a mask is, in percent. 0 is a hard edge.
 
 More about it: [Masks and pins](../design/masks-and-pins.md).
 
-Used on: [The content library](../design/library.md).
-
 ### pin
 
 A named spot of the real wall, such as a light switch, marked on a surface so that content can be aimed at it. (The number a phone asks for is the PIN.)
@@ -642,7 +640,7 @@ Also: Magic Wand.
 
 More about it: [Pick surfaces from the scan](../design/picking-surfaces.md).
 
-Used on: [The canvas](../design/canvas.md), [What's new in lumap 0.12](whats-new/0-12.md).
+Used on: [How a scan works](../rig/scan-details.md), [The canvas](../design/canvas.md), [What's new in lumap 0.12](whats-new/0-12.md).
 
 ### Find surfaces
 
@@ -756,7 +754,7 @@ One picture laid over every surface in the room, each showing the part where it 
 
 More about it: [The whole room](../design/whole-room.md).
 
-Used on: [The content library](../design/library.md).
+Used on: [The content library](../design/library.md), [Room effects](../design/room-effects.md).
 
 ## Content
 
@@ -1321,9 +1319,9 @@ More about it: [The Calibration Studio](../rig/calibration-studio.md).
 Used on: [Projectors and displays](../rig/projectors.md), [Several cameras](../rig/several-cameras.md), [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [The canvas](../design/canvas.md), [Pick surfaces from the scan](../design/picking-surfaces.md).
 
 <details>
-<summary>and 3 more</summary>
+<summary>and 2 more</summary>
 
-[Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [The go-live check](../perform/go-live-check.md).
+[Room effects](../design/room-effects.md), [The go-live check](../perform/go-live-check.md).
 
 </details>
 
@@ -1690,6 +1688,54 @@ More about it: [Room effects](../design/room-effects.md#settings-and-the-physics
 
 Used on: [Controllers as lamps](../ambient/controller-lamps.md).
 
+### Rising tide
+
+A room effect: the wall floods, and the water laps and foams at the room's real edges.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+### Laser sweep
+
+A room effect: a line of laser light crosses the room, bends over what stands out and leaves its shape glowing.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+### Creeping frost
+
+A room effect: ice grows out of the corners and shadows and along the real edges, then thaws.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+### Hanging lanterns
+
+A room effect: paper lanterns hang from the real shelves and light the wall under them.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+### Peekaboo
+
+A room effect: pairs of eyes look out from behind the shelves and out of the shadows.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+### Corner cobwebs
+
+A room effect: webs are spun in the real corners, and a spider lets itself down from them.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+### Black hole
+
+A room effect: a hole opens in the emptiest part of the wall and bends the room's own edges towards it.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+### Thunderstorm
+
+A room effect: lightning runs through the room from front to back, and the real things throw hard shadows.
+
+More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
 ### Christmas room
 
 A room effect: strings of light, garlands and snow dress your own shelves, door and frames, and a tree of light stands where the wall is barest.
@@ -1719,6 +1765,12 @@ More about it: [Room effects](../design/room-effects.md#christmas-room).
 A sleigh, a robin or a jumping present that comes by in Christmas room every few minutes.
 
 More about it: [Room effects](../design/room-effects.md#christmas-room).
+
+### The room comes apart
+
+A room effect: your room is drawn in thousands of points of light on top of itself, flies apart, and lands again on the same places.
+
+More about it: [Room effects](../design/room-effects.md#the-room-comes-apart).
 
 ### Letters
 
@@ -2018,7 +2070,7 @@ A look. Sun through a window that is not there, leaf shadows stirring in it, sla
 
 More about it: [The content library](../design/library.md#light-and-set-up).
 
-Used on: [Looks](../design/looks.md).
+Used on: [Looks](../design/looks.md), [Room effects](../design/room-effects.md).
 
 ### CRT phosphor
 
@@ -2399,7 +2451,7 @@ A ready-made automation. Add it and lumap fits it to your show.
 
 More about it: [Automations](../ambient/automations.md#starting-from-a-blueprint).
 
-Used on: [The lab](../developers/lab.md).
+Used on: [Room effects](../design/room-effects.md), [The lab](../developers/lab.md).
 
 ### trigger
 
@@ -2949,12 +3001,12 @@ A stored state of the whole show: every surface's strength, the master, the room
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Scan the room](../rig/scan.md), [Surfaces](../design/surfaces.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Scan the room](../rig/scan.md), [Surfaces](../design/surfaces.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md).
 
 <details>
-<summary>and 35 more</summary>
+<summary>and 36 more</summary>
 
-[Clocks](../design/clocks.md), [Room effects](../design/room-effects.md), [Make the room look good when nothing is on](../ambient/first-evening.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Automations, tries and Undo](../ambient/automation-undo.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [Setlists](../perform/setlists.md), [Record the show](../perform/recording.md), [Takes and beat cut](../perform/beat-cut.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.15](whats-new/0-15.md), [Build on lumap](../developers/build-on-lumap.md), [Unity, step by step](../developers/unity.md), [The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md), [Platforms](platforms.md).
+[Widgets](../design/widgets.md), [Clocks](../design/clocks.md), [Room effects](../design/room-effects.md), [Make the room look good when nothing is on](../ambient/first-evening.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Automations, tries and Undo](../ambient/automation-undo.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [Setlists](../perform/setlists.md), [Record the show](../perform/recording.md), [Takes and beat cut](../perform/beat-cut.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.15](whats-new/0-15.md), [Build on lumap](../developers/build-on-lumap.md), [Unity, step by step](../developers/unity.md), [The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md), [Platforms](platforms.md).
 
 </details>
 
@@ -3405,12 +3457,12 @@ The language of music keyboards and fader boxes. lumap can follow such a box's b
 
 More about it: [OSC and MIDI](../perform/control.md#midi-learn).
 
-Used on: [Surfaces](../design/surfaces.md), [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Clocks](../design/clocks.md), [Room effects](../design/room-effects.md), [Game Mode and Room Breaker](../interactive/game-mode.md).
+Used on: [Surfaces](../design/surfaces.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Clocks](../design/clocks.md), [Room effects](../design/room-effects.md).
 
 <details>
-<summary>and 8 more</summary>
+<summary>and 9 more</summary>
 
-[The Perform console](../perform/console.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [When something fails in a show](../perform/when-something-fails.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md).
+[Game Mode and Room Breaker](../interactive/game-mode.md), [The Perform console](../perform/console.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [When something fails in a show](../perform/when-something-fails.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -3767,13 +3819,21 @@ Used on: [Phone remote](../interactive/phone-remote.md).
 
 ### Warmth
 
-Colour temperature in Kelvin (1800 to 6500 K) for white and solid Light tiles, from deep candlelight to neutral daylight.
+How warm a light burns, in kelvin (1800 to 6500 K): lower is redder, like a candle; higher is whiter, like daylight.
 
 Also: Warmth (K).
 
 More about it: [The content library](../design/library.md#light-and-set-up).
 
 Used on: [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Lamplight
+
+A light in the Library: bright where the lamp would be, redder as it fades, and black before the surface's edge.
+
+Also: Table lamp, Candle glow, Picture light, Soft wash.
+
+More about it: [The content library](../design/library.md#light-and-set-up).
 
 ### Tool stage
 

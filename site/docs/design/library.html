@@ -195,6 +195,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#light-and-set-up">Light and Set up</a></li>
           <li class="level-3"><a href="#borrow-a-colour">Borrow a Colour</a></li>
+          <li class="level-2"><a href="#a-lights-settings">A light's settings</a></li>
           <li class="level-2"><a href="#a-looks-own-settings">A look's own settings</a></li>
         </ul>
       </nav>
@@ -213,15 +214,18 @@ takes a name, or what the evening is for: <em>party</em>, <em>calm</em>, <em>chr
 <p>Solid light tiles and alignment patterns live in two clear sections, with a <code>one surface</code> or
 <code>whole projector</code> tag on each tile:</p>
 <ul>
-<li><strong>Light:</strong> <em>White</em> and solid colours default to soft edges (<code>Soft edge</code>, <code>0</code> to <code>40 %</code> of the
-shorter side, default <code>15 %</code>) and Kelvin <strong>Warmth</strong> (<code>1800</code> to <code>6500</code> K, default <code>3000</code> K) so
-projected light <a class="term" data-term="feather" href="masks-and-pins.html">feathers</a> smoothly to black instead of drawing a sharp rectangle edge. <strong><a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last
+<li><strong>Light:</strong> light with no lamp in sight. <strong>Lamplight</strong> is a lamp close to the wall, <strong>Table
+lamp</strong> throws light up and down from a shade, <strong>Candle glow</strong> flickers from a candle just out of
+sight, <strong>Picture light</strong> falls from above, and <strong>Soft wash</strong> fills the whole surface evenly.
+Each is bright where the lamp would be, redder as it fades, and black before the surface's edge.
+Press a tile to put it on the selected surface and press it again to take it off; a light keeps
+its settings (<a href="#a-lights-settings">A light's settings</a>). <strong><a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last
 Light</a></strong> is a sunset to fall asleep by, which stays dark until morning or until the time you ask
 (<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>), and <strong>Borrow a
 Colour</strong> takes the colour of a thing you hold up to the wall (see below).
 <strong><a class="term" data-term="hidden-strip-lights" href="room-effects.html#hidden-strip-lights">Hidden Strip Lights</a></strong> spills a soft glow out from behind one mapped shelf or picture while
 the object itself stays dark (<a class="term" data-term="room-effect" href="room-effects.html#hidden-strip-lights">Room effects</a>).
-The look <em>Window light</em> (in <em>Looks</em>, <em>Facade</em>) lays light from a window that is not there
+The look <em>Window light</em> (in <em>Looks</em>, <em>Facade</em>, and in <em>Light</em>) lays light from a window that is not there
 on a plain wall: a soft, slanted patch of four panes with leaf shadows stirring in it, as the
 sun would throw it at that hour. It is low, pink and stretched in the morning, short and
 white at midday, long and orange before sunset; after dark it is faint street light through
@@ -284,6 +288,24 @@ illusion</a>, a pattern, the camera, content in the show) offers <em>Apply to se
 across the whole room</em>) and <em>Inspect settings...</em>; content from a file adds <em>Make unique</em> (a
 copy with its own settings for the selected surfaces), <em>Relink file...</em> and <em>Open containing
 folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.</p>
+<h2 id="a-lights-settings">A light's settings <a class="heading-link" href="#a-lights-settings" aria-label="Link to: A light's settings"><span aria-hidden="true">#</span></a></h2>
+<p>Select a surface with a light on it. The panel on the right has its settings, and each drag is one
+Undo step. With several surfaces selected, all their lights change together.</p>
+<ul>
+<li><strong>Brightness</strong>: how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.</li>
+<li><strong><a class="term" data-term="warmth" href="#light-and-set-up">Warmth</a></strong>: lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.</li>
+<li><strong>Softness</strong>: how gently it fades.</li>
+<li><strong>Controllers match this light</strong>: a controller in the hand glows in the light's colour and at its
+brightness, and flickers with the candle. It goes back to its own light when the light leaves the
+wall, and when a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or a person sets the lamp to something else. <em>Match this light again</em> gives
+it back. One light at a time has the controllers.</li>
+</ul>
+<p>Cues store the first three, and OSC and <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> set all four: right-click a slider, or see
+<a href="../reference/osc.html#source">OSC addresses</a>.</p>
+<p>During the <em>Evening wind-down</em> a light warms itself and stays clear, where the rest of the picture
+is tinted amber. With <em>Reduce motion</em> on, every light holds still.</p>
+<p>A show saved with the older flat lights (<em>White</em>, <em>Warm amber</em>, <em>Candlelight</em>, <em>Daylight</em>) opens
+and looks as it did. They have these settings too.</p>
 <h2 id="a-looks-own-settings">A look's own settings <a class="heading-link" href="#a-looks-own-settings" aria-label="Link to: A look's own settings"><span aria-hidden="true">#</span></a></h2>
 <p>Pick a look on a surface and its settings show <em>Animation speed</em>, <em>Tint</em> and <em>Move with the
 music</em>. They stay as you set them when you choose the look again or put it on another surface;
