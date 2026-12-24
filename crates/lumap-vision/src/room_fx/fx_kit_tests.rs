@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::image::Gray;
-use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
+use crate::room_fx::nature::fixture::{clear_is_black, fields, lit};
 use crate::room_fx::{AcousticRipples, Drive, Kintsugi, LightDrive, ShadowVines};
 
 /// An 80 by 40 wall with one edge along row 20.
@@ -13,7 +13,7 @@ fn wall() -> RoomFields {
 
 #[test]
 fn edges_light_near_the_point_and_nowhere_else() {
-    let f = wall();
+    let f = RoomEdges::new(&wall());
     let mut out = Rgba::default();
     light::begin(&mut out, 80, 40);
     let gold = [1.0, 0.7, 0.2, 1.0];
@@ -34,7 +34,7 @@ fn edges_light_near_the_point_and_nowhere_else() {
     light_edges_near(&mut out, &f, [f32::NAN, 16.0], gold, 20.0, 8.0);
     light_edges_near(&mut out, &f, [40.0, 16.0], gold, f32::INFINITY, 8.0);
     light_edges_near(&mut out, &f, [40.0, 2.0], gold, 10.0, 8.0);
-    light_edges_near(&mut out, &RoomFields::default(), [1.0; 2], gold, 9.0, 8.0);
+    light_edges_near(&mut out, &RoomEdges::default(), [1.0; 2], gold, 9.0, 8.0);
     assert_eq!(lit(&out), 0);
 }
 
@@ -63,8 +63,10 @@ fn an_afterglow_lasts_the_same_at_30_and_60_frames_a_second() {
     let mut glow = Afterglow::new(4, 2);
     glow.shine(9, 0, [1.0; 4]);
     glow.shine(0, 0, [f32::NAN; 4]);
-    assert!(!glow.warm);
+    assert!(glow.warm.is_empty());
     glow.shine(0, 0, [1.0; 4]);
+    glow.shine(0, 0, [0.5; 4]);
+    assert_eq!(glow.warm, [0], "a pixel is kept once");
     glow.fade(f32::NAN, 0.4);
     assert_eq!(glow.at(0, 0), [1.0; 4]);
     let mut out = Rgba::default();
@@ -72,7 +74,7 @@ fn an_afterglow_lasts_the_same_at_30_and_60_frames_a_second() {
     glow.draw(&mut out);
     assert_eq!((out.get(0, 0), lit(&out)), ([255; 4], 1));
     glow.fade(10.0, 0.4);
-    assert!(!glow.warm && glow.at(0, 0) == [0.0; 4], "cold is black");
+    assert!(glow.warm.is_empty() && glow.at(0, 0) == [0.0; 4], "cold");
 }
 
 #[test]
@@ -259,23 +261,28 @@ fn a_beat_starts_a_wave_of_gold_at_the_default_reactivity() {
 }
 
 #[test]
-fn doubted_ledges_are_left_out_and_nothing_is_copied_when_there_are_none() {
-    let sure = feature(FeatureKind::Ledge, 0.1, 0.3, 0.9, 0.32);
-    let doubted = RoomFeature {
-        sure: false,
-        ..feature(FeatureKind::Ledge, 0.1, 0.7, 0.9, 0.72)
+fn a_wave_lights_the_edges_at_its_front_and_no_others() {
+    let edges = RoomEdges::new(&wall());
+    let gold = [1.0, 0.7, 0.2, 1.0];
+    let wave = |reach: f32, width: f32| {
+        let mut out = Rgba::default();
+        light::begin(&mut out, 80, 40);
+        light_edges_passed(&mut out, &edges, [10.0, 20.5], gold, reach, width);
+        out
     };
-    let corner = RoomFeature {
-        sure: false,
-        ..feature(FeatureKind::Corner, 0.1, 0.3, 0.12, 0.32)
-    };
-    let all = [sure.clone(), doubted, corner.clone()];
-    let whole = Arc::new(fields((80, 40), None, None, None, &all));
-    assert_eq!(whole.anchors.rails().count(), 2);
-    let kept = sure_only(&whole, &all);
-    assert_eq!(kept.anchors.rails().count(), 1);
-    assert_eq!(kept.anchors.ledges[0], whole.anchors.ledges[0]);
-    assert_eq!(kept.anchors.corners.len(), 1, "a corner is a place still");
-    assert_eq!(kept.edge_dt, whole.edge_dt);
-    assert!(Arc::ptr_eq(&sure_only(&whole, &[sure, corner]), &whole));
+    let out = wave(40.0, 10.0);
+    assert!(clear_is_black(&out));
+    let front = out.get(48, 20)[3];
+    assert!(front > 200 && front > out.get(42, 20)[3], "{front}");
+    assert_eq!(out.get(52, 20), [0; 4], "not there yet");
+    assert_eq!(out.get(25, 20), [0; 4], "gone by");
+    assert_eq!(out.get(48, 10), [0; 4], "no edge there");
+    for (reach, width) in [
+        (0.0, 5.0),
+        (9.0, 0.0),
+        (f32::INFINITY, 5.0),
+        (f32::NAN, 5.0),
+    ] {
+        assert_eq!(lit(&wave(reach, width)), 0, "{reach}, {width}");
+    }
 }

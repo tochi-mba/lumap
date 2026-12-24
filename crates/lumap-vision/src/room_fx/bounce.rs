@@ -288,7 +288,7 @@ impl Bounce {
         let tone = colour_of(rgb, hit.tone, hit.lent);
         let hard = (hit.speed as f32 * 0.95).clamp(0.25, 1.0);
         let lit = [tone[0], tone[1], tone[2], strength * hard];
-        light_edges_near(&mut self.glow, fields, at, lit, 0.3 * h, 0.1 * h);
+        light_edges_near(&mut self.glow, &super::fx_kit::RoomEdges::new(fields), at, lit, 0.3 * h, 0.1 * h);
         self.wave(at, tone, 0.8 * hard, (0.25 + 0.4 * hard) * h);
         self.ripple(at, tone, (0.05 + 0.09 * hard) * h, 0.75 * hard, RIPPLE);
         let n = (3.0 + 7.0 * hard) as usize;

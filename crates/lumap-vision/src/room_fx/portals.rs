@@ -433,7 +433,7 @@ impl ShadowPortals {
     fn flash(&mut self, fields: &RoomFields, at: [f32; 2], r: f32, rgb: [f32; 3], strength: f32) {
         let h = self.height as f32;
         let lit = [rgb[0], rgb[1], rgb[2], strength];
-        light_edges_near(&mut self.glow, fields, at, lit, 2.2 * r, 0.8 * r);
+        light_edges_near(&mut self.glow, &super::fx_kit::RoomEdges::new(fields), at, lit, 2.2 * r, 0.8 * r);
         self.waves.start(Wave {
             at,
             rgb,

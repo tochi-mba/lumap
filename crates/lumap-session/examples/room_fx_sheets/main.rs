@@ -4,14 +4,17 @@
 //! ```text
 //! cargo run --release -p lumap-session --features test-sandbox --example room_fx_sheets -- \
 //!     C:/some/folder [fireflies snow ...] [--scene beat] [--at 1,3,6,10,15,20]
-//!     [--brightest] [--color 1,1,1] [--jobs 1] [--film 20]
+//!     [--brightest] [--color 1,1,1] [--jobs 1] [--film 20] [--against C:/older/folder]
+//! ... -- --time
 //! ```
 //!
 //! `--film 20` writes twenty seconds of each as an `.mp4` instead of a sheet, through the
 //! `ffmpeg` on the path.
 //! With no effect named it draws them all, and with no `--scene` every scene. `--brightest`
 //! takes the brightest frame between each moment and the one before it, so a flash is not
-//! missed. Timings are only fair with `--jobs 1` on a quiet computer. The folder must be
+//! missed. `--against` says how far each sheet is from the one of the same name in an older
+//! folder. `--time` draws nothing and times the shared parts one by one. Timings are only fair
+//! with `--jobs 1` on a quiet computer. The folder must be
 //! outside the repository. A new `RoomEffect` is picked up from `RoomEffect::ALL`.
 
 use anyhow::{bail, Context, Result};
@@ -22,6 +25,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
+
+mod timing;
 
 /// The moments on a sheet, in seconds, unless asked otherwise.
 const MOMENTS: [f64; 6] = [1.0, 3.0, 6.0, 10.0, 15.0, 20.0];
@@ -37,6 +42,7 @@ struct Asked {
     brightest: bool,
     film: Option<f64>,
     color: Option<[f32; 4]>,
+    against: Option<PathBuf>,
     jobs: usize,
 }
 
@@ -69,6 +75,7 @@ fn asked() -> Result<Asked> {
         brightest: false,
         film: None,
         color: None,
+        against: None,
         jobs: std::thread::available_parallelism().map_or(1, usize::from),
     };
     while let Some(arg) = args.next() {
@@ -90,6 +97,7 @@ fn asked() -> Result<Asked> {
             }
             "--film" => out.film = Some(value()?.parse::<f64>()?.clamp(1.0, 600.0)),
             "--jobs" => out.jobs = value()?.parse::<usize>()?.max(1),
+            "--against" => out.against = Some(PathBuf::from(value()?)),
             "--brightest" => out.brightest = true,
             wanted => {
                 let found = RoomEffect::ALL.into_iter().find(|e| name(*e) == wanted);
@@ -236,14 +244,22 @@ fn film(asked: &Asked, stage: &Stage, effect: RoomEffect, scene: Scene) -> Resul
         shots.extend(best.take().map(|(_, f)| f));
     }
     let file = format!("{}-{}.png", name(effect), scene.name());
-    sheet(&shots).save(asked.folder.join(&file))?;
+    let made = sheet(&shots);
+    made.save(asked.folder.join(&file))?;
+    let apart = match &asked.against {
+        Some(old) => {
+            let (most, count) = timing::difference(&made, &old.join(&file))?;
+            format!("; at most {most} of 255 from the older one, {count} pixels by over 1")
+        }
+        None => String::new(),
+    };
     took.sort_by(f64::total_cmp);
     let at = |share: f64| {
         let i = (took.len().saturating_sub(1)) as f64 * share;
         took.get(i as usize).copied().unwrap_or(0.0)
     };
     Ok(format!(
-        "{file}: {:.1} ms a frame, {:.1} ms at worst (19 in 20 under {:.1})",
+        "{file}: {:.1} ms a frame, {:.1} ms at worst (19 in 20 under {:.1}){apart}",
         at(0.5),
         at(1.0),
         at(0.95)
@@ -252,6 +268,10 @@ fn film(asked: &Asked, stage: &Stage, effect: RoomEffect, scene: Scene) -> Resul
 
 #[allow(clippy::print_stdout)]
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--time") {
+        timing::run(&Stage::new());
+        return Ok(());
+    }
     let asked = asked()?;
     ready(&asked.folder)?;
     let stage = Stage::new();

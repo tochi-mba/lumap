@@ -10,7 +10,6 @@
 use super::{fields, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
-use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{self, AcousticRipples, Drive, Fireflies, ShadowVines, Waterfall};
 use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
@@ -115,7 +114,7 @@ pub(super) fn render(
     if slot.as_ref().is_none_or(|n| n.effect != look.effect) {
         let fields = inputs.scan.as_ref().map_or_else(
             || Arc::new(blank(size)),
-            |scan| sure_only(&fields::fields_for(scan, size), &scan.features),
+            |scan| fields::fields_for(scan, size),
         );
         *slot = Some(Nature::new(look.effect, fields));
     }
