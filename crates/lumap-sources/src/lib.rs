@@ -32,6 +32,7 @@ pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
 pub mod pet;
+pub mod pet_draw;
 pub mod phase;
 mod pool;
 mod pulse;

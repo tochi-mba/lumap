@@ -7,7 +7,7 @@ use super::super::super::{Editor, Selection};
 use eframe::egui::{self, RichText};
 use lumap_core::companion::CellState;
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
-use lumap_core::pet::PetConfig;
+use lumap_core::pet::{PetConfig, PetKind};
 use lumap_core::project::SourceKind;
 
 /// The Interactive workspace heading.
@@ -76,7 +76,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
     );
     ui.horizontal_wrapped(|ui| {
         if ui.button(ADD_PET).clicked() {
-            add(editor, SourceKind::Pet(PetConfig::default()));
+            add(editor, SourceKind::Pet(PetConfig::of_kind(PetKind::Mote)));
         }
         if ui.button(ADD_ILLUSION).clicked() {
             let viewpoint = editor

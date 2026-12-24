@@ -260,20 +260,9 @@ fn draw_pet_preview(painter: &egui::Painter, img: Rect) {
         Stroke::new(1.0, crate::theme::LINE),
         egui::StrokeKind::Inside,
     );
-    let c = img.center();
-    let r = img.height() * 0.30;
-    painter.circle_filled(c, r, crate::theme::SIGNAL.linear_multiply(0.24));
-    painter.circle_stroke(c, r, Stroke::new(1.6, crate::theme::SIGNAL));
-    painter.circle_filled(
-        Pos2::new(c.x - r * 0.35, c.y - r * 0.1),
-        2.2,
-        crate::theme::TEXT,
-    );
-    painter.circle_filled(
-        Pos2::new(c.x + r * 0.35, c.y - r * 0.1),
-        2.2,
-        crate::theme::TEXT,
-    );
+    // The real drawing, alive: what a click puts on the wall.
+    let pet = lumap_core::pet::PetConfig::of_kind(lumap_core::pet::PetKind::Mote);
+    super::pet_pictures::paint(painter, img.shrink(1.0), &pet, true);
 }
 
 fn draw_illusion_preview(

@@ -286,6 +286,7 @@ impl SourceCore {
                 | SourceKind::Clock { .. }
                 | SourceKind::Widget(_)
                 | SourceKind::Solid { .. }
+                | SourceKind::Pet(_)
         );
         if shaped && src.set_shown_place(crate::shown_place(project, id)) && !src.is_live() {
             if let Some(frame) = src.frame(time) {

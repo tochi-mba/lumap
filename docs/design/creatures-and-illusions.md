@@ -19,6 +19,51 @@ them all, and *Ledge to walk* picks one (*Choose a ledge* until you do). Without
 **Scan this projector** under it; without a ledge it says *The scan found no ledge under the surface
 Mote is on.* Addresses: `/source/<id>/pose`, `mood` (by name), `position`, `scale`, `patrol`.
 
+### Make it yours
+
+The pet's settings start with what it looks like. It changes on the wall as you choose, and each
+choice is one step to undo.
+
+- **Kind:** eleven small pictures: *Mote*, *Cat*, *Dog*, *Bunny*, *Dragon*, *Owl*, *Axolotl*,
+  *Slime*, *Ghost*, *Octopus* and *Robot*. Each has its own way of going along and its own trick:
+  the owl hops and turns its head right round, the slime presses itself flat and shoots up, the
+  ghost thins out until you see through it, the octopus reaches arm over arm.
+- **Surprise me:** a whole new pet, with colours that go together, clothes and a name. *Back to
+  plain* gives every part back to the kind.
+- **Parts:** *Ears or horns*, *Tail*, *Eyes*, *Pet pattern*, *Made of* (its own covering, *Light*
+  or *Neon line*), *Hat*, *Round its neck* and *Glasses*. Only parts that fit the kind are offered.
+  A part you chose is kept when you change the kind, and used again when it fits.
+- **Colours:** *Pet colour*, *Second colour* (belly, marks and ears) and *Glow colour* (its light and
+  its clothes; clothes that would not show on the coat take another colour).
+- **Shape:** *Round to long*, and a size from *Baby* to *Giant*.
+- **Pet name:** what lumap calls it in lists.
+
+A show made before the new kinds keeps the first Mote, exactly as it was. Its settings say so;
+pick a kind to make it one of the new pets.
+
+### What it does
+
+*Pose* is *By itself* for a new pet; *Idle*, *Walk*, *Sit*, *Leap*, *Sleep* and *Greet* keep it at one
+thing, right where it stands. *Mood* (*Calm*, *Playful*, *Curious*, *Sleepy*) sets how briskly it
+walks and how often it rests. *Path* is where it starts along its path, *Scale* its height as a share
+of its surface's shorter side, and *Patrol speed* how fast it walks (0 keeps it in one place).
+
+*Path waypoints* draw its path (*+ Waypoint*, *Reset path*, an x and y per point, and a button that
+says *Remove waypoint* for each; with none it walks a flat ledge near the bottom). After a scan,
+*Snap path to scanned ledge* puts its path on the longest ledge under its surface, *Roam every ledge*
+walks them all and leaps between them, and *Ledge to walk* picks one (*Choose a ledge* until you do).
+Without a scan or a ledge the button is greyed out and says why (*Scan this projector in Rig first,
+...*, *The scan found no ledge under the surface Mote is on.*).
+
+### From a rule or another app
+
+Rules and OSC can change a pet. By name: `/source/<id>/kind`, `pose`, `mood`, `ears`, `tail`, `eyes`,
+`pattern`, `made_of`, `hat`, `neck` and `name`. The value is the choice as its list shows it, such as
+`top hat` (`fur` for its own covering); `own` gives ears, tail, eyes or pattern back to the kind, and
+the kind `classic` is the first Mote. By number: `position`, `scale`, `patrol`, `body` (0 round, 1
+long), `glasses` (0 or 1), `color/r`, `second/r`, `glow/r` (and `g`, `b`), and `surprise`, where each
+number is always the same whole pet. Set `kind` first on a first Mote: it has no parts of its own.
+
 ## 3D illusions
 
 An object drawn so it looks solid from one seat: *3D Globe* (a turning banded sphere),

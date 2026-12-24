@@ -342,6 +342,7 @@ mod pads_tests;
 mod param_menu_tests;
 mod party_tests;
 mod perform_menu_tests;
+mod pet_look_tests;
 mod picture_tests;
 mod preflight_tests;
 mod quiet_tests;

@@ -135,6 +135,8 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/warmth` | How warm a light burns, in kelvin; lower is redder | 1800 to 6500 | `/source/lamplight/warmth 2200` | yes |
 | `/source/<id>/softness` | How gently a light fades | 0 to 1 | `/source/lamplight/softness 0.7` | yes |
 | `/source/<id>/match_controllers` | The controllers glow as this light does | 0 or 1 | `/source/lamplight/match_controllers 1` | no |
+| `/source/<id>/kind` | What kind of pet it is; the [pet's page](../design/creatures-and-illusions.md#from-a-rule-or-another-app) has the rest | a kind's name | `/source/pet/kind owl` | no |
+| `/source/<id>/surprise` | A whole new pet; the same number is always the same one | any number | `/source/pet/surprise 7` | no |
 
 ## /paint
 
