@@ -987,9 +987,7 @@ impl SourceSet {
     }
 }
 
-/// The editor's own sign for content that cannot be shown: an unmistakable magenta/black
-/// checker, for a tile or a preview on the computer's screen. No source ever gives it, so it
-/// never reaches a projector.
+/// Unmistakable magenta/black checker for content that cannot be shown on screen.
 pub fn missing_frame() -> Frame {
     Frame::from_fn(64, 64, |x, y| {
         if ((x / 8) + (y / 8)) % 2 == 0 {

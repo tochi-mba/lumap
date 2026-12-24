@@ -33,7 +33,6 @@ A desk
 A film plays or is held
 A film starts again at its end
 A hand sign
-A light you changed
 Controllers match this light
 Match this light again
 Light settings
@@ -42,7 +41,6 @@ How gently a light fades
 The controllers glow as this light does
 Softness
 Wall light
-Flat light
 A line under the flower
 A line under the timer
 A look moves with the music
@@ -96,7 +94,6 @@ Add to group
 Add your first surface
 Add your media...
 Additional & role cameras
-Adjust Light solid
 Advanced
 Advanced network settings
 After 1 hour
@@ -267,7 +264,6 @@ Break minutes
 Breathe
 Breathe in
 Breathe out
-Breathe with the light
 Brick
 Bright
 Bright Daylight
@@ -325,7 +321,6 @@ Cancel placing
 Cancel setup
 Cancel the cut
 Candle
-Candle glow
 CandleGlow
 Cannot tell
 Card
@@ -1239,7 +1234,6 @@ New pin name
 New projector name
 New show
 New show, keep the projectors
-New Year's Eve show
 New zone name
 Newer docs online
 News
@@ -1301,7 +1295,6 @@ Note
 NOTE BOARD
 Nothing is running
 Nothing placed yet
-Nothing to do
 Nothing yet
 Notify only
 Nova
@@ -1567,7 +1560,6 @@ Reach (px)
 React to game events
 Read-only (show live)
 Reading
-Reading this computer...
 README.md
 Reads the recording folders again
 Reads the scan's
@@ -1811,7 +1803,6 @@ Send test notification
 Send to back
 Sensitivity
 Service
-Set a date as YYYY-MM-DD
 Set blend widths where placed projectors overlap
 Set blend widths wherever placed projectors overlap
 Set custom menu accent
@@ -1913,7 +1904,6 @@ Show's camera (default)
 Shown
 Shown whatever the hour
 Shows
-Side A
 Side by side
 Sides
 Sides of the light
@@ -1981,9 +1971,7 @@ Square, with a checkerboard
 Stage Layout
 Stage/Wall
 Standing by
-Stands outside every projector's light
 Staring time (12 to 30 s)
-Stars
 Stays apart for
 Start
 Start again
@@ -2149,7 +2137,6 @@ This list
 This piece's style, backdrop dimming and sound
 This projector, fading out
 This show asks for your say
-This system gives no readings yet
 THROUGH THE PROJECTOR
 Thunder
 Thursday
@@ -2240,7 +2227,6 @@ Turns the camera's picture a quarter anticlockwise
 Turns the camera's picture a quarter clockwise
 Turns this camera's picture a quarter anticlockwise
 Turns this camera's picture a quarter clockwise
-Twenty minutes of movement
 Two colours
 Two projector demo
 Type a short note or reminder first
@@ -2425,7 +2411,6 @@ Your photo spots appear here
 Your room
 Your seat
 Yours
-YYYY-MM-DD or YYYY-MM-DD HH:MM
 Zoom to this surface
 
 # Wi-Fi camera guided setup & aiming
@@ -2803,7 +2788,6 @@ No app has sent anything yet
 A link for the wall
 Apply to: all 3 surfaces on P1
 Bring it to the wall
-NEXT UP
 Phone or Wi-Fi camera looks offline
 Pointer
 The camera cannot be set
@@ -2830,3 +2814,25 @@ The columns are the bars
 To move where a part begins
 Unclear is never guessed
 When a song cannot be listened to
+A place that was not read
+Coloured lights
+Door
+Door panel
+In quiet hours
+New Year
+No heading
+Not shown: the photos say it all
+On a door or a square
+On a strip
+On a usual wall
+Patches of one colour, and circles
+Round things
+Warm amber
+Warm and golden
+Where two faces meet
+White and icy
+With *Live camera reaction* on
+With a controller
+With controllers
+With music
+With no scan
