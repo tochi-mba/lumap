@@ -85,7 +85,9 @@ fn main() {
         let (mut follower, mut t) = (Follower::new(), 0.0);
         time(&format!("{count} in view, followed"), || {
             t += 0.05;
-            tracker.follow(&mut follower, &picture, &picture, t).len()
+            tracker
+                .follow(&mut follower, &picture, &picture, &[], t)
+                .len()
         });
     }
     println!("pictures until a hand is found, of 12 (- never)");
@@ -103,7 +105,7 @@ fn main() {
                 let followed = (1..=12i32).find(|k| {
                     let t = f64::from(*k) * 0.05;
                     !tracker
-                        .follow(&mut follower, &picture, &picture, t)
+                        .follow(&mut follower, &picture, &picture, &[], t)
                         .is_empty()
                 });
                 let followed = followed.map_or("-".to_string(), |k| k.to_string());

@@ -90,7 +90,10 @@ fn see(
     shape: Shape,
 ) -> Option<SignNow> {
     let t = f64::from(i) / 30.0;
-    let hand = hand(shape, Vec2::new(300.0, 200.0), 40.0, 1);
+    let mut hand = hand(shape, Vec2::new(300.0, 200.0), 40.0, 1);
+    // Closing the fingers does not move the wrist.
+    let by = Vec2::new(300.0, 260.0) - hand.landmarks[0];
+    hand.landmarks = hand.landmarks.map(|p| p + by);
     let readings = signs.update(Some(&hand), t);
     watch.take(&readings, true, t, Instant::now())
 }
@@ -99,14 +102,18 @@ fn see(
 fn each_drawn_sign_fills_up_and_is_ticked_when_it_counts() {
     for (shape, gesture) in [
         (Shape::Pinch, Gesture::Pinch),
-        (Shape::Open, Gesture::OpenPalm),
         (Shape::Fist, Gesture::Fist),
         (Shape::ThumbsUp, Gesture::ThumbsUp),
         (Shape::Point, Gesture::Point),
     ] {
         let (mut signs, mut watch) = (GestureClassifier::new(), SignWatch::default());
+        for i in 0..10 {
+            let sign = see(&mut signs, &mut watch, i, Shape::Open);
+            assert_eq!(sign, None, "a hand that is only open");
+        }
+        // Six pictures are a fifth of a second.
         let mut before = -1.0;
-        for i in 0..5 {
+        for i in 10..16 {
             let sign = see(&mut signs, &mut watch, i, shape).unwrap();
             assert_eq!(sign.gesture, gesture);
             assert!(
@@ -116,7 +123,7 @@ fn each_drawn_sign_fills_up_and_is_ticked_when_it_counts() {
             before = sign.hold;
         }
         assert!(!watch.was_read(gesture));
-        for i in 5..8 {
+        for i in 16..20 {
             see(&mut signs, &mut watch, i, shape);
         }
         assert!(watch.was_read(gesture), "{gesture:?}");
@@ -124,6 +131,21 @@ fn each_drawn_sign_fills_up_and_is_ticked_when_it_counts() {
         watch.start_again();
         assert!(!watch.was_read(gesture));
     }
+}
+
+#[test]
+fn a_closed_hand_that_opens_fills_up_too_and_takes_longer() {
+    let (mut signs, mut watch) = (GestureClassifier::new(), SignWatch::default());
+    let mut half = 0.0;
+    for i in 0..25 {
+        let shape = if i < 5 { Shape::Fist } else { Shape::Open };
+        let sign = see(&mut signs, &mut watch, i, shape);
+        if i == 11 {
+            half = sign.unwrap().hold;
+        }
+    }
+    assert!((0.3..0.7).contains(&half), "{half}");
+    assert!(watch.was_read(Gesture::OpenPalm));
 }
 
 #[test]

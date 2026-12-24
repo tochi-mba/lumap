@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
-    draw_countdown, draw_hand_cursor, draw_wall_calm_dot, draw_wall_toast, paint_edge_glow,
-    paint_pattern, paint_reveal,
+    draw_countdown, draw_hand_cursor, draw_wall_calm_dot, draw_wall_toast, held_ring,
+    paint_edge_glow, paint_pattern, paint_reveal,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -387,7 +387,7 @@ pub fn show_output_windows(
             Vec::new()
         };
         let hand = editor.hand_ring(&id);
-        let wiping = editor.hands.wiping;
+        let held = held_ring(&editor.hands);
         let vp_tag = if spec.fullscreen && !was_embedded {
             "lumap-output-fs"
         } else {
@@ -473,7 +473,7 @@ pub fn show_output_windows(
             }
             if !blackout {
                 if let Some(p) = hand {
-                    draw_hand_cursor(ui.painter(), rect, p, wiping);
+                    draw_hand_cursor(ui.painter(), rect, p, held);
                 }
             }
             if !blackout && scan.is_none() && !beacon_running && revealed.is_none() {

@@ -27,7 +27,8 @@ use lumap_sources::Frame;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::depth_input::{DepthIngestState, DepthReport};
 use lumap_vision::expect::{Expect, ExpectedRange, ScanView};
-use lumap_vision::gestures::{GestureClassifier, GestureReading, HandPose};
+use lumap_vision::gestures::{AlmostSign, GestureReading, HandPose};
+use lumap_vision::hand_lead::HandLead;
 use lumap_vision::motion::{MotionDetector, Stay};
 use lumap_vision::spots::{SpotSettings, SpotTracker};
 use lumap_vision::{shadow, Gray, Rgba};
@@ -193,11 +194,17 @@ pub struct Seen {
     /// Shadows that have kept their shape for about a second, in camera space, per projector:
     /// what an effect that takes somebody's shadow takes. Nothing moving is ever in it.
     pub caught: HashMap<String, Arc<Gray>>,
-    /// Hands, in camera pixels. The first is the main hand: the one followed longest. One that
-    /// was missed is `carried` for a moment, where it was last seen.
+    /// Hands, in camera pixels. The first is the main hand, which draws and makes signs (see
+    /// [`HandLead`]). One that was missed is `carried` for a moment, where it was last seen.
     pub hands: Vec<HandPose>,
     /// Gesture readings for the first hand.
     pub gestures: Vec<GestureReading>,
+    /// The shape the first hand holds without making a sign, and what it lacks.
+    pub almost: Option<AlmostSign>,
+    /// Its pinch draws and is no sign: the hand was not shown open before it.
+    pub only_draws: bool,
+    /// How long the palm is, in pixels, of a hand that is there and too small to read.
+    pub glimpse: Option<f64>,
     /// How well the camera's settings suit the first hand, while hands are looked for.
     pub look: Look,
     /// Camera picture size.
@@ -252,6 +259,7 @@ impl Seen {
             g.value = 0.0;
         }
         self.hands.clear();
+        (self.almost, self.only_draws, self.glimpse) = (None, false, None);
         self.spot = None;
     }
 }
@@ -571,7 +579,7 @@ struct VisionDetectors<'a> {
     last_delay_known: bool,
     last_delay_source: DelaySource,
     skipped_duplicates: u64,
-    classifier: GestureClassifier,
+    lead: HandLead,
     hands: HandRunner,
     looker: Looker,
     /// Each projector's [`map_mark`]: another one means that the camera or the room moved.
@@ -664,7 +672,7 @@ fn run(
         last_delay_known: false,
         last_delay_source: DelaySource::Unknown,
         skipped_duplicates: 0,
-        classifier: GestureClassifier::new(),
+        lead: HandLead::new(),
         hands: HandRunner::default(),
         looker: Looker::default(),
         maps: HashMap::new(),
@@ -866,8 +874,14 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             }
             None => &det.rgba,
         };
-        report.hands = det.hands.follow(&det.rgba, search, t_det, det.models);
-        report.gestures = det.classifier.update(report.hands.first(), t_det);
+        let people: Vec<&Gray> = report.shadows.values().map(AsRef::as_ref).collect();
+        report.hands = det
+            .hands
+            .follow(&det.rgba, search, &people, t_det, det.models);
+        report.gestures = det.lead.read(&mut report.hands, t_det);
+        report.almost = det.lead.almost();
+        report.only_draws = det.lead.only_a_pen();
+        report.glimpse = det.hands.glimpse().map(f64::from);
         report.look = det.looker.look(&det.grey, &report.hands, t_det);
     }
     report.fps = det.fps;
