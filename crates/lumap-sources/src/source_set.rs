@@ -94,12 +94,30 @@ impl SourceSet {
             .is_some_and(ContentMirror::has_pending_work)
     }
 
-    /// Sources that were still drawing past the last batch deadline on `lumap-content`.
+    /// Sources that were still drawing past the last batch deadline on `lumap-content` (or took
+    /// longer than `core::LATE_MS` on a direct poll).
     #[must_use]
     pub fn late_sources(&self) -> &[String] {
         self.content
             .as_ref()
-            .map_or(&[], |c| c.state.late_sources.as_slice())
+            .map_or(self.core.late_sources.as_slice(), |c| {
+                c.state.late_sources.as_slice()
+            })
+    }
+
+    /// Whether `id` is currently listed in [`Self::late_sources`].
+    #[must_use]
+    pub fn is_late(&self, id: &str) -> bool {
+        self.late_sources().iter().any(|s| s == id)
+    }
+
+    /// Clears `id` from [`Self::late_sources`] after a step-down so the notice resets until the
+    /// next slow tick.
+    pub fn acknowledge_late(&mut self, id: &str) {
+        self.core.late_sources.retain(|s| s != id);
+        if let Some(c) = &mut self.content {
+            c.state.late_sources.retain(|s| s != id);
+        }
     }
 
     /// Drains any asynchronous source-open errors reported by the background content thread.

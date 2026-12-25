@@ -49,7 +49,7 @@ pub const SHOW_CODE: &str = "Show the guests' code";
 /// The button on that line that saves the party's show to a file.
 pub const KEEP: &str = "Keep this show...";
 /// After a party that was ended another way: lets go of what was changed in its show.
-pub const DROP: &str = "Drop the party's show";
+pub const DROP: &str = "Let it go";
 
 /// How many of the shows opened last are looked through for a room.
 const RECENT: usize = 5;

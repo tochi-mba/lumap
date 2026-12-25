@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 /// Room Breaker's difficulty: the one game setting a player's link may change, because the
 /// person holding the phone is the one who finds the game too hard or too easy.
 const GAME_DIFFICULTY: &str = "/game/difficulty";
+/// Pausing the running built-in game from a seated player's link (unseated callers are refused
+/// by the routes).
+const GAME_PAUSE: &str = "/game/pause";
+/// Resuming the running built-in game from a seated player's link (never over Blackout).
+const GAME_RESUME: &str = "/game/resume";
 
 /// What a phone-remote link may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -111,8 +116,11 @@ impl RemoteRole {
                     || is_big_moment(address)
                     || under(&["/ambient/", "/lightbar/", "/companion/"])
             }
-            Self::Guest => address == GAME_DIFFICULTY || under(&["/lightbar/"]),
-            Self::Game => address == GAME_DIFFICULTY,
+            Self::Guest => {
+                matches!(address, GAME_DIFFICULTY | GAME_PAUSE | GAME_RESUME)
+                    || under(&["/lightbar/"])
+            }
+            Self::Game => matches!(address, GAME_DIFFICULTY | GAME_PAUSE | GAME_RESUME),
         }
     }
 
@@ -479,7 +487,7 @@ mod tests {
     #[test]
     fn each_role_sets_only_its_own_parameters() {
         use RemoteRole::{Full, Game, Guest, Room, Show};
-        let table: [(&str, &[RemoteRole]); 13] = [
+        let table: [(&str, &[RemoteRole]); 15] = [
             ("/show/master", &[Full, Show]),
             ("/show/blackout", &[Full, Show, Room]),
             ("/surface/wall/opacity", &[Full, Show]),
@@ -494,6 +502,8 @@ mod tests {
             ("/lightbar/rgb", &[Full, Room, Guest]),
             ("/game/vibration", &[Full]),
             ("/game/difficulty", &[Full, Guest, Game]),
+            ("/game/pause", &[Full, Guest, Game]),
+            ("/game/resume", &[Full, Guest, Game]),
         ];
         for (address, allowed) in table {
             for role in RemoteRole::ALL {
@@ -514,8 +524,69 @@ mod tests {
         assert!(!Guest.may_see("/show/master"));
         // A prefix is a whole segment: `/showcase/x` is not under `/show/`.
         assert!(!Show.may_set("/showcase/x"));
-        // The difficulty is the whole address, not a prefix.
+        // The difficulty, pause and resume are whole addresses, not prefixes.
         assert!(!Game.may_set("/game/difficulty/x") && !Guest.may_set("/game/vibration"));
+        assert!(!Game.may_set("/game/pause/x") && !Guest.may_set("/game/resume/x"));
+        assert!(!Game.may_set("/game/enabled") && !Guest.may_set("/game/enabled"));
+    }
+
+    #[test]
+    fn only_seated_players_and_full_may_pause_or_resume_via_param_route() {
+        let state = super::super::RemoteState::default();
+        for addr in ["/game/pause", "/game/resume"] {
+            let body = format!(r#"{{"address":"{addr}","value":true}}"#);
+            // Unseated Guest/Game are refused with 403; Show/Room always refused.
+            for role in [
+                RemoteRole::Guest,
+                RemoteRole::Game,
+                RemoteRole::Show,
+                RemoteRole::Room,
+            ] {
+                let got = super::super::routes::parse_request_with_seat(
+                    role,
+                    None,
+                    None,
+                    "POST",
+                    "/api/param",
+                    &body,
+                    &state,
+                );
+                assert_eq!(got.status, 403, "{role:?} unseated {addr}");
+                assert!(got.commands.is_empty());
+            }
+            // Seated Guest/Game succeed and carry their server-verified seat_id (never client value).
+            let spoof = format!(r#"{{"address":"{addr}","value":"other-seat"}}"#);
+            for role in [RemoteRole::Guest, RemoteRole::Game] {
+                let got = super::super::routes::parse_request_with_seat(
+                    role,
+                    Some("seat-2"),
+                    Some(2),
+                    "POST",
+                    "/api/param",
+                    &spoof,
+                    &state,
+                );
+                assert_eq!(got.status, 200, "{role:?} seated {addr}: {}", got.body);
+                assert_eq!(
+                    got.commands,
+                    vec![RemoteCommand::Param(ParamPatch {
+                        address: ParamAddress::parse(addr).unwrap(),
+                        value: ParamValue::Text("seat-2".into()),
+                    })]
+                );
+            }
+            // Full may pause/resume even without a seat.
+            let full = super::super::routes::parse_request_with_seat(
+                RemoteRole::Full,
+                None,
+                None,
+                "POST",
+                "/api/param",
+                &body,
+                &state,
+            );
+            assert_eq!(full.status, 200, "full {addr}");
+        }
     }
 
     #[test]

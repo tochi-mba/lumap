@@ -35,8 +35,8 @@ pub(super) fn is_never_an_edit(address: &str) -> bool {
 
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
-    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
-    /// `/cue/seek <seconds>`) are handled here; everything else goes to the
+    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/take_back`, `/cue/back`, `/cue/pause`,
+    /// `/cue/resume` and `/cue/seek <seconds>`) are handled here; everything else goes to the
     /// project directly, without undo, and is echoed to OSC feedback.
     pub fn handle_control(&mut self, patch: &ParamPatch, now: f64) -> bool {
         let segs: Vec<&str> = patch
@@ -99,6 +99,7 @@ impl Editor {
                 self.cue_stop();
                 true
             }
+            ["cue", "take_back"] => released || self.take_stop_back(now),
             ["cue", "pause"] => released || self.pause_show(now),
             ["cue", "resume"] => released || self.resume_show(now),
             ["cue", "seek"] => match patch.value {

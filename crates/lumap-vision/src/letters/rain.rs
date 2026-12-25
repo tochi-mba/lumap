@@ -12,6 +12,9 @@
 //! are called: they fly together and write a whole line large across the wall, light runs
 //! through it, and it bursts.
 
+#[path = "shelves.rs"]
+mod shelves;
+
 use super::face::{Draw, Face};
 use crate::paint::light::{self, Bloom};
 use crate::room_fields::{Field, RoomFields};
@@ -20,6 +23,7 @@ use crate::room_fx::light_kit::{unit, Drive, Rng};
 use crate::room_fx::lines::{bit, dist, lamp_tone, mixed, room_lines, turned, Ears, Heard};
 use crate::room_fx::{apply_clutter_mask, Lamps};
 use crate::{Gray, Rgba};
+use shelves::{shelves_in, under, Shelf};
 
 /// The rain's step of time: a frame of any length is cut into steps this long.
 const STEP: f32 = 1.0 / 120.0;
@@ -39,6 +43,8 @@ const LOOSE_EVERY: f32 = 0.55;
 /// How long a whole word stands before it lets go, in seconds: at least, and as much again at
 /// most.
 const STANDS: (f32, f32) = (5.0, 3.0);
+/// Minimum seconds between releasing consecutive resting letters from expiring words.
+const RELEASE_EVERY: f32 = 0.16;
 /// Rows a rising shadow lifts a letter in one step.
 const LIFT: usize = 2;
 /// The least and most seconds between two calls, how long the line stands before it bursts,
@@ -94,14 +100,6 @@ struct Drop {
     shade: f32,
 }
 
-/// A place level enough to stand a word on.
-#[derive(Debug, Clone, Copy)]
-struct Shelf {
-    x0: f32,
-    x1: f32,
-    y: f32,
-}
-
 /// A word on its way to a ledge, or on it.
 #[derive(Debug, Clone, Copy)]
 struct Word {
@@ -152,6 +150,7 @@ pub struct LetterRain {
     next_line: usize,
     word_wait: f32,
     loose_wait: f32,
+    release_wait: f32,
     carry: f32,
     /// Seconds since the letters were called; more than [`CALL_LASTS`] when they are free.
     called: f32,
@@ -235,6 +234,7 @@ impl LetterRain {
             next_line: 0,
             word_wait: 0.0,
             loose_wait: 0.0,
+            release_wait: 0.0,
             carry: 0.0,
             called: f32::INFINITY,
             clock: 0.0,
@@ -410,13 +410,18 @@ impl LetterRain {
         }
     }
 
-    /// Keeps count of the words: one flares when its last letter lands, and lets go in time.
+    /// Keeps count of the words: one flares when its last letter lands, and lets go letter by
+    /// letter once its stand time is over so resting words fade out gently instead of popping.
     fn mind_words(&mut self, dt: f32) {
         for k in 0..self.standing.len() {
             let mut word = self.standing[k];
             let own = |d: &&Drop| d.word == word.id;
-            let here = self.drops.iter().filter(own);
-            let landed = here.filter(|d| d.doing == Doing::Home).count();
+            let landed = self
+                .drops
+                .iter()
+                .filter(own)
+                .filter(|d| d.doing == Doing::Home)
+                .count();
             if word.whole < 0.0 {
                 if word.sent == word.letters && landed == word.letters {
                     word.whole = 0.0;
@@ -426,21 +431,39 @@ impl LetterRain {
                 }
             } else {
                 word.whole += dt;
-                if word.whole > word.stands {
-                    for d in self.drops.iter_mut().filter(|d| d.word == word.id) {
-                        d.doing = Doing::Gone;
-                        d.word = 0;
-                        d.v = [
-                            self.h as f32 * 0.06 * self.rng.signed(),
-                            -(self.h as f32) * 0.08 * self.rng.unit(),
-                        ];
-                        d.spin = 3.0 * self.rng.signed();
-                    }
-                }
             }
             self.standing[k] = word;
         }
-        self.standing.retain(|w| w.whole <= w.stands);
+        self.release_wait = (self.release_wait - dt).max(0.0);
+        if self.release_wait <= 0.0 {
+            let oldest_expiring = self
+                .standing
+                .iter()
+                .filter(|w| w.whole > w.stands && self.drops.iter().any(|d| d.word == w.id))
+                .max_by(|a, b| (a.whole - a.stands).total_cmp(&(b.whole - b.stands)))
+                .map(|w| w.id);
+            if let Some(word_id) = oldest_expiring {
+                let target = self
+                    .drops
+                    .iter()
+                    .position(|d| d.word == word_id && d.doing == Doing::Home)
+                    .or_else(|| self.drops.iter().position(|d| d.word == word_id));
+                if let Some(idx) = target {
+                    let d = &mut self.drops[idx];
+                    d.doing = Doing::Gone;
+                    d.word = 0;
+                    d.v = [
+                        self.h as f32 * 0.06 * self.rng.signed(),
+                        -(self.h as f32) * 0.08 * self.rng.unit(),
+                    ];
+                    d.spin = 3.0 * self.rng.signed();
+                    self.release_wait = RELEASE_EVERY;
+                }
+            }
+        }
+        let drops = &self.drops;
+        self.standing
+            .retain(|w| w.whole <= w.stands || drops.iter().any(|d| d.word == w.id));
     }
 
     /// The big moment: calls the letters together to write a line across the wall.
@@ -846,7 +869,7 @@ impl LetterRain {
         let a = strength * unit(d.life) * (base + (1.0 - base) * hot);
         let at = [d.p[0], d.p[1]];
         self.face.lay(out, d.letter, at, (d.cap, d.tilt), |k| {
-            light::tint(own, a * k, 0.12 + 0.6 * hot)
+            light::tint(own, a * k, 0.06 + 0.24 * hot)
         });
     }
 
@@ -903,81 +926,10 @@ impl LetterRain {
     }
 }
 
-/// Whether `map` has anything in row `row` under a box `wide` pixels wide whose left edge is
-/// at column `left`. Outside the map there is nothing.
-fn under(map: Option<&Gray>, left: i64, wide: i64, row: i64) -> bool {
-    let Some(map) = map else {
-        return false;
-    };
-    if row < 0 || row >= i64::from(map.height) {
-        return false;
-    }
-    let (x0, x1) = (left.max(0), (left + wide).min(i64::from(map.width)));
-    if x0 >= x1 {
-        return false;
-    }
-    let at = row as usize * map.width as usize;
-    map.data
-        .get(at + x0 as usize..at + x1 as usize)
-        .is_some_and(|span| span.iter().any(|&v| v > 0))
-}
-
-/// The places in `room` a word can stand: level runs of what is solid, long enough for a short
-/// word, with room above them for letters `cap` pixels tall. The longest first, none in
-/// another's way.
-fn shelves_in(room: &Gray, cap: f32) -> Vec<Shelf> {
-    const MOST_SHELVES: usize = 16;
-    let (w, h) = (i64::from(room.width), i64::from(room.height));
-    let solid =
-        |x: i64, y: i64| x >= 0 && y >= 0 && x < w && y < h && room.data[(y * w + x) as usize] > 0;
-    let least = cap * 1.6;
-    let tall = cap.ceil() as i64;
-    let mut found: Vec<Shelf> = Vec::new();
-    for y in (tall + tall / 2)..h - tall / 4 {
-        let (mut start, mut last) = (None, 0);
-        for x in 0..=w {
-            // A line is let wander a pixel up or down and break for three.
-            let on = x < w && (-1..=1).any(|dy| solid(x, y + dy));
-            if on {
-                start = start.or(Some(x));
-                last = x;
-            } else if let Some(from) = start.filter(|_| x - last > 3 || x == w) {
-                if (last - from) as f32 >= least {
-                    found.push(Shelf {
-                        x0: from as f32,
-                        x1: last as f32 + 1.0,
-                        y: y as f32,
-                    });
-                }
-                start = None;
-            }
-        }
-    }
-    // Mostly open above: a letter there stands in front of the wall, not across another edge.
-    found.retain(|s| {
-        let (x0, x1) = (s.x0 as i64, s.x1 as i64);
-        let (y0, y1) = (s.y as i64 - tall, s.y as i64 - 3);
-        let crossed = (y0..y1)
-            .filter(|y| {
-                let on = (x0..x1).filter(|x| solid(*x, *y)).count() as f32;
-                on > (x1 - x0) as f32 * 0.4
-            })
-            .count();
-        crossed == 0
-    });
-    found.sort_by(|a, b| (b.x1 - b.x0).total_cmp(&(a.x1 - a.x0)));
-    let mut out: Vec<Shelf> = Vec::new();
-    for s in found {
-        let clear = out
-            .iter()
-            .all(|o| (o.y - s.y).abs() >= cap * 1.35 || o.x1 <= s.x0 || o.x0 >= s.x1);
-        if clear && out.len() < MOST_SHELVES {
-            out.push(s);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 #[path = "rain_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rain_pops_tests.rs"]
+mod pops_and_whites_tests;

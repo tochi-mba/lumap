@@ -298,8 +298,8 @@ a damaged room file no longer loses the room, and <strong><a class="term" data-t
 never cancelled by a hand sign, a <strong><a class="term" data-term="hands-off" href="../../interactive/hands.html">Hands off</a></strong> switch pauses hand signs live, and hand signs
 cannot record or trigger blackout unless ticked.</li>
 <li><strong><a class="term" data-term="beam-dimming" href="../../rig/beam-dimming.html">Beam dimming</a></strong>: renamed to <strong>Beam dimming</strong>, with a one-time <strong>I understand</strong> notice
-saved in computer settings; window <a class="term" data-term="overlay" href="../../design/canvas.html">overlays</a> dim by the same share as the show; turning or
-mirroring the camera blocks the beam in the same frame; and <strong>Party now</strong> keeps beam dimming,
+saved in computer settings; window overlays dim by the same share as the show; turning or
+mirroring the camera blocks the beam in the same frame; and <strong><a class="term" data-term="party-now" href="../../perform/party.html">Party now</a></strong> keeps beam dimming,
 Master brightness, and music volume.</li>
 <li><strong>OSC and MIDI resilience</strong>: blackout and cue transport run ahead of fader floods and are never
 dropped, refused <a class="term" data-term="osc" href="../../perform/control.html#osc">OSC</a> messages show on the status bar and reply on <code>/lumap/error</code>, <code>/cue/active</code>
@@ -337,6 +337,15 @@ black and ask to <strong><a class="term" data-term="carry-on" href="../../perfor
 across a computer restart stays dark (asking first after 24 hours); each room keeps its own
 <code>rooms/&lt;id&gt;/ambient-room.toml</code> with one-time backup migration; and finished scans show how much
 the scan can know with a distinct shape icon and folded <strong><a class="term" data-term="room-measurement-details" href="../../rig/scan-details.html">Room measurement details</a></strong>.</li>
+<li><strong>Safer phone controls, async companion mic, and smoother room effects:</strong> the <a class="term" data-term="companion" href="../../interactive/companion.html">AI Companion</a>
+microphone helper runs off the frame thread so a stall can never freeze the picture; slow video
+and screen sources stay isolated with a <strong><a class="term" data-term="lighter" href="../../perform/when-something-fails.html">Lighter</a></strong> status button; seated phones gain
+<strong>Pause game</strong>, <strong>Resume game</strong>, and always-hold <strong><a class="term" data-term="hold-to-restart-game" href="../../interactive/phone-remote.html">Hold to restart game</a></strong>, and <code>Full</code>/<code>Show</code>
+phones gain <strong>Take it back</strong> for 10 seconds after <strong>Stop all</strong>; going live during a game (or
+starting a game during a live show) asks first while keeping <strong>Blackout</strong> (<kbd>B</kbd>) instant;
+<strong>Make the show</strong> restores your own surface opacities when cleared or stopped; <a class="term" data-term="kintsugi" href="../../design/room-effects.html#light-and-relief">Kintsugi</a>,
+Portals, Snow, and Letters drop pops and pure-white blowouts; and room-effect
+tuning sliders explain themselves on hover.</li>
 </ul>
 <h2 id="0161-seven-new-looks">0.16.1: seven new looks <a class="heading-link" href="#0161-seven-new-looks" aria-label="Link to: 0.16.1: seven new looks"><span aria-hidden="true">#</span></a></h2>
 <p>They are in Design's <strong><a class="term" data-term="library" href="../../design/library.html">Library</a></strong>, with the other looks.</p>

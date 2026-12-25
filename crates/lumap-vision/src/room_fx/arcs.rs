@@ -419,7 +419,16 @@ impl RoomArcs {
         can_strike: bool,
     ) -> bool {
         let mut fired = false;
+        let start = self.turn % lamps.len().max(1);
         for (i, lamp) in lamps.iter().enumerate() {
+            let own = bit(lamp.number);
+            if pulled & own == 0 {
+                self.lamp_waits[i] -= dt * rate.max(0.2);
+            }
+        }
+        for step in 0..lamps.len() {
+            let i = (start + step) % lamps.len();
+            let lamp = &lamps[i];
             let rgb = lamp_tone(lamp.rgb, spare);
             let others = lamps.iter().filter(|o| o.number != lamp.number);
             let own = bit(lamp.number);
@@ -450,7 +459,6 @@ impl RoomArcs {
                 fired = true;
                 continue;
             }
-            self.lamp_waits[i] -= dt * rate.max(0.2);
             if self.lamp_waits[i] > 0.0 || rate <= 0.0 || !can_strike || fired {
                 continue;
             }

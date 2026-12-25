@@ -71,12 +71,13 @@ impl LumapApp {
         let typing = ctx.egui_wants_keyboard_input();
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
+        let game_show_ask_open = panels::golive::game_show_ask(ctx).is_some();
         if game_active {
             let up_launches = self
                 .editor
                 .builtin_game_kind()
                 .is_some_and(lumap_core::arcade::GameKind::up_launches);
-            let input = if typing {
+            let input = if typing || game_show_ask_open {
                 lumap_core::arcade::ArcadeInput::default()
             } else {
                 ctx.input_mut(|i| {
@@ -202,9 +203,12 @@ impl LumapApp {
         }
         // In a live show, Blackout (B) always works even over any open dialog or confirmation
         // sheet (including when a focused safe button makes egui report `typing = true`).
-        // Hold Space over confirmation sheets so it neither clicks the safe button nor leaks GO
-        // into an embedded projector viewport.
-        if live && active_modal.is_some_and(is_confirmation_sheet) {
+        // The game/show confirmation sheet also lets Blackout bypass when leaving a game for a
+        // show. Hold Space over confirmation sheets so it neither clicks the safe button nor leaks
+        // GO or a game launch into an embedded projector viewport.
+        let confirm_sheet = active_modal.is_some_and(is_confirmation_sheet);
+        let game_show_ask = active_modal == Some(ActiveModal::GameShowAsk);
+        if (live && confirm_sheet) || game_show_ask {
             if !k.blackout
                 && ctx.input_mut(|i| consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B))
             {
@@ -223,10 +227,12 @@ impl LumapApp {
             });
             k.go = false;
         }
-        if live && k.blackout && (!typing || active_modal.is_some_and(is_confirmation_sheet)) {
+        if (live || game_show_ask) && k.blackout && (!typing || confirm_sheet) {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
-            live_keys::clear_non_live_key_notice(ctx);
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
         }
         if live && !typing {
             let over_confirm = active_modal.is_some_and(is_confirmation_sheet);
@@ -250,7 +256,11 @@ impl LumapApp {
             // With the check before going live open, F10 again is its Go live button.
             if k.show && !live && active_modal == Some(ActiveModal::GoLive) {
                 self.panels.golive = false;
-                self.editor.enter_show_mode();
+                if self.editor.builtin_game_active() {
+                    panels::golive::ask_end_game_start_show(ctx);
+                } else {
+                    self.editor.enter_show_mode();
+                }
             }
             return;
         }

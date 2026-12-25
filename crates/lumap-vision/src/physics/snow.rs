@@ -58,29 +58,54 @@ impl World {
         }
     }
 
+    fn fresh_flake(&mut self, h: f64) -> Flake {
+        // Mostly small flakes, a few big ones; the big ones fall a little faster.
+        let u = self.rng.unit();
+        let size = SIZE.0 + (SIZE.1 - SIZE.0) * u * u;
+        Flake {
+            x: self.rng.unit() * f64::from(self.width),
+            y: -self.rng.unit() * self.grid.cell * 2.0,
+            speed: FALL * h * self.rng.range(0.7, 1.3) * (0.75 + 0.25 * size),
+            phase: self.rng.range(0.0, TAU),
+            sway: SWAY * h * self.rng.range(0.3, 1.0),
+            size,
+            off: (self.rng.range(-0.45, 0.45), self.rng.range(-0.3, 0.3)),
+            life: 0.0,
+            rest: None,
+        }
+    }
+
+    fn oldest_settled(&self) -> Option<usize> {
+        self.snow
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.rest.is_some())
+            .min_by(|(_, a), (_, b)| a.life.total_cmp(&b.life))
+            .map(|(idx, _)| idx)
+    }
+
     fn spawn_snow(&mut self) {
         self.spawn_debt += SPAWN_PER_COLUMN * self.grid.w as f64 * STEP;
         let h = f64::from(self.height);
         while self.spawn_debt >= 1.0 {
             self.spawn_debt -= 1.0;
             if self.snow.len() >= self.snow_cap {
-                self.spawn_debt = 0.0;
-                break;
+                if self.snow_cap == 0 {
+                    self.spawn_debt = 0.0;
+                    break;
+                }
+                let Some(idx) = self.oldest_settled() else {
+                    // All capped flakes are already falling; avoid accumulating a spawn burst.
+                    self.spawn_debt = self.spawn_debt.min(1.0);
+                    break;
+                };
+                if let Some(cell) = self.snow[idx].rest {
+                    self.grid.rest[cell] = 0;
+                }
+                self.snow[idx] = self.fresh_flake(h);
+                continue;
             }
-            // Mostly small flakes, a few big ones; the big ones fall a little faster.
-            let u = self.rng.unit();
-            let size = SIZE.0 + (SIZE.1 - SIZE.0) * u * u;
-            let flake = Flake {
-                x: self.rng.unit() * f64::from(self.width),
-                y: -self.rng.unit() * self.grid.cell * 2.0,
-                speed: FALL * h * self.rng.range(0.7, 1.3) * (0.75 + 0.25 * size),
-                phase: self.rng.range(0.0, TAU),
-                sway: SWAY * h * self.rng.range(0.3, 1.0),
-                size,
-                off: (self.rng.range(-0.45, 0.45), self.rng.range(-0.3, 0.3)),
-                life: 0.0,
-                rest: None,
-            };
+            let flake = self.fresh_flake(h);
             self.snow.push(flake);
         }
     }
@@ -192,8 +217,88 @@ impl World {
             light::radial(out, at, r * 2.2, |d, _| {
                 let core = light::disc(d, r);
                 let halo = light::glow(d, r * 1.4) * 0.45;
-                light::tint(rgb, core.max(halo) * a, core * 0.3)
+                light::tint(rgb, core.max(halo) * a, core * 0.16)
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Kind, MAX_SNOW};
+    use super::*;
+
+    #[test]
+    fn recycling_at_cap_keeps_snow_falling_and_count_steady() {
+        let mut world = World::new(640, 360, Kind::Snow, 42);
+        // Place independent solid ledges so every resting flake sits directly on solid ground.
+        let floor =
+            crate::image::Gray::from_fn(
+                640,
+                360,
+                |_, y| {
+                    if y >= 300 && y % 2 == 1 {
+                        255
+                    } else {
+                        0
+                    }
+                },
+            );
+        world.set_static(&floor);
+        // Pre-fill all MAX_SNOW (4000) slots on the open rows right above each ledge.
+        let mut placed = 0usize;
+        'fill: for cy in (300..360).step_by(2) {
+            for cx in 0..world.grid.w {
+                if placed >= MAX_SNOW {
+                    break 'fill;
+                }
+                let cell = cy * world.grid.w + cx;
+                world.grid.rest[cell] = 1;
+                world.snow.push(Flake {
+                    x: world.grid.centre(cx as i64),
+                    y: world.grid.centre(cy as i64),
+                    speed: 20.0,
+                    phase: 0.0,
+                    sway: 0.0,
+                    size: 1.0,
+                    off: (0.0, 0.0),
+                    life: 25.0 + (placed as f64 / MAX_SNOW as f64) * 20.0,
+                    rest: Some(cell),
+                });
+                placed += 1;
+            }
+        }
+        assert_eq!(placed, MAX_SNOW);
+        assert_eq!(world.snow.len(), MAX_SNOW);
+        assert_eq!(world.snow.iter().filter(|f| f.rest.is_none()).count(), 0);
+
+        // Step forward: old resting flakes must recycle one-by-one so falling snow never stops.
+        let mut saw_falling = false;
+        let mut prev_falling = 0usize;
+        for frame in 0..120 {
+            world.step(1.0 / 30.0);
+            let total = world.snow.len();
+            let falling = world.snow.iter().filter(|f| f.rest.is_none()).count();
+            let settled = total - falling;
+            let marked = world.grid.rest.iter().filter(|&&r| r != 0).count();
+            assert_eq!(marked, settled, "rest grid mismatch at frame {frame}");
+            assert!(total <= MAX_SNOW, "exceeded cap at frame {frame}: {total}");
+            assert!(
+                total >= MAX_SNOW - 4,
+                "snow count dropped suddenly at frame {frame}: {total}"
+            );
+            if frame >= 2 {
+                assert!(falling > 0, "falling snow dropped to 0 at frame {frame}");
+                saw_falling = true;
+            }
+            if prev_falling > 0 {
+                assert!(
+                    falling > 0,
+                    "falling count collapsed from {prev_falling} to 0 at frame {frame}"
+                );
+            }
+            prev_falling = falling;
+        }
+        assert!(saw_falling, "recycled flakes should be falling");
     }
 }

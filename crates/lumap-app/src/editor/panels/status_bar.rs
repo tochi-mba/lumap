@@ -116,6 +116,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 );
                 ui.separator();
             }
+            slow_look_notice(ui, editor);
             let lagging = editor.sources.lagging_videos();
             if let Some((worst_id, worst_s)) = lagging.first() {
                 let tip: String = lagging
@@ -329,8 +330,58 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
             tip.push_str("\nHeaviest sources: ");
             tip.push_str(&list.join(", "));
         }
+        let late = editor.sources.late_sources();
+        if !late.is_empty() {
+            let list: Vec<String> = late.iter().map(|id| slow_source_name(editor, id)).collect();
+            tip.push_str("\nSlow here: ");
+            tip.push_str(&list.join(", "));
+        }
         ui.label(tip);
     });
+}
+
+fn slow_source_name(editor: &Editor, id: &str) -> String {
+    match editor.project.source(id).map(|s| &s.kind) {
+        Some(lumap_core::project::SourceKind::Generator { pattern, .. }) => {
+            pattern.label().to_string()
+        }
+        Some(lumap_core::project::SourceKind::Screen(share)) if !share.called.is_empty() => {
+            share.called.clone()
+        }
+        _ => id.to_string(),
+    }
+}
+
+/// Shows the first late source (``"<Name> is slow here"``) with a safe "Lighter" step-down button.
+fn slow_look_notice(ui: &mut egui::Ui, editor: &Editor) {
+    let late = editor.sources.late_sources();
+    let Some(id) = late.first() else {
+        return;
+    };
+    let name = slow_source_name(editor, id);
+    let tip = if late.len() == 1 {
+        format!("{name} is taking longer than a frame to draw here.")
+    } else {
+        let all: Vec<String> = late.iter().map(|s| slow_source_name(editor, s)).collect();
+        format!("Slow here: {}", all.join(", "))
+    };
+    ui.label(
+        RichText::new(format!("{name} is slow here"))
+            .color(crate::theme::WARNING)
+            .family(crate::theme::strong_family()),
+    )
+    .on_hover_text(tip);
+    let hover = if editor.show_mode {
+        "Reduce frame load safely while live (keeps the show running)."
+    } else {
+        "Step this source down to draw lighter here."
+    };
+    if ui.small_button("Lighter").on_hover_text(hover).clicked() {
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(egui::Id::unique("lumap.lighter_source"), id.clone());
+        });
+    }
+    ui.separator();
 }
 
 /// "Camera moved N px since the scan", with safe recovery choices. Quiet when it has not.

@@ -343,6 +343,45 @@ impl LumapApp {
             },
             &mut actions,
         );
+        let lighter_key = egui::Id::unique("lumap.lighter_source");
+        if let Some(id) = ctx.data_mut(|d| {
+            let v = d.get_temp::<String>(lighter_key);
+            if v.is_some() {
+                d.remove::<String>(lighter_key);
+            }
+            v
+        }) {
+            self.editor.sources.acknowledge_late(&id);
+            let mut label = id.clone();
+            let mut lowered_fps = None;
+            if let Some(src) = self.editor.project.sources.iter_mut().find(|s| s.id == id) {
+                match &mut src.kind {
+                    lumap_core::project::SourceKind::Generator { pattern, .. } => {
+                        label = pattern.label().to_string();
+                    }
+                    lumap_core::project::SourceKind::Screen(share) => {
+                        if !share.called.is_empty() {
+                            label.clone_from(&share.called);
+                        }
+                        if share.fps > 15 {
+                            share.fps = (share.fps / 2).max(15);
+                            lowered_fps = Some(share.fps);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            self.editor.status = if let Some(fps) = lowered_fps {
+                self.editor.dirty = true;
+                self.editor.sources.sync(&self.editor.project);
+                format!("{label}: lowered capture rate to {fps} fps.")
+            } else if self.editor.show_mode {
+                format!("{label} is slow here; live show kept running safely.")
+            } else {
+                self.editor.power.cap_30fps = true;
+                format!("{label} is slow here; capped preview rate to 30 fps to lighten load.")
+            };
+        }
         self.panels.info_hint = None;
         self.canvas.focus.pause_simulation =
             self.editor.power.pause_previews && !self.editor.show_mode;
@@ -825,7 +864,7 @@ impl LumapApp {
     fn ask_for_a_frame(&mut self, ctx: &egui::Context, started: Instant, full_rate: bool) {
         self.show_clock.expect_a_frame();
         let eco = self.editor.power.cap_30fps && !self.editor.show_mode && !full_rate;
-        let frame = if eco { pace::FRAME_ECO } else { pace::FRAME };
+        let frame = pace::frame_for_hz(self.flight.max_refresh_hz(), eco);
         let wait = pace::next_frame_in(started, Instant::now(), frame);
         ctx.request_repaint_after(wait);
         if ctx.input(|i| i.viewport().minimized == Some(true)) {

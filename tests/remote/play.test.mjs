@@ -203,3 +203,70 @@ test('a vote lumap refuses after taking the request is taken back with its reaso
   assert.match(h.$('game-crowd-pad').textContent, /did not count\. That voting round already ended\./);
   assert.deepEqual(h.toasts(), [], 'said in the card, once');
 });
+
+test('Restart game is always a hold, even with score 0', async () => {
+  const at = open({ score: 0 });
+  const { h } = at;
+  await h.push('state', { ...at.state, role: 'full' });
+  const btn = h.$('game-restart');
+  assert.equal(btn.classList.contains('hold'), true);
+  assert.equal(btn.textContent, 'Hold to restart game');
+
+  // Single tap does not restart.
+  fire(btn, 'pointerdown');
+  fire(btn, 'pointerup');
+  await settle();
+  assert.equal(at.sent(b => b.restart).length, 0);
+
+  // Holding restarts.
+  fire(btn, 'pointerdown');
+  await h.clock.advance(600);
+  fire(btn, 'pointerup');
+  await settle();
+  assert.equal(at.sent(b => b.restart).length, 1);
+});
+
+test('every seated player sees Pause/Resume and paused-by note; Blackout blocks Resume until lifted', async () => {
+  const at = open({ paused: false, paused_by: null });
+  const { h } = at;
+  await h.push('state', at.state);
+  // Unseated guest cannot see Pause game.
+  assert.equal(h.$('game-pause').hidden, true);
+  assert.equal(h.$('game-paused-note').hidden, true);
+
+  // Non-host seated Player 2 sees Pause game.
+  await sit(at, 2);
+  assert.equal(h.$('game-pause').hidden, false);
+  assert.equal(h.$('game-pause').textContent, 'Pause game');
+  h.tap(h.$('game-pause'));
+  await settle();
+  const [pUrl, pBody] = h.posts().filter(([url]) => url === '/api/param').at(-1);
+  assert.equal(pUrl, '/api/param');
+  assert.equal(pBody.address, '/game/pause');
+  assert.equal(pBody.value, true);
+
+  // Paused by Sam's phone: note names Sam's phone, button offers Resume game.
+  await h.push('patch', { set: { game: game({ seats: [orange, blue], paused: true, paused_by: "Sam's phone" }) } });
+  assert.equal(h.$('game-paused-note').hidden, false);
+  assert.equal(h.$('game-paused-note').textContent, "Paused by Sam's phone.");
+  assert.equal(h.$('game-pause').textContent, 'Resume game');
+
+  // During Blackout, Resume is dimmed/blocked with a plain reason.
+  await h.push('patch', { params: { '/show/blackout': true } });
+  assert.match(h.$('game-paused-note').textContent, /Blackout/);
+  assert.ok(h.$('game-pause').dataset.off);
+  const before = h.posts().length;
+  h.tap(h.$('game-pause'));
+  await settle();
+  assert.equal(h.posts().length, before, 'never posts resume during blackout');
+
+  // After Blackout lifts, round stays paused and seated phone can resume.
+  await h.push('patch', { params: { '/show/blackout': false } });
+  assert.equal(h.$('game-pause').dataset.off, undefined);
+  h.tap(h.$('game-pause'));
+  await settle();
+  const [rUrl, rBody] = h.posts().filter(([url]) => url === '/api/param').at(-1);
+  assert.equal(rUrl, '/api/param');
+  assert.equal(rBody.address, '/game/resume');
+  assert.equal(rBody.value, true);
+});

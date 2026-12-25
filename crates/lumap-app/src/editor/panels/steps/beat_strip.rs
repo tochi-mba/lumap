@@ -10,7 +10,7 @@
 use super::super::super::Editor;
 use super::super::{PanelState, PerformTab};
 use super::controllers::card;
-use crate::theme::{Switch, TARGET};
+use crate::theme::TARGET;
 use eframe::egui::{self, Key, Sense, Stroke};
 use lumap_core::beatmap::SongBeat;
 use lumap_core::cues::{part_of, start_times, Cue};
@@ -59,21 +59,6 @@ pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
     card(ui, "Beat & energy", &pill, heard > 0, |ui| {
         listening::status(ui, editor);
         strips(ui, editor, state);
-        let mut keep = editor.project.beatmap.keep_surfaces;
-        let r = ui
-            .add_enabled(
-                !editor.show_mode,
-                Switch::toggle(keep, "Keep my surface content"),
-            )
-            .on_hover_text(
-                "Making the show puts its looks on top of what your own surfaces show, instead \
-                 of turning them off",
-            )
-            .on_disabled_hover_text("Unlock the editor to change how the show is made");
-        if r.clicked() {
-            keep = !keep;
-            editor.set_keep_surfaces(keep);
-        }
         rebuild_row(ui, editor, stale, heard > 0, seconds);
     });
 }

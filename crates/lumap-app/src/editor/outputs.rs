@@ -606,6 +606,7 @@ pub fn show_output_windows(
             } else {
                 ui.ctx().pixels_per_point()
             };
+            let ask_open = super::panels::golive::game_show_ask(ui.ctx()).is_some();
             ui.input_mut(|i| {
                 child_touched = super::tool::by_hand(&i.raw.events);
                 let shift_cmd = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
@@ -622,7 +623,17 @@ pub fn show_output_windows(
                 if super::shortcuts::consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B) {
                     child_blackout = true;
                 }
-                if let Some(game) = editor.builtin_game_kind() {
+                if ask_open {
+                    i.events.retain(|ev| {
+                        !matches!(
+                            ev,
+                            egui::Event::Key {
+                                key: egui::Key::Space,
+                                ..
+                            }
+                        )
+                    });
+                } else if let Some(game) = editor.builtin_game_kind() {
                     let up_launches = game.up_launches();
                     let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
                         || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
@@ -674,12 +685,16 @@ pub fn show_output_windows(
             editor.tool_touched(now);
         }
         if child_escape {
-            // A Set up tool covers the game: it goes first.
-            let game = editor.builtin_game_active() && !editor.tool_stage_active();
-            if !editor.show_mode && game {
-                editor.stop_builtin_game();
+            if super::panels::golive::game_show_ask(ctx).is_some() {
+                super::panels::golive::cancel_game_show_ask(ctx);
             } else {
-                editor.press_escape(now, Duration::from_secs(2));
+                // A Set up tool covers the game: it goes first.
+                let game = editor.builtin_game_active() && !editor.tool_stage_active();
+                if !editor.show_mode && game {
+                    editor.stop_builtin_game();
+                } else {
+                    editor.press_escape(now, Duration::from_secs(2));
+                }
             }
         }
         if child_blackout {
@@ -747,6 +762,7 @@ pub fn show_output_windows(
             editor.open_outputs.retain(|o| *o != id);
         }
     }
+    super::panels::golive::show_game_show_ask(ctx, editor);
 }
 
 /// Ctrl+Shift+D in a projector window: closes every projector window, as the editor's own key

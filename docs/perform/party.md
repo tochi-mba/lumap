@@ -47,7 +47,7 @@ When somebody comes later, press **Show the guests' code** on the line along the
 The music stops, guest phones are disconnected, and what you had open is back as it was. A phone remote that was
 started for the party is off again. Printed guest codes stop working.
 
-When the show made to your songs replaces the first look, the party's show is marked unsaved so you are asked before it is dropped. If you changed the party's show and did not save it, lumap says what would be lost. When the party ended another way, such as from a phone or by closing lumap, it asks *Keep tonight's show?* right after. If a room game is paused by a player pad or Blackout, the banner shows *Game paused by* followed by the reason.
+When the show made to your songs replaces the first look, the party's show is marked unsaved so you are asked before it is dropped. If you changed the party's show and did not save it, lumap says what would be lost: choose **Keep** to save the party's show to a file first, or **Let it go** to drop the unsaved changes. When the party ended another way, such as from a phone or by closing lumap, it asks *Keep tonight's show?* right after. If a room game is paused by a player pad or Blackout, the banner shows *Game paused by* followed by the reason.
 
 ## When something is missing
 

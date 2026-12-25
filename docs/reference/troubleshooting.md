@@ -389,6 +389,29 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
    - *Voice is not available locally on this browser. Type instead.* -- on-device recognition is unavailable; download the browser's local language pack or type instead.
    - *Voice could not start on this page. Type instead.* -- the browser refused to start speech recognition (retry or type instead).
 
+### Notifications
+
+Nothing shows on the wall, only an app's name appears, or a notification looks dimmer than expected.
+
+1. **Nothing comes up:** check that no show is running, blackout is off, and Focus / Do Not Disturb is off. Then press **Send test notification** in **Ambient**.
+2. **Only the app's name comes up:** pick **Words** for that app under **What each app may show**, or turn off **Friends are here** (which keeps every notification to its app's name until the next morning).
+3. **Only a faint glow appears:** the room is inside [quiet hours](#quiet-hours) (23:00 to 7:00 by default). Safety alerts still show their words.
+4. **Notifications stopped arriving:** lumap restarts the reader by itself. If it keeps stopping, **Room health** at the top of **Ambient** reports it.
+
+See [Notifications on the wall](../ambient/notifications.md).
+
+### AI Companion
+
+The companion stays silent, shows *Voice is not working*, stays asleep, or does not appear on the wall.
+
+1. ***Voice is not working*:** the speech helper could not start. The companion keeps answering in speech bubbles while voice is unavailable.
+2. ***The voice stopped answering and is being started again*:** on Windows, lumap ends a stuck speech helper and restarts it by itself. The interrupted line is skipped and the next reply is heard.
+3. **No reply or asleep:** check that *Enable AI Companion* is ticked, *Pause during running shows* is not hiding it while a cue list runs, and [quiet hours](#quiet-hours) are not muting spoken replies (during quiet hours it answers in writing). If no outside AI answers within 15 seconds, or *Companion day limit* is reached, the card explains why.
+4. **Missing on the wall:** check *Target projector* and any dead zones you marked. With *Auto-avoid blurry zones*, *Auto-avoid shadows*, or *Auto-avoid cluttered areas* on, look for the *Best AI spot* marker on the canvas.
+5. **A guest's message was ignored:** messages from a guest's phone containing words such as `save`, `delete`, `scan`, `camera`, `blackout`, `go live`, or `undo` are refused before the companion sees them.
+
+See [AI Companion](../interactive/companion.md).
+
 ## Files and updates
 
 ### A show will not open
@@ -548,6 +571,42 @@ The broken file is never changed or deleted, and stays in *Recent shows* marked 
 opened*. Open **Details** on the card to read or copy the technical message (including the line
 and column when available). The same message is written to the run log.
 
+## Shows, party and night
+
+### Party
+
+**Party now** will not start, waits silently, or shows a warning before going live.
+
+1. **No mapped room:** press **Scan my room** to scan the wall (the party question returns afterwards), or **Use the whole wall for now** to start without a scan.
+2. **No projector:** plug the projector in with Windows set to *Extend* (`Win+P`). You can also start in a window here and the party moves to the projector when you plug it in.
+3. **Nothing plays or the wall waits:** after 20 quiet seconds the look waits until music starts again. When picking **My songs...**, both `ffmpeg` and `ffplay` are required (see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from)).
+4. **Guest phones cannot open the code:** make sure **Let guests join with their phones** is ticked and guests are on the same Wi-Fi, then see [The phone remote's page will not open](#the-phone-remotes-page-will-not-open). Press **Show the guests' code** on the top bar for latecomers.
+5. **Party now is greyed out:** unlock the editor to leave a live show first. If your computer is on battery, plug it in before the night starts.
+
+See [A party right now](../perform/party.md).
+
+### Light up my wall
+
+The guided first show (**Light up my wall**) cannot find a projector, cannot see the wall through the camera, or cannot save.
+
+1. **No projector is there:** plug it in, press `Win+P`, and choose *Extend*. If it stays dark on the wall, press **No light on my wall** for tips or **Try another display** when more than one display is free. With no projector at hand, **I have no projector here** continues on the [practice wall](../get-started/wall-sim.md).
+2. **The camera needs turning or sees nothing:** follow the on-screen direction and wait for it to continue, or press **Good enough** to keep going. If the camera fails or none is connected, press **Look again** or **Go on without a camera** and drag the four corners manually (`Tab` and arrow keys work too).
+3. **Cannot save the show:** lumap saves to the `lumap` folder in your documents each time you pick a picture. If that folder cannot be written, what plays stays on and **Save it somewhere else** lets you choose another folder.
+
+See [Light up your wall](../get-started/first-light.md).
+
+### Quiet hours
+
+Between 23:00 and 7:00 (by default), flashes, notifications, companion cards, and items cast from a phone are held to a faint glow, and sounds, controller buzz, and the companion's voice are muted (it answers in writing).
+
+1. **Change or turn off the hours:** open **Evening wind-down** under **Room behaviors** and adjust *Quiet hours*, *Quiet from*, and *Quiet to*.
+2. **Let everything through tonight:** press **Lift it for tonight**. Press **Quiet again** to restore the quiet hours early.
+3. **Let one alert through:** pick it under *Let through*. Safety alerts you listed yourself are never held unless the wall is blacked out.
+4. **Why it stayed quiet during the day:** a sleeping room is quiet at any hour until woken. A live show, a game, or pressing *On Now* during quiet hours is not held.
+5. **No hours are kept:** lumap uses this computer's local clock and says so if local time is unavailable.
+
+See [Quiet hours](../ambient/room-switch.md#quiet-hours).
+
 ## The go-live check
 
 **Go live** (`F10`) opens *Before you go live* (*Ready to go live* when every line is ticked).
@@ -589,6 +648,7 @@ when some are not ticked. The `?` beside a line opens the page that explains it.
 | *This show waits for your say on 2 things: they stay off during the show* | **Answer now** |
 | *Camera trouble: ...* | **Open Rig** |
 | *The computer is busy (running at ... fps ...)* | See [The show stutters](#the-show-stutters) |
+| *... uncovered, guests will see it* | **Cover** (see [Screens and windows](../design/screens.md)) |
 
 ## Get help
 

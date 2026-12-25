@@ -347,6 +347,8 @@ impl Editor {
                     wave: hud.wave,
                     waiting_launch: hud.waiting_launch,
                     game_over: hud.game_over,
+                    paused: self.builtin_game_paused(),
+                    paused_by: self.game_paused_by(),
                     difficulty: self.project.game.difficulty,
                     title: hud.game.title().into(),
                     line: hud.line(),

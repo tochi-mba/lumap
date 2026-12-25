@@ -41,7 +41,7 @@ show the desktop.
 ## The picture stutters
 
 The line at the bottom of the live screen says *Smooth*, or how many pictures were missed in the last minute and what is
-heavy.
+heavy. When one source keeps falling behind, the line names it as `<Name> is slow here` with a **Lighter** button beside it.
 
 1. Close other programs: browsers with video, games, screen recorders.
 2. Plug a laptop in.

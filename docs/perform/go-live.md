@@ -32,6 +32,10 @@ need you come first, most with a button that puts them right.
 - Every projector that is on opens on its display. One that is off opens black if it has a display to
   itself, so a cue can light it later. If not, it stays dark, and the status line says so.
 - Test patterns and guide lines come off the wall.
+- If a built-in room game is playing, lumap asks **End the game and start the show?** before
+  entering show mode. **End game and start show** ends the game and starts the show; **Keep playing** or `Escape`
+  cancels and leaves the game running. Blackout (`B`) still works while the question is open,
+  and `Space` does not dismiss it.
 - Unsaved edits are written to a draft.
 - [Perform](console.md) stays on the screen, under the **LIVE LOCK** bar.
 

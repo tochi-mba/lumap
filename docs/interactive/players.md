@@ -53,8 +53,11 @@ and the quiet phone, when it comes back, joins again as a new player in the next
 keeps its seat. When
 you pause the game yourself, no phone is timed out while it stays paused, since people put their
 phones down on a break; only *Resume game* starts it again, and every phone's three and 20
-seconds count from then. Only the host seat (or *Full remote*) can change
-round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
+seconds count from then. Every seated phone also has **Pause game** / **Resume game** on the Game
+tab (showing who paused the round on both the wall and the phones, by player name such as "Sam's
+phone"); a phone can never resume over Blackout, and after Blackout lifts the round stays paused
+until a seated phone or the computer resumes it. Only the host seat (or *Full remote*) can change
+round difficulty or restart an active round (always a hold on the phone, never a single tap). Secret hands, a card or prompt shown only on one
 player's phone, are planned: no game deals one yet.
 
 ## The crowd has a say

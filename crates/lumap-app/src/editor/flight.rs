@@ -199,6 +199,12 @@ impl Flight {
         }
     }
 
+    /// The fastest refresh rate (Hz) among displays with open projectors, if known.
+    pub(super) fn max_refresh_hz(&self) -> Option<f32> {
+        let secs = self.refresh?.as_secs_f32();
+        (secs.is_finite() && secs > 0.0).then(|| 1.0 / secs)
+    }
+
     /// The warning to show on the status bar and in the check before going live while the app
     /// draws without a graphics card; `None` on a real one.
     pub(super) fn drawing_on_cpu(&self) -> Option<&str> {

@@ -380,4 +380,48 @@ mod tests {
         e.cue_stop();
         assert_eq!(e.status, "Stopped at 1:42. Take it back?");
     }
+
+    #[test]
+    fn phone_remote_publishes_stop_and_take_back_restores_and_clears_it() {
+        use lumap_control::web::wire::{
+            STOPPED_AT_PARAM, TAKE_BACK_PARAM, TAKE_BACK_REMAINING_PARAM,
+        };
+        use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+
+        let (mut e, out) = show();
+        e.sources.set_time(100.0);
+        e.cue_go(0, 100.0);
+        out.set_now(100.0);
+        e.tick_cues(100.0);
+        out.set_now(106.0);
+        e.tick_cues(106.0);
+        e.cue_stop();
+
+        let stopped = e.build_remote_state(109.0);
+        let at = stopped
+            .params
+            .get(STOPPED_AT_PARAM)
+            .and_then(ParamValue::as_f64)
+            .unwrap();
+        let left = stopped
+            .params
+            .get(TAKE_BACK_REMAINING_PARAM)
+            .and_then(ParamValue::as_f64)
+            .unwrap();
+        assert!((at - 6.0).abs() < 1e-6, "at={at}");
+        assert!((left - 7.0).abs() < 1e-6, "left={left}");
+
+        let patch = ParamPatch {
+            address: ParamAddress::parse(TAKE_BACK_PARAM).unwrap(),
+            value: ParamValue::Bool(true),
+        };
+        out.set_now(110.0);
+        assert!(e.handle_control(&patch, 110.0));
+        assert!(e.show_running());
+        assert!(e.jukebox.playing());
+
+        let resumed = e.build_remote_state(110.0);
+        assert!(!resumed.params.contains_key(STOPPED_AT_PARAM));
+        assert!(!resumed.params.contains_key(TAKE_BACK_REMAINING_PARAM));
+    }
 }

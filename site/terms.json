@@ -506,5 +506,14 @@
 "asleep-until-700-wake-it-now":["Asleep until 7:00. Wake it now","Status line and action button shown while Night mode is keeping the room asleep across restarts until the morning ease-in hour."],
 "mark-lyrics":["Mark lyrics","Live-show shortcut key (K) that drops a lyric timing marker at the current song position."],
 "sound-muted-until-the-show-ends":["Sound muted until the show ends","Live-show shortcut key (M) that mutes all sound without saving the mute into the show file."],
-"night-vision":["Night vision","Badge on a camera row when lumap detects monochrome infrared night-vision frames, adjusting colour sampling, scan, and dark-room notices."]
+"night-vision":["Night vision","Badge on a camera row when lumap detects monochrome infrared night-vision frames, adjusting colour sampling, scan, and dark-room notices."],
+"party-now":["Party now","One press on the welcome page or in Perform that puts music-reactive looks on your mapped room, goes live, and optionally lets guests join with their phones."],
+"song-strip":["song strip","The strip on Beat & energy that draws one song's parts as blocks, its bars as columns, and hits of light along the bottom. Click to jump or drag an edge to move a part."],
+"fit-all-to-scan":["Fit all to scan","Applies Fit to scan to several chosen surfaces in one step: snap edges to the photo, make them level, square them to the object, or square them in the camera's view."],
+"try-your-hands":["Try your hands","A practice window where you test hand signs through the camera without changing anything in the show."],
+"lighter":["Lighter","Status bar button beside `<Name> is slow here` that eases a slow source without stopping the show."],
+"hold-to-restart-game":["Hold to restart game","Phone remote Game button that always requires a press-and-hold (even at score 0) to restart the active built-in game."],
+"keep":["Keep","Choice on the End the party sheet that saves the party's show and changes to a file before ending the party."],
+"end-the-game-and-start-the-show":["End the game and start the show?","Confirmation asked when going live while a built-in room game is playing; Blackout (B) works while open, Escape or Keep playing keeps the game running."],
+"end-the-show-and-start-the-game":["End the show and start the game?","Confirmation asked when starting a built-in room game while a live show is running; Blackout (B) works while open, Escape or Keep show live keeps the show running."]
 }

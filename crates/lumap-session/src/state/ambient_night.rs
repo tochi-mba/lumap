@@ -567,8 +567,9 @@ impl Editor {
             }
 
             let mut trigger_path = false;
-            let stay_asleep =
-                rt.asleep && (allow_sleep || (appearance.is_active() && !in_non_bed_zone));
+            let restored_sleep = rt.asleep && rt.still_since.is_none();
+            let stay_asleep = rt.asleep
+                && (allow_sleep || (restored_sleep && appearance.is_active() && !in_non_bed_zone));
             if touched || show_has_wall {
                 rt.still_since = None;
                 rt.asleep = false;

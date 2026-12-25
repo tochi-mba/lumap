@@ -298,6 +298,12 @@ pub struct RemoteGame {
     pub waiting_launch: bool,
     /// True once all lives are exhausted.
     pub game_over: bool,
+    /// True while the running built-in game is paused (including after a blackout).
+    #[serde(default)]
+    pub paused: bool,
+    /// Who paused the running built-in game (for example `"Sam's phone"`, `"Pad 2"`, `"Blackout"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_by: Option<String>,
     /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
     #[serde(default)]
     pub difficulty: lumap_core::arcade::Difficulty,

@@ -10,6 +10,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+/// Draw duration (ms) above which a source is reported as late on direct polls, matching
+/// `content_thread::BATCH_COALESCE`.
+pub(crate) const LATE_MS: f32 = 8.0;
+
 /// Core source-owning state shared between direct [`crate::SourceSet`] execution and
 /// `lumap-content`.
 pub(crate) struct SourceCore {
@@ -20,6 +24,7 @@ pub(crate) struct SourceCore {
     pub backend: Arc<dyn CameraBackend>,
     pub screens: Arc<live_input::screens::ScreenRuntime>,
     pub source_ms: HashMap<String, f32>,
+    pub late_sources: Vec<String>,
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
     pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
@@ -82,6 +87,7 @@ impl SourceCore {
             backend,
             screens,
             source_ms: HashMap::new(),
+            late_sources: Vec::new(),
             room_light: None,
             style_pack: None,
             source_style_overrides: HashMap::new(),
@@ -118,6 +124,7 @@ impl SourceCore {
         self.screens.detach(id);
         self.opened_kinds.remove(id);
         self.source_ms.remove(id);
+        self.late_sources.retain(|s| s != id);
         self.post_memo.remove(id);
     }
 
@@ -402,7 +409,11 @@ impl SourceCore {
             }
         });
 
+        let mut late = Vec::new();
         for res in results {
+            if res.frame.is_some() && res.elapsed_ms > LATE_MS {
+                late.push(res.id.clone());
+            }
             self.sources.insert(res.id.clone(), res.src);
             self.post_memo.insert(res.id.clone(), res.memo);
             if let Some(f) = res.frame {
@@ -410,5 +421,7 @@ impl SourceCore {
                 cache.insert(res.id, f);
             }
         }
+        late.sort();
+        self.late_sources = late;
     }
 }

@@ -54,6 +54,34 @@ pub(super) fn set(editor: &mut Editor, id: &str, commit: bool, f: impl Fn(&mut R
     });
 }
 
+/// Plain-words hover hint for *Intensity* on `effect`.
+fn intensity_tip(effect: RoomEffect) -> &'static str {
+    match effect {
+        RoomEffect::Trace => "How many comets and how brightly the room's edges glow.",
+        RoomEffect::Letters => "More falling letters at once.",
+        RoomEffect::ShadowFill => "Brighter sky and rings around each shadow.",
+        RoomEffect::ShadowMonsters => "Stronger monsters and glow around each shadow.",
+        RoomEffect::Snow => "More snow falling and thicker drifts on ledges.",
+        RoomEffect::Bounce => "Brighter balls and stronger edge flashes.",
+        RoomEffect::MarbleRun => "Brighter marbles and trails along the ledges.",
+        _ => "How strong the effect is overall.",
+    }
+}
+
+/// Plain-words hover hint for *Audio reactivity* on `effect`.
+fn audio_tip(effect: RoomEffect) -> &'static str {
+    match effect {
+        RoomEffect::Trace => "Loud passages send faster comets and stronger flares on the beat.",
+        RoomEffect::Letters => "Letters fall faster and pulse on loud passages.",
+        RoomEffect::ShadowFill => "The sky and rings swell with the beat.",
+        RoomEffect::ShadowMonsters => "Monsters open wider and roar louder on the beat.",
+        RoomEffect::Snow => "Beats make the drifts puff and icicles shimmer.",
+        RoomEffect::Bounce => "Beats kick the balls faster and brighten hits.",
+        RoomEffect::MarbleRun => "Beats boost the marbles and brighten their wakes.",
+        _ => "How strongly the music moves this effect.",
+    }
+}
+
 /// A share from 0 to 1 with its MIDI learn button.
 pub(super) fn share(
     ui: &mut egui::Ui,
@@ -63,9 +91,24 @@ pub(super) fn share(
     now: f32,
     f: impl Fn(&mut RoomTuning, f32),
 ) {
+    share_with_tip(ui, editor, id, (label, param), now, None, f);
+}
+
+fn share_with_tip(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    (label, param): (&str, &str),
+    now: f32,
+    tip: Option<&str>,
+    f: impl Fn(&mut RoomTuning, f32),
+) {
     let mut v = now;
     ui.horizontal(|ui| {
-        let r = ui.add(egui::Slider::new(&mut v, 0.0..=1.0).text(label));
+        let mut r = ui.add(egui::Slider::new(&mut v, 0.0..=1.0).text(label));
+        if let Some(text) = tip {
+            r = r.on_hover_text(text);
+        }
         let address = format!("/source/{id}/{param}");
         param_menu(&r, editor, &address, Some((0.0, 1.0)), plain);
         drag_kin(editor, id, &r, |k| {
@@ -91,9 +134,24 @@ pub(super) fn switch(
     now: bool,
     f: impl Fn(&mut RoomTuning, bool),
 ) {
+    switch_with_tip(ui, editor, id, (label, param), now, None, f);
+}
+
+fn switch_with_tip(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    (label, param): (&str, &str),
+    now: bool,
+    tip: Option<&str>,
+    f: impl Fn(&mut RoomTuning, bool),
+) {
     let mut on = now;
     ui.horizontal(|ui| {
-        let r = ui.checkbox(&mut on, label);
+        let mut r = ui.checkbox(&mut on, label);
+        if let Some(text) = tip {
+            r = r.on_hover_text(text);
+        }
         if r.changed() {
             set(editor, id, true, |t| f(t, on));
         }
@@ -126,42 +184,46 @@ pub(super) fn controls(
     if effect == RoomEffect::RoomApart {
         super::apart::controls(ui, editor, id, t.apart);
     }
-    share(
+    share_with_tip(
         ui,
         editor,
         id,
         ("Intensity", "intensity"),
         t.intensity,
+        Some(intensity_tip(effect)),
         |tuning, v| tuning.intensity = v,
     );
     if effect.uses_audio() {
-        share(
+        share_with_tip(
             ui,
             editor,
             id,
             ("Audio reactivity", "audio_react"),
             t.audio_react,
+            Some(audio_tip(effect)),
             |tuning, v| tuning.audio_react = v,
         );
     }
     // The shadow effects are drawn for people, wherever they stand: no clutter to keep off.
     if effect.scan_tags().contains(&ScanLayer::Clutter) {
-        switch(
+        switch_with_tip(
             ui,
             editor,
             id,
             ("Respect keep-dark clutter", "respect_clutter"),
             t.respect_clutter,
+            Some("Keeps light off areas the scan marked as clutter to leave dark."),
             |tuning, on| tuning.respect_clutter = on,
         );
     }
     if effect.uses_live_camera_bonus() {
-        switch(
+        switch_with_tip(
             ui,
             editor,
             id,
             ("Live camera reaction", "camera_react"),
             t.camera_react,
+            Some("Lets people's shadows join in while a camera watches."),
             |tuning, on| tuning.camera_react = on,
         );
         ui.label(

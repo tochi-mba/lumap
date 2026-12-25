@@ -324,10 +324,14 @@ fn play_button(
         ui.button(kind.play_label())
     };
     if button.on_hover_text(kind.blurb()).clicked() {
-        // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
-        editor.start_room_game(kind);
-        if editor.open_outputs.is_empty() {
-            actions.open_placed_outputs = true;
+        if editor.show_mode {
+            crate::editor::panels::golive::ask_end_show_start_game(ui.ctx(), kind);
+        } else {
+            // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
+            editor.start_room_game(kind);
+            if editor.open_outputs.is_empty() {
+                actions.open_placed_outputs = true;
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ pub(crate) enum ActiveModal {
     PendingChanges,
     LiveClose,
     DeleteProjector,
+    GameShowAsk,
     ConfirmDelete,
     NewerFile,
     Versions,
@@ -38,6 +39,7 @@ pub(super) fn is_confirmation_sheet(modal: ActiveModal) -> bool {
     matches!(
         modal,
         ActiveModal::DeleteProjector
+            | ActiveModal::GameShowAsk
             | ActiveModal::ConfirmDelete
             | ActiveModal::NewerFile
             | ActiveModal::Versions
@@ -120,6 +122,9 @@ impl LumapApp {
         if panels::confirm_delete::delete_projector_open(ctx) {
             return Some(ActiveModal::DeleteProjector);
         }
+        if panels::golive::game_show_ask(ctx).is_some() {
+            return Some(ActiveModal::GameShowAsk);
+        }
         if let Some(m) = self.active_modal() {
             return Some(m);
         }
@@ -153,6 +158,11 @@ impl LumapApp {
         match active_modal {
             Some(ActiveModal::DeleteProjector) => {
                 panels::confirm_delete::cancel_delete_projector(ctx);
+                restore_focus(ctx);
+                true
+            }
+            Some(ActiveModal::GameShowAsk) => {
+                panels::golive::cancel_game_show_ask(ctx);
                 restore_focus(ctx);
                 true
             }

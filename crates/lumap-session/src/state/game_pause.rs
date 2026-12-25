@@ -148,9 +148,10 @@ impl Editor {
     }
 
     /// Pauses the running built-in game on behalf of `who` (for example `"Pad 2"` or `"Owner"`),
-    /// showing who paused it on the wall and in the editor status line.
+    /// showing who paused it on the wall and in the editor status line. Never overrides an active
+    /// blackout hold.
     pub fn pause_builtin_game_by(&mut self, who: &str, place: u8, now: Instant) {
-        if !self.builtin_game_active() {
+        if !self.builtin_game_active() || self.project.blackout {
             return;
         }
         let _ = self.stop_waiting();
@@ -165,6 +166,95 @@ impl Editor {
         self.status = format!("{} paused by {who}", self.builtin_game_title());
         let until = now + Duration::from_secs(4);
         self.rules.wall_toast = Some((words, player_rgb(place.max(1)), now, until));
+    }
+
+    /// Pauses the running built-in game on behalf of a seated phone (`seat_id`).
+    /// Unseated phones and active blackouts are refused.
+    pub fn pause_builtin_game_by_phone(
+        &mut self,
+        seat_id: &str,
+        now: Instant,
+    ) -> Result<bool, String> {
+        if !self.builtin_game_active() {
+            return Ok(false);
+        }
+        if self.project.blackout {
+            return Err("The room is blacked out.".into());
+        }
+        let Some((seat, who)) = self.phone_seat_display_name(seat_id) else {
+            return Err("Press Play to take a seat before pausing the game.".into());
+        };
+        if self.game.paused {
+            return Ok(false);
+        }
+        self.pause_builtin_game_by(&who, seat, now);
+        self.remote_dirty = true;
+        Ok(true)
+    }
+
+    /// Resumes the running built-in game on behalf of a seated phone (`seat_id`).
+    /// Unseated phones and active blackouts are refused (blackout always wins).
+    pub fn resume_builtin_game_by_phone(&mut self, seat_id: &str) -> Result<bool, String> {
+        if !self.builtin_game_active() {
+            return Ok(false);
+        }
+        if self.project.blackout {
+            return Err("The room is blacked out.".into());
+        }
+        if self.phone_seat_display_name(seat_id).is_none() {
+            return Err("Press Play to take a seat before resuming the game.".into());
+        }
+        if !self.game.paused {
+            return Ok(false);
+        }
+        self.pause_builtin_game(false);
+        self.remote_dirty = true;
+        Ok(true)
+    }
+
+    /// Dispatches `/game/pause` and `/game/resume` from OSC, `Full` remote, or a seated phone
+    /// (whose server-verified `seat_id` is passed in `ParamValue::Text`).
+    pub(in crate::state) fn game_pause_control(
+        &mut self,
+        pause: bool,
+        value: &lumap_core::params::ParamValue,
+    ) -> bool {
+        if value.as_bool() == Some(false) {
+            return true;
+        }
+        if let lumap_core::params::ParamValue::Text(seat_id) = value {
+            let sid = seat_id.trim();
+            if !sid.is_empty() {
+                let res = if pause {
+                    self.pause_builtin_game_by_phone(sid, Instant::now())
+                } else {
+                    self.resume_builtin_game_by_phone(sid)
+                };
+                return match res {
+                    Ok(changed) => changed,
+                    Err(why) => {
+                        self.status = why;
+                        false
+                    }
+                };
+            }
+        }
+        if pause {
+            if self.project.blackout || !self.builtin_game_active() {
+                return false;
+            }
+            self.pause_builtin_game_by("Owner", 1, Instant::now());
+            self.remote_dirty = true;
+            true
+        } else {
+            let was_paused = self.builtin_game_paused();
+            self.pause_builtin_game(false);
+            let changed = was_paused && !self.builtin_game_paused();
+            if changed {
+                self.remote_dirty = true;
+            }
+            changed
+        }
     }
 
     /// Synchronises the built-in game clock with `self.project.blackout`.
@@ -638,6 +728,60 @@ mod tests {
 
         // Only an explicit Resume lets the game go on.
         e.pause_builtin_game(false);
+        assert!(!e.builtin_game_paused());
+    }
+
+    #[test]
+    fn seated_phone_can_pause_and_resume_and_never_over_blackout() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::LightChase);
+        let t0 = Instant::now();
+        e.reset_phone_seats(GameKind::LightChase, 0.0);
+
+        // Unseated phone cannot pause or resume.
+        assert!(e.pause_builtin_game_by_phone("unseated", t0).is_err());
+        assert!(!e.builtin_game_paused());
+
+        // Seat a named phone and pause: wall names "Sam's phone", never bare "Remote".
+        e.join_phone_seat("seat-a", false, t0, 1.0);
+        e.set_phone_seat_name("seat-a", "Sam");
+        assert_eq!(e.pause_builtin_game_by_phone("seat-a", t0), Ok(true));
+        assert!(e.builtin_game_paused());
+        assert_eq!(e.game_paused_by().as_deref(), Some("Sam's phone"));
+        let (toast, ..) = e.active_wall_toast(t0).unwrap();
+        assert!(
+            toast.contains("Sam's phone"),
+            "unexpected wall toast: {toast}"
+        );
+        assert!(!toast.contains("Remote"), "unexpected bare Remote: {toast}");
+
+        // Second pause while already paused is a no-op; unseated phone still cannot resume.
+        assert_eq!(e.pause_builtin_game_by_phone("seat-a", t0), Ok(false));
+        assert!(e.resume_builtin_game_by_phone("unseated").is_err());
+        assert!(e.builtin_game_paused());
+
+        // Seated phone resumes cleanly.
+        assert_eq!(e.resume_builtin_game_by_phone("seat-a"), Ok(true));
+        assert!(!e.builtin_game_paused());
+        assert_eq!(e.game_paused_by(), None);
+
+        // Blackout always wins: phone cannot overwrite blackout or resume during blackout.
+        e.project.blackout = true;
+        e.tick_builtin_game(t0 + Duration::from_millis(16), ArcadeInput::default());
+        assert!(e.builtin_game_paused());
+        assert!(e.game_held_for_blackout());
+        assert!(e
+            .pause_builtin_game_by_phone("seat-a", t0 + Duration::from_millis(20))
+            .is_err());
+        assert_eq!(e.game_paused_by().as_deref(), Some("Blackout"));
+        assert!(e.resume_builtin_game_by_phone("seat-a").is_err());
+        assert!(e.builtin_game_paused());
+
+        // After blackout lifts, the game stays paused until the seated phone resumes.
+        e.project.blackout = false;
+        e.tick_builtin_game(t0 + Duration::from_millis(40), ArcadeInput::default());
+        assert!(e.builtin_game_paused());
+        assert_eq!(e.resume_builtin_game_by_phone("seat-a"), Ok(true));
         assert!(!e.builtin_game_paused());
     }
 }

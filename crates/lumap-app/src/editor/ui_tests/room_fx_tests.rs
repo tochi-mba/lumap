@@ -23,7 +23,7 @@ fn tuning_of(h: &Harness<'static, LumapApp>, id: &str) -> RoomTuning {
 }
 
 #[test]
-fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() {
+fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_too() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     let id = h
@@ -76,24 +76,74 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
         Some(format!("/source/{id}/intensity"))
     );
 
-    // Trace answers to the music and the controller; the camera adds nothing to it.
-    let trace = h.state_mut().editor.add_source(room(RoomEffect::Trace));
-    h.state_mut().editor.selection = Selection::Source(trace);
-    settle(&mut h);
-    assert!(h
-        .query_by_role_and_label(Role::Slider, "Audio reactivity")
-        .is_some());
-    assert!(h
-        .query_by_label("Follows the game controller once it is located in the room.")
-        .is_some());
-    // Snow now reads its tuning (intensity, audio reactivity, controller) too.
+    // Every one of the first seven effects shows its usable tuning controls too.
+    for effect in [
+        RoomEffect::Trace,
+        RoomEffect::Letters,
+        RoomEffect::ShadowFill,
+        RoomEffect::ShadowMonsters,
+        RoomEffect::Bounce,
+        RoomEffect::MarbleRun,
+    ] {
+        let fx = h.state_mut().editor.add_source(room(effect));
+        h.state_mut().editor.selection = Selection::Source(fx.clone());
+        settle(&mut h);
+        set_test_preview(&mut h, &fx);
+        for slider in ["Intensity", "Audio reactivity"] {
+            assert!(
+                h.query_by_role_and_label(Role::Slider, slider).is_some(),
+                "{effect:?} missing {slider}"
+            );
+        }
+        let has_clutter = effect
+            .scan_tags()
+            .contains(&lumap_core::project::ScanLayer::Clutter);
+        assert_eq!(
+            h.query_by_role_and_label(Role::CheckBox, "Respect keep-dark clutter")
+                .is_some(),
+            has_clutter,
+            "{effect:?} Respect keep-dark clutter"
+        );
+        assert!(
+            h.query_by_label("Live camera reaction").is_none(),
+            "{effect:?} should not show Live camera reaction"
+        );
+        assert!(
+            h.query_by_label("Follows the game controller once it is located in the room.")
+                .is_some(),
+            "{effect:?} missing controller note"
+        );
+    }
+
+    // Snow shows its tuning too, and driving Intensity through the UI updates it in one undo step.
     let snow = h.state_mut().editor.add_source(room(RoomEffect::Snow));
-    h.state_mut().editor.selection = Selection::Source(snow);
+    h.state_mut().editor.selection = Selection::Source(snow.clone());
     settle(&mut h);
+    set_test_preview(&mut h, &snow);
     assert!(h
         .query_by_role_and_label(Role::Slider, "Intensity")
         .is_some());
     assert!(h.query_by_label("Live camera reaction").is_none());
+    let before_intensity = tuning_of(&h, &snow).intensity;
+    let steps = h.state().editor.history.undo_len();
+    h.get_by_role_and_label(Role::Slider, "Intensity")
+        .scroll_to_me();
+    h.run_steps(24);
+    let r = h.get_by_role_and_label(Role::Slider, "Intensity").rect();
+    drag(
+        &mut h,
+        egui::pos2(r.center().x, r.center().y),
+        egui::pos2(r.left() + r.width() * 0.2, r.center().y),
+    );
+    let after_intensity = tuning_of(&h, &snow).intensity;
+    assert!(
+        (after_intensity - before_intensity).abs() > 0.05,
+        "Intensity slider moved: {before_intensity} -> {after_intensity}"
+    );
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    assert!(h.state_mut().editor.undo());
+    assert!((tuning_of(&h, &snow).intensity - before_intensity).abs() < 1e-6);
+
     // Shadow portals read sound, camera, and controller too.
     let portals = h
         .state_mut()

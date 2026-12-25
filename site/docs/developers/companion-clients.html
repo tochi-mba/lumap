@@ -212,9 +212,9 @@ program to something.) What each call does is in <a href="companion.html">The co
 <li>Start the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> with <strong>Start remote</strong> on the <strong>Phone remote</strong> card (Perform, <strong>Control</strong> tab).
 The clients talk to the same server. Export the folder after this, so the clients know its address.</li>
 <li>Under <em>Who is this link for?</em> choose <em>Room remote</em> and press <em>Copy plain link</em>, or <em>Copy remote URL</em>
-when the plain link is not there. What stands between <code>token=</code> and <code>&amp;role=</code> is your <a class="term" data-term="token" href="lab.html">token</a>. Keep it out
+when the plain link is not there. What stands between <code>token=</code> and <code>&amp;role=</code> is your token. <a class="term" data-term="keep" href="../perform/party.html">Keep</a> it out
 of files you share. Stopping the remote, or closing lumap, makes new tokens.</li>
-<li>Put the token in a variable called <code>LUMAP_TOKEN</code>, where both clients read it, or pass it to
+<li>Put the <a class="term" data-term="token" href="lab.html">token</a> in a variable called <code>LUMAP_TOKEN</code>, where both clients read it, or pass it to
 <code>CompanionClient(url, token)</code>.</li>
 </ol>
 <p>Both clients send <code>Authorization: Bearer &lt;token&gt;</code> on every request (including <code>view_png</code> /

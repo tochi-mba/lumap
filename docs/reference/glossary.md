@@ -98,7 +98,7 @@ The guided way to a first show, one question a page: a light on the wall, a look
 
 More about it: [Light up your wall](../get-started/first-light.md).
 
-Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Projectors and displays](../rig/projectors.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Projectors and displays](../rig/projectors.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Practice wall
 
@@ -1648,6 +1648,8 @@ A room effect: waves of molten gold run along the room's edges.
 
 More about it: [Room effects](../design/room-effects.md#light-and-relief).
 
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
 ### Shadow portals
 
 A room effect: the edges of the projector's shadows burn and shed sparks.
@@ -2263,7 +2265,7 @@ The setting of the room's switch that puts the ambient scene on the wall straigh
 
 More about it: [The ambient scene](../ambient/room-switch.md#the-switch).
 
-Used on: [Make the room look good when nothing is on](../ambient/first-evening.md), [Presence and the manual override](../ambient/presence.md).
+Used on: [Make the room look good when nothing is on](../ambient/first-evening.md), [Presence and the manual override](../ambient/presence.md), [Troubleshooting](troubleshooting.md).
 
 ### piece
 
@@ -2678,7 +2680,7 @@ One line in Ambient that says whether everything the room lives on still works: 
 
 More about it: [Keep the room running](../ambient/after-a-restart.md#a-room-that-runs-all-week).
 
-Used on: [Widgets](../design/widgets.md), [Notifications on the wall](../ambient/notifications.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Widgets](../design/widgets.md), [Notifications on the wall](../ambient/notifications.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Keep the room running
 
@@ -2881,7 +2883,7 @@ A place you tell the AI Companion to stay out of. (How far a stick must move is 
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The canvas](../design/canvas.md), [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
+Used on: [The canvas](../design/canvas.md), [Phone remote](../interactive/phone-remote.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
 
 ### SafeMap
 
@@ -2948,12 +2950,12 @@ The door through which one program asks another to do something.
 
 More about it: [Co-Pilot](../interactive/co-pilot.md).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[MCP](../developers/mcp.md).
+[Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md).
 
 </details>
 
@@ -3097,9 +3099,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Several cameras](../rig/several-cameras.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [Check the alignment](../rig/alignment.md).
 
 <details>
-<summary>and 27 more</summary>
+<summary>and 28 more</summary>
 
-[Controllers](../rig/controllers.md), [The content library](../design/library.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Last Light and the night](../ambient/last-light.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [A party right now](../perform/party.md), [Record the show](../perform/recording.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Controllers](../rig/controllers.md), [The content library](../design/library.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Last Light and the night](../ambient/last-light.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Players and their controllers](../interactive/players.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [A party right now](../perform/party.md), [Record the show](../perform/recording.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3196,7 +3198,14 @@ Also: Make the show.
 
 More about it: [The show maker](../perform/show-maker.md).
 
-Used on: [Paint and grab with your hand](../interactive/hands.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [OSC and MIDI](../perform/control.md), [The lab](../developers/lab.md).
+Used on: [Paint and grab with your hand](../interactive/hands.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [OSC and MIDI](../perform/control.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The lab](../developers/lab.md).
+
+</details>
 
 ### hits
 
@@ -3662,7 +3671,7 @@ Also: Focus mode.
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
 
-Used on: [What the room can do by itself](../ambient/room-behaviors.md), [Notifications on the wall](../ambient/notifications.md), [Phone remote](../interactive/phone-remote.md), [OSC addresses](osc.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [What the room can do by itself](../ambient/room-behaviors.md), [Notifications on the wall](../ambient/notifications.md), [Phone remote](../interactive/phone-remote.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Saved room Atmospheres
 
@@ -3792,7 +3801,14 @@ The hours of the night, 23:00 to 7:00 at first, in which nothing bright and noth
 
 More about it: [The ambient scene](../ambient/room-switch.md#quiet-hours).
 
-Used on: [Make the room look good when nothing is on](../ambient/first-evening.md), [What the room can do by itself](../ambient/room-behaviors.md), [Last Light and the night](../ambient/last-light.md), [Notifications on the wall](../ambient/notifications.md), [Automations](../ambient/automations.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Make the room look good when nothing is on](../ambient/first-evening.md), [What the room can do by itself](../ambient/room-behaviors.md), [Last Light and the night](../ambient/last-light.md), [Notifications on the wall](../ambient/notifications.md), [Automations](../ambient/automations.md), [Troubleshooting](troubleshooting.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[What's new in lumap 0.16](whats-new/0-16.md).
+
+</details>
 
 ### Friends are here
 
@@ -3800,7 +3816,7 @@ One switch that keeps every notification on the wall to its app's name while the
 
 More about it: [Notifications on the wall](../ambient/notifications.md#friends-are-here).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### What each app may show
 
@@ -3810,7 +3826,7 @@ Also: Just the name, Not on the wall.
 
 More about it: [Notifications on the wall](../ambient/notifications.md#what-each-app-may-show).
 
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Sunrise Wake
 
@@ -3974,7 +3990,7 @@ Also: Screens and windows, Cover all, Cover screens, Phone Trackpad, Couch Keybo
 
 More about it: [Screens and windows](../design/screens.md).
 
-Used on: [Images, video and other content](../design/media.md), [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
+Used on: [Images, video and other content](../design/media.md), [Phone remote](../interactive/phone-remote.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
 ## Control and connections
 
@@ -4331,3 +4347,102 @@ Badge on a camera row when lumap detects monochrome infrared night-vision frames
 More about it: [The camera](../rig/camera.md).
 
 Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Running the show
+
+### Party now
+
+One press on the welcome page or in Perform that puts music-reactive looks on your mapped room, goes live, and optionally lets guests join with their phones.
+
+Also: A party right now.
+
+More about it: [A party right now](../perform/party.md).
+
+Used on: [The window](../get-started/window.md), [When somebody stands in the beam](../rig/beam-dimming.md), [The Perform console](../perform/console.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+### song strip
+
+The strip on Beat & energy that draws one song's parts as blocks, its bars as columns, and hits of light along the bottom. Click to jump or drag an edge to move a part.
+
+Also: The song strip.
+
+More about it: [Music](../perform/music.md#the-song-strip).
+
+Used on: [Cues and GO](../perform/cues.md), [The show maker](../perform/show-maker.md).
+
+## Surfaces and masks
+
+### Fit all to scan
+
+Applies Fit to scan to several chosen surfaces in one step: snap edges to the photo, make them level, square them to the object, or square them in the camera's view.
+
+More about it: [The whole room](../design/whole-room.md#fit-a-surface-to-the-scan).
+
+Used on: [How a scan works](../rig/scan-details.md), [Align, lock and order](../design/align-lock-order.md).
+
+## Games and people
+
+### Try your hands
+
+A practice window where you test hand signs through the camera without changing anything in the show.
+
+More about it: [Paint and grab with your hand](../interactive/hands.md#try-your-hands).
+
+Used on: [The camera](../rig/camera.md), [The whole room](../design/whole-room.md), [Zones and gestures](../interactive/zones-and-gestures.md).
+
+## Perform
+
+### Lighter
+
+Status bar button beside `<Name> is slow here` that eases a slow source without stopping the show.
+
+More about it: [When something fails in a show](../perform/when-something-fails.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Games and people
+
+### Hold to restart game
+
+Phone remote Game button that always requires a press-and-hold (even at score 0) to restart the active built-in game.
+
+More about it: [Phone remote](../interactive/phone-remote.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Perform
+
+### Keep
+
+Choice on the End the party sheet that saves the party's show and changes to a file before ending the party.
+
+More about it: [A party right now](../perform/party.md).
+
+Used on: [Light up your wall](../get-started/first-light.md), [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Projectors and displays](../rig/projectors.md), [The camera](../rig/camera.md), [A phone as the camera](../rig/phone-camera.md).
+
+<details>
+<summary>and 33 more</summary>
+
+[Wi-Fi cameras](../rig/action-camera.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Masks and pins](../design/masks-and-pins.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Focus map and room realism](../design/focus-map.md), [The content library](../design/library.md), [Looks](../design/looks.md), [Design on the room](../design/design-on-the-room.md), [The ambient scene](../ambient/room-switch.md), [What the room can do by itself](../ambient/room-behaviors.md), [Automations](../ambient/automations.md), [Three automations to start with](../ambient/automation-recipes.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [Cues and GO](../perform/cues.md), [A list that runs itself](../perform/self-running-list.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [Takes and beat cut](../perform/beat-cut.md), [When something fails in a show](../perform/when-something-fails.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
+
+</details>
+
+### End the game and start the show?
+
+Confirmation asked when going live while a built-in room game is playing; Blackout (B) works while open, Escape or Keep playing keeps the game running.
+
+Also: End game and start show.
+
+More about it: [Go live](../perform/go-live.md).
+
+Used on: [Game Mode and Room Breaker](../interactive/game-mode.md).
+
+## Games and people
+
+### End the show and start the game?
+
+Confirmation asked when starting a built-in room game while a live show is running; Blackout (B) works while open, Escape or Keep show live keeps the show running.
+
+Also: End show and start game, Keep show live.
+
+More about it: [Game Mode and Room Breaker](../interactive/game-mode.md).

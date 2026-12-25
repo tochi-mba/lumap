@@ -35,6 +35,12 @@ ends the game and gives the wall back to your surfaces through the stage's one o
   back when it ends.
 - A *Game surface* that no longer exists, or sits on a projector that is switched off, plays
   the game across the whole stage instead of on nothing.
+- Going live while a built-in game runs asks **End the game and start the show?** before taking
+  the wall. **End game and start show** confirms and stops the game; **Keep playing** or `Escape` keeps the game
+  running. Starting a built-in game while a live show runs uses the matching confirmation
+  (**End the show and start the game?**), with **End show and start game** and **Keep show live**, and remote or API commands still refuse to replace a
+  running show. Blackout (`B`) works immediately while either question is open, and `Space` does
+  not dismiss the question or launch a ball.
 
 ## Sound and steering
 

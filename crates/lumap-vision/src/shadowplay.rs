@@ -522,7 +522,7 @@ pub fn keep_out_of_shadow(out: &mut Rgba, forbidden: &Gray, backlight: Option<&G
     {
         return;
     }
-    let has_back = backlight.is_some_and(|b| b.width == w && b.height == h && b.is_consistent());
+    let back = backlight.filter(|b| b.width > 0 && b.height > 0 && b.is_consistent());
     let stride = w as usize * 4;
     for y in 0..h {
         let row_f = &forbidden.data[y as usize * w as usize..(y as usize + 1) * w as usize];
@@ -532,15 +532,17 @@ pub fn keep_out_of_shadow(out: &mut Rgba, forbidden: &Gray, backlight: Option<&G
                 continue;
             }
             let px = &mut row_o[x * 4..x * 4 + 4];
-            if has_back {
-                if let Some(bg) = backlight {
-                    let luma = bg.data[y as usize * w as usize + x];
-                    let a = (pool_alpha(luma, (x as u32, y), (w, h)) * 255.0).round() as u8;
-                    if a == 0 {
-                        px.fill(0);
-                    } else {
-                        px.copy_from_slice(&[255, 255, 255, a]);
-                    }
+            if let Some(bg) = back {
+                let luma = if bg.width == w && bg.height == h {
+                    bg.data[y as usize * w as usize + x]
+                } else {
+                    (behind(bg, (x as u32, y), (w, h)) * 255.0).round() as u8
+                };
+                let a = (pool_alpha(luma, (x as u32, y), (w, h)) * 255.0).round() as u8;
+                if a == 0 {
+                    px.fill(0);
+                } else {
+                    px.copy_from_slice(&[255, 255, 255, a]);
                 }
             } else {
                 px.fill(0);

@@ -2,7 +2,8 @@
 
 use super::looks::*;
 use super::*;
-use crate::cues::{run_seconds, start_times, CueRunner};
+use crate::cues::{run_seconds, start_times, Cue, CueRunner};
+use crate::params::ParamValue;
 use crate::project::{demo_project, GeneratorKind};
 
 /// A song with a quiet start, a middle, a loud stretch and a quiet end.

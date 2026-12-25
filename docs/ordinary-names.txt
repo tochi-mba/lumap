@@ -717,7 +717,6 @@ Finishes the video file (R)
 Finishing the recording
 Fire full-power 500ms dual-motor vibration test
 First light
-Fit all to scan
 Fit the view
 Fix it
 Fix it with Claude
@@ -958,7 +957,6 @@ Keep them
 Keep this scan's photos
 Keep-out zone
 Keeping lumap current
-Keeps
 Keyboard
 Keyboard shortcuts
 Keyframe ease
@@ -2194,7 +2192,6 @@ Try it for real
 Try it: send
 Try snow
 Try trace
-Try your hands
 Trying the camera's bigger picture...
 Tuesday
 Tuned
@@ -2608,13 +2605,10 @@ They are right
 Use the whole display
 
 # Party now: the question, its answers and the line along the top
-Drop the party's show
-Keep it as a show
 Keep this show...
 Let guests join with their phones
 My songs...
 No party now
-Party now
 Party's over: stop and go back
 Rescan displays for the party
 Scan my room for the party
@@ -2624,7 +2618,6 @@ Use the whole wall for now
 Whatever is playing
 
 # Perform: the show's music and moments
-Song strip
 This is one
 Put the part back
 Begin a bar earlier
@@ -2845,3 +2838,4 @@ No projector is plugged in
 Put content on new surface
 Toggle movement wakes at night
 Turn hand signs on or off
+Why? Opens: The go-live check

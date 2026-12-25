@@ -739,6 +739,18 @@ impl Editor {
         with_seats(self.session_id, |hub| hub.lobby.crowd_count())
     }
 
+    /// Returns the 1-based seat and friendly display name (`"<Name>'s phone"` or `"Phone N"`)
+    /// for a currently seated phone (`seat_id`).
+    #[must_use]
+    pub(super) fn phone_seat_display_name(&self, seat_id: &str) -> Option<(u8, String)> {
+        with_seats(self.session_id, |hub| {
+            hub.inputs
+                .iter()
+                .find(|(_, st)| st.seat_id == seat_id)
+                .map(|(&seat, st)| (seat, st.display_name(seat)))
+        })
+    }
+
     /// Mapping from secret per-phone cookie code to 1-based player seat number (`1..=8`).
     #[must_use]
     pub fn phone_seat_map(&self) -> std::collections::BTreeMap<String, u8> {

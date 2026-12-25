@@ -46,7 +46,12 @@ pub fn take_landings() -> u32 {
 
 /// The lamps an effect touched since the app last asked, a bit each (a bolt struck it, its
 /// trigger let something go, a splash, a gust, a ball of light or its portal reached it): what their rumble answers to.
+#[cfg(not(test))]
 static STRIKES: AtomicU32 = AtomicU32::new(0);
+#[cfg(test)]
+thread_local! {
+    static TEST_STRIKES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
 
 /// What Letters spells when nothing else is set.
 const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
@@ -62,13 +67,23 @@ pub const ARC_TAP: RumblePulse = RumblePulse {
 /// The lamps an effect has touched since this was last asked: bit `n` is the lamp numbered
 /// `n + 1`. The app taps each (it honours blackout and the show's vibration).
 pub fn take_strikes() -> u32 {
-    STRIKES.swap(0, Ordering::Relaxed)
+    #[cfg(not(test))]
+    {
+        STRIKES.swap(0, Ordering::Relaxed)
+    }
+    #[cfg(test)]
+    {
+        TEST_STRIKES.with(|c| c.replace(0))
+    }
 }
 
 /// Notes that an effect touched the lamps in `bits` (see [`take_strikes`]).
 pub(super) fn strike(bits: u32) {
     if bits != 0 {
+        #[cfg(not(test))]
         STRIKES.fetch_or(bits, Ordering::Relaxed);
+        #[cfg(test)]
+        TEST_STRIKES.with(|c| c.set(c.get() | bits));
     }
 }
 

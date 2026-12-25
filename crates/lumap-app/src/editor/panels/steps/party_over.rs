@@ -13,7 +13,7 @@ pub const END: &str = "End the party";
 /// The answer that leaves everyone in, and what Escape does.
 pub const KEEP: &str = "Not yet";
 /// The answer that saves the party's show, with what was changed in it, and ends the party.
-pub const KEEP_SHOW: &str = "Keep it as a show";
+pub const KEEP_SHOW: &str = "Keep";
 
 fn asking_id() -> egui::Id {
     egui::Id::unique("lumap-party-over-asking")
@@ -156,8 +156,8 @@ pub(in crate::editor) fn sheet(ctx: &egui::Context) {
             }
             if let Some(changed) = &changed {
                 ui.label(format!(
-                    "Dropped with the party, because it is not saved: {changed}. Keep it as a \
-                     show saves the party's show to a file first."
+                    "Dropped with the party, because it is not saved: {changed}. Keep saves the \
+                     party's show to a file first."
                 ));
             }
             ui.label(

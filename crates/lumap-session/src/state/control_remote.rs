@@ -10,7 +10,7 @@ impl Editor {
         self.build_remote_game_state()
     }
 
-    fn remote_params(&self) -> std::collections::BTreeMap<String, ParamValue> {
+    fn remote_params(&self, now: f64) -> std::collections::BTreeMap<String, ParamValue> {
         let mut params = capture(&self.project);
         // What each Message board says, so the page can show and change it; and the
         // badges and check-ins the widget routes find their widget by.
@@ -48,12 +48,28 @@ impl Editor {
             "/lightbar/effect".into(),
             ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
         );
+        // When the show is stopped (neither running nor paused), publish the stopped clock and
+        // any remaining *Take it back* countdown for Full and Show phone remotes.
+        if !self.show_running() && !self.show_paused() {
+            if let Some(stopped) = self.stopped_transport() {
+                params.insert(
+                    lumap_control::web::wire::STOPPED_AT_PARAM.into(),
+                    ParamValue::Number(stopped.elapsed),
+                );
+            }
+            if let Some(left) = self.take_stop_back_remaining(now) {
+                params.insert(
+                    lumap_control::web::wire::TAKE_BACK_REMAINING_PARAM.into(),
+                    ParamValue::Number(left),
+                );
+            }
+        }
         // A made show's layers are driven by its own cues: no faders for them.
         params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
         params
     }
 
-    pub(super) fn build_remote_state(&mut self, now: f64) -> RemoteState {
+    pub(in crate::state) fn build_remote_state(&mut self, now: f64) -> RemoteState {
         let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
             (
                 Some(self.companion_api_json()),
@@ -90,7 +106,7 @@ impl Editor {
             output_names,
             surface_names,
             has_lamp,
-            params: self.remote_params(),
+            params: self.remote_params(now),
             cues: self
                 .project
                 .cues
