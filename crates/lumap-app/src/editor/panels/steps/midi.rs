@@ -64,6 +64,7 @@ impl PanelState {
     /// The controller to open again, asked for once: `open` (the port lumap has open) was
     /// missing from a list of ports and the list now has it back. A port closed by hand is no
     /// longer `open`, so it is forgotten and stays closed.
+    #[cfg(test)]
     pub fn midi_came_back(&mut self, open: Option<&str>) -> Option<String> {
         let Some(name) = open else {
             self.midi_gone = None;
@@ -82,16 +83,46 @@ impl PanelState {
 }
 
 /// Opens the controller again when it was pulled out and is back among the ports, and says so.
-/// Called wherever the ports are watched (the MIDI card and the safety bus, live show
-/// included), so it needs no click.
+/// Called globally every frame (not only while the MIDI card is open), so unplug/replug works in
+/// every workspace and during a live show without restarting lumap.
 pub fn reconnect(editor: &mut Editor, state: &mut PanelState) {
-    let open = editor.midi.as_ref().map(|m| m.name().to_string());
-    let Some(name) = state.midi_came_back(open.as_deref()) else {
+    reconnect_with(editor, state, |e, name| e.set_midi_port(Some(name)));
+}
+
+/// [`reconnect`] with an injectable port opener so tests can simulate unplug and replug without
+/// physical MIDI hardware.
+pub fn reconnect_with(
+    editor: &mut Editor,
+    state: &mut PanelState,
+    open_port: impl FnOnce(&mut Editor, &str) -> Result<(), String>,
+) {
+    let wanted = editor
+        .midi
+        .as_ref()
+        .map(|m| m.name().to_string())
+        .or_else(|| editor.midi_wanted().map(str::to_string));
+    let Some(name) = wanted.clone() else {
+        state.midi_gone = None;
         return;
     };
-    // A port that will not open has said why in the status line and on the MIDI card.
-    if editor.set_midi_port(Some(&name)).is_ok() {
-        editor.status = format!("MIDI: {name} is plugged in again, connected by itself");
+    let Some(ports) = state.known_midi_ports() else {
+        return;
+    };
+    let present = ports.iter().any(|p| p == &name);
+    if !present {
+        if state.midi_gone.as_deref() != Some(name.as_str()) {
+            state.midi_gone = Some(name);
+            editor.set_midi_notice(Some("Controller unplugged".into()));
+        }
+        return;
+    }
+    let was_gone = state.midi_gone.as_deref() == Some(name.as_str());
+    state.midi_gone = None;
+    if was_gone {
+        if open_port(editor, &name).is_ok() {
+            editor.set_midi_notice(Some("Controller back".into()));
+            editor.status = format!("Controller back: {name}");
+        }
     }
 }
 
@@ -254,6 +285,15 @@ fn ports(
             actions.midi_port = Some(String::new());
         }
     });
+    if let Some(notice) = editor.midi_notice() {
+        let color = if notice.contains("unplugged") {
+            crate::theme::LIVE
+        } else {
+            crate::theme::SIGNAL
+        };
+        let label = ui.label(RichText::new(notice).small().color(color));
+        label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, notice.to_string()));
+    }
     if let Some(error) = &editor.midi_error {
         ui.label(
             RichText::new(format!("The MIDI port did not open: {error}"))
@@ -504,6 +544,52 @@ mod tests {
         state.refresh_midi_ports(start + REFRESH);
         assert_eq!(state.known_midi_ports(), Some(&[][..]));
         assert!(state.midi_listing.is_none());
+    }
+
+    #[test]
+    fn reconnect_with_reports_unplugged_and_back_and_reopens_wanted_port() {
+        let there: fn() -> Vec<String> = || vec!["Pad".to_string()];
+        let pulled: fn() -> Vec<String> = Vec::new;
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        editor.set_midi_wanted(Some("Pad".into()));
+        let mut state = PanelState::default();
+        let now = Instant::now();
+        let mut reopened = Vec::new();
+
+        // Initially present -> no notice, no reopen.
+        state.midi_lister = there;
+        state.refresh_midi_ports(now);
+        reconnect_with(&mut editor, &mut state, |_, name| {
+            reopened.push(name.to_string());
+            Ok(())
+        });
+        assert!(reopened.is_empty());
+        assert_eq!(editor.midi_notice(), None);
+
+        // Unplugged -> "Controller unplugged".
+        state.midi_lister = pulled;
+        state.refresh_midi_ports(now);
+        reconnect_with(&mut editor, &mut state, |_, name| {
+            reopened.push(name.to_string());
+            Ok(())
+        });
+        assert_eq!(editor.midi_notice(), Some("Controller unplugged"));
+        assert!(reopened.is_empty());
+
+        // Plugged back in -> reopened automatically, "Controller back".
+        state.midi_lister = there;
+        state.refresh_midi_ports(now);
+        reconnect_with(&mut editor, &mut state, |_, name| {
+            reopened.push(name.to_string());
+            Ok(())
+        });
+        assert_eq!(reopened, vec!["Pad"]);
+        assert_eq!(editor.midi_notice(), Some("Controller back"));
+
+        // Explicit disconnect clears wanted port and notice.
+        assert!(editor.set_midi_port(None).is_ok());
+        assert_eq!(editor.midi_wanted(), None);
+        assert_eq!(editor.midi_notice(), None);
     }
 
     #[test]

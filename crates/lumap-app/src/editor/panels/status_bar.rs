@@ -133,6 +133,9 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
             if crate::editor::trouble_marks::status(ui, editor) {
                 ui.separator();
             }
+            if crate::editor::panels::show_mode::osc_refused_ui::status(ui, editor) {
+                ui.separator();
+            }
             let selected = editor.selected_surfaces();
             if selected.len() > 1 {
                 ui.label(RichText::new(format!("{} surfaces selected", selected.len())).weak());
@@ -472,5 +475,71 @@ mod tests {
         h.get_by_label("OSC off").click();
         h.run_steps(1);
         assert!(h.state().actions.open_control_tab);
+    }
+
+    #[test]
+    fn refused_osc_shows_in_status_bar_and_opens_list() {
+        let mut editor = Editor::new(demo_project(), None);
+        let server = lumap_control::OscServer::bind("127.0.0.1:0").unwrap();
+        let addr = server.local_addr();
+        editor.osc = Some(server);
+        let client = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let pkt = lumap_control::feedback::OscFeedback::encode_patch(
+            &lumap_core::params::ParamPatch {
+                address: lumap_core::params::ParamAddress::parse("/surfce/door/opacity").unwrap(),
+                value: lumap_core::params::ParamValue::Number(0.5),
+            },
+        )
+        .unwrap();
+        client.send_to(&pkt, addr).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        while editor.osc_refused_count() == 0 && Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            editor.poll_osc();
+        }
+        assert_eq!(editor.osc_refused_count(), 1);
+        let rig = StatusRig {
+            editor,
+            canvas: CanvasState::default(),
+            pace: crate::editor::pace::Pace::default(),
+            banner: crate::update::flow::Banner::None,
+            moved: crate::editor::moved::Watch::default(),
+            actions: Actions::default(),
+            cpu: None,
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 120.0))
+            .build_ui_state(
+                |ui, r: &mut StatusRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let sctx = StatusBarCtx {
+                        editor: &r.editor,
+                        canvas: &r.canvas,
+                        pace: &r.pace,
+                        now: Instant::now(),
+                        banner: &r.banner,
+                        moved: &r.moved,
+                        keeping_room: false,
+                        workspace: Workspace::Design,
+                        selection: &Selection::None,
+                        info_hint: None,
+                        cpu: None,
+                    };
+                    status_bar(ui, &sctx, &mut r.actions);
+                    crate::editor::panels::show_mode::osc_refused_ui::window(ui.ctx(), &mut r.editor);
+                },
+                rig,
+            );
+        h.run_steps(2);
+        let expected =
+            "1 OSC message refused. Last: /surfce/door/opacity is not an address lumap knows";
+        assert!(h.query_by_label(expected).is_some());
+        h.get_by_label(expected).click();
+        h.run_steps(2);
+        assert!(h.query_by_label("Refused OSC messages").is_some());
     }
 }

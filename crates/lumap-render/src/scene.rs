@@ -68,7 +68,7 @@ pub struct SurfaceDraw {
     pub mask: Arc<MaskRaster>,
 }
 
-/// Where light is kept off people in the projector's beam ("eye-safe beam dimming"): one
+/// Where light is kept off people in the projector's beam ("beam dimming"): one
 /// byte per pixel across the output, 0 lets the light through, 255 turns it off, and values
 /// between dim it in proportion (a feathered edge). Applied last, after the post pass.
 #[derive(Debug, Clone, PartialEq, Eq)]

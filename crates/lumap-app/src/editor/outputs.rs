@@ -128,6 +128,8 @@ pub struct OutputUiState {
     pub pattern: Option<(usize, egui::TextureHandle)>,
     /// The room's edges for the reveal, as a texture, keyed by the scan they came from.
     pub reveal: Option<(usize, egui::TextureHandle)>,
+    /// The beam dimming overlay mask, as a texture, keyed by the raster it came from.
+    pub beam_tex: Option<(Arc<lumap_render::scene::BeamRaster>, egui::TextureHandle)>,
     /// Frames this window has been shown.
     pub frames: u32,
     /// Fullscreen has been asked for.
@@ -160,6 +162,7 @@ impl Default for OutputUiState {
             last_pos: None,
             pattern: None,
             reveal: None,
+            beam_tex: None,
             frames: 0,
             fullscreen: false,
             fullscreen_at: 0,
@@ -371,6 +374,9 @@ pub fn show_output_windows(
         let blackout = editor.project.blackout || off;
         let scene = if scan.is_some() || beacon_running || off {
             None
+        } else if editor.beams.contains_key(&id) {
+            // `paint_beam` dims the entire window (scene + overlays) once by exact share.
+            editor.undimmed_output_scene(&id)
         } else {
             editor.output_scene(&id)
         };
@@ -584,7 +590,7 @@ pub fn show_output_windows(
             // Over everything the window draws on top of the scene (a reveal, a countdown, a
             // notice, a flash): none of it may light somebody in the beam either.
             if let Some(beam) = editor.beams.get(&id).filter(|_| scan.is_none()) {
-                super::outputs_paint::paint_beam(ui.painter(), rect, beam);
+                super::outputs_paint::paint_beam(ui, rect, &id, beam, &mut state.beam_tex);
             }
             let pos = ui.input(|i| i.pointer.hover_pos());
             if cursor_idle(state, pos, now) || editor.show_mode {

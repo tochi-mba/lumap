@@ -150,6 +150,9 @@ pub struct Settings {
     /// How late the projector shows a picture, in thousandths of a second.
     #[serde(default)]
     pub projector_delay_ms: u32,
+    /// True once the user has acknowledged that beam dimming is a comfort, not a safety device.
+    #[serde(default)]
+    pub beam_dimming_acknowledged: bool,
 }
 
 /// Which shows are recorded without anyone pressing *Record now*.
@@ -556,6 +559,7 @@ impl Default for Settings {
             last_night: None,
             sound_delays_ms: std::collections::BTreeMap::new(),
             projector_delay_ms: 0,
+            beam_dimming_acknowledged: false,
         }
     }
 }

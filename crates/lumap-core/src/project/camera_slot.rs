@@ -648,7 +648,7 @@ pub struct CameraSlot {
     /// Rotation, mirror, and crop applied to this slot's frames.
     #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
     pub view: crate::camview::CameraView,
-    /// Eye-safe beam dimming: a `SecondView` camera turns a projector's light off where it sees
+    /// Beam dimming: a `SecondView` camera turns a projector's light off where it sees
     /// somebody in the beam, and all of it when it cannot see.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beam_dimming: bool,

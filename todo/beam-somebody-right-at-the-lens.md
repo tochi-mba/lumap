@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-session/src/beam.rs, crates/lumap-session/src/beam_tests.rs]
-depends: [beam-over-the-window-dims-by-share, beam-light-comes-back-softly]
+depends: [beam-light-comes-back-softly]
 added: 2026-12-22
 ---
 Item 5: one shape over 45 % of the watched picture takes the whole picture to 10 % at once; where they are seen it is dark as today.

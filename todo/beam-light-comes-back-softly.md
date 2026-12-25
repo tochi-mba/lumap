@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-session/src/beam.rs, crates/lumap-session/src/beam_tests.rs, crates/lumap-app/src/editor/beams.rs]
-depends: [beam-over-the-window-dims-by-share]
+depends: []
 added: 2026-12-22
 ---
 Item 6 of the plan. Today a raster value goes from 255 to 0 in one frame (beam.rs `raster`, `dark`), for one place after `Hold` and for the whole wall when a late camera's picture arrives.

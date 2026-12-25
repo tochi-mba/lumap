@@ -323,8 +323,8 @@ Every message and what to do about it: [If it does not work](../rig/action-camer
 
 ### A MIDI controller is not listed or stops answering
 
-The MIDI card says *No MIDI controller found. Plug one in: it shows here by itself.* or *X is no
-longer connected. Plug it in again: lumap connects it by itself.*
+The MIDI card says *No MIDI controller found. Plug one in: it shows here by itself.* or *Controller
+unplugged* (and then *Controller back* when plugged in again).
 
 1. Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
    **Refresh MIDI ports**.
@@ -345,7 +345,9 @@ See [MIDI learn](../perform/control.md#midi-learn).
 3. Messages from another computer need **Accept messages from other devices on this network**
    ticked, and Windows Firewall must let lumap receive on that port.
 4. The card counts what arrives (*Listening on port 9000: 3 messages received*). If the count
-   does not move, the messages are not reaching lumap.
+   does not move, the messages are not reaching lumap. If a message is mistyped or refused, the
+   status bar shows the count and the last refusal, and the sender gets `/lumap/error` with the
+   same sentence.
 
 See [OSC](../perform/control.md#osc).
 

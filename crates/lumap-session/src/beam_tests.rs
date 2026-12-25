@@ -149,13 +149,18 @@ fn a_frozen_or_stopped_camera_stops_being_believed() {
         Arc::new(|n| Frame::solid(160, 90, [20 + (n.min(1000) % 2) as u8, 20, 20, 255])),
     );
     let stream = fake.open("cam", &CaptureSettings::default()).unwrap();
-    let mut watch = BeamWatch::start("side", Arc::clone(&stream));
+    let view = lumap_core::camview::CameraView::default();
+    let mut watch = BeamWatch::start("side", view, Arc::clone(&stream));
     assert!(watch.watches(&stream));
+    assert_eq!(watch.view(), view);
     assert!(watch.due(Instant::now()));
-    assert!(watch.judge("wall", Instant::now()).is_none(), "nothing yet");
+    assert!(
+        watch.judge("wall", &scan, Instant::now()).is_none(),
+        "nothing yet"
+    );
     let watched = Watched {
         projector: "wall".into(),
-        scan,
+        scan: Arc::clone(&scan),
         scene: None,
     };
     let now = Instant::now();
@@ -166,34 +171,35 @@ fn a_frozen_or_stopped_camera_stops_being_believed() {
     let clear = loop {
         fake.advance();
         std::thread::sleep(Duration::from_millis(5));
-        if let Some(beam) = watch.judge("wall", Instant::now()) {
+        if let Some(beam) = watch.judge("wall", &scan, Instant::now()) {
             break beam;
         }
         assert!(Instant::now() < deadline, "never judged");
     };
     assert!(clear.data.iter().all(|v| *v == 0));
-    assert!(watch.judge("other", Instant::now()).is_none());
+    assert!(watch.judge("other", &scan, Instant::now()).is_none());
     // No new picture: the judgement runs out by itself.
     let later = Instant::now() + STALE + Duration::from_millis(1);
-    assert!(watch.judge("wall", later).is_none());
+    assert!(watch.judge("wall", &scan, later).is_none());
     // Unplugged: not believed from that moment.
     fake.fail("unplugged");
-    assert!(watch.judge("wall", Instant::now()).is_none());
+    assert!(watch.judge("wall", &scan, Instant::now()).is_none());
 }
 
 #[test]
 fn the_same_picture_again_is_no_news() {
     let mut scan = crate::scan::leaning_scan("wall");
     scan.views.insert("side".into(), side());
+    let scan = Arc::new(scan);
     let fake = FakeCamera::stepped(
         vec![CameraInfo::new("cam", "cam")],
         Arc::new(|_| Frame::solid(160, 90, [20, 20, 20, 255])),
     );
     let stream = fake.open("cam", &CaptureSettings::default()).unwrap();
-    let mut watch = BeamWatch::start("side", stream);
+    let mut watch = BeamWatch::start("side", lumap_core::camview::CameraView::default(), stream);
     let watched = Watched {
         projector: "wall".into(),
-        scan: Arc::new(scan),
+        scan: Arc::clone(&scan),
         scene: None,
     };
     watch.watch(vec![watched], Instant::now());
@@ -203,5 +209,79 @@ fn the_same_picture_again_is_no_news() {
         fake.advance();
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(watch.judge("wall", Instant::now()).is_none());
+    assert!(watch.judge("wall", &scan, Instant::now()).is_none());
+}
+
+#[test]
+fn a_held_worker_never_serves_a_stale_judgement_across_a_scan_or_view_change() {
+    let mut scan1 = crate::scan::leaning_scan("wall");
+    scan1.views.insert("side".into(), side());
+    let scan1 = Arc::new(scan1);
+    let mut scan2 = crate::scan::leaning_scan("wall");
+    scan2.views.insert("side".into(), side());
+    let scan2 = Arc::new(scan2);
+    let fake = FakeCamera::stepped(
+        vec![CameraInfo::new("cam", "cam")],
+        Arc::new(|n| Frame::solid(160, 90, [20 + (n % 2) as u8, 20, 20, 255])),
+    );
+    let stream = fake.open("cam", &CaptureSettings::default()).unwrap();
+    let hold = Arc::new(AtomicBool::new(false));
+    let mut watch = BeamWatch::start_with_hold(
+        "side",
+        lumap_core::camview::CameraView::default(),
+        Arc::clone(&stream),
+        Arc::clone(&hold),
+    );
+    watch.watch(
+        vec![Watched {
+            projector: "wall".into(),
+            scan: Arc::clone(&scan1),
+            scene: None,
+        }],
+        Instant::now(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        fake.advance();
+        std::thread::sleep(Duration::from_millis(5));
+        if watch.judge("wall", &scan1, Instant::now()).is_some() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "never judged");
+    }
+
+    // Hold the worker back and swap the scan: the old judgement must not be returned.
+    hold.store(true, Ordering::SeqCst);
+    assert!(watch.watch_changed(&[("wall".into(), Arc::clone(&scan2))]));
+    assert!(watch.judge("wall", &scan2, Instant::now()).is_none());
+    watch.watch(
+        vec![Watched {
+            projector: "wall".into(),
+            scan: Arc::clone(&scan2),
+            scene: None,
+        }],
+        Instant::now(),
+    );
+    assert!(watch.judge("wall", &scan1, Instant::now()).is_none());
+    assert!(watch.judge("wall", &scan2, Instant::now()).is_none());
+
+    // Restarting for a turned view ignores the frame already seen before restart.
+    let turned = lumap_core::camview::CameraView {
+        mirror: true,
+        ..lumap_core::camview::CameraView::default()
+    };
+    let mut restarted = BeamWatch::start("side", turned, Arc::clone(&stream));
+    restarted.watch(
+        vec![Watched {
+            projector: "wall".into(),
+            scan: Arc::clone(&scan2),
+            scene: None,
+        }],
+        Instant::now(),
+    );
+    std::thread::sleep(Duration::from_millis(40));
+    assert!(
+        restarted.judge("wall", &scan2, Instant::now()).is_none(),
+        "must wait for a frame captured after the view changed"
+    );
 }

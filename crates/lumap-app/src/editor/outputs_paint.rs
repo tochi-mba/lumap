@@ -50,52 +50,44 @@ impl CallbackTrait for ScenePaint {
     }
 }
 
-/// The dark boxes of `beam`, as shares of the frame (left, top, right, bottom): each run of dark
-/// pixels along a row, joined with the same run in the rows under it.
-pub(super) fn beam_boxes(beam: &lumap_render::scene::BeamRaster) -> Vec<[f32; 4]> {
-    let (w, h) = (beam.width as usize, beam.height as usize);
-    let mut done: Vec<[usize; 4]> = Vec::new();
-    let mut open: Vec<[usize; 4]> = Vec::new();
-    for (y, row) in beam.data.chunks_exact(w.max(1)).enumerate() {
-        let mut next = Vec::new();
-        let mut x = 0;
-        while x < w {
-            if row[x] < 128 {
-                x += 1;
-                continue;
-            }
-            let x0 = x;
-            while x < w && row[x] >= 128 {
-                x += 1;
-            }
-            let above = open.iter().position(|b| b[0] == x0 && b[2] == x);
-            let top = above.map_or(y, |i| open.swap_remove(i)[1]);
-            next.push([x0, top, x, y + 1]);
-        }
-        done.append(&mut open);
-        open = next;
-    }
-    done.append(&mut open);
-    let share = |v: usize, of: usize| v as f32 / of.max(1) as f32;
-    done.into_iter()
-        .map(|[l, t, r, b]| [share(l, w), share(t, h), share(r, w), share(b, h)])
-        .collect()
-}
-
-/// Paints black where `beam` says the light must be off.
+/// Paints dimming over the whole window according to `beam`'s per-pixel share: 0 lets the
+/// pixels through unchanged, 255 paints them black, and values between dim proportionally
+/// (for example 178 lets about 30 % through). Uses a cached nearest-neighbour RGBA texture.
 pub(super) fn paint_beam(
-    painter: &egui::Painter,
+    ui: &egui::Ui,
     rect: egui::Rect,
-    beam: &lumap_render::scene::BeamRaster,
+    id: &str,
+    beam: &Arc<lumap_render::scene::BeamRaster>,
+    cache: &mut Option<(Arc<lumap_render::scene::BeamRaster>, egui::TextureHandle)>,
 ) {
-    for [l, t, r, b] in beam_boxes(beam) {
-        painter.rect_filled(
-            egui::Rect::from_min_max(
-                rect.lerp_inside(egui::vec2(l, t)),
-                rect.lerp_inside(egui::vec2(r, b)),
-            ),
-            0.0,
-            egui::Color32::BLACK,
+    if beam.width == 0 || beam.height == 0 {
+        return;
+    }
+    let fresh = cache
+        .as_ref()
+        .is_none_or(|(prev, _)| !Arc::ptr_eq(prev, beam));
+    if fresh {
+        let mut rgba = Vec::with_capacity(beam.data.len() * 4);
+        for &v in &beam.data {
+            rgba.extend_from_slice(&[0, 0, 0, v]);
+        }
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [beam.width as usize, beam.height as usize],
+            &rgba,
+        );
+        let tex = ui.ctx().load_texture(
+            format!("beam-dim:{id}"),
+            image,
+            egui::TextureOptions::NEAREST,
+        );
+        *cache = Some((Arc::clone(beam), tex));
+    }
+    if let Some((_, tex)) = cache {
+        ui.painter().image(
+            tex.id(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
         );
     }
 }

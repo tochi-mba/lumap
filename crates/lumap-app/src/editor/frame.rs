@@ -761,6 +761,13 @@ impl LumapApp {
         self.part("the playlist, the journal and autosave");
         self.tick_playlist(now);
         self.tick_the_party();
+        if self.editor.midi.is_some()
+            || self.editor.midi_wanted().is_some()
+            || !self.editor.project.midi.mappings.is_empty()
+        {
+            self.panels.poll_midi_ports(now);
+            panels::steps::midi::reconnect(&mut self.editor, &mut self.panels);
+        }
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
         self.journal_changes();
@@ -800,6 +807,7 @@ impl LumapApp {
             self.editor_frame(ui, &ctx, now, clock);
         }
         self.party_sheets(&ctx);
+        panels::show_mode::osc_refused_ui::window(&ctx, &mut self.editor);
         self.file_overlay(&ctx);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
@@ -811,6 +819,7 @@ impl LumapApp {
         if !self.editor.open_outputs.is_empty() {
             self.textures.hold(&ctx);
         }
+        self.recheck_beams_after_ui();
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,

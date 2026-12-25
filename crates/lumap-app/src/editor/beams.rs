@@ -1,4 +1,4 @@
-//! Eye-safe beam dimming, frame by frame: which side cameras watch which projectors, and what
+//! Beam dimming, frame by frame: which side cameras watch which projectors, and what
 //! each projector may light now. The judging is `lumap_session::beam`'s, on its own threads;
 //! this only reads what it last said and never waits for it.
 
@@ -7,6 +7,7 @@ use lumap_core::project::{CameraRole, CameraSlot};
 use lumap_session::beam::{both, dark, watched_share, BeamWatch, Watched};
 use lumap_session::scan::ScanData;
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -17,6 +18,9 @@ pub struct Beams {
     /// How much of a projector's frame each camera can watch, by slot and projector, worked
     /// out once for the scan it is of.
     shares: HashMap<(String, String), (Arc<ScanData>, f64)>,
+    /// Pauses beam worker threads while `true` (used by tests to simulate a slow worker).
+    #[allow(dead_code)]
+    pub(super) worker_hold: Arc<AtomicBool>,
 }
 
 impl Beams {
@@ -78,14 +82,21 @@ impl LumapApp {
             } else {
                 self.camera.ensure(&key, now)
             };
+            let hold = Arc::clone(&self.live.beams.worker_hold);
             let watches = &mut self.live.beams.watches;
             match stream {
                 None => {
                     watches.remove(&slot.id);
                 }
-                Some(stream) if watches.get(&slot.id).is_some_and(|w| w.watches(&stream)) => {}
+                Some(stream)
+                    if watches
+                        .get(&slot.id)
+                        .is_some_and(|w| w.watches(&stream) && w.view() == slot.view) => {}
                 Some(stream) => {
-                    watches.insert(slot.id.clone(), BeamWatch::start(&slot.id, stream));
+                    watches.insert(
+                        slot.id.clone(),
+                        BeamWatch::start_with_hold(&slot.id, slot.view, stream, hold),
+                    );
                 }
             }
             let mut sees = Vec::new();
@@ -98,7 +109,13 @@ impl LumapApp {
         }
         // What the windows show is said after all of it is decided: the dimming is part of it.
         for (id, sees) in watched {
-            if !self.live.beams.watches.get(&id).is_some_and(|w| w.due(now)) {
+            let due = self
+                .live
+                .beams
+                .watches
+                .get(&id)
+                .is_some_and(|w| w.due(now) || w.watch_changed(&sees));
+            if !due {
                 continue;
             }
             let list = sees
@@ -112,6 +129,71 @@ impl LumapApp {
             if let Some(w) = self.live.beams.watches.get_mut(&id) {
                 w.watch(list, now);
             }
+        }
+    }
+
+    /// Re-checks beam safety after UI/panel edits and immediately before projector windows draw,
+    /// so turning, mirroring, busy-holding, or enabling a beam camera takes effect in the very
+    /// same frame instead of letting one frame of stale mask through.
+    pub(super) fn recheck_beams_after_ui(&mut self) {
+        if self.optical_scan_active() {
+            return;
+        }
+        let slots = self.beam_cameras();
+        if slots.is_empty() {
+            if !self.editor.beams.is_empty() {
+                self.editor.beams.clear();
+                self.editor.invalidate_frame_scenes();
+            }
+            self.live.beams.watches.clear();
+            return;
+        }
+        let projectors: Vec<String> = self
+            .editor
+            .project
+            .outputs
+            .iter()
+            .filter(|o| o.enabled)
+            .map(|o| o.id.clone())
+            .collect();
+        let mut changed = false;
+        for slot in &slots {
+            let key = slot.hub_key();
+            let view_changed = self
+                .live
+                .beams
+                .watches
+                .get(&slot.id)
+                .is_some_and(|w| w.view() != slot.view);
+            if view_changed {
+                lumap_sources::live_input::camera::set_view(&key, slot.view);
+                self.live.beams.watches.remove(&slot.id);
+            }
+            let held = self.camera_is_busy(&slot.id) || self.camera_is_busy(&key);
+            let missing_watch = !self.live.beams.watches.contains_key(&slot.id);
+            for projector in &projectors {
+                let scan = self.editor.scans.get(projector);
+                let aux = scan.as_ref().and_then(|s| s.views.get(&slot.id));
+                let must_block = self.editor.scans.loading(projector)
+                    || aux.is_some_and(|v| v.stats.view != slot.view)
+                    || (aux.is_some() && (held || missing_watch || view_changed));
+                if must_block {
+                    let already_dark = self
+                        .editor
+                        .beams
+                        .get(projector)
+                        .is_some_and(|b| b.data.iter().all(|v| *v == 255));
+                    if !already_dark {
+                        self.editor
+                            .beams
+                            .insert(projector.clone(), Arc::new(dark()));
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if changed {
+            self.editor.invalidate_frame_scenes();
         }
     }
 
@@ -138,7 +220,7 @@ impl LumapApp {
                     .beams
                     .watches
                     .get(&slot.id)
-                    .and_then(|w| w.judge(projector, now));
+                    .and_then(|w| w.judge(projector, scan, now));
                 let note = match &said {
                     Some(b) if b.data.iter().all(|v| *v == 0) => {
                         format!("{projector} is clear: {share} of its picture is watched.")

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-app/src/editor/beams.rs, crates/lumap-session/src/beam.rs, crates/lumap-app/src/editor/panels/steps/beam_ui.rs, crates/lumap-app/src/editor/ui_tests/beam_tests.rs]
-depends: [beam-over-the-window-dims-by-share, beam-light-comes-back-softly]
+depends: [beam-light-comes-back-softly]
 added: 2026-12-22
 ---
 Item 8, decided in D1. Today the wall goes black (`dark()` in beams.rs `judge_beam`): camera stopped, frozen, held off, turned, scan loading, nothing judged yet.

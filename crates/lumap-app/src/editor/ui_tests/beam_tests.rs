@@ -1,4 +1,5 @@
-//! Eye-safe beam dimming through the real app: the switch on a second camera's card, a person
+//! Beam dimming through the real app: the switch on a second camera's card, the first-tick
+//! comfort acknowledgement, per-pixel overlay dimming, same-frame mirror blocking, a person
 //! a fake side camera sees in the beam, and a camera that stops.
 
 #![allow(clippy::unwrap_used)]
@@ -19,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const SWITCH: &str = "Eye-safe beam dimming with side";
+const SWITCH: &str = "Beam dimming with side";
 const DEVICE: &str = "Side Cam (beam test)";
 const CAM: (u32, u32) = (64, 36);
 
@@ -141,14 +142,55 @@ fn until(
 }
 
 #[test]
+fn first_tick_asks_for_acknowledgement_and_second_camera_does_not() {
+    let _settings = settings_guard();
+    let person = Arc::new(AtomicBool::new(false));
+    let (mut h, _fake, _projector) = room(&person);
+    h.state_mut().editor.project.camera.views.push(CameraSlot {
+        id: "side2".into(),
+        name: "Side 2".into(),
+        kind: CameraKind::Device {
+            device: DEVICE.into(),
+        },
+        role: CameraRole::SecondView,
+        view: CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    });
+    h.run_steps(2);
+    assert_eq!(
+        h.query_all_by_label_contains("This is a comfort, not a safety device.")
+            .count(),
+        2
+    );
+
+    // Ticking alone does NOT turn beam dimming on.
+    click(&mut h, SWITCH);
+    assert!(!h.state().editor.project.camera.views[0].beam_dimming);
+    assert!(h.query_by_label("I understand").is_some());
+
+    // Clicking "I understand" enables it and remembers the acknowledgement in Settings.
+    click(&mut h, "I understand");
+    assert!(h.state().editor.project.camera.views[0].beam_dimming);
+    assert!(h.state().settings.beam_dimming_acknowledged);
+    assert!(h.query_by_label("I understand").is_none());
+
+    // A second camera turns on immediately without asking again.
+    click(&mut h, "Beam dimming with side2");
+    assert!(h.state().editor.project.camera.views[1].beam_dimming);
+    assert!(h.query_by_label("I understand").is_none());
+}
+
+#[test]
 fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops() {
     let _settings = settings_guard();
     let person = Arc::new(AtomicBool::new(false));
     let (mut h, fake, projector) = room(&person);
     assert!(beam(&mut h, &projector).is_none(), "off until switched on");
 
-    // Switched on, nothing is lit until the camera has said that nobody is there.
+    // Switched on (after acknowledging once), nothing is lit until the camera says nobody is there.
     click(&mut h, SWITCH);
+    click(&mut h, "I understand");
     assert!(h.state().editor.project.camera.views[0].beam_dimming);
     assert!(beam(&mut h, &projector).is_some());
     until(&mut h, &projector, "clear", |b| {
@@ -168,6 +210,15 @@ fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops(
     picture_tests::picture(&mut h, "beam dimming 3 the camera's card", &[]);
     let scene = h.state_mut().editor.output_scene(&projector).unwrap();
     assert_eq!(scene.finish([1.0; 3], 0.5, 0.5), [0.0; 3]);
+    assert!(
+        h.state_mut()
+            .editor
+            .undimmed_output_scene(&projector)
+            .unwrap()
+            .beam
+            .is_none(),
+        "window overlay uses undimmed scene to avoid double dimming"
+    );
 
     // The camera stops: no light at all, at once.
     fake.fail("unplugged");
@@ -200,9 +251,15 @@ fn a_camera_turned_since_its_scan_or_held_off_lets_no_light_through() {
         b.data.iter().all(|v| *v == 0)
     });
 
+    // Hold the beam worker back: mirroring the camera must still block light in the same frame.
+    h.state().live.beams.worker_hold.store(true, Ordering::SeqCst);
     h.state_mut().editor.project.camera.views[0].view.mirror = true;
     h.step();
-    assert!(beam(&mut h, &projector).unwrap().pass(0.5, 0.5) < 0.01);
+    assert!(
+        beam(&mut h, &projector).unwrap().pass(0.5, 0.5) < 0.01,
+        "turned camera blocks the beam even with the worker held back"
+    );
+    h.state().live.beams.worker_hold.store(false, Ordering::SeqCst);
     h.state_mut().editor.project.camera.views[0].view.mirror = false;
 
     // While lumap measures the room its patterns arrive whole.
@@ -222,30 +279,127 @@ fn a_camera_turned_since_its_scan_or_held_off_lets_no_light_through() {
         .query_by_label_contains(&format!("{projector} is not protected"))
         .is_some());
     assert!(h
-        .query_by_label_contains("Scan the room, to protect eyes with")
+        .query_by_label_contains("Scan the room, to dim the beam with")
         .is_some());
 }
 
 #[test]
-fn the_dark_boxes_cover_exactly_the_dark_pixels() {
-    use super::super::outputs_paint::beam_boxes;
-    #[rustfmt::skip]
-    let data = vec![
-        0, 255, 255, 0,
-        0, 255, 255, 0,
-        255, 0, 0, 255,
-    ];
-    let mut boxes = beam_boxes(&BeamRaster::new(4, 3, data).unwrap());
-    boxes.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    let third = 2.0 / 3.0;
-    assert_eq!(
-        boxes,
-        vec![
-            [0.0, third, 0.25, 1.0],
-            [0.25, 0.0, 0.75, third],
-            [0.75, third, 1.0, 1.0],
-        ]
+fn paint_beam_dims_scene_and_overlay_by_the_same_share() {
+    struct OverlayState {
+        raster: Arc<BeamRaster>,
+        cache: Option<(Arc<BeamRaster>, egui::TextureHandle)>,
+        show_tex: Option<egui::TextureHandle>,
+    }
+    let render_with = |byte: u8| {
+        let state = OverlayState {
+            raster: Arc::new(BeamRaster::new(4, 4, vec![byte; 16]).unwrap()),
+            cache: None,
+            show_tex: None,
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(64.0, 64.0))
+            .build_ui_state(
+                |ui, st: &mut OverlayState| {
+                    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(64.0, 64.0));
+                    let left = egui::Rect::from_min_max(rect.min, egui::pos2(32.0, 64.0));
+                    let right = egui::Rect::from_min_max(egui::pos2(32.0, 0.0), rect.max);
+                    // Left half: undimmed white show texture.
+                    let tex = st.show_tex.get_or_insert_with(|| {
+                        let img = egui::ColorImage::filled([4, 4], egui::Color32::WHITE);
+                        ui.ctx().load_texture("show", img, egui::TextureOptions::NEAREST)
+                    });
+                    ui.painter().image(
+                        tex.id(),
+                        left,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        egui::Color32::WHITE,
+                    );
+                    // Right half: white flash drawn over the window.
+                    ui.painter().rect_filled(right, 0.0, egui::Color32::WHITE);
+                    super::super::outputs_paint::paint_beam(ui, rect, "test", &st.raster, &mut st.cache);
+                },
+                state,
+            );
+        h.run_steps(2);
+        h.render().unwrap()
+    };
+
+    // At 178, (255 - 178) / 255 ≈ 30.2% passes through: white (255) becomes ~77.
+    let img_178 = render_with(178);
+    let show_px = img_178.get_pixel(16, 32).0;
+    let flash_px = img_178.get_pixel(48, 32).0;
+    assert!(
+        (73..=81).contains(&show_px[0]),
+        "show pixel at raster 178: {show_px:?}"
     );
-    let all = beam_boxes(&lumap_session::beam::dark());
-    assert_eq!(all, vec![[0.0, 0.0, 1.0, 1.0]]);
+    assert!(
+        (73..=81).contains(&flash_px[0]),
+        "flash pixel at raster 178: {flash_px:?}"
+    );
+    assert_eq!(show_px[0], flash_px[0]);
+
+    // At 255, both show and flash are completely black.
+    let img_255 = render_with(255);
+    assert_eq!(img_255.get_pixel(16, 32).0[0], 0);
+    assert_eq!(img_255.get_pixel(48, 32).0[0], 0);
+}
+
+#[test]
+fn party_now_keeps_beam_dimming_master_and_volume_and_warns_without_camera() {
+    let _settings = settings_guard();
+    let person = Arc::new(AtomicBool::new(false));
+    let (mut h, fake, projector) = room(&person);
+    h.state_mut().editor.edit(|p| p.name = "Living room".into());
+    h.state_mut().editor.project.camera.views[0].beam_dimming = true;
+    h.state_mut().editor.project.master = 0.5;
+    h.state_mut().editor.project.music_volume = 0.3;
+    h.state_mut().editor.project.blackout = false;
+    h.state_mut().editor.jukebox =
+        lumap_session::jukebox::Jukebox::new(Arc::new(lumap_sources::audio::player::FakeOut::new(0.0)));
+    h.state_mut().editor.maker =
+        lumap_session::showmaker::ShowMaker::new(Arc::new(lumap_sources::audio::FakeEar::default()));
+    h.state_mut().editor.start_ephemeral_remote();
+    h.state_mut().panels.home = true;
+    h.run_steps(2);
+
+    click(&mut h, crate::editor::party::PARTY_NOW);
+    assert!(h
+        .query_by_label_contains("Beam dimming stays on, with Side.")
+        .is_some());
+    click(&mut h, crate::editor::party::PLAYING);
+    h.run_steps(2);
+
+    assert!(h.state().editor.party_on());
+    assert!((h.state().editor.project.master - 0.5).abs() < 1e-6);
+    assert!((h.state().editor.project.music_volume - 0.3).abs() < 1e-6);
+    assert_eq!(h.state().editor.project.camera.views.len(), 1);
+    assert!(h.state().editor.project.camera.views[0].beam_dimming);
+    assert!(beam(&mut h, &projector).is_some(), "beam dimming stays active in party");
+
+    // Dropping the camera cuts the light (0% is strictly safer than 30%).
+    fake.fail("unplugged");
+    h.step();
+    let dark = beam(&mut h, &projector).unwrap();
+    assert!(dark.pass(0.5, 0.5) <= 0.31);
+}
+
+#[test]
+fn party_now_warns_when_no_beam_dimming_camera_is_configured() {
+    let _settings = settings_guard();
+    let person = Arc::new(AtomicBool::new(false));
+    let (mut h, _fake, _projector) = room(&person);
+    h.state_mut().editor.edit(|p| p.name = "Living room".into());
+    h.state_mut().editor.project.blackout = false;
+    h.state_mut().editor.jukebox =
+        lumap_session::jukebox::Jukebox::new(Arc::new(lumap_sources::audio::player::FakeOut::new(0.0)));
+    h.state_mut().editor.maker =
+        lumap_session::showmaker::ShowMaker::new(Arc::new(lumap_sources::audio::FakeEar::default()));
+    h.state_mut().editor.start_ephemeral_remote();
+    h.state_mut().panels.home = true;
+    h.run_steps(2);
+
+    click(&mut h, crate::editor::party::PARTY_NOW);
+    assert!(h
+        .query_by_label_contains("Nobody watches the beam: light can reach people's eyes.")
+        .is_some());
 }

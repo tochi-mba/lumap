@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-core/src/mask.rs, crates/lumap-render/src/scene.rs, crates/lumap-session/src/state/stage.rs]
-depends: [beam-over-the-window-dims-by-share]
+depends: []
 added: 2026-12-22
 ---
 Item 7. New: nothing like it exists. An area on an output (not on a surface: `Mask` belongs to one and shows or hides) that caps the light at 40 %. The cheapest way in is a `BeamRaster` drawn from the polygon and joined with `beam::both` in `output_scene` (stage.rs:321), so the darker always wins and no shader changes.

@@ -65,8 +65,8 @@ pub struct CommandBus {
     pub(super) copilot_askers: VecDeque<super::companion_rights::CopilotAsk>,
     pub(super) approved_once: Option<(String, super::copilot_card::YesFrom)>,
     pub(super) synced_tell_turns: HashSet<u64>,
-    /// OSC messages received and not yet run: a frame runs at most `OSC_PER_FRAME` of them.
-    pub(super) osc_waiting: VecDeque<ParamPatch>,
+    /// Priority-ordered, coalescing queue of received OSC messages, refusals, and MIDI state.
+    pub(super) osc_waiting: super::osc_queue::OscQueue,
     /// How many times a command copied the whole show to undo it later (companion only).
     show_copies: u64,
     next_tonight_id: u64,

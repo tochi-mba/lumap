@@ -5,14 +5,22 @@ use lumap_control::midi::MidiListener;
 use lumap_core::midimap::{MidiEvent, MidiMode};
 
 impl Editor {
-    /// Opens (or closes, with an empty name) the MIDI input port.
+    /// Opens (or closes, with `None`) the MIDI input port. Clearing with `None` also clears the
+    /// wanted port so a disconnected controller stays disconnected.
     pub fn set_midi_port(&mut self, name: Option<&str>) -> Result<(), String> {
         self.midi = None;
         self.midi_error = None;
-        let Some(name) = name else { return Ok(()) };
+        let Some(name) = name else {
+            self.bus.osc_waiting.midi_wanted = None;
+            self.bus.osc_waiting.midi_notice = None;
+            return Ok(());
+        };
+        let wanted = name.trim();
+        self.bus.osc_waiting.midi_wanted = (!wanted.is_empty()).then(|| wanted.to_string());
         match MidiListener::open(name) {
             Ok(l) => {
                 self.status = format!("MIDI: {}", l.name());
+                self.bus.osc_waiting.midi_wanted = Some(l.name().to_string());
                 self.midi = Some(l);
                 Ok(())
             }
@@ -22,6 +30,28 @@ impl Editor {
                 Err(e.to_string())
             }
         }
+    }
+
+    /// The MIDI port name the user wants open (survives unplugging until disconnected).
+    #[must_use]
+    pub fn midi_wanted(&self) -> Option<&str> {
+        self.bus.osc_waiting.midi_wanted.as_deref()
+    }
+
+    /// Sets the MIDI port name the user wants open without immediately failing if unplugged.
+    pub fn set_midi_wanted(&mut self, name: Option<String>) {
+        self.bus.osc_waiting.midi_wanted = name.filter(|n| !n.trim().is_empty());
+    }
+
+    /// Status sentence shown on the MIDI card when a controller is unplugged or comes back.
+    #[must_use]
+    pub fn midi_notice(&self) -> Option<&str> {
+        self.bus.osc_waiting.midi_notice.as_deref()
+    }
+
+    /// Updates the MIDI card's unplug/replug notice sentence.
+    pub fn set_midi_notice(&mut self, notice: Option<String>) {
+        self.bus.osc_waiting.midi_notice = notice;
     }
 
     /// Arms learn mode: the next MIDI message maps to `address`, a fader over 0 to 1.

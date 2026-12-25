@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 #[path = "hands_pill.rs"]
 mod hands_pill;
+#[path = "osc_refused_ui.rs"]
+pub mod osc_refused_ui;
 
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
 
@@ -366,6 +368,7 @@ fn status(
             ui.label(RichText::new(fps_line).color(fps_color).small())
                 .on_hover_text(crate::editor::flight::numbers(pace, now));
             crate::editor::trouble_marks::status(ui, editor);
+            osc_refused_ui::status(ui, editor);
             ui.label(
                 RichText::new("Escape twice unlocks the editor")
                     .small()

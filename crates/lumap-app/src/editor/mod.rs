@@ -584,6 +584,7 @@ impl LumapApp {
             crate::autosave::Autosave::new(Duration::from_secs(settings.autosave_seconds.max(2)));
         self.panels.update_mode = settings.update.mode;
         self.panels.ui_mode = settings.ui_mode;
+        self.panels.cameras_ui.beam_dimming_acknowledged = settings.beam_dimming_acknowledged;
         self.editor
             .game
             .sticks
@@ -611,6 +612,8 @@ impl LumapApp {
             || self.settings.snap != self.canvas.handles.snap
             || self.settings.magnifier != self.canvas.magnifier
             || self.settings.edit_on_wall != self.editor.edit_on_wall
+            || self.settings.beam_dimming_acknowledged
+                != self.panels.cameras_ui.beam_dimming_acknowledged
             || self.settings.stick_rests != self.editor.game.sticks.rests
             || self.settings.pads != self.editor.game.pads.book;
         if changed {
@@ -622,6 +625,8 @@ impl LumapApp {
             self.settings.snap = self.canvas.handles.snap;
             self.settings.magnifier = self.canvas.magnifier;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
+            self.settings.beam_dimming_acknowledged =
+                self.panels.cameras_ui.beam_dimming_acknowledged;
             self.settings.save();
         }
         let now = Instant::now();

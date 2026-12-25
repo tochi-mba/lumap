@@ -292,6 +292,11 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         .unwrap();
     assert!(plain.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
     assert!(h.query_by_label(plain.as_str()).is_none());
+    assert!(
+        h.query_by_label("Copy plain link").is_none(),
+        "guest link already uses the plain link by default"
+    );
+    click(&mut h, lumap_control::web::RemoteRole::Full.label());
     click(&mut h, "Copy plain link");
     let at = |label: &str| h.get_by_label_contains(label).rect().expand(2.0);
     let (says, below) = (at("Open on a phone"), at("The phone warns once"));

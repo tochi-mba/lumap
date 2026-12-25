@@ -993,7 +993,7 @@ pub mod delete_room;
 pub mod dialogs;
 pub mod file_sheet;
 pub mod newer_file;
-mod show_mode;
+pub mod show_mode;
 mod status_bar;
 pub mod unused_scans;
 pub mod versions;

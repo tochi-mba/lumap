@@ -1,4 +1,4 @@
-//! Eye-safe beam dimming: a side camera that scanned a projector watches its beam, and the
+//! Beam dimming: a side camera that scanned a projector watches its beam, and the
 //! light is turned off where somebody stands in it.
 //!
 //! A worker thread per camera compares each new picture with what the camera should see of the
@@ -331,10 +331,11 @@ pub struct Watched {
     pub scene: Option<Arc<Scene>>,
 }
 
-/// The newest judgement of one projector's beam.
+/// The newest judgement of one projector's beam, tied to the scan it was made from.
 #[derive(Debug, Clone)]
 struct Judged {
     at: Instant,
+    scan: Arc<ScanData>,
     raster: Arc<BeamRaster>,
 }
 
@@ -349,13 +350,30 @@ struct Shared {
 pub struct BeamWatch {
     shared: Arc<Shared>,
     stream: Arc<dyn CameraStream>,
+    view: lumap_core::camview::CameraView,
     noted: Option<Instant>,
+    last_watched: Vec<(String, Arc<ScanData>)>,
 }
 
 impl BeamWatch {
-    /// Starts watching `stream`, the camera in slot `camera_id`.
+    /// Starts watching `stream`, the camera in slot `camera_id` oriented as `view`.
     #[must_use]
-    pub fn start(camera_id: &str, stream: Arc<dyn CameraStream>) -> Self {
+    pub fn start(
+        camera_id: &str,
+        view: lumap_core::camview::CameraView,
+        stream: Arc<dyn CameraStream>,
+    ) -> Self {
+        Self::start_with_hold(camera_id, view, stream, Arc::new(AtomicBool::new(false)))
+    }
+
+    /// Starts watching `stream`, pausing the worker loop while `hold` is `true` (used by tests).
+    #[must_use]
+    pub fn start_with_hold(
+        camera_id: &str,
+        view: lumap_core::camview::CameraView,
+        stream: Arc<dyn CameraStream>,
+        hold: Arc<AtomicBool>,
+    ) -> Self {
         let shared = Arc::new(Shared::default());
         let (worker, watched, id) = (
             Arc::clone(&shared),
@@ -365,15 +383,23 @@ impl BeamWatch {
         // A thread that cannot start never judges, and the projectors stay dark.
         if let Err(e) = std::thread::Builder::new()
             .name("lumap-beam".into())
-            .spawn(move || run(&worker, &watched, &id))
+            .spawn(move || run(&worker, &watched, &id, &hold))
         {
             log::warn!("beam dimming cannot watch: {e}");
         }
         Self {
             shared,
             stream,
+            view,
             noted: None,
+            last_watched: Vec::new(),
         }
+    }
+
+    /// The camera orientation this worker was started for.
+    #[must_use]
+    pub fn view(&self) -> lumap_core::camview::CameraView {
+        self.view
     }
 
     /// True while `stream` is the one it watches: a camera started again is a new stream.
@@ -389,9 +415,35 @@ impl BeamWatch {
             .is_none_or(|at| now.saturating_duration_since(at) >= NOTE_EVERY)
     }
 
-    /// Says what is to be watched and what each projector shows now.
+    /// True when `watched` (projector id + scan pointer) differs from what was last sent.
+    #[must_use]
+    pub fn watch_changed(&self, watched: &[(String, Arc<ScanData>)]) -> bool {
+        if self.last_watched.len() != watched.len() {
+            return true;
+        }
+        self.last_watched
+            .iter()
+            .zip(watched)
+            .any(|((id_a, scan_a), (id_b, scan_b))| id_a != id_b || !Arc::ptr_eq(scan_a, scan_b))
+    }
+
+    /// Says what is to be watched and what each projector shows now. Any cached judgement for a
+    /// projector that left or swapped its scan is dropped immediately.
     pub fn watch(&mut self, watched: Vec<Watched>, now: Instant) {
         self.noted = Some(now);
+        self.last_watched = watched
+            .iter()
+            .map(|w| (w.projector.clone(), Arc::clone(&w.scan)))
+            .collect();
+        self.shared
+            .judged
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|id, j| {
+                watched
+                    .iter()
+                    .any(|w| w.projector == *id && Arc::ptr_eq(&w.scan, &j.scan))
+            });
         *self
             .shared
             .watched
@@ -399,10 +451,16 @@ impl BeamWatch {
             .unwrap_or_else(PoisonError::into_inner) = watched;
     }
 
-    /// Where `projector`'s light must be off now, or `None` when nobody can say (which is for
-    /// the caller to turn into [`dark`]): no judgement yet, an old one, or a camera that ended.
+    /// Where `projector`'s light must be off now for `scan`, or `None` when nobody can say (which
+    /// is for the caller to turn into [`dark`]): no judgement yet, a judgement from another scan,
+    /// an old one, or a camera that ended.
     #[must_use]
-    pub fn judge(&self, projector: &str, now: Instant) -> Option<Arc<BeamRaster>> {
+    pub fn judge(
+        &self,
+        projector: &str,
+        scan: &Arc<ScanData>,
+        now: Instant,
+    ) -> Option<Arc<BeamRaster>> {
         if self.stream.error().is_some() {
             return None;
         }
@@ -413,7 +471,7 @@ impl BeamWatch {
             .unwrap_or_else(PoisonError::into_inner);
         judged
             .get(projector)
-            .filter(|j| now.saturating_duration_since(j.at) <= STALE)
+            .filter(|j| Arc::ptr_eq(&j.scan, scan) && now.saturating_duration_since(j.at) <= STALE)
             .map(|j| Arc::clone(&j.raster))
     }
 }
@@ -433,13 +491,18 @@ struct Kept {
     scene: Option<Arc<Scene>>,
 }
 
-fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str) {
+fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str, hold: &AtomicBool) {
     let started = Instant::now();
     let mut kept: HashMap<String, Kept> = HashMap::new();
     let mut last_frame: Option<Arc<Frame>> = None;
-    let mut seen = 0u64;
+    // Start after any frame taken before this worker (or before a camera turn/mirror).
+    let mut seen = stream.frames_seen();
     let mut grey = Gray::default();
     while !shared.stop.load(Ordering::Relaxed) {
+        if hold.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(2));
+            continue;
+        }
         let watched = shared
             .watched
             .lock()
@@ -500,7 +563,14 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str) {
             .iter_mut()
             .filter_map(|(id, k)| {
                 let raster = Arc::new(k.judge.as_mut()?.look(t, &grey)?);
-                Some((id.clone(), Judged { at, raster }))
+                Some((
+                    id.clone(),
+                    Judged {
+                        at,
+                        scan: Arc::clone(&k.scan),
+                        raster,
+                    },
+                ))
             })
             .collect();
         *shared.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;

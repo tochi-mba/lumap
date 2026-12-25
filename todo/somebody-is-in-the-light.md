@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [docs/ambient/presence.md]
-depends: [beam-dimming-gets-its-name, beam-over-the-window-dims-by-share, beam-light-comes-back-softly, beam-says-when-it-cannot-tell, beam-no-flash-for-who-stands-still, beam-patch-as-wide-as-the-camera-is-late, beam-three-ways-by-delay, beam-camera-lost-is-thirty-percent, beam-somebody-right-at-the-lens]
+depends: [beam-light-comes-back-softly, beam-says-when-it-cannot-tell, beam-no-flash-for-who-stands-still, beam-patch-as-wide-as-the-camera-is-late, beam-three-ways-by-delay, beam-camera-lost-is-thirty-percent, beam-somebody-right-at-the-lens]
 added: 2026-12-15
 ---
 Grows the beam dimming that came with the side camera (crates/lumap-session/src/beam.rs);

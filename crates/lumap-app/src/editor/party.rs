@@ -664,7 +664,19 @@ impl LumapApp {
             .as_ref()
             .filter(|power| !power.plugged)
             .map(|power| power.percent);
-        let room = self.party.room.as_ref().map(|room| room.name.clone());
+        let room = self.party.room.as_ref().map(|room| {
+            let beam_cams: Vec<String> = room
+                .project
+                .camera
+                .views
+                .iter()
+                .filter(|v| {
+                    v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming
+                })
+                .map(|v| v.name.clone())
+                .collect();
+            (room.name.clone(), beam_cams)
+        });
         let listening = self.editor.remote.is_some();
         let guests = &mut self.party.guests;
         let mut press = None;
@@ -673,8 +685,8 @@ impl LumapApp {
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 48.0).clamp(280.0, 460.0));
                 press = match &room {
-                    Some(name) => {
-                        let press = music_question(ui, name, player);
+                    Some((name, beam_cams)) => {
+                        let press = music_question(ui, name, beam_cams, player);
                         guests_question(ui, guests, listening);
                         press
                     }
@@ -713,10 +725,38 @@ impl LumapApp {
 }
 
 /// The one question, with a room to hold the party in.
-fn music_question(ui: &mut egui::Ui, room: &str, player: bool) -> Option<Press> {
+fn music_question(ui: &mut egui::Ui, room: &str, beam_cams: &[String], player: bool) -> Option<Press> {
     let mut press = None;
     ui.heading("What does the room dance to?");
     ui.label(RichText::new(format!("The room: {room}")).weak());
+    ui.add_space(4.0);
+    if beam_cams.is_empty() {
+        let said = "Nobody watches the beam: light can reach people's eyes.";
+        ui.horizontal_wrapped(|ui| {
+            let (badge, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+            let c = badge.center();
+            let top = egui::pos2(c.x, badge.top() + 1.0);
+            let bl = egui::pos2(badge.left() + 1.0, badge.bottom() - 1.0);
+            let br = egui::pos2(badge.right() - 1.0, badge.bottom() - 1.0);
+            ui.painter()
+                .add(egui::Shape::convex_polygon(vec![top, br, bl], crate::theme::LIVE, egui::Stroke::NONE));
+            ui.painter().text(
+                egui::pos2(c.x, c.y + 2.0),
+                egui::Align2::CENTER_CENTER,
+                "!",
+                egui::FontId::proportional(11.0),
+                crate::theme::INK,
+            );
+            ui.label(RichText::new(said).small().color(crate::theme::LIVE));
+        });
+    } else {
+        let names = beam_cams.join(", ");
+        ui.label(
+            RichText::new(format!("Beam dimming stays on, with {names}."))
+                .small()
+                .color(crate::theme::SIGNAL),
+        );
+    }
     ui.add_space(10.0);
     let playing = crate::theme::primary_button(ui, PLAYING);
     if ui.memory(|m| m.focused().is_none()) {

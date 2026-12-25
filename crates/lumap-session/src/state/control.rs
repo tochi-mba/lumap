@@ -295,6 +295,11 @@ impl Editor {
         old.end_room_audio();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
+        self.bus.osc_waiting.midi_wanted = old.bus.osc_waiting.midi_wanted.take();
+        self.bus.osc_waiting.midi_notice = old.bus.osc_waiting.midi_notice.take();
+        self.bus.osc_waiting.refused_count = old.bus.osc_waiting.refused_count;
+        self.bus.osc_waiting.refused_recent =
+            std::mem::take(&mut old.bus.osc_waiting.refused_recent);
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
         // Music from other apps plays on into the next show, so its first beat still keeps its

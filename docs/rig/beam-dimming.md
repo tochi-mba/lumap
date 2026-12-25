@@ -23,7 +23,9 @@ lumap does about it depends on the cameras you have.
 1. Add the second camera in Rig and give it the role **Second view** ([Several
    cameras](several-cameras.md)).
 2. Scan the room. The projector must have been scanned together with that camera.
-3. On that camera's card, tick *Eye-safe beam dimming with* that camera.
+3. On that camera's card, tick *Beam dimming with* that camera. The first time you tick it, lumap
+   asks you to press **I understand** to confirm that this is a comfort and not a safety device. That
+   sentence stays on the card.
 
 The card then says what happens to each projector: clear, dimmed, dark, or not protected, and how
 much of its picture the camera can watch.
@@ -31,8 +33,12 @@ much of its picture the camera can watch.
 ## What it does
 
 The projector turns black where the camera sees somebody in the beam, and stays lit round them.
+Anything the window draws over the show (a reveal, a countdown, a notice, a flash) is dimmed by the
+same share as the show itself.
 The light there comes back about three seconds after nobody is seen, and later each time they turn
 out to be there still.
+
+Beam dimming stays on when you start a party with **Party now**, using the same camera and scan map.
 
 When lumap cannot tell who is in the beam, the whole projector goes dark: before the first
 judgement, while the scan is still loading, and when the camera stops, freezes, is turned, or is

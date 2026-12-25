@@ -61,10 +61,10 @@ the party ended another way, such as from a phone or by closing lumap, the quest
 | Nothing is playing | After 20 quiet seconds the look on the wall waits. It goes on when the music does |
 | Songs cannot be picked | They need ffmpeg and ffplay. See [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
 | The computer is on its battery | The question says how full it is. The screen stays awake while the party is on |
-| Your show dims the beam for people | The party's show does not. [Beam dimming](../rig/beam-dimming.md) is off until your own show is back |
+| Your show dims the beam for people | [Beam dimming](../rig/beam-dimming.md) stays on in the party with the same camera and scan map. If no dimming camera is set up, the question warns you before starting |
 | A show is live | **Party now** is grey until you unlock the editor |
 
-**Warning:** a party's show does not look for people through a camera, so nothing dims the light on their faces. Ask your guests not to look into
-the projector.
+A party starts at your open show's Master brightness and music volume. If you do not have a beam dimming camera set up,
+ask your guests not to look into the projector.
 
 If lumap has to start itself again during a party, your own show opens, not the party.

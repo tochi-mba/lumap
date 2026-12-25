@@ -38,6 +38,14 @@ pub fn room_of(project: &Project, base: &Path) -> Option<Project> {
     let mut room = dress(&Mapping::from_project(&bare, PARTY_NAME, "", 0), &scans);
     // The scans were taken with the camera's picture turned this way.
     room.camera.view = project.camera.view;
+    // Keep every side camera that watches a beam so people at the party stay protected.
+    room.camera.views = project
+        .camera
+        .views
+        .iter()
+        .filter(|v| v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming)
+        .cloned()
+        .collect();
     Some(room)
 }
 
@@ -133,5 +141,38 @@ mod tests {
         let room = room_in(&saved.path).unwrap();
         assert_eq!(room.surfaces.len(), saved.surfaces);
         assert!(room_in(&dir.path().join("gone.lumap-map.toml")).is_err());
+    }
+
+    #[test]
+    fn a_room_keeps_only_beam_dimming_second_view_cameras() {
+        use lumap_core::camview::CameraView;
+        use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+        let mut show = demo_project();
+        show.camera.views.push(CameraSlot {
+            id: "side-dim".into(),
+            name: "Side Dim".into(),
+            kind: CameraKind::Device {
+                device: "Side Cam".into(),
+            },
+            role: CameraRole::SecondView,
+            view: CameraView::default(),
+            beam_dimming: true,
+            looks_at: None,
+        });
+        show.camera.views.push(CameraSlot {
+            id: "side-plain".into(),
+            name: "Side Plain".into(),
+            kind: CameraKind::Device {
+                device: "Other Cam".into(),
+            },
+            role: CameraRole::SecondView,
+            view: CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
+        });
+        let room = room_of(&show, Path::new(".")).unwrap();
+        assert_eq!(room.camera.views.len(), 1);
+        assert_eq!(room.camera.views[0].id, "side-dim");
+        assert!(room.camera.views[0].beam_dimming);
     }
 }

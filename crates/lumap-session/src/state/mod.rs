@@ -851,6 +851,7 @@ pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
 pub mod own_games;
+pub mod osc_queue;
 mod owner_only;
 pub mod pad_book;
 pub mod pad_live;

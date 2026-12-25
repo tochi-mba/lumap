@@ -71,6 +71,7 @@ impl Editor {
             self.project.cues.len()
         );
         self.cues.go(&self.project, &cue, index, now);
+        self.send_cue_feedback();
         // A GO by hand is the show's: a try running now must not stop it when it ends.
         self.note_live_touch();
         self.note_owner_only_cue(&cue);
@@ -298,6 +299,7 @@ impl Editor {
         self.countdown = None;
         self.av_sync.clear_hold();
         self.cues.stop();
+        self.send_cue_feedback();
         self.moments.come_with_none();
         self.jukebox.stop();
         let now = self.sources.time();
@@ -467,7 +469,29 @@ impl Editor {
         // The fade of where the show was is over.
         self.cues.stop();
         self.cues.go(&self.project, &cue, index, went);
+        self.send_cue_feedback();
         self.selected_cue = Some(index);
+    }
+
+    /// Sends `/cue/active` and `/cue/next` (cue id, or empty string when none) to the OSC
+    /// feedback destination whenever the active or next cue changes.
+    pub(super) fn send_cue_feedback(&self) {
+        let Some(fb) = &self.feedback else {
+            return;
+        };
+        let active = self
+            .cues
+            .since
+            .and(self.cues.current)
+            .and_then(|i| self.project.cues.get(i))
+            .map_or("", |c| c.id.as_str());
+        let next = self
+            .cues
+            .next_stop(&self.project.cues)
+            .and_then(|i| self.project.cues.get(i))
+            .map_or("", |c| c.id.as_str());
+        fb.send_text("/cue/active", active);
+        fb.send_text("/cue/next", next);
     }
 
     /// Takes the music down for a blackout and brings it back after it: over a short ramp when

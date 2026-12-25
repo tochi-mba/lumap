@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-session/src/beam.rs, crates/lumap-session/src/beam_tests.rs]
-depends: [beam-over-the-window-dims-by-share, beam-light-comes-back-softly]
+depends: [beam-light-comes-back-softly]
 added: 2026-12-22
 ---
 Today beam.rs `blocked` (line 162) lights in full whatever the picture does not show as different: also a place the camera does not see (`cells` is None), one too dark for a shadow to show, and one whose picture changes too much. `lumap_vision::in_the_light::judge` (written, no caller yet) tells these apart.

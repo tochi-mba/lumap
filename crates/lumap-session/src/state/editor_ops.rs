@@ -281,35 +281,58 @@ impl Editor {
         let _ = self.set_osc_port_with_bind(port, false);
     }
 
-    /// Applies pending OSC patches directly (no undo: live control is not an edit). A frame
-    /// runs at most `OSC_PER_FRAME` of them; the rest wait, in order, for the next frames
-    /// (see [`super::command_bus::CommandBus::osc_waiting`]), so a flood from a controller cannot hold a
-    /// frame up. Past `OSC_WAITING_MAX` waiting, the oldest are let go.
+    /// Applies pending OSC patches directly (no undo: live control is not an edit).
+    /// Safety and transport messages (`/show/blackout`, `/cue/go`, `/cue/<id>/go`, `/cue/back`,
+    /// `/cue/stop`, `/cue/pause`, `/cue/resume`) are drained first and never dropped. Other
+    /// messages coalesce per address (except event messages like `/notify`) and run at most
+    /// `OSC_PER_FRAME` per frame. Refused or unknown messages are counted and answered on
+    /// `/lumap/error`.
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
-        self.bus.osc_waiting.extend(osc.drain());
-        let extra = self.bus.osc_waiting.len().saturating_sub(OSC_WAITING_MAX);
-        if extra > 0 {
-            self.bus.osc_waiting.drain(..extra);
-            log::warn!("OSC came in faster than lumap could run it: let {extra} old messages go");
-        }
-        let take = self.bus.osc_waiting.len().min(OSC_PER_FRAME);
-        let patches: Vec<ParamPatch> = self.bus.osc_waiting.drain(..take).collect();
-        let now = self.sources.time();
-        patches
-            .into_iter()
-            .filter(|p| {
-                let addr_str = p.address.to_string();
-                self.note_osc(
-                    super::game_dev::OscDir::In,
-                    &addr_str,
-                    super::game_dev::value_text(&p.value),
-                );
-                if addr_str == "/screens/cover" {
-                    return self
-                        .handle_osc_screens_cover(&p.value, now)
-                        .unwrap_or(false);
+        let incoming = osc.drain_incoming();
+        let mut invalid = Vec::new();
+        let mut dropped = 0usize;
+        for item in incoming {
+            match item {
+                lumap_control::OscRecv::Patch(p) => {
+                    let queued = super::osc_queue::OscQueued {
+                        patch: p.patch,
+                        from: Some(p.from),
+                    };
+                    if self.bus.osc_waiting.push(queued, OSC_WAITING_MAX) {
+                        dropped += 1;
+                    }
                 }
+                lumap_control::OscRecv::Invalid { from, reason } => {
+                    invalid.push((from, reason));
+                }
+            }
+        }
+        if dropped > 0 {
+            log::warn!(
+                "OSC came in faster than lumap could run it: let {dropped} old normal messages go"
+            );
+        }
+        for (from, reason) in invalid {
+            if let Some(osc) = &self.osc {
+                osc.send_error(from, &reason);
+            }
+            self.note_osc_refused(reason);
+        }
+        let batch = self.bus.osc_waiting.drain_frame(OSC_PER_FRAME);
+        let now = self.sources.time();
+        let mut applied = 0usize;
+        for item in batch {
+            let p = item.patch;
+            let addr_str = p.address.to_string();
+            self.note_osc(
+                super::game_dev::OscDir::In,
+                &addr_str,
+                super::game_dev::value_text(&p.value),
+            );
+            let res = if addr_str == "/screens/cover" {
+                self.handle_osc_screens_cover(&p.value, now)
+            } else {
                 let cmd = lumap_core::command::Command::SetParam {
                     address: addr_str,
                     value: p.value.clone(),
@@ -318,9 +341,20 @@ impl Editor {
                     lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Osc, cmd),
                     now,
                 )
-                .is_ok_and(|o| o.changed)
-            })
-            .count()
+                .map(|o| o.changed)
+            };
+            match res {
+                Ok(true) => applied += 1,
+                Ok(false) => {}
+                Err(reason) => {
+                    if let (Some(from), Some(osc)) = (item.from, &self.osc) {
+                        osc.send_error(from, &reason);
+                    }
+                    self.note_osc_refused(reason);
+                }
+            }
+        }
+        applied
     }
 
     /// Sets a parameter through the undo history, coalescing drags until [`Editor::commit`].

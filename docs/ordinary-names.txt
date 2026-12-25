@@ -684,7 +684,7 @@ Expanded automatically in Studio mode
 Export Complete Game Kit...
 Export mapping...
 Expressive face
-Eye-safe beam dimming with
+Beam dimming with
 Eyes open layer
 Eyes shut layer
 Facade

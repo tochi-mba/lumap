@@ -327,6 +327,12 @@ impl Editor {
         Some(Arc::new(dimmed))
     }
 
+    /// Returns the scene for `output` without any beam raster attached, for output windows that
+    /// paint per-pixel dimming over the entire window (scene plus overlays) themselves.
+    pub fn undimmed_output_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
+        self.undimmed_scene(output)
+    }
+
     fn undimmed_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
         if self.project.blackout {
             let mut scene = crate::helpers::scene_for(self, output)?;
