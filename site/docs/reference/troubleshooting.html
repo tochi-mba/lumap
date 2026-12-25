@@ -227,6 +227,8 @@
           <li class="level-3"><a href="#a-show-will-not-open">A show will not open</a></li>
           <li class="level-3"><a href="#i-broke-my-show">I broke my show</a></li>
           <li class="level-3"><a href="#recover-after-a-crash">Recover after a crash</a></li>
+          <li class="level-3"><a href="#lumap-cannot-save-a-safety-copy-next-to-your-show">lumap cannot save a safety copy next to your show</a></li>
+          <li class="level-3"><a href="#the-file-is-in-use-by-another-program-often-onedrive">The file is in use by another program (often OneDrive)</a></li>
           <li class="level-3"><a href="#lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself</a></li>
           <li class="level-3"><a href="#media-moved">Media moved</a></li>
           <li class="level-3"><a href="#an-update-will-not-install">An update will not install</a></li>
@@ -614,6 +616,29 @@ unsaved work another window had. If that window saves or autosaves again later, 
 aside goes, so work that was kept since is never offered a second time. A window's own
 autosave never writes over another window's either: that one is set aside first, and if it
 cannot be, the status line says your changes are not being kept by themselves until you save.</p>
+<h3 id="lumap-cannot-save-a-safety-copy-next-to-your-show">lumap cannot save a safety copy next to your show <a class="heading-link" href="#lumap-cannot-save-a-safety-copy-next-to-your-show" aria-label="Link to: lumap cannot save a safety copy next to your show"><span aria-hidden="true">#</span></a></h3>
+<p>If the show's folder is read-only, full, or disconnected, lumap shows one notice: <em>lumap cannot
+save a safety copy next to your show: the folder cannot be written (or the disk is full). Your
+work is still open. The safety copy is now kept in lumap's own folder.</em></p>
+<ul>
+<li>Press <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Save somewhere else...</a></strong> to move the show to a writable folder, or fix the folder
+(free space, reconnect the drive, or check permissions) and press <strong>Try again</strong>.</li>
+<li>lumap backs off instead of retrying every frame (5 seconds, doubling up to 5 minutes) and keeps
+the safety copy inside <code>%APPDATA%\lumap\autosave-fallback</code> on Windows. The next time you open
+the show, lumap finds that copy and offers <strong>Recover</strong>.</li>
+<li>During a live show, no card covers the lock bar: only a small status mark shows, and the notice
+waits until the show ends.</li>
+<li>In a playlist, live projector, ambient, and rule changes made on a show whose folder cannot be
+written are kept in memory and in lumap's safety copy folder without holding up the next show.
+If lumap's own folder cannot be written either, closing warns you before those changes are lost.</li>
+</ul>
+<h3 id="the-file-is-in-use-by-another-program-often-onedrive">The file is in use by another program (often OneDrive) <a class="heading-link" href="#the-file-is-in-use-by-another-program-often-onedrive" aria-label="Link to: The file is in use by another program (often OneDrive)"><span aria-hidden="true">#</span></a></h3>
+<p>When you press <em>Save</em> (<kbd>Ctrl+S</kbd>) and another program (often OneDrive, Dropbox, or a virus scanner)
+holds the show file open, lumap retries three times over about a second. If it is still held,
+lumap leaves the old file intact and shows <em>The file is in use by another program (often OneDrive).
+Wait a moment and press Save again, or save somewhere else.</em> Wait a moment for the sync or scan
+to finish and press <kbd>Ctrl+S</kbd> again, or use <strong>Save as...</strong> to write to a folder that is not being
+synced.</p>
 <h3 id="lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself <a class="heading-link" href="#lumap-stopped-froze-or-closed-by-itself" aria-label="Link to: lumap stopped, froze or closed by itself"><span aria-hidden="true">#</span></a></h3>
 <p>lumap keeps a log of every run, and can read it for you.</p>
 <ol>

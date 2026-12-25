@@ -426,6 +426,11 @@ fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password(
     let asked = cam.join().unwrap();
     assert!(asked.contains("Authorization: Basic"), "{asked}");
     assert!(err.contains("302"), "{err}");
+    assert!(
+        err.contains(super::super::netcam_moves::REDIRECT_REFUSED_MSG),
+        "{err}"
+    );
+    assert!(err.contains("Show the address"), "{err}");
     assert!(!err.contains("secret-cam"), "{err}");
     other.set_nonblocking(true).unwrap();
     match other.accept() {
@@ -437,6 +442,67 @@ fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password(
         }
         Err(e) => panic!("{e}"),
     }
+}
+
+#[test]
+fn a_redirect_after_login_on_snapshot_stops_without_sending_password() {
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    other.set_nonblocking(true).unwrap();
+
+    let jpeg = sample_jpeg([12, 34, 56, 255]);
+    let cam_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let cam_port = cam_listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        for idx in 0..2 {
+            let Ok((mut sock, _)) = cam_listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf);
+            if idx == 0 {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    jpeg.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(&jpeg);
+            } else {
+                let resp = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/steal.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = sock.write_all(resp.as_bytes());
+            }
+        }
+    });
+
+    let url = format!("http://127.0.0.1:{cam_port}/shot.jpg");
+    set_stream_credentials(&url, camera_password());
+    let backend = NetCamBackend::new(NetCamConfig {
+        snapshot_interval: Duration::from_millis(20),
+        ..NetCamConfig::default()
+    });
+    let stream = backend
+        .open(&url, &CaptureSettings::default())
+        .expect("first snapshot succeeds");
+    clear_stream_credentials(&url);
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let err = loop {
+        if let Some(e) = stream.error() {
+            break e;
+        }
+        assert!(Instant::now() < deadline, "snapshot loop must stop on 302");
+        std::thread::sleep(Duration::from_millis(15));
+    };
+    let _ = server.join();
+    assert!(
+        err.contains(super::super::netcam_moves::REDIRECT_REFUSED_MSG),
+        "{err}"
+    );
+    assert!(err.contains("Show the address"), "{err}");
+    assert!(!err.contains("secret-cam"), "{err}");
+    assert!(other.accept().is_err(), "second host must not be contacted");
 }
 
 /// `jpeg` with the size in its frame header changed to `width` by `height`: a picture that

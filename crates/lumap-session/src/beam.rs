@@ -3,21 +3,40 @@
 //!
 //! A worker thread per camera compares each new picture with what the camera should see of the
 //! empty room under what the projector has been showing, and leaves a raster for the frame loop,
-//! which only ever reads the newest one ([`BeamWatch::judge`]). Nothing waits on the camera.
+//! which only ever reads the newest one ([`BeamWatch::judge`] / [`BeamWatch::judge_verdict`]).
+//! Nothing waits on the camera.
 //!
-//! What happens when it cannot tell is decided once, here: **the projector goes dark**. With
-//! dimming switched on, full light is only let through while a fresh picture says nobody is in
-//! it, so a raster that has not been made yet, one older than [`STALE`], a camera that stopped,
-//! froze, is held off or was turned since its scan all give [`dark`]. The one exception is a
-//! projector this camera never scanned: nothing is known about it and darkness would stop it
-//! being scanned, so it is left alone and the camera's card says that it is not protected.
-//!
-//! Where the light is off, the wall no longer says whether the person is still there (only the
-//! room's own light does), so light comes back after [`HOLD`] with nothing seen, and the wait
-//! doubles each time somebody turns out to be there still: it does not strobe in their eyes.
+//! All rules follow owner decision D1:
+//! - Unsure counts as somebody there: places the camera cannot see, that are too dark for a
+//!   shadow to show, or whose picture is changing fast are held at 30 % (`DIM_30`), never full.
+//! - Before the first judgement ever and while a scan loads, the projector stays dark (`dark()`).
+//! - When a camera that had already judged a scan is lost (stopped, frozen, held off, or turned
+//!   since its scan), owner decision D1 dims the wall to 30 % (`DIM_30`) while keeping every
+//!   place where somebody stood dark for [`Hold`]'s wait.
+//! - One connected shape covering over 45 % of the watched picture (somebody right at the lens,
+//!   or a room light switched on) takes the whole picture to 10 % (`DIM_10`) at once, with the
+//!   detected shape kept dark.
+//! - Dark comes at once; light rises from dark to full in no less than 0.5 s on the frame clock
+//!   ([`ramp::RasterRamp`]).
+//! - Blackout always wins.
+
+#[path = "beam_judge.rs"]
+pub mod judge;
+#[path = "beam_ramp.rs"]
+pub mod ramp;
+
+pub use judge::{
+    delay_mode, delay_note, grow_cells, grow_cells_for_lag, is_weak_projector, patch_width_m,
+    DelayMode, PersonHold,
+};
+pub use ramp::{
+    both, climb_rise_secs, dark, dim_10, dim_30, window_width_secs, CLEAR, DARK, DIM_10, DIM_30,
+    MAX_FRAME_RISE_STEP_SECS, MAX_SWITCHES_PER_SEC, RECENT_PERSON_SECS, RISE_SECS,
+};
 
 use crate::scan::multicam::AuxScanView;
 use crate::scan::ScanData;
+use judge::{EmptyRoom, Seen};
 use lumap_core::geom::Vec2;
 use lumap_render::scene::BeamRaster;
 use lumap_render::Scene;
@@ -31,7 +50,7 @@ use std::time::{Duration, Instant};
 
 /// The raster's size across a projector's frame.
 pub const RASTER: (u32, u32) = (160, 90);
-/// A judgement older than this lets no light through.
+/// A judgement older than this is treated as a lost camera.
 pub const STALE: Duration = Duration::from_secs(1);
 /// How often the worker is told what a projector shows.
 pub const NOTE_EVERY: Duration = Duration::from_millis(100);
@@ -46,42 +65,13 @@ const RELAPSE: f64 = 2.0;
 const LAG_SLACK: f64 = 0.35;
 /// The lag allowed for when the scan did not measure one.
 const LAG_UNKNOWN: f64 = 1.5;
-/// How many raster pixels wider than what was seen the light is turned off, for the edge of a
-/// moving person.
-const GROW: usize = 3;
 /// The camera's picture is judged at most this many pixels across.
 const ACROSS: u32 = 320;
 
-/// No light at all: what a projector shows while nobody can say who stands in its beam.
+/// Renders `scene` to a luma image at [`RASTER`] resolution for show-jump limiting.
 #[must_use]
-pub fn dark() -> BeamRaster {
-    BeamRaster {
-        width: 1,
-        height: 1,
-        data: vec![255],
-    }
-}
-
-/// Both rasters' darkness: two side cameras on one projector each keep people out of the light.
-#[must_use]
-pub fn both(a: &BeamRaster, b: &BeamRaster) -> BeamRaster {
-    let (w, h) = (a.width.max(b.width), a.height.max(b.height));
-    let data = (0..h)
-        .flat_map(|y| (0..w).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            let at = (
-                (f64::from(x) + 0.5) / f64::from(w),
-                (f64::from(y) + 0.5) / f64::from(h),
-            );
-            let pass = a.pass(at.0, at.1).min(b.pass(at.0, at.1));
-            ((1.0 - pass) * 255.0).round() as u8
-        })
-        .collect();
-    BeamRaster {
-        width: w,
-        height: h,
-        data,
-    }
+pub fn scene_luma(scene: &Scene) -> Gray {
+    crate::room::shadows::luma(scene, RASTER)
 }
 
 /// A side camera's view of one projector, made small and ready to judge pictures with.
@@ -95,6 +85,8 @@ struct SideView {
     projector: Vec<Option<Vec2>>,
     /// The judged pixel that sees each raster pixel.
     cells: Vec<Option<(u32, u32)>>,
+    /// Whether each raster pixel is watched by the camera.
+    watched: Vec<bool>,
 }
 
 impl SideView {
@@ -123,7 +115,7 @@ impl SideView {
             })
             .collect();
         let (mw, mh) = (f64::from(view.map.proj_w), f64::from(view.map.proj_h));
-        let cells = (0..RASTER.1)
+        let cells: Vec<Option<(u32, u32)>> = (0..RASTER.1)
             .flat_map(|y| (0..RASTER.0).map(move |x| (x, y)))
             .map(|(x, y)| {
                 let p = Vec2::new(
@@ -135,6 +127,7 @@ impl SideView {
                 (cx < w && cy < h).then_some((cx, cy))
             })
             .collect();
+        let watched = cells.iter().map(Option::is_some).collect();
         Some(Self {
             step,
             camera,
@@ -142,6 +135,7 @@ impl SideView {
             white,
             projector,
             cells,
+            watched,
         })
     }
 
@@ -158,18 +152,14 @@ impl SideView {
         shadow::expected(&self.white, &self.black, &projected)
     }
 
-    /// The raster pixels where `observed` is neither `dimmest` nor `brightest` nor between.
-    fn blocked(&self, observed: &Gray, dimmest: &Gray, brightest: &Gray) -> Vec<bool> {
+    /// Classifies every raster cell into [`Seen`].
+    fn judge_cells(&self, observed: &Gray, empty: &EmptyRoom<'_>) -> Vec<Seen> {
         let usual = shadow::ShadowSettings::default();
         let settings = shadow::ShadowSettings {
             min_area: (usual.min_area / (self.step * self.step)).max(4),
             ..usual
         };
-        let seen = shadow::outside(observed, dimmest, brightest, &settings);
-        self.cells
-            .iter()
-            .map(|c| c.is_some_and(|(x, y)| seen.get(x, y) > 0))
-            .collect()
+        judge::judge(observed, empty, &self.cells, &settings)
     }
 }
 
@@ -233,49 +223,101 @@ impl Hold {
         }
         self.until.iter().map(|until| *until > t).collect()
     }
+
+    /// Remaining hold duration per pixel, dilated by `grow` so the full dark patch stays
+    /// protected if the camera is lost while somebody is still held.
+    fn remaining_grown(&self, t: f64, grow: usize) -> Vec<f32> {
+        let (w, h) = (RASTER.0 as usize, RASTER.1 as usize);
+        let mut out = vec![0.0f32; w * h];
+        for (i, &until) in self.until.iter().enumerate() {
+            let rem = (until - t).max(0.0) as f32;
+            if rem <= 0.0 {
+                continue;
+            }
+            let (x, y) = (i % w, i / w);
+            for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
+                let row = yy * w;
+                for dst in &mut out[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)] {
+                    *dst = dst.max(rem);
+                }
+            }
+        }
+        out
+    }
 }
 
-/// `dark` with every dark pixel grown by [`GROW`] each way, as a raster.
-fn raster(dark: &[bool]) -> Option<BeamRaster> {
+/// Fills `data` with [`DARK`] everywhere within `grow` pixels of a `true` entry in `dark`.
+fn grow_dark(data: &mut [u8], dark_mask: &[bool], grow: usize) {
     let (w, h) = (RASTER.0 as usize, RASTER.1 as usize);
-    let mut data = vec![0u8; w * h];
-    for (i, _) in dark.iter().enumerate().filter(|(_, d)| **d) {
+    for (i, _) in dark_mask.iter().enumerate().filter(|(_, d)| **d) {
         let (x, y) = (i % w, i / w);
-        for yy in y.saturating_sub(GROW)..=(y + GROW).min(h - 1) {
+        for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
             let row = yy * w;
-            data[row + x.saturating_sub(GROW)..=row + (x + GROW).min(w - 1)].fill(255);
+            data[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)].fill(DARK);
         }
     }
-    BeamRaster::new(RASTER.0, RASTER.1, data)
+}
+
+/// Detail returned by [`Judge::look_detail`].
+struct LookResult {
+    raster: BeamRaster,
+    self_rising: Vec<bool>,
+    person_seen: bool,
+    very_close: bool,
+    remaining_secs: Vec<f32>,
 }
 
 /// Judges one projector's beam, picture by picture. Times are seconds on any one clock.
 struct Judge {
     view: SideView,
     lag: Option<f64>,
-    /// What the camera should see of what was shown, and since when, oldest first.
+    mode: DelayMode,
+    grow: usize,
+    /// What the camera should see of what was shown (dimming included), oldest first.
     shown: VecDeque<(f64, Gray)>,
+    /// What the camera should see of the undimmed show, oldest first.
+    show_only: VecDeque<(f64, Gray)>,
     hold: Hold,
+    prev_seen: Vec<bool>,
+    move_until: f64,
 }
 
 impl Judge {
     fn new(view: &AuxScanView) -> Option<Self> {
         let lag = (view.lag_ms > 0).then(|| view.lag_ms as f64 / 1000.0);
+        let eff_lag = lag.unwrap_or(LAG_UNKNOWN);
+        let n = RASTER.0 as usize * RASTER.1 as usize;
         Some(Self {
             view: SideView::new(view)?,
             lag,
+            mode: delay_mode(view.lag_ms),
+            grow: grow_cells_for_lag(eff_lag, RASTER.0),
             shown: VecDeque::new(),
-            hold: Hold::new(lag.unwrap_or(LAG_UNKNOWN)),
+            show_only: VecDeque::new(),
+            hold: Hold::new(eff_lag),
+            prev_seen: vec![false; n],
+            move_until: f64::NEG_INFINITY,
         })
     }
 
     /// The projector shows `picture` (luma, the whole frame) from `t` on.
+    #[cfg(test)]
     fn note(&mut self, t: f64, picture: &Gray) {
-        self.shown.push_back((t, self.view.expected(picture)));
-        let oldest = t - self.window(t).0;
+        self.note_with_show(t, picture, picture);
+    }
+
+    /// The projector shows `dimmed` (actual output with dimming) while the undimmed show is
+    /// `show`, from `t` on.
+    fn note_with_show(&mut self, t: f64, dimmed: &Gray, show: &Gray) {
+        self.shown.push_back((t, self.view.expected(dimmed)));
+        self.show_only.push_back((t, self.view.expected(show)));
+        let oldest = self.window(t).0;
         // The last picture from before the window is what its start showed.
-        while self.shown.get(1).is_some_and(|(at, _)| *at <= t - oldest) {
+        while self.shown.get(1).is_some_and(|(at, _)| *at <= oldest) {
             self.shown.pop_front();
+        }
+        while self.show_only.get(1).is_some_and(|(at, _)| *at <= oldest) {
+            self.show_only.pop_front();
         }
     }
 
@@ -287,37 +329,92 @@ impl Judge {
         }
     }
 
-    /// Where the light must be off, by the camera's picture `observed` that arrived at `t`.
-    /// `None` when it cannot be said: a picture of another size, or one that may show the wall
-    /// from before anything is known of what was on it.
+    /// Where the light must be off or dimmed, by the camera's picture `observed` at `t`.
+    #[cfg(test)]
     fn look(&mut self, t: f64, observed: &Gray) -> Option<BeamRaster> {
+        self.look_detail(t, observed).map(|d| d.raster)
+    }
+
+    fn look_detail(&mut self, t: f64, observed: &Gray) -> Option<LookResult> {
         if (observed.width, observed.height) != self.view.camera {
             return None;
         }
         let (from, to) = self.window(t);
-        let start = self.shown.iter().rposition(|(at, _)| *at <= from)?;
-        let (_, first) = self.shown.get(start)?;
-        let (mut dimmest, mut brightest) = (first.clone(), first.clone());
-        for (_, g) in self
-            .shown
-            .iter()
-            .skip(start + 1)
-            .take_while(|(at, _)| *at <= to)
+        let (dimmest, brightest) = envelope(&self.shown, from, to)?;
+        let show_env = envelope(&self.show_only, from, to);
+        let empty = EmptyRoom {
+            dimmest: &dimmest,
+            brightest: &brightest,
+            black: &self.view.black,
+            show_dimmest: show_env.as_ref().map(|(lo, _)| lo),
+            show_brightest: show_env.as_ref().map(|(_, hi)| hi),
+        };
+        let small = shrink(observed, self.view.step);
+        let verdicts = self.view.judge_cells(&small, &empty);
+        let somebody: Vec<bool> = verdicts.iter().map(|v| *v == Seen::Somebody).collect();
+        let cannot_tell: Vec<bool> = verdicts.iter().map(|v| *v == Seen::CannotTell).collect();
+        let self_rising: Vec<bool> = verdicts.iter().map(|v| *v == Seen::SelfRising).collect();
+        let person_seen = somebody.iter().any(|&v| v);
+        let (w, h) = (RASTER.0 as usize, RASTER.1 as usize);
+        let very_close = judge::very_close_component(&somebody, &self.view.watched, w, h);
+        if self.mode == DelayMode::ShapeStandingDimMoving
+            && judge::masks_show_motion(&self.prev_seen, &somebody)
         {
-            for ((lo, hi), v) in dimmest
-                .data
-                .iter_mut()
-                .zip(&mut brightest.data)
-                .zip(&g.data)
-            {
-                *lo = (*lo).min(*v);
-                *hi = (*hi).max(*v);
+            self.move_until = t + judge::MOVE_HOLD_SECS;
+        }
+        self.prev_seen = somebody;
+        let held = self.hold.update(&self.prev_seen, t);
+        let any_held = held.iter().any(|&v| v);
+        let remaining_secs = self.hold.remaining_grown(t, self.grow);
+
+        let mut data = vec![CLEAR; w * h];
+        if (self.mode == DelayMode::DimWhole && any_held)
+            || (self.mode == DelayMode::ShapeStandingDimMoving && t < self.move_until)
+        {
+            data.fill(DIM_30);
+        }
+        for (dst, &unsure) in data.iter_mut().zip(&cannot_tell) {
+            if unsure {
+                *dst = (*dst).max(DIM_30);
             }
         }
-        let small = shrink(observed, self.view.step);
-        let seen = self.view.blocked(&small, &dimmest, &brightest);
-        raster(&self.hold.update(&seen, t))
+        if very_close {
+            data.fill(DIM_10);
+        }
+        // Hold's darkness always wins over 30 % and 10 %.
+        grow_dark(&mut data, &held, self.grow);
+        let raster = BeamRaster::new(RASTER.0, RASTER.1, data)?;
+        Some(LookResult {
+            raster,
+            self_rising,
+            person_seen,
+            very_close,
+            remaining_secs,
+        })
     }
+}
+
+/// Dimmest and brightest frames in `history` covering `[from, to]`.
+fn envelope(history: &VecDeque<(f64, Gray)>, from: f64, to: f64) -> Option<(Gray, Gray)> {
+    let start = history.iter().rposition(|(at, _)| *at <= from)?;
+    let (_, first) = history.get(start)?;
+    let (mut dimmest, mut brightest) = (first.clone(), first.clone());
+    for (_, g) in history
+        .iter()
+        .skip(start + 1)
+        .take_while(|(at, _)| *at <= to)
+    {
+        for ((lo, hi), v) in dimmest
+            .data
+            .iter_mut()
+            .zip(&mut brightest.data)
+            .zip(&g.data)
+        {
+            *lo = (*lo).min(*v);
+            *hi = (*hi).max(*v);
+        }
+    }
+    Some((dimmest, brightest))
 }
 
 /// What the worker is to watch of one projector.
@@ -331,17 +428,50 @@ pub struct Watched {
     pub scene: Option<Arc<Scene>>,
 }
 
+/// Outcome of reading a beam camera's latest judgement for a projector.
+#[derive(Debug, Clone)]
+pub enum BeamVerdict {
+    /// Fresh judgement from the camera.
+    Fresh {
+        /// Target raster produced by the judge.
+        raster: Arc<BeamRaster>,
+        /// Pixels currently changing only because of lumap's own dimming ramp.
+        self_rising: Arc<Vec<bool>>,
+        /// Whether any person was seen in the latest camera picture.
+        person_seen: bool,
+        /// Whether one shape covered over 45 % of the watched picture (right at the lens).
+        very_close: bool,
+        /// Snapshot of Hold's dark wait so those places stay dark if the camera is lost.
+        person_hold: Arc<PersonHold>,
+    },
+    /// Camera was lost after judging this scan at least once: 30 % overall by owner
+    /// decision D1, keeping places where somebody stood dark for Hold's wait.
+    Lost {
+        /// Lost-camera raster (30 % overall, held person places dark).
+        raster: Arc<BeamRaster>,
+        /// Snapshot of Hold's dark wait.
+        person_hold: Arc<PersonHold>,
+    },
+    /// No judgement has ever arrived for this scan: stay completely dark.
+    Unjudged,
+}
+
 /// The newest judgement of one projector's beam, tied to the scan it was made from.
 #[derive(Debug, Clone)]
 struct Judged {
     at: Instant,
     scan: Arc<ScanData>,
     raster: Arc<BeamRaster>,
+    self_rising: Arc<Vec<bool>>,
+    person_seen: bool,
+    very_close: bool,
+    person_hold: Arc<PersonHold>,
 }
 
 #[derive(Default)]
 struct Shared {
     watched: Mutex<Vec<Watched>>,
+    shows: Mutex<HashMap<String, Option<Arc<Scene>>>>,
     judged: Mutex<HashMap<String, Judged>>,
     stop: AtomicBool,
 }
@@ -430,6 +560,17 @@ impl BeamWatch {
     /// Says what is to be watched and what each projector shows now. Any cached judgement for a
     /// projector that left or swapped its scan is dropped immediately.
     pub fn watch(&mut self, watched: Vec<Watched>, now: Instant) {
+        self.watch_with_show(watched, HashMap::new(), now);
+    }
+
+    /// Like [`Self::watch`], also passing each projector's undimmed show scene so the judge can
+    /// distinguish lumap's own dimming ramp from a real change in the show.
+    pub fn watch_with_show(
+        &mut self,
+        watched: Vec<Watched>,
+        shows: HashMap<String, Option<Arc<Scene>>>,
+        now: Instant,
+    ) {
         self.noted = Some(now);
         self.last_watched = watched
             .iter()
@@ -446,14 +587,18 @@ impl BeamWatch {
             });
         *self
             .shared
+            .shows
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = shows;
+        *self
+            .shared
             .watched
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = watched;
     }
 
-    /// Where `projector`'s light must be off now for `scan`, or `None` when nobody can say (which
-    /// is for the caller to turn into [`dark`]): no judgement yet, a judgement from another scan,
-    /// an old one, or a camera that ended.
+    /// Where `projector`'s light must be off now for `scan`, or `None` when nobody can say:
+    /// no judgement yet, a judgement from another scan, an old one, or a camera that ended.
     #[must_use]
     pub fn judge(
         &self,
@@ -461,18 +606,42 @@ impl BeamWatch {
         scan: &Arc<ScanData>,
         now: Instant,
     ) -> Option<Arc<BeamRaster>> {
-        if self.stream.error().is_some() {
-            return None;
+        match self.judge_verdict(projector, scan, now) {
+            BeamVerdict::Fresh { raster, .. } => Some(raster),
+            BeamVerdict::Lost { .. } | BeamVerdict::Unjudged => None,
         }
+    }
+
+    /// Full judgement state for `projector` and `scan`, distinguishing unjudged (stay dark)
+    /// from a lost camera (30 % overall by owner decision D1, held person places dark).
+    #[must_use]
+    pub fn judge_verdict(
+        &self,
+        projector: &str,
+        scan: &Arc<ScanData>,
+        now: Instant,
+    ) -> BeamVerdict {
         let judged = self
             .shared
             .judged
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        judged
-            .get(projector)
-            .filter(|j| Arc::ptr_eq(&j.scan, scan) && now.saturating_duration_since(j.at) <= STALE)
-            .map(|j| Arc::clone(&j.raster))
+        let Some(j) = judged.get(projector).filter(|j| Arc::ptr_eq(&j.scan, scan)) else {
+            return BeamVerdict::Unjudged;
+        };
+        if self.stream.error().is_some() || now.saturating_duration_since(j.at) > STALE {
+            return BeamVerdict::Lost {
+                raster: Arc::new(j.person_hold.lost_raster_at(now)),
+                person_hold: Arc::clone(&j.person_hold),
+            };
+        }
+        BeamVerdict::Fresh {
+            raster: Arc::clone(&j.raster),
+            self_rising: Arc::clone(&j.self_rising),
+            person_seen: j.person_seen,
+            very_close: j.very_close,
+            person_hold: Arc::clone(&j.person_hold),
+        }
     }
 }
 
@@ -486,11 +655,21 @@ impl Drop for BeamWatch {
 struct Kept {
     scan: Arc<ScanData>,
     judge: Option<Judge>,
-    /// The judge has been told what the projector shows, which is `scene`.
+    /// The judge has been told what the projector shows, which is `scene` / `show_scene`.
     noted: bool,
     scene: Option<Arc<Scene>>,
+    show_scene: Option<Arc<Scene>>,
 }
 
+fn same_scene(a: Option<&Arc<Scene>>, b: Option<&Arc<Scene>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => Arc::ptr_eq(x, y),
+        _ => false,
+    }
+}
+
+#[allow(clippy::too_many_lines)]
 fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str, hold: &AtomicBool) {
     let started = Instant::now();
     let mut kept: HashMap<String, Kept> = HashMap::new();
@@ -508,6 +687,11 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str, hold: &
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        let shows = shared
+            .shows
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         kept.retain(|id, _| watched.iter().any(|w| w.projector == *id));
         for w in watched {
             let same = |k: &Kept| Arc::ptr_eq(&k.scan, &w.scan);
@@ -520,30 +704,40 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str, hold: &
                         judge,
                         noted: false,
                         scene: None,
+                        show_scene: None,
                     },
                 );
             }
             let Some(k) = kept.get_mut(&w.projector) else {
                 continue;
             };
-            let unchanged = match (&k.scene, &w.scene) {
-                (None, None) => true,
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                _ => false,
-            };
-            if k.noted && unchanged {
+            let show_scene = shows
+                .get(&w.projector)
+                .cloned()
+                .unwrap_or_else(|| w.scene.clone());
+            if k.noted
+                && same_scene(k.scene.as_ref(), w.scene.as_ref())
+                && same_scene(k.show_scene.as_ref(), show_scene.as_ref())
+            {
                 continue;
             }
             if let Some(judge) = &mut k.judge {
                 let t = started.elapsed().as_secs_f64();
-                let picture = w.scene.as_ref().map_or_else(
-                    || Gray::new(RASTER.0, RASTER.1),
-                    |s| crate::room::shadows::luma(s, RASTER),
-                );
-                judge.note(t, &picture);
+                let picture = w
+                    .scene
+                    .as_ref()
+                    .map_or_else(|| Gray::new(RASTER.0, RASTER.1), |s| scene_luma(s));
+                let show_pic = match (&show_scene, &w.scene) {
+                    (Some(a), Some(b)) if Arc::ptr_eq(a, b) => picture.clone(),
+                    (None, None) => picture.clone(),
+                    (Some(s), _) => scene_luma(s),
+                    (None, _) => Gray::new(RASTER.0, RASTER.1),
+                };
+                judge.note_with_show(t, &picture, &show_pic);
             }
             k.noted = true;
             k.scene = w.scene;
+            k.show_scene = show_scene;
         }
         let count = stream.frames_seen();
         let Some(frame) = (count != seen).then(|| stream.latest()).flatten() else {
@@ -559,21 +753,31 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str, hold: &
         let t = started.elapsed().as_secs_f64();
         grey.fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
         last_frame = Some(frame);
-        let judged: HashMap<String, Judged> = kept
-            .iter_mut()
-            .filter_map(|(id, k)| {
-                let raster = Arc::new(k.judge.as_mut()?.look(t, &grey)?);
-                Some((
-                    id.clone(),
-                    Judged {
-                        at,
-                        scan: Arc::clone(&k.scan),
-                        raster,
-                    },
-                ))
-            })
-            .collect();
-        *shared.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;
+        let mut judged = shared.judged.lock().unwrap_or_else(PoisonError::into_inner);
+        judged.retain(|id, _| kept.contains_key(id));
+        for (id, k) in &mut kept {
+            let Some(detail) = k.judge.as_mut().and_then(|j| j.look_detail(t, &grey)) else {
+                continue;
+            };
+            let person_hold = Arc::new(PersonHold {
+                width: RASTER.0,
+                height: RASTER.1,
+                at,
+                remaining_secs: detail.remaining_secs,
+            });
+            judged.insert(
+                id.clone(),
+                Judged {
+                    at,
+                    scan: Arc::clone(&k.scan),
+                    raster: Arc::new(detail.raster),
+                    self_rising: Arc::new(detail.self_rising),
+                    person_seen: detail.person_seen,
+                    very_close: detail.very_close,
+                    person_hold,
+                },
+            );
+        }
     }
 }
 

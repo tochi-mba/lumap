@@ -430,6 +430,32 @@ aside goes, so work that was kept since is never offered a second time. A window
 autosave never writes over another window's either: that one is set aside first, and if it
 cannot be, the status line says your changes are not being kept by themselves until you save.
 
+### lumap cannot save a safety copy next to your show
+
+If the show's folder is read-only, full, or disconnected, lumap shows one notice: *lumap cannot
+save a safety copy next to your show: the folder cannot be written (or the disk is full). Your
+work is still open. The safety copy is now kept in lumap's own folder.*
+
+- Press **Save somewhere else...** to move the show to a writable folder, or fix the folder
+  (free space, reconnect the drive, or check permissions) and press **Try again**.
+- lumap backs off instead of retrying every frame (5 seconds, doubling up to 5 minutes) and keeps
+  the safety copy inside `%APPDATA%\lumap\autosave-fallback` on Windows. The next time you open
+  the show, lumap finds that copy and offers **Recover**.
+- During a live show, no card covers the lock bar: only a small status mark shows, and the notice
+  waits until the show ends.
+- In a playlist, live projector, ambient, and rule changes made on a show whose folder cannot be
+  written are kept in memory and in lumap's safety copy folder without holding up the next show.
+  If lumap's own folder cannot be written either, closing warns you before those changes are lost.
+
+### The file is in use by another program (often OneDrive)
+
+When you press *Save* (`Ctrl+S`) and another program (often OneDrive, Dropbox, or a virus scanner)
+holds the show file open, lumap retries three times over about a second. If it is still held,
+lumap leaves the old file intact and shows *The file is in use by another program (often OneDrive).
+Wait a moment and press Save again, or save somewhere else.* Wait a moment for the sync or scan
+to finish and press `Ctrl+S` again, or use **Save as...** to write to a folder that is not being
+synced.
+
 ### lumap stopped, froze or closed by itself
 
 lumap keeps a log of every run, and can read it for you.

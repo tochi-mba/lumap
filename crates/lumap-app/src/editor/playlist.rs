@@ -388,7 +388,10 @@ impl LumapApp {
                         true
                     }
                     Err(e) => {
-                        self.panels.error = Some(format!("Playlist could not open {path}: {e}"));
+                        self.panels.error = Some(lumap_session::autosave::missing_show_notice(
+                            std::path::Path::new(&path),
+                            &e.to_string(),
+                        ));
                         self.panels.playlist.stop();
                         false
                     }

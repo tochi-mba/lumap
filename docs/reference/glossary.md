@@ -219,7 +219,7 @@ lumap saving your show by itself every so often, so a crash or a power cut loses
 
 More about it: [Files, settings and updates](../get-started/files.md).
 
-Used on: [How a scan works](../rig/scan-details.md), [When something fails in a show](../perform/when-something-fails.md), [Troubleshooting](troubleshooting.md), [Platforms](platforms.md).
+Used on: [How a scan works](../rig/scan-details.md), [When something fails in a show](../perform/when-something-fails.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Platforms](platforms.md).
 
 ### earlier version
 
@@ -239,12 +239,12 @@ Also: ffplay, ffprobe.
 
 More about it: [Files, settings and updates](../get-started/files.md#where-ffmpeg-comes-from).
 
-Used on: [The camera](../rig/camera.md), [Wi-Fi cameras](../rig/action-camera.md), [Images, video and other content](../design/media.md), [The Perform console](../perform/console.md), [Music](../perform/music.md), [The go-live check](../perform/go-live-check.md).
+Used on: [The camera](../rig/camera.md), [Images, video and other content](../design/media.md), [The Perform console](../perform/console.md), [Music](../perform/music.md), [The go-live check](../perform/go-live-check.md), [A party right now](../perform/party.md).
 
 <details>
 <summary>and 5 more</summary>
 
-[A party right now](../perform/party.md), [Record the show](../perform/recording.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [Platforms](platforms.md).
+[Record the show](../perform/recording.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Platforms](platforms.md).
 
 </details>
 
@@ -3340,7 +3340,7 @@ Also: certificate.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [Light up your wall](../get-started/first-light.md), [Troubleshooting](troubleshooting.md).
+Used on: [Light up your wall](../get-started/first-light.md), [Wi-Fi cameras](../rig/action-camera.md), [Troubleshooting](troubleshooting.md).
 
 ### VPN
 
@@ -3587,7 +3587,7 @@ A common way for AI apps to use other programs as tools. Through it, such an app
 
 More about it: [MCP](../developers/mcp.md).
 
-Used on: [Command line](cli.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
+Used on: [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
 
 ### HTTP
 
@@ -3620,12 +3620,12 @@ A long secret word that a program sends to prove that it may ask.
 
 More about it: [The lab](../developers/lab.md).
 
-Used on: [Files, settings and updates](../get-started/files.md), [Widgets](../design/widgets.md), [Connect your smart home](../ambient/smart-home.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md).
+Used on: [Files, settings and updates](../get-started/files.md), [Wi-Fi cameras](../rig/action-camera.md), [Widgets](../design/widgets.md), [Connect your smart home](../ambient/smart-home.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md).
 
 <details>
-<summary>and 8 more</summary>
+<summary>and 9 more</summary>
 
-[Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The logs](../developers/logs.md).
+[Co-Pilot](../interactive/co-pilot.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Build on lumap](../developers/build-on-lumap.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The logs](../developers/logs.md).
 
 </details>
 
@@ -4140,3 +4140,53 @@ Descriptions of OSC settings in the generated reference table (/camera/hands, /g
 Also: Keep keyboard focus on the game window, Steer by tilting the controller.
 
 More about it: [OSC addresses](osc.md).
+
+## The camera and the room
+
+### Show the address
+
+Reveals or hides the redirected address when lumap refuses to forward a network camera password to another host.
+
+Also: Hide the address.
+
+More about it: [Wi-Fi cameras](../rig/action-camera.md#the-password-of-a-network-camera).
+
+### Use it anyway
+
+Accepts a network camera's changed certificate identity after warning that it differs from the one first seen.
+
+More about it: [Wi-Fi cameras](../rig/action-camera.md#the-password-of-a-network-camera).
+
+## Getting started
+
+### Save somewhere else...
+
+Actions on the notice shown when lumap cannot write a safety copy next to your show file and falls back to lumap's own folder.
+
+Also: Try again, Safety copy saved.
+
+More about it: [Files, settings and updates](../get-started/files.md).
+
+Used on: [Scan the room](../rig/scan.md), [Scan in daylight](../rig/scan-daylight.md), [Phone remote](../interactive/phone-remote.md), [Troubleshooting](troubleshooting.md).
+
+## The rig
+
+### Retry camera
+
+Actions on a beam-dimming camera card when the watching camera stops and the picture is dimmed to 30 %.
+
+Also: Turn dimming off.
+
+More about it: [When somebody stands in the beam](../rig/beam-dimming.md).
+
+Used on: [The camera](../rig/camera.md), [The Calibration Studio](../rig/calibration-studio.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Perform
+
+### Claude is working here
+
+The live assistant pill showing when an AI assistant is connected over Lab or MCP, with Pause/Resume, End, and per-assistant Revoke controls.
+
+Also: Claude is paused, Connected assistants, Revoke.
+
+More about it: [The lab](../developers/lab.md).

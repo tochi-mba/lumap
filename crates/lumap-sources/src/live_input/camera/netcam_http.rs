@@ -1,6 +1,7 @@
 //! Pure-Rust HTTP MJPEG (`multipart/x-mixed-replace`) and HTTP JPEG snapshot readers.
 
 use super::super::actioncam_connect;
+use super::super::netcam_moves::{redirect_refused_message, REDIRECT_REFUSED_MSG};
 use super::super::netcam_wakeup::{
     basic_auth_header, read_http_head, resolve_socket_addr, HttpResponseHead, ParsedHttpUrl,
 };
@@ -34,6 +35,12 @@ pub(super) fn open_http_socket(
     let (head, initial) = read_http_head(&mut stream, Instant::now() + head_timeout)?;
     if matches!(head.status, 401 | 403) {
         return Err(AUTH_REQUIRED_MSG.to_string());
+    }
+    if (300..400).contains(&head.status) {
+        return Err(redirect_refused_message(
+            head.status,
+            head.location.as_deref(),
+        ));
     }
     if !(200..300).contains(&head.status) {
         return Err(format!(
@@ -426,7 +433,7 @@ pub(super) fn run_snapshot_loop(
             Err(why) => {
                 conn = None;
                 *lock(sock_handle) = None;
-                if why == AUTH_REQUIRED_MSG {
+                if why == AUTH_REQUIRED_MSG || why.contains(REDIRECT_REFUSED_MSG) {
                     slot.fail(why);
                     return;
                 }
@@ -481,6 +488,12 @@ fn fetch_one_snapshot(
     let (head, initial) = read_http_head(&mut stream, deadline)?;
     if matches!(head.status, 401 | 403) {
         return Err(AUTH_REQUIRED_MSG.to_string());
+    }
+    if (300..400).contains(&head.status) {
+        return Err(redirect_refused_message(
+            head.status,
+            head.location.as_deref(),
+        ));
     }
     if !(200..300).contains(&head.status) {
         return Err(format!(

@@ -182,3 +182,119 @@ fn a_scanner_asked_for_a_sweep_a_beat_still_keeps_under_three_a_second() {
     });
     assert!(n <= 3, "{n} flashes a second");
 }
+
+#[test]
+fn eight_loud_hits_a_second_over_low_bass_flash_no_reactive_look_past_three_a_second() {
+    let limit = PHOTOSAFE_FLASHES_PER_SECOND as usize;
+    let mut over = Vec::new();
+    for kind in GeneratorKind::ALL {
+        let mut g = small(kind, 1.0).with_audio_reactive(true);
+        let n = flashes(|t| {
+            // Eight sharp hits a second between 0.1 and 0.9 over a steady low bass of 0.1.
+            let env = if (t * 8.0).fract() < 0.5 { 0.9 } else { 0.1 };
+            g.set_audio_pulse(AudioPulse {
+                env,
+                bass: 0.1,
+                beat_phase: (t * 2.0).fract() as f32,
+                beat_hit: 0.0,
+            });
+            places(&g.frame(t).unwrap())
+        });
+        if n > limit {
+            over.push((kind, n));
+        }
+    }
+    assert!(over.is_empty(), "flashes a second at 8 hits/s: {over:?}");
+}
+
+#[test]
+fn the_door_party_light_does_not_flash_with_fast_loudness_spikes_or_eased_bass() {
+    // Check the lit pixels round the door directly (the door itself is always black).
+    let mean_lit = |f: &Frame| -> f64 {
+        let mut sum = 0.0;
+        let mut count = 0usize;
+        for p in f.rgba.chunks_exact(4) {
+            let l = light([p[0], p[1], p[2], p[3]]);
+            if l > 0.0 {
+                sum += l;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            0.0
+        } else {
+            sum / count as f64
+        }
+    };
+    let mut g = small(GeneratorKind::SomebodysInThere, 1.0).with_audio_reactive(true);
+    let mut lit_spikes = Vec::new();
+    for i in 0..RATE * SECONDS {
+        let t = i as f64 / RATE as f64;
+        let env = if (t * 8.0).fract() < 0.5 { 0.9 } else { 0.1 };
+        g.set_audio_pulse(AudioPulse {
+            env,
+            bass: 0.1,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        });
+        lit_spikes.push(mean_lit(&g.frame(t).unwrap()));
+    }
+    assert!(
+        worst_second(&lit_spikes) <= PHOTOSAFE_FLASHES_PER_SECOND as usize,
+        "door spikes: {}",
+        worst_second(&lit_spikes)
+    );
+
+    // Also drive the door with bass eased at 0.85 s toggling on and off around smoothstep's slope.
+    let mut bass = 0.135_f64;
+    let mut lit_bass = Vec::new();
+    for i in 0..RATE * SECONDS {
+        let t = i as f64 / RATE as f64;
+        let target = if (i / 2).is_multiple_of(2) { 1.0 } else { 0.0 };
+        bass += (target - bass) * (1.0 - (-(1.0 / RATE as f64) / 0.85).exp());
+        g.set_audio_pulse(AudioPulse {
+            env: target as f32,
+            bass: bass as f32,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        });
+        lit_bass.push(mean_lit(&g.frame(t).unwrap()));
+    }
+    assert!(
+        worst_second(&lit_bass) <= PHOTOSAFE_FLASHES_PER_SECOND as usize,
+        "door eased bass: {}",
+        worst_second(&lit_bass)
+    );
+}
+
+#[test]
+fn crt_trace_ignores_fast_loudness_spikes_over_low_bass() {
+    let mut g = small(GeneratorKind::CrtPhosphor, 1.0).with_audio_reactive(true);
+    let mut changed_on_spike = 0usize;
+    for i in 0..RATE * SECONDS {
+        let t = i as f64 / RATE as f64;
+        // Toggle raw env at 8 Hz between 0.1 and 0.9 over a steady low bass of 0.1.
+        let spike_env = if (t * 8.0).fract() < 0.5 { 0.9 } else { 0.1 };
+        let baseline = AudioPulse {
+            env: 0.1,
+            bass: 0.1,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        };
+        let spiked = AudioPulse {
+            env: spike_env,
+            ..baseline
+        };
+        g.set_audio_pulse(baseline);
+        let a = g.frame(t).unwrap();
+        g.set_audio_pulse(spiked);
+        let b = g.frame(t).unwrap();
+        if a != b {
+            changed_on_spike += 1;
+        }
+    }
+    assert_eq!(
+        changed_on_spike, 0,
+        "CRT trace must not snap with raw env spikes over low bass"
+    );
+}

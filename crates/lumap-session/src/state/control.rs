@@ -307,6 +307,8 @@ impl Editor {
         // Music from other apps plays on into the next show, so its first beat still keeps its
         // distance from this one's last.
         self.pulse = old.pulse;
+        // Carry any unwritten playlist/dead-folder kept entries into the next show.
+        self.carry_kept_from(old);
         if self.room_file.is_none() {
             self.room_file.clone_from(&old.room_file);
         }

@@ -1,0 +1,369 @@
+//! Pure beam-dimming judgement helpers: cannot-tell detection, latency-scaled patch width,
+//! delay-based operating mode, very-close (lens) detection, and lost-camera hold snapshots.
+//!
+//! All rules follow owner decision D1:
+//! - Unsure counts as somebody there (never lit in full).
+//! - No change puts more light on a person than before (except a lost camera going to 30 %,
+//!   explicitly decided in D1, while places where somebody stood stay dark for Hold's wait).
+
+use super::ramp::{DARK, DIM_30};
+use crate::scan::multicam::AuxScanView;
+use lumap_render::scene::BeamRaster;
+use lumap_vision::{shadow, Gray};
+use std::time::Instant;
+
+/// Minimum raster dilation radius (pixels) matching the original fixed edge.
+pub const MIN_GROW: usize = 3;
+/// Assumed walking speed (m/s) when tracking speed is unknown (unsure counts as worse case).
+pub const WALK_SPEED_MPS: f64 = 1.4;
+/// Assumed depth ratio `D / (D - z)` when the person's distance is not known.
+pub const DEFAULT_D_OVER_DZ: f64 = 1.5;
+/// Assumed projected picture width (m) on the wall when not known.
+pub const DEFAULT_WALL_WIDTH_M: f64 = 2.5;
+/// Default duration of one camera frame (30 fps) when not measured.
+pub const DEFAULT_FRAME_SECS: f64 = 1.0 / 30.0;
+/// Fixed safety margin (s) added to lag + one frame in the width formula.
+pub const PATCH_EXTRA_SECS: f64 = 0.05;
+/// Base margin (m) added around the detected silhouette.
+pub const PATCH_BASE_M: f64 = 0.05;
+/// Share of the watched picture covered by one connected shape that counts as right at the
+/// lens (takes the whole picture down to 10 % at once).
+pub const VERY_CLOSE_SHARE: f64 = 0.45;
+/// Projector-minus-black luma contrast below which 30 % light cannot clear the `2 * margin`
+/// threshold automatically (120 * 0.30 = 36 = 2 * 18).
+pub const WEAK_CONTRAST_LEVELS: u8 = 120;
+/// Threshold between fast shaped mode and standing-only shaped mode (ms).
+pub const DELAY_FAST_MS: u64 = 250;
+/// Threshold above which the whole picture dims while anybody is in the beam (ms).
+pub const DELAY_SLOW_MS: u64 = 1000;
+/// Minimum seconds the whole picture stays dimmed at 30 % after movement is seen in
+/// [`DelayMode::ShapeStandingDimMoving`].
+pub const MOVE_HOLD_SECS: f64 = 1.0;
+
+/// What the camera can say about one raster cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seen {
+    /// Empty room clearly visible; full light is allowed.
+    Clear,
+    /// Somebody (or something unexplained) is there; Hold turns it dark.
+    Somebody,
+    /// Camera cannot tell (out of view, too dark for a shadow, or show changing fast);
+    /// held at 30 % light, never lit in full.
+    CannotTell,
+    /// Changing only because of lumap's own dimming ramp while the show itself is steady;
+    /// holds the current ramp level instead of falling back to 30 %.
+    SelfRising,
+}
+
+/// What the camera expects to see of the empty room across the judgement window.
+pub struct EmptyRoom<'a> {
+    /// Dimmest expected camera picture (including dimming) in the window.
+    pub dimmest: &'a Gray,
+    /// Brightest expected camera picture (including dimming) in the window.
+    pub brightest: &'a Gray,
+    /// Empty room picture with the projector dark.
+    pub black: &'a Gray,
+    /// Dimmest expected camera picture of the undimmed show in the window, when known.
+    pub show_dimmest: Option<&'a Gray>,
+    /// Brightest expected camera picture of the undimmed show in the window, when known.
+    pub show_brightest: Option<&'a Gray>,
+}
+
+/// Judges every raster cell in `cells` against `observed` and `empty`.
+///
+/// Mirrors the `in_the_light::judge` contract specified in `beam-says-when-it-cannot-tell`:
+/// - `outside` marks `Seen::Somebody` (takes precedence over everything).
+/// - Out of camera view (`cells[i]` is `None`) marks `Seen::CannotTell`.
+/// - Too dark for a shadow to show (`dimmest - black < 2 * margin`) marks `Seen::CannotTell`.
+/// - Picture changing over the window (`brightest - dimmest >= 2 * margin`) marks
+///   `Seen::CannotTell`, unless the undimmed show is steady (`show_spread < 2 * margin`),
+///   in which case the change is only lumap's own dimming ramp and returns `Seen::SelfRising`.
+#[must_use]
+pub fn judge(
+    observed: &Gray,
+    empty: &EmptyRoom<'_>,
+    cells: &[Option<(u32, u32)>],
+    settings: &shadow::ShadowSettings,
+) -> Vec<Seen> {
+    let seen_mask = shadow::outside(observed, empty.dimmest, empty.brightest, settings);
+    let two_margin = settings.margin.saturating_mul(2);
+    cells
+        .iter()
+        .map(|cell| {
+            let Some((x, y)) = *cell else {
+                return Seen::CannotTell;
+            };
+            if seen_mask.get(x, y) > 0 {
+                return Seen::Somebody;
+            }
+            let lo = empty.dimmest.get(x, y);
+            let hi = empty.brightest.get(x, y);
+            let blk = empty.black.get(x, y);
+            if lo.saturating_sub(blk) < two_margin {
+                return Seen::CannotTell;
+            }
+            if hi.saturating_sub(lo) >= two_margin {
+                let show_steady = match (empty.show_dimmest, empty.show_brightest) {
+                    (Some(slo), Some(shi)) => {
+                        shi.get(x, y).saturating_sub(slo.get(x, y)) < two_margin
+                    }
+                    _ => false,
+                };
+                return if show_steady {
+                    Seen::SelfRising
+                } else {
+                    Seen::CannotTell
+                };
+            }
+            Seen::Clear
+        })
+        .collect()
+}
+
+/// True when `view`'s projector is too weak (`white - black < 120` levels on most watched
+/// pixels) for a 30 % dim level to clear the `2 * margin` shadow threshold on its own.
+#[must_use]
+pub fn is_weak_projector(view: &AuxScanView) -> bool {
+    let (w, h) = (view.white.width, view.white.height);
+    if w == 0 || h == 0 || (view.black.width, view.black.height) != (w, h) {
+        return true;
+    }
+    let (mut strong, mut total) = (0usize, 0usize);
+    let (cw, ch) = (view.corr.cam_w, view.corr.cam_h);
+    let step_x = (w / 64).max(1);
+    let step_y = (h / 36).max(1);
+    let mut y = 0;
+    while y < h {
+        let mut x = 0;
+        while x < w {
+            let watched = cw == w && ch == h && view.corr.get(x, y).is_some();
+            if watched {
+                total += 1;
+                if view.white.get(x, y).saturating_sub(view.black.get(x, y)) >= WEAK_CONTRAST_LEVELS
+                {
+                    strong += 1;
+                }
+            }
+            x += step_x;
+        }
+        y += step_y;
+    }
+    total > 0 && strong * 2 < total
+}
+
+/// Returns `true` when any single 4-connected shape of `somebody` covers more than
+/// [`VERY_CLOSE_SHARE`] (45 %) of the watched raster cells.
+#[must_use]
+pub fn very_close_component(
+    somebody: &[bool],
+    watched: &[bool],
+    width: usize,
+    height: usize,
+) -> bool {
+    let n = width * height;
+    if somebody.len() != n || watched.len() != n {
+        return false;
+    }
+    let watched_total = watched.iter().filter(|&&w| w).count();
+    if watched_total == 0 {
+        return false;
+    }
+    let mut visited = vec![false; n];
+    let mut stack = Vec::new();
+    for start in 0..n {
+        if visited[start] || !watched[start] || !somebody[start] {
+            continue;
+        }
+        visited[start] = true;
+        stack.push(start);
+        let mut size = 0usize;
+        while let Some(i) = stack.pop() {
+            size += 1;
+            let (x, y) = (i % width, i / width);
+            if x > 0 {
+                let j = i - 1;
+                if !visited[j] && watched[j] && somebody[j] {
+                    visited[j] = true;
+                    stack.push(j);
+                }
+            }
+            if x + 1 < width {
+                let j = i + 1;
+                if !visited[j] && watched[j] && somebody[j] {
+                    visited[j] = true;
+                    stack.push(j);
+                }
+            }
+            if y > 0 {
+                let j = i - width;
+                if !visited[j] && watched[j] && somebody[j] {
+                    visited[j] = true;
+                    stack.push(j);
+                }
+            }
+            if y + 1 < height {
+                let j = i + width;
+                if !visited[j] && watched[j] && somebody[j] {
+                    visited[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        if (size as f64) / (watched_total as f64) > VERY_CLOSE_SHARE {
+            return true;
+        }
+    }
+    false
+}
+
+/// Width (m) of the dark margin around a detected person:
+/// `5 cm + speed * (lag + one_frame + 50 ms) * D/(D-z)`.
+#[must_use]
+pub fn patch_width_m(speed_mps: f64, lag_secs: f64, frame_secs: f64, d_over_dz: f64) -> f64 {
+    let speed = speed_mps.max(0.0);
+    let lag = lag_secs.max(0.0);
+    let frame = frame_secs.max(0.0);
+    let ratio = d_over_dz.max(1.0);
+    PATCH_BASE_M + speed * (lag + frame + PATCH_EXTRA_SECS) * ratio
+}
+
+/// Converts a dark patch width in meters into raster pixels across `raster_width`, never
+/// narrower than [`MIN_GROW`] (3 pixels).
+#[must_use]
+pub fn grow_cells(width_m: f64, wall_width_m: f64, raster_width: u32) -> usize {
+    let wall = if wall_width_m.is_finite() && wall_width_m > 0.0 {
+        wall_width_m
+    } else {
+        DEFAULT_WALL_WIDTH_M
+    };
+    let cell_m = wall / f64::from(raster_width.max(1));
+    let raw = (width_m.max(0.0) / cell_m).ceil() as usize;
+    raw.max(MIN_GROW).min(raster_width as usize)
+}
+
+/// Convenience: dark patch dilation radius (raster pixels) for `lag_secs` using default
+/// walking pace, frame time, depth ratio, and wall width.
+#[must_use]
+pub fn grow_cells_for_lag(lag_secs: f64, raster_width: u32) -> usize {
+    let width = patch_width_m(
+        WALK_SPEED_MPS,
+        lag_secs,
+        DEFAULT_FRAME_SECS,
+        DEFAULT_D_OVER_DZ,
+    );
+    grow_cells(width, DEFAULT_WALL_WIDTH_M, raster_width)
+}
+
+/// Which of the three dimming strategies applies for a camera's measured delay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DelayMode {
+    /// Under 0.25 s: shaped dark patch follows people.
+    Shape,
+    /// 0.25 s to 1.0 s: shaped dark patch while standing; whole picture to 30 % while moving.
+    ShapeStandingDimMoving,
+    /// Over 1.0 s (or unmeasured): whole picture to 30 % while anybody is in the beam.
+    DimWhole,
+}
+
+/// Chooses the operating mode purely from `lag_ms` (`0` means unmeasured, treated as > 1 s).
+#[must_use]
+pub fn delay_mode(lag_ms: u64) -> DelayMode {
+    if lag_ms == 0 || lag_ms > DELAY_SLOW_MS {
+        DelayMode::DimWhole
+    } else if lag_ms < DELAY_FAST_MS {
+        DelayMode::Shape
+    } else {
+        DelayMode::ShapeStandingDimMoving
+    }
+}
+
+/// The card line explaining how well beam dimming can work at `lag_ms` (`0` = unmeasured).
+#[must_use]
+pub fn delay_note(lag_ms: u64) -> String {
+    match delay_mode(lag_ms) {
+        DelayMode::Shape => {
+            "Light stays off people. Quick turns may still catch some.".to_string()
+        }
+        DelayMode::ShapeStandingDimMoving => {
+            let s = lag_ms as f64 / 1000.0;
+            format!("This camera is {s:.1} s behind: people walking are lit for a moment.")
+        }
+        DelayMode::DimWhole if lag_ms == 0 => {
+            "This camera's delay is not measured. It can dim the picture after you stepped in, not before. A webcam would be quicker.".to_string()
+        }
+        DelayMode::DimWhole => {
+            let s = lag_ms as f64 / 1000.0;
+            format!(
+                "This camera is {s:.1} s behind. It can dim the picture after you stepped in, not before. A webcam would be quicker."
+            )
+        }
+    }
+}
+
+/// Returns `true` when `cur` shows a person who moved compared to `prev`.
+#[must_use]
+pub fn masks_show_motion(prev: &[bool], cur: &[bool]) -> bool {
+    if prev.len() != cur.len() {
+        return cur.iter().any(|&v| v);
+    }
+    let (mut inter, mut union, mut cur_count) = (0usize, 0usize, 0usize);
+    for (&a, &b) in prev.iter().zip(cur) {
+        if b {
+            cur_count += 1;
+        }
+        if a && b {
+            inter += 1;
+        }
+        if a || b {
+            union += 1;
+        }
+    }
+    if cur_count == 0 {
+        return false;
+    }
+    if union == 0 {
+        return false;
+    }
+    // Any meaningful shift (IoU < 0.85) counts as movement (unsure counts as moving).
+    (inter as f64) / (union as f64) < 0.85
+}
+
+/// Snapshot of where `Hold` is keeping somebody dark, anchored to wall-clock `at`, so those
+/// places stay dark even if the camera is lost before `Hold` expires.
+#[derive(Debug, Clone)]
+pub struct PersonHold {
+    /// Raster width.
+    pub width: u32,
+    /// Raster height.
+    pub height: u32,
+    /// Moment this snapshot was taken.
+    pub at: Instant,
+    /// Remaining dark-hold seconds per raster pixel (`0.0` = not held for a person).
+    pub remaining_secs: Vec<f32>,
+}
+
+impl PersonHold {
+    /// Returns the lost-camera raster at `now`: 30 % overall (by owner decision D1), with
+    /// every pixel whose `Hold` wait has not yet expired kept completely dark (`255`).
+    #[must_use]
+    pub fn lost_raster_at(&self, now: Instant) -> BeamRaster {
+        let elapsed = now.saturating_duration_since(self.at).as_secs_f32();
+        let data = self
+            .remaining_secs
+            .iter()
+            .map(|&rem| if rem > elapsed { DARK } else { DIM_30 })
+            .collect();
+        BeamRaster {
+            width: self.width,
+            height: self.height,
+            data,
+        }
+    }
+
+    /// True if any pixel still has an active person hold at `now`.
+    #[must_use]
+    pub fn any_active_at(&self, now: Instant) -> bool {
+        let elapsed = now.saturating_duration_since(self.at).as_secs_f32();
+        self.remaining_secs.iter().any(|&rem| rem > elapsed)
+    }
+}

@@ -25,6 +25,7 @@ use lumap_core::project::WifiCamProtocol;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -36,6 +37,63 @@ pub const PASSWORD_REFUSED_MSG: &str =
 /// Said when the computer's password store could not be asked for a camera's password.
 pub const STORE_SILENT_MSG: &str =
     "This computer's password store did not give lumap the camera's password";
+
+/// Said when a call to the computer's password store times out.
+pub const STORE_TIMEOUT_MSG: &str = "The password store did not answer";
+
+/// Longest time lumap waits for a single password store call (`save`, `load`, or `forget`).
+pub const STORE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Outcome of running a password store call under [`STORE_TIMEOUT`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StoreCallError {
+    Timeout,
+    Failed,
+}
+
+/// RAII guard that clears a scope's in-flight store flag when the worker thread finishes.
+struct InFlightGuard(Arc<AtomicBool>);
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Runs a blocking password store operation on a short-lived thread and gives up after `timeout`.
+///
+/// Only one call per scope may be in flight at a time: while a previous call is still hung inside
+/// a frozen OS keychain, further calls return [`StoreCallError::Timeout`] immediately without
+/// spawning unbounded detached threads.
+fn call_store<T: Send + 'static>(
+    in_flight: &Arc<AtomicBool>,
+    timeout: Duration,
+    op: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, StoreCallError> {
+    if in_flight
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return Err(StoreCallError::Timeout);
+    }
+    let guard = InFlightGuard(Arc::clone(in_flight));
+    let (tx, rx) = std::sync::mpsc::channel();
+    if std::thread::Builder::new()
+        .name("lumap-password-store-call".into())
+        .spawn(move || {
+            let _guard = guard;
+            let _ = tx.send(op());
+        })
+        .is_err()
+    {
+        return Err(StoreCallError::Failed);
+    }
+    match rx.recv_timeout(timeout) {
+        Ok(value) => Ok(value),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(StoreCallError::Timeout),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(StoreCallError::Failed),
+    }
+}
 
 /// How long a store that did not give a password is left before it is asked again. A camera that
 /// will not open is tried every few seconds, and each question may put the system's own window,
@@ -127,6 +185,8 @@ struct Keeper {
     jobs: VecDeque<Job>,
     /// A thread is at work on `jobs`: one at a time, in the order they were asked for.
     working: bool,
+    /// True while a previous store call in this scope has not yet returned.
+    store_in_flight: Arc<AtomicBool>,
     news: Vec<PasswordNews>,
 }
 
@@ -318,32 +378,65 @@ fn do_one(scope: u64) -> bool {
     let next = with(scope, |k| {
         let job = k.jobs.pop_front();
         k.working = job.is_some();
-        job.map(|job| (job, k.store.clone()))
+        job.map(|job| (job, k.store.clone(), Arc::clone(&k.store_in_flight)))
     });
-    let Some((job, store)) = next else {
+    let Some((job, store, in_flight)) = next else {
         return false;
     };
     // The lock is not held while the store thinks: a frame asks how it stands.
-    let done = store.is_some_and(|store| {
-        match &job {
-            Job::Keep(place, creds) => {
-                let name = name_of(place);
-                let kept = store.save(&name, &pack(creds));
-                if kept.is_err() {
+    let mut timed_out = false;
+    let done = store.is_some_and(|store| match &job {
+        Job::Keep(place, creds) => {
+            let name = name_of(place);
+            let packed = pack(creds);
+            let s = Arc::clone(&store);
+            let n = name.clone();
+            match call_store(&in_flight, STORE_TIMEOUT, move || s.save(&n, &packed)) {
+                Ok(Ok(())) => true,
+                Ok(Err(_)) => {
                     // It goes off the list, so neither the one before nor half of this one may
                     // stay behind where nothing could forget it.
-                    let _ = store.forget(&name);
+                    if matches!(
+                        call_store(&in_flight, STORE_TIMEOUT, move || store.forget(&name)),
+                        Err(StoreCallError::Timeout)
+                    ) {
+                        timed_out = true;
+                    }
+                    false
                 }
-                kept
+                Err(StoreCallError::Timeout) => {
+                    timed_out = true;
+                    log::warn!("{STORE_TIMEOUT_MSG}");
+                    false
+                }
+                Err(StoreCallError::Failed) => false,
             }
-            Job::Forget(place) => store.forget(&name_of(place)),
         }
-        .is_ok()
+        Job::Forget(place) => {
+            let name = name_of(place);
+            match call_store(&in_flight, STORE_TIMEOUT, move || store.forget(&name)) {
+                Ok(Ok(())) => true,
+                Err(StoreCallError::Timeout) => {
+                    timed_out = true;
+                    log::warn!("{STORE_TIMEOUT_MSG}");
+                    false
+                }
+                Ok(Err(_)) | Err(StoreCallError::Failed) => false,
+            }
+        }
     });
     if !done {
         log::warn!("the computer's password store did not do what lumap asked for a camera");
     }
-    with(scope, |k| k.news.push(job.news(done)));
+    with(scope, |k| {
+        if timed_out {
+            let place = match &job {
+                Job::Keep(place, _) | Job::Forget(place) => place.clone(),
+            };
+            k.silent.insert(place, Instant::now());
+        }
+        k.news.push(job.news(done));
+    });
     true
 }
 
@@ -360,15 +453,35 @@ pub(super) fn remembered_for(scope: u64, url: &str) -> Result<Option<CameraCrede
         let has = k.places.contains(&place);
         let rests = k.silent.get(&place);
         let rests = rests.is_some_and(|at| at.elapsed() < STORE_REST);
-        has.then(|| (k.read.get(&place).cloned(), k.store.clone(), rests))
+        has.then(|| {
+            (
+                k.read.get(&place).cloned(),
+                k.store.clone(),
+                Arc::clone(&k.store_in_flight),
+                rests,
+            )
+        })
     });
-    let store = match known {
+    let (store, in_flight) = match known {
         None => return Ok(None),
-        Some((Some(creds), _, _)) => return Ok(Some(creds)),
-        Some((None, _, true)) => return Err(STORE_SILENT_MSG.to_string()),
-        Some((None, store, false)) => store,
+        Some((Some(creds), _, _, _)) => return Ok(Some(creds)),
+        Some((None, _, _, true)) => return Err(STORE_SILENT_MSG.to_string()),
+        Some((None, store, in_flight, false)) => (store, in_flight),
     };
-    let secret = store.and_then(|store| store.load(&name_of(&place)).ok().flatten());
+    let name = name_of(&place);
+    let outcome = match store {
+        Some(store) => call_store(&in_flight, STORE_TIMEOUT, move || store.load(&name)),
+        None => Err(StoreCallError::Failed),
+    };
+    let secret = match outcome {
+        Ok(Ok(value)) => value,
+        Err(StoreCallError::Timeout) => {
+            log::warn!("{STORE_TIMEOUT_MSG}");
+            with(scope, |k| k.silent.insert(place, Instant::now()));
+            return Err(format!("{STORE_SILENT_MSG}: {STORE_TIMEOUT_MSG}"));
+        }
+        Ok(Err(_)) | Err(StoreCallError::Failed) => None,
+    };
     let Some(creds) = secret.as_deref().and_then(unpack) else {
         log::warn!("the computer's password store did not give a camera's password");
         with(scope, |k| k.silent.insert(place, Instant::now()));

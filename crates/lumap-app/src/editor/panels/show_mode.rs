@@ -67,6 +67,7 @@ pub fn live_lock_screen(
 
 /// The bar across the top of a live show: LIVE LOCK, the show's name, and on the right the
 /// way out (Escape twice, or two taps on Unlock editor), the simulated wall and the recorder.
+#[allow(clippy::too_many_lines)]
 fn lock_bar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -155,6 +156,17 @@ fn lock_bar(
                     recorder(ui, editor, state);
                     put_back(ui, editor, actions);
                     hands_pill::pill(ui, editor, editor.sources.time());
+                    let lab_action = crate::editor::lab::pill::pill_and_popover(
+                        ui,
+                        &mut state.lab,
+                        editor.remote.as_ref(),
+                        now,
+                    );
+                    crate::editor::lab::pill::apply_action(
+                        &lab_action,
+                        &mut state.lab,
+                        editor.remote.as_ref(),
+                    );
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
@@ -369,6 +381,9 @@ fn status(
                 .on_hover_text(crate::editor::flight::numbers(pace, now));
             crate::editor::trouble_marks::status(ui, editor);
             osc_refused_ui::status(ui, editor);
+            if let Some(mark) = editor.autosave_status_mark() {
+                ui.label(RichText::new(mark).color(crate::theme::WARNING).small());
+            }
             ui.label(
                 RichText::new("Escape twice unlocks the editor")
                     .small()

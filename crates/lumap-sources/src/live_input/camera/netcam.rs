@@ -12,6 +12,8 @@ mod creds;
 pub(in crate::live_input::camera) use creds::encode_userinfo;
 #[path = "netcam_ffmpeg.rs"]
 mod ffmpeg_transport;
+#[path = "netcam_http_proxy.rs"]
+mod http_proxy;
 #[path = "netcam_http.rs"]
 mod http_transport;
 #[path = "netcam_kinds.rs"]
@@ -416,6 +418,7 @@ pub struct NetCamStream {
     /// Its ffmpeg, until the stream ends it.
     pub(super) child: Mutex<Option<Box<dyn Ending>>>,
     pub(super) socket: Option<Arc<Mutex<Option<TcpStream>>>>,
+    _proxy: Option<http_proxy::HttpAuthProxy>,
     pub(super) metadata: Arc<MetadataEntry>,
 }
 
@@ -451,6 +454,7 @@ impl NetCamStream {
             stop: Arc::new(AtomicBool::new(false)),
             child: Mutex::new(Some(child)),
             socket: None,
+            _proxy: None,
             metadata: Arc::new(MetadataEntry::new(StreamTransport::Rtsp, None)),
         }
     }
@@ -766,12 +770,11 @@ impl NetCamBackend {
         settings: &CaptureSettings,
     ) -> Result<Arc<NetCamStream>, String> {
         let tools = self.tools();
-        let launch_url = inject_url_credentials(url, creds);
         let timeout = self.config.start_timeout.max(FFMPEG_START_TIMEOUT);
         start_ffmpeg_process(
             &tools,
             url,
-            &launch_url,
+            url,
             StreamTransport::HttpFfmpeg,
             None,
             settings.fps,
@@ -865,6 +868,7 @@ impl NetCamBackend {
             stop,
             child: Mutex::new(None),
             socket: Some(sock_handle),
+            _proxy: None,
             metadata,
         }))
     }
@@ -952,6 +956,7 @@ impl NetCamBackend {
             stop,
             child: Mutex::new(None),
             socket: Some(sock_handle),
+            _proxy: None,
             metadata,
         }))
     }

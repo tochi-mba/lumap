@@ -1,6 +1,7 @@
 //! Beam dimming through the real app: the switch on a second camera's card, the first-tick
 //! comfort acknowledgement, per-pixel overlay dimming, same-frame mirror blocking, a person
-//! a fake side camera sees in the beam, and a camera that stops.
+//! a fake side camera sees in the beam, smooth return ramping, delay notes, and a camera that
+//! stops (30 % overall by owner decision D1, keeping held person places dark).
 
 #![allow(clippy::unwrap_used)]
 
@@ -10,13 +11,13 @@ use super::*;
 use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
 use lumap_core::camview::CameraView;
-use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+use lumap_core::project::{CameraKind, CameraRole, CameraSlot, SourceKind};
 use lumap_render::scene::BeamRaster;
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
 use lumap_sources::Frame;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -40,14 +41,36 @@ fn square_on() -> Correspondence {
     }
 }
 
-/// The app with one projector scanned by a main and a side camera, the wall black, and the side
-/// camera a fake one that shows the dark room, with somebody in the middle while `person`.
-fn room(person: &Arc<AtomicBool>) -> (Harness<'static, LumapApp>, Arc<FakeCamera>, String) {
+/// Shared helper to build a room with one projector, a main and side camera scan, and a fake
+/// side camera whose background luma is read from `wall_luma` (with a person box when `person`).
+fn room_inner(
+    person: &Arc<AtomicBool>,
+    wall_luma: &Arc<AtomicU8>,
+    lag_ms: u64,
+    lit_white: bool,
+) -> (Harness<'static, LumapApp>, Arc<FakeCamera>, String) {
     let mut editor = Editor::new(demo_project(), None);
     let projector = editor.project.outputs[0].id.clone();
     editor.project.outputs.truncate(1);
-    editor.project.surfaces.retain(|s| s.output == projector);
-    editor.project.blackout = true;
+    if lit_white {
+        let white_src = editor.add_source(SourceKind::Solid { color: [1.0; 4] });
+        editor.project.surfaces.truncate(1);
+        if let Some(s) = editor.project.surfaces.first_mut() {
+            s.output = projector.clone();
+            s.source = white_src;
+            s.warp = WarpKind::default();
+            s.masks.clear();
+            s.visible = true;
+            s.opacity = 1.0;
+            s.level = 1.0;
+        }
+        editor.project.outputs[0].blend = lumap_core::blend::EdgeBlend::default();
+        editor.project.master = 1.0;
+        editor.project.blackout = false;
+    } else {
+        editor.project.surfaces.retain(|s| s.output == projector);
+        editor.project.blackout = true;
+    }
     let (w, h) = CAM;
     let folder = std::env::temp_dir().join("lumap-beam-test");
     let lit = || Gray::from_fn(w, h, |_, _| 200);
@@ -76,7 +99,7 @@ fn room(person: &Arc<AtomicBool>) -> (Harness<'static, LumapApp>, Arc<FakeCamera
                 camera: DEVICE.into(),
                 ..scan.stats.clone()
             },
-            lag_ms: 50,
+            lag_ms,
         },
     );
     editor.project.outputs[0].scan = Some(folder.display().to_string());
@@ -93,17 +116,20 @@ fn room(person: &Arc<AtomicBool>) -> (Harness<'static, LumapApp>, Arc<FakeCamera
         looks_at: None,
     });
     let there = Arc::clone(person);
+    let bg = Arc::clone(wall_luma);
     let fake = Arc::new(FakeCamera::new(
         vec![CameraInfo::new(DEVICE, DEVICE)],
         30,
         Arc::new(move |n| {
             // Every picture differs a little, as a real camera's do.
-            let mut f = Frame::solid(w, h, [20 + (n % 2) as u8, 20, 20, 255]);
+            let base = bg.load(Ordering::SeqCst);
+            let v = base.saturating_add((n % 2) as u8);
+            let mut f = Frame::solid(w, h, [v, v, v, 255]);
             if there.load(Ordering::SeqCst) {
                 for y in 10..26u32 {
                     for x in 24..40u32 {
                         let i = ((y * w + x) * 4) as usize;
-                        f.rgba[i..i + 3].copy_from_slice(&[90, 90, 90]);
+                        f.rgba[i..i + 3].copy_from_slice(&[60, 60, 60]);
                     }
                 }
             }
@@ -117,16 +143,45 @@ fn room(person: &Arc<AtomicBool>) -> (Harness<'static, LumapApp>, Arc<FakeCamera
     (h, fake, projector)
 }
 
+/// The app with one projector scanned by a main and a side camera, under blackout (wall dark).
+fn room(person: &Arc<AtomicBool>) -> (Harness<'static, LumapApp>, Arc<FakeCamera>, String) {
+    let wall_luma = Arc::new(AtomicU8::new(20));
+    room_inner(person, &wall_luma, 50, false)
+}
+
+/// The app with a steady full-white surface so the camera can clearly judge the empty room.
+fn room_lit(
+    person: &Arc<AtomicBool>,
+    lag_ms: u64,
+) -> (
+    Harness<'static, LumapApp>,
+    Arc<FakeCamera>,
+    String,
+    Arc<AtomicU8>,
+) {
+    let wall_luma = Arc::new(AtomicU8::new(20));
+    let (h, fake, projector) = room_inner(person, &wall_luma, lag_ms, true);
+    (h, fake, projector, wall_luma)
+}
+
 /// The dimming the projector's window is drawn with now.
 fn beam(h: &mut Harness<'static, LumapApp>, projector: &str) -> Option<Arc<BeamRaster>> {
     let scene = h.state_mut().editor.output_scene(projector).unwrap();
     scene.beam.clone()
 }
 
-/// Draws frames until the projector's dimming is as `want` says.
-fn until(
+/// Updates the simulated wall brightness seen by the fake camera from the current dimming raster.
+fn sync_wall(h: &mut Harness<'static, LumapApp>, projector: &str, wall_luma: &AtomicU8) {
+    let pass = beam(h, projector).map_or(1.0, |b| b.pass(0.05, 0.05));
+    let luma = (20.0 + 180.0 * pass).round().clamp(0.0, 255.0) as u8;
+    wall_luma.store(luma, Ordering::SeqCst);
+}
+
+/// Draws frames until the projector's dimming is as `want` says, optionally syncing wall luma.
+fn until_synced(
     h: &mut Harness<'static, LumapApp>,
     projector: &str,
+    wall_luma: Option<&AtomicU8>,
     what: &str,
     want: impl Fn(&BeamRaster) -> bool,
 ) -> Arc<BeamRaster> {
@@ -137,8 +192,21 @@ fn until(
             return b;
         }
         assert!(Instant::now() < deadline, "never {what}");
-        std::thread::sleep(Duration::from_millis(5));
+        // Let the beam worker pick up the new shown raster before the simulated wall reacts.
+        std::thread::sleep(Duration::from_millis(12));
+        if let Some(wl) = wall_luma {
+            sync_wall(h, projector, wl);
+        }
     }
+}
+
+fn until(
+    h: &mut Harness<'static, LumapApp>,
+    projector: &str,
+    what: &str,
+    want: impl Fn(&BeamRaster) -> bool,
+) -> Arc<BeamRaster> {
+    until_synced(h, projector, None, what, want)
 }
 
 #[test]
@@ -185,7 +253,7 @@ fn first_tick_asks_for_acknowledgement_and_second_camera_does_not() {
 fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops() {
     let _settings = settings_guard();
     let person = Arc::new(AtomicBool::new(false));
-    let (mut h, fake, projector) = room(&person);
+    let (mut h, fake, projector, wall_luma) = room_lit(&person, 50);
     assert!(beam(&mut h, &projector).is_none(), "off until switched on");
 
     // Switched on (after acknowledging once), nothing is lit until the camera says nobody is there.
@@ -193,9 +261,10 @@ fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops(
     click(&mut h, "I understand");
     assert!(h.state().editor.project.camera.views[0].beam_dimming);
     assert!(beam(&mut h, &projector).is_some());
-    until(&mut h, &projector, "clear", |b| {
+    until_synced(&mut h, &projector, Some(&wall_luma), "clear", |b| {
         b.data.iter().all(|v| *v == 0)
     });
+    sync_wall(&mut h, &projector, &wall_luma);
     h.step();
     assert!(h
         .query_by_label_contains(&format!("{projector} is clear"))
@@ -203,7 +272,7 @@ fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops(
 
     // Somebody steps into the beam: the projector's pixels behind them go black, and only those.
     person.store(true, Ordering::SeqCst);
-    let dimmed = until(&mut h, &projector, "dimmed there", |b| {
+    let dimmed = until_synced(&mut h, &projector, Some(&wall_luma), "dimmed there", |b| {
         b.pass(0.5, 0.5) < 0.01 && b.pass(0.05, 0.05) > 0.99
     });
     assert!(dimmed.pass(0.95, 0.95) > 0.99);
@@ -220,11 +289,23 @@ fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops(
         "window overlay uses undimmed scene to avoid double dimming"
     );
 
-    // The camera stops: no light at all, at once.
+    // Owner decision D1: when a previously judging camera stops, the rest of the wall goes
+    // to 30 % (not black), while the place where somebody stood stays dark for Hold's wait.
     fake.fail("unplugged");
     h.step();
-    let dark = beam(&mut h, &projector).unwrap();
-    assert!(dark.pass(0.05, 0.05) < 0.01, "no camera, no light");
+    let lost = beam(&mut h, &projector).unwrap();
+    assert!(
+        lost.pass(0.05, 0.05) <= 0.30 && lost.pass(0.05, 0.05) >= 0.25,
+        "lost camera dims wall to 30 % (D1), got {}",
+        lost.pass(0.05, 0.05)
+    );
+    assert!(
+        lost.pass(0.5, 0.5) < 0.01,
+        "place where somebody stood stays dark when camera stops"
+    );
+    assert!(h
+        .query_by_label_contains(crate::editor::beams::CAMERA_LOST)
+        .is_some());
 
     // Switched off, the light is the show's again.
     click(&mut h, SWITCH);
@@ -234,24 +315,119 @@ fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops(
 }
 
 #[test]
-fn a_camera_turned_since_its_scan_or_held_off_lets_no_light_through() {
+fn the_place_where_somebody_stood_stays_dark_when_camera_is_lost() {
     let _settings = settings_guard();
     let person = Arc::new(AtomicBool::new(false));
-    let (mut h, _fake, projector) = room(&person);
+    let (mut h, fake, projector, wall_luma) = room_lit(&person, 50);
     h.state_mut().editor.project.camera.views[0].beam_dimming = true;
-    until(&mut h, &projector, "clear", |b| {
+    until_synced(&mut h, &projector, Some(&wall_luma), "clear", |b| {
+        b.data.iter().all(|v| *v == 0)
+    });
+    person.store(true, Ordering::SeqCst);
+    until_synced(&mut h, &projector, Some(&wall_luma), "person dark", |b| {
+        b.pass(0.5, 0.5) < 0.01 && b.pass(0.05, 0.05) > 0.99
+    });
+    // Camera stops while person is held dark.
+    fake.fail("unplugged");
+    h.step();
+    let lost = beam(&mut h, &projector).unwrap();
+    assert!(lost.pass(0.5, 0.5) < 0.01, "held person stays dark");
+    assert!(
+        lost.pass(0.05, 0.05) <= 0.30 && lost.pass(0.05, 0.05) >= 0.25,
+        "unoccupied area dims to 30 % (D1), got {}",
+        lost.pass(0.05, 0.05)
+    );
+}
+
+#[test]
+fn returning_camera_picture_never_jumps_more_than_a_fifth_per_frame() {
+    let _settings = settings_guard();
+    let person = Arc::new(AtomicBool::new(false));
+    let (mut h, _fake, projector, wall_luma) = room_lit(&person, 50);
+    h.state_mut().editor.project.camera.views[0].beam_dimming = true;
+    until_synced(&mut h, &projector, Some(&wall_luma), "clear", |b| {
         b.data.iter().all(|v| *v == 0)
     });
 
+    // Hold camera busy so it drops to 30 % (D1).
     h.state_mut().set_camera_busy(Some("side"), true);
     h.step();
-    assert!(beam(&mut h, &projector).unwrap().pass(0.5, 0.5) < 0.01);
+    let mut prev_pass = beam(&mut h, &projector).unwrap().pass(0.5, 0.5);
+    assert!(prev_pass <= 0.30);
+
+    // Camera returns: track every frame step back to full; no frame jumps > 1/5 (0.2).
     h.state_mut().set_camera_busy(Some("side"), false);
-    until(&mut h, &projector, "clear again", |b| {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        sync_wall(&mut h, &projector, &wall_luma);
+        h.step();
+        let cur_pass = beam(&mut h, &projector).unwrap().pass(0.5, 0.5);
+        let jump = cur_pass - prev_pass;
+        assert!(
+            jump <= 0.20 + 1e-6,
+            "frame jumped by {jump:.3} ({prev_pass:.3} -> {cur_pass:.3})"
+        );
+        prev_pass = cur_pass;
+        if cur_pass > 0.99 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "never returned to full");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn card_shows_the_three_delay_sentences() {
+    let _settings = settings_guard();
+    for (lag_ms, needle) in [
+        (
+            100,
+            "Light stays off people. Quick turns may still catch some.",
+        ),
+        (
+            600,
+            "This camera is 0.6 s behind: people walking are lit for a moment.",
+        ),
+        (
+            1600,
+            "This camera is 1.6 s behind. It can dim the picture after you stepped in, not before. A webcam would be quicker.",
+        ),
+    ] {
+        let person = Arc::new(AtomicBool::new(false));
+        let (mut h, _fake, projector) = room_inner(&person, &Arc::new(AtomicU8::new(20)), lag_ms, false);
+        h.state_mut().editor.project.camera.views[0].beam_dimming = true;
+        // Wait for at least one fresh judgement (black wall -> held at 30 %).
+        until(&mut h, &projector, "judged", |b| {
+            b.data.iter().all(|&v| v == lumap_session::beam::DIM_30)
+        });
+        h.step();
+        assert!(
+            h.query_by_label_contains(needle).is_some(),
+            "lag {lag_ms} ms missing sentence: {needle}"
+        );
+    }
+}
+
+#[test]
+fn a_camera_turned_since_its_scan_or_held_off_dims_to_thirty_percent_and_loading_stays_dark() {
+    let _settings = settings_guard();
+    let person = Arc::new(AtomicBool::new(false));
+    let (mut h, _fake, projector, wall_luma) = room_lit(&person, 50);
+    h.state_mut().editor.project.camera.views[0].beam_dimming = true;
+    until_synced(&mut h, &projector, Some(&wall_luma), "clear", |b| {
         b.data.iter().all(|v| *v == 0)
     });
 
-    // Hold the beam worker back: mirroring the camera must still block light in the same frame.
+    // Owner decision D1: camera held off after judging dims to 30 %.
+    h.state_mut().set_camera_busy(Some("side"), true);
+    h.step();
+    assert!(beam(&mut h, &projector).unwrap().pass(0.5, 0.5) <= 0.30);
+    h.state_mut().set_camera_busy(Some("side"), false);
+    until_synced(&mut h, &projector, Some(&wall_luma), "clear again", |b| {
+        b.data.iter().all(|v| *v == 0)
+    });
+
+    // Hold the beam worker back: mirroring the camera must still dim to <= 30 % in the same frame.
     h.state()
         .live
         .beams
@@ -260,8 +436,8 @@ fn a_camera_turned_since_its_scan_or_held_off_lets_no_light_through() {
     h.state_mut().editor.project.camera.views[0].view.mirror = true;
     h.step();
     assert!(
-        beam(&mut h, &projector).unwrap().pass(0.5, 0.5) < 0.01,
-        "turned camera blocks the beam even with the worker held back"
+        beam(&mut h, &projector).unwrap().pass(0.5, 0.5) <= 0.30,
+        "turned camera dims the beam to <= 30 % (D1) even with the worker held back"
     );
     h.state()
         .live
@@ -297,6 +473,12 @@ fn paint_beam_dims_scene_and_overlay_by_the_same_share() {
         raster: Arc<BeamRaster>,
         cache: Option<(Arc<BeamRaster>, egui::TextureHandle)>,
         show_tex: Option<egui::TextureHandle>,
+    }
+    if let Err(e) = lumap_render::gpu::GpuContext::headless() {
+        let require = std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty());
+        assert!(!require, "LUMAP_REQUIRE_GPU is set but: {e}");
+        eprintln!("skipping paint_beam_dims_scene_and_overlay_by_the_same_share: {e}");
+        return;
     }
     let render_with = |byte: u8| {
         let state = OverlayState {
@@ -397,7 +579,7 @@ fn party_now_keeps_beam_dimming_master_and_volume_and_warns_without_camera() {
         "beam dimming stays active in party"
     );
 
-    // Dropping the camera cuts the light (0% is strictly safer than 30%).
+    // Dropping the camera cuts the light to <= 30 % (D1).
     fake.fail("unplugged");
     h.step();
     let dark = beam(&mut h, &projector).unwrap();

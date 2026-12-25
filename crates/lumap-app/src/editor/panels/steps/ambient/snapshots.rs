@@ -766,7 +766,12 @@ mod tests {
         let list = read_room_shortcuts(&h.state().editor.project);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, "bedtime");
-        let first_secret = list[0].secret_token.clone();
+        assert!(
+            list[0].secret_token.is_empty(),
+            "secret stays off the show file"
+        );
+        let first_secret = h.state().editor.room_shortcuts()[0].secret_token.clone();
+        assert!(!first_secret.is_empty());
 
         h.get_by_label("Revoke key bedtime").click();
         h.run_steps(2);
@@ -776,7 +781,14 @@ mod tests {
         h.run_steps(2);
         let regenerated = read_room_shortcuts(&h.state().editor.project);
         assert!(regenerated[0].enabled);
-        assert_ne!(regenerated[0].secret_token, first_secret);
+        assert!(
+            regenerated[0].secret_token.is_empty(),
+            "secret stays off the show file"
+        );
+        assert_ne!(
+            h.state().editor.room_shortcuts()[0].secret_token,
+            first_secret
+        );
 
         h.get_by_label("Delete shortcut bedtime").click();
         h.run_steps(2);

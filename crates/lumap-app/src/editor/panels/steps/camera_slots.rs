@@ -195,7 +195,7 @@ fn slot_row(
         });
         super::sees::row(ui, editor, actions, (&slot.hub_key(), &slot.name));
         view_row(ui, editor, slot);
-        super::beam_ui::beam_row(ui, editor, state, slot);
+        super::beam_ui::beam_row(ui, editor, state, slot, hub);
         ui.label(
             RichText::new(lag_words(slot_lag(editor, slot).as_ref()))
                 .weak()

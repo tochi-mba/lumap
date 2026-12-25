@@ -106,6 +106,9 @@ impl Editor {
 
     /// [`Editor::save_as`] without looking at what the file at `path` holds.
     pub(super) fn write_and_adopt(&mut self, path: &Path) -> Result<(), String> {
+        lumap_core::project::register_sharing_violation_check(
+            lumap_control::platform::is_sharing_violation,
+        );
         if self.waits_behind_the_party(path) {
             return Err(NOT_OVER_MINE.into());
         }
@@ -178,8 +181,21 @@ impl Editor {
         // A draft that is not this show's may be the only copy of another: it stays.
         self.drop_autosave();
         self.dirty = false;
-        self.autosave.mark_saved(Instant::now());
-        self.status = format!("saved {}", path.display());
+        let old_fb = self.autosave.fallback_path().map(Path::to_path_buf);
+        let recovered = self.autosave.mark_recovered(Instant::now());
+        if let Some(fb) = old_fb.filter(|p| p.is_file() && self.wrote_autosave(p)) {
+            autosave::remove(&fb);
+        }
+        self.kept.mark_folder_alive(path);
+        self.status = if recovered {
+            log::info!(
+                event = lumap_core::flight::AUTOSAVE_SAVED;
+                "autosave recovered"
+            );
+            autosave::SAVED_STATUS.into()
+        } else {
+            format!("saved {}", path.display())
+        };
         let here_kept = self.here_saved_as(path) && settled.kept;
         if !left_behind.is_empty() {
             let what = left_behind.join(", ");
@@ -250,7 +266,11 @@ impl Editor {
     /// next autosave does not write over it, and offered at the next open.
     fn settle_autosaves(&self, path: &Path) {
         let beside = autosave::autosave_path(path);
-        for auto in std::iter::once(beside.clone()).chain(autosave::other_paths(path)) {
+        for auto in std::iter::once(beside.clone())
+            .chain(autosave::fallback_autosave_path(path))
+            .chain(autosave::fallback_session_paths(path))
+            .chain(autosave::other_paths(path))
+        {
             if auto.is_file() && self.wrote_autosave(&auto) {
                 autosave::remove(&auto);
             }
@@ -260,11 +280,20 @@ impl Editor {
         }
     }
 
-    /// Removes the copies of this editor's work set aside by another editor's save of `path`:
-    /// the autosave it has just written holds all of it, so only one is ever offered.
+    /// Removes the copies of this editor's work set aside by another editor's save of `path`,
+    /// and any fallback safety copy this editor wrote for `path` in lumap's own folder: the
+    /// autosave or save it has just written holds all of it, so only one is ever offered.
     fn drop_own_asides(&self, path: &Path) {
         for aside in self.own_asides(path) {
             autosave::remove(&aside);
+        }
+        for fb in autosave::fallback_autosave_path(path)
+            .into_iter()
+            .chain(autosave::fallback_session_paths(path))
+        {
+            if fb.is_file() && self.wrote_autosave(&fb) {
+                autosave::remove(&fb);
+            }
         }
     }
 
@@ -295,7 +324,49 @@ impl Editor {
         self.autosave.due_in(now)
     }
 
-    /// Writes the autosave file if one is due. Returns true when it wrote.
+    /// Notice card state for a failing autosave (`None` during show mode so no card covers the
+    /// lock bar).
+    #[must_use]
+    pub fn autosave_notice(&self) -> Option<&autosave::AutosaveFailure> {
+        self.autosave.notice(self.show_mode)
+    }
+
+    /// Small status-line mark shown during a live show while the show's folder cannot be written.
+    #[must_use]
+    pub fn autosave_status_mark(&self) -> Option<&'static str> {
+        self.autosave.status_mark()
+    }
+
+    /// Retries autosave immediately (called when the person presses *Try again*).
+    pub fn retry_autosave_now(&mut self, now: Instant) -> bool {
+        self.autosave.retry_now();
+        self.maybe_autosave(now)
+    }
+
+    /// Attempts to write a fallback safety copy inside lumap's own settings folder when the
+    /// show's own folder cannot be written. Never overwrites another editor's safety copy.
+    fn write_fallback_autosave(&self) -> Result<PathBuf, String> {
+        let Some(path) = self.path.as_deref() else {
+            return Err("no settings folder fallback for an untitled draft".into());
+        };
+        let Some(mut fb) = autosave::fallback_autosave_path(path) else {
+            return Err("lumap's settings folder is not available".into());
+        };
+        if fb.is_file() && !self.wrote_autosave(&fb) {
+            let name = fb
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            fb = fb.with_file_name(format!("{name}.session-{}.autosave", self.autosave_id));
+        }
+        autosave::write(&self.for_the_file(&self.project), &fb, &self.autosave_id)
+            .map_err(|e| e.to_string())?;
+        Ok(fb)
+    }
+
+    /// Writes the autosave file if one is due. Never retries every frame: a failing folder backs
+    /// off from 5 s doubling to 5 min and falls back to lumap's own settings folder.
+    /// Returns true when the primary autosave wrote.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
         self.say_versions();
         // Nor while a rule is tried: what is only tried is not brought back as the show.
@@ -307,30 +378,62 @@ impl Editor {
         match self.write_autosave(now) {
             Ok(wrote) => wrote,
             Err(e) => {
-                log::warn!(
-                    event = lumap_core::flight::AUTOSAVE_FAILED,
-                    why = e.as_str();
-                    "autosave failed: {e}"
-                );
-                self.problem(format!("autosave failed: {e}"));
+                let (using_fallback, fb_path) = match self.write_fallback_autosave() {
+                    Ok(fb) => (true, Some(fb)),
+                    Err(fb_err) => {
+                        log::warn!("fallback autosave also failed: {fb_err}");
+                        (false, None)
+                    }
+                };
+                if let Some(path) = self.path.clone() {
+                    self.kept.mark_folder_dead(&path);
+                }
+                let notice = if using_fallback {
+                    autosave::FALLBACK_NOTICE
+                } else {
+                    autosave::BOTH_FAILED_NOTICE
+                };
+                match self
+                    .autosave
+                    .record_failure(now, notice.into(), using_fallback, fb_path)
+                {
+                    autosave::FailureEvent::Started => {
+                        log::warn!(
+                            event = lumap_core::flight::AUTOSAVE_FAILED,
+                            why = e.as_str(),
+                            fallback = using_fallback;
+                            "autosave failed, backing off: {e}"
+                        );
+                        self.problem(notice);
+                    }
+                    autosave::FailureEvent::ReachedMax => {
+                        log::warn!(
+                            event = lumap_core::flight::AUTOSAVE_FAILED,
+                            wait_secs = autosave::MAX_BACKOFF.as_secs();
+                            "autosave wait reached maximum (5 min): {e}"
+                        );
+                    }
+                    autosave::FailureEvent::Waiting => {}
+                }
+                self.status = format!("autosave failed: {notice}");
                 false
             }
         }
     }
 
-    /// Puts edits nobody saved into the autosave before this show is replaced without a
-    /// question, as a playlist does between its shows. They are offered when it is opened again.
+    /// Puts edits nobody saved and any pending live rig changes into the show's file or
+    /// fallback safety copy before this show is replaced by a playlist, without retrying a dead
+    /// folder.
     pub fn keep_unsaved(&mut self) {
-        if self.dirty {
-            if let Err(e) = self.write_autosave(Instant::now()) {
-                log::warn!("autosave before the next show: {e}");
-            }
-        }
+        self.keep_for_playlist_switch();
     }
 
     /// Writes the autosave now. `Ok(false)` when there is nowhere to write it, or the file is
     /// one still on offer.
     pub(super) fn write_autosave(&mut self, now: Instant) -> Result<bool, String> {
+        lumap_core::project::register_sharing_violation_check(
+            lumap_control::platform::is_sharing_violation,
+        );
         // A party's show is no draft: the person's own unsaved show keeps that file.
         if self.path.is_none() && self.party_on() {
             return Ok(false);
@@ -352,14 +455,33 @@ impl Editor {
         }
         autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id)
             .map_err(|e| e.to_string())?;
-        if let Some(path) = &self.path {
-            self.drop_own_asides(path);
+        if let Some(path) = self.path.clone() {
+            self.drop_own_asides(&path);
+            self.kept.mark_folder_alive(&path);
+            for fb in autosave::fallback_autosave_path(&path)
+                .into_iter()
+                .chain(autosave::fallback_session_paths(&path))
+            {
+                if fb.is_file() && self.wrote_autosave(&fb) {
+                    autosave::remove(&fb);
+                }
+            }
         }
-        log::info!(
-            event = lumap_core::flight::AUTOSAVE_SAVED,
-            draft = self.path.is_none();
-            "the show was saved by itself"
-        );
+        let recovered = self.autosave.mark_recovered(now);
+        if recovered {
+            log::info!(
+                event = lumap_core::flight::AUTOSAVE_SAVED,
+                draft = self.path.is_none();
+                "autosave recovered"
+            );
+            self.status = autosave::SAVED_STATUS.into();
+        } else {
+            log::info!(
+                event = lumap_core::flight::AUTOSAVE_SAVED,
+                draft = self.path.is_none();
+                "the show was saved by itself"
+            );
+        }
         // A set-aside autosave that was brought back lives on in this one now.
         if let Some(before) = self.autosaved.replace(auto) {
             let aside = self.path.as_deref().is_some_and(|p| {
@@ -369,7 +491,6 @@ impl Editor {
                 autosave::remove(&before);
             }
         }
-        self.autosave.mark_saved(now);
         // The draft may be brought back: the scans it names are never removed.
         crate::scan::takes::written(self);
         Ok(true)
@@ -442,6 +563,12 @@ impl Editor {
         self.show_mode = false;
         self.forget_companion_ask();
         self.escape_armed = None;
+        // Surface any deferred autosave failure or unwritten playlist changes now that the show ended.
+        if let Some(warn) = self.unwritten_left_warning() {
+            self.problem(warn);
+        } else if let Some(fail) = self.autosave.failure() {
+            self.problem(fail.notice.clone());
+        }
         // An untick that could not be kept is still said.
         self.status = super::consent_keep::said_at_closing(&self.status)
             .map_or_else(|| "editing".into(), |said| format!("editing. {said}"));
@@ -627,6 +754,14 @@ impl Editor {
         }
         if let Some(path) = self.path.clone() {
             self.drop_own_asides(&path);
+            for fb in autosave::fallback_autosave_path(&path)
+                .into_iter()
+                .chain(autosave::fallback_session_paths(&path))
+            {
+                if fb.is_file() && self.wrote_autosave(&fb) {
+                    autosave::remove(&fb);
+                }
+            }
         }
         self.autosave_adopted = None;
     }

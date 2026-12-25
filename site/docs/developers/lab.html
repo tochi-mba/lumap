@@ -218,7 +218,11 @@ python scripts/lab/lab.py experiment scan-quality
 python scripts/lab/lab.py post /lab/act '[{&quot;do&quot;:&quot;identify&quot;}]'</code></pre></div>
 <p><code>post PATH JSON</code> sends any JSON body (or <code>@file.json</code>) to any endpoint. The client names itself
 on the Lab pill with <code>X-Lumap-Lab-Client</code> (<code>--client Claude</code>, or <code>LUMAP_LAB_CLIENT</code>; <code>lab.py</code>
-by default), and says plainly when no lab is listening instead of printing a traceback.</p>
+by default), and says plainly when no lab is listening instead of printing a traceback. When an
+assistant is active, the <strong>Claude is working here</strong> pill (showing <strong>Claude is paused</strong> when paused)
+offers <strong>Pause</strong> / <strong>Resume</strong> (stopping a running batch within one step and blocking <a class="term" data-term="mcp" href="mcp.html">MCP</a> edits with
+HTTP 423 while reads still work), <strong>End</strong>, and a <strong>Connected assistants</strong> list where <strong>Revoke</strong>
+rotates an assistant's key immediately (HTTP 401).</p>
 <p>To have Claude Code make a whole show through the lab, use the <code>lumap-show</code> skill
 (<code>.claude/skills/lumap-show/SKILL.md</code>): it covers the camera check, scanning, fitting surfaces to
 real objects, content, music, <a class="term" data-term="cue" href="../perform/cues.html">cues</a> and going live.</p>

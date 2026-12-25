@@ -1,6 +1,6 @@
 //! The *Beam dimming* switch on a second-view camera's card, and what it does now.
 
-use super::super::super::beams::UNPROTECTED;
+use super::super::super::beams::{CAMERA_LOST, UNPROTECTED};
 use super::super::super::Editor;
 use super::super::missing::{self, Step};
 use super::super::PanelState;
@@ -12,7 +12,13 @@ pub const COMFORT_NOTICE: &str = "This is a comfort, not a safety device. Do not
 
 /// The switch for `slot` and, while it is on, one line per projector. Nothing for a camera of
 /// another role: only a second view is scanned with, and dimming needs its scan.
-pub fn beam_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, slot: &CameraSlot) {
+pub fn beam_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    slot: &CameraSlot,
+    hub: &mut lumap_sources::camera_hub::CameraHub,
+) {
     if slot.role != CameraRole::SecondView {
         return;
     }
@@ -63,9 +69,34 @@ pub fn beam_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, 
         return;
     }
     let mut unprotected = false;
+    let mut camera_lost = false;
     for note in editor.beam_notes.get(&slot.id).into_iter().flatten() {
         ui.add(egui::Label::new(RichText::new(note).weak().small()).wrap());
         unprotected |= note.ends_with(UNPROTECTED);
+        camera_lost |= note.ends_with(CAMERA_LOST);
+    }
+    if camera_lost {
+        ui.horizontal_wrapped(|ui| {
+            let retry = crate::theme::named(
+                ui.button("Retry camera"),
+                &format!("Retry camera {}", slot.id),
+            );
+            if retry.clicked() {
+                super::camera_light::again(hub, &slot.hub_key());
+            }
+            let off = crate::theme::named(
+                ui.button("Turn dimming off"),
+                &format!("Turn dimming off for {}", slot.id),
+            );
+            if off.clicked() {
+                let sid = slot.id.clone();
+                editor.edit(move |p| {
+                    if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
+                        v.beam_dimming = false;
+                    }
+                });
+            }
+        });
     }
     if unprotected {
         // Every projector is scanned, with every camera that looks: this one's too.

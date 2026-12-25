@@ -353,7 +353,9 @@ effect already saved in a show keeps the colour it has. If you pick another *Eff
 whose colour you never changed, the colour changes with it.
 
 With music, big moments such as a bloom, a drop on the water or a wave of gold come on the beat at
-any *Audio reactivity* above 0. That setting decides how big they are.
+any *Audio reactivity* above 0. That setting decides how big they are. Room effects share the same
+beat gate as looks, so they answer at most three beats a second and their bar energy eases instead
+of stepping at bar lines or silence.
 
 *Perching fireflies* flash one after another across the room, and each lights the ledge it sits on.
 About every twenty seconds a ring of light runs out across the whole room, on the bar when music

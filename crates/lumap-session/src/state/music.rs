@@ -288,9 +288,11 @@ impl Editor {
         })
     }
 
-    /// Cancels an active pre-show countdown without firing any cue.
+    /// Cancels an active pre-show countdown without firing any cue, and clears the GO guard so a
+    /// deliberate GO straight after cancelling is not ignored as a double press.
     pub fn cancel_countdown(&mut self) {
         self.countdown = None;
+        self.last_go = None;
     }
 
     /// Stops the show where it is: the fade, the cues that would follow on and the music. The

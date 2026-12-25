@@ -23,6 +23,7 @@ mod live_safety_tests;
 #[cfg(test)]
 mod perf_tests;
 pub(crate) mod photo;
+pub(crate) mod pill;
 pub(crate) mod placed;
 pub mod plugin;
 pub(crate) mod presenter;
@@ -339,6 +340,10 @@ impl LabCore {
         }
         if !self.checking_the_wall() && !app.live.align.busy() && !app.scan_running() {
             while let Some((pending, projector, png, seconds)) = self.preview_queue.pop_front() {
+                if app.panels.lab.paused {
+                    pending.reply(Reply::Error(423, "Paused at the editor".into()));
+                    continue;
+                }
                 match preview::Run::start(app, &projector, &png, seconds) {
                     Ok(run) => {
                         self.waits.push(Wait::Preview {

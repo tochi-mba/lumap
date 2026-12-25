@@ -25,6 +25,25 @@ foreach ($needed in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICEN
     if (-not (Test-Path (Join-Path $app $needed))) { throw "$needed was not installed." }
 }
 
+foreach ($provenanceFile in @("ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\LICENSE-APACHE.txt", "models\NOTICE.txt", "python\LICENSE.txt", "python\VERSION.txt")) {
+    $full = Join-Path $app $provenanceFile
+    if ((Get-Item -LiteralPath $full).Length -le 0) {
+        throw "$provenanceFile is empty."
+    }
+}
+$ffmpegVersionText = Get-Content -LiteralPath (Join-Path $app "ffmpeg\VERSION.txt") -Raw
+foreach ($marker in @("SHA-256 of the archive:", "SHA-256 of LICENSE.txt:", "Source:", "Downloaded from ")) {
+    if ($ffmpegVersionText -notmatch [regex]::Escape($marker)) {
+        throw "ffmpeg\VERSION.txt is missing provenance line '$marker'."
+    }
+}
+$pythonVersionText = Get-Content -LiteralPath (Join-Path $app "python\VERSION.txt") -Raw
+foreach ($marker in @("URL:", "SHA-256:", "Licence:")) {
+    if ($pythonVersionText -notmatch [regex]::Escape($marker)) {
+        throw "python\VERSION.txt is missing provenance line '$marker'."
+    }
+}
+
 $installedLicences = Get-Content -LiteralPath (Join-Path $app "THIRD-PARTY-LICENCES.txt") -Raw
 foreach ($crate in @("egui", "wgpu", "tract", "spout2")) {
     if ($installedLicences -notmatch [regex]::Escape($crate)) {

@@ -2,6 +2,7 @@
 //! once. Every "nobody was told" is asked of a real socket on this computer. All passwords here
 //! are made up.
 
+use super::super::netcam_moves::REDIRECT_REFUSED_MSG;
 use super::super::{
     allow_only, camera_error, shared, ActionCamBackend, CameraBackend, CaptureSettings,
     CompositeCameraBackend, FakeCamera, WAITING_FOR_YOU,
@@ -548,9 +549,131 @@ fn an_rtsp_camera_that_sends_lumap_on_is_told_no_password() {
     let device = format!("rtsp://127.0.0.1:{}/live", cam.port);
     kept_and_restarted(room.scope(), &device, &made_up());
     let said = why(&room, &device);
+    assert!(said.contains(REDIRECT_REFUSED_MSG), "{said}");
     assert!(said.contains("does not follow it"), "{said}");
+    assert!(said.contains(&format!("127.0.0.1:{to}")), "{said}");
     assert!(cam.heard().len() == 1 && !cam.told_a_password());
     assert!(elsewhere.heard().is_empty());
+}
+
+/// A password store that hangs until `release` is set (simulating a frozen OS keychain).
+struct HangingStore {
+    release: Arc<AtomicBool>,
+}
+
+impl HangingStore {
+    fn stall(&self) {
+        while !self.release.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for HangingStore {
+    fn drop(&mut self) {
+        self.release.store(true, Ordering::Release);
+    }
+}
+
+impl PasswordStore for HangingStore {
+    fn save(&self, _name: &str, _secret: &str) -> Result<(), String> {
+        self.stall();
+        Ok(())
+    }
+    fn load(&self, _name: &str) -> Result<Option<String>, String> {
+        self.stall();
+        Ok(None)
+    }
+    fn forget(&self, _name: &str) -> Result<(), String> {
+        self.stall();
+        Ok(())
+    }
+}
+
+#[test]
+fn a_password_store_that_never_answers_times_out_within_two_seconds() {
+    assert_eq!(STORE_TIMEOUT, Duration::from_secs(2));
+    let (room, _drawer) = room();
+    let scope = room.scope();
+    let cam = Cam::locked();
+    let device = key(&cam.url(), None);
+    let places = places_of(scope, &device);
+    kept_places(scope, &places);
+
+    let hanging = Arc::new(HangingStore {
+        release: Arc::new(AtomicBool::new(false)),
+    });
+    use_store(scope, Arc::<HangingStore>::clone(&hanging));
+
+    let started = Instant::now();
+    let said = why(&room, &device);
+    let elapsed = started.elapsed();
+
+    assert!(
+        elapsed >= Duration::from_millis(1800) && elapsed < Duration::from_secs(3),
+        "expected ~2 s timeout, got {elapsed:?}"
+    );
+    assert!(said.contains(STORE_TIMEOUT_MSG), "{said}");
+    assert!(said.contains(STORE_SILENT_MSG), "{said}");
+    assert!(
+        cam.heard().is_empty(),
+        "camera must not be called when store timed out"
+    );
+    assert_eq!(
+        crate::camera_hub::Reason::of(&said),
+        crate::camera_hub::Reason::PasswordNotGiven
+    );
+    // Subsequent keep/forget calls while the previous call is still hung return Timeout
+    // immediately without spawning extra detached threads, and mark the place silent.
+    let save_start = Instant::now();
+    keep_password(scope, &places, &made_up());
+    let news = news(scope, 1);
+    assert!(
+        save_start.elapsed() < Duration::from_secs(1),
+        "in-flight guard should fail fast, got {:?}",
+        save_start.elapsed()
+    );
+    assert!(matches!(news[..], [PasswordNews::NotKept(_)]));
+    assert!(
+        with(scope, |k| k.silent.contains_key(places.first().unwrap())),
+        "timed-out keep must mark place silent"
+    );
+}
+
+#[test]
+fn a_failed_login_never_exposes_the_password_in_errors_or_debug() {
+    let secret = "quasar-violet-9472";
+    let creds = CameraCredentials {
+        username: "operator".into(),
+        password: secret.into(),
+    };
+    let encoded = super::super::netcam::encode_userinfo(secret);
+    let b64 = super::super::netcam_wakeup::base64_encode(
+        format!("{}:{}", creds.username, creds.password).as_bytes(),
+    );
+
+    let (room, _drawer) = room();
+    let cam = Cam::locked();
+    let device = key(&cam.url(), None);
+    kept_and_restarted(room.scope(), &device, &creds);
+
+    let opened_err = shared(&room, &device, &CaptureSettings::default())
+        .err()
+        .expect("wrong password must fail");
+    let state = password_state(room.scope(), &device);
+    let news = password_news(room.scope());
+
+    for text in [
+        opened_err.to_string(),
+        format!("{opened_err:?}"),
+        format!("{creds:?}"),
+        format!("{state:?}"),
+        format!("{news:?}"),
+    ] {
+        assert!(!text.contains(secret), "leaked password: {text}");
+        assert!(!text.contains(&encoded), "leaked encoded password: {text}");
+        assert!(!text.contains(&b64), "leaked base64 password: {text}");
+    }
 }
 
 #[test]

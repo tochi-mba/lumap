@@ -410,6 +410,20 @@ pub(super) fn dispatch_companion_mcp(
             return;
         }
     };
+    let client_hint = meta
+        .header("X-Lumap-Lab-Client")
+        .or_else(|| meta.header("User-Agent"));
+    // Record the keyed profile backing this token, not a narrower `?profile=` query, so revoking
+    // the assistant always rotates the real key it presented.
+    if let Some(keyed_profile) = keyed {
+        served
+            .mcp_gate
+            .record_seen(keyed_profile, client_hint, unix_secs());
+    }
+    if served.mcp_gate.is_paused() && mcp_route::is_mutating_call(body, profile) {
+        let _ = request.respond(mcp_route::paused_reply(body));
+        return;
+    }
     let answer = mcp_route::respond(
         body,
         snapshot,

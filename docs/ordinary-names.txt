@@ -1660,7 +1660,6 @@ Resume show
 Resume the playlist starting from this show
 Retro
 Retro terminal
-Retry camera
 Return home
 Return to ambient at the end
 Return to follow-me
@@ -2187,7 +2186,6 @@ Triangle
 Triangle / Y
 Troubleshooting
 Try a look
-Try again
 Try again carefully (slower, for daylight)
 Try an effect on the wall
 Try another display

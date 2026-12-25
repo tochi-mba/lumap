@@ -91,6 +91,7 @@ pub use auth::RemoteAuth;
 use companion::companion_view_response;
 pub(crate) use companion::{companion_ambient_change, parse_companion_command};
 pub use intake::RemoteContact;
+pub use mcp_route::{mcp_profile_may_do, McpAssistantInfo};
 pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
 pub use roles::RemoteRole;
 use stream::Hub;
@@ -171,6 +172,7 @@ pub struct RemoteServer {
     reachability: intake::Gate,
     gate_thread: Option<std::thread::JoinHandle<()>>,
     auth: Arc<RemoteAuth>,
+    mcp_gate: Arc<mcp_route::McpGate>,
     phones: Arc<phones::PhoneStore>,
     hub: Arc<Hub>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
@@ -250,6 +252,7 @@ struct Served<'a> {
     stop: &'a AtomicBool,
     gate: &'a intake::Gate,
     auth: &'a Arc<RemoteAuth>,
+    mcp_gate: &'a Arc<mcp_route::McpGate>,
     phones: &'a Arc<phones::PhoneStore>,
     key_limiter: &'a Mutex<lumap_core::couch_input::KeyRateLimiter>,
     hub: &'a Arc<Hub>,
@@ -687,6 +690,7 @@ impl RemoteServer {
             phones.party_count(),
             persisted,
         )?);
+        let mcp_gate = Arc::new(mcp_route::McpGate::default());
         let key_limiter = Arc::new(Mutex::new(
             lumap_core::couch_input::KeyRateLimiter::default(),
         ));
@@ -698,8 +702,9 @@ impl RemoteServer {
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let wake = crate::InputWake::default();
         let signal = wake.clone();
-        let (auth_t, phones_t, limiter_t, hub_t, view_t, view_req_t, stop_t) = (
+        let (auth_t, mcp_gate_t, phones_t, limiter_t, hub_t, view_t, view_req_t, stop_t) = (
             Arc::clone(&auth),
+            Arc::clone(&mcp_gate),
             Arc::clone(&phones),
             Arc::clone(&key_limiter),
             Arc::clone(&hub),
@@ -719,6 +724,7 @@ impl RemoteServer {
                     stop: &stop_t,
                     wake: &signal,
                     auth: &auth_t,
+                    mcp_gate: &mcp_gate_t,
                     phones: &phones_t,
                     key_limiter: &limiter_t,
                     hub: &hub_t,
@@ -744,6 +750,7 @@ impl RemoteServer {
             reachability,
             gate_thread: Some(gate_thread),
             auth,
+            mcp_gate,
             phones,
             hub,
             companion_view_png,

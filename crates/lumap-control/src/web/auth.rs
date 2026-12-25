@@ -83,7 +83,7 @@ impl std::fmt::Debug for PersistedRemoteKeys {
 /// Session credentials held by a running [`super::RemoteServer`].
 pub struct RemoteAuth {
     role_tokens: Mutex<RoleTokens>,
-    mcp_tokens: [(McpProfile, String); 3],
+    mcp_tokens: Mutex<[(McpProfile, String); 3]>,
     party: PartyCount,
     pairing: Mutex<Pairing>,
     seat_codes: Mutex<SeatCodes>,
@@ -292,7 +292,7 @@ impl RemoteAuth {
                 notify_token,
                 after_party,
             }),
-            mcp_tokens,
+            mcp_tokens: Mutex::new(mcp_tokens),
             party,
             pairing: Mutex::new(Pairing {
                 pin,
@@ -352,9 +352,9 @@ impl RemoteAuth {
             guest: held.tokens[role_index(RemoteRole::Guest)].1.clone(),
             game: held.tokens[role_index(RemoteRole::Game)].1.clone(),
             notify: held.notify_token.clone(),
-            mcp_companion: self.mcp_token(McpProfile::Companion).to_string(),
-            mcp_show: self.mcp_token(McpProfile::Show).to_string(),
-            mcp_studio: self.mcp_token(McpProfile::Studio).to_string(),
+            mcp_companion: self.mcp_token(McpProfile::Companion),
+            mcp_show: self.mcp_token(McpProfile::Show),
+            mcp_studio: self.mcp_token(McpProfile::Studio),
         }
     }
 
@@ -434,11 +434,27 @@ impl RemoteAuth {
     /// The key an outside AI is given for `profile`. It opens the MCP endpoint with that
     /// profile's tools at most, and no other route.
     #[must_use]
-    pub fn mcp_token(&self, profile: McpProfile) -> &str {
+    pub fn mcp_token(&self, profile: McpProfile) -> String {
         self.mcp_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .find(|(p, _)| *p == profile)
-            .map_or("", |(_, t)| t.as_str())
+            .map_or_else(String::new, |(_, t)| t.clone())
+    }
+
+    /// Rotates `profile`'s MCP key immediately so any assistant using the previous key is
+    /// refused on its next request. Returns the fresh key for future set-ups.
+    pub fn try_rotate_mcp(&self, profile: McpProfile) -> Result<String, String> {
+        let fresh = try_fresh_secret()?;
+        let mut held = self
+            .mcp_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, token)) = held.iter_mut().find(|(p, _)| *p == profile) {
+            token.clone_from(&fresh);
+        }
+        Ok(fresh)
     }
 
     /// The MCP profile `candidate` is the key of, if any. Every key is compared, in constant
@@ -446,8 +462,12 @@ impl RemoteAuth {
     #[must_use]
     pub fn mcp_profile_of_token(&self, candidate: &str) -> Option<McpProfile> {
         let candidate = candidate.trim().as_bytes();
+        let held = self
+            .mcp_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut found = None;
-        for (profile, token) in &self.mcp_tokens {
+        for (profile, token) in held.iter() {
             if ct_eq(candidate, token.as_bytes()) {
                 found = Some(*profile);
             }
@@ -767,7 +787,7 @@ mod tests {
         let mut seen: std::collections::BTreeSet<String> =
             RemoteRole::ALL.iter().map(|&r| auth.token_for(r)).collect();
         for profile in profiles {
-            let key = auth.mcp_token(profile).to_string();
+            let key = auth.mcp_token(profile);
             assert_eq!(key.len(), 32);
             assert!(seen.insert(key.clone()), "{profile:?} shares a token");
             assert_eq!(auth.mcp_profile_of_token(&key), Some(profile));
@@ -782,7 +802,7 @@ mod tests {
         }
         assert_eq!(auth.mcp_profile_of_token(""), None);
         // Party's over is for guests: an AI's key stays.
-        let studio = auth.mcp_token(McpProfile::Studio).to_string();
+        let studio = auth.mcp_token(McpProfile::Studio);
         party.bump();
         assert_eq!(auth.mcp_profile_of_token(&studio), Some(McpProfile::Studio));
     }

@@ -486,5 +486,10 @@
 "press-b-to-bring-the-light-back":["Press B to bring the light back","The reminder shown while Blackout is active so you know how to restore the wall."],
 "do-it":["Do it","The confirmation button on a one-tap shortcut page (`/go/<id>`), which never triggers simply by opening or reloading the link."],
 "bearer":["Bearer","The `Authorization: Bearer <token>` header used by companion SDK clients when talking to lumap."],
-"hand-signs-on-or-off":["Hand signs on or off","Descriptions of OSC settings in the generated reference table (/camera/hands, /game/keep_game_focus, /game/tilt)."]
+"hand-signs-on-or-off":["Hand signs on or off","Descriptions of OSC settings in the generated reference table (/camera/hands, /game/keep_game_focus, /game/tilt)."],
+"show-the-address":["Show the address","Reveals or hides the redirected address when lumap refuses to forward a network camera password to another host."],
+"use-it-anyway":["Use it anyway","Accepts a network camera's changed certificate identity after warning that it differs from the one first seen."],
+"save-somewhere-else":["Save somewhere else...","Actions on the notice shown when lumap cannot write a safety copy next to your show file and falls back to lumap's own folder."],
+"retry-camera":["Retry camera","Actions on a beam-dimming camera card when the watching camera stops and the picture is dimmed to 30 %."],
+"claude-is-working-here":["Claude is working here","The live assistant pill showing when an AI assistant is connected over Lab or MCP, with Pause/Resume, End, and per-assistant Revoke controls."]
 }

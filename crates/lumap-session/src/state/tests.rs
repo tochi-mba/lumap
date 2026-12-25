@@ -370,6 +370,7 @@ fn only_a_command_from_the_companion_copies_the_whole_show() {
 fn a_flood_of_osc_runs_a_bounded_number_each_frame_and_keeps_the_rest_in_order() {
     use super::editor_ops::OSC_PER_FRAME;
     let (mut e, client, addr) = osc_editor();
+    // Repeated /show/master messages coalesce in the queue so the newest value wins.
     let sent = 200_u16;
     for i in 1..=sent {
         let level = f32::from(i) / 1000.0;
@@ -377,14 +378,42 @@ fn a_flood_of_osc_runs_a_bounded_number_each_frame_and_keeps_the_rest_in_order()
             .send_to(&rosc_packet("/show/master", level), addr)
             .unwrap();
     }
-    // Let the server's thread take them off the socket; what is asserted is counts, not time.
     std::thread::sleep(Duration::from_millis(300));
-    let first = e.poll_osc();
+    let mut coalesced = 0;
+    for _ in 0..50 {
+        let ran = e.poll_osc();
+        assert!(ran <= OSC_PER_FRAME, "one frame ran {ran}");
+        coalesced += ran;
+        if let Some(ParamValue::Number(master)) = e.get_param("/show/master") {
+            if (master - 0.2).abs() < 1e-6 {
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        coalesced < usize::from(sent),
+        "expected coalescing, ran {coalesced}"
+    );
+    assert_eq!(e.bus.osc_waiting(), 0);
+    let Some(ParamValue::Number(master)) = e.get_param("/show/master") else {
+        panic!("no master");
+    };
+    assert!((master - 0.2).abs() < 1e-6, "{master}");
+
+    // Non-coalescing event messages (/notify) drain at most OSC_PER_FRAME per frame in order.
+    let (mut e2, client2, addr2) = osc_editor();
+    for i in 1..=sent {
+        let packet = rosc_string_packet("/notify", &format!("msg-{i}"));
+        client2.send_to(&packet, addr2).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let first = e2.poll_osc();
     assert!(first <= OSC_PER_FRAME, "one frame ran {first}");
-    assert!(e.bus.osc_waiting() > 0, "the rest wait for the next frame");
+    assert!(e2.bus.osc_waiting() > 0, "the rest wait for the next frame");
     let mut total = first;
     for _ in 0..100 {
-        let ran = e.poll_osc();
+        let ran = e2.poll_osc();
         assert!(ran <= OSC_PER_FRAME, "one frame ran {ran}");
         total += ran;
         if total >= usize::from(sent) {
@@ -395,12 +424,7 @@ fn a_flood_of_osc_runs_a_bounded_number_each_frame_and_keeps_the_rest_in_order()
         }
     }
     assert_eq!(total, usize::from(sent));
-    assert_eq!(e.bus.osc_waiting(), 0);
-    // In order: the last message sent is the one that stays.
-    let Some(ParamValue::Number(master)) = e.get_param("/show/master") else {
-        panic!("no master");
-    };
-    assert!((master - 0.2).abs() < 1e-6, "{master}");
+    assert_eq!(e2.bus.osc_waiting(), 0);
 }
 
 pub(super) fn rosc_packet(addr: &str, v: f32) -> Vec<u8> {
@@ -415,6 +439,20 @@ pub(super) fn rosc_packet(addr: &str, v: f32) -> Vec<u8> {
     let mut out = pad(addr.as_bytes().to_vec());
     out.extend(pad(b",f".to_vec()));
     out.extend(v.to_be_bytes());
+    out
+}
+
+fn rosc_string_packet(addr: &str, v: &str) -> Vec<u8> {
+    fn pad(mut s: Vec<u8>) -> Vec<u8> {
+        s.push(0);
+        while !s.len().is_multiple_of(4) {
+            s.push(0);
+        }
+        s
+    }
+    let mut out = pad(addr.as_bytes().to_vec());
+    out.extend(pad(b",s".to_vec()));
+    out.extend(pad(v.as_bytes().to_vec()));
     out
 }
 

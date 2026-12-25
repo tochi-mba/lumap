@@ -331,6 +331,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - While a file box is open the projectors keep drawing; asking for another says *Choose a file in the box* instead of opening a second.
 - The lab's type action finds a text field by the caption beside it, and answers an error when no field takes text there.
 - Changing the list of songs while a show plays in the editor no longer leaves the room silent until the next GO. A change that leaves the song you hear where it is keeps it playing; one that moves it goes on from the same moment of the show, and the status bar says so.
+- Looks that move with the music, hidden strip lights, and room effects now share one three-beats-a-second gate and eased bass/bar energy, so fast known beats, tempo snaps, bar-line steps, and silence transitions cannot drive them past three rises a second.
+- Reactive looks (`pump`, `swell`, *Somebody's in there*, and the `crt` trace) follow the eased bass instead of raw loudness spikes, while meters, the companion, and lamp glow keep immediate loudness.
+- Beam dimming now eases light back over at least 0.5 s (darkness stays instant), paces the empty-room climb above 30 % so camera lag never causes oscillation, drops unsure pixels above 30 % back to 30 %, holds out-of-view/too-dark/fast-changing regions at 30 %, drops to 10 % when one shape covers over 45 % of the watched view, widens edges with camera delay at 1.4 m/s, explains the three delay modes on the card, and dims a lost previously judging camera to 30 % (keeping held person places dark, with **Retry camera** and **Turn dimming off**).
+- Pausing the lab now stops a running action batch within one step and reports where it stopped, MCP assistants can be paused (blocking mutations with HTTP 423 while reads still work) and individually revoked (rotating their key immediately to return HTTP 401), and a shared **Claude is working here** pill is mounted in Show mode.
+- Autosave no longer retries a failing folder every frame: it backs off from 5 s to 5 min, falls back to lumap's own folder (recovered on restart), raises one notice with **Save somewhere else...** and **Try again** (suppressed to a status mark in a live show), logs only at start, max wait, and recovery, and saving retries a Windows sharing violation three times over about a second.
+- Playlists preserve live rig changes and unsaved edits of shows whose folders cannot be written in lumap's safety copy folder without dropping edits or hanging on repeated reads.
+- The *Kinetic lyrics* folder follows the same natural number order (2 before 10) as numbered frame folders and *Photo frame*.
+- CI: Coverage gate runs nextest with `--no-fail-fast`; `default-features`, `test`, and `coverage` jobs emit JUnit XML artifacts and job summaries; Linux GPU packages are cached with a 5-minute timeout and mirror fallback; installer scripts verify non-empty `LICENSE.txt`, `VERSION.txt`, and `NOTICE.txt` provenance files and SHA-256 digests.
+- Fixed the `cancel_countdown` GO guard reset, OSC coalescing test, unidentified phone guest refusal test, and room-shortcut secret relocation test.
 
 ### Security
 
@@ -340,6 +349,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Guest links can no longer trigger AI Companion actions or approve owner-only questions, and the Python and Node companion SDK clients now send the Bearer token.
 - Opening a damaged show file no longer prints secrets in error output, and secrets (including shortcut tokens) stay in computer settings rather than in show files or the rules panel.
 - Camera passwords embedded inside camera URLs are stripped and handled separately, and remote links keep tighter origin and lifetime checks.
+- Plain `http://` network cameras decoded by ffmpeg now connect through a local `127.0.0.1` loopback proxy with a random per-stream token so the password stays off ffmpeg's command line (RTSP, RTSPS, and HTTPS still pass the password to ffmpeg and this is stated plainly in the guide). Camera password store calls time out after 2 seconds (at most one hung worker per scope), redirects refuse to forward the password elsewhere with a **Show the address** toggle, and a trust-on-first-use certificate identity store and warning UI (**Use it anyway** / **Stop**) are ready.
 
 ## [0.16.0] - 2026-12-17
 

@@ -66,6 +66,19 @@ fn a_doubled_go_inside_the_guard_is_ignored_and_said() {
     // At the end of the list there is nothing to GO, guard or not.
     assert!(!e.cue_go_with_countdown(None, 30.0));
     assert_eq!(e.last_go, Some(20.6));
+
+    // Cancelling a countdown clears the GO guard so a deliberate GO right after is accepted.
+    e.cues.current = None;
+    e.last_go = None;
+    e.project.countdown.enabled = true;
+    e.project.countdown.seconds = 10.0;
+    assert!(e.cue_go_with_countdown(None, 40.0));
+    assert!(e.countdown.is_some());
+    e.cancel_countdown();
+    assert!(e.countdown.is_none());
+    assert_eq!(e.last_go, None);
+    assert!(e.cue_go_with_countdown(None, 40.05));
+    assert!(e.countdown.is_some());
 }
 
 #[test]

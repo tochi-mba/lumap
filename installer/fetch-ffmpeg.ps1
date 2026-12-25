@@ -57,12 +57,21 @@ foreach ($name in @("ffmpeg.exe", "ffprobe.exe")) {
 $ffplay = Join-Path $bin "ffplay.exe"
 if (Test-Path $ffplay) { Copy-Item $ffplay $Destination } else { Write-Warning "ffplay.exe is missing from the ffmpeg build: shows will have no music." }
 Get-ChildItem (Join-Path $bin "*.dll") | Copy-Item -Destination $Destination
-Copy-Item (Join-Path $extracted "$Build\LICENSE.txt") (Join-Path $Destination "LICENSE.txt")
+$license = Join-Path $extracted "$Build\LICENSE.txt"
+if (-not (Test-Path $license) -or (Get-Item $license).Length -eq 0) {
+    throw "LICENSE.txt is missing or empty in the ffmpeg build. Not shipping it without its licence."
+}
+Copy-Item $license (Join-Path $Destination "LICENSE.txt")
+if ((Get-Item (Join-Path $Destination "LICENSE.txt")).Length -eq 0) {
+    throw "Copied ffmpeg LICENSE.txt is empty."
+}
+$archiveLicenseHash = Get-Hash $license
 @(
     "ffmpeg $Build",
     "Built by BtbN's https://github.com/FFmpeg-Builds/FFmpeg-Builds (LGPL build), release $Tag.",
     "Downloaded from $Url",
     "SHA-256 of the archive: $Sha256",
+    "SHA-256 of LICENSE.txt: $archiveLicenseHash",
     "Source: https://github.com/FFmpeg/FFmpeg and the build scripts in the repository above.",
     "lumap runs these programs as separate processes and does not link against them."
 ) | Set-Content -Path (Join-Path $Destination "VERSION.txt") -Encoding ascii

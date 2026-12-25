@@ -86,6 +86,47 @@ pub fn save_keeping_mark(project: &Project, file: &Path) -> Result<(), ProjectEr
 /// Default interval between autosaves.
 pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(10);
 
+/// First wait after an autosave folder fails (doubles each failure up to [`MAX_BACKOFF`]).
+pub const INITIAL_BACKOFF: Duration = Duration::from_secs(5);
+
+/// Longest wait between autosave retries while a folder keeps failing (5 minutes).
+pub const MAX_BACKOFF: Duration = Duration::from_mins(5);
+
+/// Plain-English notice shown once when autosaving beside the show fails and the fallback in
+/// lumap's own folder succeeded.
+pub const FALLBACK_NOTICE: &str = "lumap cannot save a safety copy next to your show: the folder \
+    cannot be written (or the disk is full). Your work is still open. The safety copy is now kept \
+    in lumap's own folder.";
+
+/// Plain-English notice shown once when neither the show's folder nor lumap's own folder can be
+/// written.
+pub const BOTH_FAILED_NOTICE: &str = "lumap cannot save a safety copy next to your show or in \
+    lumap's own folder: the folder cannot be written (or the disk is full). Your work is still \
+    open. Save somewhere else to keep your changes.";
+
+/// Status-line wording when writing a safety copy beside the show works again.
+pub const SAVED_STATUS: &str = "Safety copy saved";
+
+/// Button label for picking a different folder from the autosave notice card.
+pub const SAVE_SOMEWHERE_ELSE_LABEL: &str = "Save somewhere else...";
+
+/// Button label for retrying autosave immediately from the notice card.
+pub const TRY_AGAIN_LABEL: &str = "Try again";
+
+/// Notice returned when a playlist cannot open its next show: names the safety copy if one
+/// exists (beside the show or in lumap's own settings folder).
+#[must_use]
+pub fn missing_show_notice(path: &Path, err: &str) -> String {
+    match recoverable(path) {
+        Some(auto) => format!(
+            "Playlist could not open {}: {err}. A safety copy is kept at {}.",
+            path.display(),
+            auto.display()
+        ),
+        None => format!("Playlist could not open {}: {err}", path.display()),
+    }
+}
+
 /// Sibling autosave path for a project file.
 pub fn autosave_path(project: &Path) -> PathBuf {
     let mut name = project
@@ -103,16 +144,127 @@ const ASIDE_MAX: u32 = 20;
 /// (or the project file cannot be read). Their contents are compared and not their times: a
 /// live show writes its projectors' settings into the project file by itself, which makes that
 /// file the newer one without the edits nobody saved. An autosave with nothing of its own is
-/// deleted, so nobody is asked about it. With none beside the file, the first autosave set aside
-/// when another show was saved over it ([`replaced_path`]) is offered, by the same rule, and
-/// then the first set aside because another editor saved this file ([`other_path`]).
+/// deleted, so nobody is asked about it. With none beside the file, a fallback safety copy in
+/// lumap's own settings folder ([`fallback_autosave_path`]) is checked, then the first autosave
+/// set aside when another show was saved over it ([`replaced_path`]), and then the first set
+/// aside because another editor saved this file ([`other_path`]).
 pub fn recoverable(project: &Path) -> Option<PathBuf> {
-    offered(project, autosave_path(project)).or_else(|| {
-        (1..=ASIDE_MAX)
-            .map(|n| replaced_path(project, n))
-            .chain((1..=ASIDE_MAX).map(|n| other_path(project, n)))
-            .find_map(|aside| offered(project, aside))
-    })
+    offered(project, autosave_path(project))
+        .or_else(|| fallback_autosave_path(project).and_then(|fb| offered(project, fb)))
+        .or_else(|| {
+            fallback_session_paths(project)
+                .into_iter()
+                .find_map(|fb| offered(project, fb))
+        })
+        .or_else(|| {
+            (1..=ASIDE_MAX)
+                .map(|n| replaced_path(project, n))
+                .chain((1..=ASIDE_MAX).map(|n| other_path(project, n)))
+                .find_map(|aside| offered(project, aside))
+        })
+}
+
+/// Pure helper computing the fallback autosave folder next to `settings`.
+#[must_use]
+pub fn fallback_dir_from(settings: Option<PathBuf>) -> Option<PathBuf> {
+    Some(settings?.with_file_name("autosave-fallback"))
+}
+
+/// Fallback safety-copy folder inside lumap's own settings folder (`folders.rs`).
+#[must_use]
+pub fn fallback_dir() -> Option<PathBuf> {
+    fallback_dir_from(crate::settings::settings_path())
+}
+
+/// Strips Windows verbatim path prefixes (`\\?\` and `\\?\UNC\`) so canonicalized online paths
+/// and unplugged plain paths hash identically on every platform without `cfg(windows)`.
+fn strip_verbatim_prefix(path_text: &str) -> String {
+    if let Some(rest) = path_text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path_text.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        path_text.to_string()
+    }
+}
+
+/// Deterministic 64-bit FNV-1a key for a show file path (verbatim prefix normalized).
+fn path_key(project: &Path) -> String {
+    let text = strip_verbatim_prefix(&project.to_string_lossy());
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.as_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// Computes the fallback safety-copy path in `dir` for `project`:
+/// `<dir>/<hash16>-<filename>.autosave`.
+#[must_use]
+pub fn fallback_path_in(dir: &Path, project: &Path) -> PathBuf {
+    let base = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
+    let key = path_key(&base);
+    let name = project.file_name().map_or_else(
+        || "show.lumap.toml".into(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c == '/' || c == '\\' || c == ':' {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    dir.join(format!("{key}-{safe}.autosave"))
+}
+
+/// Finds any session-qualified fallback copies (`<fallback>.session-<id>.autosave`) for `project`
+/// inside `dir`. Sorted deterministically.
+#[must_use]
+pub fn fallback_session_paths_in(dir: &Path, project: &Path) -> Vec<PathBuf> {
+    let base = fallback_path_in(dir, project);
+    let Some(base_name) = base.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{base_name}.session-");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name.starts_with(&prefix) && name.ends_with(".autosave") && entry.path().is_file())
+                .then(|| entry.path())
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// Finds any session-qualified fallback copies (`<fallback>.session-<id>.autosave`) for `project`
+/// inside lumap's own settings folder.
+#[must_use]
+pub fn fallback_session_paths(project: &Path) -> Vec<PathBuf> {
+    fallback_dir()
+        .map(|dir| fallback_session_paths_in(&dir, project))
+        .unwrap_or_default()
+}
+
+/// Fallback safety-copy path in lumap's own settings folder for `project`.
+#[must_use]
+pub fn fallback_autosave_path(project: &Path) -> Option<PathBuf> {
+    Some(fallback_path_in(&fallback_dir()?, project))
+}
+
+/// True when `auto` is the fallback safety copy for `project` in lumap's own settings folder.
+#[must_use]
+pub fn is_fallback(project: &Path, auto: &Path) -> bool {
+    fallback_autosave_path(project).as_deref() == Some(auto)
 }
 
 /// `auto` when it is a file holding another show than `project` does; one with nothing of its
@@ -264,6 +416,8 @@ pub fn with_autosaves(shows: Vec<PathBuf>) -> Vec<PathBuf> {
         .iter()
         .flat_map(|show| {
             std::iter::once(autosave_path(show))
+                .chain(fallback_autosave_path(show))
+                .chain(fallback_session_paths(show))
                 .chain((1..=ASIDE_MAX).map(|n| replaced_path(show, n)))
                 .chain(other_paths(show))
         })
@@ -314,11 +468,40 @@ pub fn recoverable_draft() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Timer that says when the next autosave is due.
+/// Transition reported when an autosave attempt fails so callers log exactly once per milestone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureEvent {
+    /// Autosave just started failing (log once, raise the single notice).
+    Started,
+    /// Backoff just doubled to [`MAX_BACKOFF`] (log once).
+    ReachedMax,
+    /// Still failing and waiting for the next backoff slot (stay quiet).
+    Waiting,
+}
+
+/// Active failure state while autosaving next to the show file cannot write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutosaveFailure {
+    /// Current wait before the next attempt ([`INITIAL_BACKOFF`] doubling to [`MAX_BACKOFF`]).
+    pub wait: Duration,
+    /// True once reaching [`MAX_BACKOFF`] has been logged.
+    pub max_logged: bool,
+    /// Plain-English notice for the card and status line.
+    pub notice: String,
+    /// True when a fallback safety copy was written in lumap's own settings folder.
+    pub using_fallback: bool,
+    /// Where the fallback safety copy was written, if any.
+    pub fallback_path: Option<PathBuf>,
+}
+
+/// Timer that says when the next autosave is due, with exponential backoff on failure.
 #[derive(Debug, Clone)]
 pub struct Autosave {
     interval: Duration,
     last: Instant,
+    failing: Option<AutosaveFailure>,
+    /// True when the next due check should run immediately (e.g. user pressed *Try again*).
+    retry_requested: bool,
 }
 
 impl Autosave {
@@ -327,22 +510,144 @@ impl Autosave {
         Self {
             interval,
             last: Instant::now(),
+            failing: None,
+            retry_requested: false,
         }
+    }
+
+    /// Current wait period before the next attempt (backoff while failing, normal interval otherwise).
+    #[must_use]
+    pub fn current_wait(&self) -> Duration {
+        self.failing.as_ref().map_or(self.interval, |f| f.wait)
     }
 
     /// True when an autosave should happen now. Only dirty projects are ever due.
     pub fn due(&self, dirty: bool, now: Instant) -> bool {
-        dirty && now.duration_since(self.last) >= self.interval
+        if !dirty {
+            return false;
+        }
+        self.retry_requested || now.duration_since(self.last) >= self.current_wait()
     }
 
     /// Time left until the next autosave, zero when already due.
     pub fn due_in(&self, now: Instant) -> Duration {
-        self.interval.saturating_sub(now.duration_since(self.last))
+        if self.retry_requested {
+            return Duration::ZERO;
+        }
+        self.current_wait()
+            .saturating_sub(now.duration_since(self.last))
     }
 
-    /// Records that a save (auto or manual) happened at `now`.
+    /// Records that a save (auto or manual) happened at `now`, clearing any failure backoff.
     pub fn mark_saved(&mut self, now: Instant) {
         self.last = now;
+        self.failing = None;
+        self.retry_requested = false;
+    }
+
+    /// Records that writing the primary autosave succeeded at `now`. Returns `true` when this
+    /// recovers from an active failure state so the caller logs recovery once and shows
+    /// [`SAVED_STATUS`].
+    pub fn mark_recovered(&mut self, now: Instant) -> bool {
+        let was_failing = self.failing.is_some();
+        self.last = now;
+        self.failing = None;
+        self.retry_requested = false;
+        was_failing
+    }
+
+    /// Records a failed attempt against the show's folder at `now`, advancing exponential backoff
+    /// from [`INITIAL_BACKOFF`] (5 s) doubling up to [`MAX_BACKOFF`] (5 min).
+    pub fn record_failure(
+        &mut self,
+        now: Instant,
+        notice: String,
+        using_fallback: bool,
+        fallback_path: Option<PathBuf>,
+    ) -> FailureEvent {
+        self.last = now;
+        self.retry_requested = false;
+        match &mut self.failing {
+            None => {
+                self.failing = Some(AutosaveFailure {
+                    wait: INITIAL_BACKOFF,
+                    max_logged: false,
+                    notice,
+                    using_fallback,
+                    fallback_path,
+                });
+                FailureEvent::Started
+            }
+            Some(state) => {
+                let next = state.wait.saturating_mul(2).min(MAX_BACKOFF);
+                state.wait = next;
+                state.notice = notice;
+                state.using_fallback = using_fallback;
+                if fallback_path.is_some() {
+                    state.fallback_path = fallback_path;
+                }
+                if next >= MAX_BACKOFF && !state.max_logged {
+                    state.max_logged = true;
+                    FailureEvent::ReachedMax
+                } else {
+                    FailureEvent::Waiting
+                }
+            }
+        }
+    }
+
+    /// Schedules an immediate retry on the next `maybe_autosave` call without dropping failure
+    /// state until a write succeeds.
+    pub fn retry_now(&mut self) {
+        self.retry_requested = true;
+    }
+
+    /// True while autosaving next to the show file is in failure backoff.
+    #[must_use]
+    pub fn is_failing(&self) -> bool {
+        self.failing.is_some()
+    }
+
+    /// True when the active failure has a written fallback safety copy in lumap's own folder.
+    #[must_use]
+    pub fn fallback_written(&self) -> bool {
+        self.failing.as_ref().is_some_and(|f| f.using_fallback)
+    }
+
+    /// The fallback safety copy path written during the current failure, if any.
+    #[must_use]
+    pub fn fallback_path(&self) -> Option<&Path> {
+        self.failing
+            .as_ref()
+            .and_then(|f| f.fallback_path.as_deref())
+    }
+
+    /// Notice card state to display in the UI. Always `None` while `show_mode` is active so no
+    /// card ever covers the live lock bar.
+    #[must_use]
+    pub fn notice(&self, show_mode: bool) -> Option<&AutosaveFailure> {
+        if show_mode {
+            None
+        } else {
+            self.failing.as_ref()
+        }
+    }
+
+    /// Underlying failure state regardless of show mode (for checking after a show ends).
+    #[must_use]
+    pub fn failure(&self) -> Option<&AutosaveFailure> {
+        self.failing.as_ref()
+    }
+
+    /// Small status-line mark shown during a live show when the show's folder cannot be written.
+    #[must_use]
+    pub fn status_mark(&self) -> Option<&'static str> {
+        let state = self.failing.as_ref()?;
+        Some(if state.using_fallback {
+            "safety copy in lumap's folder"
+        } else {
+            "safety copy not saved"
+        })
     }
 }
 
@@ -473,5 +778,174 @@ mod tests {
         let _ = std::fs::remove_file(&draft);
         assert_eq!(recoverable_draft_at(&draft), None);
         assert_eq!(draft_autosave_path_from(None), None);
+    }
+
+    #[test]
+    fn backoff_doubles_from_5s_to_5min_and_logs_transitions_once() {
+        let start = Instant::now();
+        let mut a = Autosave::new(Duration::from_secs(10));
+        assert!(!a.is_failing());
+        assert_eq!(a.notice(false), None);
+        assert_eq!(a.status_mark(), None);
+
+        let mut expected_waits = vec![5_u64, 10, 20, 40, 80, 160, 300, 300];
+        let mut now = start;
+        let mut events = Vec::new();
+        for expected in expected_waits.drain(..) {
+            let ev = a.record_failure(now, FALLBACK_NOTICE.into(), true, None);
+            events.push(ev);
+            assert_eq!(a.current_wait(), Duration::from_secs(expected));
+            assert!(!a.due(true, now + Duration::from_secs(expected - 1)));
+            assert!(a.due(true, now + Duration::from_secs(expected)));
+            now += Duration::from_secs(expected);
+        }
+        assert_eq!(
+            events,
+            vec![
+                FailureEvent::Started,
+                FailureEvent::Waiting,
+                FailureEvent::Waiting,
+                FailureEvent::Waiting,
+                FailureEvent::Waiting,
+                FailureEvent::Waiting,
+                FailureEvent::ReachedMax,
+                FailureEvent::Waiting,
+            ]
+        );
+        // Never shows a notice card during show mode, only the small status mark.
+        assert!(a.notice(true).is_none());
+        assert_eq!(a.status_mark(), Some("safety copy in lumap's folder"));
+        assert!(a.notice(false).is_some());
+
+        // Try again triggers immediately without dropping the failure state until save works.
+        a.retry_now();
+        assert!(a.due(true, now));
+        assert_eq!(a.due_in(now), Duration::ZERO);
+        assert!(a.is_failing());
+
+        assert!(a.mark_recovered(now));
+        assert!(!a.is_failing());
+        assert_eq!(a.current_wait(), Duration::from_secs(10));
+        assert!(!a.mark_recovered(now));
+    }
+
+    #[test]
+    fn fallback_autosave_is_found_by_recoverable_and_missing_show_notice_names_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("show.lumap.toml");
+        demo_project().save(&project).unwrap();
+        let fb = fallback_autosave_path(&project).unwrap();
+        let mut edited = demo_project();
+        edited.name = "fallback edits".into();
+        write(&edited, &fb, "test-writer").unwrap();
+
+        assert_eq!(recoverable(&project), Some(fb.clone()));
+        assert!(is_fallback(&project, &fb));
+        let msg = missing_show_notice(&project, "network path gone");
+        assert!(msg.contains("safety copy"), "{msg}");
+        assert!(msg.contains(&fb.display().to_string()), "{msg}");
+
+        // Once the show file matches the fallback copy, recoverable drops it.
+        edited.save(&project).unwrap();
+        assert_eq!(recoverable(&project), None);
+        assert!(!fb.exists());
+    }
+
+    #[test]
+    fn sharing_violation_retries_three_times_over_about_one_second_then_explains() {
+        use lumap_core::project::{retry_rename, IN_USE_WORDS};
+        let path = Path::new("/shows/locked.lumap.toml");
+        let is_busy = |e: &std::io::Error| e.kind() == std::io::ErrorKind::PermissionDenied;
+
+        // Succeeds on the 3rd attempt (after 2 retries).
+        let mut attempts = 0usize;
+        let waits = std::cell::RefCell::new(Vec::new());
+        retry_rename(
+            path,
+            is_busy,
+            |d| waits.borrow_mut().push(d),
+            || {
+                attempts += 1;
+                if attempts < 3 {
+                    Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(attempts, 3);
+        assert_eq!(waits.borrow().len(), 2);
+
+        // Exhausts all 3 retries (4 attempts total, ~1 s total wait) and returns plain words.
+        let mut attempts = 0usize;
+        let waits = std::cell::RefCell::new(Vec::new());
+        let err = retry_rename(
+            path,
+            is_busy,
+            |d| waits.borrow_mut().push(d),
+            || {
+                attempts += 1;
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            },
+        )
+        .unwrap_err()
+        .to_string();
+        assert_eq!(attempts, 4);
+        assert_eq!(waits.borrow().len(), 3);
+        let total: Duration = waits.borrow().iter().copied().sum();
+        assert_eq!(total, Duration::from_secs(1));
+        assert!(err.contains("locked.lumap.toml"), "{err}");
+        assert!(err.contains(IN_USE_WORDS), "{err}");
+
+        // Non-sharing errors fail immediately without sleeping.
+        let mut attempts = 0usize;
+        let waits = std::cell::RefCell::new(Vec::new());
+        let _ = retry_rename(
+            path,
+            is_busy,
+            |d| waits.borrow_mut().push(d),
+            || {
+                attempts += 1;
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            },
+        );
+        assert_eq!(attempts, 1);
+        assert!(waits.borrow().is_empty());
+    }
+
+    #[test]
+    fn fallback_path_strips_verbatim_prefix_and_recovers_session_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let plain = Path::new(r"E:\shows\friday.lumap.toml");
+        let verbatim = Path::new(r"\\?\E:\shows\friday.lumap.toml");
+        assert_eq!(
+            fallback_path_in(dir.path(), plain),
+            fallback_path_in(dir.path(), verbatim),
+            "online canonicalized path and unplugged plain path must hash identically"
+        );
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\UNC\server\share\show.lumap.toml"),
+            r"\\server\share\show.lumap.toml"
+        );
+
+        let project = dir.path().join("session-fb.lumap.toml");
+        demo_project().save(&project).unwrap();
+        let base_fb = fallback_autosave_path(&project).unwrap();
+        let fb_name = base_fb.file_name().unwrap().to_string_lossy().into_owned();
+        let session_fb = base_fb
+            .parent()
+            .unwrap()
+            .join(format!("{fb_name}.session-second-win.autosave"));
+        let mut edited = demo_project();
+        edited.name = "session fallback edit".into();
+        write(&edited, &session_fb, "second-win").unwrap();
+
+        assert_eq!(fallback_session_paths(&project), vec![session_fb.clone()]);
+        assert_eq!(recoverable(&project), Some(session_fb.clone()));
+        assert!(with_autosaves(vec![project.clone()]).contains(&session_fb));
+
+        let _ = std::fs::remove_file(&session_fb);
+        assert!(fallback_session_paths(&project).is_empty());
     }
 }

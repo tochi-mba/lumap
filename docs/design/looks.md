@@ -106,8 +106,8 @@ flashes 2.5 times a second at speed 1.
 Every other pattern is held only at a speed of 7.5 or more, past the end of the slider.
 
 A look that moves with the music answers at most three beats a second. In a faster song it takes every other beat.
-The light of some looks also follows how loud the music is, and that is not held yet: music with many short, loud
-hits and little between them can move it faster.
+Its light follows the eased bass rather than sudden loudness spikes, so short loud hits with little between them
+do not flash it faster.
 
 ## What the wall gets
 

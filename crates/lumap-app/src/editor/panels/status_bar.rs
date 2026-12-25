@@ -136,6 +136,10 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
             if crate::editor::panels::show_mode::osc_refused_ui::status(ui, editor) {
                 ui.separator();
             }
+            if let Some(mark) = editor.autosave_status_mark() {
+                ui.label(RichText::new(mark).color(crate::theme::WARNING).small());
+                ui.separator();
+            }
             let selected = editor.selected_surfaces();
             if selected.len() > 1 {
                 ui.label(RichText::new(format!("{} surfaces selected", selected.len())).weak());

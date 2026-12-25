@@ -8,8 +8,9 @@
 /// without music.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AudioPulse {
-    /// How loud the sound is right now. It jumps with the sound, as often as the sound does: a
-    /// look whose light follows it can flash.
+    /// How loud the sound is right now. It jumps with the sound, as often as the sound does;
+    /// meters, the companion and the lamp glow read it immediately, while reactive looks follow
+    /// the eased [`Self::bass`] instead of this so fast drum hits cannot flash them.
     pub env: f32,
     /// The slow body of the sound: how loud the last bar or so has been, as a share of the
     /// loudest it has lately been. lumap meters levels, not frequency bands, so this swells
@@ -68,12 +69,12 @@ impl AudioPulse {
     /// How much of its light a reactive look that has no beat response of its own keeps this
     /// frame: all of it while nothing plays and on each beat, a little less between beats while
     /// music plays, so the look breathes with the song. Never more than all of it, so a tint
-    /// is never pushed past white, and the dip is smooth (the beat dies away over 0.15 s), not
-    /// a flash.
+    /// is never pushed past white, and it follows the eased `bass` and gated `beat_hit` rather
+    /// than the raw `env`, so short loud hits cannot flash the look between beats.
     #[must_use]
     pub fn pump(&self) -> f32 {
         let p = self.clamped();
-        let presence = (2.0 * p.env.max(p.bass)).min(1.0);
+        let presence = (2.0 * p.bass).min(1.0);
         1.0 - PUMP_DEPTH * presence * (1.0 - p.beat_hit)
     }
 
@@ -91,11 +92,12 @@ impl AudioPulse {
 
     /// Brightness and reach multipliers `(brightness, reach)` in `(0..=1]` for subtle LED
     /// strip swelling with the music: `(1.0, 1.0)` while nothing plays (`AudioPulse::QUIET`),
-    /// breathing smoothly between beats and peaking at `(1.0, 1.0)` on each beat.
+    /// breathing smoothly with the eased `bass` and gated `beat_hit` between beats and peaking
+    /// at `(1.0, 1.0)` on each beat.
     #[must_use]
     pub fn swell(&self) -> (f32, f32) {
         let p = self.clamped();
-        let presence = (2.0 * p.env.max(p.bass)).min(1.0);
+        let presence = (2.0 * p.bass).min(1.0);
         let gap = presence * (1.0 - p.beat_hit);
         (1.0 - PUMP_DEPTH * gap, 1.0 - 0.15 * gap)
     }
@@ -141,7 +143,12 @@ mod tests {
             beat_phase: 0.5,
             beat_hit: 0.0,
         };
-        assert!((between.pump() - 0.7).abs() < 1e-6, "{}", between.pump());
+        // Follows the eased bass alone: 2 * 0.4 = 0.8 of the depth.
+        assert!(
+            (between.pump() - (1.0 - 0.3 * 0.8)).abs() < 1e-6,
+            "{}",
+            between.pump()
+        );
         let on_beat = AudioPulse {
             beat_hit: 1.0,
             ..between
@@ -151,15 +158,41 @@ mod tests {
             env: 0.1,
             ..between
         };
-        // The louder of the level and the bar: 2 * 0.4 = 0.8 of the depth.
         assert!((soft.pump() - (1.0 - 0.3 * 0.8)).abs() < 1e-6);
+        let full = AudioPulse {
+            bass: 0.6,
+            ..between
+        };
+        assert!((full.pump() - 0.7).abs() < 1e-6, "{}", full.pump());
         for hit in [0.0, 0.3, 0.9] {
             let p = AudioPulse {
                 beat_hit: hit,
-                ..between
+                ..full
             };
             assert!((0.7..=1.0).contains(&p.pump()));
         }
+    }
+
+    #[test]
+    fn raw_env_spikes_do_not_move_pump_or_swell_over_low_bass() {
+        let low = AudioPulse {
+            env: 0.1,
+            bass: 0.1,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        };
+        let spike = AudioPulse { env: 0.9, ..low };
+        assert_eq!(low.pump(), spike.pump());
+        assert_eq!(low.swell(), spike.swell());
+        // Full env over zero bass does not dip the light at all.
+        let onset = AudioPulse {
+            env: 1.0,
+            bass: 0.0,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        };
+        assert_eq!(onset.pump(), 1.0);
+        assert_eq!(onset.swell(), (1.0, 1.0));
     }
 
     #[test]
