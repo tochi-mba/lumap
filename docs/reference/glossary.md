@@ -161,7 +161,7 @@ The button in the top bar that says what the projectors are doing: off, live, he
 
 More about it: [The top bar and the command palette](../get-started/top-bar.md).
 
-Used on: [Wall Sim](../get-started/wall-sim.md), [Troubleshooting](troubleshooting.md).
+Used on: [The window](../get-started/window.md), [Wall Sim](../get-started/wall-sim.md), [Troubleshooting](troubleshooting.md).
 
 ### command palette
 
@@ -3043,7 +3043,14 @@ Stops the fade, the cues that would follow, the countdown and the music. The loo
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [When something fails in a show](../perform/when-something-fails.md), [The lab](../developers/lab.md).
+Used on: [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [When something fails in a show](../perform/when-something-fails.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The lab](../developers/lab.md).
+
+</details>
 
 ### From the top
 
@@ -3090,9 +3097,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Several cameras](../rig/several-cameras.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [Check the alignment](../rig/alignment.md).
 
 <details>
-<summary>and 26 more</summary>
+<summary>and 27 more</summary>
 
-[Controllers](../rig/controllers.md), [The content library](../design/library.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Last Light and the night](../ambient/last-light.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [Record the show](../perform/recording.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Controllers](../rig/controllers.md), [The content library](../design/library.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Last Light and the night](../ambient/last-light.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [A party right now](../perform/party.md), [Record the show](../perform/recording.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -4190,3 +4197,137 @@ The live assistant pill showing when an AI assistant is connected over Lab or MC
 Also: Claude is paused, Connected assistants, Revoke.
 
 More about it: [The lab](../developers/lab.md).
+
+## The app's window
+
+### Could not open
+
+The recovery card shown on the start page when a show file fails to open, offering another file, an earlier saved version, or a fresh show.
+
+Also: Choose another show, Start a new show, Open an earlier version, could not be opened.
+
+More about it: [Troubleshooting](troubleshooting.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md), [The logs](../developers/logs.md).
+
+## The ambient scene
+
+### Movement wakes the room at night
+
+When on, movement outside configured bed zones turns on a dim path light instead of keeping the sleeping room dark.
+
+More about it: [Parts of the day](../ambient/day-parts.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Design
+
+### Drop to make a surface here
+
+The caption shown when dragging a Library tile onto empty canvas space to create a new surface and place the tile in one step.
+
+More about it: [Looks](../design/looks.md).
+
+### On - click to take off
+
+Hover hint on a Library tile that is currently shown on the target surface.
+
+More about it: [Looks](../design/looks.md).
+
+## The rig
+
+### Delete projector
+
+The confirmation button when deleting a projector and its surfaces; Undo brings the projector and its window back.
+
+More about it: [Projectors and displays](../rig/projectors.md).
+
+## The app's window
+
+### Wall: off
+
+Plain-language status descriptions in the output pill tooltip explaining what the projector wall is showing right now.
+
+Also: Wall: black, Wall: unplugged, Wall: held, Wall: not full screen, Wall: preview.
+
+More about it: [The window](../get-started/window.md).
+
+## Perform
+
+### Game paused by
+
+The game banner pill naming which player pad or blackout paused the running room game.
+
+More about it: [A party right now](../perform/party.md).
+
+### Take it back
+
+For 10 seconds after Stop all (or with Ctrl+Z), restores cues and music from where they stopped; afterwards Start again from here resumes from the stopped place.
+
+Also: Start again from here.
+
+More about it: [Go live](../perform/go-live.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Will keep once made
+
+Shown while a party show is still waiting to be built to your songs after you press Keep this show; once built it saves automatically and asks Keep tonight's show at the end.
+
+Also: Keep tonight's show?.
+
+More about it: [A party right now](../perform/party.md).
+
+### Carry on
+
+Choices on the recovery prompt after lumap closes during a live show: Carry on (Enter) resumes at the show clock, Stay here (Escape) keeps the wall dark.
+
+Also: Stay here.
+
+More about it: [Go live](../perform/go-live.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## The rig
+
+### Room measurement details
+
+Folded section above finished scan results listing the measured numbers behind lumap's verdict on how much the scan can know.
+
+More about it: [How a scan works](../rig/scan-details.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## The ambient scene
+
+### Asleep until 7:00. Wake it now
+
+Status line and action button shown while Night mode is keeping the room asleep across restarts until the morning ease-in hour.
+
+More about it: [Parts of the day](../ambient/day-parts.md).
+
+## Perform
+
+### Mark lyrics
+
+Live-show shortcut key (K) that drops a lyric timing marker at the current song position.
+
+More about it: [Cues and GO](../perform/cues.md).
+
+### Sound muted until the show ends
+
+Live-show shortcut key (M) that mutes all sound without saving the mute into the show file.
+
+Also: Sound back on.
+
+More about it: [Cues and GO](../perform/cues.md).
+
+## The camera and the room
+
+### Night vision
+
+Badge on a camera row when lumap detects monochrome infrared night-vision frames, adjusting colour sampling, scan, and dark-room notices.
+
+More about it: [The camera](../rig/camera.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).

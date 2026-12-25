@@ -40,16 +40,14 @@ When somebody comes later, press **Show the guests' code** on the line along the
 
 ## End it
 
-1. To have this party's show again, press **Keep this show...** first. It goes into a file of its own.
+1. To have this party's show again, press **Keep this show...** first. If you press it before the show made to your songs exists, lumap keeps that made show as soon as it replaces the first look and says `Kept as Party 22 December` (using today's date).
 2. Press **Party's over: stop and go back** on the line along the top.
 3. Press **End the party**. **Not yet** goes back.
 
 The music stops, guest phones are disconnected, and what you had open is back as it was. A phone remote that was
 started for the party is off again. Printed guest codes stop working.
 
-If you changed the party's show and did not save it, lumap says what would be lost. **Keep it as a show** saves it. When
-the party ended another way, such as from a phone or by closing lumap, the question comes right after, and
-**Drop the party's show** lets it go.
+When the show made to your songs replaces the first look, the party's show is marked unsaved so you are asked before it is dropped. If you changed the party's show and did not save it, lumap says what would be lost. When the party ended another way, such as from a phone or by closing lumap, it asks *Keep tonight's show?* right after. If a room game is paused by a player pad or Blackout, the banner shows *Game paused by* followed by the reason.
 
 ## When something is missing
 

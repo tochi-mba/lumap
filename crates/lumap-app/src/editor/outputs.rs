@@ -629,7 +629,8 @@ pub fn show_output_windows(
                         || (up_launches
                             && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
                                 || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
-                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    // Restart is a hold on Options/Start, never the R key (D3).
+                    let restart = false;
                     let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
                     let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);
                     let up = i.key_down(egui::Key::ArrowUp) || i.key_down(egui::Key::W);

@@ -13,6 +13,9 @@ use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::soundtrack::clock;
 use std::path::PathBuf;
 
+#[path = "music_stop.rs"]
+mod music_stop;
+
 /// The most cues that follow on in one frame: a list of zero-second follow-ons that loops must
 /// not hold the frame for ever.
 const MOST_FOLLOWS: usize = 64;
@@ -55,6 +58,8 @@ impl Editor {
         let Some(cue) = self.project.cues.get(index).cloned() else {
             return false;
         };
+        music_stop::note_clock(self.session_id, now);
+        music_stop::clear(self.session_id);
         // However the cue was asked for (by name, Back, the list), the show has started: a
         // countdown still running would otherwise fire its own cue at zero, over this one.
         if self.countdown.take().is_some() {
@@ -143,6 +148,10 @@ impl Editor {
     pub fn cue_go_with_countdown(&mut self, index: Option<usize>, now: f64) -> bool {
         if index.is_some() {
             return self.go_or_count(index, now);
+        }
+        // Space after Pause resumes instead of skipping to the next part.
+        if self.cues.paused.is_some() || (self.jukebox.paused() && self.cues.waiting.is_none()) {
+            return self.resume_show(now);
         }
         if self.go_guard_holds(now) {
             self.status = "GO ignored: pressed twice".into();
@@ -298,14 +307,15 @@ impl Editor {
     /// Stops the show where it is: the fade, the cues that would follow on and the music. The
     /// look stays as it is; GO carries on with the next cue.
     pub fn cue_stop(&mut self) {
+        music_stop::record_stop(self);
         self.countdown = None;
         self.av_sync.clear_hold();
         self.cues.stop();
         self.send_cue_feedback();
         self.moments.come_with_none();
         self.jukebox.stop();
-        let now = self.sources.time();
-        self.ambient.activity(now, false);
+        self.ambient.activity(self.sources.time(), false);
+        self.remote_dirty = true;
         self.invalidate_frame_scenes();
     }
 
@@ -358,6 +368,7 @@ impl Editor {
             return false;
         }
         self.av_sync.clear_hold();
+        music_stop::note_clock(self.session_id, now);
         self.cues.pause(now);
         self.jukebox.pause(now);
         self.status = "Paused. Resume carries on from here.".into();
@@ -373,6 +384,7 @@ impl Editor {
             return self.cue_go_next(now).is_some();
         }
         self.av_sync.clear_hold();
+        music_stop::note_clock(self.session_id, now);
         let cues = self.cues.resume(now);
         let music = self.jukebox.resume(now);
         if cues || music {
@@ -398,9 +410,13 @@ impl Editor {
     /// the same place. Music that plays without the cues is moved alone. False when nothing
     /// runs.
     pub fn seek_show(&mut self, at: f64, now: f64) -> bool {
-        if !at.is_finite() || !(self.show_running() || self.show_paused()) {
+        if !at.is_finite() {
             return false;
         }
+        if !(self.show_running() || self.show_paused()) {
+            return self.seek_stopped_show(at, now);
+        }
+        music_stop::note_clock(self.session_id, now);
         let paused = self.show_paused();
         let total = self.transport(now).and_then(|t| t.total);
         let at = at.clamp(0.0, total.unwrap_or(f64::MAX));
@@ -468,8 +484,9 @@ impl Editor {
             return;
         };
         let went = now - (at - times.get(index).copied().unwrap_or(at));
-        // The fade of where the show was is over.
+        // The fade of where the show was is over (leave the music playing for the scrub's seek).
         self.cues.stop();
+        music_stop::clear(self.session_id);
         self.cues.go(&self.project, &cue, index, went);
         self.send_cue_feedback();
         self.selected_cue = Some(index);
@@ -537,6 +554,10 @@ impl Editor {
         }
     }
 
+    pub(super) fn apply_fade_pub(&mut self, at: f64) -> usize {
+        self.apply_fade(at)
+    }
+
     /// Applies the running fade at `at`. Returns how many parameters moved.
     fn apply_fade(&mut self, at: f64) -> usize {
         let patches = self.cues.tick(at);
@@ -568,6 +589,7 @@ impl Editor {
     /// long list never drifts from its music; and when a song turns out to be heard later than
     /// it was asked for, the cues wait for it.
     pub fn tick_cues(&mut self, now: f64) -> usize {
+        music_stop::note_clock(self.session_id, now);
         self.poll_maker();
         if self.countdown.as_ref().is_some_and(|cd| now >= cd.ends_at) {
             if let Some(cd) = self.countdown.take() {
@@ -610,39 +632,7 @@ impl Editor {
             buffering_videos,
             failed_videos,
         });
-        if sync_step.soft_pause_audio {
-            self.jukebox.soft_pause(now, SOFT_PAUSE_FADE_SECS);
-        }
-        if sync_step.soft_resume_audio {
-            self.jukebox.soft_resume(now, SOFT_PAUSE_FADE_SECS);
-        }
-        if sync_step.clock_frozen {
-            if !self.av_sync.cues_held && self.cues.paused.is_none() {
-                self.cues.pause(now);
-                self.av_sync.cues_held = true;
-            }
-        } else if self.av_sync.cues_held {
-            self.cues.resume(now);
-            self.av_sync.cues_held = false;
-        }
-        if let Some(pos) = sync_step.align_audio_to {
-            self.jukebox.sync_origin_to(pos, now);
-        }
-        if let Some(pos) = sync_step.seek_audio_to {
-            self.jukebox.seek(pos, now);
-        }
-        for (id, pos) in sync_step.resync_videos {
-            let _ = self.sources.seek(&id, pos);
-        }
-        // The why stays up as a problem; the status line then says what the show does now
-        // ("Playing on without the music."), not the same sentence a second time.
-        if let Some(warning) = sync_step.warning {
-            self.problem(warning);
-        }
-        if let Some(status) = sync_step.status {
-            self.status = status;
-        }
-        if sync_step.clock_frozen {
+        if self.apply_av_sync_step(sync_step, now) {
             return 0;
         }
         let mut moved = 0;
@@ -672,6 +662,42 @@ impl Editor {
             }
         }
         moved + self.apply_fade(now)
+    }
+
+    /// Applies one AV-sync step; returns true when the cue clock stays frozen this tick.
+    fn apply_av_sync_step(&mut self, sync_step: super::av_sync::AvSyncStep, now: f64) -> bool {
+        if sync_step.soft_pause_audio {
+            self.jukebox.soft_pause(now, SOFT_PAUSE_FADE_SECS);
+        }
+        if sync_step.soft_resume_audio {
+            self.jukebox.soft_resume(now, SOFT_PAUSE_FADE_SECS);
+        }
+        if sync_step.clock_frozen {
+            if !self.av_sync.cues_held && self.cues.paused.is_none() {
+                self.cues.pause(now);
+                self.av_sync.cues_held = true;
+            }
+        } else if self.av_sync.cues_held {
+            self.cues.resume(now);
+            self.av_sync.cues_held = false;
+        }
+        if let Some(pos) = sync_step.align_audio_to {
+            self.jukebox.sync_origin_to(pos, now);
+        }
+        if let Some(pos) = sync_step.seek_audio_to {
+            self.jukebox.seek(pos, now);
+        }
+        for (id, pos) in sync_step.resync_videos {
+            let _ = self.sources.seek(&id, pos);
+        }
+        // The why stays up as a problem; the status line then says what the show does now.
+        if let Some(warning) = sync_step.warning {
+            self.problem(warning);
+        }
+        if let Some(status) = sync_step.status {
+            self.status = status;
+        }
+        sync_step.clock_frozen
     }
 
     /// True while the list runs itself or the music plays.
@@ -856,6 +882,7 @@ impl Editor {
             return false;
         }
         self.cue_stop();
+        music_stop::clear(self.session_id);
         self.edit(|p| {
             autoshow::clear(p);
             p.soundtrack.length = None;
@@ -893,6 +920,7 @@ impl Editor {
             return false;
         }
         self.cue_stop();
+        music_stop::clear(self.session_id);
         self.reload_sources();
         self.cues = CueRunner::default();
         // Nobody stores into second place by accident: a cue is picked first.

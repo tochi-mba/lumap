@@ -350,6 +350,9 @@ careful side.</li>
 <li>A file another program is holding (a virus scanner or a backup, say) is tried again for about a
 second. If it still cannot be opened, lumap uses the careful settings for that run and writes
 nothing over the file, so the next start reads it again.</li>
+<li>Each room's saved <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> lives in <code>rooms\&lt;id&gt;\ambient-room.toml</code> inside the same folder
+(shows without a <code>room</code> id use <code>default</code>). An older single <code>ambient-room.toml</code> is copied once
+into <code>rooms\default\ambient-room.toml</code> and kept beside <code>settings.toml</code> as a backup copy.</li>
 </ul>
 <h2 id="safety-copies-when-a-folder-cannot-be-written">Safety copies when a folder cannot be written <a class="heading-link" href="#safety-copies-when-a-folder-cannot-be-written" aria-label="Link to: Safety copies when a folder cannot be written"><span aria-hidden="true">#</span></a></h2>
 <p>While you work, lumap keeps a safety copy beside your show as <code>&lt;name&gt;.autosave</code>.</p>
@@ -365,6 +368,12 @@ says <em>Safety copy saved</em>.</li>
 <li>If you press <em>Save</em> while another program (often OneDrive or a virus scanner) holds the file
 open, lumap tries three more times over about a second before telling you to wait or save
 somewhere else.</li>
+<li>If you open a safety copy from <code>autosave-fallback</code> while the show's folder is away, lumap never
+writes over the copy you opened or any older copy. New edits are autosaved to a new file beside it
+in <code>autosave-fallback</code>, and the status line names that folder. <em>Save</em> asks you to use <em>Save As</em>;
+once <em>Save As</em> writes and flushes the file you chose, only the new safety copy is removed. If
+<code>autosave-fallback</code> cannot be written either, lumap warns once, keeps saying so in the status
+line, and asks before closing.</li>
 </ul>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Safety copies when a folder cannot be written"><table class="api-table">
 <thead><tr><th scope="col">What happened during a playlist</th><th scope="col">Where live rig changes are kept</th><th scope="col">What happens when you close or reopen</th></tr></thead>

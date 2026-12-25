@@ -124,6 +124,9 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
+                        if crate::editor::open_fail::card(ui, actions) {
+                            ui.add_space(16.0);
+                        }
                         let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
                         let new_here = recent.is_empty()
                             && settings.last_night.is_none()
@@ -610,9 +613,23 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
                     {
                         actions.open_path = Some(p.clone());
                     }
+                    if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
+                        ui.label(
+                            RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
+                                .small()
+                                .color(crate::theme::TOKENS.muted),
+                        );
+                    }
                 } else {
                     ui.label(RichText::new(&name).color(crate::theme::WARNING))
                         .on_hover_text(p.display().to_string());
+                    if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
+                        ui.label(
+                            RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
+                                .small()
+                                .color(crate::theme::TOKENS.muted),
+                        );
+                    }
                     if ui
                         .small_button("Find show")
                         .on_hover_text("Open the show from its new location")

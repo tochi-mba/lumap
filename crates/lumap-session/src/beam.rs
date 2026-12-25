@@ -12,7 +12,7 @@
 //! - Before the first judgement ever and while a scan loads, the projector stays dark (`dark()`).
 //! - When a camera that had already judged a scan is lost (stopped, frozen, held off, or turned
 //!   since its scan), owner decision D1 dims the wall to 30 % (`DIM_30`) while keeping every
-//!   place where somebody stood dark for [`Hold`]'s wait.
+//!   place where somebody stood dark for `Hold`'s wait.
 //! - One connected shape covering over 45 % of the watched picture (somebody right at the lens,
 //!   or a room light switched on) takes the whole picture to 10 % (`DIM_10`) at once, with the
 //!   detected shape kept dark.

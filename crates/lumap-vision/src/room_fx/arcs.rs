@@ -17,7 +17,7 @@
 //! a ball in the middle, like a plasma globe.
 
 #![allow(clippy::float_cmp)]
-use super::fx_kit::{light_edges_near, Afterglow, BigMoments, Canvas};
+use super::fx_kit::{ease_out, light_edges_near, swell, Afterglow, BigMoments, Canvas, SteadyMask};
 use super::light_kit::{fits, unit, Drive, Rng};
 use super::lines::{bit, dist, lamp_tone, mixed, room_lines, turned, Ears};
 use super::{apply_clutter_mask, Lamp, Lamps, MAX_LAMPS};
@@ -44,10 +44,22 @@ const FORK_POINTS: usize = 7;
 const MOST_FORKS: usize = 4;
 /// How long a bolt takes to feel its way across, in seconds.
 const LEADER: f32 = 0.06;
+/// Smooth rise time after the leader connects, in seconds.
+const STRIKE_RISE: f32 = 0.055;
+/// Decay time constant for the main bolt body, in seconds.
+const BOLT_TAU: f32 = 0.24;
+/// Minimum seconds between two strike events (<= 2.22 events/s, safely under D7 3 Hz limit).
+const MIN_STRIKE_GAP: f32 = 0.45;
+/// Maximum colour channel brightness (0..=1) so no pixel blows out to pure white.
+const MAX_CHANNEL: f32 = 0.88;
+/// Maximum white mix pushed into a bolt core so cores remain softly tinted.
+const CORE_WHITE: f32 = 0.38;
+/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
+const MAX_OUT: u8 = 236;
 /// How long the afterglow takes to fall to a third of itself, in seconds.
-const TAU: f32 = 0.38;
+const TAU: f32 = 0.34;
 /// The most bolts at once.
-const MOST_BOLTS: usize = 96;
+const MOST_BOLTS: usize = 64;
 /// The least and most seconds between two chains of lightning, and the time from one of its
 /// bolts to the next.
 const CHAIN_EVERY: (f32, f32) = (11.0, 18.0);
@@ -55,9 +67,28 @@ const CHAIN_STEP: f32 = 0.085;
 /// How long the web of a chain stays up once it is whole, in seconds.
 const CHAIN_HOLDS: f32 = 0.55;
 /// How far a bolt's light reaches round it, in pixels.
-const HALO: f64 = 8.0;
+const HALO: f64 = 9.0;
 /// Room round the middle of a globe, as a share of the frame's shorter side.
 const GLOBE: f32 = 0.38;
+
+/// Caps a colour so no channel hits pure white; neutral white tints shift softly to cool
+/// electric blue-violet.
+#[inline]
+fn capped_tint(rgb: [f32; 3]) -> [f32; 3] {
+    let spread = rgb[0].max(rgb[1]).max(rgb[2]) - rgb[0].min(rgb[1]).min(rgb[2]);
+    let base = if spread < 0.08 && rgb[0].max(rgb[1]).max(rgb[2]) > 0.7 {
+        [0.74 * rgb[0], 0.80 * rgb[1], 0.88 * rgb[2]]
+    } else {
+        rgb
+    };
+    let peak = base[0].max(base[1]).max(base[2]);
+    let scale = if peak > MAX_CHANNEL {
+        MAX_CHANNEL / peak
+    } else {
+        1.0
+    };
+    base.map(|c| (c * scale).clamp(0.0, MAX_CHANNEL))
+}
 
 /// A side branch of a bolt.
 #[derive(Debug, Clone, Copy)]
@@ -88,38 +119,46 @@ struct Bolt {
 }
 
 impl Bolt {
-    /// How bright it is now, 0 to 1.
+    /// How bright it is now, 0 to ~0.82: an eased rise, soft re-strike echoes that never
+    /// snap above the photosensitivity flash threshold, and a smooth decay over ~0.6 s.
     fn bright(&self) -> f32 {
-        let since = self.age - LEADER;
-        if since < 0.0 {
-            return 0.3;
+        if self.age < 0.0 {
+            return 0.0;
         }
-        let fall = |from: f32, size: f32, tau: f32| {
-            let s = self.age - from;
-            if s < 0.0 {
-                0.0
-            } else {
-                size * (-s / tau).exp()
-            }
+        if self.age < LEADER {
+            return 0.22 * ease_out(self.age / LEADER);
+        }
+        let since = self.age - LEADER;
+        let main = if since < STRIKE_RISE {
+            0.22 + 0.58 * ease_out(since / STRIKE_RISE)
+        } else {
+            0.80 * (-(since - STRIKE_RISE) / BOLT_TAU).exp()
         };
-        let mut out = fall(LEADER, 1.0, 0.13);
-        for at in self.again {
-            out = out.max(fall(at, 0.8, 0.1));
+        // Soft eased re-strike shoulder along the same ionised path (no sharp jump).
+        let mut out = main;
+        for &at in &self.again {
+            let s = self.age - at;
+            if s > 0.0 {
+                let echo = 0.30 * (-since / 0.28).exp() * swell(s, 0.045, 0.14);
+                out = out.max(echo);
+            }
         }
         if self.hold > 0.0 {
             if since < self.hold {
-                let flicker = (self.age * 61.0 + self.energy * 40.0).sin();
-                out = out.max(0.5 + 0.1 * flicker);
+                // Slow, calm plasma drift during chain holds (never raw per-frame flicker).
+                let drift = 0.03 * (self.age * 4.5 + self.energy * 6.0).sin();
+                out = out.max(0.46 + drift);
             } else {
-                out = out.max(fall(LEADER + self.hold, 1.0, 0.16));
+                let tail = since - self.hold;
+                out = out.max(0.46 * (-tail / 0.26).exp());
             }
         }
-        out
+        out.min(0.82)
     }
 
     /// Whether nothing of it is left to see.
     fn over(&self) -> bool {
-        self.age > LEADER + self.hold.max(self.again[1]) + 0.45
+        self.age > LEADER + self.hold.max(self.again[1]) + 0.65
     }
 }
 
@@ -139,9 +178,12 @@ pub struct RoomArcs {
     bloom: Bloom,
     ears: Ears,
     moments: BigMoments,
+    steady_mask: SteadyMask,
     rng: Rng,
     /// Seconds until the next bolt of the room's own, and of each lamp's.
     wait: f32,
+    /// Seconds since the last strike event started (enforces <= 3 Hz flash limit).
+    since_strike: f32,
     lamp_waits: [f32; MAX_LAMPS],
     /// The lamps struck since they were last taken, a bit each.
     strikes: u32,
@@ -173,8 +215,10 @@ impl RoomArcs {
             bloom: Bloom::default(),
             ears: Ears::default(),
             moments: BigMoments::new(u64::from(seed) + 0xa2c, CHAIN_EVERY.0, CHAIN_EVERY.1),
+            steady_mask: SteadyMask::new(w, h),
             rng: Rng::new(seed),
             wait: 0.0,
+            since_strike: MIN_STRIKE_GAP,
             lamp_waits: [0.0; MAX_LAMPS],
             strikes: 0,
             turn: 0,
@@ -205,12 +249,54 @@ impl RoomArcs {
         std::mem::take(&mut self.strikes)
     }
 
-    /// The highest point of anyone standing in the light: the first marked pixel from the top.
+    /// The highest point of a smoothed mask that has local support (at least 3 marked pixels
+    /// in its 3x3 neighbourhood), so isolated camera noise never draws a bolt.
+    fn top_of_smoothed(people: &Gray, w: u32, h: u32) -> Option<[f32; 2]> {
+        if people.width != w || people.height != h || !people.is_consistent() {
+            return None;
+        }
+        let wu = w as usize;
+        let hu = h as usize;
+        for y in 0..hu {
+            let y0 = y.saturating_sub(1);
+            let y1 = (y + 1).min(hu - 1);
+            for x in 0..wu {
+                if people.data[y * wu + x] == 0 {
+                    continue;
+                }
+                let x0 = x.saturating_sub(1);
+                let x1 = (x + 1).min(wu - 1);
+                let mut support = 0u8;
+                for ny in y0..=y1 {
+                    for nx in x0..=x1 {
+                        if people.data[ny * wu + nx] > 0 {
+                            support += 1;
+                        }
+                    }
+                }
+                if support >= 3 {
+                    return Some([x as f32 + 0.5, y as f32 + 0.5]);
+                }
+            }
+        }
+        None
+    }
+
+    /// The highest point of anyone standing in the light: top of the smoothed mask with local
+    /// support so isolated noise specks never attract bolts.
+    #[cfg(test)]
     fn hand(drive: &Drive<'_>, w: u32, h: u32) -> Option<[f32; 2]> {
         let people = drive.people_at(w, h)?;
-        let i = people.data.iter().position(|v| *v > 0)?;
-        let w = w as usize;
-        Some([(i % w) as f32 + 0.5, (i / w) as f32 + 0.5])
+        Self::top_of_smoothed(people, w, h)
+    }
+
+    /// Gently brightens any running bolts instead of adding a new flash within the 3 Hz guard.
+    fn brighten_running(&mut self, boost: f32) {
+        for bolt in &mut self.bolts {
+            if bolt.age >= 0.0 && !bolt.over() {
+                bolt.energy = (bolt.energy + boost).min(1.0);
+            }
+        }
     }
 
     /// The node `rank` places from the nearest to `p`.
@@ -282,7 +368,7 @@ impl RoomArcs {
             hold: 0.45 * self.rng.unit() * self.rng.unit(),
             ..Plan::of([rgb, rgb])
         };
-        if let Some(p) = hand.filter(|_| self.rng.unit() < 0.5) {
+        if let Some(p) = hand.filter(|_| self.rng.unit() < 0.65) {
             let rank = self.rng.below(2);
             if let Some(n) = self.near(p, rank) {
                 self.strike(p, n, plan);
@@ -322,13 +408,26 @@ impl RoomArcs {
     }
 
     /// Lightning from every lamp: in turn at another lamp and at a corner near it, at all of
-    /// them when its trigger is pulled.
-    fn lamp_strikes(&mut self, lamps: &Lamps, pulled: u32, rate: f32, spare: [f32; 3], dt: f32) {
+    /// them when its trigger is pulled. Returns `true` when at least one new strike event began.
+    fn lamp_strikes(
+        &mut self,
+        lamps: &Lamps,
+        pulled: u32,
+        rate: f32,
+        spare: [f32; 3],
+        dt: f32,
+        can_strike: bool,
+    ) -> bool {
+        let mut fired = false;
         for (i, lamp) in lamps.iter().enumerate() {
             let rgb = lamp_tone(lamp.rgb, spare);
             let others = lamps.iter().filter(|o| o.number != lamp.number);
             let own = bit(lamp.number);
             if pulled & own != 0 {
+                if !can_strike || fired {
+                    self.brighten_running(0.05);
+                    continue;
+                }
                 for other in others.take(4) {
                     let plan = Plan {
                         hold: 0.2,
@@ -341,23 +440,24 @@ impl RoomArcs {
                     if let Some(n) = self.near(lamp.pos, rank) {
                         let plan = Plan {
                             hold: 0.12,
-                            delay: 0.02 * rank as f32,
+                            delay: 0.0,
                             lamps: own,
                             ..Plan::of([rgb, mixed(rgb, spare, 0.4)])
                         };
                         self.strike(lamp.pos, n, plan);
                     }
                 }
+                fired = true;
                 continue;
             }
-            self.lamp_waits[i] -= dt * rate * (1.0 + 2.0 * unit(lamp.held));
-            if self.lamp_waits[i] > 0.0 || rate <= 0.0 {
+            self.lamp_waits[i] -= dt * rate.max(0.2);
+            if self.lamp_waits[i] > 0.0 || rate <= 0.0 || !can_strike || fired {
                 continue;
             }
-            self.lamp_waits[i] = 0.45 + 0.5 * self.rng.unit();
+            self.lamp_waits[i] = 0.85 + 0.9 * self.rng.unit();
             self.turn = self.turn.wrapping_add(1);
             let count = lamps.len() - 1;
-            let at_lamp = count > 0 && self.rng.unit() < 0.45;
+            let at_lamp = count > 0 && self.rng.unit() < 0.55;
             let other: Option<&Lamp> = others
                 .cycle()
                 .nth(self.turn % count.max(1))
@@ -369,14 +469,17 @@ impl RoomArcs {
                     ..Plan::of([rgb, lamp_tone(o.rgb, spare)])
                 };
                 self.strike(lamp.pos, o.pos, plan);
+                fired = true;
             } else if let Some(n) = self.near(lamp.pos, rank) {
                 let plan = Plan {
                     lamps: own,
                     ..Plan::of([rgb, mixed(rgb, spare, 0.4)])
                 };
                 self.strike(lamp.pos, n, plan);
+                fired = true;
             }
         }
+        fired
     }
 
     /// The chain: from one place, link after link, until the whole web is lightning.
@@ -441,14 +544,15 @@ impl RoomArcs {
                 .into_iter()
                 .zip(bolt.rgb)
             {
-                let lit = [r, g, b, 0.95 * strength * bolt.energy];
+                let c = capped_tint([r, g, b]);
+                let lit = [c[0], c[1], c[2], 0.72 * strength * bolt.energy];
                 light_edges_near(&mut self.glow, &self.lines, end, lit, reach, fall);
             }
             // The channel goes on glowing, a shade deeper.
             for (seg, pair) in bolt.path.windows(2).enumerate() {
                 let along = seg as f32 / (POINTS - 1) as f32;
-                let deep = turned(mixed(bolt.rgb[0], bolt.rgb[1], along), 0.06);
-                let lit = light::tint(deep, 0.5 * strength * bolt.energy, 0.0);
+                let deep = capped_tint(turned(mixed(bolt.rgb[0], bolt.rgb[1], along), 0.06));
+                let lit = light::tint(deep, 0.42 * strength * bolt.energy, 0.0);
                 let n = dist(pair[0], pair[1]).ceil().max(1.0);
                 for s in 0..n as usize {
                     let u = s as f32 / n;
@@ -461,10 +565,11 @@ impl RoomArcs {
         self.bolts.retain(|b| !b.over());
     }
 
-    /// Draws one bolt: a white core in a halo of its colour, thinner forks.
+    /// Draws one bolt: a soft, bloomed, capped-and-tinted core in a halo of its colour, with
+    /// anti-aliased thinner forks. Never outputs pure white.
     fn draw(out: &mut Rgba, bolt: &Bolt, strength: f32) {
-        let bright = bolt.bright() * bolt.energy * strength;
-        if bolt.age < 0.0 || bright < 0.02 {
+        let bright = (bolt.bright() * bolt.energy * strength).min(0.84);
+        if bolt.age < 0.0 || bright < 0.015 {
             return;
         }
         let shown = if bolt.age < LEADER {
@@ -474,97 +579,106 @@ impl RoomArcs {
         };
         let point = |p: [f32; 2]| Vec2::new(f64::from(p[0]), f64::from(p[1]));
         // A chain fills the frame: its bolts keep their light closer.
-        let halo = if bolt.hold > 0.3 { HALO * 0.7 } else { HALO };
+        let halo = if bolt.hold > 0.3 { HALO * 0.75 } else { HALO };
         for seg in 0..shown {
             let along = seg as f32 / (POINTS - 1) as f32;
-            let rgb = mixed(bolt.rgb[0], bolt.rgb[1], along);
+            let rgb = capped_tint(mixed(bolt.rgb[0], bolt.rgb[1], along));
             let (a, b) = (point(bolt.path[seg]), point(bolt.path[seg + 1]));
             light::segment(out, a, b, halo, seg + 1 == shown, |d, _| {
-                let core = light::disc(d, 1.25);
-                let near = 0.42 * light::glow(d, halo * 0.42) * (1.0 - (d / halo) as f32);
-                light::tint(rgb, bright * core.max(near), core * bright)
+                let core = light::disc(d, 1.35);
+                let near = 0.42 * light::glow(d, halo * 0.45) * (1.0 - (d / halo) as f32);
+                light::tint(rgb, bright * core.max(near), CORE_WHITE * core * bright)
             });
         }
         for fork in bolt.forks.iter().take(bolt.branches) {
             if fork.from >= shown {
                 continue;
             }
-            let rgb = mixed(bolt.rgb[0], bolt.rgb[1], fork.from as f32 / POINTS as f32);
+            let rgb = capped_tint(mixed(
+                bolt.rgb[0],
+                bolt.rgb[1],
+                fork.from as f32 / POINTS as f32,
+            ));
             for (k, pair) in fork.path.windows(2).enumerate() {
                 let thin = 1.0 - k as f32 / FORK_POINTS as f32;
-                let a = 0.75 * bright * thin;
-                light::segment(out, point(pair[0]), point(pair[1]), 3.5, true, |d, _| {
-                    let core = light::disc(d, 0.45 + 0.45 * f64::from(thin));
-                    let near = 0.3 * light::glow(d, 1.7) * (1.0 - (d / 3.5) as f32);
-                    light::tint(rgb, a * core.max(near), 0.6 * core * bright)
+                let a = 0.68 * bright * thin;
+                light::segment(out, point(pair[0]), point(pair[1]), 4.0, true, |d, _| {
+                    let core = light::disc(d, 0.5 + 0.45 * f64::from(thin));
+                    let near = 0.3 * light::glow(d, 1.9) * (1.0 - (d / 4.0) as f32);
+                    light::tint(rgb, a * core.max(near), 0.28 * core * bright)
                 });
             }
         }
     }
 
-    /// Between bolts the web is never quite dark: a thread of plasma writhes along each link,
-    /// coming and going in its own time.
+    /// Between bolts the web is never quite dark: a soft thread of plasma drifts along each
+    /// link, coming and going gently in its own time.
     fn threads(&self, out: &mut Rgba, rgb: [f32; 3], clock: f64, strength: f32) {
         const LEGS: usize = 14;
         let t = (clock % 3600.0) as f32;
         for (k, &(i, j)) in self.links.iter().enumerate() {
             let own = k as f32 * 2.399;
-            let there = (t * (0.9 + 0.13 * (k % 7) as f32) + own).sin();
-            let a = strength * (0.2 + 0.5 * there.max(0.0) * there.max(0.0));
-            let tone = turned(rgb, 0.05 * (own + t * 0.4).sin());
+            let there = (t * (0.65 + 0.08 * (k % 7) as f32) + own).sin();
+            let a = (strength * (0.16 + 0.28 * there.max(0.0) * there.max(0.0))).min(0.44);
+            let tone = capped_tint(turned(rgb, 0.05 * (own + t * 0.35).sin()));
             let (from, to) = (self.nodes[i], self.nodes[j]);
             let len = dist(from, to).max(1.0);
             let across = [-(to[1] - from[1]) / len, (to[0] - from[0]) / len];
             let at = |leg: usize| {
                 let u = leg as f32 / LEGS as f32;
                 let bow = (u * std::f32::consts::PI).sin();
-                let wave = 0.55 * (u * 7.0 + t * 2.3 + own).sin()
-                    + 0.3 * (u * 15.0 - t * 4.1 + own * 1.7).sin()
-                    + 0.15 * (u * 31.0 + t * 9.0).sin();
-                let off = bow * wave * len.min(160.0) * 0.1;
+                let wave = 0.55 * (u * 7.0 + t * 1.4 + own).sin()
+                    + 0.3 * (u * 13.0 - t * 2.0 + own * 1.7).sin()
+                    + 0.15 * (u * 21.0 + t * 2.6).sin();
+                let off = bow * wave * len.min(160.0) * 0.09;
                 let x = from[0] + (to[0] - from[0]) * u + across[0] * off;
                 let y = from[1] + (to[1] - from[1]) * u + across[1] * off;
                 Vec2::new(f64::from(x), f64::from(y))
             };
             for leg in 0..LEGS {
-                light::segment(out, at(leg), at(leg + 1), 4.0, leg + 1 == LEGS, |d, _| {
-                    let core = light::disc(d, 0.6);
-                    let near = 0.4 * light::glow(d, 1.8) * (1.0 - (d / 4.0) as f32);
-                    light::tint(tone, a * core.max(near), 0.25 * core)
+                light::segment(out, at(leg), at(leg + 1), 4.2, leg + 1 == LEGS, |d, _| {
+                    let core = light::disc(d, 0.65);
+                    let near = 0.36 * light::glow(d, 1.9) * (1.0 - (d / 4.2) as f32);
+                    light::tint(tone, a * core.max(near), 0.15 * core)
                 });
             }
         }
     }
 
-    /// The crackle at every place between bolts: a spark that dances and short feelers.
-    fn crackle(&mut self, out: &mut Rgba, rgb: [f32; 3], strength: f32) {
-        for k in 0..self.nodes.len() {
-            let at = self.nodes[k];
-            let k = 0.25 + 0.75 * self.rng.unit() * self.rng.unit();
+    /// Calm breathing glow at every node between bolts (no per-frame random strobe).
+    fn crackle(&self, out: &mut Rgba, rgb: [f32; 3], clock: f64, strength: f32) {
+        let t = (clock % 3600.0) as f32;
+        let tone = capped_tint(rgb);
+        for (i, &at) in self.nodes.iter().enumerate() {
+            let phase = i as f32 * 1.91;
+            let k = 0.32 + 0.18 * (t * 2.2 + phase).sin();
             let p = Vec2::new(f64::from(at[0]), f64::from(at[1]));
-            light::radial_add(out, p, 6.0, |d, _| {
-                light::tint(rgb, strength * k * light::glow(d, 2.2), 0.5 * k)
+            light::radial_add(out, p, 6.5, |d, _| {
+                light::tint(
+                    tone,
+                    (strength * k * light::glow(d, 2.4)).min(0.55),
+                    0.18 * k,
+                )
             });
-            if self.rng.unit() < 0.35 {
-                let mut a = p;
-                let mut way = self.rng.unit() * std::f32::consts::TAU;
-                for leg in 0..3 {
-                    way += 0.9 * self.rng.signed();
-                    let long = 2.0 + 3.5 * self.rng.unit();
-                    let b = a + Vec2::new(f64::from(long * way.cos()), f64::from(long * way.sin()));
-                    let lit = strength * (0.55 - 0.15 * leg as f32);
-                    light::segment(out, a, b, 1.6, true, |d, _| {
-                        light::tint(rgb, lit * light::disc(d, 0.6), 0.3)
-                    });
-                    a = b;
-                }
+            let mut a = p;
+            let mut way = phase + 0.7 * (t * 1.2 + phase).sin();
+            let reach = 0.45 + 0.55 * (0.5 + 0.5 * (t * 1.7 + phase * 1.3).sin());
+            for leg in 0..3 {
+                way += 0.45 * (t * 1.9 + phase + leg as f32).sin();
+                let long = (2.2 + 2.2 * reach) * (1.0 - 0.15 * leg as f32);
+                let b = a + Vec2::new(f64::from(long * way.cos()), f64::from(long * way.sin()));
+                let lit = (strength * 0.32 * reach * (1.0 - 0.25 * leg as f32)).min(0.42);
+                light::segment(out, a, b, 1.8, true, |d, _| {
+                    light::tint(tone, lit * light::disc(d, 0.6), 0.14)
+                });
+                a = b;
             }
         }
     }
 
-    /// Moves one frame on: bolts strike (more of them the stronger the effect and the louder
-    /// the room, several at once on a beat; none at all at intensity 0 in a silent room unless
-    /// a trigger is pulled), and the frame is drawn into `out`.
+    /// Moves one frame on: eased strike events never exceed three flashes a second whatever
+    /// the intensity, audio or trigger drive. Pressing a trigger or big moment within a third
+    /// of a second brightens the running strike instead of adding another flash.
     pub fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>) {
         let (w, h) = (self.width, self.height);
         light::begin(out, w, h);
@@ -573,50 +687,95 @@ impl RoomArcs {
         }
         let dt = drive.step();
         let (audio, power) = (unit(drive.audio), unit(drive.intensity));
-        let rgb = drive.rgb();
+        let rgb = capped_tint(drive.rgb());
         let strength = drive.strength();
         let heard = self.ears.step(drive, dt);
         let lamps = drive.lamps.within(w, h);
-        let hand = Self::hand(drive, w, h);
+        let hand = if let Some(people) = drive.people_at(w, h) {
+            let settled = self.steady_mask.settle(people, drive.people_step());
+            Self::top_of_smoothed(settled, w, h)
+        } else {
+            self.steady_mask.clear();
+            None
+        };
+        self.since_strike += dt;
+        let chain_active = self
+            .bolts
+            .iter()
+            .any(|b| b.hold > 0.3 && b.age >= 0.0 && !b.over());
+        let mut can_strike = self.since_strike >= MIN_STRIKE_GAP && !chain_active;
         if power > 0.0 {
-            let mut now = 0;
-            if heard.beat {
-                now = 2 + (6.0 * audio) as usize;
-            }
-            // Waits between bolts are random, as lightning's are. With lamps about, most of
-            // the lightning is theirs.
-            let rate = 9.0 * power * (1.0 + audio) * if lamps.is_empty() { 1.0 } else { 0.4 };
+            let moment_due = self.moments.step(dt, drive.hit());
             self.wait -= dt;
-            if self.wait <= 0.0 && dt > 0.0 {
-                now += 1;
-                self.wait = -self.rng.unit().max(1e-3).ln() / rate;
-            }
-            for _ in 0..now {
-                self.own_strike(hand, rgb);
-            }
-            if self.moments.step(dt, drive.hit()) {
+            if moment_due && can_strike {
                 self.chain(&lamps, rgb);
+                self.since_strike = 0.0;
+                can_strike = false;
+            } else if heard.beat {
+                if can_strike {
+                    // One simultaneous beat strike event across the web.
+                    let count = 5 + usize::from(audio > 0.7);
+                    for _ in 0..count {
+                        self.own_strike(hand, rgb);
+                    }
+                    self.since_strike = 0.0;
+                    can_strike = false;
+                } else {
+                    self.brighten_running(0.05);
+                }
+            } else if self.wait <= 0.0 && dt > 0.0 {
+                if can_strike {
+                    self.own_strike(hand, rgb);
+                    self.since_strike = 0.0;
+                    can_strike = false;
+                    let base = 0.65 + 0.9 * (1.0 - power) + 0.45 * (1.0 - audio);
+                    let wait = base + 0.45 * self.rng.unit();
+                    self.wait = if lamps.is_empty() { wait } else { wait * 1.4 };
+                } else {
+                    self.wait = (MIN_STRIKE_GAP - self.since_strike).max(0.05);
+                }
             }
         }
         if heard.any && heard.pulled == 0 {
-            // Pulled on a controller nobody has located: the room answers for it.
-            for _ in 0..6 {
-                self.own_strike(hand, rgb);
+            if can_strike {
+                // Pulled on a controller nobody has located: one strike event answers for it.
+                for _ in 0..3 {
+                    self.own_strike(hand, rgb);
+                }
+                self.since_strike = 0.0;
+                can_strike = false;
+            } else {
+                self.brighten_running(0.05);
             }
         }
-        self.lamp_strikes(&lamps, heard.pulled, 1.4 * power, rgb, dt);
+        if self.lamp_strikes(&lamps, heard.pulled, 1.0 * power, rgb, dt, can_strike) {
+            self.since_strike = 0.0;
+        }
         self.step(strength, dt);
         if power > 0.0 {
-            self.threads(out, rgb, drive.clock(), strength * (0.4 + 0.6 * power));
+            self.threads(out, rgb, drive.clock(), strength * (0.35 + 0.45 * power));
         }
         self.glow.draw(out);
         for bolt in &self.bolts {
             Self::draw(out, bolt, strength);
         }
         if power > 0.0 {
-            self.crackle(out, rgb, strength * (0.5 + 0.5 * audio));
+            self.crackle(out, rgb, drive.clock(), strength * (0.4 + 0.35 * audio));
         }
-        self.bloom.finish(out, 1.3);
+        self.bloom.finish(out, 1.25);
+        // Hard hue-preserving cap so additive spark/bolt crossings never hit pure white.
+        for px in out.data.chunks_exact_mut(4) {
+            if px[3] == 0 {
+                continue;
+            }
+            let hi = px[0].max(px[1]).max(px[2]);
+            if hi > MAX_OUT {
+                let s = f32::from(MAX_OUT) / f32::from(hi);
+                px[0] = (f32::from(px[0]) * s) as u8;
+                px[1] = (f32::from(px[1]) * s) as u8;
+                px[2] = (f32::from(px[2]) * s) as u8;
+            }
+        }
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 }
@@ -773,6 +932,9 @@ fn web(nodes: &[[f32; 2]]) -> Vec<(usize, usize)> {
     links
 }
 
+#[cfg(test)]
+#[path = "arcs_safety_tests.rs"]
+mod safety_tests;
 #[cfg(test)]
 #[path = "arcs_tests.rs"]
 mod tests;

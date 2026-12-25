@@ -638,6 +638,40 @@ impl CameraKind {
     }
 }
 
+/// Infrared (IR) Night Vision override for a camera slot.
+#[allow(dead_code)] // Pending pub use in project/mod.rs and CameraSlot field migration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NightVisionMode {
+    /// Detect monochrome IR frames automatically.
+    #[default]
+    Auto,
+    /// Treat this camera as an IR Night Vision camera.
+    On,
+    /// Treat this camera as a standard colour camera.
+    Off,
+}
+
+#[allow(dead_code, clippy::trivially_copy_pass_by_ref)]
+impl NightVisionMode {
+    /// All modes in menu order.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::On, Self::Off];
+    /// True when set to the default automatic mode (omitted from TOML).
+    #[must_use]
+    pub const fn is_auto(&self) -> bool {
+        matches!(self, Self::Auto)
+    }
+    /// Plain-English selector label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Find out by itself",
+            Self::On => "On",
+            Self::Off => "Off",
+        }
+    }
+}
+
 /// Configured camera slot in [`super::CameraSetup::views`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraSlot {
@@ -888,60 +922,9 @@ mod tests {
         assert!(legacy_slot.is_actioncam());
         assert!(legacy_slot.is_wifi_cam());
     }
-
-    #[test]
-    fn redact_url_masks_passwords_without_breaking_paths_or_cgi_queries() {
-        assert_eq!(
-            redact_url("rtsp://admin:hunter2@192.168.1.50:554/stream1"),
-            "rtsp://admin:***@192.168.1.50:554/stream1"
-        );
-        assert_eq!(
-            redact_url("rtsp://:secret@192.168.1.50:554/"),
-            "rtsp://:***@192.168.1.50:554/"
-        );
-        assert_eq!(
-            redact_url("http://192.168.1.50/user@room/shot.jpg"),
-            "http://192.168.1.50/user@room/shot.jpg"
-        );
-        assert_eq!(
-            redact_url("http://192.168.1.254/?custom=1&cmd=3001&par=1"),
-            "http://192.168.1.254/?custom=1&cmd=3001&par=1"
-        );
-        assert_eq!(
-            redact_url("http://192.168.1.50/live?user=admin&password=secret"),
-            "http://192.168.1.50/live?user=admin&password=***"
-        );
-        // Xiongmai path-embedded credentials and other maker query names.
-        assert_eq!(
-            redact_url("rtsp://192.168.1.50:554/user=admin&password=secret&channel=1&stream=0.sdp"),
-            "rtsp://192.168.1.50:554/user=admin&password=***&channel=1&stream=0.sdp"
-        );
-        assert_eq!(
-            strip_url_credentials("http://192.168.1.50/cgi?loginuse=admin&loginpas=topsecret"),
-            "http://192.168.1.50/cgi?loginuse=admin&loginpas=***"
-        );
-        assert_eq!(
-            strip_url_credentials("http://192.168.1.50/stream;passcode=9876"),
-            "http://192.168.1.50/stream;passcode=***"
-        );
-        let extracted =
-            extract_url_credentials("rtsp://192.168.1.50:554/user=admin&password=p%201&channel=1")
-                .unwrap();
-        assert_eq!(extracted.username, "admin");
-        assert_eq!(extracted.password, "p 1");
-        assert_eq!(
-            inject_url_credentials(
-                "rtsp://192.168.1.50:554/user=admin&password=***&channel=1",
-                "admin",
-                "p 1"
-            ),
-            "rtsp://192.168.1.50:554/user=admin&password=p%201&channel=1"
-        );
-        assert!(looks_like_login_in_url(
-            "http://192.168.1.50/feed?custom_auth_val=mysecret"
-        ));
-        assert!(!looks_like_login_in_url(
-            "http://192.168.1.50/live?password=secret"
-        ));
-    }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "camera_slot_extra_tests.rs"]
+mod extra_tests;

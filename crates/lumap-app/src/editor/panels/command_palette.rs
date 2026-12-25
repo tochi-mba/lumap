@@ -11,6 +11,7 @@ use eframe::egui::{self, RichText};
 use std::path::PathBuf;
 
 mod acts;
+mod library_items;
 use acts::{apply_order_selected, execute_bus, execute_canvas_toggle, group_selected_surfaces};
 
 /// State of the `Ctrl+K` command palette modal.
@@ -90,6 +91,8 @@ enum CommandOp {
     ApplySnow,
     ApplyRoomEffect(lumap_core::project::RoomEffect),
     RescanDisplays,
+    PutOnWall,
+    LibraryTile(super::steps::content::Tile),
     OrderSelected { forward: bool, extreme: bool },
     GroupSelectedSurfaces,
 }
@@ -526,6 +529,7 @@ fn collect_items(
             CommandOp::ApplySpot(m.path.clone()),
         ));
     }
+    library_items::collect(editor, state, &mut items);
     items
 }
 
@@ -632,6 +636,8 @@ fn execute(
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
+        CommandOp::PutOnWall => actions.open_placed_outputs = true,
+        CommandOp::LibraryTile(tile) => library_items::execute_tile(&tile, editor, canvas),
         CommandOp::ToggleWallSim => actions.toggle_wall_sim = true,
         CommandOp::WallSimToggleHost => actions.wall_sim_toggle_host = true,
         other => execute_action(&other, editor, state, actions),
@@ -710,10 +716,7 @@ pub fn palette_modal(
     let items = collect_items(ctx, editor, canvas, state);
     let mut ranked: Vec<(i32, CommandItem)> = items
         .into_iter()
-        .filter_map(|item| {
-            let combined = format!("{} {} {}", item.category, item.label, item.keywords);
-            fuzzy_score(&state.palette.query, &combined).map(|score| (score, item))
-        })
+        .filter_map(|item| library_items::score(&state.palette.query, &item).map(|s| (s, item)))
         .collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
     ranked.truncate(40);

@@ -251,6 +251,19 @@ during a scan: when the disk refuses or falls behind, the photos are given up an
 
 </details>
 
+## What a scan can know
+
+Before trusting any size or depth from a scan, lumap says how much the scan could actually measure:
+
+- **lumap knows this room's depth and shapes.** Depth, angles between surfaces, and shapes all agree and are checked from more than one direction.
+- **lumap knows the depth here, but is not sure how the walls lean.** Depth came with help from the last scan, so wall tilt is not guaranteed.
+- **lumap knows the shape of each surface, but not how far things stand out. Scan from a second place to get depth.** Each face's shape is readable, but there is no reliable depth yet.
+- **lumap found the surfaces, but nothing in view checks how far they stand out or which way they face. Scan again with one more surface in view that faces another way, like a board stood at an angle.** The view needs a third face turning another way to check the others.
+- **One flat wall: no depth here.** A bare flat wall still gives a good surface, with nothing extra to do.
+- **The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker.** Too few clean readings came back to measure the room.
+
+If a scan contradicts itself, lumap refuses its sizes with **This scan does not agree with itself, so lumap does not trust its sizes.** and offers **Scan again**.
+
 ## When the end of the light cannot be found
 
 Room effects fade out before the place where the projector's light ends. When the camera read less than

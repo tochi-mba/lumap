@@ -28,7 +28,7 @@ const BEAT_OVER: f32 = 1.25;
 /// ...and this much over it besides, so hiss never beats.
 const BEAT_ABOVE: f32 = 0.03;
 /// Beats closer than this, in seconds, are one beat when estimating the tempo (240 beats a
-/// minute). What leaves [`Ear::fill`] is held further apart by the shared 3 Hz [`BeatGate`].
+/// minute). What leaves [`Ear::fill`] is held further apart by the shared 3 Hz `BeatGate`.
 const BEAT_GAP_LEAST: f32 = 0.25;
 /// Gaps between beats longer than this, in seconds, say nothing of the tempo (40 a minute).
 const BEAT_GAP_MOST: f32 = 1.5;
@@ -364,7 +364,7 @@ impl Ear {
     }
 
     /// The ear's raw (ungated) beat pulse at clock time `now`. [`Ear::fill`] passes it through
-    /// the shared 3 Hz [`BeatGate`] before writing [`LiveSignals::beat_pulse`].
+    /// the shared 3 Hz `BeatGate` before writing [`LiveSignals::beat_pulse`].
     #[must_use]
     pub fn beat_pulse(&self, now: f64) -> f32 {
         self.known
@@ -395,7 +395,7 @@ impl Ear {
     }
 
     /// Writes what it hears into `signals` for clock time `now`, passing beats through the
-    /// shared 3 Hz [`BeatGate`] and bar energy through [`EasedBass`] so room effects never
+    /// shared 3 Hz `BeatGate` and bar energy through `EasedBass` so room effects never
     /// answer more than three beats or bass rises a second.
     pub fn fill(&mut self, signals: &mut LiveSignals, now: f64) {
         let raw_pulse = self.beat_pulse(now);

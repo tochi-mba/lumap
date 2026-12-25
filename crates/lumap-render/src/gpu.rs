@@ -215,6 +215,7 @@ pub struct GpuRenderer {
     pub(super) shared: HashMap<String, String>,
     pub(super) clock: UseClock,
     pub(super) card: crate::gpu_time::CardTimer,
+    pub(super) looks: looks::LookPainter,
     /// How many composite passes have been drawn.
     passes: u64,
     /// Sources whose picture was too big for a texture and that the log has been told of.
@@ -404,6 +405,7 @@ impl GpuRenderer {
         let clear_beam_view = clear_beam.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
             card: crate::gpu_time::CardTimer::new(&device, &queue),
+            looks: looks::LookPainter::new(device.clone(), queue.clone()),
             device,
             queue,
             sampler,
@@ -434,6 +436,18 @@ impl GpuRenderer {
     /// The device this renderer draws with.
     pub fn device(&self) -> &wgpu::Device {
         &self.device
+    }
+
+    /// The look shader painter built once with this renderer.
+    #[must_use]
+    pub fn look_painter(&self) -> &looks::LookPainter {
+        &self.looks
+    }
+
+    /// Plain-words notice when this graphics card refused one or more look shaders.
+    #[must_use]
+    pub fn looks_refused_note(&self) -> Option<&'static str> {
+        self.looks.refused_note()
     }
 
     /// Makes sure the composite named `key` holds `scene` at `width × height`, and readies the

@@ -6,10 +6,15 @@
 //! only (see [`lumap_vision::stereo_pose`]), and lumap says so instead of making one up.
 
 use super::ScanData;
+use lumap_vision::calib::directions::CameraIntrinsics;
+use lumap_vision::calib::trust::{self, Trust};
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::lens::{self, LensDistortion};
 use lumap_vision::stereo_pose::{self, NotKnown, Seen, StereoRoom};
 use std::sync::{Arc, OnceLock};
+
+/// Default one-sigma uncertainty for a guessed phone focal length (as a share of focal length).
+const GUESSED_FOCAL_ERROR: f64 = 0.15;
 
 /// What is known of the room's depth.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,9 +44,12 @@ impl Room3d {
     }
 }
 
-/// A room being worked out on a thread, or done. Not started by default.
+/// A room being worked out on a thread, or done, plus the cached [`Trust`] verdict.
 #[derive(Debug, Default)]
-pub struct RoomJob(OnceLock<Arc<OnceLock<Result<Arc<StereoRoom>, NotKnown>>>>);
+pub struct RoomJob {
+    room: OnceLock<Arc<OnceLock<Result<Arc<StereoRoom>, NotKnown>>>>,
+    trust: OnceLock<Trust>,
+}
 
 impl RoomJob {
     /// Starts `work` on a thread.
@@ -53,7 +61,7 @@ impl RoomJob {
 
     /// Starts `work` unless something was started before.
     fn begin(&self, work: impl FnOnce() -> Result<StereoRoom, NotKnown> + Send + 'static) {
-        self.0.get_or_init(|| {
+        self.room.get_or_init(|| {
             let done = Arc::new(OnceLock::new());
             let theirs = Arc::clone(&done);
             let started = std::thread::Builder::new()
@@ -72,13 +80,33 @@ impl RoomJob {
     /// What is known by now; never waits.
     #[must_use]
     pub fn answer(&self) -> Room3d {
-        match self.0.get().map(|done| done.get()) {
+        match self.room.get().map(|done| done.get()) {
             None => Room3d::OneView,
             Some(None) => Room3d::Working,
             Some(Some(Ok(room))) => Room3d::Known(Arc::clone(room)),
             Some(Some(Err(why))) => Room3d::NotKnown(*why),
         }
     }
+}
+
+/// Judges how much `scan` can know of the room before any size from it is trusted.
+///
+/// With no face outlines or directions supplied yet, this honestly reports
+/// [`trust::Knows::OneFlatWall`] or [`trust::Knows::Nothing`] for single-view or flat scans.
+#[must_use]
+pub fn judge_trust(scan: &ScanData) -> Trust {
+    let lens = scan.lens();
+    let camera = CameraIntrinsics::with_lens(scan.corr.cam_w, scan.corr.cam_h, None, lens.as_ref());
+    trust::judge(&trust::Scan {
+        corr: &scan.corr,
+        lens: lens.as_ref(),
+        rule: None,
+        camera,
+        focal_error: GUESSED_FOCAL_ERROR,
+        up: None,
+        faces: &[],
+        last_time: None,
+    })
 }
 
 /// The room two maps of one projector show. Takes seconds.
@@ -104,6 +132,12 @@ pub fn from_maps(a: &Correspondence, b: &Correspondence) -> Result<StereoRoom, N
 }
 
 impl ScanData {
+    /// What this scan can know of the room, computed once and kept beside `room3d`.
+    #[must_use]
+    pub fn trust(&self) -> Trust {
+        *self.room3d_job.trust.get_or_init(|| judge_trust(self))
+    }
+
     /// The room as this scan's cameras saw it together, kept beside the scan once worked out.
     #[must_use]
     pub fn room3d(self: &Arc<Self>) -> Room3d {
@@ -117,6 +151,7 @@ impl ScanData {
 
     /// The first pair of cameras that says, or why the last one tried does not.
     fn work_out_room(&self) -> Result<StereoRoom, NotKnown> {
+        let _ = self.room3d_job.trust.get_or_init(|| judge_trust(self));
         let mut ids: Vec<&String> = self.views.keys().collect();
         ids.sort();
         let main = Seen {
@@ -248,5 +283,25 @@ mod tests {
             from_maps(&flat(0.0), &flat(4.0)).err(),
             Some(NotKnown::Flat)
         );
+    }
+
+    #[test]
+    fn judge_trust_calls_a_flat_wall_one_flat_wall_and_few_points_nothing() {
+        let flat_scan = scan();
+        let flat_trust = judge_trust(&flat_scan);
+        assert_eq!(flat_trust.knows, trust::Knows::OneFlatWall);
+        assert_eq!(flat_scan.trust(), flat_trust);
+        assert_eq!(flat_trust.knows.says(), "One flat wall: no depth here.");
+
+        let mut sparse = scan();
+        for (i, p) in sparse.corr.proj.iter_mut().enumerate() {
+            if i >= 20 {
+                *p = [f32::NAN; 2];
+            }
+        }
+        let sparse_trust = judge_trust(&sparse);
+        assert_eq!(sparse_trust.knows, trust::Knows::Nothing);
+        assert_eq!(sparse.trust(), sparse_trust);
+        assert_eq!(sparse_trust.infinity, None);
     }
 }

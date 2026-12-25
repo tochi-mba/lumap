@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-core/src/rules/suggest_cards.rs, crates/lumap-core/src/rules/suggest.rs, crates/lumap-core/src/rules/presets.rs, crates/lumap-core/src/bedside_dock.rs, crates/lumap-session/src/state/bedside_dock.rs, crates/lumap-session/src/state/ambient_night.rs, docs/ambient/automations.md, docs/ambient/day-parts.md]
-depends: [night-a-restart-does-not-wake-the-room]
+depends: []
 added: 2026-12-22
 ---
 Found 2026-12-22 by the second readers of crew 3's changes; checked by reading the code then, nothing was run.

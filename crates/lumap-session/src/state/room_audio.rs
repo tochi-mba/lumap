@@ -628,6 +628,10 @@ impl Editor {
     }
 
     fn collect_due_pin_clips(&self, now_s: f64, queued_clips: &mut Vec<QueuedAudioClip>) {
+        // Overdue pins from quiet hours or a sleeping night wait until morning.
+        if self.is_quiet() || self.night_status().asleep {
+            return;
+        }
         let pin_vol = self.grab_config().sound_volume.max(0.5);
         let now_unix = now_s.max(0.0) as u64;
         for pin in &self.project.memory_pins.pins {
@@ -913,3 +917,8 @@ mod ready_tests;
 #[cfg(test)]
 #[path = "room_audio_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "room_audio_night_pin_tests.rs"]
+mod night_pin_tests;

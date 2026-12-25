@@ -1974,7 +1974,6 @@ Staring time (12 to 30 s)
 Stays apart for
 Start
 Start again
-Start again (R)
 Start Evening wind-down
 Start from
 Start from a saved spot
@@ -2622,7 +2621,6 @@ Scan my room for the party
 Scan to join the party
 Show the guests' code
 Use the whole wall for now
-The party is over
 Whatever is playing
 
 # Perform: the show's music and moments
@@ -2835,3 +2833,15 @@ With a controller
 With controllers
 With music
 With no scan
+
+# Plain button, tooltip, and status labels (Waves 3-5)
+Bring wiped paint back
+Copied
+Details
+Drop onto an existing surface
+Find out by itself
+Keys that act live (this list)
+No projector is plugged in
+Put content on new surface
+Toggle movement wakes at night
+Turn hand signs on or off

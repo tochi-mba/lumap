@@ -88,6 +88,10 @@ struct Args {
     #[arg(long, hide = true, global = true)]
     resume_cue: Option<String>,
 
+    /// Where the show clock stood then, in seconds.
+    #[arg(long, hide = true, global = true)]
+    resume_clock: Option<f64>,
+
     /// Blackout was on then.
     #[arg(long, hide = true, global = true)]
     resume_blackout: bool,
@@ -297,13 +301,23 @@ fn resumed(args: &Args) -> Option<editor::Resumed> {
         // `recover` reads the times from the arguments again for the cap on restarts.
         log::info!("lumap started itself again; it also did at {before} (seconds since 1970)");
     }
-    args.resumed_at.map(|_| editor::Resumed {
-        windows: args.resume_window.clone(),
-        show: args.resume_show,
-        cue: args.resume_cue.clone(),
-        blackout: args.resume_blackout,
-        master: args.resume_master,
-        stuck: args.resume_stuck.clone(),
+    args.resumed_at.map(|_| {
+        recover::note_launch_recovery(recover::LaunchRecovery {
+            show: args.resume_show,
+            cue: args.resume_cue.clone(),
+            clock: args.resume_clock,
+            blackout: args.resume_blackout,
+            master: args.resume_master,
+            stuck: args.resume_stuck.clone(),
+        });
+        editor::Resumed {
+            windows: args.resume_window.clone(),
+            show: args.resume_show,
+            cue: args.resume_cue.clone(),
+            blackout: args.resume_blackout,
+            master: args.resume_master,
+            stuck: args.resume_stuck.clone(),
+        }
     })
 }
 
@@ -510,6 +524,7 @@ mod launch_tests {
             windows: vec!["-wall".into()],
             show: true,
             cue: Some("-c1".into()),
+            clock: Some(102.0),
             blackout: true,
             master: Some(-0.2),
             stuck: Some("-x".into()),
@@ -522,6 +537,7 @@ mod launch_tests {
         assert_eq!(args.resume_project, Some(PathBuf::from("-room.toml")));
         assert_eq!(args.resume_window, ["-wall"]);
         assert_eq!(args.resume_cue.as_deref(), Some("-c1"));
+        assert_eq!(args.resume_clock, Some(102.0));
         assert_eq!(args.resume_stuck.as_deref(), Some("-x"));
         assert_eq!(args.resume_master, Some(0.0));
         assert!(args.resume_show && args.resume_blackout && args.new_show);

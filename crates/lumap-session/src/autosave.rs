@@ -164,10 +164,46 @@ pub fn recoverable(project: &Path) -> Option<PathBuf> {
         })
 }
 
+/// Name of lumap's own fallback safety-copy folder inside the settings directory.
+pub const FALLBACK_DIR_NAME: &str = "autosave-fallback";
+
 /// Pure helper computing the fallback autosave folder next to `settings`.
 #[must_use]
 pub fn fallback_dir_from(settings: Option<PathBuf>) -> Option<PathBuf> {
-    Some(settings?.with_file_name("autosave-fallback"))
+    Some(settings?.with_file_name(FALLBACK_DIR_NAME))
+}
+
+/// True when `path` lives directly inside `dir`.
+#[must_use]
+pub fn is_in_fallback_dir_of(path: &Path, dir: &Path) -> bool {
+    path.parent().is_some_and(|p| p == dir)
+}
+
+/// True when `path` lives directly inside lumap's own fallback safety-copy folder.
+#[must_use]
+pub fn is_in_fallback_dir(path: &Path) -> bool {
+    fallback_dir().is_some_and(|dir| is_in_fallback_dir_of(path, &dir))
+}
+
+/// Path for a new session-specific safety copy beside `base`, never overwriting `base` or
+/// any older copy.
+#[must_use]
+pub fn session_copy_path(base: &Path, writer_id: &str) -> PathBuf {
+    let name = base
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    base.with_file_name(format!("{name}.session-{writer_id}.autosave"))
+}
+
+/// Plain-English notice when edits to an opened safety copy are autosaved to a new file beside
+/// it in the safety-copies folder (names the folder, never a full path).
+#[must_use]
+pub fn safety_copy_autosaved_notice(folder_name: &str) -> String {
+    format!(
+        "Safety copy kept in {folder_name}. Your opened copy is unchanged; use Save As to keep \
+         this with your show."
+    )
 }
 
 /// Fallback safety-copy folder inside lumap's own settings folder (`folders.rs`).
@@ -920,8 +956,8 @@ mod tests {
         let plain = Path::new(r"E:\shows\friday.lumap.toml");
         let verbatim = Path::new(r"\\?\E:\shows\friday.lumap.toml");
         assert_eq!(
-            fallback_path_in(dir.path(), plain),
-            fallback_path_in(dir.path(), verbatim),
+            path_key(plain),
+            path_key(verbatim),
             "online canonicalized path and unplugged plain path must hash identically"
         );
         assert_eq!(

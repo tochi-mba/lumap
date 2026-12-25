@@ -234,6 +234,7 @@
           <li class="level-3"><a href="#an-update-will-not-install">An update will not install</a></li>
           <li class="level-2"><a href="#after-a-restart-the-room-did-not-come-back">After a restart the room did not come back</a></li>
           <li class="level-2"><a href="#last-nights-show-did-not-all-come-back">Last night's show did not all come back</a></li>
+          <li class="level-3"><a href="#a-show-will-not-open-at-start-up">A show will not open at start-up</a></li>
           <li class="level-2"><a href="#the-go-live-check">The go-live check</a></li>
           <li class="level-2"><a href="#get-help">Get help</a></li>
         </ul>
@@ -702,6 +703,22 @@ song does not start when the <a class="term" data-term="cue" href="../perform/cu
 hid it. Open the show from <strong>Open a show</strong> instead.</li>
 </ul>
 <p>See <a href="../ambient/after-a-restart.html#the-next-evening">The next evening</a>.</p>
+<h3 id="a-show-will-not-open-at-start-up">A show will not open at start-up <a class="heading-link" href="#a-show-will-not-open-at-start-up" aria-label="Link to: A show will not open at start-up"><span aria-hidden="true">#</span></a></h3>
+<p>If a show fails to open at start-up (double-clicking a file, or <code>lumap show --start-up</code>), lumap
+opens on the welcome page with a card at the top instead of closing quietly. On a show start-up,
+the projector stays dark and the card appears on the laptop screen only.</p>
+<p>The card names the file and explains the problem in plain words:</p>
+<ul>
+<li><strong>The file is not there any more:</strong> it was moved, renamed, or its drive is unplugged. Reconnect
+the drive or press <strong>Choose another show</strong>.</li>
+<li><strong>The file is damaged:</strong> something in it is not written the way lumap writes it. Press <strong>Open the
+autosave</strong> (shown when one is found), <strong>Open an earlier version</strong> (shown when the <code>.history</code>
+folder has a copy), or <strong>Start a new show</strong>.</li>
+<li><strong>This show was made with a newer lumap:</strong> update lumap to open it.</li>
+</ul>
+<p>The broken file is never changed or deleted, and stays in <em>Recent shows</em> marked <em>could not be
+opened</em>. Open <strong>Details</strong> on the card to read or copy the technical message (including the line
+and column when available). The same message is written to the run log.</p>
 <h2 id="the-go-live-check">The go-live check <a class="heading-link" href="#the-go-live-check" aria-label="Link to: The go-live check"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Go live</strong> (<kbd>F10</kbd>) opens <em>Before you go live</em> (<em>Ready to go live</em> when every line is ticked).
 When it is ready the button says <strong>Go live now</strong>. The lines are advice: <strong>Go live anyway</strong> is there

@@ -21,6 +21,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
+#[path = "party_keep.rs"]
+mod keep;
+
 /// The button on the welcome page and in Perform.
 pub const PARTY_NOW: &str = "Party now";
 /// The answer for music from another app, on this computer.
@@ -90,6 +93,10 @@ pub(super) struct PartyUi {
     then: Option<Pending>,
     /// What the Co-Pilot changed in the show that waits, for its Undo there.
     co_pilot: Vec<AssistantEdit>,
+    /// *Keep this show...* was pressed while waiting for the show made to the songs.
+    keep_when_made: bool,
+    /// True once the placeholder has been replaced by the show made to the songs.
+    saw_made_show: bool,
 }
 
 impl PartyUi {
@@ -113,6 +120,8 @@ impl Default for PartyUi {
             dropped: None,
             then: None,
             co_pilot: Vec::new(),
+            keep_when_made: false,
+            saw_made_show: false,
         }
     }
 }
@@ -275,6 +284,8 @@ impl LumapApp {
             return;
         }
         self.party.open = false;
+        self.party.keep_when_made = false;
+        self.party.saw_made_show = false;
         self.co_pilot_leaves_the_show();
         self.party.co_pilot = std::mem::take(&mut self.live.assistant.ledger);
         self.party.back = back;
@@ -384,6 +395,8 @@ impl LumapApp {
             }
         }
         self.party.told = false;
+        self.party.keep_when_made = false;
+        self.party.saw_made_show = false;
         if let Some(name) = kept.as_deref().and_then(Path::file_name) {
             let said = format!(" The party's show is in {}.", name.to_string_lossy());
             self.editor.status.push_str(&said);
@@ -415,89 +428,6 @@ impl LumapApp {
         holds
     }
 
-    /// Asks once what is to become of the changes in the show of a party that was ended from a
-    /// phone, by another show or by closing lumap. Nothing but an answer takes the question away.
-    fn ask_about_dropped(&mut self, ctx: &egui::Context) {
-        let Some(dropped) = &self.party.dropped else {
-            return;
-        };
-        let mut keep = None;
-        egui::Modal::new(egui::Id::unique("lumap-party-dropped"))
-            .frame(crate::theme::modal_frame())
-            .show(ctx, |ui| {
-                ui.set_max_width((ctx.content_rect().width() - 48.0).clamp(280.0, 440.0));
-                ui.heading("The party is over");
-                ui.add_space(4.0);
-                ui.label(format!(
-                    "Its show has changes that are not saved: {}. They are dropped unless you \
-                     keep the party's show. Your own show is not part of this.",
-                    dropped.changed
-                ));
-                if let Some(trouble) = &dropped.trouble {
-                    let said = format!("It could not be saved: {trouble}");
-                    crate::theme::notice(ui, &said, crate::theme::WARNING);
-                }
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    let save = ui
-                        .button(party_over::KEEP_SHOW)
-                        .on_hover_text("Saves the party's show to a file of its own");
-                    if ui.memory(|m| m.focused().is_none()) {
-                        save.request_focus();
-                    }
-                    if save.clicked() {
-                        keep = Some(true);
-                    }
-                    if crate::theme::danger_button(ui, DROP).clicked() {
-                        keep = Some(false);
-                    }
-                });
-            });
-        let done = match keep {
-            Some(true) => self.keep_dropped(),
-            Some(false) => {
-                if let Some(mut dropped) = self.party.dropped.take() {
-                    dropped.show.drop_autosave();
-                }
-                true
-            }
-            None => false,
-        };
-        if done {
-            if let Some(action) = self.party.then.take() {
-                self.request(action);
-            }
-        }
-    }
-
-    /// Saves the show of the party that is over. False, with the question still there and why in
-    /// it, when it could not be.
-    fn keep_dropped(&mut self) -> bool {
-        let Some(mut dropped) = self.party.dropped.take() else {
-            return false;
-        };
-        let at = dropped.show.path.clone();
-        let at = at.or_else(|| self.free_file(&dropped.show.project.name));
-        let saved = at
-            .ok_or_else(|| "there is no folder to save to".to_string())
-            .and_then(|at| dropped.show.save_as(&at).map(|()| at));
-        match saved {
-            Ok(at) => {
-                self.settings.push_recent(&at);
-                self.settings.save();
-                // The show that is open stays the one opened last.
-                self.note_recent();
-                self.editor.status = format!("The party's show is kept in {}.", at.display());
-                true
-            }
-            Err(why) => {
-                dropped.trouble = Some(why);
-                self.party.dropped = Some(dropped);
-                false
-            }
-        }
-    }
-
     /// The answer at the end of a party about what was changed in its show.
     fn heed_what_was_told(&mut self, told: party_over::Told) {
         if told == party_over::Told::Drop {
@@ -524,6 +454,16 @@ impl LumapApp {
         }
         if self.editor.party_on() {
             self.follow_a_late_projector();
+            if lumap_session::party::placeholder_replaced(
+                self.party.saw_made_show,
+                &self.editor.project,
+            ) {
+                self.party.saw_made_show = true;
+                self.editor.dirty = true;
+                if std::mem::take(&mut self.party.keep_when_made) {
+                    self.save_kept_party_show();
+                }
+            }
         } else if self.party.after_scan
             && !self.editor.show_mode
             && self.scan.is_none()
@@ -599,11 +539,19 @@ impl LumapApp {
                         .on_disabled_hover_text("The code is on the wall now.")
                         .clicked();
                     if !kept {
+                        let waiting = self.party.keep_when_made;
                         keep = ui
-                            .button(KEEP)
+                            .add_enabled(
+                                !waiting,
+                                egui::Button::new(if waiting {
+                                    "Will keep once made"
+                                } else {
+                                    KEEP
+                                }),
+                            )
                             .on_hover_text(
-                                "Saves the party's show to a file of its own. Without that it is \
-                                 gone when the party is over.",
+                                "Saves the party's show to a file of its own. Pressed early, \
+                                 keeps the show made to your songs once it exists.",
                             )
                             .clicked();
                     }
@@ -615,7 +563,7 @@ impl LumapApp {
             self.let_guests_in();
         }
         if keep {
-            self.save();
+            self.keep_party_show();
         }
     }
 

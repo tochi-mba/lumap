@@ -135,7 +135,7 @@ fn the_record_key_starts_at_once_and_stops_a_live_show_only_when_pressed_twice()
     h.key_press(Key::R);
     settle(&mut h);
     assert_eq!(h.state().panels.record.phase, Phase::Recording);
-    assert_eq!(h.state().editor.status, "press R again to stop recording");
+    assert_eq!(h.state().editor.status, "Recording. Press R again to stop.");
     // Leaving the show does not end a recording someone started by hand.
     h.state_mut().editor.exit_show_mode();
     settle(&mut h);

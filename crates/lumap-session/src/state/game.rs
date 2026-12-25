@@ -386,7 +386,12 @@ impl Editor {
     }
 
     /// Restarts the built-in game cleanly (Room Breaker at Wave 1, the others' round).
+    /// Refused while Blackout holds the wall.
     pub fn restart_builtin_game(&mut self) {
+        if self.project.blackout {
+            self.status = "Blackout is on: press B before restarting the game.".into();
+            return;
+        }
         let title = self.builtin_game_title();
         let Some(arcade) = &self.game.arcade else {
             return;
@@ -818,7 +823,7 @@ impl Editor {
             input.axis_y = ly;
         }
         input.launch |= south && !self.game.prev_south;
-        input.restart |= start && !self.game.prev_start;
+        // Restart is a 1 s hold on Options/Start in game_pause, never a single tap.
         if let Some((tx, ty)) = pad.touch {
             (input.pointer_x, input.pointer_y) = (Some(tx), Some(ty));
         }

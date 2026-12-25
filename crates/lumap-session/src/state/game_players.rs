@@ -47,7 +47,13 @@ pub struct AwayPlayers {
     /// Their controllers, in the order of their places: those that are not here, or all that
     /// were waited for once the last of them is back.
     ids: Vec<String>,
-    /// What those are called, in one go: "Pad 2 and Pad 3".
+    /// Phone seat cookie IDs when waiting for quiet phone players.
+    phone_seat_ids: Vec<String>,
+    /// True when waiting for quiet phones rather than disconnected controllers.
+    is_phone: bool,
+    /// Seconds remaining until quiet phone seats are given back.
+    seconds_left: Option<u64>,
+    /// What those are called, in one go: "Pad 2 and Pad 3" or "Sam's phone".
     pub name: String,
     /// Which player of the game the first of them is.
     pub place: u8,
@@ -66,6 +72,9 @@ impl AwayPlayers {
     fn new(gone: &[Joined], now: Instant) -> Self {
         let mut away = Self {
             ids: Vec::new(),
+            phone_seat_ids: Vec::new(),
+            is_phone: false,
+            seconds_left: None,
             name: String::new(),
             place: 1,
             flat: false,
@@ -79,6 +88,39 @@ impl AwayPlayers {
         away
     }
 
+    fn for_phones(phones: &[(u8, String, String, u64)], now: Instant) -> Self {
+        let mut away = Self {
+            ids: Vec::new(),
+            phone_seat_ids: Vec::new(),
+            is_phone: true,
+            seconds_left: None,
+            name: String::new(),
+            place: 1,
+            flat: false,
+            since: now,
+            back: None,
+            let_go: false,
+            held: None,
+            said: String::new(),
+        };
+        away.set_phones(phones);
+        away
+    }
+
+    fn set_phones(&mut self, phones: &[(u8, String, String, u64)]) {
+        let names: Vec<&str> = phones.iter().map(|(_, _, n, _)| n.as_str()).collect();
+        self.name = listed(&names);
+        self.ids = phones
+            .iter()
+            .map(|(seat, _, _, _)| format!("phone:{seat}"))
+            .collect();
+        self.phone_seat_ids = phones.iter().map(|(_, id, _, _)| id.clone()).collect();
+        self.place = phones.first().map_or(1, |(seat, _, _, _)| *seat);
+        self.seconds_left = phones.iter().map(|(_, _, _, left)| *left).min();
+        self.flat = false;
+        self.is_phone = true;
+    }
+
     /// `gone` are the ones who are away now.
     fn are(&mut self, gone: &[Joined]) {
         let names: Vec<&str> = gone.iter().map(|j| j.name.as_str()).collect();
@@ -86,6 +128,12 @@ impl AwayPlayers {
         self.ids = gone.iter().map(|j| j.id.clone()).collect();
         self.place = gone.first().map_or(1, |j| j.place);
         self.flat = gone.iter().all(|j| j.low);
+    }
+
+    /// True when the game is waiting for quiet phone players.
+    #[must_use]
+    pub const fn is_phone(&self) -> bool {
+        self.is_phone
     }
 
     /// What the wall and the editor say about them.
@@ -96,6 +144,11 @@ impl AwayPlayers {
         if self.back.is_some() {
             let are = if several { "are" } else { "is" };
             format!("{name} {are} back. The game goes on in a moment.")
+        } else if self.is_phone {
+            let count = self
+                .seconds_left
+                .map_or_else(String::new, |s| format!(" - {s}"));
+            format!("Waiting for {name}{count}")
         } else if self.flat {
             let battery = if several { "batteries" } else { "battery" };
             format!("The {battery} of {name} ran out. The game waits.")
@@ -107,7 +160,17 @@ impl AwayPlayers {
     /// What the wall says: also how to play on without them, when there is somebody who can.
     fn wall_words(&self, others: bool) -> String {
         let words = self.words();
-        if self.back.is_some() || !others {
+        if self.back.is_some() {
+            return words;
+        }
+        if self.is_phone {
+            return if others {
+                format!("{words} ... or hold Cross (A) to play on without.")
+            } else {
+                format!("{words}.")
+            };
+        }
+        if !others {
             return words;
         }
         let what = words.trim_end_matches('.');
@@ -256,11 +319,32 @@ impl Editor {
     }
 
     /// Plays on without the players who went away. When the first of them was Player 1, the
-    /// next one takes that seat.
+    /// next one takes that seat. For quiet phones, gives their seats back at once so Resume
+    /// sticks.
     pub fn play_on_without(&mut self) {
+        let now = self.game.last_tick.unwrap_or_else(Instant::now);
+        self.play_on_without_at(now);
+    }
+
+    fn play_on_without_at(&mut self, now: Instant) {
         let Some(away) = self.game.players.waiting.take() else {
             return;
         };
+        if away.is_phone {
+            for seat_id in &away.phone_seat_ids {
+                self.drop_phone_seat_for_play_without(seat_id, now);
+            }
+            self.clear_wall_of(&away);
+            self.game.paused = false;
+            self.game.release_focus = true;
+            self.remote_dirty = true;
+            self.status = format!(
+                "{} goes on without {}.",
+                self.builtin_game_title(),
+                away.name
+            );
+            return;
+        }
         for id in &away.ids {
             if self.game.pads.find(id).is_none() {
                 self.game.pads.release_seat(id);
@@ -270,6 +354,45 @@ impl Editor {
             self.go_on(&away, "goes on");
         } else {
             self.go_on(&away, &format!("goes on without {}", away.name));
+        }
+    }
+
+    /// Updates or starts the wall wait message for quiet phone players using the same
+    /// [`AwayPlayers`] / [`Self::say_on_the_wall`] path as disconnected controllers.
+    pub(super) fn wait_for_phones(&mut self, phones: &[(u8, String, String, u64)], now: Instant) {
+        if phones.is_empty() {
+            return;
+        }
+        let mut away = if let Some(mut existing) = self
+            .game
+            .players
+            .waiting
+            .take()
+            .filter(AwayPlayers::is_phone)
+        {
+            existing.set_phones(phones);
+            existing
+        } else {
+            AwayPlayers::for_phones(phones, now)
+        };
+        self.game.paused = true;
+        self.status = away.words();
+        self.say_on_the_wall(&mut away, now);
+        self.game.players.waiting = Some(away);
+    }
+
+    /// Clears a phone wait message on the wall without affecting controller waits.
+    pub(super) fn clear_phone_wait(&mut self) {
+        if self
+            .game
+            .players
+            .waiting
+            .as_ref()
+            .is_some_and(AwayPlayers::is_phone)
+        {
+            if let Some(away) = self.game.players.waiting.take() {
+                self.clear_wall_of(&away);
+            }
         }
     }
 
@@ -311,6 +434,7 @@ impl Editor {
     /// Forgets who played: a game starts or ends.
     pub(super) fn new_players(&mut self) {
         self.stop_waiting();
+        self.reset_game_pause();
         self.game.players = GamePlayers::default();
     }
 
@@ -352,6 +476,13 @@ impl Editor {
     /// Holds the running game still while a player's controller is away. Called once a frame,
     /// before the game's step; `launch`: somebody pressed Launch this frame.
     pub(super) fn mind_the_players(&mut self, now: Instant, launch: bool) {
+        if self.sync_game_blackout(now) {
+            return;
+        }
+        self.poll_game_pause_buttons(now);
+        if !self.builtin_game_active() {
+            return;
+        }
         if self.game.players.waiting.is_some() {
             self.wait_for_players(now, launch);
             return;
@@ -416,9 +547,46 @@ impl Editor {
     }
 
     fn wait_for_players(&mut self, now: Instant, launch: bool) {
+        if self
+            .game
+            .players
+            .waiting
+            .as_ref()
+            .is_some_and(AwayPlayers::is_phone)
+        {
+            if !self.game.paused {
+                // A restart (not Resume) cleared `paused` without dropping the phone; clear the
+                // stale wait banner so `check_phone_heartbeats` pauses for it again this tick.
+                if let Some(away) = self.game.players.waiting.take() {
+                    self.clear_wall_of(&away);
+                }
+                return;
+            }
+            let Some(mut away) = self.game.players.waiting.take() else {
+                return;
+            };
+            let mut pads = self.game.pads.pads.iter();
+            let holding = pads
+                .any(|p| p.role.player().is_some() && p.state.buttons.has(GamepadButtons::SOUTH));
+            away.let_go |= !holding;
+            away.held = if holding && away.let_go {
+                away.held.or(Some(now))
+            } else {
+                None
+            };
+            let held_for = away.held.map(|at| now.saturating_duration_since(at));
+            let meant = held_for.is_some_and(|held| held >= HELD);
+            let waited = now.saturating_duration_since(away.since);
+            let alone_in_a_show = self.show_mode && waited >= SHOW_WAITS;
+            self.game.players.waiting = Some(away);
+            if meant || alone_in_a_show {
+                self.play_on_without_at(now);
+            }
+            return;
+        }
         if !self.game.paused {
             // Somebody pressed Resume game.
-            self.play_on_without();
+            self.play_on_without_at(now);
             return;
         }
         let Some(mut away) = self.game.players.waiting.take() else {
@@ -481,7 +649,7 @@ impl Editor {
         self.say_on_the_wall(&mut away, now);
         self.game.players.waiting = Some(away);
         if enough {
-            self.play_on_without();
+            self.play_on_without_at(now);
         }
     }
 

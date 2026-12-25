@@ -421,7 +421,13 @@ impl Editor {
         let Some(mask) = masks.get_mut(mask_idx) else {
             return false;
         };
-        if mask.points.len() <= 3 || vertex_idx >= mask.points.len() {
+        if mask.points.len() <= 3 {
+            self.status =
+                "A cut-out needs three points. To remove the whole cut-out, select it and press Delete."
+                    .into();
+            return false;
+        }
+        if vertex_idx >= mask.points.len() {
             return false;
         }
         mask.points.remove(vertex_idx);
@@ -514,8 +520,12 @@ mod tests {
                 .len(),
             4
         );
-        // Never shrink below 3 vertices.
+        // Never shrink below 3 vertices, and explain why in plain words.
         assert!(ed.delete_mask_vertex("logo", mask_idx, 0));
         assert!(!ed.delete_mask_vertex("logo", mask_idx, 0));
+        assert_eq!(
+            ed.status,
+            "A cut-out needs three points. To remove the whole cut-out, select it and press Delete."
+        );
     }
 }

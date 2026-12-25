@@ -35,32 +35,47 @@ pub(crate) fn quote(c: &mut Ctx<'_, '_>) {
     }
 }
 
-/// The to-do items with a box each, ticked and struck through when done; the last one done ends
-/// in a bloom.
+/// Most to-do items drawn on the wall at once; anything beyond is counted as `"+N more"`.
+const MAX_TODO_SHOWN: usize = 6;
+
+/// The to-do items with a box each, ticked and struck through when done; open items come first
+/// in file order, then done ones if there is room, and `"+N more"` when not all fit. The last
+/// one done ends in a bloom.
 pub(crate) fn todo(c: &mut Ctx<'_, '_>) {
     let file = files::todo_text(&c.cfg.path);
-    let items = todo_items(file.as_deref().unwrap_or(&c.cfg.text));
-    if items.is_empty() {
+    let list = todo_ordered(file.as_deref().unwrap_or(&c.cfg.text), MAX_TODO_SHOWN);
+    if list.items.is_empty() {
         quiet::picture(c);
         return;
     }
     let body = c.body();
-    let shown = items.len().min(6);
+    let (list_area, footer) = if list.more > 0 {
+        let (top, bottom) = body.split_down(0.84, 4.0);
+        (top, Some(bottom))
+    } else {
+        (body, None)
+    };
+    let shown = list.items.len();
     // A row is long: on a strip they stand side by side.
     let cells = match c.arrangement() {
-        Arrangement::Strip => body.cells(shown.max(2), 3.6, GAP),
+        Arrangement::Strip => list_area.cells(shown.max(2), 3.6, GAP),
         _ => Area {
             // On a door the list keeps to its middle.
-            y: body.y + (body.h - body.h.min(body.w * 1.7)) * 0.5,
-            h: body.h.min(body.w * 1.7),
-            ..body
+            y: list_area.y + (list_area.h - list_area.h.min(list_area.w * 1.7)) * 0.5,
+            h: list_area.h.min(list_area.w * 1.7),
+            ..list_area
         }
         .cells_down(shown.max(3), 2.0),
     };
-    for (i, ((done, label), cell)) in items.iter().zip(cells).enumerate() {
+    for (i, ((done, label), cell)) in list.items.iter().zip(cells).enumerate() {
         todo_row(c, i, (*done, label), cell);
     }
-    let all = items.iter().all(|(done, _)| *done);
+    if let Some(area) = footer {
+        let ink = c.soft_ink(0.82);
+        let more = format!("+{} more", list.more);
+        c.words("more", &more, area, (SMALL, LEAST), 0.0, ink);
+    }
+    let all = list.all_done();
     if let Some(x) = c.ending("all done", all, 2.4) {
         c.bloom(body.at(0.5, 0.5), body.w.min(body.h) * 0.5, x);
     }
@@ -201,29 +216,71 @@ fn hours(c: &mut Ctx<'_, '_>, hourly: &[f32], area: Area) {
     }
 }
 
+/// Ordered slice of a to-do list for the wall: open items first in file order, then done
+/// ones if room remains, plus how many items did not fit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TodoList {
+    pub items: Vec<(bool, String)>,
+    pub more: usize,
+    pub open_count: usize,
+    pub total: usize,
+}
+
+impl TodoList {
+    pub(crate) fn all_done(&self) -> bool {
+        self.total > 0 && self.open_count == 0
+    }
+}
+
+fn parse_todo_line(line: &str) -> Option<(bool, String)> {
+    let line = line.trim();
+    if line.is_empty() {
+        return None;
+    }
+    let done = line
+        .strip_prefix("[x]")
+        .or_else(|| line.strip_prefix("[X]"));
+    let open = ["[ ]", "- ", "* "]
+        .iter()
+        .find_map(|mark| line.strip_prefix(mark));
+    let item = match (done, open) {
+        (Some(rest), _) => (true, rest.trim().to_string()),
+        (None, Some(rest)) => (false, rest.trim().to_string()),
+        (None, None) => (false, line.to_string()),
+    };
+    (!item.1.is_empty()).then_some(item)
+}
+
+/// Parses a to-do text with open items first in file order, then done items in file order,
+/// returning at most `limit` items and the count that did not fit.
+#[must_use]
+pub(crate) fn todo_ordered(text: &str, limit: usize) -> TodoList {
+    let mut open = Vec::new();
+    let mut done = Vec::new();
+    for item in text.lines().filter_map(parse_todo_line) {
+        if item.0 {
+            done.push(item);
+        } else {
+            open.push(item);
+        }
+    }
+    let open_count = open.len();
+    let total = open_count + done.len();
+    let items: Vec<(bool, String)> = open.into_iter().chain(done).take(limit).collect();
+    let more = total.saturating_sub(items.len());
+    TodoList {
+        items,
+        more,
+        open_count,
+        total,
+    }
+}
+
 /// The items of a to-do text: one per line, `[x]` marking one done and `[ ]`, `-` or `*`
 /// an open one. At most eight.
 #[must_use]
 pub fn todo_items(text: &str) -> Vec<(bool, String)> {
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(|line| {
-            let done = line
-                .strip_prefix("[x]")
-                .or_else(|| line.strip_prefix("[X]"));
-            let open = ["[ ]", "- ", "* "]
-                .iter()
-                .find_map(|mark| line.strip_prefix(mark));
-            match (done, open) {
-                (Some(rest), _) => (true, rest.trim().to_string()),
-                (None, Some(rest)) => (false, rest.trim().to_string()),
-                (None, None) => (false, line.to_string()),
-            }
-        })
-        .filter(|(_, label)| !label.is_empty())
-        .take(8)
-        .collect()
+    text.lines().filter_map(parse_todo_line).take(8).collect()
 }
 
 /// The weather as typed: `14 C Clear sky` on the first line, hourly temperatures after it.
@@ -278,5 +335,141 @@ pub fn weather(text: &str) -> Weather {
         temp,
         sky: rest.join(" "),
         hourly,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::widget::{render_widget_frame, WidgetTime};
+    use lumap_core::project::{WidgetConfig, WidgetKind};
+
+    #[test]
+    fn forty_todos_with_six_ticked_show_open_first_in_file_order() {
+        let mut lines = Vec::new();
+        for i in 1..=6 {
+            lines.push(format!("[x] Done {i}"));
+        }
+        for i in 1..=34 {
+            lines.push(format!("[ ] Open {i}"));
+        }
+        let text = lines.join("\n");
+        let list = todo_ordered(&text, MAX_TODO_SHOWN);
+        assert_eq!(list.total, 40);
+        assert_eq!(list.open_count, 34);
+        assert_eq!(list.items.len(), 6);
+        assert_eq!(list.more, 34);
+        assert!(!list.all_done());
+        let expected: Vec<(bool, String)> = (1..=6).map(|i| (false, format!("Open {i}"))).collect();
+        assert_eq!(list.items, expected);
+    }
+
+    #[test]
+    fn open_todos_come_first_then_done_with_exact_more_count() {
+        let mut lines = vec![
+            "[x] Done A".to_string(),
+            "[ ] Open 1".to_string(),
+            "[x] Done B".to_string(),
+            "- Open 2".to_string(),
+            "* Open 3".to_string(),
+            "Open 4".to_string(),
+        ];
+        for i in 1..=12 {
+            lines.push(format!("[x] Done extra {i}"));
+        }
+        let list = todo_ordered(&lines.join("\n"), MAX_TODO_SHOWN);
+        assert_eq!(list.total, 18);
+        assert_eq!(list.open_count, 4);
+        assert_eq!(list.more, 12);
+        assert!(!list.all_done());
+        assert_eq!(
+            list.items,
+            vec![
+                (false, "Open 1".into()),
+                (false, "Open 2".into()),
+                (false, "Open 3".into()),
+                (false, "Open 4".into()),
+                (true, "Done A".into()),
+                (true, "Done B".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn all_done_is_true_only_when_no_open_items_remain() {
+        let list = todo_ordered("[x] First\n[X] Second\n[ ]  \n\n", MAX_TODO_SHOWN);
+        assert!(list.all_done());
+        assert_eq!(list.more, 0);
+        assert_eq!(list.total, 2);
+
+        let empty = todo_ordered("  \n[ ]\n[x]\n", MAX_TODO_SHOWN);
+        assert!(!empty.all_done());
+        assert!(empty.items.is_empty());
+        assert_eq!(empty.more, 0);
+    }
+
+    #[test]
+    fn empty_quote_note_and_todo_invent_no_words_on_the_wall() {
+        let font = crate::banner::font();
+        let time = WidgetTime::sample();
+        for kind in [
+            WidgetKind::QuoteOfDay,
+            WidgetKind::MessageBoard,
+            WidgetKind::TodoList,
+        ] {
+            for text in ["", "   \n\t  "] {
+                let mut cfg = WidgetConfig::preset(kind);
+                cfg.text = text.into();
+                cfg.path.clear();
+                let with_font = render_widget_frame(&cfg, 320, 200, &time, None, font.as_ref());
+                let without_font = render_widget_frame(&cfg, 320, 200, &time, None, None);
+                assert_eq!(
+                    with_font.rgba, without_font.rgba,
+                    "{kind:?} with {text:?} drew text instead of its quiet picture"
+                );
+            }
+        }
+        assert_eq!(kinds::quote_for_day("", time.unix, time.utc_offset), None);
+        assert_eq!(
+            kinds::quote_for_day("  \n ", time.unix, time.utc_offset),
+            None
+        );
+    }
+
+    #[test]
+    fn forty_todos_draw_a_footer_for_hidden_items() {
+        let font = crate::banner::font();
+        if font.is_none() {
+            return;
+        }
+        let time = WidgetTime::sample();
+        let mut six = WidgetConfig::preset(WidgetKind::TodoList);
+        six.text = (1..=6)
+            .map(|i| format!("[ ] Open {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut forty = WidgetConfig::preset(WidgetKind::TodoList);
+        forty.text = (1..=6)
+            .map(|i| format!("[x] Done {i}"))
+            .chain((1..=34).map(|i| format!("[ ] Open {i}")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let f_six = render_widget_frame(&six, 448, 288, &time, None, font.as_ref());
+        let f_forty = render_widget_frame(&forty, 448, 288, &time, None, font.as_ref());
+        assert_ne!(f_six.rgba, f_forty.rgba);
+        // The footer band near the bottom contains lit pixels for "+34 more".
+        let mut footer_lit = 0usize;
+        for y in 230..280 {
+            for x in 0..448 {
+                if f_forty.pixel(x, y)[3] > 20 {
+                    footer_lit += 1;
+                }
+            }
+        }
+        assert!(
+            footer_lit > 20,
+            "expected +34 more footer pixels, got {footer_lit}"
+        );
     }
 }

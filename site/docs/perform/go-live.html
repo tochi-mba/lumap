@@ -238,7 +238,7 @@ itself, so a <a class="term" data-term="cue" href="cues.html">cue</a> can light 
 <li><strong>The LIVE LOCK bar</strong>, at the top: the show's name, <strong>BLACKOUT</strong> with <em><a class="term" data-term="press-b-to-bring-the-light-back" href="cues.html">Press B to bring the light
 back</a></em> when blacked out, <strong>Put it back</strong> for a bumped projector, <strong>Record show</strong>, <strong>Hands on</strong> /
 <strong>Hands off</strong>, <strong>Practice wall</strong> and <strong>Unlock editor</strong>.</li>
-<li><strong>The safety bus:</strong> <strong><a class="term" data-term="go" href="cues.html">GO</a></strong>, <strong>Back</strong>, <strong>Stop all</strong>, the countdown, the clock, the fade bar,
+<li><strong>The safety bus:</strong> <strong><a class="term" data-term="go" href="cues.html">GO</a></strong>, <strong>Back</strong>, <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong>, <strong>Take it back</strong> (for 10 seconds after Stop all), <strong>Start again from here</strong> (after that, with the <strong>Show position</strong> scrub), the countdown, the clock, the fade bar,
 <strong>Blackout</strong>, <strong>Master</strong>, <strong>Music level</strong> and the sound meter. The <a href="console.html">console page</a> explains
 each.</li>
 <li><strong>The health pills:</strong> projector, camera, <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a>, OSC, remote, sound and power. Under them is the last
@@ -249,12 +249,13 @@ message from a controller, so you can see a fader arrive.</li>
 <a href="../design/room-effects.html#big-moment-now">big moment</a> on the wall, the songs, the <strong>Setlist</strong> and
 the phone remote with its <a class="term" data-term="qr-code" href="../interactive/phone-remote.html">QR code</a>.</li>
 <li><strong>At the bottom:</strong> how many projector windows are open, and <em>Smooth</em> or how many pictures were missed.</li>
+<li><strong>If a projector is unplugged mid-show:</strong> a persistent notice stays on the laptop console (with a warning icon and <strong>Dismiss</strong>) until you dismiss it or plug the projector back in. It never takes focus and never appears on any projector.</li>
 </ul>
 <h2 id="keys-that-work-while-live">Keys that work while live <a class="heading-link" href="#keys-that-work-while-live" aria-label="Link to: Keys that work while live"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Keys that work while live"><table class="api-table">
 <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
 <tbody>
-<tr><td><kbd>Space</kbd></td><td><a class="term" data-term="go" href="cues.html">GO</a>: fades to the next cue</td></tr>
+<tr><td><kbd>Space</kbd></td><td><a class="term" data-term="go" href="cues.html">GO</a>: fades to the next cue. After Pause, resumes from where it paused instead of skipping</td></tr>
 <tr><td><kbd>B</kbd></td><td><a class="term" data-term="blackout" href="cues.html">Blackout</a> on and off, whatever dialog is open on the laptop. The songs and the ambient sound go silent with it, and run on</td></tr>
 <tr><td><kbd>H</kbd></td><td>Turns hand signs on or off. Zones and Blackout still work</td></tr>
 <tr><td><kbd>A</kbd></td><td>The <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> now, or away, when the show has one</td></tr>

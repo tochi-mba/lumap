@@ -81,7 +81,7 @@ button in Ambient shows that piece's settings, with *Back to Ambient* to return.
   off: it stays in the same place and keeps its name. One of several choices has a ring instead,
   with a dot in the one that is picked.
 - A **card** opens and folds from its whole title.
-- **News** (*Saved*, *Undid*) goes by itself after a few seconds. What **could not be done**
+- **News** (*Saved*, *Undid*) goes by itself after a few seconds. Hovering the output pill shows plain status lines such as *Wall: off*, *Wall: black*, or *Wall: held*. What **could not be done**
   stays, in red and with what to do about it, until you press **Dismiss**.
 
 ## A control that is greyed out

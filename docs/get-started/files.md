@@ -178,6 +178,9 @@ You never need this file, but it is there: `settings.toml` in `%APPDATA%\lumap` 
 - A file another program is holding (a virus scanner or a backup, say) is tried again for about a
   second. If it still cannot be opened, lumap uses the careful settings for that run and writes
   nothing over the file, so the next start reads it again.
+- Each room's saved ambient scene lives in `rooms\<id>\ambient-room.toml` inside the same folder
+  (shows without a `room` id use `default`). An older single `ambient-room.toml` is copied once
+  into `rooms\default\ambient-room.toml` and kept beside `settings.toml` as a backup copy.
 
 ## Safety copies when a folder cannot be written
 
@@ -194,6 +197,12 @@ While you work, lumap keeps a safety copy beside your show as `<name>.autosave`.
 - If you press *Save* while another program (often OneDrive or a virus scanner) holds the file
   open, lumap tries three more times over about a second before telling you to wait or save
   somewhere else.
+- If you open a safety copy from `autosave-fallback` while the show's folder is away, lumap never
+  writes over the copy you opened or any older copy. New edits are autosaved to a new file beside it
+  in `autosave-fallback`, and the status line names that folder. *Save* asks you to use *Save As*;
+  once *Save As* writes and flushes the file you chose, only the new safety copy is removed. If
+  `autosave-fallback` cannot be written either, lumap warns once, keeps saying so in the status
+  line, and asks before closing.
 
 | What happened during a playlist | Where live rig changes are kept | What happens when you close or reopen |
 |---|---|---|

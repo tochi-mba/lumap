@@ -136,6 +136,14 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
             if crate::editor::panels::show_mode::osc_refused_ui::status(ui, editor) {
                 ui.separator();
             }
+            if crate::editor::shortcuts::live_keys::is_live_sound_muted(ui.ctx()) {
+                ui.label(
+                    RichText::new(crate::editor::shortcuts::live_keys::LIVE_MUTED_TEXT)
+                        .color(crate::theme::WARNING)
+                        .small(),
+                );
+                ui.separator();
+            }
             if let Some(mark) = editor.autosave_status_mark() {
                 ui.label(RichText::new(mark).color(crate::theme::WARNING).small());
                 ui.separator();

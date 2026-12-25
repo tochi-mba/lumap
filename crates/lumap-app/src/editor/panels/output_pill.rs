@@ -55,6 +55,20 @@ impl OutputStatus {
         }
     }
 
+    /// Plain-language reading of the wall status for tooltips and accessibility copy.
+    #[must_use]
+    pub fn plain_label(&self) -> String {
+        match self {
+            Self::Blackout => "Wall: black".into(),
+            Self::Off => "Wall: off".into(),
+            Self::Disconnected => "Wall: unplugged".into(),
+            Self::HoldingWall => "Wall: held".into(),
+            Self::LiveFullscreen(disp) => format!("Wall: on ({disp})"),
+            Self::NotFullscreen => "Wall: not full screen".into(),
+            Self::PreviewWindow => "Wall: preview".into(),
+        }
+    }
+
     /// Semantic pill tone matching severity and live status.
     #[must_use]
     pub const fn tone(&self) -> PillTone {
@@ -195,6 +209,7 @@ pub fn pill_and_popover(
 ) {
     let status = classify(editor, monitors);
     let label = status.label();
+    let plain = status.plain_label();
     let compact = if let OutputStatus::LiveFullscreen(display) = &status {
         if display.chars().count() > 18 {
             format!("LIVE: {}...", display.chars().take(15).collect::<String>())
@@ -205,7 +220,7 @@ pub fn pill_and_popover(
         label.clone()
     };
     let pill_r = interactive_pill(ui, &compact, status.tone())
-        .on_hover_text(format!("{label}\n{}", status.hint()));
+        .on_hover_text(format!("{plain}\n{label}\n{}", status.hint()));
     hint_on_hover(&mut state.info_hint, &pill_r, status.hint());
     if pill_r.clicked() {
         state.output_popover_open = !state.output_popover_open;
@@ -635,5 +650,22 @@ mod tests {
             panic!("display button focus sets preview");
         };
         assert_eq!(req.preview.output, "left");
+    }
+
+    #[test]
+    fn plain_labels_describe_every_output_status_without_jargon() {
+        assert_eq!(OutputStatus::Off.plain_label(), "Wall: off");
+        assert_eq!(
+            OutputStatus::LiveFullscreen("Disp 2".into()).plain_label(),
+            "Wall: on (Disp 2)"
+        );
+        assert_eq!(OutputStatus::Blackout.plain_label(), "Wall: black");
+        assert_eq!(OutputStatus::Disconnected.plain_label(), "Wall: unplugged");
+        assert_eq!(OutputStatus::HoldingWall.plain_label(), "Wall: held");
+        assert_eq!(
+            OutputStatus::NotFullscreen.plain_label(),
+            "Wall: not full screen"
+        );
+        assert_eq!(OutputStatus::PreviewWindow.plain_label(), "Wall: preview");
     }
 }

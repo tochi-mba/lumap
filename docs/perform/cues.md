@@ -20,7 +20,7 @@ put them in order, and press GO to go from one to the next.
 1. Make the wall look the way you want it.
 2. Type a **Cue name**, if you want one.
 3. Set **Fade**: how many seconds the change takes.
-4. Press **Keep this look as a new cue**.
+4. Press **Keep this look as a new cue** (or press `C` while not typing in a box or inside an open sheet).
 
 You should see a new card in the **Running order**. It goes in after the cue you had selected. In
 [a list that runs itself](self-running-list.md) it goes where the show is.
@@ -50,10 +50,13 @@ Drag a card by its dots, or right-click it and choose **Move up** or **Move down
 
 | To do this | Press | From another app |
 |---|---|---|
+| Keep the current look as a new cue | **Keep this look as a new cue** or `C` | (editor) |
 | Fade to the next cue | **GO** or `Space` | `/cue/go` |
 | Go to one cue | **GO** on its card | `/cue/<id>/go` |
 | Go back one | **Back** | `/cue/back` |
 | Stop where it is | **Stop all** | `/cue/stop` |
+| Mute all sound until the show ends | `M` (*Sound muted until the show ends*) | (live key) |
+| Mark lyrics at the current beat | `K` (*Mark lyrics*) | (live key) |
 | Make the wall dark | **Blackout** or `B` | `/show/blackout 1` |
 
 - Beside **GO**, "Next:" names the cue that comes. The one that is on carries a *live* pill.

@@ -199,6 +199,7 @@
           <li class="level-2"><a href="#removing-scans-nothing-uses">Removing scans nothing uses</a></li>
           <li class="level-3"><a href="#put-a-removed-scan-back">Put a removed scan back</a></li>
           <li class="level-2"><a href="#photos-kept-with-a-scan">Photos kept with a scan</a></li>
+          <li class="level-2"><a href="#what-a-scan-can-know">What a scan can know</a></li>
           <li class="level-2"><a href="#when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
           <li class="level-2"><a href="#what-counts-as-an-edge">What counts as an edge</a></li>
@@ -410,6 +411,17 @@ well. Stopping a scan, or keeping the old one when it asks, deletes the new phot
 <p><strong>Room on the disk.</strong> lumap starts keeping photos only with 500 MB free. It never waits for the disk
 during a scan: when the disk refuses or falls behind, the photos are given up and the result says so.</p>
 </details>
+<h2 id="what-a-scan-can-know">What a scan can know <a class="heading-link" href="#what-a-scan-can-know" aria-label="Link to: What a scan can know"><span aria-hidden="true">#</span></a></h2>
+<p>Before trusting any size or depth from a scan, lumap says how much the scan could actually measure:</p>
+<ul>
+<li><strong>lumap knows this room's depth and shapes.</strong> Depth, angles between surfaces, and shapes all agree and are checked from more than one direction.</li>
+<li><strong>lumap knows the depth here, but is not sure how the walls lean.</strong> Depth came with help from the last scan, so wall tilt is not guaranteed.</li>
+<li><strong>lumap knows the shape of each surface, but not how far things stand out. Scan from a second place to get depth.</strong> Each face's shape is readable, but there is no reliable depth yet.</li>
+<li><strong>lumap found the surfaces, but nothing in view checks how far they stand out or which way they face. Scan again with one more surface in view that faces another way, like a board stood at an angle.</strong> The view needs a third face turning another way to check the others.</li>
+<li><strong>One flat wall: no depth here.</strong> A bare flat wall still gives a good surface, with nothing extra to do.</li>
+<li><strong>The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker.</strong> Too few clean readings came back to measure the room.</li>
+</ul>
+<p>If a scan contradicts itself, lumap refuses its sizes with <strong>This scan does not agree with itself, so lumap does not trust its sizes.</strong> and offers <strong>Scan again</strong>.</p>
 <h2 id="when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found <a class="heading-link" href="#when-the-end-of-the-light-cannot-be-found" aria-label="Link to: When the end of the light cannot be found"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="room-effect" href="../design/room-effects.html">Room effects</a> fade out before the place where the projector's light ends. When the camera read less than
 5 % of the projector's picture, lumap cannot tell where that is and uses the whole picture, so effects

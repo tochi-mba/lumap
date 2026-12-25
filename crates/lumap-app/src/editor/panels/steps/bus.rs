@@ -178,14 +178,56 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             );
         }
         super::scrub::pause_and_scrub(ui, editor, t, now);
-    } else if !start_times(&editor.project.cues).is_empty()
-        && editor.cues.current.is_some()
-        && ui
-            .small_button("From the top")
-            .on_hover_text("GO the first cue: the show and its music start again")
+    } else if let Some(left) = editor.take_stop_back_remaining(now) {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(250));
+        if ui
+            .button("Take it back")
+            .on_hover_text(format!(
+                "Resume the cues and song from where they stopped ({:.0} s left)",
+                left.ceil().max(1.0)
+            ))
             .clicked()
-    {
-        editor.cue_go(0, now);
+        {
+            editor.take_stop_back(now);
+        }
+        if let Some(t) = editor.stopped_transport() {
+            ui.label(
+                RichText::new(super::show::run_line(&t))
+                    .size(16.0)
+                    .family(crate::theme::strong_family())
+                    .color(crate::theme::MUTED),
+            );
+        }
+    } else {
+        if let Some(t) = editor.stopped_transport() {
+            if ui
+                .button("Start again from here")
+                .on_hover_text("Resume the cues and song from the stopped position")
+                .clicked()
+            {
+                editor.start_again_from_here(now);
+            }
+            ui.label(
+                RichText::new(super::show::run_line(&t))
+                    .size(16.0)
+                    .family(crate::theme::strong_family())
+                    .color(crate::theme::MUTED),
+            );
+            if let Some(song) = &t.song {
+                ui.label(RichText::new(song).weak().small());
+            }
+            stopped_scrub(ui, editor, &t, now);
+        }
+        if !start_times(&editor.project.cues).is_empty()
+            && editor.cues.current.is_some()
+            && ui
+                .small_button("From the top")
+                .on_hover_text("GO the first cue: the show and its music start again")
+                .clicked()
+        {
+            editor.cue_go(0, now);
+        }
     }
     if let Some(fade) = &editor.cues.fade {
         ui.add(
@@ -195,6 +237,40 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
                 .fill(crate::theme::SIGNAL)
                 .text("fading"),
         );
+    }
+}
+
+/// Scrub bar for a stopped show so the operator can move to another place before pressing
+/// *Start again from here*.
+fn stopped_scrub(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    stopped: &super::super::super::state::Transport,
+    now: f64,
+) {
+    let Some(total) = stopped.total.filter(|t| t.is_finite() && *t > 0.0) else {
+        return;
+    };
+    let id = egui::Id::unique("lumap-stopped-show-scrub");
+    let mut at = ui
+        .data(|d| d.get_temp::<f64>(id))
+        .unwrap_or(stopped.elapsed)
+        .clamp(0.0, total);
+    let label = ui.label(RichText::new(super::scrub::SCRUB_LABEL).weak().small());
+    let r = ui
+        .add(
+            egui::Slider::new(&mut at, 0.0..=total)
+                .show_value(false)
+                .trailing_fill(true),
+        )
+        .labelled_by(label.id)
+        .on_hover_text("Move the stopped show to another place before starting again");
+    if r.dragged() {
+        ui.data_mut(|d| d.insert_temp(id, at));
+    }
+    if r.drag_stopped() || (r.changed() && !r.dragged()) {
+        ui.data_mut(|d| d.remove::<f64>(id));
+        editor.seek_show(at, now);
     }
 }
 
@@ -829,5 +905,81 @@ mod tests {
         let tok = e.remote.as_ref().unwrap().token().clone();
         assert!(!health[0].more.contains(&tok));
         assert!(!health[0].more.contains("?token="));
+    }
+
+    #[test]
+    fn stop_all_offers_take_it_back_then_start_again_and_scrub() {
+        use egui_kittest::kittest::Queryable;
+        use lumap_core::cues::Cue;
+        use std::collections::BTreeMap;
+
+        let out = lumap_sources::audio::player::FakeOut::new(0.0);
+        let mut e = Editor::new(demo_project(), None);
+        e.jukebox = lumap_session::jukebox::Jukebox::new(Arc::new(out.clone()));
+        e.project.soundtrack.tracks = vec![lumap_core::soundtrack::Track {
+            path: "a.flac".into(),
+            title: "Opening".into(),
+            seconds: 180.0,
+        }];
+        e.project.cues = vec![
+            Cue {
+                id: "c1".into(),
+                name: "Part 1".into(),
+                fade_seconds: 0.0,
+                follow_seconds: Some(120.0),
+                wait_for_go: false,
+                role: None,
+                values: BTreeMap::new(),
+            },
+            Cue {
+                id: "c2".into(),
+                name: "Part 2".into(),
+                fade_seconds: 0.0,
+                follow_seconds: None,
+                wait_for_go: false,
+                role: None,
+                values: BTreeMap::new(),
+            },
+        ];
+        e.cue_go(0, 0.0);
+        out.set_now(0.0);
+        e.tick_cues(0.0);
+        out.set_now(102.0);
+        e.tick_cues(102.0);
+
+        let now = Arc::new(std::sync::Mutex::new(102.0_f64));
+        let now_ui = Arc::clone(&now);
+        let mut h = egui_kittest::Harness::new_ui_state(
+            move |ui, editor: &mut Editor| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                let t = *now_ui.lock().unwrap();
+                ui.horizontal_wrapped(|ui| transport(ui, editor, t));
+            },
+            e,
+        );
+        h.run_steps(2);
+        h.get_by_label("Stop all").click();
+        h.run_steps(2);
+        assert_eq!(h.state().status, "Stopped at 1:42. Take it back?");
+        assert!(h.query_by_label("Take it back").is_some());
+
+        // Clicking Take it back resumes cues and song from 1:42.
+        h.get_by_label("Take it back").click();
+        h.run_steps(2);
+        assert!(h.state().show_running());
+        assert!(h.state().jukebox.playing());
+        assert!((h.state().transport(102.0).unwrap().elapsed - 102.0).abs() < 1e-6);
+
+        // Stop again and wait past 10 s: Start again from here + scrub appear.
+        h.get_by_label("Stop all").click();
+        *now.lock().unwrap() = 113.0;
+        h.run_steps(2);
+        assert!(h.query_by_label("Take it back").is_none());
+        assert!(h.query_by_label("Start again from here").is_some());
+        assert!(h.query_by_label(super::super::scrub::SCRUB_LABEL).is_some());
     }
 }

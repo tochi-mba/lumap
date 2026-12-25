@@ -315,6 +315,28 @@ if the watching camera stops; plain <a class="term" data-term="http" href="../..
 local proxy with 2 s password-store timeouts and redirect refusal; Lab/<a class="term" data-term="mcp" href="../../developers/mcp.html">MCP</a> pause and per-assistant
 revoke stop edits immediately; and autosave backs off (5 s to 5 min) into lumap's own folder
 while Save retries files held briefly by OneDrive or antivirus.</li>
+<li>Safer start-up, night mode, and live keys: broken or missing shows open a <strong><a class="term" data-term="could-not-open" href="../troubleshooting.html">Could not open</a></strong>
+recovery card instead of exiting silently; opened safety copies keep autosaving beside themselves
+until Save As; Night mode stays asleep across restarts and eases morning in over 60 seconds (with
+<strong><a class="term" data-term="movement-wakes-the-room-at-night" href="../../ambient/day-parts.html">Movement wakes the room at night</a></strong> off by default); camera rows gain IR <strong><a class="term" data-term="night-vision" href="../../rig/camera.html">Night vision</a></strong>
+detection groundwork; live keys read from one table (<kbd>M</kbd> unsaved mute, <kbd>R</kbd> recording notice, <kbd>K</kbd>
+lyrics, working <kbd>C</kbd> cue capture); modal sheets consume <kbd>Escape</kbd> while live <kbd>B</kbd> Blackout always
+wins; and <kbd>Delete</kbd> asks before removing a projector and reopens its window on Undo.</li>
+<li>Soft lights, to-dos, and <a class="term" data-term="library" href="../../design/library.html">Library</a> polish: soft lights always start soft and update immediately
+when you drag <a class="term" data-term="warmth" href="../../design/library.html#light-and-set-up">Warmth</a> or Soft edge; to-do lists keep open items first with a <code>&quot;+N more&quot;</code> footer;
+double-clicking a Library tile leaves it on; dropping a tile on empty canvas creates a surface
+in one undo step; <kbd>Ctrl+K</kbd> finds looks by occasion and adds <code>&quot;Put it on the wall&quot;</code>; and the
+Kept page explains how to see your show again tomorrow.</li>
+<li>Games safety, Stop recovery, crash and restart <a class="term" data-term="blackout" href="../../perform/cues.html">Blackout</a>, and per-room ambient: ending a game
+while Share is held opens no microphone; lost phones stay named on the wall without silent
+resume when Blackout lifts; <em><a class="term" data-term="stop-all" href="../../perform/cues.html">Stop all</a></em> offers <strong><a class="term" data-term="take-it-back" href="../../perform/go-live.html">Take it back</a></strong> for 10 seconds (or <kbd>Ctrl+Z</kbd>) and
+<strong>Start again from here</strong> afterwards; unplugged projectors show a persistent non-modal notice
+on the laptop only; pressing <em>Keep this show...</em> early in a party keeps the show made to your
+songs; live <kbd>Ctrl+S</kbd> saves design only and never writes Blackout to <code>.lumap.toml</code>; crashes hold
+black and ask to <strong><a class="term" data-term="carry-on" href="../../perform/go-live.html">Carry on</a></strong> (Enter) or <strong>Stay here</strong> (Escape) at the show clock; Blackout held
+across a computer restart stays dark (asking first after 24 hours); each room keeps its own
+<code>rooms/&lt;id&gt;/ambient-room.toml</code> with one-time backup migration; and finished scans show how much
+the scan can know with a distinct shape icon and folded <strong><a class="term" data-term="room-measurement-details" href="../../rig/scan-details.html">Room measurement details</a></strong>.</li>
 </ul>
 <h2 id="0161-seven-new-looks">0.16.1: seven new looks <a class="heading-link" href="#0161-seven-new-looks" aria-label="Link to: 0.16.1: seven new looks"><span aria-hidden="true">#</span></a></h2>
 <p>They are in Design's <strong><a class="term" data-term="library" href="../../design/library.html">Library</a></strong>, with the other looks.</p>

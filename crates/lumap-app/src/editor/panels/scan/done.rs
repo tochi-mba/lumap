@@ -20,6 +20,8 @@ use std::time::Instant;
 mod next_look_decide;
 #[path = "next_look_ui.rs"]
 mod next_look_ui;
+#[path = "trust_ui.rs"]
+mod trust_ui;
 
 /// The found surfaces start drawing in this long after the results show, one this long after
 /// the other, each taking this long (seconds).
@@ -88,6 +90,7 @@ pub(super) fn show(
     }
     let mut next_look = next_look_ui::Said::default();
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
+        trust_ui::show(ui, &scan, editor.show_mode, actions);
         let (did, said) = result(ui, editor, session, &scan, max_h, ui_state, actions);
         next_look = said;
         if let Some(pressed) = next_look.pressed.take() {

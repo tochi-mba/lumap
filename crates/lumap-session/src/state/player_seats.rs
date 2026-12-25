@@ -39,6 +39,7 @@ pub struct PhoneGamePacket {
 #[derive(Debug, Clone)]
 struct SeatInputState {
     seat_id: String,
+    player_name: Option<String>,
     steer_x: f32,
     steer_y: f32,
     pointer_x: Option<f32>,
@@ -54,6 +55,7 @@ impl SeatInputState {
     fn new(seat_id: String, now: Instant) -> Self {
         Self {
             seat_id,
+            player_name: None,
             steer_x: 0.0,
             steer_y: 0.0,
             pointer_x: None,
@@ -64,6 +66,12 @@ impl SeatInputState {
             last_heartbeat: now,
             seq_guard: SeqGuard::new(),
         }
+    }
+
+    fn display_name(&self, seat: u8) -> String {
+        self.player_name
+            .as_deref()
+            .map_or_else(|| format!("Phone {seat}"), |name| format!("{name}'s phone"))
     }
 
     fn decay_if_late(&mut self, now: Instant) {
@@ -208,6 +216,41 @@ fn heartbeat_timeout() -> Duration {
 }
 
 impl Editor {
+    /// Sets the friendly player name shown on the wall if a phone seat goes quiet (for example
+    /// `"Sam"` displays as `"Sam's phone"`).
+    pub fn set_phone_seat_name(&mut self, seat_id: &str, name: &str) {
+        let trimmed = name.trim();
+        let clean = (!trimmed.is_empty()).then(|| trimmed.to_string());
+        with_seats_mut(self.session_id, |hub| {
+            if let Some(st) = hub.inputs.values_mut().find(|i| i.seat_id == seat_id) {
+                st.player_name = clean;
+            }
+        });
+    }
+
+    /// Drops a quiet phone seat immediately for *Play without* / *Resume game* so the resume
+    /// sticks instead of re-pausing on the next tick.
+    pub(super) fn drop_phone_seat_for_play_without(&mut self, seat_id: &str, now: Instant) {
+        with_seats_mut(self.session_id, |hub| {
+            let seat = hub.lobby.seat_of(seat_id).map(|e| e.seat);
+            hub.lobby.leave(seat_id);
+            hub.crowd_heard.remove(seat_id);
+            if let Some(s) = seat {
+                hub.inputs.remove(&s);
+            } else {
+                hub.inputs.retain(|_, st| st.seat_id != seat_id);
+            }
+            if hub.inputs.is_empty()
+                || hub
+                    .inputs
+                    .values()
+                    .all(|i| now.saturating_duration_since(i.last_heartbeat) < heartbeat_timeout())
+            {
+                hub.paused_by_phone_timeout = false;
+            }
+        });
+    }
+
     /// Makes a pause that is in place for a quiet phone the owner's own: it then ends only when
     /// the owner resumes, not when the phone comes back. Returns whether there was one.
     pub(super) fn owner_takes_phone_pause(&mut self) -> bool {
@@ -380,13 +423,15 @@ impl Editor {
         }
         let seat = joined.seat;
 
-        let accepted = with_seats_mut(self.session_id, |hub| {
+        let (accepted, phone_resumed) = with_seats_mut(self.session_id, |hub| {
             hub.lobby.heartbeat(seat_id, now_s);
             hub.inputs
                 .entry(seat)
                 .or_insert_with(|| SeatInputState::new(seat_id.to_string(), now))
                 .last_heartbeat = now;
-            if hub.paused_by_phone_timeout
+            let mut resumed = false;
+            if !self.project.blackout
+                && hub.paused_by_phone_timeout
                 && hub
                     .inputs
                     .values()
@@ -394,12 +439,13 @@ impl Editor {
             {
                 hub.paused_by_phone_timeout = false;
                 self.game.paused = false;
+                resumed = true;
             }
             let Some(input) = hub.inputs.get_mut(&seat) else {
-                return false;
+                return (false, resumed);
             };
             if !pkt.heartbeat && !input.seq_guard.accept(pkt.seq) {
-                return false;
+                return (false, resumed);
             }
             let hold_until = now + decay_duration();
             if let Some(s) = pkt.steer.filter(|v| v.is_finite()) {
@@ -425,8 +471,11 @@ impl Editor {
             if pkt.launch {
                 input.launch = true;
             }
-            true
+            (true, resumed)
         });
+        if phone_resumed {
+            self.clear_phone_wait();
+        }
 
         if !accepted {
             return Ok(false);
@@ -589,8 +638,10 @@ impl Editor {
         let release_after = Duration::from_secs_f32(PHONE_SEAT_RELEASE_SECS);
         let paused_by_someone_else = self.game.paused;
         let between_rounds = self.builtin_game_hud().is_some_and(|h| h.game_over);
-        let (away, released, resumed) = with_seats_mut(self.session_id, |hub| {
-            if (paused_by_someone_else || between_rounds) && !hub.paused_by_phone_timeout {
+        let (away_info, released, resumed) = with_seats_mut(self.session_id, |hub| {
+            if self.project.blackout
+                || ((paused_by_someone_else || between_rounds) && !hub.paused_by_phone_timeout)
+            {
                 for st in hub.inputs.values_mut() {
                     st.last_heartbeat = st.last_heartbeat.max(now);
                 }
@@ -614,16 +665,23 @@ impl Editor {
                     hub.lobby.leave(&st.seat_id);
                 }
             }
-            let mut away: Vec<u8> = hub
+            let mut away_info: Vec<(u8, String, String, u64)> = hub
                 .inputs
                 .iter()
                 .filter(|(_, st)| now.saturating_duration_since(st.last_heartbeat) >= timeout)
-                .map(|(&seat, _)| seat)
+                .map(|(&seat, st)| {
+                    let silent = now
+                        .saturating_duration_since(st.last_heartbeat)
+                        .as_secs_f32();
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let left = (PHONE_SEAT_RELEASE_SECS - silent).max(0.0).ceil() as u64;
+                    (seat, st.seat_id.clone(), st.display_name(seat), left)
+                })
                 .collect();
-            away.sort_unstable();
-            if !away.is_empty() {
+            away_info.sort_unstable_by_key(|(seat, ..)| *seat);
+            if !away_info.is_empty() {
                 hub.paused_by_phone_timeout = true;
-                (away, released, false)
+                (away_info, released, false)
             } else if hub.paused_by_phone_timeout {
                 hub.paused_by_phone_timeout = false;
                 (Vec::new(), released, true)
@@ -637,12 +695,12 @@ impl Editor {
             );
             self.remote_dirty = true;
         }
-        if !away.is_empty() {
-            self.game.paused = true;
-            let first = away[0];
-            self.status = format!("Phone {first} went away. The game waits.");
+        let away: Vec<u8> = away_info.iter().map(|(seat, ..)| *seat).collect();
+        if !away_info.is_empty() {
+            self.wait_for_phones(&away_info, now);
             self.remote_dirty = true;
         } else if resumed {
+            self.clear_phone_wait();
             self.game.paused = false;
             self.status = format!("{} goes on.", self.builtin_game_title());
             self.remote_dirty = true;
@@ -723,278 +781,5 @@ mod round_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_control::web::RemoteCommand;
-    use lumap_core::project::demo_project;
-
-    #[test]
-    fn two_cookies_move_independent_cursors_third_copied_link_gets_own_seat_and_guest_restart_rejected(
-    ) {
-        let mut e = Editor::new(demo_project(), None);
-        e.start_room_game(GameKind::LightChase);
-        let t0 = Instant::now();
-        e.reset_phone_seats(GameKind::LightChase, 0.0);
-
-        let j1 = e.join_phone_seat("cookie-a", false, t0, 1.0);
-        let j2 = e.join_phone_seat("cookie-b", false, t0, 2.0);
-        let j3 = e.join_phone_seat("cookie-c", false, t0, 3.0);
-        assert_eq!((j1.seat, j2.seat, j3.seat), (1, 2, 3));
-        assert!(j1.is_host && !j2.is_host && !j3.is_host);
-        assert_ne!(j1.rgb, j2.rgb);
-        assert_ne!(j2.rgb, j3.rgb);
-
-        let pkt = |steer: Option<f32>, steer_y: Option<f32>, seq: u64| PhoneGamePacket {
-            steer,
-            steer_y,
-            seq: Some(seq),
-            ..Default::default()
-        };
-        let mut launch_pkt = pkt(None, None, 1);
-        launch_pkt.launch = true;
-        assert!(e
-            .apply_phone_seat_input("cookie-a", false, launch_pkt, t0, 3.1)
-            .unwrap());
-
-        assert!(e
-            .apply_phone_seat_input("cookie-a", false, pkt(Some(-1.0), None, 2), t0, 3.2)
-            .unwrap());
-        assert!(e
-            .apply_phone_seat_input("cookie-b", false, pkt(Some(1.0), None, 1), t0, 3.2)
-            .unwrap());
-        assert!(e
-            .apply_phone_seat_input("cookie-c", false, pkt(Some(0.5), Some(1.0), 1), t0, 3.2)
-            .unwrap());
-        // Stale packet on cookie-a (seq 1 <= 2) must NOT overwrite steer = -1.0.
-        assert!(!e
-            .apply_phone_seat_input("cookie-a", false, pkt(Some(1.0), None, 1), t0, 3.25)
-            .unwrap());
-
-        let mut frame = ArcadeInput::default();
-        e.merge_phone_seats_input(t0 + Duration::from_millis(50), &mut frame);
-        assert!((frame.axis_x + 1.0).abs() < 1e-5);
-        assert!((frame.player2.unwrap().axis_x - 1.0).abs() < 1e-5);
-        assert!((frame.more[0].unwrap().axis_x - 0.5).abs() < 1e-5);
-        assert!((frame.more[0].unwrap().axis_y - 1.0).abs() < 1e-5);
-
-        // 0.2 s center decay on late network.
-        let mut decayed = ArcadeInput::default();
-        e.merge_phone_seats_input(t0 + Duration::from_millis(250), &mut decayed);
-        assert!(decayed.axis_x.abs() < 1e-5);
-        assert!(decayed.player2.is_none());
-
-        // Non-host guest restart must be rejected.
-        let err = e
-            .apply_phone_seat_input(
-                "cookie-b",
-                false,
-                PhoneGamePacket {
-                    restart: true,
-                    seq: Some(2),
-                    ..Default::default()
-                },
-                t0,
-                3.5,
-            )
-            .unwrap_err();
-        assert!(err.contains("host"));
-
-        // Host restart succeeds.
-        assert!(e
-            .apply_phone_seat_input(
-                "cookie-a",
-                false,
-                PhoneGamePacket {
-                    restart: true,
-                    seq: Some(3),
-                    ..Default::default()
-                },
-                t0,
-                3.6
-            )
-            .unwrap());
-    }
-
-    #[test]
-    fn twenty_second_empty_join_shows_wifi_hint_and_missing_heartbeat_pauses_at_three_seconds() {
-        let mut e = Editor::new(demo_project(), None);
-        e.start_room_game(GameKind::LightChase);
-        let t0 = Instant::now();
-        e.reset_phone_seats(GameKind::LightChase, 10.0);
-
-        assert_eq!(e.phone_join_diagnostic(25.0), None);
-        let hint = e.phone_join_diagnostic(30.5).unwrap();
-        assert!(hint.contains("Is the phone on the same Wi-Fi?"));
-
-        e.join_phone_seat("p1", false, t0, 31.0);
-        assert_eq!(e.phone_join_diagnostic(32.0), None);
-        assert!(e
-            .check_phone_heartbeats(t0 + Duration::from_secs(2))
-            .is_empty());
-        assert_eq!(
-            e.check_phone_heartbeats(t0 + Duration::from_secs(3)),
-            vec![1]
-        );
-        assert!(e.game.paused);
-
-        // Heartbeat resumes play cleanly.
-        assert!(e
-            .apply_phone_seat_input(
-                "p1",
-                false,
-                PhoneGamePacket {
-                    heartbeat: true,
-                    ..Default::default()
-                },
-                t0 + Duration::from_millis(3100),
-                34.1
-            )
-            .unwrap());
-        assert!(!e.game.paused);
-
-        // Quiet again: the game waits, and the waiting runs through the game's own tick while
-        // paused, until the phone gives its seat back and the game goes on without it.
-        let quiet_from = t0 + Duration::from_millis(3100);
-        e.tick_builtin_game(quiet_from + Duration::from_secs(4), ArcadeInput::default());
-        assert!(e.game.paused, "a phone quiet for 4 s is waited for");
-        assert_eq!(e.phone_seat_map().get("p1"), Some(&1));
-        e.tick_builtin_game(quiet_from + Duration::from_secs(19), ArcadeInput::default());
-        assert!(e.game.paused, "still within its 20 s");
-        e.tick_builtin_game(quiet_from + Duration::from_secs(20), ArcadeInput::default());
-        assert!(!e.game.paused, "the game goes on without the quiet phone");
-        assert!(e.phone_seat_map().is_empty());
-        assert!(e.phone_seats_snapshot(60.0).is_empty());
-    }
-
-    fn remote_join(e: &mut Editor, seat_id: &str) {
-        e.run_remote_command(
-            RemoteCommand::GameJoin {
-                seat_id: seat_id.into(),
-                is_full: false,
-            },
-            1.0,
-        )
-        .unwrap();
-    }
-
-    fn remote_heartbeat(e: &mut Editor, seat_id: &str) {
-        e.run_remote_command(
-            RemoteCommand::GameInput {
-                steer: None,
-                pointer_x: None,
-                launch: false,
-                restart: false,
-                steer_y: None,
-                pointer_y: None,
-                seat_id: Some(seat_id.into()),
-                seq: None,
-                heartbeat: true,
-                is_full: false,
-            },
-            2.0,
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn a_quiet_phone_gives_its_seat_back_and_the_waiting_phone_plays() {
-        let mut e = Editor::new(demo_project(), None);
-        // One seat: Room Breaker is a one-player game, so the second phone waits in the crowd.
-        e.start_room_game(GameKind::RoomBreaker);
-        remote_join(&mut e, "quiet");
-        let t0 = Instant::now();
-        remote_heartbeat(&mut e, "waiting");
-        assert_eq!(e.phone_seat_map().get("quiet"), Some(&1));
-        assert_eq!(e.phone_crowd_count(), 1);
-
-        e.tick_builtin_game(t0 + Duration::from_secs(4), ArcadeInput::default());
-        assert!(e.game.paused, "the quiet phone is waited for");
-
-        // Restart by hand: the next tick waits for the phone again, it is within its 20 s.
-        e.restart_builtin_game();
-        assert!(!e.game.paused);
-        e.tick_builtin_game(t0 + Duration::from_secs(5), ArcadeInput::default());
-        assert!(
-            e.game.paused,
-            "restart alone does not forget a phone that may come back"
-        );
-
-        // Ticks go on while paused; at 20 s of silence the seat is given back.
-        e.tick_builtin_game(t0 + Duration::from_secs(21), ArcadeInput::default());
-        assert!(
-            !e.game.paused,
-            "the game no longer waits for the quiet phone"
-        );
-        assert!(!e.phone_seat_map().contains_key("quiet"));
-        e.tick_builtin_game(t0 + Duration::from_secs(22), ArcadeInput::default());
-        assert!(!e.game.paused, "and does not pause for it again");
-
-        // The phone that waited in the crowd takes the seat with its next packet.
-        remote_heartbeat(&mut e, "waiting");
-        assert_eq!(e.phone_seat_map().get("waiting"), Some(&1));
-        assert_eq!(e.phone_crowd_count(), 0);
-        assert!(e.is_phone_host("waiting", false));
-
-        // The quiet phone coming back is a new player: it waits now, the seat is taken.
-        remote_heartbeat(&mut e, "quiet");
-        assert_eq!(e.phone_crowd_count(), 1);
-        assert_eq!(e.phone_seat_map().get("waiting"), Some(&1));
-    }
-
-    #[test]
-    fn a_game_the_owner_paused_stays_paused_however_long_the_phones_are_down() {
-        let mut e = Editor::new(demo_project(), None);
-        e.start_room_game(GameKind::RoomBreaker);
-        let t0 = Instant::now();
-        remote_join(&mut e, "player");
-        e.tick_builtin_game(t0, ArcadeInput::default());
-        assert!(!e.game.paused);
-
-        // The owner pauses for a break; the phone is put down and goes quiet.
-        e.pause_builtin_game(true);
-        for s in [1, 4, 10, 21, 25, 60] {
-            e.tick_builtin_game(t0 + Duration::from_secs(s), ArcadeInput::default());
-            assert!(
-                e.builtin_game_paused(),
-                "still paused by the owner at {s} s"
-            );
-        }
-        assert_eq!(
-            e.phone_seat_map().get("player"),
-            Some(&1),
-            "no phone is timed out while the owner has paused"
-        );
-
-        // The owner resumes: the phone's clock starts again from here, so the game neither
-        // waits for it straight away nor takes its seat.
-        e.pause_builtin_game(false);
-        e.tick_builtin_game(t0 + Duration::from_secs(61), ArcadeInput::default());
-        assert!(!e.game.paused, "a fresh 3 s from the resume");
-        e.tick_builtin_game(t0 + Duration::from_secs(64), ArcadeInput::default());
-        assert!(
-            e.game.paused,
-            "quiet 3 s after the resume: waited for again"
-        );
-        assert_eq!(e.phone_seat_map().get("player"), Some(&1));
-    }
-
-    #[test]
-    fn the_owner_pausing_while_the_game_waits_for_a_phone_makes_the_pause_theirs() {
-        let mut e = Editor::new(demo_project(), None);
-        e.start_room_game(GameKind::RoomBreaker);
-        let t0 = Instant::now();
-        remote_join(&mut e, "player");
-        e.tick_builtin_game(t0 + Duration::from_secs(4), ArcadeInput::default());
-        assert!(e.game.paused, "waiting for the quiet phone");
-
-        e.pause_builtin_game(true);
-        // The phone comes back: only the owner's Resume ends the pause now.
-        remote_heartbeat(&mut e, "player");
-        e.tick_builtin_game(t0 + Duration::from_secs(5), ArcadeInput::default());
-        assert!(e.builtin_game_paused());
-        e.tick_builtin_game(t0 + Duration::from_secs(30), ArcadeInput::default());
-        assert!(e.builtin_game_paused(), "nor every seat being given back");
-        e.pause_builtin_game(false);
-        assert!(!e.game.paused);
-    }
-}
+#[path = "player_seats_tests.rs"]
+mod tests;

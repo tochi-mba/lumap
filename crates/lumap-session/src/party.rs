@@ -10,12 +10,89 @@ use std::path::{Path, PathBuf};
 
 /// What the show of a party is called.
 pub const PARTY_NAME: &str = "Party";
+/// End-of-party prompt heading when tonight's show has unsaved changes or a made show.
+pub const KEEP_TONIGHTS_SHOW: &str = "Keep tonight's show?";
+/// Affirmative label paired with [`KEEP_TONIGHTS_SHOW`].
+pub const KEEP_ACTION: &str = "Keep";
+/// Dismissive label paired with [`KEEP_TONIGHTS_SHOW`].
+pub const LET_IT_GO: &str = "Let it go";
 /// How long the guests' code stays on the wall, in seconds.
 pub const CODE_SECONDS: f64 = 20.0;
 /// How long it has to be quiet before the look on the wall waits for the music, in seconds.
 pub const QUIET_SECONDS: f64 = 20.0;
 /// What the party's own surfaces show until a look covers them.
 const BLACK: &str = "party-black";
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// True when the party show has been made to its soundtrack (no longer the initial placeholder).
+#[must_use]
+pub fn party_show_is_made(project: &Project) -> bool {
+    !project.soundtrack.is_empty() && project.beatmap.made_from.is_some()
+}
+
+/// True while a song-based party is still waiting for the show made to its songs.
+#[must_use]
+pub fn party_songs_pending(project: &Project) -> bool {
+    !project.outside_music && !project.soundtrack.is_empty() && project.beatmap.made_from.is_none()
+}
+
+/// True on the transition from the placeholder show to the show made to the songs.
+#[must_use]
+pub fn placeholder_replaced(was_made: bool, current: &Project) -> bool {
+    !was_made && party_show_is_made(current)
+}
+
+/// Status line shown once a party show has been saved under `name`.
+#[must_use]
+pub fn party_keep_status(name: &str) -> String {
+    format!("Kept as {name}")
+}
+
+/// Default name for a kept party show on a calendar day, e.g. `"Party 22 December"`.
+#[must_use]
+pub fn kept_party_name_for_date(day: u32, month: u32) -> String {
+    let idx = month.saturating_sub(1) as usize;
+    let month_name = MONTHS.get(idx).copied().unwrap_or("January");
+    format!("{PARTY_NAME} {day} {month_name}")
+}
+
+/// Default name for a kept party show using the current UTC date.
+#[must_use]
+pub fn kept_party_name_now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    let (day, month) = utc_day_month(secs);
+    kept_party_name_for_date(day, month)
+}
+
+/// Converts Unix timestamp seconds to UTC `(day, month)` using civil-from-days arithmetic.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn utc_day_month(unix_secs: i64) -> (u32, u32) {
+    let z = unix_secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (day, month)
+}
 
 /// The room `project` maps, its show left out; `base` is the folder its scans are named from.
 /// `None` when it has no surface to put a show on.
@@ -174,5 +251,37 @@ mod tests {
         assert_eq!(room.camera.views.len(), 1);
         assert_eq!(room.camera.views[0].id, "side-dim");
         assert!(room.camera.views[0].beam_dimming);
+    }
+
+    #[test]
+    fn placeholder_and_made_show_transitions_and_keep_naming() {
+        let mut p = demo_project();
+        p.outside_music = false;
+        assert!(
+            !party_songs_pending(&p),
+            "a songless party must never latch keep-when-made"
+        );
+        assert!(!party_show_is_made(&p));
+        assert!(!placeholder_replaced(false, &p));
+
+        p.soundtrack.tracks.push(lumap_core::soundtrack::Track {
+            path: "song.flac".into(),
+            title: "Song".into(),
+            seconds: 120.0,
+        });
+        assert!(party_songs_pending(&p));
+        p.beatmap.made_from = Some("fp-1".into());
+        assert!(!party_songs_pending(&p));
+        assert!(party_show_is_made(&p));
+        assert!(placeholder_replaced(false, &p));
+        assert!(!placeholder_replaced(true, &p));
+
+        assert_eq!(kept_party_name_for_date(22, 12), "Party 22 December");
+        assert_eq!(
+            party_keep_status("Party 22 December"),
+            "Kept as Party 22 December"
+        );
+        // 2026-12-22 00:00:00 UTC = 1797897600
+        assert_eq!(utc_day_month(1_797_897_600), (22, 12));
     }
 }

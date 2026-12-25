@@ -47,6 +47,15 @@ pub fn waiting_hint(name: &str, place: u8) -> String {
     format!("Switch {name} on and the game goes on by itself, or {or}")
 }
 
+/// What to do while waiting for a quiet phone.
+#[must_use]
+pub fn waiting_phone_hint(name: &str) -> String {
+    format!(
+        "Unlock {name} or reconnect to the Wi-Fi and the game goes on by itself, or press \
+         Play without {name}"
+    )
+}
+
 /// Draws the banner's game part inside the wall mode bar, for workspace `ws`.
 pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     pause_on_entering_design(ui, editor, ws);
@@ -56,7 +65,11 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     if let Some(away) = &away {
         crate::theme::pill_tone(ui, &waiting_pill(&away.name), PillTone::Warning);
     } else if paused {
-        crate::theme::pill_tone(ui, PAUSED_PILL, PillTone::Warning);
+        let pill = editor.game_paused_by().map_or_else(
+            || PAUSED_PILL.to_string(),
+            |who| format!("Game paused by {who}"),
+        );
+        crate::theme::pill_tone(ui, &pill, PillTone::Warning);
     }
     let Some(hud) = editor.builtin_game_hud() else {
         return;
@@ -125,8 +138,14 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     }
     let hint = match &away {
         Some(away) if away.is_back() => away.words(),
+        Some(away) if away.is_phone() => waiting_phone_hint(&away.name),
         Some(away) => waiting_hint(&away.name, away.place),
-        None if paused => "Paused: Resume game to play on, or Exit to wall to edit surfaces".into(),
+        None if editor.game_held_for_blackout() => {
+            "Blackout is on: the game clock is held still until blackout lifts".into()
+        }
+        None if paused => {
+            "Paused: Options (Start) or Resume game to play on, hold Share (Back) to end".into()
+        }
         None if breaker => {
             "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop".into()
         }
@@ -147,7 +166,7 @@ pub(super) fn restart(ui: &mut egui::Ui, label: &str, scored: bool) -> bool {
     if !scored {
         return ui
             .small_button(label)
-            .on_hover_text("Start again (R)")
+            .on_hover_text("Start again (hold Options / Start on a controller)")
             .clicked();
     }
     let mut confirmed = false;

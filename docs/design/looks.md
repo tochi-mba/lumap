@@ -19,7 +19,7 @@ lists every one.
 2. Open the **Library** and press *Looks* above the tiles. In the *All* view the library opens on
    the best twelve, a few of every sort, and *Show every look* unfolds the rest.
 3. Hold the pointer over a tile to read where the look works best.
-4. Click the tile.
+4. Click the tile. A tile that is already on the selected surface shows *On - click to take off* when you hover over it. You can also drag a tile onto empty space on the canvas (*Drop to make a surface here*) to create a surface and place the look in one undo step.
 
 **You should see:** the look on the surface, on the canvas and on the wall. One undo takes it off again.
 

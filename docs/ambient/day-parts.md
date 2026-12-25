@@ -70,6 +70,19 @@ The **Day strip**, near the top of the left panel, shows the whole day from midn
 morning. The **Path light** is a dim amber glow for one minute, for when you get up in the night. Both have
 their own page: [Last Light and the night](last-light.md).
 
+## What happens in the morning and across restarts
+
+- **Sleeping rooms stay asleep after a restart.** If the computer restarts during the night (for example at
+  3:00), lumap keeps the room dark until the morning end hour rather than lighting the wall. The night card
+  shows a line like *Asleep until 7:00. Wake it now*.
+- **Morning eases in softly over one minute.** When the night schedule ends, a sleeping room fades back up
+  gently over 60 seconds instead of jumping bright.
+- **Turning over in bed stays dark.** Motion inside a configured bed zone does not light the wall. By
+  default, *Movement wakes the room at night* is off; when turned on, movement outside the bed zone brings
+  up only a dim bedside path light, never the full-brightness greeting.
+- **Night timers wait until morning.** Countdown pins that come due during quiet hours or while the room is
+  asleep hold silently until the morning.
+
 ## If it goes wrong
 
 - **The wall is dark at some hours:** no piece is set for that part of the day. Mark one *All day*.

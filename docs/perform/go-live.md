@@ -42,7 +42,7 @@ You can also start live from a terminal, with `lumap show project.lumap.toml`.
 - **The LIVE LOCK bar**, at the top: the show's name, **BLACKOUT** with *Press B to bring the light
   back* when blacked out, **Put it back** for a bumped projector, **Record show**, **Hands on** /
   **Hands off**, **Practice wall** and **Unlock editor**.
-- **The safety bus:** **GO**, **Back**, **Stop all**, the countdown, the clock, the fade bar,
+- **The safety bus:** **GO**, **Back**, **Stop all**, **Take it back** (for 10 seconds after Stop all), **Start again from here** (after that, with the **Show position** scrub), the countdown, the clock, the fade bar,
   **Blackout**, **Master**, **Music level** and the sound meter. The [console page](console.md) explains
   each.
 - **The health pills:** projector, camera, MIDI, OSC, remote, sound and power. Under them is the last
@@ -53,12 +53,13 @@ You can also start live from a terminal, with `lumap show project.lumap.toml`.
   [big moment](../design/room-effects.md#big-moment-now) on the wall, the songs, the **Setlist** and
   the phone remote with its QR code.
 - **At the bottom:** how many projector windows are open, and *Smooth* or how many pictures were missed.
+- **If a projector is unplugged mid-show:** a persistent notice stays on the laptop console (with a warning icon and **Dismiss**) until you dismiss it or plug the projector back in. It never takes focus and never appears on any projector.
 
 ## Keys that work while live
 
 | Key | What it does |
 |---|---|
-| `Space` | GO: fades to the next cue |
+| `Space` | GO: fades to the next cue. After Pause, resumes from where it paused instead of skipping |
 | `B` | Blackout on and off, whatever dialog is open on the laptop. The songs and the ambient sound go silent with it, and run on |
 | `H` | Turns hand signs on or off. Zones and Blackout still work |
 | `A` | The ambient scene now, or away, when the show has one |

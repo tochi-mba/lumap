@@ -35,6 +35,7 @@ pub mod hand_track;
 pub mod hands;
 pub mod homography;
 pub mod image;
+pub mod ir_detect;
 pub mod lens;
 pub mod letters;
 pub mod merge;

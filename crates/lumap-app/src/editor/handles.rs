@@ -509,6 +509,7 @@ fn handle_click(
         } else {
             for (mi, m) in masks.iter().enumerate() {
                 if pick_mask_edge(map, warp, m, pos, GRAB_RADIUS).is_some() {
+                    editor.extra_selected.clear();
                     editor.selection = Selection::Surface {
                         id: id.clone(),
                         mask: Some(mi),

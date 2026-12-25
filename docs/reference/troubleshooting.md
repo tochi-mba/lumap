@@ -529,6 +529,25 @@ you press **Noted**.
 
 See [The next evening](../ambient/after-a-restart.md#the-next-evening).
 
+### A show will not open at start-up
+
+If a show fails to open at start-up (double-clicking a file, or `lumap show --start-up`), lumap
+opens on the welcome page with a card at the top instead of closing quietly. On a show start-up,
+the projector stays dark and the card appears on the laptop screen only.
+
+The card names the file and explains the problem in plain words:
+
+- **The file is not there any more:** it was moved, renamed, or its drive is unplugged. Reconnect
+  the drive or press **Choose another show**.
+- **The file is damaged:** something in it is not written the way lumap writes it. Press **Open the
+  autosave** (shown when one is found), **Open an earlier version** (shown when the `.history`
+  folder has a copy), or **Start a new show**.
+- **This show was made with a newer lumap:** update lumap to open it.
+
+The broken file is never changed or deleted, and stays in *Recent shows* marked *could not be
+opened*. Open **Details** on the card to read or copy the technical message (including the line
+and column when available). The same message is written to the run log.
+
 ## The go-live check
 
 **Go live** (`F10`) opens *Before you go live* (*Ready to go live* when every line is ticked).

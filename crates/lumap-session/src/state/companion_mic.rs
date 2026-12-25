@@ -788,7 +788,14 @@ impl Editor {
         let local = self.game.gamepad_state.connected && self.game.gamepad_state.buttons.has(share);
         let remote_state = self.remote_pad();
         let remote = remote_state.connected && remote_state.buttons.has(share);
-        !self.builtin_game_active() && !self.project.game.enabled && (remote || local)
+        let share_down = remote || local;
+        if self.builtin_game_active() || self.project.game.enabled {
+            return false;
+        }
+        if super::arcade_play::game_pause::consume_share_ptt_block(self.session_id, share_down) {
+            return false;
+        }
+        share_down
     }
 
     fn drain_mic_events(

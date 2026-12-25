@@ -655,6 +655,7 @@ impl Editor {
         // Asked for whatever the scene holds: one with nothing to draw now keeps the wall dark,
         // and lights it when the clock reaches a part of the day it has a piece for.
         self.ambient.show();
+        self.restore_night_sleep(self.sources.time());
         self.status = "started with the computer: live".into();
         log::info!(
             "started with the computer: live with {windows}{}",

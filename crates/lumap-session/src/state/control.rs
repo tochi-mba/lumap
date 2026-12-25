@@ -2,11 +2,11 @@
 
 use super::Editor;
 use lumap_control::feedback::OscFeedback;
-use lumap_control::web::{
-    RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
-};
-use lumap_core::cues::capture;
+use lumap_control::web::{RemoteAmbient, RemoteCommand, RemoteServer, RemoteTransport};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+
+#[path = "control_remote.rs"]
+mod control_remote;
 
 /// A value as the console says it: `0.50`, `true`, or the text itself.
 fn plain(value: &ParamValue) -> String {
@@ -55,6 +55,12 @@ impl Editor {
         }
         // Asked before the patch lands: it reaches a whole-room effect on every projector.
         let kin = self.kin_patches(patch);
+        // Remember pre-live design value before a controller changes it so live Ctrl+S skips it.
+        if self.show_mode {
+            for p in std::iter::once(patch).chain(&kin) {
+                super::session::note_live_controller_patch(self, p);
+            }
+        }
         let ok = self.dispatch_control(&segs, patch, now, &kin);
         if ok {
             // Leaves no step in Undo, so a try running now must not put the show back over it.
@@ -168,6 +174,7 @@ impl Editor {
                         if lumap_core::camlearn::is_blackout(&patch.address.to_string()) {
                             self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
                             self.blackout_seen = self.project.blackout;
+                            self.sync_blackout_mark();
                         }
                         for other in kin {
                             if self.project.apply_patch(other).is_ok() {
@@ -349,6 +356,7 @@ impl Editor {
         if ok {
             self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
             self.blackout_seen = self.project.blackout;
+            self.sync_blackout_mark();
         }
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
@@ -866,130 +874,5 @@ impl Editor {
             }
         }
         n
-    }
-
-    fn remote_game_state(&self) -> Option<RemoteGame> {
-        self.build_remote_game_state()
-    }
-
-    fn remote_params(&self) -> std::collections::BTreeMap<String, ParamValue> {
-        let mut params = capture(&self.project);
-        // What each Message board says, so the page can show and change it; and the
-        // badges and check-ins the widget routes find their widget by.
-        for s in &self.project.sources {
-            if let lumap_core::project::SourceKind::Widget(w) = &s.kind {
-                params.extend(super::widget_publish::widget_params(&s.id, w));
-            }
-        }
-        // Not in a cue's snapshot, but the page draws them: without the blackout
-        // the phone could turn it on and never see it to turn it off.
-        params.insert(
-            "/show/master".into(),
-            ParamValue::Number(self.project.master),
-        );
-        params.insert(
-            "/show/blackout".into(),
-            ParamValue::Bool(self.project.blackout),
-        );
-        if let Some(rgb) = self.project.game.lightbar.param(&["rgb"]) {
-            params.insert("/lightbar/rgb".into(), rgb);
-        }
-        params.insert(
-            "/ambient/enabled".into(),
-            ParamValue::Bool(self.project.ambient.enabled),
-        );
-        params.insert(
-            "/ambient/level".into(),
-            ParamValue::Number(self.project.ambient.level),
-        );
-        params.insert(
-            "/lightbar/mode".into(),
-            ParamValue::Text(self.project.game.lightbar.lamp_mode.slug().to_string()),
-        );
-        params.insert(
-            "/lightbar/effect".into(),
-            ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
-        );
-        // A made show's layers are driven by its own cues: no faders for them.
-        params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
-        params
-    }
-
-    fn build_remote_state(&mut self, now: f64) -> RemoteState {
-        let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
-            (
-                Some(self.companion_api_json()),
-                Some(self.cached_companion_zones_json()),
-                Some(self.cached_companion_events_json()),
-            )
-        } else {
-            (None, None, None)
-        };
-        let companion_ambient = self
-            .project
-            .companion
-            .enabled
-            .then(|| self.ambient_listing_json(true));
-        let output_names = std::collections::BTreeMap::new();
-        let surface_names = self
-            .project
-            .surfaces
-            .iter()
-            .filter_map(|s| {
-                s.nicknames
-                    .first()
-                    .map(|n| n.trim())
-                    .filter(|n| !n.is_empty())
-                    .map(|n| (s.id.clone(), n.to_string()))
-            })
-            .collect();
-        let has_lamp = self.project.game.has_lamps()
-            || !self.room_lamps().is_empty()
-            || self.game.pads.lamps().next().is_some()
-            || self.game.pads.spare_light.is_some();
-        let mut state = RemoteState {
-            name: self.project.name.clone(),
-            output_names,
-            surface_names,
-            has_lamp,
-            params: self.remote_params(),
-            cues: self
-                .project
-                .cues
-                .iter()
-                .map(|c| RemoteCue {
-                    id: c.id.clone(),
-                    name: c.name.clone(),
-                    fade: c.fade_seconds,
-                })
-                .collect(),
-            current: self.cues.current,
-            recording: self.recording,
-            wall: self.stage.says.whole(),
-            transport: self.remote_transport(now),
-            ambient: self.remote_ambient(),
-            room_edges: self.remote_room_edges(),
-            moments: self.remote_moments(),
-            companion,
-            companion_zones,
-            companion_events,
-            companion_ambient,
-            game: self.remote_game_state(),
-            assistant: self.remote_assistant.clone(),
-            today: lumap_sources::widget::habit::today(&lumap_sources::widget::WidgetTime::now(
-                0.0, 0.0,
-            )),
-            memory_pins: Some(self.memory_pins_json()),
-            room_surfaces: self.remote_room_surfaces(),
-            wall_items: self.remote_wall_items(),
-            phone_pointers: self.remote_phone_pointers(),
-            cast_rules: self.cast_rules(),
-            // The server says where its https door is.
-            secure_port: None,
-            ..RemoteState::default()
-        };
-        self.populate_batch6_remote_state(&mut state, now);
-        self.populate_batch7_remote_state(&mut state);
-        state
     }
 }

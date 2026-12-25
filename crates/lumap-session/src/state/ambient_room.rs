@@ -1,9 +1,11 @@
-//! Room-persistent ambient layer (`ambient-room.toml`) so the room's ambient scene survives
-//! a new show, opening another show (unless it defines its own ambient pieces) and restarting
-//! the app. Every committed edit to the scene writes the file; the app reads it at start.
+//! Room-persistent ambient layer (`rooms/<id>/ambient-room.toml`) so each room's ambient scene
+//! survives a new show, opening another show in the same room and restarting the app. Every
+//! committed edit to the scene writes the room's file; the app reads it at start.
 //!
-//! A file that cannot be read is set aside, never written over, and the room comes back as it was
-//! at the last good start (`ambient-room.last.toml`); the person is told (`room_health.rs`).
+//! A legacy single `ambient-room.toml` beside `settings.toml` is copied once into
+//! `rooms/default/ambient-room.toml` and kept in place. A file that cannot be read is set aside,
+//! never written over, and the room comes back from its `ambient-room.last.toml`; the person is
+//! told (`room_health.rs`).
 
 #[path = "room_health.rs"]
 mod room_health;
@@ -24,6 +26,76 @@ use lumap_core::widget_controls::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+/// Key under `Project::extra` storing a show's room id (`room = "<id>"`, no schema bump).
+pub const ROOM_EXTRA_KEY: &str = "room";
+
+/// Room id used for shows that do not specify `room`, and for the one-time legacy migration.
+pub const DEFAULT_ROOM_ID: &str = "default";
+
+/// Identity of a room whose ambient scene is stored separately on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Room {
+    /// Stable folder-safe identifier (`room = "<id>"` in show files).
+    pub id: String,
+    /// Human-readable room name (for example "Bedroom" or "Living room").
+    pub name: String,
+}
+
+/// Normalises a room identifier into a single folder-safe ASCII segment.
+#[must_use]
+pub fn sanitize_room_id(raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.trim().chars() {
+        if out.len() >= 64 {
+            break;
+        }
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            out.push(ch.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let id = out.trim_matches(|c| c == '-' || c == '_');
+    if id.is_empty() {
+        return DEFAULT_ROOM_ID.to_string();
+    }
+    let reserved = matches!(id, "con" | "prn" | "aux" | "nul")
+        || matches!(
+            id.as_bytes(),
+            [b'c', b'o', b'm', b'1'..=b'9'] | [b'l', b'p', b't', b'1'..=b'9']
+        );
+    if reserved {
+        format!("room-{id}")
+    } else {
+        id.to_string()
+    }
+}
+
+/// Reads the show's explicit `room` id from `project.extra`, or `None` when absent/empty.
+#[must_use]
+pub fn read_room_id(project: &Project) -> Option<String> {
+    let raw = project.extra.get(ROOM_EXTRA_KEY)?.as_str()?.trim();
+    if raw.is_empty() {
+        None
+    } else {
+        Some(sanitize_room_id(raw))
+    }
+}
+
+/// Returns the show's room id, falling back to [`DEFAULT_ROOM_ID`] for older shows.
+#[must_use]
+pub fn room_id_for(project: &Project) -> String {
+    read_room_id(project).unwrap_or_else(|| DEFAULT_ROOM_ID.to_string())
+}
+
+/// Writes the sanitised `room` id into `project.extra`.
+pub fn write_room_id(project: &mut Project, id: &str) {
+    project.extra.insert(
+        ROOM_EXTRA_KEY.into(),
+        toml::Value::String(sanitize_room_id(id)),
+    );
+}
 
 fn is_default_followers(cfg: &FollowerConfig) -> bool {
     *cfg == FollowerConfig::default()
@@ -311,12 +383,38 @@ impl RoomAmbient {
         true
     }
 
-    /// Default persistence path beside `settings.toml`.
+    /// Directory holding `settings.toml`, `ambient-room.toml`, and `rooms/<id>/`.
+    #[must_use]
+    pub fn settings_dir() -> PathBuf {
+        crate::settings::settings_path()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_default()
+    }
+
+    /// Legacy single-file path beside `settings.toml`.
     #[must_use]
     pub fn default_path() -> PathBuf {
-        crate::settings::settings_path()
-            .and_then(|p| p.parent().map(|d| d.join("ambient-room.toml")))
-            .unwrap_or_else(|| PathBuf::from("ambient-room.toml"))
+        let dir = Self::settings_dir();
+        if dir.as_os_str().is_empty() {
+            PathBuf::from("ambient-room.toml")
+        } else {
+            dir.join("ambient-room.toml")
+        }
+    }
+
+    /// Per-room ambient path under `settings_dir/rooms/<id>/ambient-room.toml`.
+    #[must_use]
+    pub fn room_path_in(settings_dir: &Path, room_id: &str) -> PathBuf {
+        settings_dir
+            .join("rooms")
+            .join(sanitize_room_id(room_id))
+            .join("ambient-room.toml")
+    }
+
+    /// Per-room ambient path inside the default settings directory.
+    #[must_use]
+    pub fn room_path(room_id: &str) -> PathBuf {
+        Self::room_path_in(&Self::settings_dir(), room_id)
     }
 
     /// Serialises this room ambient layer to TOML on disk.
@@ -325,12 +423,81 @@ impl RoomAmbient {
         crate::settings::write_whole(path, &raw)
     }
 
+    /// Parses a room ambient TOML string, repairing legacy widget source references.
+    #[must_use]
+    pub fn parse_toml(raw: &str) -> Option<Self> {
+        toml::from_str(&lumap_core::project::widget::repair_widget_sources(raw)).ok()
+    }
+
     /// Loads the saved room ambient layer from disk, returning `None` when absent or unreadable.
     #[must_use]
     pub fn load_from_path(path: &Path) -> Option<Self> {
         let raw = std::fs::read_to_string(path).ok()?;
-        toml::from_str(&lumap_core::project::widget::repair_widget_sources(&raw)).ok()
+        Self::parse_toml(&raw)
     }
+}
+
+fn has_any_room_file(settings_dir: &Path) -> bool {
+    std::fs::read_dir(settings_dir.join("rooms"))
+        .ok()
+        .is_some_and(|entries| {
+            entries
+                .flatten()
+                .any(|e| e.path().is_dir() && e.path().join("ambient-room.toml").is_file())
+        })
+}
+
+/// For `<settings>/rooms/<id>/ambient-room.toml`, returns `(<settings>, <id>)`.
+fn room_location(path: &Path) -> Option<(PathBuf, String)> {
+    if path.file_name()? != "ambient-room.toml" {
+        return None;
+    }
+    let room_dir = path.parent()?;
+    let id = room_dir.file_name()?.to_str()?.to_string();
+    let rooms_dir = room_dir.parent()?;
+    if rooms_dir.file_name()? != "rooms" {
+        return None;
+    }
+    Some((rooms_dir.parent()?.to_path_buf(), id))
+}
+
+/// Migrates a legacy `<settings>/ambient-room.toml` once into
+/// `<settings>/rooms/default/ambient-room.toml`. The original file is kept intact as a copy,
+/// never deleted. Returns the newly written path when migration ran.
+pub fn migrate_legacy_file(settings_dir: &Path) -> Result<Option<PathBuf>, String> {
+    let legacy = settings_dir.join("ambient-room.toml");
+    let target = RoomAmbient::room_path_in(settings_dir, DEFAULT_ROOM_ID);
+    if target.exists() || has_any_room_file(settings_dir) {
+        return Ok(None);
+    }
+    let raw = match std::fs::read_to_string(&legacy) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "Could not read legacy ambient-room.toml ({e}); original left untouched"
+            ));
+        }
+    };
+    if RoomAmbient::parse_toml(&raw).is_none() {
+        return Err(format!(
+            "Legacy ambient-room.toml at {} is damaged and was left untouched",
+            legacy.display()
+        ));
+    }
+    crate::settings::write_whole(&target, &raw)?;
+    let verify = std::fs::read_to_string(&target)
+        .map_err(|e| format!("Migrated room file could not be verified ({e})"))?;
+    if verify != raw || RoomAmbient::parse_toml(&verify).is_none() {
+        return Err("Migrated room file failed verification; legacy file kept intact".into());
+    }
+    let legacy_last = last_good(&legacy);
+    if let Ok(last_raw) = std::fs::read_to_string(&legacy_last) {
+        if RoomAmbient::parse_toml(&last_raw).is_some() && !last_good(&target).exists() {
+            let _ = crate::settings::write_whole(&last_good(&target), &last_raw);
+        }
+    }
+    Ok(Some(target))
 }
 
 /// What the room file holds.
@@ -354,10 +521,7 @@ impl Kept {
         };
         String::from_utf8(bytes)
             .ok()
-            .and_then(|raw| {
-                let raw = lumap_core::project::widget::repair_widget_sources(&raw);
-                toml::from_str(&raw).ok()
-            })
+            .and_then(|raw| RoomAmbient::parse_toml(&raw))
             .map_or(Self::Broken, |room| Self::Room(Box::new(room)))
     }
 }
@@ -376,6 +540,10 @@ impl Editor {
     /// The room kept in `path`. One that cannot be read is set aside and the last good one
     /// taken, with a word to the person; `true` when the file may be written from now on.
     fn read_room_file(&mut self, path: &Path) -> (Option<RoomAmbient>, bool) {
+        let label = room_location(path).map_or_else(
+            || "The room's".to_string(),
+            |(_, id)| format!("Room '{id}'"),
+        );
         let what = match Kept::read(path) {
             Kept::Nothing => return (None, true),
             Kept::Room(room) => {
@@ -389,7 +557,7 @@ impl Editor {
             }
             Kept::Broken => std::fs::rename(path, unreadable(path)).map(|()| {
                 format!(
-                    "The room's saved scene was damaged. The damaged file is kept as {}",
+                    "{label} saved scene was damaged. The damaged file is kept as {}",
                     unreadable(path).display()
                 )
             }),
@@ -398,7 +566,7 @@ impl Editor {
         let free = what.is_ok();
         let what = what.unwrap_or_else(|e| {
             format!(
-                "The room's saved scene cannot be opened ({e}), so changes to the room are not \
+                "{label} saved scene cannot be opened ({e}), so changes to the room are not \
                  kept. Close whatever holds {} and start lumap again",
                 path.display()
             )
@@ -416,9 +584,31 @@ impl Editor {
         (last, free)
     }
 
-    /// Carries the previous editor's room ambient scene onto a newly opened show if the opened show
-    /// defines no ambient pieces of its own. The room file goes with it.
+    /// Carries the previous editor's room ambient scene onto a newly opened show when both
+    /// belong to the same room (or the new show names no room). When the opened show explicitly
+    /// names a different room, it switches to that room's file without carrying the previous
+    /// room's scene.
     pub fn preserve_room_ambient_from(&mut self, previous: &Self) {
+        let prev_id = read_room_id(&previous.project)
+            .or_else(|| {
+                previous
+                    .room_file
+                    .as_deref()
+                    .and_then(room_location)
+                    .map(|(_, id)| id)
+            })
+            .unwrap_or_else(|| DEFAULT_ROOM_ID.to_string());
+        if let Some(next_id) = read_room_id(&self.project) {
+            if next_id != prev_id {
+                self.room_file = None;
+                self.rules.watch.room_note = None;
+                if let Some((dir, _)) = previous.room_file.as_deref().and_then(room_location) {
+                    let _ = self.use_room_in(&dir, &next_id);
+                }
+                self.sync_soundboard_audio();
+                return;
+            }
+        }
         if self.room_file.is_none() {
             self.room_file.clone_from(&previous.room_file);
         }
@@ -474,6 +664,17 @@ impl Editor {
             self.offer_safety_sources(&room.focus.safety_sources);
         }
         kept.is_some_and(|room| self.take_room_ambient(&room))
+    }
+
+    /// Opens `room_id`'s ambient file under `settings_dir/rooms/<id>/ambient-room.toml`,
+    /// migrating a legacy single `ambient-room.toml` into `default` once without deleting it.
+    pub fn use_room_in(&mut self, settings_dir: &Path, room_id: &str) -> bool {
+        if let Err(msg) = migrate_legacy_file(settings_dir) {
+            log::warn!("ambient room migration: {msg}");
+            self.status.clone_from(&msg);
+            self.rules.watch.room_note = Some(msg);
+        }
+        self.use_room_file(RoomAmbient::room_path_in(settings_dir, room_id))
     }
 
     /// Writes this show's ambient scene to the room file, so the next show and the next start
@@ -723,5 +924,64 @@ mod tests {
             Some(surf_id.as_str())
         );
         assert!(restarted.project.night_mode.enabled);
+    }
+
+    #[test]
+    fn per_room_ids_migration_isolation_and_recovery() {
+        assert_eq!(sanitize_room_id(""), DEFAULT_ROOM_ID);
+        assert_eq!(sanitize_room_id("../Escape/Room"), "escape-room");
+        assert_eq!(sanitize_room_id("CON"), "room-con");
+        let mut p = demo_project();
+        assert_eq!(read_room_id(&p), None);
+        assert_eq!(room_id_for(&p), DEFAULT_ROOM_ID);
+        write_room_id(&mut p, "Bedroom");
+        let loaded = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+        assert_eq!(read_room_id(&loaded).as_deref(), Some("bedroom"));
+        assert_eq!(loaded.schema_version, p.schema_version);
+
+        // One-time legacy migration keeps the original intact and ignores damaged legacy files.
+        let tmp = tempfile::tempdir().unwrap();
+        let legacy = tmp.path().join("ambient-room.toml");
+        let mut seed = Editor::new(demo_project(), None);
+        seed.use_room_file(legacy.clone());
+        let surf = seed.project.surfaces[0].id.clone();
+        seed.ambient_put(put_clock(&surf, "old-clock")).unwrap();
+        let legacy_bytes = std::fs::read(&legacy).unwrap();
+        let mut def = Editor::new(demo_project(), None);
+        assert!(def.use_room_in(tmp.path(), DEFAULT_ROOM_ID));
+        assert_eq!(def.project.ambient.pieces[0].id, "old-clock");
+        let def_file = RoomAmbient::room_path_in(tmp.path(), DEFAULT_ROOM_ID);
+        assert_eq!(std::fs::read(&def_file).unwrap(), legacy_bytes);
+        assert_eq!(std::fs::read(&legacy).unwrap(), legacy_bytes);
+        assert_eq!(migrate_legacy_file(tmp.path()).unwrap(), None);
+
+        // Two rooms stay isolated and a damaged room recovers from its own .last.toml.
+        let mut liv_proj = Project::default();
+        write_room_id(&mut liv_proj, "living-room");
+        let mut liv = Editor::new(liv_proj, None);
+        liv.preserve_room_ambient_from(&def);
+        assert!(liv.project.ambient.pieces.is_empty());
+        let liv_file = RoomAmbient::room_path_in(tmp.path(), "living-room");
+        assert_eq!(liv.room_file.as_deref(), Some(liv_file.as_path()));
+        liv.edit(|pr| {
+            pr.outputs.push(demo_project().outputs[0].clone());
+            pr.surfaces.push(demo_project().surfaces[0].clone());
+        });
+        liv.ambient_put(put_clock(&surf, "sofa-clock")).unwrap();
+        assert_eq!(std::fs::read(&def_file).unwrap(), legacy_bytes);
+        assert!(Editor::new(demo_project(), None).use_room_in(tmp.path(), "living-room"));
+        std::fs::write(&liv_file, "bad = [[[").unwrap();
+        let mut hurt = Editor::new(demo_project(), None);
+        assert!(hurt.use_room_in(tmp.path(), "living-room"));
+        assert_eq!(hurt.project.ambient.pieces[0].id, "sofa-clock");
+        assert!(hurt.status.contains("living-room") && hurt.status.contains("damaged"));
+        assert_eq!(std::fs::read(&def_file).unwrap(), legacy_bytes);
+
+        let bad_dir = tempfile::tempdir().unwrap();
+        let bad = bad_dir.path().join("ambient-room.toml");
+        std::fs::write(&bad, [0_u8, 0xff, 0xfe]).unwrap();
+        assert!(migrate_legacy_file(bad_dir.path()).is_err());
+        assert_eq!(std::fs::read(&bad).unwrap(), [0_u8, 0xff, 0xfe]);
+        assert!(!RoomAmbient::room_path_in(bad_dir.path(), DEFAULT_ROOM_ID).exists());
     }
 }

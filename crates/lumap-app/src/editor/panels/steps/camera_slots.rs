@@ -435,6 +435,10 @@ fn name_and_status(
         wifi_edit::wifi_cam_badge(ui, slot);
     }
     camera_light::pill(ui, health);
+    camera_light::night_vision_pill(
+        ui,
+        lumap_sources::camera_hub::health::ir_night_vision(&slot.hub_key()),
+    );
     if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
         .clicked()

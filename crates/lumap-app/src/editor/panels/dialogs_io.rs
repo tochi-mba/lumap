@@ -55,6 +55,34 @@ fn run_native<T>(open: impl FnOnce() -> T) -> T {
     open()
 }
 
+/// Default directory and filename for a Save project dialog.
+///
+/// When `suggested` has a non-empty parent directory, that directory is kept. Otherwise it
+/// defaults to `<docs_dir>/lumap` (matching first light's save location) when available.
+#[must_use]
+pub fn default_save_target(
+    suggested: Option<&Path>,
+    docs_dir: Option<&Path>,
+) -> (Option<PathBuf>, String) {
+    let default_dir = docs_dir.map(|d| d.join("lumap"));
+    match suggested {
+        Some(p) => {
+            let dir = p
+                .parent()
+                .filter(|d| !d.as_os_str().is_empty())
+                .map(Path::to_path_buf)
+                .or(default_dir);
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| "show.lumap.toml".into());
+            (dir, name)
+        }
+        None => (default_dir, "show.lumap.toml".into()),
+    }
+}
+
 /// Native picker used on a worker thread (or on the main thread when the OS requires it).
 #[derive(Debug, Default)]
 pub struct NativeDialogs;
@@ -72,18 +100,14 @@ impl FileDialogs for NativeDialogs {
         })
     }
     fn save_project(&mut self, suggested: Option<&Path>) -> Option<PathBuf> {
+        let docs = lumap_session::folders::documents_dir();
+        let (dir, name) = default_save_target(suggested, docs.as_deref());
         run_native(|| {
             let mut d = rfd::FileDialog::new().add_filter("lumap project", &["toml"]);
-            if let Some(p) = suggested {
-                if let Some(dir) = p.parent() {
-                    d = d.set_directory(dir);
-                }
-                if let Some(name) = p.file_name() {
-                    d = d.set_file_name(name.to_string_lossy());
-                }
-            } else {
-                d = d.set_file_name("show.lumap.toml");
+            if let Some(dir) = dir {
+                d = d.set_directory(dir);
             }
+            d = d.set_file_name(name);
             d.save_file()
         })
     }
@@ -230,5 +254,43 @@ impl FileDialogs for FakeDialogs {
     }
     fn save_setlist(&mut self, _suggested_name: &str) -> Option<PathBuf> {
         self.setlist_save.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_save_target;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn untitled_save_defaults_to_documents_lumap() {
+        let docs = Path::new("home/ada/Documents");
+        let (dir, name) = default_save_target(None, Some(docs));
+        assert_eq!(dir, Some(docs.join("lumap")));
+        assert_eq!(name, "show.lumap.toml");
+    }
+
+    #[test]
+    fn name_only_save_uses_documents_lumap_and_keeps_name() {
+        let docs = Path::new("home/ada/Documents");
+        let (dir, name) = default_save_target(Some(Path::new("Birthday.lumap.toml")), Some(docs));
+        assert_eq!(dir, Some(docs.join("lumap")));
+        assert_eq!(name, "Birthday.lumap.toml");
+    }
+
+    #[test]
+    fn full_path_save_keeps_existing_directory_and_filename() {
+        let docs = Path::new("home/ada/Documents");
+        let existing = PathBuf::from("shows/2026/Party.lumap.toml");
+        let (dir, name) = default_save_target(Some(&existing), Some(docs));
+        assert_eq!(dir, Some(PathBuf::from("shows/2026")));
+        assert_eq!(name, "Party.lumap.toml");
+    }
+
+    #[test]
+    fn untitled_save_without_documents_dir_still_offers_filename() {
+        let (dir, name) = default_save_target(None, None);
+        assert_eq!(dir, None);
+        assert_eq!(name, "show.lumap.toml");
     }
 }

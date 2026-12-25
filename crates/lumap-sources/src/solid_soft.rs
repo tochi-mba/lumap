@@ -429,18 +429,28 @@ mod tests {
         mark_last_light_source(&mut p, "last-light");
         LightSettings::default().write(&mut p, "soft");
         let (mut set, _) = SourceSet::open(&p, std::path::Path::new("."));
-        set.sync(&p);
-        set.poll_now();
         set.enable_content_thread();
 
         let drawn = ["borrow", "last-light", "soft"];
         let none_is_flat = |set: &SourceSet, when: &str| {
             for id in drawn {
-                let f = set.frame(id).unwrap();
-                assert!(f.width > 16, "{id} is {} wide {when}", f.width);
+                if let Some(f) = set.frame(id) {
+                    assert!(f.width > 16, "{id} is {} wide {when}", f.width);
+                }
             }
         };
-        none_is_flat(&set, "before");
+        // Wait for the initial pictures to arrive, checking every frame along the way.
+        let mut ready = false;
+        for _ in 0..200 {
+            set.poll();
+            none_is_flat(&set, "while starting");
+            if drawn.iter().all(|id| set.frame(id).is_some()) {
+                ready = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(ready, "initial drawn solids never arrived");
         let soft_before = Arc::clone(set.frame("soft").unwrap());
 
         // As a borrow does it: the colour kept beside the sources, and their own with it.
@@ -464,6 +474,132 @@ mod tests {
             assert!(px[2] > px[0], "{id} has the new colour: {px:?}");
         }
         assert!(!Arc::ptr_eq(&soft_before, set.frame("soft").unwrap()));
+    }
+
+    /// Adding a soft light while the content thread is already running never flashes a flat
+    /// frame, and dragging Warmth or Soft edge reaches the wall with no other edit.
+    #[test]
+    fn a_soft_tile_added_with_the_content_thread_running_comes_up_soft_and_sliders_reach_it() {
+        use crate::live_input::camera;
+        use crate::SourceSet;
+
+        let cameras = camera::backend();
+        let mut p = Project::default();
+        let (mut set, _) = SourceSet::open_with(&p, std::path::Path::new("."), &cameras);
+        set.enable_content_thread();
+
+        p.sources.push(Source {
+            id: "soft".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+        LightSettings {
+            warmth_k: 6500.0,
+            soft_edge_pct: 10.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "soft");
+        set.reload_diff(&p, std::path::Path::new("."), &cameras);
+
+        let mut first = None;
+        for _ in 0..200 {
+            set.poll();
+            if let Some(f) = set.frame("soft") {
+                assert!(
+                    f.width > 16,
+                    "first frame was flat ({}x{})",
+                    f.width,
+                    f.height
+                );
+                assert_eq!(f.pixel(0, 0), [0, 0, 0, 255], "first frame had hard border");
+                first = Some(Arc::clone(f));
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(first.is_some(), "soft tile never produced a frame");
+        let first = first.unwrap();
+        let first_mid = first.pixel(i64::from(first.width / 2), i64::from(first.height / 2));
+
+        // Drag Warmth from 6500 K to 1800 K with no other edit.
+        LightSettings {
+            warmth_k: 1800.0,
+            soft_edge_pct: 10.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "soft");
+        set.sync(&p);
+        let mut warmed = None;
+        for _ in 0..200 {
+            set.poll();
+            if let Some(f) = set.frame("soft") {
+                let mid = f.pixel(i64::from(f.width / 2), i64::from(f.height / 2));
+                if mid[2] < first_mid[2] {
+                    warmed = Some(Arc::clone(f));
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(warmed.is_some(), "warmth slider did not reach the wall");
+        let warmed = warmed.unwrap();
+
+        // Drag Soft edge from 10% to 45% with no other edit.
+        LightSettings {
+            warmth_k: 1800.0,
+            soft_edge_pct: 45.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "soft");
+        set.sync(&p);
+        let probe_y = i64::from(warmed.height / 2);
+        let before_near = warmed.pixel(20, probe_y)[0];
+        let mut softened = false;
+        for _ in 0..200 {
+            set.poll();
+            if let Some(f) = set.frame("soft") {
+                if f.pixel(20, probe_y)[0] < before_near {
+                    softened = true;
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(softened, "soft edge slider did not reach the wall");
+    }
+
+    /// When one sync brings both a new colour and a first light setting, the project is
+    /// configured before anything is drawn or cached so no flat frame is ever stored.
+    #[test]
+    fn one_sync_bringing_a_new_colour_and_first_soft_settings_never_caches_flat() {
+        use crate::SourceSet;
+
+        let mut p = Project::default();
+        p.sources.push(Source {
+            id: "lamp".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+        let (mut set, _) = SourceSet::open(&p, std::path::Path::new("."));
+        set.poll_now();
+        assert_eq!(set.frame("lamp").unwrap().width, 16);
+
+        p.sources[0].kind = SourceKind::Solid {
+            color: [0.16, 0.40, 0.88, 1.0],
+        };
+        LightSettings {
+            warmth_k: 3000.0,
+            soft_edge_pct: 25.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "lamp");
+        set.sync(&p);
+        let f = set.frame("lamp").unwrap();
+        assert!(
+            f.width > 16,
+            "sync cached a flat {}x{} frame",
+            f.width,
+            f.height
+        );
+        assert_eq!(f.pixel(0, 0), [0, 0, 0, 255]);
     }
 
     #[test]
