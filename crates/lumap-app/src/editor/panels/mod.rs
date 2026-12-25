@@ -81,8 +81,9 @@ pub struct Actions {
     pub feedback: Option<String>,
     /// Phone remote port (0 stops it).
     pub remote_port: Option<u16>,
-    /// The network the phone remote's links point at: an address of this machine (empty
-    /// lets lumap pick).
+    /// Rotate one phone remote role's link token (**End this link**).
+    pub rotate_remote_role: Option<lumap_control::web::RemoteRole>,
+    /// Network address for phone remote links (empty lets lumap pick).
     pub remote_host: Option<String>,
     /// OSC listening port (0 stops it).
     pub osc_port: Option<u16>,
@@ -992,7 +993,7 @@ pub mod delete_room;
 pub mod dialogs;
 pub mod file_sheet;
 pub mod newer_file;
-mod show_mode;
+pub mod show_mode;
 mod status_bar;
 pub mod unused_scans;
 pub mod versions;

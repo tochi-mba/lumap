@@ -28,6 +28,22 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     );
     picture(ui, editor, state, &zones);
     super::try_hand::for_signs(ui, editor, state);
+    let mut allow_hand_blackout = editor.project.camera.hand_signs_may_blackout;
+    if ui
+        .checkbox(
+            &mut allow_hand_blackout,
+            "A hand sign may black the wall out",
+        )
+        .on_hover_text(
+            "Off by default so a passing hand never darkens a show by mistake. Zones are not \
+             affected.",
+        )
+        .changed()
+    {
+        editor.edit_named("Allow hand sign blackout", move |p| {
+            p.camera.hand_signs_may_blackout = allow_hand_blackout;
+        });
+    }
     let readings = state
         .seen
         .as_ref()

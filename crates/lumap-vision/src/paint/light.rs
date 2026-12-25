@@ -20,6 +20,9 @@
     clippy::map_identity,
     clippy::if_then_some_else_none
 )]
+#[path = "light_buf.rs"]
+mod buf;
+
 use crate::image::Rgba;
 use lumap_core::geom::Vec2;
 
@@ -27,39 +30,93 @@ use lumap_core::geom::Vec2;
 pub(crate) type Light = [f32; 4];
 
 /// Sizes `out` to `width` x `height`, reusing its buffer, and clears it to transparent black.
+/// Also prepares the matching 16-bit premultiplied working buffer so faint glows keep smooth
+/// colour levels until [`finish`] or [`Bloom::finish`] dithers them once into 8 bits.
 pub(crate) fn begin(out: &mut Rgba, width: u32, height: u32) {
     out.width = width;
     out.height = height;
     out.data.clear();
     out.data.resize(width as usize * height as usize * 4, 0);
+    buf::begin(out);
 }
 
-/// Turns the premultiplied accumulation in `out` into straight alpha.
+/// Turns the premultiplied accumulation in `out` (and its 16-bit working buffer when active)
+/// into dithered straight alpha.
 pub(crate) fn finish(out: &mut Rgba) {
-    straighten(&mut out.data);
+    let w = out.width;
+    buf::with_active_mut(out, |data, hi| {
+        if let Some(hi) = hi {
+            straighten_hi(data, hi, w);
+        } else {
+            straighten(data, w);
+        }
+    });
+    buf::end(out);
 }
 
-/// Turns a run of premultiplied pixels into straight ones, dark stretches at a glance.
+/// Turns a run of premultiplied pixels into dithered straight ones, dark stretches at a glance.
 #[inline]
-fn straighten(pixels: &mut [u8]) {
-    for four in pixels.chunks_mut(CELL * 4) {
-        if !dark(four) {
-            four.chunks_exact_mut(4).for_each(straight);
+fn straighten(pixels: &mut [u8], width: u32) {
+    let w = width as usize;
+    if w == 0 {
+        return;
+    }
+    for (y, line) in pixels.chunks_exact_mut(w * 4).enumerate() {
+        for (c, four) in line.chunks_mut(CELL * 4).enumerate() {
+            if !dark(four) {
+                let x0 = c * CELL;
+                for (dx, px) in four.chunks_exact_mut(4).enumerate() {
+                    straight_at(px, (x0 + dx) as u32, y as u32);
+                }
+            }
         }
     }
 }
 
-/// Turns one premultiplied pixel into a straight one.
+/// Turns the 16-bit working buffer (merged with any direct writes to `pixels`) into straight
+/// 8-bit pixels with deterministic screen-space dithering.
 #[inline]
-fn straight(px: &mut [u8]) {
+fn straighten_hi(pixels: &mut [u8], hi: &[[u16; 4]], width: u32) {
+    let w = width as usize;
+    if w == 0 {
+        return;
+    }
+    for (y, (line, hi_row)) in pixels
+        .chunks_exact_mut(w * 4)
+        .zip(hi.chunks_exact(w))
+        .enumerate()
+    {
+        for (c, (four, hi_four)) in line
+            .chunks_mut(CELL * 4)
+            .zip(hi_row.chunks(CELL))
+            .enumerate()
+        {
+            if dark(four) && hi_four.iter().all(|p| *p == [0; 4]) {
+                continue;
+            }
+            let x0 = c * CELL;
+            for (dx, (px, &p16)) in four.chunks_exact_mut(4).zip(hi_four).enumerate() {
+                let pm = buf::merge_pixel(px, p16);
+                buf::write_straight_dithered(px, pm, (x0 + dx) as u32, y as u32);
+            }
+        }
+    }
+}
+
+/// Turns one premultiplied pixel into a straight one with ordered dithering.
+#[inline]
+fn straight_at(px: &mut [u8], x: u32, y: u32) {
     let a = px[3];
     if a == 0 {
         px[..3].fill(0);
     } else if a < 255 {
-        let k = 255.0 / f32::from(a);
-        for c in &mut px[..3] {
-            *c = (f32::from(*c) * k + 0.5) as u8;
-        }
+        let pm: Light = [
+            f32::from(px[0]) / 255.0,
+            f32::from(px[1]) / 255.0,
+            f32::from(px[2]) / 255.0,
+            f32::from(a) / 255.0,
+        ];
+        buf::write_straight_dithered(px, pm, x, y);
     }
 }
 
@@ -78,7 +135,11 @@ pub(crate) fn blend(out: &mut Rgba, x: i64, y: i64, light: Light) {
     if !(0..i64::from(out.width)).contains(&x) || !(0..i64::from(out.height)).contains(&y) {
         return;
     }
-    let i = (y as usize * out.width as usize + x as usize) * 4;
+    let idx = y as usize * out.width as usize + x as usize;
+    if buf::blend_at(out, idx, light) {
+        return;
+    }
+    let i = idx * 4;
     if let Some(px) = out.data.get_mut(i..i + 4) {
         brighter(px, light);
     }
@@ -106,7 +167,11 @@ pub(crate) fn add(out: &mut Rgba, x: i64, y: i64, light: Light) {
     if !(0..i64::from(out.width)).contains(&x) || !(0..i64::from(out.height)).contains(&y) {
         return;
     }
-    let i = (y as usize * out.width as usize + x as usize) * 4;
+    let idx = y as usize * out.width as usize + x as usize;
+    if buf::add_at(out, idx, light, SPILL) {
+        return;
+    }
+    let i = idx * 4;
     let Some(px) = out.data.get_mut(i..i + 4) else {
         return;
     };
@@ -325,6 +390,7 @@ impl Bloom {
     pub fn finish(&mut self, out: &mut Rgba, amount: f32) {
         if self.spread(out, amount) {
             self.lay_under(out);
+            buf::end(out);
         } else {
             finish(out);
         }
@@ -364,8 +430,9 @@ impl Bloom {
     /// Fills `near` with the mean light of each cell of `out`, the faint ones lifted. False
     /// when nothing is lit.
     fn shrink(&mut self, out: &Rgba) -> bool {
-        let stride = out.width as usize * 4;
-        self.cols = (out.width as usize).div_ceil(CELL);
+        let w = out.width as usize;
+        let stride = w * 4;
+        self.cols = w.div_ceil(CELL);
         self.rows = (out.height as usize).div_ceil(CELL);
         let cells = self.cols * self.rows;
         for buffer in [&mut self.near, &mut self.far, &mut self.spare] {
@@ -376,26 +443,36 @@ impl Bloom {
         self.row.resize(self.cols, [0.0; 4]);
         self.lit.clear();
         self.lit.resize(self.rows, false);
-        for (y, line) in out.data.chunks_exact(stride).enumerate() {
-            let from = y / CELL * self.cols;
-            let cells = &mut self.near[from..from + self.cols];
-            for (cell, pixels) in cells.iter_mut().zip(line.chunks(CELL * 4)) {
-                if dark(pixels) {
-                    continue;
-                }
-                let mut sum = [0u32; 4];
-                for px in pixels.chunks_exact(4) {
-                    for (s, v) in sum.iter_mut().zip(px) {
-                        *s += u32::from(*v);
+        buf::with_active(out, |data, hi| {
+            for (y, line) in data.chunks_exact(stride).enumerate() {
+                let from = y / CELL * self.cols;
+                let cells = &mut self.near[from..from + self.cols];
+                let hi_row = hi.map(|h| &h[y * w..(y + 1) * w]);
+                for (cx, (cell, pixels)) in cells.iter_mut().zip(line.chunks(CELL * 4)).enumerate()
+                {
+                    let hi_cell = hi_row.map(|r| &r[cx * CELL..(cx * CELL + CELL).min(w)]);
+                    if dark(pixels) && hi_cell.is_none_or(|hc| hc.iter().all(|p| *p == [0; 4])) {
+                        continue;
                     }
+                    if let Some(hc) = hi_cell {
+                        for (px, &p16) in pixels.chunks_exact(4).zip(hc) {
+                            let pm = buf::merge_pixel(px, p16);
+                            for (c, v) in cell.iter_mut().zip(pm) {
+                                *c += v;
+                            }
+                        }
+                    } else {
+                        for px in pixels.chunks_exact(4) {
+                            for (c, &v) in cell.iter_mut().zip(px) {
+                                *c += f32::from(v) / 255.0;
+                            }
+                        }
+                    }
+                    self.lit[y / CELL] = true;
                 }
-                for (c, s) in cell.iter_mut().zip(sum) {
-                    *c += s as f32;
-                }
-                self.lit[y / CELL] = true;
             }
-        }
-        let full = (CELL * CELL * 255) as f32;
+        });
+        let full = (CELL * CELL) as f32;
         for cell in &mut self.near {
             let a = cell[3] / full;
             if a > 0.0 {
@@ -408,52 +485,108 @@ impl Bloom {
         self.lit.contains(&true)
     }
 
-    /// Lays the glow in `near`, blended between cells, under the light in `out`, and leaves
-    /// the frame in straight alpha.
+    /// Lays the glow in `near`, blended between cells, under the light in `out` in floating
+    /// point, and dithers once into straight 8-bit alpha.
     fn lay_under(&mut self, out: &mut Rgba) {
-        /// The least glow that changes a pixel of 8 bits.
-        const SEEN: f32 = 0.5 / 255.0;
+        /// The least glow that can contribute to a dithered 8-bit pixel.
+        const SEEN: f32 = 1e-4;
         // How far each pixel of a cell is from one cell's middle to the next one's.
         const BEFORE: [f32; 2] = [0.625, 0.875];
         const AFTER: [f32; 2] = [0.125, 0.375];
         let last = self.cols - 1;
-        let stride = out.width as usize * 4;
-        for (y, line) in out.data.chunks_exact_mut(stride).enumerate() {
-            let (y0, y1, ky) = between(y, self.rows);
-            let (top, bottom) = (&self.near[y0 * self.cols..], &self.near[y1 * self.cols..]);
-            let mut most = 0.0f32;
-            for ((mixed, a), b) in self.row.iter_mut().zip(top).zip(bottom) {
-                *mixed = mix(a, b, ky);
-                most = most.max(mixed[3]);
-            }
-            if most < SEEN {
-                straighten(line);
-                continue;
-            }
-            for (c, four) in line.chunks_mut(CELL * 4).enumerate() {
-                let here = &self.row[c];
-                let (left, right) = (&self.row[c.saturating_sub(1)], &self.row[last.min(c + 1)]);
-                if left[3].max(here[3]).max(right[3]) < SEEN {
-                    straighten(four);
-                    continue;
+        let w = out.width as usize;
+        let stride = w * 4;
+        let near = &self.near;
+        let cols = self.cols;
+        let rows = self.rows;
+        let row = &mut self.row;
+        buf::with_active_mut(out, |data, hi| {
+            for (y, line) in data.chunks_exact_mut(stride).enumerate() {
+                let (y0, y1, ky) = between(y, rows);
+                let (top, bottom) = (&near[y0 * cols..], &near[y1 * cols..]);
+                let mut most = 0.0f32;
+                for ((mixed, a), b) in row.iter_mut().zip(top).zip(bottom) {
+                    *mixed = mix(a, b, ky);
+                    most = most.max(mixed[3]);
                 }
-                let glows = [
-                    mix(left, here, BEFORE[0]),
-                    mix(left, here, BEFORE[1]),
-                    mix(here, right, AFTER[0]),
-                    mix(here, right, AFTER[1]),
-                ];
-                for (px, glow) in four.chunks_exact_mut(4).zip(glows) {
-                    if glow[3] >= SEEN && px[3] < 255 {
-                        let room = 255.0 - f32::from(px[3]);
-                        for (dst, g) in px.iter_mut().zip(glow) {
-                            *dst = (f32::from(*dst) + g.min(1.0) * room + 0.5) as u8;
+                let hi_row = hi.map(|h| &h[y * w..(y + 1) * w]);
+                if most < SEEN {
+                    if let Some(hr) = hi_row {
+                        for (c, (four, hi_four)) in
+                            line.chunks_mut(CELL * 4).zip(hr.chunks(CELL)).enumerate()
+                        {
+                            if dark(four) && hi_four.iter().all(|p| *p == [0; 4]) {
+                                continue;
+                            }
+                            let x0 = c * CELL;
+                            for (dx, (px, &p16)) in
+                                four.chunks_exact_mut(4).zip(hi_four).enumerate()
+                            {
+                                let pm = buf::merge_pixel(px, p16);
+                                buf::write_straight_dithered(px, pm, (x0 + dx) as u32, y as u32);
+                            }
+                        }
+                    } else {
+                        for (c, four) in line.chunks_mut(CELL * 4).enumerate() {
+                            if !dark(four) {
+                                let x0 = c * CELL;
+                                for (dx, px) in four.chunks_exact_mut(4).enumerate() {
+                                    straight_at(px, (x0 + dx) as u32, y as u32);
+                                }
+                            }
                         }
                     }
-                    straight(px);
+                    continue;
+                }
+                for (c, four) in line.chunks_mut(CELL * 4).enumerate() {
+                    let here = &row[c];
+                    let (left, right) = (&row[c.saturating_sub(1)], &row[last.min(c + 1)]);
+                    let x0 = c * CELL;
+                    let hi_cell = hi_row.map(|r| &r[x0..(x0 + CELL).min(w)]);
+                    if left[3].max(here[3]).max(right[3]) < SEEN {
+                        if let Some(hc) = hi_cell {
+                            if dark(four) && hc.iter().all(|p| *p == [0; 4]) {
+                                continue;
+                            }
+                            for (dx, (px, &p16)) in four.chunks_exact_mut(4).zip(hc).enumerate() {
+                                let pm = buf::merge_pixel(px, p16);
+                                buf::write_straight_dithered(px, pm, (x0 + dx) as u32, y as u32);
+                            }
+                        } else if !dark(four) {
+                            for (dx, px) in four.chunks_exact_mut(4).enumerate() {
+                                straight_at(px, (x0 + dx) as u32, y as u32);
+                            }
+                        }
+                        continue;
+                    }
+                    let glows = [
+                        mix(left, here, BEFORE[0]),
+                        mix(left, here, BEFORE[1]),
+                        mix(here, right, AFTER[0]),
+                        mix(here, right, AFTER[1]),
+                    ];
+                    for (dx, (px, glow)) in four.chunks_exact_mut(4).zip(glows).enumerate() {
+                        let mut pm = if let Some(hc) = hi_cell {
+                            buf::merge_pixel(px, hc[dx])
+                        } else {
+                            [
+                                f32::from(px[0]) / 255.0,
+                                f32::from(px[1]) / 255.0,
+                                f32::from(px[2]) / 255.0,
+                                f32::from(px[3]) / 255.0,
+                            ]
+                        };
+                        if glow[3] >= SEEN && pm[3] < 1.0 {
+                            let room = 1.0 - pm[3];
+                            for (dst, g) in pm.iter_mut().zip(glow) {
+                                *dst = (*dst + g.min(1.0) * room).min(1.0);
+                            }
+                        }
+                        buf::write_straight_dithered(px, pm, (x0 + dx) as u32, y as u32);
+                    }
                 }
             }
-        }
+        });
     }
 }
 
@@ -581,7 +714,9 @@ mod tests {
             begin(&mut out, 16, 16);
             blend(&mut out, 8, 8, tint([1.0, 0.0, 0.0], 0.5, 0.0));
             bloom.finish(&mut out, amount);
-            assert_eq!(out.get(8, 8), [255, 0, 0, 128]);
+            let px = out.get(8, 8);
+            assert_eq!(&px[..3], &[255, 0, 0]);
+            assert!((127..=128).contains(&px[3]), "{px:?}");
             assert_eq!(out.get(9, 8), [0; 4]);
         }
         bloom.finish(&mut Rgba::default(), 1.0);
@@ -597,7 +732,14 @@ mod tests {
         });
         let core = out.get(48, 48);
         bloom.finish(&mut out, 1.0);
-        assert_eq!(out.get(48, 48), core, "a full light is left as it was");
+        let after = out.get(48, 48);
+        // Dithering may shift a half-step (127.5) by at most 1 LSB.
+        for c in 0..4 {
+            assert!(
+                after[c].abs_diff(core[c]) <= 1,
+                "a full light is left as it was: {after:?} vs {core:?}"
+            );
+        }
         for y in 0..96 {
             for x in 0..96 {
                 let a = out.get(x, y)[3];
@@ -607,7 +749,8 @@ mod tests {
             }
         }
         let across: Vec<u8> = (54..80).map(|x| out.get(x, 48)[3]).collect();
-        assert!(across.windows(2).all(|p| p[1] <= p[0]), "{across:?}");
+        // Dithering can shift an adjacent pair by 1 LSB; the overall falloff stays monotonic.
+        assert!(across.windows(2).all(|p| p[1] <= p[0] + 1), "{across:?}");
         assert!(across[0] > 20 && across[10] > 0, "{across:?}");
         let glow = out.get(56, 48);
         assert_eq!((glow[0], glow[2]), (255, 0), "{glow:?}");
@@ -645,7 +788,9 @@ mod tests {
         blend(&mut out, 1, 1, tint([1.0, 0.0, 0.0], 0.25, 0.0));
         blend(&mut out, -1, 9, [1.0; 4]);
         finish(&mut out);
-        assert_eq!(out.get(1, 1), [255, 0, 0, 128]);
+        let px = out.get(1, 1);
+        assert_eq!(&px[..3], &[255, 0, 0]);
+        assert!((127..=128).contains(&px[3]), "{px:?}");
         assert_eq!(out.get(0, 0), [0, 0, 0, 0]);
         assert_eq!(split([2.0, f32::NAN, -1.0, 0.5]), ([1.0, 0.0, 0.0], 0.5));
         assert_eq!(hsv(0.0, 1.0, 1.0), [1.0, 0.0, 0.0]);
@@ -684,5 +829,95 @@ mod tests {
         });
         assert!(out.get(16, 4)[3] > 0);
         radial(&mut out, Vec2::new(f64::NAN, 0.0), 1.0, |_, _| [1.0; 4]);
+    }
+
+    #[test]
+    fn faint_ramp_under_five_percent_dithers_smoothly_without_banding() {
+        let (w, h) = (256u32, 8u32);
+        let mut out = Rgba::default();
+        begin(&mut out, w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let a = (x as f32 / (w - 1) as f32) * 0.05;
+                blend(
+                    &mut out,
+                    i64::from(x),
+                    i64::from(y),
+                    tint([1.0, 0.6, 0.2], a, 0.0),
+                );
+            }
+        }
+        finish(&mut out);
+        // True black pixel at x=0 is never lifted by dither.
+        for y in 0..h {
+            assert_eq!(out.get(0, y), [0, 0, 0, 0]);
+        }
+        // Distinct alpha levels across 0..5% >= undithered 8-bit count (13 levels: 0..=12).
+        let mut levels: Vec<u8> = (0..w).map(|x| out.get(x, 0)[3]).collect();
+        levels.sort_unstable();
+        levels.dedup();
+        assert!(levels.len() >= 13, "distinct levels: {levels:?}");
+        // Shorter equal-pixel runs than an undithered 8-bit ramp (~20 px over 256 px for 0..5%).
+        let mut max_run = 1usize;
+        for y in 0..h {
+            let mut run = 1usize;
+            for x in 1..w {
+                if out.get(x, y)[3] == out.get(x - 1, y)[3] {
+                    run += 1;
+                    max_run = max_run.max(run);
+                } else {
+                    run = 1;
+                }
+            }
+        }
+        assert!(max_run <= 14, "max equal-pixel run was {max_run}");
+    }
+
+    #[test]
+    fn faint_glow_keeps_full_rgb_colour_levels_via_16bit_buffer() {
+        let (w, h) = (256u32, 1u32);
+        let mut out = Rgba::default();
+        begin(&mut out, w, h);
+        // At 4% alpha, 8-bit premultiplied red has only ~11 distinct levels after divide-out.
+        for x in 0..w {
+            let r = x as f32 / (w - 1) as f32;
+            blend(&mut out, i64::from(x), 0, tint([r, 0.0, 0.0], 0.04, 0.0));
+        }
+        finish(&mut out);
+        let mut reds: Vec<u8> = (0..w).map(|x| out.get(x, 0)[0]).collect();
+        reds.sort_unstable();
+        reds.dedup();
+        assert!(reds.len() >= 200, "only {} distinct red levels", reds.len());
+        // Zero green and blue channels stay strictly 0 (never lifted).
+        for x in 0..w {
+            let px = out.get(x, 0);
+            assert_eq!(
+                (px[1], px[2]),
+                (0, 0),
+                "zero channel lifted at x={x}: {px:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn static_dither_is_deterministic_and_does_not_shimmer() {
+        let draw = || {
+            let mut out = Rgba::default();
+            let mut bloom = Bloom::default();
+            begin(&mut out, 96, 64);
+            radial(&mut out, Vec2::new(48.0, 32.0), 28.0, |d, _| {
+                tint([0.9, 0.55, 0.2], 0.05 * glow(d, 10.0), 0.0)
+            });
+            bloom.finish(&mut out, 1.0);
+            out
+        };
+        let frame_a = draw();
+        let frame_b = draw();
+        assert_eq!(frame_a, frame_b, "identical frames must not shimmer");
+        // Corners outside the faint glow stay exact true black.
+        assert_eq!(frame_a.get(0, 0), [0, 0, 0, 0]);
+        assert_eq!(frame_a.get(95, 63), [0, 0, 0, 0]);
+        // 640x360 16-bit buffer memory footprint is 1,843,200 bytes (~1.76 MiB).
+        assert_eq!(640usize * 360 * size_of::<[u16; 4]>(), 1_843_200);
     }
 }

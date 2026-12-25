@@ -27,6 +27,7 @@ impl Project {
         let segs = &buf[..raw.len()];
         match segs {
             ["show", "blackout"] => Some(Bool(self.blackout)),
+            ["camera", "hands"] => Some(Bool(!self.camera.hands_off)),
             ["show", "master"] => Some(Number(self.master)),
             ["show", "go_guard"] => Some(Number(self.go_guard)),
             ["music", "volume"] => Some(Number(self.music_volume)),
@@ -234,6 +235,7 @@ impl Project {
         let segs = &buf[..raw.len()];
         match segs {
             ["show", "blackout"] => self.blackout = boolean()?,
+            ["camera", "hands"] => self.camera.hands_off = !boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
             ["show", "go_guard"] => self.go_guard = num()?.clamp(0.0, super::MAX_GO_GUARD),
             ["music", "volume"] => self.music_volume = num()?.clamp(0.0, 1.0),

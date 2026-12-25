@@ -18,3 +18,5 @@ Owner 2026-12-22: 'can the companion make something as well? ... do we have the 
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U2: item (a), keys, is not this to-do's: secrets-leave-the-show-file-and-the-rules-panel owns where keys live, lab-pause-really-pauses-and-mcp-keys-stay owns pause and revoke.
+
+Note (2026-12-25, security-live-safety): Item (f)'s real-server Python and Node SDK test (401 without token, 200 with token/LUMAP_TOKEN including view_png/viewPng) is implemented in `crates/lumap-session/src/state/companion_runtime_kit.rs` (`companion-sdk-clients-send-the-token`).

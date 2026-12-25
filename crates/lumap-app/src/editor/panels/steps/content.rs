@@ -40,6 +40,12 @@ pub const FEWER_LOOKS: &str = "Show fewer looks";
 pub const ADVANCED: &str = "Advanced";
 /// The header of Project Media's fold holding the Spout receiver row.
 pub const SPOUT_FOLD: &str = "Video from another app (Spout)";
+/// Ignore a second click on the same tile within 0.4 s so a double-click leaves it on without
+/// interfering with deliberate follow-up clicks.
+pub const DOUBLE_CLICK_GUARD: f64 = 0.4;
+/// Hover copy and status cue shown on a tile that is currently on the target surface.
+pub const ON_HINT: &str = "On - click to take off";
+const ACTIVE_TILE_KEY: &str = "lumap-library-active-tile";
 
 /// What a tile puts on a surface or onto the Tool stage.
 #[derive(Debug, Clone, PartialEq)]
@@ -115,6 +121,7 @@ pub struct LibraryState {
     pub(super) paused: bool,
     pub(super) missing: bool,
     pressed: Option<Pressed>,
+    last_click: Option<(Tile, f64)>,
     /// The tile pressed while the show had no projector: offered again once it has one.
     asked: Option<Tile>,
     prior_sources: HashMap<String, (String, lumap_core::project::Fit)>,
@@ -351,7 +358,28 @@ pub(super) fn add_tile(
     hint: &str,
     preview: impl FnOnce(&egui::Context) -> Option<(egui::TextureId, (u32, u32))>,
 ) -> (egui::Response, bool) {
+    let active = ui
+        .data(|d| d.get_temp::<Option<Tile>>(egui::Id::unique(ACTIVE_TILE_KEY)))
+        .flatten()
+        .as_ref()
+        == Some(&t);
     let (r, vis) = tile_response(ui, &t, name, hint, preview);
+    let r = if active {
+        let painter = ui.painter_at(r.rect);
+        let badge =
+            egui::Rect::from_min_size(r.rect.min + egui::vec2(7.0, 7.0), egui::vec2(26.0, 16.0));
+        painter.rect_filled(badge, 4.0, crate::theme::SIGNAL);
+        painter.text(
+            badge.center(),
+            egui::Align2::CENTER_CENTER,
+            "On",
+            egui::FontId::proportional(10.0),
+            crate::theme::INK,
+        );
+        r.on_hover_text(ON_HINT)
+    } else {
+        r
+    };
     menu.attach(ui, &r, editor, &t, name);
     if r.clicked() {
         *clicked = Some(t);
@@ -383,7 +411,7 @@ pub(super) fn matches_query(query: &str, name: &str, blurb: &str) -> bool {
 }
 
 /// Where a click on a tile goes: the selected surface, or every surface of the projector.
-pub(super) fn targets(editor: &Editor, canvas: &CanvasState) -> Vec<String> {
+pub(crate) fn targets(editor: &Editor, canvas: &CanvasState) -> Vec<String> {
     if let Selection::Surface { id, .. } = &editor.selection {
         let mut all = vec![id.clone()];
         all.extend(editor.extra_selected.iter().cloned());
@@ -428,6 +456,9 @@ pub fn library_contents(
     let target_ids = targets(editor, canvas);
     let (active_tile, on_surface) =
         super::library_menu::active_tile_for_targets(editor, &target_ids);
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::unique(ACTIVE_TILE_KEY), active_tile.clone());
+    });
     let hidden_strip_on = super::library_menu::hidden_strip_active(editor, &target_ids);
     let snow_dome_on = super::library_menu::snow_dome_active(editor, &target_ids);
     let mut menu = LibraryMenu::new(
@@ -441,7 +472,7 @@ pub fn library_contents(
         render_library_scroll(ui, editor, state, canvas, actions, &query, now, &mut menu);
     menu.apply(editor, canvas, actions);
     if let Some(t) = clicked {
-        press_tile(editor, canvas, &mut state.library, t);
+        press_tile_at(editor, canvas, &mut state.library, t, now);
     }
     if state.library.missing {
         ui.ctx().request_repaint();
@@ -712,6 +743,45 @@ fn render_creatures_section(
 
 /// What a tile pressed in a show without a projector says: the button is above the tiles.
 pub const NO_PROJECTOR: &str = "Add a projector first: the button is at the top of the Library.";
+
+/// Puts tile `t` where the line at the top says, ignoring a second click within
+/// [`DOUBLE_CLICK_GUARD`] seconds so a double-click leaves the tile on.
+pub(in crate::editor) fn press_tile_at(
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    library: &mut LibraryState,
+    t: Tile,
+    now: f64,
+) {
+    if library
+        .last_click
+        .as_ref()
+        .is_some_and(|(prev, at)| *prev == t && now >= *at && now - *at < DOUBLE_CLICK_GUARD)
+    {
+        return;
+    }
+    let pattern_before = editor.tool_up().map(|up| {
+        let ToolKind::Pattern(p) = up.kind;
+        p
+    });
+    press_tile(editor, canvas, library, t.clone());
+    // When turning a tile or Tool-stage pattern on, remember when it was clicked so a quick
+    // second click is ignored.
+    let turned_on_tile = library.pressed.as_ref().is_some_and(|p| p.tile == t);
+    let turned_on_pattern = matches!(
+        t,
+        Tile::Pattern(p)
+            if pattern_before != Some(p)
+                && editor
+                    .tool_up()
+                    .is_some_and(|up| up.kind == ToolKind::Pattern(p))
+    );
+    if turned_on_tile || turned_on_pattern {
+        library.last_click = Some((t, now));
+    } else {
+        library.last_click = None;
+    }
+}
 
 /// Puts tile `t` where the line at the top says, or takes it off again; Set up patterns open
 /// pixel-for-pixel on the Tool stage without modifying the show.

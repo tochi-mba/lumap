@@ -14,7 +14,7 @@
 //! and the whole room glows. A wall with no seam is mended like a broken bowl.
 
 use super::fx_kit::{light_edges_near, swell, Afterglow, BigMoments, Canvas};
-use super::light_kit::{blackbody, tinted, unit, Drive, Rng};
+use super::light_kit::{tinted, unit, Drive, Rng};
 use super::lines::{bit, cracks, dist, lamp_tone, mixed, room_lines, Ears};
 use super::{apply_clutter_mask, MAX_LAMPS};
 use crate::image::Rgba;
@@ -31,13 +31,19 @@ const SEAM_REACH: f32 = 1.5;
 /// How far molten gold may swell past the middle of its seam, in pixels.
 const SWELL: f32 = 4.5;
 /// How hot a seam rests, 0 to 1.
-const RESTING: f32 = 0.2;
+const RESTING: f32 = 0.24;
 /// How long hot gold takes to cool to a third, in seconds.
 const COOL: f32 = 1.9;
+/// Seconds over which a newly started pour eases in so beats never pop.
+const POUR_EASE: f32 = 0.30;
 /// What a lamp's own colour turns to as it runs on.
-const GOLD: [f32; 3] = [1.0, 0.62, 0.14];
+const GOLD: [f32; 3] = [0.96, 0.76, 0.20];
 /// The most pours that run at once.
 const MOST_POURS: usize = 8;
+/// Precomputed anchor origins cached per scan so beat pours skip Dijkstra on render.
+const MAX_PRESET_ORIGINS: usize = 8;
+/// Total arrival fields cached (presets plus lamp origins).
+const MAX_CACHED_ORIGINS: usize = 24;
 /// The least and most seconds between two great pours.
 const GREAT_EVERY: (f32, f32) = (14.0, 24.0);
 /// Two fronts this near each other on a seam, in pixels, have met.
@@ -66,7 +72,9 @@ struct Gold {
 struct Pour {
     /// Where it started, in pixels.
     origin: [f32; 2],
-    /// When it reaches each seam pixel, in pixels of seam.
+    /// Index into `Kintsugi::arrival_cache`, when cached.
+    cache: Option<usize>,
+    /// Fallback arrival map when every cache slot is pinned.
     arrival: Vec<f32>,
     last_arrival: f32,
     /// How long it has run, in seconds.
@@ -74,6 +82,14 @@ struct Pour {
     /// The colour of what is poured; gold when it is nobody's.
     rgb: Option<[f32; 3]>,
     running: bool,
+}
+
+/// Cached shortest-path arrival times from one quantized origin.
+#[derive(Debug, Clone)]
+struct CachedArrival {
+    key: [i32; 2],
+    arrival: Vec<f32>,
+    last_arrival: f32,
 }
 
 /// A drop of gold running down the wall.
@@ -109,6 +125,8 @@ pub struct Kintsugi {
     heat: Vec<f32>,
     tone: Vec<Option<[f32; 3]>>,
     pours: Vec<Pour>,
+    arrival_cache: Vec<CachedArrival>,
+    preset_origins: Vec<[f32; 2]>,
     queue: BinaryHeap<Reverse<(u32, u32)>>,
     drips: Vec<Drip>,
     flashes: Vec<Flash>,
@@ -123,19 +141,67 @@ pub struct Kintsugi {
     /// Which anchor the next pour starts from.
     next_anchor: usize,
     strikes: u32,
+    dijkstra_runs: usize,
     rng: Rng,
+}
+
+/// Smooth ease-in from 0 to 1 over `span` seconds.
+#[inline]
+fn smooth_in(t: f32, span: f32) -> f32 {
+    let u = unit(t / span.max(1e-4));
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Quantized half-pixel cache key for a pour origin.
+#[inline]
+fn origin_key(origin: [f32; 2]) -> [i32; 2] {
+    [
+        (origin[0] * 2.0).round() as i32,
+        (origin[1] * 2.0).round() as i32,
+    ]
 }
 
 /// A pour that is not running, with room for `count` seam pixels.
 fn blank_pour(count: usize) -> Pour {
     Pour {
         origin: [0.0; 2],
-        arrival: vec![f32::MAX; count],
+        cache: None,
+        arrival: Vec::with_capacity(count),
         last_arrival: 0.0,
         t: 0.0,
         rgb: None,
         running: false,
     }
+}
+
+/// Picks up to `MAX_PRESET_ORIGINS` spread-out pour origins for precomputing per scan.
+fn pick_preset_origins(
+    fields: &RoomFields,
+    seams: &[u32],
+    width: u32,
+    bare: bool,
+) -> Vec<[f32; 2]> {
+    let mut out = Vec::with_capacity(MAX_PRESET_ORIGINS);
+    if !bare {
+        for p in fields.anchors.points() {
+            if out.len() >= MAX_PRESET_ORIGINS {
+                break;
+            }
+            if out.iter().all(|q: &[f32; 2]| dist(*q, p) > 1.0) {
+                out.push(p);
+            }
+        }
+    }
+    if out.is_empty() && !seams.is_empty() {
+        let w = width as usize;
+        let want = MAX_PRESET_ORIGINS.min(seams.len());
+        for k in 0..want {
+            let idx = (k * seams.len() + seams.len() / 2) / want;
+            let px = seams[idx.min(seams.len() - 1)] as usize;
+            out.push([(px % w) as f32 + 0.5, (px / w) as f32 + 0.5]);
+        }
+    }
+    out
 }
 
 impl Kintsugi {
@@ -153,7 +219,8 @@ impl Kintsugi {
             }
         }
         let count = seams.len();
-        Self {
+        let preset_origins = pick_preset_origins(fields, &seams, w, bare);
+        let mut this = Self {
             width: w,
             height: h,
             gold: veins(&lines, &index, &mut Rng::new(seed ^ 0x601d)),
@@ -163,7 +230,9 @@ impl Kintsugi {
             index,
             heat: vec![0.0; count],
             tone: vec![None; count],
-            pours: vec![blank_pour(count); MOST_POURS],
+            pours: vec![blank_pour(0); MOST_POURS],
+            arrival_cache: Vec::with_capacity(preset_origins.len()),
+            preset_origins,
             queue: BinaryHeap::new(),
             drips: Vec::with_capacity(MOST_DRIPS),
             flashes: Vec::with_capacity(MOST_FLASHES),
@@ -176,8 +245,23 @@ impl Kintsugi {
             lamp_waits: [0.0; MAX_LAMPS],
             next_anchor: 0,
             strikes: 0,
+            dijkstra_runs: 0,
             rng: Rng::new(seed),
+        };
+        let presets = this.preset_origins.clone();
+        for origin in presets {
+            let mut arrival = vec![f32::MAX; count];
+            this.reach(&mut arrival, origin);
+            let last_arrival = arrival.iter().copied().fold(0.0, f32::max);
+            this.arrival_cache.push(CachedArrival {
+                key: origin_key(origin),
+                arrival,
+                last_arrival,
+            });
         }
+        // Reset counter so callers can observe render-thread Dijkstra executions.
+        this.dijkstra_runs = 0;
+        this
     }
 
     /// How many seam pixels there are.
@@ -210,7 +294,14 @@ impl Kintsugi {
     pub fn arrival_at(&self, x: u32, y: u32) -> Option<f32> {
         let s = self.seam_at(x, y)?;
         let running = self.pours.iter().filter(|p| p.running);
-        running.map(|p| p.arrival[s]).reduce(f32::min)
+        running.map(|p| self.pour_arrival(p)[s]).reduce(f32::min)
+    }
+
+    fn pour_arrival<'a>(&'a self, pour: &'a Pour) -> &'a [f32] {
+        match pour.cache {
+            Some(idx) => &self.arrival_cache[idx].arrival,
+            None => &pour.arrival,
+        }
     }
 
     fn seam_at(&self, x: u32, y: u32) -> Option<usize> {
@@ -233,9 +324,10 @@ impl Kintsugi {
         std::mem::take(&mut self.strikes)
     }
 
-    /// Pours from `origin` (in pixels) in `rgb`, or gold: works out when it reaches every seam
-    /// pixel. False when as many run as can, unless it `must`: then the one that has run the
-    /// longest stops where it is, and what it poured goes on cooling.
+    /// Pours from `origin` (in pixels) in `rgb`, or gold: reuses a cached arrival map when
+    /// available so beats never run Dijkstra on the render thread. False when as many run as
+    /// can, unless it `must`: then the one that has run the longest stops where it is, and what
+    /// it poured goes on cooling.
     pub fn pour(&mut self, origin: [f32; 2], rgb: Option<[f32; 3]>, must: bool) -> bool {
         let free = self.pours.iter().position(|p| !p.running);
         let oldest = || {
@@ -245,20 +337,67 @@ impl Kintsugi {
         let Some(k) = free.or_else(|| oldest().filter(|_| must)) else {
             return false;
         };
-        let mut pour = std::mem::replace(&mut self.pours[k], blank_pour(0));
+        // Release slot k's old cache pin before checking eviction.
+        self.pours[k].running = false;
+        self.pours[k].cache = None;
+
+        let key = origin_key(origin);
+        let cache_hit = self.arrival_cache.iter().position(|c| c.key == key);
+        let (cache, last_arrival) = if let Some(idx) = cache_hit {
+            (Some(idx), self.arrival_cache[idx].last_arrival)
+        } else if self.arrival_cache.len() < MAX_CACHED_ORIGINS {
+            let mut arrival = vec![f32::MAX; self.seams.len()];
+            self.reach(&mut arrival, origin);
+            let last = arrival.iter().copied().fold(0.0, f32::max);
+            let idx = self.arrival_cache.len();
+            self.arrival_cache.push(CachedArrival {
+                key,
+                arrival,
+                last_arrival: last,
+            });
+            (Some(idx), last)
+        } else {
+            // Evict the first unpinned entry that is not one of the precomputed presets.
+            let pinned = |idx: usize| self.pours.iter().any(|p| p.running && p.cache == Some(idx));
+            let skip = self.preset_origins.len().min(self.arrival_cache.len());
+            let victim = (skip..self.arrival_cache.len())
+                .find(|&idx| !pinned(idx))
+                .or_else(|| (0..self.arrival_cache.len()).find(|&idx| !pinned(idx)));
+            if let Some(idx) = victim {
+                let mut arrival = std::mem::take(&mut self.arrival_cache[idx].arrival);
+                arrival.resize(self.seams.len(), f32::MAX);
+                self.reach(&mut arrival, origin);
+                let last = arrival.iter().copied().fold(0.0, f32::max);
+                self.arrival_cache[idx] = CachedArrival {
+                    key,
+                    arrival,
+                    last_arrival: last,
+                };
+                (Some(idx), last)
+            } else {
+                let mut arrival = std::mem::take(&mut self.pours[k].arrival);
+                arrival.resize(self.seams.len(), f32::MAX);
+                self.reach(&mut arrival, origin);
+                let last = arrival.iter().copied().fold(0.0, f32::max);
+                self.pours[k].arrival = arrival;
+                (None, last)
+            }
+        };
+
+        let pour = &mut self.pours[k];
         pour.origin = origin;
-        self.reach(&mut pour.arrival, origin);
-        pour.last_arrival = pour.arrival.iter().copied().fold(0.0, f32::max);
+        pour.cache = cache;
+        pour.last_arrival = last_arrival;
         pour.t = 0.0;
         pour.rgb = rgb;
         pour.running = true;
-        self.pours[k] = pour;
         self.since = 0.0;
         true
     }
 
     /// Fills `arrival` with the length of the way from `origin` to every seam pixel.
     fn reach(&mut self, arrival: &mut [f32], origin: [f32; 2]) {
+        self.dijkstra_runs += 1;
         let w = self.width as usize;
         self.queue.clear();
         for (s, &i) in self.seams.iter().enumerate() {
@@ -294,15 +433,13 @@ impl Kintsugi {
         }
     }
 
-    /// The next place the show itself pours from: the scan's anchors one after another, a few
-    /// passed over so two in turn are far apart, else a seam pixel picked at random.
-    fn next_origin(&mut self, fields: &RoomFields) -> [f32; 2] {
-        let count = fields.anchors.points().count();
-        if count > 0 && !self.bare {
+    /// The next place the show itself pours from: picks from the precomputed anchor origins so
+    /// beats and silent pours reuse cached arrival fields without running Dijkstra.
+    fn next_origin(&mut self, _fields: &RoomFields) -> [f32; 2] {
+        let count = self.preset_origins.len();
+        if count > 0 {
             self.next_anchor = (self.next_anchor + 1 + count * 2 / 5) % count;
-            if let Some(p) = fields.anchors.points().nth(self.next_anchor) {
-                return p;
-            }
+            return self.preset_origins[self.next_anchor];
         }
         let i = self.seams[self.rng.below(self.seams.len())] as usize;
         let w = self.width as usize;
@@ -333,16 +470,16 @@ impl Kintsugi {
         if great {
             for _ in 0..3 {
                 let origin = self.next_origin(fields);
-                self.pour(origin, None, true);
+                self.pour(origin, None, false);
             }
         }
         // Only a few of its own at once, so a front always has dark gold to run into.
         let crowded = self.pours() >= if lamps.is_empty() { 4 } else { 2 };
         let beat = heard.beat && self.since > 1.8;
         let stray = heard.any && heard.pulled == 0;
-        if stray || (!crowded && (beat || self.wait <= 0.0)) {
+        if !crowded && (stray || beat || self.wait <= 0.0) {
             let origin = self.next_origin(fields);
-            self.pour(origin, None, stray);
+            self.pour(origin, None, false);
             self.wait = 3.5 + 2.0 * self.rng.unit();
         }
     }
@@ -364,22 +501,27 @@ impl Kintsugi {
             let Some((pour, later)) = rest.split_first() else {
                 continue;
             };
+            let arrival = match pour.cache {
+                Some(idx) => &self.arrival_cache[idx].arrival,
+                None => &pour.arrival,
+            };
             let crest = pour.t * speed;
+            let env = smooth_in(pour.t, POUR_EASE);
             let mut met: Option<[f32; 2]> = None;
             let mut fresh: Option<usize> = None;
-            for (s, &a) in pour.arrival.iter().enumerate() {
+            for (s, &a) in arrival.iter().enumerate() {
                 if a > crest + lead {
                     continue;
                 }
                 if a > crest {
-                    // The glow ahead of the front.
-                    self.heat[s] = self.heat[s].max(0.8 * (1.0 - (a - crest) / lead));
+                    // The glow ahead of the front, eased in with the pour.
+                    self.heat[s] = self.heat[s].max(env * 0.8 * (1.0 - (a - crest) / lead));
                     continue;
                 }
-                if a <= before && before > 0.0 {
+                if a <= before && before > 0.0 && env >= 1.0 {
                     continue;
                 }
-                self.heat[s] = self.heat[s].max((-(crest - a) / speed / COOL).exp());
+                self.heat[s] = self.heat[s].max(env * (-(crest - a) / speed / COOL).exp());
                 // A lamp's own colour round the lamp, turning to gold as it runs on.
                 let far = unit((a / short - 0.35) / 0.9);
                 self.tone[s] = pour
@@ -390,10 +532,14 @@ impl Kintsugi {
                     fresh = Some(s);
                 }
                 let meets = |o: &Pour| {
+                    let oa = match o.cache {
+                        Some(idx) => &self.arrival_cache[idx].arrival,
+                        None => &o.arrival,
+                    };
                     o.running
                         && o.t > 0.4
                         && dist(pour.origin, o.origin) > 16.0
-                        && (o.t * speed - o.arrival[s]).abs() < MEET
+                        && (o.t * speed - oa[s]).abs() < MEET
                 };
                 if met.is_none() && pour.t > 0.4 && others.iter().chain(later).any(meets) {
                     let i = self.seams[s] as usize;
@@ -449,7 +595,7 @@ impl Kintsugi {
         self.drips.retain(|d| d.left > 0.0);
         for f in &mut self.flashes {
             if f.age <= 0.0 {
-                let gold = [1.0, 0.8, 0.4, strength];
+                let gold = [0.96, 0.78, 0.28, strength * 0.75];
                 light_edges_near(&mut self.spill, &self.lines, f.p, gold, 60.0, 22.0);
             }
             f.age += dt.max(1e-3);
@@ -483,19 +629,19 @@ impl Kintsugi {
             let round = unit(heat * 2.2 - 0.5);
             let shade = 1.0 - round * (0.62 - 0.62 * ridge);
             let mut rgb = tinted(molten(heat, poured), drive.rgb(), 0.3).map(|c| c * shade);
-            let shine = round * ridge * ridge * ripple * (0.12 + 0.5 * heat * heat);
+            let shine = round * ridge * ridge * ripple * (0.12 + 0.45 * heat * heat);
             let shine_rgb = if poured.is_some() {
-                [1.0, 0.98, 1.0]
+                [0.96, 0.89, 0.78]
             } else {
-                [1.0, 0.93, 0.66]
+                [0.97, 0.87, 0.54]
             };
             rgb = mixed(rgb, shine_rgb, shine);
             let mut a = strength * cover * (0.36 + 0.64 * heat);
             if g.glint > 0.0 {
                 let k = (t * (0.7 + 0.6 * g.glint) + g.glint * 40.0).sin().max(0.0);
                 let k = k.powi(28);
-                rgb = mixed(rgb, [1.0, 0.95, 0.8], k);
-                a = a.max(strength * k);
+                rgb = mixed(rgb, [0.97, 0.88, 0.56], k);
+                a = a.max(strength * k * 0.92);
             }
             let (x, y) = (i64::from(g.at % w), i64::from(g.at / w));
             light::blend(out, x, y, light::tint(rgb, a, 0.0));
@@ -529,17 +675,17 @@ impl Kintsugi {
         let strength = drive.strength();
         for d in &self.drips {
             let at = Vec2::new(f64::from(d.p[0]), f64::from(d.p[1]));
-            let a = strength * unit(d.left);
-            light::radial_add(out, at, 4.0, |d2, _| {
-                light::tint(molten(0.85, d.rgb), a * light::glow(d2, 1.7), 0.2)
+            let a = strength * unit(d.left) * 0.85;
+            light::radial(out, at, 4.0, |d2, _| {
+                light::tint(molten(0.85, d.rgb), a * light::glow(d2, 1.7), 0.1)
             });
         }
         for f in &self.flashes {
             let at = Vec2::new(f64::from(f.p[0]), f64::from(f.p[1]));
-            let a = strength * swell(f.age, 0.06, 0.28);
-            light::radial_add(out, at, 24.0, |d, _| {
+            let a = strength * swell(f.age, 0.06, 0.28) * 0.82;
+            light::radial(out, at, 24.0, |d, _| {
                 let near = light::glow(d, 8.0);
-                light::tint(blackbody(0.7), a * near, near)
+                light::tint(molten(0.92, None), a * near, 0.12 * near)
             });
         }
         self.bloom.finish(out, 1.2);
@@ -611,15 +757,15 @@ fn veins(lines: &RoomFields, index: &[u32], rng: &mut Rng) -> Vec<Gold> {
     out
 }
 
-/// The colour of gold at `heat`, 0 (dim leaf) to 1 (white-hot); of `poured`, a lamp's colour,
-/// while it is warm, cooling to gold like the rest.
+/// The colour of gold at `heat`, 0 (dim leaf) to 1 (bright molten gold, never pure white);
+/// of `poured`, a lamp's colour while it is warm, cooling to gold like the rest.
 fn molten(heat: f32, poured: Option<[f32; 3]>) -> [f32; 3] {
     const STOPS: [(f32, [f32; 3]); 5] = [
-        (0.0, [0.5, 0.29, 0.05]),
-        (0.25, [0.78, 0.46, 0.09]),
-        (0.55, [1.0, 0.6, 0.1]),
-        (0.82, [1.0, 0.82, 0.32]),
-        (1.0, [1.0, 0.97, 0.84]),
+        (0.0, [0.58, 0.43, 0.08]),
+        (0.25, [0.80, 0.61, 0.13]),
+        (0.55, [0.95, 0.74, 0.20]),
+        (0.82, [0.97, 0.81, 0.34]),
+        (1.0, [0.98, 0.88, 0.52]),
     ];
     let h = unit(heat);
     let mut out = STOPS[4].1;
@@ -633,9 +779,9 @@ fn molten(heat: f32, poured: Option<[f32; 3]>) -> [f32; 3] {
     match poured {
         Some(rgb) => {
             // Its own colour from the front to where it is nearly cold, as a metal of that
-            // colour: white-hot at the front, deeper as it cools, a little gold in it always.
-            let metal = mixed(rgb, out, 0.16).map(|c| c * (0.5 + 0.6 * h).min(1.0));
-            let hot = mixed(metal, [1.0, 0.98, 1.0], ((h - 0.78) * 3.0).min(0.65));
+            // colour: warm highlight at the front, deeper as it cools, a little gold in it always.
+            let metal = mixed(rgb, out, 0.16).map(|c| c * (0.5 + 0.5 * h).min(0.96));
+            let hot = mixed(metal, [0.96, 0.89, 0.78], ((h - 0.78) * 2.5).min(0.5));
             mixed(out, hot, (h - 0.12) * 5.0)
         }
         None => out,
@@ -645,3 +791,157 @@ fn molten(heat: f32, poured: Option<[f32; 3]>) -> [f32; 3] {
 #[cfg(test)]
 #[path = "kintsugi_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod pops_and_whites_tests {
+    use super::super::nature::fixture::fields;
+    use super::*;
+    use crate::image::Gray;
+
+    fn rgb_hue_deg(r: u8, g: u8, b: u8) -> f32 {
+        let (rf, gf, bf) = (
+            f32::from(r) / 255.0,
+            f32::from(g) / 255.0,
+            f32::from(b) / 255.0,
+        );
+        let max = rf.max(gf).max(bf);
+        let min = rf.min(gf).min(bf);
+        let delta = max - min;
+        if delta <= 1e-6 {
+            return 0.0;
+        }
+        let raw = if (max - rf).abs() < 1e-6 {
+            ((gf - bf) / delta).rem_euclid(6.0)
+        } else if (max - gf).abs() < 1e-6 {
+            (bf - rf) / delta + 2.0
+        } else {
+            (rf - gf) / delta + 4.0
+        };
+        raw * 60.0
+    }
+
+    #[test]
+    fn beat_during_running_wave_eases_in_and_skips_dijkstra() {
+        let edges = Gray::from_fn(120, 40, |x, y| {
+            if y == 20 && (10..110).contains(&x) {
+                255
+            } else {
+                0
+            }
+        });
+        let room = fields((120, 40), Some(&edges), None, None, &[]);
+        let mut k = Kintsugi::new(&room, 3);
+        let mut out = Rgba::default();
+
+        // Start a baseline pour from a preset origin (cached in `new`).
+        let origin = k.preset_origins[0];
+        assert!(k.pour(origin, None, false));
+        assert_eq!(k.dijkstra_runs, 0, "preset origin should reuse cache");
+
+        let running_before = k.pours();
+        // Drive a frame with a strong beat while the wave is running.
+        k.since = 5.0;
+        let beat = Drive {
+            raw_beat: 1.0,
+            audio: 1.0,
+            intensity: 1.0,
+            dt: 1.0 / 30.0,
+            t: 0.033,
+            ..Drive::default()
+        };
+        k.render(&mut out, &room, &beat);
+        assert!(
+            k.pours() >= running_before,
+            "beat must not cut the running wave"
+        );
+        assert_eq!(
+            k.dijkstra_runs, 0,
+            "beat on render thread must not run Dijkstra"
+        );
+
+        // Fresh pour eases in gradually instead of popping straight to 1.0.
+        let mut fresh = Kintsugi::new(&room, 5);
+        fresh.wait = 100.0;
+        assert!(fresh.pour([10.5, 20.5], None, false));
+        fresh.render(
+            &mut out,
+            &room,
+            &Drive {
+                dt: 1.0 / 30.0,
+                t: 0.033,
+                ..Drive::default()
+            },
+        );
+        let h1 = fresh.heat_at(10, 20).unwrap_or(0.0);
+        assert!(h1 > 0.0 && h1 < 0.25, "first frame must ease in, got {h1}");
+        for step in 2..=12 {
+            fresh.render(
+                &mut out,
+                &room,
+                &Drive {
+                    dt: 1.0 / 30.0,
+                    t: f64::from(step) / 30.0,
+                    ..Drive::default()
+                },
+            );
+        }
+        let h_later = fresh.heat_at(10, 20).unwrap_or(0.0);
+        assert!(h_later > h1, "eased heat rises smoothly: {h1} -> {h_later}");
+    }
+
+    #[test]
+    fn resting_seams_are_gold_and_full_drive_has_no_pure_white() {
+        let edges = Gray::from_fn(120, 40, |x, y| {
+            if y == 20 && (10..110).contains(&x) {
+                255
+            } else {
+                0
+            }
+        });
+        let room = fields((120, 40), Some(&edges), None, None, &[]);
+        let mut k = Kintsugi::new(&room, 1);
+        k.wait = 100.0;
+        let mut out = Rgba::default();
+        k.render(
+            &mut out,
+            &room,
+            &Drive {
+                intensity: 0.75,
+                dt: 0.0,
+                ..Drive::default()
+            },
+        );
+        let px = out.get(60, 20);
+        assert!(px[3] > 0, "resting seam should be visible");
+        let hue = rgb_hue_deg(px[0], px[1], px[2]);
+        assert!(
+            (38.0..=52.0).contains(&hue),
+            "resting seam should be warm gold, got rgba={px:?} hue={hue}"
+        );
+
+        // Full drive with opposing pours producing a flash: no pure-white pixels.
+        assert!(k.pour([10.5, 20.5], None, false));
+        assert!(k.pour([109.5, 20.5], None, false));
+        for i in 0..180 {
+            k.render(
+                &mut out,
+                &room,
+                &Drive {
+                    intensity: 1.0,
+                    audio: 1.0,
+                    raw_beat: if i % 20 == 0 { 1.0 } else { 0.0 },
+                    t: f64::from(i) / 30.0,
+                    dt: 1.0 / 30.0,
+                    ..Drive::default()
+                },
+            );
+            for p in out.data.chunks_exact(4) {
+                assert_ne!(
+                    (p[0], p[1], p[2]),
+                    (255, 255, 255),
+                    "pure white pixel found at frame {i}"
+                );
+            }
+        }
+    }
+}

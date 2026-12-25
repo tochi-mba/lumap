@@ -23,6 +23,23 @@ fn whole(music: &Soundtrack) -> f64 {
     music.total_seconds()
 }
 
+/// Hover explanation shown while song reordering and removal are paused for listening.
+const WAIT_LISTENING: &str = "Wait until lumap has listened to the songs";
+
+/// Label for the follow-music checkbox, honest when music exceeds [`MAX_SECONDS`].
+fn music_length_label(music_whole: f64) -> String {
+    if music_whole > MAX_SECONDS {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let mins = (MAX_SECONDS / 60.0).round() as u32;
+        format!(
+            "The first {mins} minutes (the music is {})",
+            clock(music_whole)
+        )
+    } else {
+        format!("As long as the music ({})", clock(music_whole))
+    }
+}
+
 fn track_exists_cached(ctx: &egui::Context, resolved: &std::path::Path) -> bool {
     #[derive(Clone)]
     struct CachedFile {
@@ -104,6 +121,8 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         format!("{} · {}", songs(count), clock(total_secs))
     };
     let locked = editor.show_mode;
+    let listening = editor.maker.hearing().is_some();
+    let hold_list = locked || listening;
     card(ui, "Music", &pill, !is_empty, |ui| {
         if is_empty {
             ui.label(
@@ -150,8 +169,18 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 .inner_margin(egui::Margin::symmetric(4, 2))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        let grip_sense = if hold_list {
+                            Sense::hover()
+                        } else {
+                            Sense::drag()
+                        };
                         let (grip_rect, grip_r) =
-                            ui.allocate_exact_size(egui::vec2(10.0, 18.0), Sense::drag());
+                            ui.allocate_exact_size(egui::vec2(10.0, 18.0), grip_sense);
+                        let dot_color = if listening {
+                            crate::theme::MUTED.linear_multiply(0.45)
+                        } else {
+                            crate::theme::MUTED
+                        };
                         for (dx, dy) in [
                             (2.5, 4.5),
                             (7.0, 4.5),
@@ -163,14 +192,20 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                             ui.painter().circle_filled(
                                 grip_rect.min + egui::vec2(dx, dy),
                                 1.2,
-                                crate::theme::MUTED,
+                                dot_color,
                             );
                         }
-                        if !locked {
+                        if !hold_list {
                             grip_r
                                 .on_hover_text("Drag to reorder song")
                                 .on_hover_cursor(egui::CursorIcon::Grab)
                                 .dnd_set_drag_payload(TrackDrag(i));
+                        } else if listening {
+                            crate::theme::named(
+                                grip_r,
+                                &format!("Reorder {} (waiting)", track.label),
+                            )
+                            .on_hover_text(WAIT_LISTENING);
                         }
                         ui.label(
                             RichText::new(format!("{}", i + 1))
@@ -214,7 +249,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                                     if r.clicked() {
                                         state.song = (state.song != Some(i)).then_some(i);
                                     }
-                                    if !locked {
+                                    if !hold_list {
                                         r.context_menu(|ui| {
                                             super::music_menus::song(ui, editor, state, i);
                                         });
@@ -224,7 +259,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                         });
                     });
                 });
-            if !locked {
+            if !hold_list {
                 let rect = row.response.rect;
                 let target = ui.interact(rect, ui.scope_id().with(("track", i)), Sense::hover());
                 if let Some(dragged) = target.dnd_hover_payload::<TrackDrag>() {
@@ -254,21 +289,39 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         if let Some(i) = state.song.filter(|i| *i < count && !locked) {
             ui.horizontal(|ui| {
                 let title = &tracks[i].label;
-                let up =
-                    crate::theme::named(ui.small_button("\u{2191}"), &format!("Move {title} up"));
-                if up.on_hover_text("Earlier").clicked() && editor.move_song(i, -1) {
-                    state.song = Some(i - 1);
-                }
-                let down =
-                    crate::theme::named(ui.small_button("\u{2193}"), &format!("Move {title} down"));
-                if down.on_hover_text("Later").clicked() && editor.move_song(i, 1) {
-                    state.song = Some(i + 1);
-                }
-                let remove =
-                    crate::theme::named(ui.small_button("Remove"), &format!("Remove {title}"));
-                if remove.clicked() && editor.remove_song(i) {
-                    state.song = None;
-                }
+                ui.add_enabled_ui(!listening, |ui| {
+                    let up = crate::theme::named(
+                        ui.small_button("\u{2191}"),
+                        &format!("Move {title} up"),
+                    );
+                    if up
+                        .on_hover_text("Earlier")
+                        .on_disabled_hover_text(WAIT_LISTENING)
+                        .clicked()
+                        && editor.move_song(i, -1)
+                    {
+                        state.song = Some(i - 1);
+                    }
+                    let down = crate::theme::named(
+                        ui.small_button("\u{2193}"),
+                        &format!("Move {title} down"),
+                    );
+                    if down
+                        .on_hover_text("Later")
+                        .on_disabled_hover_text(WAIT_LISTENING)
+                        .clicked()
+                        && editor.move_song(i, 1)
+                    {
+                        state.song = Some(i + 1);
+                    }
+                    let remove =
+                        crate::theme::named(ui.small_button("Remove"), &format!("Remove {title}"));
+                    if remove.on_disabled_hover_text(WAIT_LISTENING).clicked()
+                        && editor.remove_song(i)
+                    {
+                        state.song = None;
+                    }
+                });
             });
         }
         ui.add_space(4.0);
@@ -380,10 +433,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             });
             ui.add_space(4.0);
             if !music_empty {
-                ui.checkbox(
-                    &mut state.show_to_music,
-                    format!("As long as the music ({})", clock(music_whole)),
-                );
+                ui.checkbox(&mut state.show_to_music, music_length_label(music_whole));
             }
             let timed = music_empty || !state.show_to_music;
             if timed {
@@ -401,7 +451,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             let seconds = if timed {
                 state.show_minutes * 60.0
             } else {
-                music_whole
+                music_whole.min(MAX_SECONDS)
             };
             let busy = editor.maker.making();
             let can = !busy && !editor.show_mode && !editor.project.surfaces.is_empty();
@@ -428,6 +478,27 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     .small(),
                 );
             }
+            let mut keep = editor.project.beatmap.keep_surfaces;
+            let keep_r = ui
+                .add_enabled(
+                    !editor.show_mode,
+                    crate::theme::Switch::toggle(keep, "Keep my surface content"),
+                )
+                .on_hover_text(
+                    "Making the show puts its looks on top of what your own surfaces show, \
+                     instead of turning them off",
+                )
+                .on_disabled_hover_text("Unlock the editor to change how the show is made");
+            if keep_r.clicked() {
+                keep = !keep;
+                editor.set_keep_surfaces(keep);
+            }
+            let hint = if keep {
+                "Your own pictures stay on while the made show plays."
+            } else {
+                "When on, your own pictures stay on while the made show plays."
+            };
+            ui.label(RichText::new(hint).weak().small());
             ui.horizontal_wrapped(|ui| {
                 ui.add_enabled_ui(can, |ui| {
                     let text = if made {
@@ -491,5 +562,20 @@ pub fn next_step(editor: &Editor) -> NextStep {
         NextStep::AddSongs
     } else {
         NextStep::MakeTheShow
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::music_length_label;
+
+    #[test]
+    fn music_length_label_is_honest_past_sixty_minutes() {
+        assert_eq!(music_length_label(60.0), "As long as the music (1:00)");
+        assert_eq!(music_length_label(3600.0), "As long as the music (60:00)");
+        assert_eq!(
+            music_length_label(5400.0),
+            "The first 60 minutes (the music is 90:00)"
+        );
     }
 }

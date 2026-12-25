@@ -19,7 +19,7 @@ lists every one.
 2. Open the **Library** and press *Looks* above the tiles. In the *All* view the library opens on
    the best twelve, a few of every sort, and *Show every look* unfolds the rest.
 3. Hold the pointer over a tile to read where the look works best.
-4. Click the tile.
+4. Click the tile. A tile that is already on the selected surface shows *On - click to take off* when you hover over it. You can also drag a tile onto empty space on the canvas (*Drop to make a surface here*) to create a surface and place the look in one undo step.
 
 **You should see:** the look on the surface, on the canvas and on the wall. One undo takes it off again.
 
@@ -106,8 +106,8 @@ flashes 2.5 times a second at speed 1.
 Every other pattern is held only at a speed of 7.5 or more, past the end of the slider.
 
 A look that moves with the music answers at most three beats a second. In a faster song it takes every other beat.
-The light of some looks also follows how loud the music is, and that is not held yet: music with many short, loud
-hits and little between them can move it faster.
+Its light follows the eased bass rather than sudden loudness spikes, so short loud hits with little between them
+do not flash it faster.
 
 ## What the wall gets
 

@@ -23,7 +23,7 @@ pub const CAUTIOUS_DAY_LIMIT_USD: f64 = 0.05;
 
 /// The settings that have a cautious side, by dotted name, in the order they are applied (the
 /// daily limit comes before the spending of the day, which is set to it).
-pub const CAUTIONS: [&str; 18] = [
+pub const CAUTIONS: [&str; 19] = [
     "osc_lan",
     "osc_port",
     "osc_feedback",
@@ -35,6 +35,7 @@ pub const CAUTIONS: [&str; 18] = [
     "record_flash",
     "camera_dot",
     "prove_camera",
+    "beam_dimming_acknowledged",
     "assistant.enabled",
     "assistant.allow_photos",
     "assistant.auto_approve_read_only",
@@ -61,6 +62,7 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
         "record_flash" => settings.record_flash = false,
         "camera_dot" => settings.camera_dot = true,
         "prove_camera" => settings.prove_camera = true,
+        "beam_dimming_acknowledged" => settings.beam_dimming_acknowledged = false,
         "assistant.enabled" => settings.assistant.enabled = false,
         "assistant.allow_photos" => settings.assistant.allow_photos = false,
         "assistant.auto_approve_read_only" => settings.assistant.auto_approve_read_only = false,

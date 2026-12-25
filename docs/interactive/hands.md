@@ -61,7 +61,10 @@ still, hold it up, or turn it to the camera. [Holding a sign](zones-and-gestures
 says how long each takes.
 
 **Switches.** *Follow hands* turns all of it off: no hand draws, moves a corner or makes a sign until
-you turn it on again or start lumap anew. *Show the ring in a live show* is off at first: the ring
+you turn it on again. In a live show, press **Hands on** / **Hands off** on the LIVE LOCK bar, or
+press `H` (not while typing). Zones and Blackout still work when hands are off. No hand sign ever
+starts a recording, and none can black the wall out unless *A hand sign may black the wall out* is
+ticked on the Camera card. *Show the ring in a live show* is off at first: the ring
 that marks your hand on the wall is there while you make the show, and gone when you go live. Turn
 it on if you paint in front of people and want to see where your hand is. It is kept with the show,
 and Undo takes it back. *Bring the paint back* is there after a wipe, and on the bar of a live show.

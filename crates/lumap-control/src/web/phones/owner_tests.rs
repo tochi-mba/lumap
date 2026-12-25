@@ -3,6 +3,7 @@
 use super::*;
 use crate::web::stream::{run_stream_guarded, Hub, StreamGuard};
 use std::sync::{mpsc, Arc};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn real_now() -> u64 {
     SystemTime::now()
@@ -59,7 +60,14 @@ fn a_room_display_holding_its_stream_open_is_not_the_phone_that_gives_way() {
 
     // The display's event stream, the way the route serves it.
     let hub = Arc::new(Hub::new());
-    let guard = StreamGuard::new(&store, Some(&wall), store.parties());
+    let auth = Arc::new(crate::web::auth::RemoteAuth::following(store.party_count()));
+    let guard = StreamGuard::new(
+        &auth,
+        &store,
+        Some(&wall),
+        RemoteRole::Room,
+        store.parties(),
+    );
     let streaming = {
         let hub = Arc::clone(&hub);
         std::thread::spawn(move || {
@@ -210,7 +218,14 @@ fn a_guests_open_stream_ends_when_its_key_runs_out_with_nothing_else_happening()
         real_now() - GUEST_TTL_SECS - 5,
     );
     let hub = Arc::new(Hub::new());
-    let guard = StreamGuard::new(&store, Some(&guest), store.parties());
+    let auth = Arc::new(crate::web::auth::RemoteAuth::following(store.party_count()));
+    let guard = StreamGuard::new(
+        &auth,
+        &store,
+        Some(&guest),
+        RemoteRole::Guest,
+        store.parties(),
+    );
     let (done, said) = mpsc::channel();
     let streaming = {
         let hub = Arc::clone(&hub);

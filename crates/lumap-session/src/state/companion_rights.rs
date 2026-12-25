@@ -123,7 +123,13 @@ pub fn never_sentence(says: &str) -> String {
 /// The sentence for a guest asking for more than the first group.
 #[must_use]
 pub fn guest_group_sentence(says: &str) -> String {
-    format!("Guests may only ask for everyday room and companion changes, not to {says}.")
+    format!("Guests can ask questions and read written answers, not {says}.")
+}
+
+/// Plain sentence returned when a guest tries to change the room or make the companion speak.
+#[must_use]
+pub const fn guest_answer_only_sentence() -> &'static str {
+    "Guests can ask questions and read written answers, but cannot change the room or make it speak."
 }
 
 /// The sentence when the owner changes a companion setting in lumap, not over the network.
@@ -227,7 +233,7 @@ fn bus_form(cmd: &CompanionCommand) -> Option<Command> {
 }
 
 /// True when `text` says yes to a question.
-fn says_yes(text: &str) -> bool {
+pub(super) fn says_yes(text: &str) -> bool {
     matches!(
         text.trim()
             .trim_end_matches(['.', '!'])
@@ -238,7 +244,7 @@ fn says_yes(text: &str) -> bool {
 }
 
 /// True when `text` says no to a question.
-fn says_no(text: &str) -> bool {
+pub(super) fn says_no(text: &str) -> bool {
     matches!(
         text.trim()
             .trim_end_matches(['.', '!'])
@@ -266,25 +272,15 @@ impl Editor {
         dry_run: bool,
         changes_room: bool,
     ) -> Verdict {
+        if asker.is_guest() {
+            return Verdict::Refused(guest_group_sentence(says));
+        }
         match right {
             CompanionRight::Never => Verdict::Refused(never_sentence(says)),
-            CompanionRight::AsksFirst if asker.is_guest() => {
-                Verdict::Refused(guest_group_sentence(says))
-            }
             CompanionRight::AsksFirst if approved || dry_run => Verdict::Go,
             CompanionRight::AsksFirst => Verdict::NeedsYes,
             CompanionRight::DoesIt => {
-                if asker.is_guest() && changes_room {
-                    let id = who.unwrap_or("guest");
-                    let gate = if dry_run {
-                        self.bus.guest_cooldown.check(id, now)
-                    } else {
-                        self.bus.guest_cooldown.check_and_record(id, now)
-                    };
-                    if let Err(wait) = gate {
-                        return Verdict::Refused(guest_wait_sentence(wait));
-                    }
-                }
+                let _ = (who, now, changes_room);
                 Verdict::Go
             }
         }
@@ -368,6 +364,53 @@ impl Editor {
         }
     }
 
+    /// Handles a message sent by a guest phone: answer-only questions with written replies,
+    /// rate-limited at 6/min per phone and 20/min per link, never changing the room or making sound.
+    pub(super) fn tell_companion_guest(
+        &mut self,
+        text: &str,
+        from: TellFrom,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+    ) -> Result<Option<Listener>, String> {
+        use super::companion_tell::{Listener, TellSpeaker};
+        use lumap_core::companion::rights::local_intent_guest_answer_only;
+        use lumap_core::companion::understand::{not_mine_reply_varied, understand, Understood};
+        self.bus
+            .guest_questions
+            .check_and_record(who.unwrap_or("guest"), "guest-link", now)?;
+        let listing = self.ambient_listing(true);
+        let (reply, listener) = match understand(text, &listing, &self.companion.tell.context) {
+            Understood::Do(intent) if local_intent_guest_answer_only(&intent) => {
+                let (reply, _, _) = self.execute_local_intent(&intent, &listing);
+                (reply, Listener::Local)
+            }
+            Understood::Do(_) | Understood::Ask(_) => {
+                self.emit_tell_event(text, from, asker, Listener::Local);
+                self.remote_dirty = true;
+                return Err(guest_answer_only_sentence().into());
+            }
+            Understood::NotMine => {
+                // Written answer only: no sound, no mood change, never reaches Claude or AI.
+                let v = self.companion.tell.next_variant();
+                (not_mine_reply_varied(&listing, v), Listener::Nobody)
+            }
+        };
+        self.companion
+            .tell
+            .push_turn(TellSpeaker::You, from, text.to_string(), false, None, None);
+        self.companion
+            .tell
+            .push_turn(TellSpeaker::Companion, from, reply, false, None, None);
+        if let Some(turn) = self.companion.tell.turns.back_mut() {
+            turn.asker = Some(asker);
+        }
+        self.emit_tell_event(text, from, asker, listener);
+        self.remote_dirty = true;
+        Ok(Some(listener))
+    }
+
     /// Runs the offline phrase `intent` through the gate: `true` when it may run now. When it
     /// may not, the companion has already said why, or asked first.
     pub(super) fn local_intent_allowed(
@@ -393,7 +436,7 @@ impl Editor {
         ) {
             Verdict::Go => true,
             Verdict::NeedsYes => {
-                self.emit_tell_event(text, from, Listener::Local);
+                self.emit_tell_event(text, from, asker, Listener::Local);
                 let _ = self.ask_companion_first(
                     CompanionAsk {
                         id: 0,
@@ -413,8 +456,10 @@ impl Editor {
                 false
             }
             Verdict::Refused(why) => {
-                self.emit_tell_event(text, from, Listener::Local);
-                self.companion_answers(from, &why);
+                self.emit_tell_event(text, from, asker, Listener::Local);
+                if !asker.is_guest() {
+                    self.companion_answers(from, &why);
+                }
                 false
             }
         }
@@ -436,12 +481,37 @@ impl Editor {
         }
         if says_yes(text) {
             if let Err(why) = self.approve_companion_ask(asker, now) {
-                self.companion_answers(from, &why);
+                if asker.is_guest() {
+                    self.companion.tell.push_turn(
+                        super::companion_tell::TellSpeaker::Companion,
+                        from,
+                        why.clone(),
+                        false,
+                        None,
+                        None,
+                    );
+                    self.status = why;
+                    self.remote_dirty = true;
+                } else {
+                    self.companion_answers(from, &why);
+                }
             }
             true
         } else if says_no(text) {
             if may_say_yes(asker) {
                 self.decline_companion_ask();
+            } else if asker.is_guest() {
+                let why = "Only the owner can answer that.".to_string();
+                self.companion.tell.push_turn(
+                    super::companion_tell::TellSpeaker::Companion,
+                    from,
+                    why.clone(),
+                    false,
+                    None,
+                    None,
+                );
+                self.status = why;
+                self.remote_dirty = true;
             } else {
                 self.companion_answers(from, "Only the owner can answer that.");
             }
@@ -477,9 +547,8 @@ impl Editor {
                 return Err(why.into());
             }
         }
-        self.tell_companion_as(text, TellFrom::Phone, asker, who, now);
-        self.remote_dirty = true;
-        Ok(true)
+        self.tell_companion_checked(text, TellFrom::Phone, asker, who, now, true)
+            .map(|_| true)
     }
 
     /// The owner (or `by`) says yes to what the companion asked first: it runs now.
@@ -649,16 +718,17 @@ impl Editor {
             RemoteCommand::CompanionAmbient(op) => {
                 self.companion_ambient_as(&op, asker, who.as_deref(), now)
             }
-            RemoteCommand::CompanionTell(text) => {
-                self.tell_companion_as(&text, TellFrom::Phone, asker, who.as_deref(), now);
-                self.remote_dirty = true;
-                Ok(true)
-            }
+            RemoteCommand::CompanionTell(text) => self
+                .tell_companion_checked(&text, TellFrom::Phone, asker, who.as_deref(), now, true)
+                .map(|_| true),
             RemoteCommand::CompanionAnswer { question, text } => {
                 self.answer_companion_from_page(question, &text, asker, who.as_deref(), now)
             }
             RemoteCommand::AssistantApprove { id, allow } => {
                 self.answer_copilot_card_as(id, allow, asker, who)
+            }
+            RemoteCommand::TrackpadKeyboard(tk) => {
+                self.run_trackpad_keyboard_command_as(tk, Some((asker, who)), now)
             }
             other => self.run_remote_command(other, now),
         }
@@ -810,3 +880,8 @@ impl Editor {
 #[allow(clippy::unwrap_used)]
 #[path = "companion_rights_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "companion_guest_tests.rs"]
+mod guest_tests;

@@ -64,6 +64,10 @@ pub struct CamerasUiState {
     /// True while a `Re-test stream` runs, whichever row started it and even after its
     /// drawer was closed: a second never starts beside it.
     pub retest_running: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Mirror of `Settings::beam_dimming_acknowledged` (saved in computer settings, not the show).
+    pub beam_dimming_acknowledged: bool,
+    /// Slot id awaiting `"I understand"` before beam dimming turns on for the first time.
+    pub beam_dimming_confirm_slot: Option<String>,
 }
 
 /// Drops every camera picture the camera card keeps, on screen and in memory: the main
@@ -191,7 +195,7 @@ fn slot_row(
         });
         super::sees::row(ui, editor, actions, (&slot.hub_key(), &slot.name));
         view_row(ui, editor, slot);
-        super::beam_ui::beam_row(ui, editor, slot);
+        super::beam_ui::beam_row(ui, editor, state, slot, hub);
         ui.label(
             RichText::new(lag_words(slot_lag(editor, slot).as_ref()))
                 .weak()
@@ -431,6 +435,10 @@ fn name_and_status(
         wifi_edit::wifi_cam_badge(ui, slot);
     }
     camera_light::pill(ui, health);
+    camera_light::night_vision_pill(
+        ui,
+        lumap_sources::camera_hub::health::ir_night_vision(&slot.hub_key()),
+    );
     if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
         .clicked()

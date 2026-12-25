@@ -182,9 +182,31 @@ pub fn sheet(
                                 );
                             });
                             if let Some(btn_label) = sc.action_label {
-                                if ui.small_button(btn_label).clicked() {
-                                    cover_screen_id = Some(sc.source_id.clone());
-                                }
+                                ui.horizontal(|ui| {
+                                    if ui.small_button(btn_label).clicked() {
+                                        cover_screen_id = Some(sc.source_id.clone());
+                                    }
+                                    if !sc.check.ok {
+                                        let topic = super::dialogs::help_topics::go_live_topic(
+                                            &sc.check.text,
+                                        );
+                                        let resp = super::dialogs::help_topics::help_link_button(
+                                            ui,
+                                            "?",
+                                            btn_label,
+                                            topic,
+                                            show_mode,
+                                            outputs_open,
+                                        );
+                                        resp.widget_info(move || {
+                                            egui::WidgetInfo::labeled(
+                                                egui::Role::Button,
+                                                !show_mode,
+                                                "Why? Opens: The go-live check",
+                                            )
+                                        });
+                                    }
+                                });
                             } else {
                                 ui.label("");
                             }
@@ -225,7 +247,11 @@ pub fn sheet(
     }
     if go {
         state.golive = false;
-        editor.enter_show_mode();
+        if editor.builtin_game_active() {
+            ask_end_game_start_show(ctx);
+        } else {
+            editor.enter_show_mode();
+        }
     } else if close || modal.should_close() {
         state.golive = false;
     }
@@ -376,4 +402,271 @@ pub fn cpu_check(cpu: Option<&str>) -> Option<Check> {
         text: said.to_string(),
         fix: None,
     })
+}
+
+/// Question asked when going live and starting a built-in room game would take the wall from
+/// each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GameShowAsk {
+    /// Going live while a built-in room game is playing.
+    EndGameStartShow,
+    /// Starting a built-in room game while a live show is running.
+    EndShowStartGame(lumap_core::arcade::GameKind),
+}
+
+pub(crate) const END_GAME_TITLE: &str = "End the game and start the show?";
+pub(crate) const END_SHOW_TITLE: &str = "End the show and start the game?";
+const END_GAME_BUTTON: &str = "End game and start show";
+const KEEP_PLAYING_BUTTON: &str = "Keep playing";
+const END_SHOW_BUTTON: &str = "End show and start game";
+const KEEP_SHOW_BUTTON: &str = "Keep show live";
+
+fn game_show_ask_key() -> egui::Id {
+    egui::Id::unique("lumap-game-show-ask")
+}
+
+fn game_show_focus_key() -> egui::Id {
+    egui::Id::unique("lumap-game-show-ask-focused")
+}
+
+/// Currently open game/show handoff confirmation, if any.
+pub(crate) fn game_show_ask(ctx: &egui::Context) -> Option<GameShowAsk> {
+    ctx.data(|d| d.get_temp::<GameShowAsk>(game_show_ask_key()))
+}
+
+/// Opens the confirmation asking whether to end the running room game and go live.
+pub(crate) fn ask_end_game_start_show(ctx: &egui::Context) {
+    ctx.data_mut(|d| {
+        d.insert_temp(game_show_ask_key(), GameShowAsk::EndGameStartShow);
+        d.insert_temp(game_show_focus_key(), false);
+    });
+}
+
+/// Opens the confirmation asking whether to end the live show and start `kind`.
+pub(crate) fn ask_end_show_start_game(ctx: &egui::Context, kind: lumap_core::arcade::GameKind) {
+    ctx.data_mut(|d| {
+        d.insert_temp(game_show_ask_key(), GameShowAsk::EndShowStartGame(kind));
+        d.insert_temp(game_show_focus_key(), false);
+    });
+}
+
+/// Closes any open game/show handoff confirmation without changing the game or show state.
+pub(crate) fn cancel_game_show_ask(ctx: &egui::Context) {
+    ctx.data_mut(|d| {
+        d.remove::<GameShowAsk>(game_show_ask_key());
+        d.remove::<bool>(game_show_focus_key());
+    });
+}
+
+/// Renders the game/show handoff confirmation sheet in both live and editor frames.
+pub(crate) fn show_game_show_ask(ctx: &egui::Context, editor: &mut Editor) {
+    let Some(ask) = game_show_ask(ctx) else {
+        return;
+    };
+    let (title, body, confirm_label, cancel_label) = match ask {
+        GameShowAsk::EndGameStartShow => (
+            END_GAME_TITLE,
+            "A room game is playing on the wall. Ending it gives the wall to the live show."
+                .to_string(),
+            END_GAME_BUTTON,
+            KEEP_PLAYING_BUTTON,
+        ),
+        GameShowAsk::EndShowStartGame(kind) => (
+            END_SHOW_TITLE,
+            format!(
+                "A live show is running. Ending it unlocks the editor and starts {}.",
+                kind.title()
+            ),
+            END_SHOW_BUTTON,
+            KEEP_SHOW_BUTTON,
+        ),
+    };
+    let focused = ctx.data(|d| d.get_temp::<bool>(game_show_focus_key()).unwrap_or(false));
+    let mut confirm = false;
+    let mut cancel = false;
+    let modal = egui::Modal::new(game_show_ask_key())
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
+            ui.set_max_width(max_w);
+            ui.heading(title);
+            ui.add_space(4.0);
+            ui.label(RichText::new(body).color(crate::theme::TEXT));
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Blackout (B) always works while this question is open.")
+                    .weak()
+                    .small(),
+            );
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let keep = ui.button(cancel_label);
+                if !focused {
+                    keep.request_focus();
+                    ctx.data_mut(|d| d.insert_temp(game_show_focus_key(), true));
+                }
+                if keep.clicked() {
+                    cancel = true;
+                }
+                let proceed = match ask {
+                    GameShowAsk::EndGameStartShow => {
+                        crate::theme::primary_button(ui, confirm_label)
+                    }
+                    GameShowAsk::EndShowStartGame(_) => {
+                        crate::theme::danger_button(ui, confirm_label)
+                    }
+                };
+                if proceed.clicked() {
+                    confirm = true;
+                }
+            });
+        });
+    if confirm {
+        cancel_game_show_ask(ctx);
+        match ask {
+            GameShowAsk::EndGameStartShow => {
+                if editor.builtin_game_active() {
+                    editor.stop_builtin_game();
+                }
+                editor.enter_show_mode();
+            }
+            GameShowAsk::EndShowStartGame(kind) => {
+                if editor.show_mode {
+                    editor.exit_show_mode();
+                }
+                editor.start_room_game(kind);
+            }
+        }
+    } else if cancel || modal.should_close() {
+        cancel_game_show_ask(ctx);
+    }
+}
+
+#[cfg(test)]
+mod game_show_tests {
+    use super::*;
+    use crate::editor::LumapApp;
+    use egui_kittest::kittest::Queryable;
+    use egui_kittest::Harness;
+    use lumap_core::arcade::GameKind;
+    use lumap_core::project::demo_project;
+
+    fn app_harness(editor: Editor) -> Harness<'static, LumapApp> {
+        let mut app = crate::editor::ui_tests::app(editor);
+        app.panels.home = false;
+        Harness::builder()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app)
+    }
+
+    fn settle(h: &mut Harness<'_, LumapApp>) {
+        for _ in 0..3 {
+            h.run_steps(1);
+        }
+    }
+
+    #[test]
+    fn golive_game_show_end_game_and_start_show_keeps_blackout_working() {
+        let mut h = app_harness(Editor::new(demo_project(), None));
+        h.state_mut().editor.start_room_game(GameKind::RoomBreaker);
+        settle(&mut h);
+        assert!(h.state().editor.builtin_game_active());
+        assert!(!h.state().editor.show_mode);
+
+        // Pressing F10 opens the go-live check; F10 again asks before ending the game.
+        h.key_press(egui::Key::F10);
+        settle(&mut h);
+        assert!(h.state().panels.golive);
+        h.key_press(egui::Key::F10);
+        settle(&mut h);
+        assert_eq!(game_show_ask(&h.ctx), Some(GameShowAsk::EndGameStartShow));
+        assert!(h.state().editor.builtin_game_active());
+        assert!(!h.state().editor.show_mode);
+        let _ = h.get_by_label(END_GAME_TITLE);
+
+        // Space does not click the focused safe button or cancel the prompt.
+        h.key_press(egui::Key::Space);
+        settle(&mut h);
+        assert_eq!(game_show_ask(&h.ctx), Some(GameShowAsk::EndGameStartShow));
+
+        // B turns Blackout on immediately with the question still open.
+        assert!(!h.state().editor.project.blackout);
+        h.key_press(egui::Key::B);
+        settle(&mut h);
+        assert!(h.state().editor.project.blackout);
+        assert_eq!(game_show_ask(&h.ctx), Some(GameShowAsk::EndGameStartShow));
+
+        // Escape cancels without ending the game or entering show mode.
+        h.key_press(egui::Key::Escape);
+        settle(&mut h);
+        assert_eq!(game_show_ask(&h.ctx), None);
+        assert!(h.state().editor.builtin_game_active());
+        assert!(!h.state().editor.show_mode);
+
+        // Re-open and confirm in one press: ends the game and enters show mode.
+        h.key_press(egui::Key::F10);
+        settle(&mut h);
+        h.key_press(egui::Key::F10);
+        settle(&mut h);
+        h.get_by_label(END_GAME_BUTTON).click();
+        settle(&mut h);
+        assert_eq!(game_show_ask(&h.ctx), None);
+        assert!(!h.state().editor.builtin_game_active());
+        assert!(h.state().editor.show_mode);
+    }
+
+    #[test]
+    fn golive_game_show_end_show_and_start_game_keeps_blackout_working() {
+        let mut h = app_harness(Editor::new(demo_project(), None));
+        h.state_mut().editor.enter_show_mode();
+        settle(&mut h);
+        assert!(h.state().editor.show_mode);
+        assert!(!h.state().editor.builtin_game_active());
+
+        // Asking to start a room game while live opens the confirmation sheet.
+        ask_end_show_start_game(&h.ctx, GameKind::LightChase);
+        settle(&mut h);
+        assert_eq!(
+            game_show_ask(&h.ctx),
+            Some(GameShowAsk::EndShowStartGame(GameKind::LightChase))
+        );
+        let _ = h.get_by_label(END_SHOW_TITLE);
+
+        // Space does not click the safe button or leak GO.
+        h.key_press(egui::Key::Space);
+        settle(&mut h);
+        assert_eq!(
+            game_show_ask(&h.ctx),
+            Some(GameShowAsk::EndShowStartGame(GameKind::LightChase))
+        );
+
+        // B turns Blackout on immediately with the question still open.
+        assert!(!h.state().editor.project.blackout);
+        h.key_press(egui::Key::B);
+        settle(&mut h);
+        assert!(h.state().editor.project.blackout);
+        assert_eq!(
+            game_show_ask(&h.ctx),
+            Some(GameShowAsk::EndShowStartGame(GameKind::LightChase))
+        );
+
+        // Escape cancels without unlocking show mode or starting the game.
+        h.key_press(egui::Key::Escape);
+        settle(&mut h);
+        assert_eq!(game_show_ask(&h.ctx), None);
+        assert!(h.state().editor.show_mode);
+        assert!(!h.state().editor.builtin_game_active());
+
+        // Re-open and confirm in one press: exits show mode and starts the requested game.
+        ask_end_show_start_game(&h.ctx, GameKind::LightChase);
+        settle(&mut h);
+        h.get_by_label(END_SHOW_BUTTON).click();
+        settle(&mut h);
+        assert_eq!(game_show_ask(&h.ctx), None);
+        assert!(!h.state().editor.show_mode);
+        assert_eq!(
+            h.state().editor.builtin_game_kind(),
+            Some(GameKind::LightChase)
+        );
+    }
 }

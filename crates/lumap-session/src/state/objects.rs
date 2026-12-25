@@ -350,33 +350,25 @@ impl Editor {
         id
     }
 
-    /// Removes whatever is selected (a mask, a surface or an output with its surfaces),
-    /// plus every extra Shift-selected surface.
+    /// Removes strictly what is shown as selected (a mask, a surface and its Shift/Ctrl-added
+    /// surfaces, a source, or an output with its surfaces). Never deletes unshown `extra_selected`
+    /// surfaces when a mask, output, source, or nothing is selected.
     pub fn delete_selection(&mut self) {
         // Show mode locks the project; without this a deleted output's window would still
         // close (the edit is refused, the window list is not).
         if self.show_mode {
-            return;
-        }
-        if !self.extra_selected.is_empty() {
-            let mut ids = self.extra_selected.clone();
-            if let Selection::Surface { id, mask: None } = &self.selection {
-                ids.push(id.clone());
-            }
-            self.edit_named(format!("Delete {} surfaces", ids.len()), |p| {
-                for id in &ids {
-                    p.forget_id(IdKind::Surface, id);
-                }
-            });
-            self.extra_selected.clear();
-            if matches!(&self.selection, Selection::Surface { mask: None, .. }) {
-                self.selection = Selection::None;
+            if matches!(self.selection, Selection::Output(_)) {
+                self.status = "Not during a show. Leave show mode first.".into();
             }
             return;
         }
         match self.selection.clone() {
-            Selection::None => {}
+            Selection::None => {
+                // Never delete unshown extra_selected surfaces when nothing is selected.
+                self.extra_selected.clear();
+            }
             Selection::Source(id) => {
+                self.extra_selected.clear();
                 if self.project.source_in_use(&id) {
                     self.problem(format!("{id} is still used by a surface or a room view"));
                     return;
@@ -384,14 +376,16 @@ impl Editor {
                 self.edit_named(format!("Delete source {id}"), |p| {
                     p.forget_id(IdKind::Source, &id);
                 });
+                self.status = format!("Deleted {id}. Ctrl+Z brings it back.");
                 self.selection = Selection::None;
             }
             Selection::Output(id) => {
+                self.extra_selected.clear();
                 let with_it = self.project.surfaces_for_output(&id).len();
                 self.status = match with_it {
-                    0 => format!("Deleted {id}. Undo brings it back."),
-                    1 => format!("Deleted {id} and its surface. Undo brings them back."),
-                    n => format!("Deleted {id} and its {n} surfaces. Undo brings them back."),
+                    0 => format!("Deleted {id}. Ctrl+Z brings it back."),
+                    1 => format!("Deleted {id} and its surface. Ctrl+Z brings them back."),
+                    n => format!("Deleted {id} and its {n} surfaces. Ctrl+Z brings them back."),
                 };
                 // Its walls, and the room sources drawn only for it, go with it.
                 self.edit_named(format!("Delete projector {id}"), |p| {
@@ -401,19 +395,40 @@ impl Editor {
                 self.selection = Selection::None;
             }
             Selection::Surface { id, mask: Some(i) } => {
+                self.extra_selected.clear();
                 if let Some(mut masks) = self.project.surface(&id).map(|s| s.masks.clone()) {
                     if i < masks.len() {
                         masks.remove(i);
                         self.set_masks(&id, masks);
                         self.commit();
+                        self.status = format!("Deleted cut-out on {id}. Ctrl+Z brings it back.");
                     }
                 }
                 self.selection = Selection::Surface { id, mask: None };
             }
             Selection::Surface { id, mask: None } => {
-                self.edit_named(format!("Delete surface {id}"), |p| {
-                    p.forget_id(IdKind::Surface, &id);
-                });
+                let mut ids = vec![id.clone()];
+                for extra in &self.extra_selected {
+                    if extra != &id && !ids.contains(extra) {
+                        ids.push(extra.clone());
+                    }
+                }
+                if ids.len() == 1 {
+                    self.edit_named(format!("Delete surface {id}"), |p| {
+                        p.forget_id(IdKind::Surface, &id);
+                    });
+                    self.status = format!("Deleted {id}. Ctrl+Z brings it back.");
+                } else {
+                    let more = ids.len() - 1;
+                    let label = format!("Delete {} surfaces", ids.len());
+                    self.edit_named(label, |p| {
+                        for sid in &ids {
+                            p.forget_id(IdKind::Surface, sid);
+                        }
+                    });
+                    self.status = format!("Deleted {id} and {more} more. Ctrl+Z brings them back.");
+                }
+                self.extra_selected.clear();
                 self.selection = Selection::None;
             }
         }
@@ -726,3 +741,76 @@ mod delete_extra_tests;
 #[path = "delete_typed_tests.rs"]
 #[allow(clippy::unwrap_used)]
 mod delete_typed_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod delete_shown_tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn delete_selection_never_removes_unshown_extra_surfaces() {
+        // Nothing shown as selected + stale extra_selected -> deletes nothing.
+        let mut ed = Editor::new(demo_project(), None);
+        let count_before = ed.project.surfaces.len();
+        ed.selection = Selection::None;
+        ed.extra_selected = vec!["logo".into()];
+        ed.delete_selection();
+        assert_eq!(ed.project.surfaces.len(), count_before);
+        assert!(ed.extra_selected.is_empty());
+
+        // Cut-out selected + stale extra_selected -> deletes ONLY the cut-out.
+        let masks_before = ed.project.surface("logo").unwrap().masks.len();
+        ed.add_mask("logo");
+        assert_eq!(
+            ed.project.surface("logo").unwrap().masks.len(),
+            masks_before + 1
+        );
+        ed.extra_selected = vec!["wall-left".into()];
+        ed.delete_selection();
+        assert!(ed.project.surface("wall-left").is_some());
+        assert_eq!(
+            ed.project.surface("logo").unwrap().masks.len(),
+            masks_before
+        );
+        assert_eq!(ed.status, "Deleted cut-out on logo. Ctrl+Z brings it back.");
+
+        // Output selected + stale extra_selected -> deletes output, not extra surface first.
+        ed.selection = Selection::Output("left".into());
+        ed.extra_selected = vec!["logo".into()];
+        ed.delete_selection();
+        assert!(ed.project.output("left").is_none());
+        assert!(ed.project.surface("logo").is_some());
+        assert!(ed.status.contains("Ctrl+Z brings"));
+    }
+
+    #[test]
+    fn delete_selection_status_names_what_went_and_refuses_projector_during_show() {
+        let mut ed = Editor::new(demo_project(), None);
+        ed.selection = Selection::Surface {
+            id: "logo".into(),
+            mask: None,
+        };
+        ed.extra_selected = vec!["wall-left".into()];
+        ed.delete_selection();
+        assert_eq!(
+            ed.status,
+            "Deleted logo and 1 more. Ctrl+Z brings them back."
+        );
+        assert!(ed.undo());
+
+        ed.selection = Selection::Surface {
+            id: "logo".into(),
+            mask: None,
+        };
+        ed.delete_selection();
+        assert_eq!(ed.status, "Deleted logo. Ctrl+Z brings it back.");
+        assert!(ed.undo());
+
+        ed.enter_show_mode();
+        ed.selection = Selection::Output("left".into());
+        ed.delete_selection();
+        assert_eq!(ed.status, "Not during a show. Leave show mode first.");
+        assert!(ed.project.output("left").is_some());
+    }
+}

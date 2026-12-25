@@ -243,7 +243,33 @@ function held(address) {
 }
 
 function bindRange(input, address, pct, send) {
+  let dragStart = null;
+  let dragged = false;
+  let restored = input.value;
+  input.addEventListener('pointerdown', ev => {
+    dragStart = typeof ev.clientX === 'number' ? ev.clientX : null;
+    dragged = false;
+    restored = input.value;
+  });
+  input.addEventListener('pointermove', ev => {
+    if (dragStart !== null && typeof ev.clientX === 'number' && Math.abs(ev.clientX - dragStart) >= 10) {
+      dragged = true;
+    }
+  });
+  input.addEventListener('pointerup', () => {
+    if (dragStart !== null && !dragged) {
+      input.value = restored;
+      if (pct) pct.textContent = formatPct(parseFloat(restored));
+      release(address);
+    }
+    dragStart = null;
+  });
+  input.addEventListener('pointercancel', () => {
+    dragStart = null;
+    dragged = false;
+  });
   input.addEventListener('input', () => {
+    if (dragStart !== null && !dragged) return;
     const v = parseFloat(input.value);
     if (pct) pct.textContent = formatPct(v);
     hold(address, DRAG_HOLD_MS);
@@ -313,6 +339,11 @@ async function probe() {
   if (document.hidden || sync.es || sync.locked) return;
   if (res && res.status === 401) {
     lock();
+    return;
+  }
+  if (res && res.status === 503) {
+    offline('The room is full. Ask the host, or try again in a minute.');
+    scheduleRetry();
     return;
   }
   let fresh = null;

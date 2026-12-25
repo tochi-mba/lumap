@@ -122,6 +122,9 @@ impl LumapApp {
     /// pinch counts once it is held, as every other sign does; the pen alone hears it sooner.
     /// One that is still being held reads nothing, so that a fader does not creep with it.
     pub(super) fn signs(&mut self, seen: &Seen, now: Instant) -> Vec<CamEvent> {
+        if !self.editor.hands_enabled() {
+            return Vec::new();
+        }
         let heard = self.for_the_show(seen);
         let seen = &*heard;
         let faces_person = faces_person(&self.editor);
@@ -132,13 +135,22 @@ impl LumapApp {
         let no_pinch = held < SIGN_HOLD || seen.only_draws;
         let mut signs: Vec<CamEvent> = meant(&seen.gestures, faces_person)
             .into_iter()
-            .map(|g| CamEvent {
-                key: CamKey::Gesture { gesture: g.gesture },
-                value: if g.value < PRESS_AT || (g.gesture == Gesture::Pinch && no_pinch) {
-                    0.0
+            .map(|g| {
+                let key = CamKey::Gesture { gesture: g.gesture };
+                let held_blackout = self.live.blackout_holders.holders().contains(&key);
+                let floor = if held_blackout {
+                    lumap_core::cammap::RELEASE_AT
                 } else {
-                    g.value
-                },
+                    PRESS_AT
+                };
+                CamEvent {
+                    key,
+                    value: if g.value < floor || (g.gesture == Gesture::Pinch && no_pinch) {
+                        0.0
+                    } else {
+                        g.value
+                    },
+                }
             })
             .collect();
         // Hands are not followed any more: what a sign held is let go.

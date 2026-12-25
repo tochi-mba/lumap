@@ -263,11 +263,10 @@ fn press_live(part: usize) {
                 want.ambient = after.ambient;
             }
             Live::AmbientSound => {
-                assert_eq!(h.state().editor.project.ambient.sound, !sound, "{name}");
+                // M mutes all sound live without modifying or adding undo to the saved show.
+                assert_eq!(h.state().editor.project.ambient.sound, sound, "{name}");
                 assert_eq!(project_without(&h, blackout, sound), before.project);
-                want.project.clone_from(&after.project);
-                want.undo = before.undo + 1;
-                want.redo = 0;
+                assert_eq!(after.undo, before.undo, "{name}: live mute is not saved");
             }
             Live::Record => {
                 assert!(

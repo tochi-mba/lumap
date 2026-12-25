@@ -55,6 +55,7 @@ pub(super) struct HttpResponseHead {
     pub content_length: Option<usize>,
     pub chunked: bool,
     pub connection_close: bool,
+    pub location: Option<String>,
 }
 
 /// Parses an `http://` or `https://` URL into host, port, path/query, and optional userinfo,
@@ -189,6 +190,7 @@ pub(super) fn parse_http_head(raw: &[u8]) -> Result<HttpResponseHead, String> {
     let mut content_length = None;
     let mut chunked = false;
     let mut connection_close = false;
+    let mut location = None;
 
     for line in lines {
         let Some((name, val)) = line.split_once(':') else {
@@ -198,6 +200,7 @@ pub(super) fn parse_http_head(raw: &[u8]) -> Result<HttpResponseHead, String> {
         let val = val.trim();
         match key.as_str() {
             "content-type" => content_type = Some(val.to_string()),
+            "location" if !val.is_empty() => location = Some(val.to_string()),
             "content-length" => {
                 if let Ok(len) = val.parse::<usize>() {
                     content_length = Some(len);
@@ -222,6 +225,7 @@ pub(super) fn parse_http_head(raw: &[u8]) -> Result<HttpResponseHead, String> {
         content_length,
         chunked,
         connection_close,
+        location,
     })
 }
 

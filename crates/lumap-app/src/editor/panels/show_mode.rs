@@ -12,6 +12,11 @@ use super::{param_slider, steps, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
 
+#[path = "hands_pill.rs"]
+mod hands_pill;
+#[path = "osc_refused_ui.rs"]
+pub mod osc_refused_ui;
+
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
 
 /// What the live console reads besides the show itself.
@@ -54,6 +59,7 @@ pub fn live_lock_screen(
         actions,
         ctx.clock,
     );
+    unplug_notice_panel(ui, editor);
     status(ui, editor, state, ctx.monitors, ctx.pace);
     steps::show::cue_list(ui, editor, ctx.canvas, state, actions, ctx.clock);
     console(ui, editor, state, actions, ctx.clock);
@@ -62,6 +68,7 @@ pub fn live_lock_screen(
 
 /// The bar across the top of a live show: LIVE LOCK, the show's name, and on the right the
 /// way out (Escape twice, or two taps on Unlock editor), the simulated wall and the recorder.
+#[allow(clippy::too_many_lines)]
 fn lock_bar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -92,6 +99,15 @@ fn lock_bar(
             ui.horizontal(|ui| {
                 crate::theme::pill_tone(ui, "LIVE LOCK", crate::theme::PillTone::Live)
                     .on_hover_text("The show is live: editing is locked until you unlock it");
+                if editor.project.blackout {
+                    crate::theme::pill_tone(ui, "BLACKOUT", crate::theme::PillTone::Live)
+                        .on_hover_text("The wall is dark. Press B to bring the light back.");
+                    ui.label(
+                        RichText::new("Press B to bring the light back")
+                            .small()
+                            .color(crate::theme::TEXT),
+                    );
+                }
                 ui.add(
                     egui::Label::new(
                         RichText::new(&editor.project.name)
@@ -140,6 +156,18 @@ fn lock_bar(
                     }
                     recorder(ui, editor, state);
                     put_back(ui, editor, actions);
+                    hands_pill::pill(ui, editor, editor.sources.time());
+                    let lab_action = crate::editor::lab::pill::pill_and_popover(
+                        ui,
+                        &mut state.lab,
+                        editor.remote.as_ref(),
+                        now,
+                    );
+                    crate::editor::lab::pill::apply_action(
+                        &lab_action,
+                        &mut state.lab,
+                        editor.remote.as_ref(),
+                    );
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
@@ -312,6 +340,82 @@ fn remote(ui: &mut egui::Ui, editor: &Editor, state: &PanelState, actions: &mut 
     });
 }
 
+/// Non-modal persistent banner shown on the laptop console when a projector is unplugged mid-show.
+/// Stays across status line updates until dismissed or the projector returns. Never takes focus
+/// and is never rendered on any projector output window.
+pub fn unplug_notice_panel(ui: &mut egui::Ui, editor: &Editor) {
+    let notices = crate::editor::displays::unplug_notices(editor.session_id);
+    if notices.is_empty() {
+        return;
+    }
+    egui::Panel::top("lumap-projector-unplug-notice")
+        .frame(
+            egui::Frame::new()
+                .fill(crate::theme::INK)
+                .inner_margin(egui::Margin::symmetric(10, 4)),
+        )
+        .show(ui, |ui| {
+            for name in notices {
+                let message = crate::editor::displays::unplug_message(&name);
+                let frame = egui::Frame::new()
+                    .fill(crate::theme::RAISED)
+                    .inner_margin(egui::Margin::symmetric(10, 6))
+                    .corner_radius(crate::theme::TOKENS.radius_sm)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let (badge, _) = ui
+                                .allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                            let c = badge.center();
+                            let top = egui::pos2(c.x, badge.top() + 1.0);
+                            let bl = egui::pos2(badge.left() + 1.0, badge.bottom() - 1.0);
+                            let br = egui::pos2(badge.right() - 1.0, badge.bottom() - 1.0);
+                            ui.painter().add(egui::Shape::convex_polygon(
+                                vec![top, br, bl],
+                                crate::theme::DANGER,
+                                egui::Stroke::NONE,
+                            ));
+                            ui.painter().text(
+                                egui::pos2(c.x, c.y + 2.0),
+                                egui::Align2::CENTER_CENTER,
+                                "!",
+                                egui::FontId::proportional(12.0),
+                                crate::theme::INK,
+                            );
+                            ui.label(
+                                RichText::new(&message)
+                                    .family(crate::theme::strong_family())
+                                    .color(crate::theme::TEXT),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let btn = ui.button("Dismiss");
+                                    if crate::theme::named(
+                                        btn,
+                                        &format!("Dismiss notice for projector {name}"),
+                                    )
+                                    .clicked()
+                                    {
+                                        crate::editor::displays::dismiss_unplugged(
+                                            editor.session_id,
+                                            &name,
+                                        );
+                                    }
+                                },
+                            );
+                        });
+                    })
+                    .response;
+                ui.painter().vline(
+                    frame.rect.left() + 2.0,
+                    frame.rect.shrink(2.0).y_range(),
+                    egui::Stroke::new(4.0, crate::theme::DANGER),
+                );
+            }
+        });
+}
+
 /// The status line under a live show: windows, frame rate, a busy computer, the last thing
 /// that happened, and what the lab last did.
 fn status(
@@ -353,6 +457,10 @@ fn status(
             ui.label(RichText::new(fps_line).color(fps_color).small())
                 .on_hover_text(crate::editor::flight::numbers(pace, now));
             crate::editor::trouble_marks::status(ui, editor);
+            osc_refused_ui::status(ui, editor);
+            if let Some(mark) = editor.autosave_status_mark() {
+                ui.label(RichText::new(mark).color(crate::theme::WARNING).small());
+            }
             ui.label(
                 RichText::new("Escape twice unlocks the editor")
                     .small()
@@ -429,4 +537,55 @@ fn stage(
                     });
                 });
         });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn unplug_notice_stays_across_status_changes_never_takes_focus_and_dismisses() {
+        let e = Editor::new(demo_project(), None);
+        let session = e.session_id;
+        crate::editor::displays::note_unplugged(session, &["Left"]);
+
+        let mut h = egui_kittest::Harness::new_ui_state(
+            |ui, editor: &mut Editor| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                unplug_notice_panel(ui, editor);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.label(&editor.status);
+                });
+            },
+            e,
+        );
+        h.run_steps(2);
+        let expected =
+            "Projector Left is gone. The show goes on at the others. Plug it in and it comes back.";
+        assert!(h.query_by_label(expected).is_some());
+        assert!(
+            h.ctx.memory(|m| m.focused().is_none()),
+            "notice must never steal focus"
+        );
+
+        // Two unrelated status changes later, the notice is still there.
+        h.state_mut().status = "Cue 2 running.".into();
+        h.run_steps(2);
+        h.state_mut().status = "Master moved.".into();
+        h.run_steps(2);
+        assert!(h.query_by_label(expected).is_some());
+
+        // Dismiss removes it.
+        h.get_by_label("Dismiss notice for projector Left").click();
+        h.run_steps(2);
+        assert!(h.query_by_label(expected).is_none());
+        assert!(crate::editor::displays::unplug_notices(session).is_empty());
+    }
 }

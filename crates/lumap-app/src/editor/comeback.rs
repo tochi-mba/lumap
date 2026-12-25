@@ -23,6 +23,22 @@ impl LumapApp {
 
     /// Notes what is open, for lumap to come back with when it has to start itself again.
     pub(super) fn note_what_is_open(&mut self) {
+        if self.editor.take_startup_blackout_check() {
+            if let Some(launch_rec) = crate::recover::take_launch_recovery() {
+                if launch_rec.show {
+                    self.editor.offer_crash_recovery(
+                        launch_rec.cue,
+                        launch_rec.clock,
+                        launch_rec.blackout,
+                        launch_rec.master,
+                    );
+                }
+            } else {
+                self.editor.note_old_file_blackout();
+                self.editor
+                    .restore_blackout_from_computer(crate::recover::now_unix_secs());
+            }
+        }
         let show = self.editor.show_mode;
         self.guard_armed.store(
             self.stuck_guard.is_some() && (show || self.guard_always),
@@ -33,6 +49,13 @@ impl LumapApp {
             return;
         }
         let cue = self.editor.cue_on_the_wall();
+        let clock = show
+            .then(|| {
+                self.editor
+                    .current_show_clock(self.editor.sources.time())
+                    .map(f64::floor)
+            })
+            .flatten();
         // Pressed live, Blackout and Master are in no file: a restart has to be told them.
         let blackout = self.editor.project.blackout;
         let master = self.editor.project.master;
@@ -41,6 +64,7 @@ impl LumapApp {
                 && last.windows == self.editor.open_outputs
                 && last.show == show
                 && last.cue.as_deref() == cue
+                && last.clock.map(f64::to_bits) == clock.map(f64::to_bits)
                 && last.blackout == blackout
                 && last.master.map(f64::to_bits) == Some(master.to_bits())
         });
@@ -50,6 +74,7 @@ impl LumapApp {
                 windows: self.editor.open_outputs.clone(),
                 show,
                 cue: cue.map(str::to_string),
+                clock,
                 blackout,
                 master: Some(master),
                 stuck: None,
@@ -62,6 +87,10 @@ impl LumapApp {
 
     /// Saves the periodic (60 s) or clean-close `LastNight` snapshot when not on the untouched demo.
     pub(super) fn record_last_night(&mut self, on_close: bool) {
+        if on_close {
+            // Manual close clears the computer-local restart Blackout mark.
+            self.editor.clear_blackout_mark();
+        }
         let Some(path) = crate::recover::last_night_path() else {
             return;
         };

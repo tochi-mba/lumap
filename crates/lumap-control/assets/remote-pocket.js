@@ -542,6 +542,9 @@
     if (elements.restartBtn) elements.restartBtn.hidden = !showRoundAdmin;
     if (elements.difficultyRow) elements.difficultyRow.hidden = !game || !showRoundAdmin;
     if (elements.nextGameBtn) elements.nextGameBtn.hidden = !isHost;
+    if (elements.pauseBtn) {
+      elements.pauseBtn.hidden = !(game && game.active && (isFull || Boolean(seatInfo)));
+    }
   }
 
   globalScope.LumapPocket = {

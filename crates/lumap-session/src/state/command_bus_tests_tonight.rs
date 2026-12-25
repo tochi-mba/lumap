@@ -130,7 +130,7 @@ fn companion_bus_enforces_three_rights_groups_and_guest_cooldown() {
     // A phone's yes counts for a command that is not one of lumap's own controls.
     assert!(e.dispatch_approved(rename, 1.0, YesFrom::Away).is_ok());
 
-    // Guest phone may only run DoesIt, and at most one change in 20 s each.
+    // Guest phone is answer-only and refused every command (even DoesIt and AsksFirst).
     let guest_asks_first = CommandEnvelope::new(
         Actor::Companion(CompanionAsker::GuestPhone),
         Command::SetSurfaceNicknames {
@@ -147,16 +147,7 @@ fn companion_bus_enforces_three_rights_groups_and_guest_cooldown() {
         },
     );
     g1.batch_id = Some("guest-1".into());
-    assert!(e.dispatch(g1.clone(), 10.0).is_ok());
-
-    // Same guest within 20 s is refused; another guest succeeds; first guest succeeds at t=30.
-    let err_cd = e.dispatch(g1.clone(), 25.0).unwrap_err();
-    assert!(err_cd.contains("20 seconds"), "{err_cd}");
-
-    let mut g2 = g1.clone();
-    g2.batch_id = Some("guest-2".into());
-    assert!(e.dispatch(g2, 12.0).is_ok());
-    assert!(e.dispatch(g1, 30.0).is_ok());
+    assert!(e.dispatch(g1, 10.0).is_err());
 }
 
 #[test]

@@ -124,6 +124,50 @@ pub(super) fn parse_request_with_context(
     }
 }
 
+/// Guards `/game/pause` and `/game/resume` so only seated players or the owner (`Full`) may
+/// pause/resume, substituting the server-verified cookie `seat_id` so guests cannot spoof seats.
+fn game_pause_request(
+    role: RemoteRole,
+    seat_id: Option<&str>,
+    caller_seat: Option<u8>,
+    address: &str,
+    released: bool,
+) -> ParsedWebRequest {
+    let reply = |status: u16, body: String| ParsedWebRequest {
+        status,
+        mime: "application/json",
+        body,
+        commands: Vec::new(),
+    };
+    if !role.plays() {
+        return reply(403, FORBIDDEN.into());
+    }
+    let value = if released && role == RemoteRole::Full {
+        lumap_core::params::ParamValue::Bool(false)
+    } else if let (Some(_), Some(sid)) = (caller_seat, seat_id) {
+        lumap_core::params::ParamValue::Text(sid.to_string())
+    } else if role == RemoteRole::Full {
+        lumap_core::params::ParamValue::Bool(true)
+    } else {
+        return reply(
+            403,
+            r#"{"error":"Press Play to take a seat first."}"#.into(),
+        );
+    };
+    match ParamAddress::parse(address) {
+        Ok(addr) => ParsedWebRequest {
+            status: 200,
+            mime: "application/json",
+            body: "{\"ok\":true}".into(),
+            commands: vec![RemoteCommand::Param(ParamPatch {
+                address: addr,
+                value,
+            })],
+        },
+        Err(e) => reply(400, format!("{{\"error\":{:?}}}", e.to_string())),
+    }
+}
+
 /// Every API route: the reply, and the commands it would send, before anyone asks whether
 /// the role may send them.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
@@ -165,6 +209,15 @@ fn parse_routes(
                     .to_string(),
             ),
             Ok(b) => {
+                if b.address == "/game/pause" || b.address == "/game/resume" {
+                    return game_pause_request(
+                        role,
+                        seat_id,
+                        caller_seat,
+                        &b.address,
+                        b.value.as_bool() == Some(false),
+                    );
+                }
                 if b.address == "/game/difficulty"
                     && super::batch6_routes::difficulty_blocked_while_running(
                         role,

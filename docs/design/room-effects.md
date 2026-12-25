@@ -185,10 +185,11 @@ A room effect's source also carries four settings, in the project file and live 
 `/source/<id>/intensity` (0 to 1, 0.75 when not given), `/source/<id>/audio_react` (how far
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
-camera add to an effect that works without it, off when not given). They are there for the
-effects that read them, whose content panel shows them as *Intensity*, *Audio reactivity*,
+camera add to an effect that works without it, off when not given). They are there for every room effect, whose content panel shows them as *Intensity*, *Audio reactivity*,
 *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI learn button, under badges
-for the scan layers the effect reads. An effect shows only the settings it uses.
+for the scan layers the effect reads. An effect shows only the settings it uses, with a short hover
+hint saying what each one changes. A negative or non-finite *Speed* is clamped so every room effect
+holds still instead of running backwards.
 
 Five effects are simulations that run from the scan and answer to the room.
 For all of them, *Intensity* sets how much there is and how bright, *Audio reactivity* how
@@ -318,7 +319,12 @@ A controller gives a light tap when a ball knocks it, and when its own trigger s
 walks is put a little ahead of them and trails behind like smoke, and balls turn away just before they
 touch you. The soft pool of light on a dark wall takes the colours of the tint, but it always reads as
 bright to the camera as before, because the camera needs that light to find your shadow. With no
-camera watching there is no pool.
+camera watching there is no pool. To keep bright effect light off people and faces, *Shadow fill* and
+*Shadow monsters* hold a person's shadow mask briefly through dropped camera frames (about 0.4 s in
+real time, avoiding rapid flicker) and strip effect light inside the shadow grown by a safety margin
+(about 3 cm on a typical wall projection), leaving no pixel there brighter than the steady backlight
+pool (or black when there is no backlight). When two projectors reach the same spot, the second does
+not yet coordinate with the first projector's shadow.
 
 ## Christmas room
 
@@ -353,7 +359,9 @@ effect already saved in a show keeps the colour it has. If you pick another *Eff
 whose colour you never changed, the colour changes with it.
 
 With music, big moments such as a bloom, a drop on the water or a wave of gold come on the beat at
-any *Audio reactivity* above 0. That setting decides how big they are.
+any *Audio reactivity* above 0. That setting decides how big they are. Room effects share the same
+beat gate as looks, so they answer at most three beats a second and their bar energy eases instead
+of stepping at bar lines or silence.
 
 *Perching fireflies* flash one after another across the room, and each lights the ledge it sits on.
 About every twenty seconds a ring of light runs out across the whole room, on the bar when music

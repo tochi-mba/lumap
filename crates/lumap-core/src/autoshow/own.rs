@@ -99,3 +99,47 @@ fn free_name(project: &Project, kind: IdKind, old: &str) -> String {
     }
     name
 }
+
+/// The opacity of every own (non-made) surface in `project`, so a made show that fades them
+/// out while it plays can put them back as they were on stop or removal.
+#[must_use]
+pub fn own_opacities(project: &Project) -> Vec<(String, f64)> {
+    project
+        .surfaces
+        .iter()
+        .filter(|s| !super::is_made(&s.id))
+        .map(|s| (s.id.clone(), s.opacity))
+        .collect()
+}
+
+/// Restores saved opacities onto matching own (non-made) surfaces. Returns how many changed.
+pub fn restore_own_opacities(project: &mut Project, saved: &[(String, f64)]) -> usize {
+    let mut restored = 0;
+    for (id, opacity) in saved {
+        if super::is_made(id) {
+            continue;
+        }
+        if let Some(surface) = project.surfaces.iter_mut().find(|s| s.id == *id) {
+            if (surface.opacity - *opacity).abs() > f64::EPSILON {
+                surface.opacity = *opacity;
+                restored += 1;
+            }
+        }
+    }
+    restored
+}
+
+/// True when any made cue in `project` sets the opacity of an own (non-made) surface.
+#[must_use]
+pub fn made_cues_touch_own_surfaces(project: &Project) -> bool {
+    project.cues.iter().any(|cue| {
+        super::is_made(&cue.id)
+            && cue.values.keys().any(|addr| {
+                let mut parts = addr.trim_start_matches('/').split('/');
+                matches!(parts.next(), Some("surface"))
+                    && parts.next().is_some_and(|id| !super::is_made(id))
+                    && parts.next() == Some("opacity")
+                    && parts.next().is_none()
+            })
+    })
+}

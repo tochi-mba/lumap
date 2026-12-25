@@ -307,12 +307,15 @@ fn what_is_missing(ui: &mut egui::Ui, editor: &Editor, sight: &HandSight) {
 fn switches(ui: &mut egui::Ui, editor: &mut Editor, camera: &mut CameraForHands) -> bool {
     ui.separator();
     ui.horizontal_wrapped(|ui| {
-        let mut follow = !editor.hands.off;
-        crate::theme::toggle(ui, &mut follow, FOLLOW).on_hover_text(
-            "Off: no hand draws, moves a corner or makes a sign, until you turn it on again or \
-             start lumap anew",
+        let mut follow = editor.hands_enabled();
+        let follow_switch = crate::theme::toggle(ui, &mut follow, FOLLOW).on_hover_text(
+            "Off: no hand draws, moves a corner or makes a sign, until you turn it on again \
+             (zones and Blackout still work)",
         );
-        editor.hands.off = !follow;
+        if follow_switch.changed() {
+            let clock = editor.sources.time();
+            editor.set_hands_enabled(follow, clock);
+        }
         let mut ring = editor.project.camera.hand_ring_live;
         let ring_switch = crate::theme::toggle(ui, &mut ring, RING_LIVE).on_hover_text(
             "The ring that marks your hand on the wall. Off, you see it while you make the show \

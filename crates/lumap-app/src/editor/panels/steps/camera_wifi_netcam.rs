@@ -212,6 +212,16 @@ fn render_url_form(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
             .weak()
             .small(),
         );
+        if lumap_core::project::looks_like_login_in_url(&w.net_url) {
+            ui.label(
+                RichText::new(
+                    "Warning: this address still looks as if it holds a login. That part is saved \
+                     in the show file; type the password in its own box instead.",
+                )
+                .small()
+                .color(theme::LIVE),
+            );
+        }
     }
 
     if let Some(adapters) = w.adapters_snapshot.as_ref().filter(|a| !a.is_empty()) {

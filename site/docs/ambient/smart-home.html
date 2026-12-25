@@ -215,7 +215,8 @@ happened. Such a call is a <strong><a class="term" data-term="webhook" href="aut
 <ol>
 <li>Press <strong>+ Add inbound webhook</strong>. lumap makes one with its own secret.</li>
 <li>Press <strong>Copy webhook URL</strong> and paste it into the other service, as an address to POST to.</li>
-<li>Press <strong>Copy secret</strong> and give that to the service too, in the header <code>X-Webhook-Secret</code>.</li>
+<li>Press <strong>Copy secret</strong> and give that to the service too, in the header <code>X-Webhook-Secret</code> (for
+<code>/api/notify</code>, use <strong>Copy notify key</strong> instead; both keys stay in this computer's settings).</li>
 <li>In <strong>Ambient</strong>, make a rule whose WHEN is <em>Inbound webhook</em>. See <a class="term" data-term="automation" href="automations.html">Automations</a>.</li>
 </ol>
 <p>When the service calls, the rule runs, and its <a class="term" data-term="live-trace" href="automations.html#the-card">live trace</a> says so.</p>

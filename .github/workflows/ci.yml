@@ -33,6 +33,8 @@ env:
   CARGO_INCREMENTAL: 0
   RUST_BACKTRACE: 1
   NEXTEST_PROFILE: ci
+  # Single pinned package list shared by Linux GPU test and coverage jobs (apt cache key + install).
+  LINUX_GPU_PACKAGES: "mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg"
 
 jobs:
   lint:
@@ -79,7 +81,47 @@ jobs:
         with:
           tool: nextest
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
-      - run: cargo nextest run --workspace --no-fail-fast
+      - name: Run default-features tests
+        shell: bash
+        run: |
+          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
+          junit_cfg="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit.toml"
+          mkdir -p "$ws/target/nextest-junit"
+          rm -f "$ws/target/nextest-junit/junit.xml"
+          printf '[profile.ci.junit]\npath = "%s/target/nextest-junit/junit.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg"
+          cargo nextest run --workspace --no-fail-fast --tool-config-file "ci-junit:$junit_cfg"
+      - name: Summarise failing tests from JUnit
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        shell: bash
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found; skipping JUnit summary."; exit 0; fi
+          "$py" -c '
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          fails = []
+          for suite in root.iter("testsuite"):
+              sname = suite.attrib.get("name", "")
+              for case in suite.findall("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      cname = case.attrib.get("name", "")
+                      fails.append(f"{sname} :: {cname}" if sname else cname)
+          if fails:
+              print("### Failing tests (" + sys.argv[2] + ": " + str(len(fails)) + ")")
+              print()
+              for f in sorted(fails):
+                  print("- `" + f + "`")
+          ' target/nextest-junit/junit.xml "default-features" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload JUnit test report
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-default-features
+          path: target/nextest-junit/junit.xml
+          retention-days: 7
 
   site:
     name: Website
@@ -187,12 +229,64 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "The fetched ffprobe does not run." }
           Add-Content -Path $env:GITHUB_PATH -Value $dir
           Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_REQUIRE_FFMPEG=1"
+      - name: Compute apt package cache key (Linux)
+        if: runner.os == 'Linux'
+        id: apt-key
+        shell: bash
+        run: |
+          echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$(lsb_release -cs)-${ImageVersion:-unknown}-$(echo "$LINUX_GPU_PACKAGES" | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - name: Restore cached apt packages (Linux)
+        if: runner.os == 'Linux'
+        id: apt-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/apt-deb-cache
+          key: ${{ steps.apt-key.outputs.key }}
       - name: Install a software Vulkan driver (lavapipe) and require the GPU path
         if: runner.os == 'Linux'
+        timeout-minutes: 5
+        shell: bash
         # Linux must prove the GPU path. Windows runners have no GPU driver, so there the GPU
         # tests skip themselves (wgpu may still find a DX12 WARP adapter, in which case they run).
         run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
+          set -euo pipefail
+          cache_dir="$RUNNER_TEMP/apt-deb-cache"
+          mkdir -p "$cache_dir"
+          installed=0
+          if [ "${{ steps.apt-cache.outputs.cache-hit }}" = "true" ] && ls "$cache_dir"/*.deb >/dev/null 2>&1; then
+            echo "Installing cached apt packages from $cache_dir"
+            if sudo dpkg -i "$cache_dir"/*.deb; then
+              sudo ldconfig
+              installed=1
+            else
+              echo "::warning::Cached .deb install needed repair; falling back to apt-get."
+              sudo rm -f "$cache_dir"/*.deb
+            fi
+          fi
+          if [ "$installed" -eq 0 ]; then
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+            install_from_apt() {
+              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+              sudo apt-get install -y --download-only --no-install-recommends \
+                -o Dir::Cache::archives="$cache_dir" \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+                $LINUX_GPU_PACKAGES
+              sudo rm -f "$cache_dir/lock"
+              sudo rm -rf "$cache_dir/partial"
+              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES
+              sudo chmod -R a+rX "$cache_dir"
+            }
+            if ! install_from_apt; then
+              echo "::warning::Default apt mirror failed; retrying with archive.ubuntu.com."
+              if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list.d/ubuntu.sources
+              elif [ -f /etc/apt/sources.list ]; then
+                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list
+              fi
+              sudo rm -f "$cache_dir"/*.deb
+              install_from_apt
+            fi
+          fi
           echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
           echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
           echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
@@ -213,7 +307,46 @@ jobs:
         # Any test may leave a PNG in the folder LUMAP_PICTURES names; without it none is drawn.
         run: echo "LUMAP_PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
       - name: Unit, integration and golden tests
-        run: cargo nextest run --workspace --all-features --no-fail-fast
+        shell: bash
+        run: |
+          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
+          junit_cfg="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit.toml"
+          mkdir -p "$ws/target/nextest-junit"
+          rm -f "$ws/target/nextest-junit/junit.xml"
+          printf '[profile.ci.junit]\npath = "%s/target/nextest-junit/junit.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg"
+          cargo nextest run --workspace --all-features --no-fail-fast --tool-config-file "ci-junit:$junit_cfg"
+      - name: Summarise failing tests from JUnit
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        shell: bash
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found; skipping JUnit summary."; exit 0; fi
+          "$py" -c '
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          fails = []
+          for suite in root.iter("testsuite"):
+              sname = suite.attrib.get("name", "")
+              for case in suite.findall("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      cname = case.attrib.get("name", "")
+                      fails.append(f"{sname} :: {cname}" if sname else cname)
+          if fails:
+              print("### Failing tests (" + sys.argv[2] + ": " + str(len(fails)) + ")")
+              print()
+              for f in sorted(fails):
+                  print("- `" + f + "`")
+          ' target/nextest-junit/junit.xml "${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload JUnit test report
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-${{ matrix.os }}
+          path: target/nextest-junit/junit.xml
+          retention-days: 7
       - name: Upload the pictures
         if: ${{ !cancelled() && runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/todos/') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -249,13 +382,104 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-llvm-cov,nextest
-      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
+      - name: Compute apt package cache key
+        id: apt-key
+        shell: bash
+        run: |
+          echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$(lsb_release -cs)-${ImageVersion:-unknown}-$(echo "$LINUX_GPU_PACKAGES" | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - name: Restore cached apt packages
+        id: apt-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/apt-deb-cache
+          key: ${{ steps.apt-key.outputs.key }}
+      - name: Install a software Vulkan driver (lavapipe) and test packages
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache_dir="$RUNNER_TEMP/apt-deb-cache"
+          mkdir -p "$cache_dir"
+          installed=0
+          if [ "${{ steps.apt-cache.outputs.cache-hit }}" = "true" ] && ls "$cache_dir"/*.deb >/dev/null 2>&1; then
+            echo "Installing cached apt packages from $cache_dir"
+            if sudo dpkg -i "$cache_dir"/*.deb; then
+              sudo ldconfig
+              installed=1
+            else
+              echo "::warning::Cached .deb install needed repair; falling back to apt-get."
+              sudo rm -f "$cache_dir"/*.deb
+            fi
+          fi
+          if [ "$installed" -eq 0 ]; then
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+            install_from_apt() {
+              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+              sudo apt-get install -y --download-only --no-install-recommends \
+                -o Dir::Cache::archives="$cache_dir" \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+                $LINUX_GPU_PACKAGES
+              sudo rm -f "$cache_dir/lock"
+              sudo rm -rf "$cache_dir/partial"
+              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES
+              sudo chmod -R a+rX "$cache_dir"
+            }
+            if ! install_from_apt; then
+              echo "::warning::Default apt mirror failed; retrying with archive.ubuntu.com."
+              if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list.d/ubuntu.sources
+              elif [ -f /etc/apt/sources.list ]; then
+                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list
+              fi
+              sudo rm -f "$cache_dir"/*.deb
+              install_from_apt
+            fi
+          fi
       - name: Measure
-        run: cargo llvm-cov nextest --workspace --all-features --json --summary-only --output-path coverage.json
+        shell: bash
+        run: |
+          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
+          junit_cfg="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit.toml"
+          mkdir -p "$ws/target/nextest-junit"
+          rm -f "$ws/target/nextest-junit/junit.xml"
+          printf '[profile.ci.junit]\npath = "%s/target/nextest-junit/junit.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg"
+          cargo llvm-cov nextest --workspace --all-features --no-fail-fast --tool-config-file "ci-junit:$junit_cfg" --json --summary-only --output-path coverage.json
         env:
           LUMAP_REQUIRE_GPU: "1"
           LUMAP_REQUIRE_FFMPEG: "1"
           WGPU_BACKEND: vulkan
+      - name: Summarise failing tests from JUnit
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        shell: bash
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found; skipping JUnit summary."; exit 0; fi
+          "$py" -c '
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          fails = []
+          for suite in root.iter("testsuite"):
+              sname = suite.attrib.get("name", "")
+              for case in suite.findall("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      cname = case.attrib.get("name", "")
+                      fails.append(f"{sname} :: {cname}" if sname else cname)
+          if fails:
+              print("### Failing tests (" + sys.argv[2] + ": " + str(len(fails)) + ")")
+              print()
+              for f in sorted(fails):
+                  print("- `" + f + "`")
+          ' target/nextest-junit/junit.xml "coverage" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload JUnit test report
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-coverage
+          path: target/nextest-junit/junit.xml
+          retention-days: 7
       - name: Enforce the coverage floors (workspace lines and regions)
         shell: bash
         run: |

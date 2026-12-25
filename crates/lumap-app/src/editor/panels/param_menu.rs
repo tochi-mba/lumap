@@ -424,10 +424,18 @@ fn midi_items(
     if learn_btn.clicked() {
         if armed {
             editor.cancel_midi_learn();
-        } else if let Some((min, max)) = range {
-            editor.arm_midi_learn_ranged(address, mode, min, max);
         } else {
-            editor.arm_midi_learn(address, mode);
+            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address)
+            {
+                MidiMode::Switch
+            } else {
+                mode
+            };
+            if let Some((min, max)) = range {
+                editor.arm_midi_learn_ranged(address, safe_mode, min, max);
+            } else {
+                editor.arm_midi_learn(address, safe_mode);
+            }
         }
         ui.close();
     }
@@ -478,7 +486,13 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
         if armed {
             editor.cam_learn = None;
         } else {
-            super::steps::camera_learn::start(editor, address, mode);
+            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address)
+            {
+                MidiMode::Switch
+            } else {
+                mode
+            };
+            super::steps::camera_learn::start(editor, address, safe_mode);
         }
         ui.close();
     }

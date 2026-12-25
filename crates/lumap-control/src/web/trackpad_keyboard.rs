@@ -160,12 +160,12 @@ pub const fn uncover_actor_for_role(role: RemoteRole) -> UncoverActor {
     }
 }
 
-/// Authorizes covering (any phone role) or uncovering (`Full` role only).
-pub const fn authorize_screen_cover(role: RemoteRole, cover: bool) -> Result<(), &'static str> {
-    if cover || matches!(role, RemoteRole::Full) {
+/// Authorizes covering or uncovering screens (`Full` role only).
+pub const fn authorize_screen_cover(role: RemoteRole, _cover: bool) -> Result<(), &'static str> {
+    if matches!(role, RemoteRole::Full) {
         Ok(())
     } else {
-        Err(ERR_UNCOVER_ROLE)
+        Err("Only the Full remote can cover or uncover screens.")
     }
 }
 
@@ -402,7 +402,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn screen_cover_allows_every_role_but_only_full_can_uncover() {
+    fn screen_cover_and_uncover_allow_only_full() {
         let mut lim = KeyRateLimiter::default();
         let pol = CouchAccessPolicy::default();
         for role in RemoteRole::ALL {
@@ -416,8 +416,6 @@ mod tests {
                 1000,
             )
             .unwrap();
-            assert_eq!(cover.status, 200, "{role:?} must cover");
-
             let uncover = parse_trackpad_keyboard_route(
                 role,
                 "POST",
@@ -429,8 +427,10 @@ mod tests {
             )
             .unwrap();
             if role == RemoteRole::Full {
-                assert_eq!(uncover.status, 200);
+                assert_eq!(cover.status, 200, "{role:?} must cover");
+                assert_eq!(uncover.status, 200, "{role:?} must uncover");
             } else {
+                assert_eq!(cover.status, 403, "{role:?} must not cover");
                 assert_eq!(uncover.status, 403, "{role:?} must not uncover");
             }
         }

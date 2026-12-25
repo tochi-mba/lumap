@@ -21,8 +21,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// How many seconds a guest's phone must wait between companion room changes.
+/// How many seconds a guest's phone must wait between companion room changes (kept for legacy callers).
 pub const GUEST_CHANGE_COOLDOWN_SECS: f64 = 20.0;
+
+/// Sliding window for guest companion questions (seconds).
+pub const GUEST_QUESTION_WINDOW_SECS: f64 = 60.0;
+/// Maximum questions one guest phone may ask the companion per minute.
+pub const GUEST_QUESTIONS_PER_PHONE_PER_MIN: usize = 6;
+/// Maximum questions all phones sharing one guest link/invite may ask per minute.
+pub const GUEST_QUESTIONS_PER_LINK_PER_MIN: usize = 20;
 
 /// An action whose estimated cost is above this many US cents asks first ("over a cent").
 pub const COST_ASK_ABOVE_CENTS: u32 = 1;
@@ -71,10 +78,13 @@ impl CompanionRight {
         matches!(self, Self::Never)
     }
 
-    /// True when a guest phone is permitted to ask for this right group (`DoesIt` only).
+    /// True when a guest phone is permitted to ask for this right group.
+    ///
+    /// A guest may ask read-only questions and read written answers, never execute a command that
+    /// changes the room or makes sound.
     #[must_use]
     pub const fn guest_allowed(self) -> bool {
-        matches!(self, Self::DoesIt)
+        false
     }
 }
 
@@ -121,6 +131,19 @@ impl CompanionAsker {
             Self::Voice => "asked by voice",
             Self::OutsideAi => "asked by an outside AI",
             Self::CoPilot => "asked by the Co-Pilot",
+        }
+    }
+
+    /// Machine-readable identifier for event feeds and logs.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Phone => "phone",
+            Self::GuestPhone => "guest_phone",
+            Self::Voice => "voice",
+            Self::OutsideAi => "outside_ai",
+            Self::CoPilot => "co_pilot",
         }
     }
 
@@ -409,14 +432,74 @@ pub const fn local_intent_right(intent: &LocalIntent) -> CompanionRight {
     }
 }
 
-/// True when `intent` changes nothing in the room (a question, or "stop"), so it does not use up
-/// a guest's one change in 20 seconds.
+/// True when `intent` is a read-only question a guest may ask and receive a written answer for
+/// (never changes the room, never ends quiet/focus, and never makes sound).
+#[must_use]
+pub const fn local_intent_guest_answer_only(intent: &LocalIntent) -> bool {
+    matches!(
+        intent,
+        LocalIntent::WhatTimeIsIt | LocalIntent::WhatCanYouDo
+    )
+}
+
+/// True when `intent` changes nothing in the room (a question, or "stop").
 #[must_use]
 pub const fn local_intent_changes_room(intent: &LocalIntent) -> bool {
     !matches!(
         intent,
         LocalIntent::WhatTimeIsIt | LocalIntent::WhatCanYouDo | LocalIntent::Stop
     )
+}
+
+/// Sliding-window limiter for guest companion questions: 6/min per phone and 20/min per link.
+///
+/// The link bucket (`link_key`) is shared across re-joins of the same guest link/invitation so
+/// joining again with a fresh phone id cannot reset the link limit.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GuestQuestionLimiter {
+    by_phone: BTreeMap<String, Vec<f64>>,
+    by_link: BTreeMap<String, Vec<f64>>,
+}
+
+impl GuestQuestionLimiter {
+    fn prune(list: &mut Vec<f64>, now_secs: f64) {
+        list.retain(|&t| t <= now_secs && now_secs - t < GUEST_QUESTION_WINDOW_SECS);
+    }
+
+    /// Checks and records one question for `phone_id` under `link_key` at `now_secs`.
+    /// Returns `Err(reason)` in plain words when either limit is reached.
+    pub fn check_and_record(
+        &mut self,
+        phone_id: &str,
+        link_key: &str,
+        now_secs: f64,
+    ) -> Result<(), String> {
+        self.by_phone.retain(|_, v| {
+            Self::prune(v, now_secs);
+            !v.is_empty()
+        });
+        self.by_link.retain(|_, v| {
+            Self::prune(v, now_secs);
+            !v.is_empty()
+        });
+        let phone_count = self.by_phone.get(phone_id).map_or(0, Vec::len);
+        if phone_count >= GUEST_QUESTIONS_PER_PHONE_PER_MIN {
+            return Err("Too many questions from this phone. Try again in a minute.".into());
+        }
+        let link_count = self.by_link.get(link_key).map_or(0, Vec::len);
+        if link_count >= GUEST_QUESTIONS_PER_LINK_PER_MIN {
+            return Err("Too many guest questions right now. Try again in a minute.".into());
+        }
+        self.by_phone
+            .entry(phone_id.to_string())
+            .or_default()
+            .push(now_secs);
+        self.by_link
+            .entry(link_key.to_string())
+            .or_default()
+            .push(now_secs);
+        Ok(())
+    }
 }
 
 /// Whether `asker` may say yes to something the companion asked first. Only people in charge of
@@ -839,6 +922,25 @@ mod tests {
         let wait = cd.check_and_record("guest-1", 25.0).unwrap_err();
         assert!((wait - 5.0).abs() < 1e-6);
         assert!(cd.check_and_record("guest-1", 30.0).is_ok());
+    }
+
+    #[test]
+    fn guest_question_limiter_caps_per_phone_and_per_link_across_rejoins() {
+        let mut lim = GuestQuestionLimiter::default();
+        for i in 0..GUEST_QUESTIONS_PER_PHONE_PER_MIN {
+            assert!(lim.check_and_record("p1", "link", 10.0 + i as f64).is_ok());
+        }
+        assert!(lim.check_and_record("p1", "link", 20.0).is_err());
+        for i in 0..GUEST_QUESTIONS_PER_PHONE_PER_MIN {
+            assert!(lim.check_and_record("p2", "link", 21.0).is_ok(), "{i}");
+        }
+        for i in 0..GUEST_QUESTIONS_PER_PHONE_PER_MIN {
+            assert!(lim.check_and_record("p3", "link", 22.0).is_ok(), "{i}");
+        }
+        assert!(lim.check_and_record("p4", "link", 23.0).is_ok());
+        assert!(lim.check_and_record("p5", "link", 24.0).is_ok());
+        assert!(lim.check_and_record("p6-rejoined", "link", 25.0).is_err());
+        assert!(lim.check_and_record("p1", "link", 75.0).is_ok());
     }
 
     #[test]

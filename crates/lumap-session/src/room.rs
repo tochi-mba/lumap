@@ -8,15 +8,16 @@
 //! render loop only ever picks up the newest frame.
 
 use super::scan::ScanData;
-use super::vision::{PaintFloor, Seen, Shared as VisionShared, OFF_CANVAS};
+#[cfg(test)]
+use super::vision::OFF_CANVAS;
+use super::vision::{Seen, Shared as VisionShared};
+#[cfg(test)]
 use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind};
+use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
 use lumap_vision::reach::Reach;
-use lumap_vision::room_fx::Lamp;
 use lumap_vision::{paint, Gray, Rgba};
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -39,6 +40,12 @@ mod tests;
 pub mod whole;
 mod wipes;
 mod wonders;
+
+#[path = "room_runtime.rs"]
+mod runtime;
+#[cfg(test)]
+use runtime::BACKDROP_KEEPS;
+pub use runtime::{canvas_map, Runtime};
 
 pub use shadows::{brightest, caught_shadow, expectation, Expectation};
 pub use signals::LiveSignals;
@@ -464,11 +471,11 @@ fn render_room_effect(
     dt: f64,
 ) {
     let pace = if speed.is_finite() {
-        f64::from(speed)
+        f64::from(speed.max(0.0))
     } else {
         0.0
     };
-    state.clock += dt * pace;
+    state.clock += dt.max(0.0) * pace;
     match effect {
         // Drawn before this is reached: by `light_fx`, `play`, `nature` and `wonders`, from
         // `render`.
@@ -627,335 +634,266 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     shadows::from_camera(inputs, size, |seen| &seen.shadows).unwrap_or_else(|| Gray::new(w, h))
 }
 
-/// How long a backdrop stands after the app last gave one. While a camera watches for
-/// shadows one comes several times a second; when it stops, the backlight goes with it.
-const BACKDROP_KEEPS: Duration = Duration::from_secs(1);
-
-/// Whether `effect` lays a backlight under what it draws, so that a wall the rest of the show
-/// leaves dark has light for a shadow to stand in.
-fn backlit(effect: RoomEffect) -> bool {
-    matches!(effect, RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
-}
-
-/// The live room and paint sources the app has attached, by source id.
-#[derive(Default)]
-pub struct Runtime {
-    attached: HashMap<String, (SourceKind, Arc<Mutex<Inputs>>)>,
-    epoch: Option<u64>,
-    sim_pointer: Option<(String, [f32; 2], bool)>,
-    /// What the desk's own camera reports, while somebody draws with their hands there.
-    desk: Option<Arc<VisionShared>>,
-    /// What each projector shows behind its shadow effects, and when the app said so.
-    backdrops: HashMap<String, (Instant, Arc<Gray>)>,
-    /// When the runtime first synced: the clock its ear and trigger follow.
-    born: Option<Instant>,
-    /// Follows the room's sound for the effects.
-    ear: signals::Ear,
-    /// Follows each lamp's triggers for the effects, by the controller's id.
-    triggers: HashMap<String, signals::Trigger>,
-    /// Follows how each lamp is shaken, the same way.
-    shakes: HashMap<String, listening::Shaken>,
-    /// The lamps located when the room was last listened to, with where each stands.
-    lamps: Vec<(Lamp, ControllerLocation)>,
-    /// Each paint source's newest frame, by source id, shared with the thread that draws it.
-    paint_frames: HashMap<String, Arc<Mutex<Option<Arc<Frame>>>>>,
-    /// Which canvas pixel each camera pixel sees, by projector: for the scan (by address) and
-    /// canvas size it was worked out for.
-    canvas_maps: HashMap<String, CanvasMap>,
-    /// Live Dome over Your Mug instances.
-    domes: snow_dome::SnowDomes,
-}
-
-/// A camera-to-canvas map (see [`canvas_map`]) with the scan's address and the canvas size it
-/// was made for.
-type CanvasMap = (usize, (u32, u32), Arc<Vec<u32>>);
-
-/// For each pixel of `scan`'s camera, row by row, the pixel of a paint canvas `size` big that
-/// it sees (the canvas covers the projector's whole frame, as the pen draws on it), or
-/// [`OFF_CANVAS`] where the scan read nothing.
-#[must_use]
-pub fn canvas_map(scan: &ScanData, size: (u32, u32)) -> Vec<u32> {
-    let corr = &scan.corr;
-    let (w, h) = size;
-    let sx = f64::from(w) / f64::from(corr.proj_w.max(1));
-    let sy = f64::from(h) / f64::from(corr.proj_h.max(1));
-    (0..corr.cam_h)
-        .flat_map(|y| (0..corr.cam_w).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            let Some(p) = corr.get(x, y) else {
-                return OFF_CANVAS;
-            };
-            let (u, v) = ((p.x * sx).floor(), (p.y * sy).floor());
-            if u < 0.0 || v < 0.0 || u >= f64::from(w) || v >= f64::from(h) {
-                OFF_CANVAS
-            } else {
-                v as u32 * w + u as u32
-            }
-        })
-        .collect()
-}
-
-impl Runtime {
-    /// Tells the shadow effects on `projector` what it shows behind them: the luma of that
-    /// picture at any size, as [`expectation`] works it out. They lay their backlight over
-    /// its dark parts and draw nothing darker than it. A backdrop is forgotten a second
-    /// after it was given.
-    pub fn set_backdrop(&mut self, projector: &str, backdrop: Arc<Gray>, now: Instant) {
-        self.backdrops
-            .insert(projector.to_string(), (now, backdrop));
-    }
-
-    /// The attached sources whose picture follows the shadows on `projector`, in id order,
-    /// each with whether it lays a backlight: what [`expectation`] leaves out of the picture
-    /// the camera is told to expect.
-    pub fn shadow_watchers(&self, projector: &str) -> Vec<(String, bool)> {
-        let mut out: Vec<(String, bool)> = self
-            .attached
-            .iter()
-            .filter_map(|(id, (kind, _))| match kind {
-                SourceKind::Room {
-                    projector: p,
-                    effect,
-                    ..
-                } if p == projector && watches_shadows(kind) => {
-                    Some((id.clone(), backlit(*effect)))
-                }
-                _ => None,
-            })
-            .collect();
-        out.sort();
-        out
-    }
-
-    /// Sets an offline virtual shadow/light pointer from the Simulated Wall Mini-Window
-    /// (`(projector_id, normalized_uv, is_light_spot)`).
-    pub fn set_sim_pointer(&mut self, pointer: Option<(String, [f32; 2], bool)>) {
-        self.sim_pointer = pointer;
-    }
-
-    /// Hands that draw come from this worker, when a desk has a camera of its own.
-    pub fn set_desk(&mut self, desk: Option<Arc<VisionShared>>) {
-        self.desk = desk;
-    }
-
-    /// Attaches a live source for every room and paint source of the show (again after the
-    /// sources were reopened), and keeps each one's inputs current.
-    pub fn sync(&mut self, editor: &mut super::Editor, vision: Option<&Arc<VisionShared>>) {
-        if self.epoch != Some(editor.sources_epoch) {
-            // The show's sources were gone through again. A room or paint source that came
-            // through untouched is still drawing (its thread holds its inputs) and carries
-            // on with its paint, its snow and its place in time; one that was opened again
-            // has stopped, and is attached anew below.
-            self.attached
-                .retain(|_, (_, shared)| Arc::strong_count(shared) > 1);
-            self.epoch = Some(editor.sources_epoch);
-        }
-        let now = Instant::now();
-        self.backdrops
-            .retain(|_, (at, _)| now.saturating_duration_since(*at) < BACKDROP_KEEPS);
-        let heard = self.listen(editor, now);
-        // Room views and the room's edges draw from the scans too.
-        let mut views = std::mem::take(&mut editor.room_views);
-        views.sync(editor);
-        editor.room_views = views;
-        self.domes.sync(editor, vision, &heard, now);
-        let wanted: Vec<(String, SourceKind)> = editor
-            .project
-            .sources
-            .iter()
-            .filter(|s| matches!(s.kind, SourceKind::Room { .. } | SourceKind::Paint { .. }))
-            .map(|s| (s.id.clone(), s.kind.clone()))
-            .collect();
-        self.attached
-            .retain(|id, _| wanted.iter().any(|(w, _)| w == id));
-        for (id, kind) in wanted {
-            let projector = match &kind {
-                SourceKind::Room { projector, .. } | SourceKind::Paint { projector, .. } => {
-                    projector.clone()
-                }
-                _ => continue,
-            };
-            let scan = editor.scans.get(&projector);
-            let by_hand = matches!(
-                &kind,
-                SourceKind::Paint {
-                    input: PaintInput::Hand,
-                    ..
-                }
-            );
-            let desk = editor.project.camera.camera_for(CameraRole::Drawing);
-            let own_camera =
-                by_hand && desk.is_some_and(|d| scan.as_ref().is_none_or(|s| s.stats.camera != d));
-            let watched = match &self.desk {
-                _ if by_hand && editor.hands.trying => None,
-                Some(desk) if by_hand => Some(Arc::clone(desk)),
-                _ => vision.cloned(),
-            };
-            let sim_pointer = self
-                .sim_pointer
-                .as_ref()
-                .filter(|(p, _, _)| *p == projector)
-                .map(|(_, uv, spot)| (*uv, *spot));
-            let backdrop = match &kind {
-                SourceKind::Room { effect, .. } if backlit(*effect) => {
-                    self.backdrops.get(&projector).map(|(_, b)| Arc::clone(b))
-                }
-                _ => None,
-            };
-            let signals = LiveSignals {
-                lamps: self.lamps_on(&projector),
-                sim_pointer,
-                ..heard
-            };
-            let inputs = Inputs {
-                scan,
-                vision: watched,
-                own_camera,
-                sim_pointer,
-                backdrop,
-                signals,
-                pad_spots: editor.pad_paint_spots(&projector),
-                paint_back: 0,
-                moment: editor.moments.asked_at(&id),
-            };
-            let same_kind = self
-                .attached
-                .get(&id)
-                .is_some_and(|(k, _)| std::mem::discriminant(k) == std::mem::discriminant(&kind));
-            if same_kind {
-                if let Some((k, shared)) = self.attached.get_mut(&id) {
-                    *shared.lock().unwrap_or_else(PoisonError::into_inner) = inputs;
-                    k.clone_from(&kind);
-                }
-                continue;
-            }
-            let shared = Arc::new(Mutex::new(inputs));
-            let source = RoomSource::start(&id, kind.clone(), Arc::clone(&shared));
-            if matches!(kind, SourceKind::Paint { .. }) {
-                self.paint_frames
-                    .insert(id.clone(), Arc::clone(&source.latest));
-            }
-            editor.sources.insert(id.clone(), Box::new(source));
-            self.attached.insert(id, (kind, shared));
-        }
-        self.paint_frames
-            .retain(|id, _| self.attached.contains_key(id));
-    }
-
-    /// The canvases painted with a light on `projector`, in id order, each as the spot tracker
-    /// reads it (see [`PaintFloor`]): its newest frame, current to the camera's frame, and
-    /// which canvas pixel each camera pixel sees through the scan. A paint source with no
-    /// scan yet has none.
-    pub fn paint_floors(&mut self, projector: &str) -> Vec<(String, PaintFloor)> {
-        let mut ids: Vec<&String> = self
-            .attached
-            .iter()
-            .filter(|(_, (k, _))| {
-                matches!(k, SourceKind::Paint {
-                    projector: p,
-                    input: PaintInput::Light,
-                    ..
-                } if p == projector)
-            })
-            .map(|(id, _)| id)
-            .collect();
-        ids.sort();
-        let mut out = Vec::new();
-        for id in ids {
-            let Some(frame) = self.paint_frames.get(id) else {
-                continue;
-            };
-            let scan = self.attached[id]
-                .1
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .scan
-                .clone();
-            let Some(scan) = scan else {
-                continue;
-            };
-            let size = source_size(Some(&scan));
-            let key = Arc::as_ptr(&scan) as usize;
-            let map = match self.canvas_maps.get(projector) {
-                Some((k, s, map)) if *k == key && *s == size => Arc::clone(map),
-                _ => {
-                    let map = Arc::new(canvas_map(&scan, size));
-                    self.canvas_maps
-                        .insert(projector.to_string(), (key, size, Arc::clone(&map)));
-                    map
-                }
-            };
-            out.push((
-                id.clone(),
-                PaintFloor {
-                    frame: Arc::clone(frame),
-                    canvas_px: map,
-                    canvas: size,
-                },
-            ));
-        }
-        out
-    }
-
-    /// True when some attached source watches the camera (paint, or a shadow effect).
-    pub fn needs_camera(&self) -> (bool, bool, bool) {
-        let mut spot = false;
-        let mut hands = false;
-        let mut shadows = false;
-        for (k, _) in self.attached.values() {
-            match k {
-                SourceKind::Paint {
-                    input: PaintInput::Light,
-                    ..
-                } => spot = true,
-                SourceKind::Paint {
-                    input: PaintInput::Hand,
-                    ..
-                } => hands = true,
-                room if watches_shadows(room) => shadows = true,
-                _ => {}
-            }
-        }
-        (spot, hands, shadows)
-    }
-
-    /// Projectors somebody paints on with a light: the ones whose picture the spot tracker is
-    /// told about (see [`brightest`]), so that it never follows the paint.
-    pub fn spot_projectors(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .attached
-            .values()
-            .filter_map(|(k, _)| match k {
-                SourceKind::Paint {
-                    projector,
-                    input: PaintInput::Light,
-                    ..
-                } => Some(projector.clone()),
-                _ => None,
-            })
-            .collect();
-        out.sort();
-        out.dedup();
-        out
-    }
-
-    /// Projectors whose room effects need shadows.
-    pub fn shadow_projectors(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .attached
-            .values()
-            .filter_map(|(k, _)| match k {
-                SourceKind::Room { projector, .. } if watches_shadows(k) => Some(projector.clone()),
-                _ => None,
-            })
-            .collect();
-        out.sort();
-        out.dedup();
-        out
-    }
-}
-
 /// The brushes and inputs offered for paint, for the inspector.
 pub fn brushes() -> [Brush; 4] {
     Brush::ALL
+}
+
+#[cfg(test)]
+mod first_seven_drive_tests {
+    use super::*;
+    use lumap_core::geom::Vec2;
+    use lumap_core::project::RoomTuning;
+    use lumap_vision::room_features::{FeatureKind, RoomFeature};
+    use lumap_vision::room_fx::Lamp;
+
+    const FIRST_SEVEN: [RoomEffect; 7] = [
+        RoomEffect::Trace,
+        RoomEffect::Letters,
+        RoomEffect::ShadowFill,
+        RoomEffect::ShadowMonsters,
+        RoomEffect::Snow,
+        RoomEffect::Bounce,
+        RoomEffect::MarbleRun,
+    ];
+
+    fn room_kind(effect: RoomEffect, speed: f32, tuning: RoomTuning) -> SourceKind {
+        SourceKind::Room {
+            projector: "left".into(),
+            effect,
+            color: [1.0; 4],
+            speed,
+            text: "TEST".into(),
+            tuning,
+        }
+    }
+
+    fn scan_with_ledge_and_clutter() -> Arc<ScanData> {
+        let mut scan = crate::scan::leaning_scan("left");
+        let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);
+        for x in 20..300 {
+            edges.set(x, 100, 255);
+        }
+        scan.edges = edges;
+        scan.features = vec![
+            RoomFeature {
+                normal: [0.0, -1.0],
+                score: 1.0,
+                ..RoomFeature::from_outline(
+                    "ledge-1",
+                    FeatureKind::Ledge,
+                    vec![
+                        Vec2::new(0.1, 0.55),
+                        Vec2::new(0.9, 0.55),
+                        Vec2::new(0.9, 0.58),
+                        Vec2::new(0.1, 0.58),
+                    ],
+                )
+            },
+            RoomFeature {
+                normal: [0.0, 0.0],
+                score: 1.0,
+                ..RoomFeature::from_outline(
+                    "clutter-1",
+                    FeatureKind::Clutter,
+                    vec![
+                        Vec2::new(0.0, 0.0),
+                        Vec2::new(1.0, 0.0),
+                        Vec2::new(1.0, 1.0),
+                        Vec2::new(0.0, 1.0),
+                    ],
+                )
+            },
+        ];
+        Arc::new(scan)
+    }
+
+    fn run_frames(kind: &SourceKind, inputs: &Inputs, count: u32) -> (State, Frame) {
+        let mut state = State::default();
+        let mut frame = render(kind, inputs, &mut state, 1.0 / 30.0, 0.0, 0);
+        for i in 1..count {
+            frame = render(kind, inputs, &mut state, 1.0 / 30.0, f64::from(i) / 30.0, 0);
+        }
+        (state, frame)
+    }
+
+    fn any_frame_differs_pulsed(
+        no_kind: &SourceKind,
+        yes_kind: &SourceKind,
+        inputs: &Inputs,
+        count: u32,
+    ) -> bool {
+        let mut s_no = State::default();
+        let mut s_yes = State::default();
+        let mut pulsed = inputs.clone();
+        for i in 0..count {
+            pulsed.signals.beat_pulse = if i >= 12 && i % 12 < 3 { 1.0 } else { 0.0 };
+            let t = f64::from(i) / 30.0;
+            let f_no = render(no_kind, &pulsed, &mut s_no, 1.0 / 30.0, t, 0);
+            let f_yes = render(yes_kind, &pulsed, &mut s_yes, 1.0 / 30.0, t, 0);
+            if f_no.rgba != f_yes.rgba {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn speed_is_clamped_for_every_first_seven_effect_and_fallback() {
+        let inputs = Inputs {
+            scan: Some(scan_with_ledge_and_clutter()),
+            sim_pointer: Some(([0.5, 0.5], false)),
+            ..Inputs::default()
+        };
+        for effect in FIRST_SEVEN {
+            for speed in [-1.0_f32, 0.0, f32::NAN] {
+                let mut state = State::default();
+                let k = room_kind(effect, speed, RoomTuning::default());
+                let a = render(&k, &inputs, &mut state, 1.0 / 30.0, 0.0, 0);
+                let _ = render(&k, &inputs, &mut state, 1.0 / 30.0, 0.1, 0);
+                assert!(
+                    state.light.clock >= 0.0 && state.light.clock.is_finite(),
+                    "{effect:?} speed={speed} rewound light clock"
+                );
+                assert!(
+                    state.clock >= 0.0 && state.clock.is_finite(),
+                    "{effect:?} speed={speed} rewound fallback clock"
+                );
+                assert_eq!(a.rgba.len(), (a.width * a.height * 4) as usize);
+            }
+        }
+        // Fallback branch clamps negative and NaN speed directly.
+        let mut state = State::default();
+        render_room_effect(
+            &mut state,
+            &inputs,
+            &Gray::new(16, 16),
+            RoomEffect::Trace,
+            [1.0; 4],
+            -1.0,
+            0.5,
+        );
+        assert!(state.clock.abs() < f64::EPSILON);
+        render_room_effect(
+            &mut state,
+            &inputs,
+            &Gray::new(16, 16),
+            RoomEffect::Trace,
+            [1.0; 4],
+            f32::NAN,
+            0.5,
+        );
+        assert!(state.clock.abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn first_seven_react_to_intensity_audio_lamps_and_clutter() {
+        let scan = scan_with_ledge_and_clutter();
+        let base_inputs = Inputs {
+            scan: Some(Arc::clone(&scan)),
+            sim_pointer: Some(([0.5, 0.5], false)),
+            ..Inputs::default()
+        };
+        let quiet_tuning = RoomTuning {
+            intensity: 0.0,
+            audio_react: 0.0,
+            respect_clutter: false,
+            camera_react: false,
+            ..RoomTuning::default()
+        };
+        let strong_tuning = RoomTuning {
+            intensity: 1.0,
+            audio_react: 0.0,
+            respect_clutter: false,
+            camera_react: false,
+            ..RoomTuning::default()
+        };
+        let loud_tuning = RoomTuning {
+            intensity: 0.75,
+            audio_react: 1.0,
+            respect_clutter: false,
+            camera_react: true,
+            ..RoomTuning::default()
+        };
+        let mut loud_inputs = base_inputs.clone();
+        loud_inputs.signals.beat_pulse = 1.0;
+        loud_inputs.signals.bar_energy = 1.0;
+        loud_inputs.signals.audio_peak = 1.0;
+
+        let mut lamp_inputs = base_inputs.clone();
+        lamp_inputs.signals.lamps = [Lamp {
+            number: 0,
+            pos: [0.35, 0.5],
+            rgb: [1.0, 0.2, 0.8],
+            trigger: 1.0,
+            held: 1.0,
+            ..Lamp::default()
+        }]
+        .into_iter()
+        .collect();
+        lamp_inputs.signals.trigger_pulse = 1.0;
+        lamp_inputs.signals.trigger_held = 1.0;
+
+        for effect in FIRST_SEVEN {
+            // Default tuning renders cleanly and deterministically.
+            let (_, d1) = run_frames(
+                &room_kind(effect, 1.0, RoomTuning::default()),
+                &base_inputs,
+                30,
+            );
+            let (_, d2) = run_frames(
+                &room_kind(effect, 1.0, RoomTuning::default()),
+                &base_inputs,
+                30,
+            );
+            assert_eq!(d1.rgba, d2.rgba, "{effect:?} default determinism");
+
+            // Intensity 0 vs 1 changes pixels.
+            let (_, low_i) = run_frames(&room_kind(effect, 1.0, quiet_tuning), &base_inputs, 35);
+            let (_, high_i) = run_frames(&room_kind(effect, 1.0, strong_tuning), &base_inputs, 35);
+            assert_ne!(low_i.rgba, high_i.rgba, "{effect:?} intensity 0 -> 1");
+
+            // Audio reactivity 0 vs 1 on a beat changes pixels on at least one frame
+            // (pulsed so beat-edge effects kick and checked each frame before decay).
+            let no_audio_kind = room_kind(
+                effect,
+                1.0,
+                RoomTuning {
+                    audio_react: 0.0,
+                    ..loud_tuning
+                },
+            );
+            let with_audio_kind = room_kind(effect, 1.0, loud_tuning);
+            assert!(
+                any_frame_differs_pulsed(&no_audio_kind, &with_audio_kind, &loud_inputs, 45),
+                "{effect:?} audio_react 0 -> 1"
+            );
+
+            // Adding a located lamp with trigger changes pixels.
+            let (_, no_lamp) = run_frames(&room_kind(effect, 1.0, strong_tuning), &base_inputs, 35);
+            let (_, with_lamp) =
+                run_frames(&room_kind(effect, 1.0, strong_tuning), &lamp_inputs, 35);
+            assert_ne!(no_lamp.rgba, with_lamp.rgba, "{effect:?} lamp drive");
+
+            // Clutter mask clears clutter-covered wall for effects that read Clutter.
+            if effect
+                .scan_tags()
+                .contains(&lumap_core::project::ScanLayer::Clutter)
+            {
+                let clutter_on = RoomTuning {
+                    respect_clutter: true,
+                    ..strong_tuning
+                };
+                let (_, masked) = run_frames(&room_kind(effect, 1.0, clutter_on), &base_inputs, 35);
+                assert!(
+                    masked.rgba.chunks_exact(4).all(|p| p == [0, 0, 0, 0]),
+                    "{effect:?} respect_clutter=true must mask clutter"
+                );
+                assert_ne!(
+                    high_i.rgba, masked.rgba,
+                    "{effect:?} respect_clutter true vs false"
+                );
+            }
+        }
+    }
 }

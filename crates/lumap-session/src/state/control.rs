@@ -2,11 +2,11 @@
 
 use super::Editor;
 use lumap_control::feedback::OscFeedback;
-use lumap_control::web::{
-    RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
-};
-use lumap_core::cues::capture;
+use lumap_control::web::{RemoteAmbient, RemoteCommand, RemoteServer, RemoteTransport};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+
+#[path = "control_remote.rs"]
+mod control_remote;
 
 /// A value as the console says it: `0.50`, `true`, or the text itself.
 fn plain(value: &ParamValue) -> String {
@@ -35,8 +35,8 @@ pub(super) fn is_never_an_edit(address: &str) -> bool {
 
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
-    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
-    /// `/cue/seek <seconds>`) are handled here; everything else goes to the
+    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/take_back`, `/cue/back`, `/cue/pause`,
+    /// `/cue/resume` and `/cue/seek <seconds>`) are handled here; everything else goes to the
     /// project directly, without undo, and is echoed to OSC feedback.
     pub fn handle_control(&mut self, patch: &ParamPatch, now: f64) -> bool {
         let segs: Vec<&str> = patch
@@ -55,6 +55,12 @@ impl Editor {
         }
         // Asked before the patch lands: it reaches a whole-room effect on every projector.
         let kin = self.kin_patches(patch);
+        // Remember pre-live design value before a controller changes it so live Ctrl+S skips it.
+        if self.show_mode {
+            for p in std::iter::once(patch).chain(&kin) {
+                super::session::note_live_controller_patch(self, p);
+            }
+        }
         let ok = self.dispatch_control(&segs, patch, now, &kin);
         if ok {
             // Leaves no step in Undo, so a try running now must not put the show back over it.
@@ -75,6 +81,7 @@ impl Editor {
         ok
     }
 
+    #[allow(clippy::too_many_lines)]
     fn dispatch_control(
         &mut self,
         segs: &[&str],
@@ -92,6 +99,7 @@ impl Editor {
                 self.cue_stop();
                 true
             }
+            ["cue", "take_back"] => released || self.take_stop_back(now),
             ["cue", "pause"] => released || self.pause_show(now),
             ["cue", "resume"] => released || self.resume_show(now),
             ["cue", "seek"] => match patch.value {
@@ -100,6 +108,14 @@ impl Editor {
             },
             ["cue", id, "go"] => released || self.cue_go_id(id, now),
             ["paint", id, "clear"] => self.wipe_paint(&[(*id).to_string()]),
+            ["camera", "hands"] => {
+                if let Some(on) = patch.value.as_bool() {
+                    self.set_hands_enabled(on, now)
+                } else {
+                    self.status = "expected a yes-or-no value for /camera/hands".into();
+                    false
+                }
+            }
             ["record", verb] => self.record_control(verb, &patch.value),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
@@ -156,6 +172,11 @@ impl Editor {
                 match self.project.apply_patch(patch) {
                     Ok(()) => {
                         self.dirty = true;
+                        if lumap_core::camlearn::is_blackout(&patch.address.to_string()) {
+                            self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+                            self.blackout_seen = self.project.blackout;
+                            self.sync_blackout_mark();
+                        }
                         for other in kin {
                             if self.project.apply_patch(other).is_ok() {
                                 if let Some(fb) = &self.feedback {
@@ -284,11 +305,18 @@ impl Editor {
         old.end_room_audio();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
+        self.bus.osc_waiting.midi_wanted = old.bus.osc_waiting.midi_wanted.take();
+        self.bus.osc_waiting.midi_notice = old.bus.osc_waiting.midi_notice.take();
+        self.bus.osc_waiting.refused_count = old.bus.osc_waiting.refused_count;
+        self.bus.osc_waiting.refused_recent =
+            std::mem::take(&mut old.bus.osc_waiting.refused_recent);
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
         // Music from other apps plays on into the next show, so its first beat still keeps its
         // distance from this one's last.
         self.pulse = old.pulse;
+        // Carry any unwritten playlist/dead-folder kept entries into the next show.
+        self.carry_kept_from(old);
         if self.room_file.is_none() {
             self.room_file.clone_from(&old.room_file);
         }
@@ -326,6 +354,11 @@ impl Editor {
             return self.handle_control(&ParamPatch { address, value }, now);
         }
         let ok = self.set_param("/show/blackout", value);
+        if ok {
+            self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+            self.blackout_seen = self.project.blackout;
+            self.sync_blackout_mark();
+        }
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
         }
@@ -398,13 +431,42 @@ impl Editor {
         if port == 0 {
             return Ok(());
         }
-        let mut server = RemoteServer::bind_with_phones(port, self.phone_store())?;
+        let saved_keys = self.saved_remote_keys();
+        let mut server =
+            RemoteServer::bind_with_phones_and_keys(port, self.phone_store(), saved_keys.as_ref())?;
+        let current_keys = server.persisted_keys();
+        if saved_keys.as_ref() != Some(&current_keys) {
+            self.save_remote_keys(current_keys);
+        }
         if let Some(dir) = certificates {
             server.keep_secure(dir, port.checked_add(1).unwrap_or(0));
         }
         self.remote = Some(server);
         self.remote_published_port = None;
         self.remote_dirty = true;
+        Ok(())
+    }
+
+    /// Ends `role`'s current phone remote link, rotating its token, dropping open streams for
+    /// that role, and persisting the updated keys on this computer.
+    pub fn rotate_remote_role(
+        &mut self,
+        role: lumap_control::web::RemoteRole,
+    ) -> Result<(), String> {
+        let keys = {
+            let server = self
+                .remote
+                .as_ref()
+                .ok_or_else(|| "The phone remote is not running.".to_string())?;
+            let _ = server.try_rotate_role(role)?;
+            server.persisted_keys()
+        };
+        self.save_remote_keys(keys);
+        self.remote_dirty = true;
+        self.status = format!(
+            "Ended the {} link. Phones using it were signed out.",
+            role.label()
+        );
         Ok(())
     }
 
@@ -655,10 +717,16 @@ impl Editor {
             }
             RemoteCommand::CompanionAmbient(op) => self.companion_ambient_from_api(&op),
             RemoteCommand::CompanionTell(text) => {
-                // Who sent it is not known: a guest's phone, the least trusted.
-                self.tell_companion(&text, super::companion_tell::TellFrom::Phone);
-                self.remote_dirty = true;
-                Ok(true)
+                // Who sent it is not known: treat as a guest (least trusted, answer-only).
+                self.tell_companion_checked(
+                    &text,
+                    super::companion_tell::TellFrom::Phone,
+                    lumap_core::companion::rights::CompanionAsker::GuestPhone,
+                    None,
+                    now,
+                    false,
+                )
+                .map(|_| true)
             }
             RemoteCommand::CompanionAnswer { question, text } => {
                 let asker = lumap_core::companion::rights::CompanionAsker::GuestPhone;
@@ -807,130 +875,5 @@ impl Editor {
             }
         }
         n
-    }
-
-    fn remote_game_state(&self) -> Option<RemoteGame> {
-        self.build_remote_game_state()
-    }
-
-    fn remote_params(&self) -> std::collections::BTreeMap<String, ParamValue> {
-        let mut params = capture(&self.project);
-        // What each Message board says, so the page can show and change it; and the
-        // badges and check-ins the widget routes find their widget by.
-        for s in &self.project.sources {
-            if let lumap_core::project::SourceKind::Widget(w) = &s.kind {
-                params.extend(super::widget_publish::widget_params(&s.id, w));
-            }
-        }
-        // Not in a cue's snapshot, but the page draws them: without the blackout
-        // the phone could turn it on and never see it to turn it off.
-        params.insert(
-            "/show/master".into(),
-            ParamValue::Number(self.project.master),
-        );
-        params.insert(
-            "/show/blackout".into(),
-            ParamValue::Bool(self.project.blackout),
-        );
-        if let Some(rgb) = self.project.game.lightbar.param(&["rgb"]) {
-            params.insert("/lightbar/rgb".into(), rgb);
-        }
-        params.insert(
-            "/ambient/enabled".into(),
-            ParamValue::Bool(self.project.ambient.enabled),
-        );
-        params.insert(
-            "/ambient/level".into(),
-            ParamValue::Number(self.project.ambient.level),
-        );
-        params.insert(
-            "/lightbar/mode".into(),
-            ParamValue::Text(self.project.game.lightbar.lamp_mode.slug().to_string()),
-        );
-        params.insert(
-            "/lightbar/effect".into(),
-            ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
-        );
-        // A made show's layers are driven by its own cues: no faders for them.
-        params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
-        params
-    }
-
-    fn build_remote_state(&mut self, now: f64) -> RemoteState {
-        let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
-            (
-                Some(self.companion_api_json()),
-                Some(self.cached_companion_zones_json()),
-                Some(self.cached_companion_events_json()),
-            )
-        } else {
-            (None, None, None)
-        };
-        let companion_ambient = self
-            .project
-            .companion
-            .enabled
-            .then(|| self.ambient_listing_json(true));
-        let output_names = std::collections::BTreeMap::new();
-        let surface_names = self
-            .project
-            .surfaces
-            .iter()
-            .filter_map(|s| {
-                s.nicknames
-                    .first()
-                    .map(|n| n.trim())
-                    .filter(|n| !n.is_empty())
-                    .map(|n| (s.id.clone(), n.to_string()))
-            })
-            .collect();
-        let has_lamp = self.project.game.has_lamps()
-            || !self.room_lamps().is_empty()
-            || self.game.pads.lamps().next().is_some()
-            || self.game.pads.spare_light.is_some();
-        let mut state = RemoteState {
-            name: self.project.name.clone(),
-            output_names,
-            surface_names,
-            has_lamp,
-            params: self.remote_params(),
-            cues: self
-                .project
-                .cues
-                .iter()
-                .map(|c| RemoteCue {
-                    id: c.id.clone(),
-                    name: c.name.clone(),
-                    fade: c.fade_seconds,
-                })
-                .collect(),
-            current: self.cues.current,
-            recording: self.recording,
-            wall: self.stage.says.whole(),
-            transport: self.remote_transport(now),
-            ambient: self.remote_ambient(),
-            room_edges: self.remote_room_edges(),
-            moments: self.remote_moments(),
-            companion,
-            companion_zones,
-            companion_events,
-            companion_ambient,
-            game: self.remote_game_state(),
-            assistant: self.remote_assistant.clone(),
-            today: lumap_sources::widget::habit::today(&lumap_sources::widget::WidgetTime::now(
-                0.0, 0.0,
-            )),
-            memory_pins: Some(self.memory_pins_json()),
-            room_surfaces: self.remote_room_surfaces(),
-            wall_items: self.remote_wall_items(),
-            phone_pointers: self.remote_phone_pointers(),
-            cast_rules: self.cast_rules(),
-            // The server says where its https door is.
-            secure_port: None,
-            ..RemoteState::default()
-        };
-        self.populate_batch6_remote_state(&mut state, now);
-        self.populate_batch7_remote_state(&mut state);
-        state
     }
 }

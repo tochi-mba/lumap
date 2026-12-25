@@ -178,3 +178,36 @@ You never need this file, but it is there: `settings.toml` in `%APPDATA%\lumap` 
 - A file another program is holding (a virus scanner or a backup, say) is tried again for about a
   second. If it still cannot be opened, lumap uses the careful settings for that run and writes
   nothing over the file, so the next start reads it again.
+- Each room's saved ambient scene lives in `rooms\<id>\ambient-room.toml` inside the same folder
+  (shows without a `room` id use `default`). An older single `ambient-room.toml` is copied once
+  into `rooms\default\ambient-room.toml` and kept beside `settings.toml` as a backup copy.
+
+## Safety copies when a folder cannot be written
+
+While you work, lumap keeps a safety copy beside your show as `<name>.autosave`.
+
+- If the show's folder cannot be written (read-only, unplugged drive, or full disk), lumap does
+  not retry every frame. It waits 5 seconds, then 10, 20, 40, and so on up to 5 minutes, and
+  keeps the safety copy in lumap's own folder (`%APPDATA%\lumap\autosave-fallback` on Windows).
+- lumap shows one notice with *Save somewhere else...* and *Try again*. During a live show, no
+  card covers the lock bar: only a small mark appears on the status line, and the notice waits
+  until the show ends.
+- When saving to the show's folder works again, the notice clears by itself and the status line
+  says *Safety copy saved*.
+- If you press *Save* while another program (often OneDrive or a virus scanner) holds the file
+  open, lumap tries three more times over about a second before telling you to wait or save
+  somewhere else.
+- If you open a safety copy from `autosave-fallback` while the show's folder is away, lumap never
+  writes over the copy you opened or any older copy. New edits are autosaved to a new file beside it
+  in `autosave-fallback`, and the status line names that folder. *Save* asks you to use *Save As*;
+  once *Save As* writes and flushes the file you chose, only the new safety copy is removed. If
+  `autosave-fallback` cannot be written either, lumap warns once, keeps saying so in the status
+  line, and asks before closing.
+
+| What happened during a playlist | Where live rig changes are kept | What happens when you close or reopen |
+|---|---|---|
+| Show folder cannot be written | In memory and in lumap's safety copy folder | Tried again when the show ends; closing warns if still unwritten |
+| Show folder is away or unplugged | In memory and in lumap's safety copy folder | Draw loop skips the dead folder; a missing-show notice names the safety copy |
+| lumap's own folder also cannot be written | In memory only | Never claims a safety copy exists; closing warns before you lose them |
+| lumap closed from a live show | Flushed once per waiting show (one read each) | Shows that still fail stay listed and warn before closing |
+| Power cut | In lumap's safety copy folder | Offered for recovery on the next start |

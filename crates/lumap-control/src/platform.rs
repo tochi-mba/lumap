@@ -36,6 +36,22 @@ pub(crate) fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
     options.open(path)
 }
 
+/// True when `err` means another program is temporarily holding the file open
+/// (Windows `ERROR_SHARING_VIOLATION` 32 or `ERROR_LOCK_VIOLATION` 33). On other
+/// platforms renames over open files succeed, so this returns `false`.
+#[must_use]
+pub fn is_sharing_violation(err: &std::io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        matches!(err.raw_os_error(), Some(32 | 33))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = err;
+        false
+    }
+}
+
 /// Writes `text` to `path` whole or not at all, in a file only this user can read from the
 /// moment it exists (see [`folder_is_private`] for Windows): a file beside it first, then
 /// renamed over it. The old file is never removed before the rename has worked; one refused for
@@ -693,6 +709,20 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "second");
         let beside = std::fs::read_dir(dir.path().join("made")).unwrap().count();
         assert_eq!(beside, 1);
+    }
+
+    #[test]
+    fn sharing_violation_check_distinguishes_locks_from_permission_denied() {
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert!(!is_sharing_violation(&denied));
+        let not_found = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert!(!is_sharing_violation(&not_found));
+        #[cfg(windows)]
+        {
+            assert!(is_sharing_violation(&std::io::Error::from_raw_os_error(32)));
+            assert!(is_sharing_violation(&std::io::Error::from_raw_os_error(33)));
+            assert!(!is_sharing_violation(&std::io::Error::from_raw_os_error(5)));
+        }
     }
 
     #[test]

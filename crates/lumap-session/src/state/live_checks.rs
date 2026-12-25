@@ -246,6 +246,41 @@ impl Editor {
         })
     }
 
+    /// Hand signs line for shows that use hand signs or hand-gesture rules.
+    pub fn preflight_hands(&self) -> Option<Check> {
+        let uses_hands = self
+            .project
+            .camera
+            .map
+            .mappings
+            .iter()
+            .any(|m| matches!(m.key, lumap_core::cammap::CamKey::Gesture { .. }))
+            || self.project.rules.iter().any(|r| {
+                r.enabled
+                    && matches!(
+                        r.trigger,
+                        lumap_core::rules::RuleTrigger::HandGesture { .. }
+                    )
+            })
+            || self.project.sources.iter().any(|s| {
+                matches!(
+                    s.kind,
+                    lumap_core::project::SourceKind::Paint {
+                        input: lumap_core::project::PaintInput::Hand,
+                        ..
+                    }
+                )
+            });
+        if !uses_hands {
+            return None;
+        }
+        Some(if self.hands_enabled() {
+            Check::ok("Hand signs are on (press H in a live show to pause them)")
+        } else {
+            Check::ok("Hand signs are off (zones and Blackout still work)")
+        })
+    }
+
     /// The cameras of the show: every one that is in trouble is named, with what is wrong.
     /// `status` says what the camera the hub opens by a key is doing. A camera nothing asks for
     /// is idle, not broken.
@@ -312,6 +347,7 @@ impl Editor {
         out.extend(self.preflight_osc());
         out.extend(self.preflight_midi(midi_ports));
         out.extend(self.preflight_power());
+        out.extend(self.preflight_hands());
         out.extend(self.preflight_cameras(camera));
         out
     }

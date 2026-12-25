@@ -684,7 +684,7 @@ Expanded automatically in Studio mode
 Export Complete Game Kit...
 Export mapping...
 Expressive face
-Eye-safe beam dimming with
+Beam dimming with
 Eyes open layer
 Eyes shut layer
 Facade
@@ -717,7 +717,6 @@ Finishes the video file (R)
 Finishing the recording
 Fire full-power 500ms dual-motor vibration test
 First light
-Fit all to scan
 Fit the view
 Fix it
 Fix it with Claude
@@ -958,7 +957,6 @@ Keep them
 Keep this scan's photos
 Keep-out zone
 Keeping lumap current
-Keeps
 Keyboard
 Keyboard shortcuts
 Keyframe ease
@@ -1660,7 +1658,6 @@ Resume show
 Resume the playlist starting from this show
 Retro
 Retro terminal
-Retry camera
 Return home
 Return to ambient at the end
 Return to follow-me
@@ -1975,7 +1972,6 @@ Staring time (12 to 30 s)
 Stays apart for
 Start
 Start again
-Start again (R)
 Start Evening wind-down
 Start from
 Start from a saved spot
@@ -2187,7 +2183,6 @@ Triangle
 Triangle / Y
 Troubleshooting
 Try a look
-Try again
 Try again carefully (slower, for daylight)
 Try an effect on the wall
 Try another display
@@ -2197,7 +2192,6 @@ Try it for real
 Try it: send
 Try snow
 Try trace
-Try your hands
 Trying the camera's bigger picture...
 Tuesday
 Tuned
@@ -2611,24 +2605,19 @@ They are right
 Use the whole display
 
 # Party now: the question, its answers and the line along the top
-Drop the party's show
-Keep it as a show
 Keep this show...
 Let guests join with their phones
 My songs...
 No party now
-Party now
 Party's over: stop and go back
 Rescan displays for the party
 Scan my room for the party
 Scan to join the party
 Show the guests' code
 Use the whole wall for now
-The party is over
 Whatever is playing
 
 # Perform: the show's music and moments
-Song strip
 This is one
 Put the part back
 Begin a bar earlier
@@ -2837,3 +2826,16 @@ With a controller
 With controllers
 With music
 With no scan
+
+# Plain button, tooltip, and status labels (Waves 3-5)
+Bring wiped paint back
+Copied
+Details
+Drop onto an existing surface
+Find out by itself
+Keys that act live (this list)
+No projector is plugged in
+Put content on new surface
+Toggle movement wakes at night
+Turn hand signs on or off
+Why? Opens: The go-live check

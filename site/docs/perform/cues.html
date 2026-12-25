@@ -207,7 +207,7 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Cues and GO</li></ol></nav>
 <h1 id="cues-and-go">Cues and GO</h1>
-<p>Keep a look as a cue, and fade from one to the next.</p>
+<p><a class="term" data-term="keep" href="party.html">Keep</a> a look as a cue, and fade from one to the next.</p>
 <p>A <strong>cue</strong> is a snapshot of what is on the walls now, with a time for the fade into it. You make a few,
 put them in order, and press GO to go from one to the next.</p>
 <h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
@@ -221,7 +221,7 @@ same cues as pictures.</li>
 <li>Make the wall look the way you want it.</li>
 <li>Type a <strong>Cue name</strong>, if you want one.</li>
 <li>Set <strong>Fade</strong>: how many seconds the change takes.</li>
-<li>Press <strong>Keep this look as a new cue</strong>.</li>
+<li>Press <strong>Keep this look as a new cue</strong> (or press <kbd>C</kbd> while not typing in a box or inside an open sheet).</li>
 </ol>
 <p>You should see a new card in the <strong>Running order</strong>. It goes in after the cue you had selected. In
 <a href="self-running-list.html">a list that runs itself</a> it goes where the show is.</p>
@@ -245,10 +245,13 @@ it to change that colour.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Run the cues"><table class="api-table">
 <thead><tr><th scope="col">To do this</th><th scope="col">Press</th><th scope="col">From another app</th></tr></thead>
 <tbody>
+<tr><td><a class="term" data-term="keep" href="party.html">Keep</a> the current look as a new cue</td><td><strong>Keep this look as a new cue</strong> or <kbd>C</kbd></td><td>(editor)</td></tr>
 <tr><td>Fade to the next cue</td><td><strong>GO</strong> or <kbd>Space</kbd></td><td><code>/cue/go</code></td></tr>
 <tr><td>Go to one cue</td><td><strong>GO</strong> on its card</td><td><code>/cue/&lt;id&gt;/go</code></td></tr>
 <tr><td>Go back one</td><td><strong>Back</strong></td><td><code>/cue/back</code></td></tr>
 <tr><td>Stop where it is</td><td><strong>Stop all</strong></td><td><code>/cue/stop</code></td></tr>
+<tr><td>Mute all sound until the show ends</td><td><kbd>M</kbd> (<em>Sound muted until the show ends</em>)</td><td>(live key)</td></tr>
+<tr><td>Mark lyrics at the current beat</td><td><kbd>K</kbd> (<em>Mark lyrics</em>)</td><td>(live key)</td></tr>
 <tr><td>Make the wall dark</td><td><strong>Blackout</strong> or <kbd>B</kbd></td><td><code>/show/blackout 1</code></td></tr>
 </tbody></table></div>
 <ul>
@@ -259,9 +262,10 @@ it to change that colour.</p>
 goes to the start of that part. Press it again for the part before.</li>
 </ul>
 <h2 id="stop-a-doubled-press">Stop a doubled press <a class="heading-link" href="#stop-a-doubled-press" aria-label="Link to: Stop a doubled press"><span aria-hidden="true">#</span></a></h2>
-<p>Set <strong>GO guard</strong>, on the bar across the top, to a second or so. A second GO that comes sooner than that is
-ignored, wherever it comes from. It goes up to 5 seconds, and 0 turns it off. Its address is
-<code>/show/go_guard</code>. <strong>Back</strong>, and <strong>GO</strong> on a cue's own card, are never held.</p>
+<p>A new show sets <strong>GO guard</strong> to 0.3 seconds so a doubled press is ignored and the status line says
+<em>GO ignored: pressed twice</em>. Older show files keep the value they were saved with. Set <strong>GO guard</strong>,
+on the bar across the top, higher or lower as you need. It goes up to 5 seconds, and 0 turns it off.
+Its address is <code>/show/go_guard</code>. <strong>Back</strong>, and <strong>GO</strong> on a cue's own card, are never held.</p>
 <h2 id="the-storyboard">The Storyboard <a class="heading-link" href="#the-storyboard" aria-label="Link to: The Storyboard"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Storyboard</strong>, at the top left of <strong>Perform</strong>, shows the same cues as cards with a small picture of the
 room. Each card is a <strong>moment</strong>: one part of the show.</p>
@@ -288,7 +292,7 @@ your own under <strong>Custom seconds...</strong>, or <strong>Wait for my click 
 plays it.</p>
 <p>With one moment or none, the card <em>Start your show in 3 steps</em> helps you begin: <strong>Add a song</strong>,
 <strong>Quick-make from song</strong> and <strong>Preview in Practice Wall</strong>.</p>
-<p>Click or drag along <a href="music.html#the-song-strip">the song strip</a> to put the whole show at that point of the
+<p>Click or drag along <a class="term" data-term="song-strip" href="music.html#the-song-strip">the song strip</a> to put the whole show at that point of the
 song. An older show whose cues wait for GO opens on <strong>Cue list</strong> instead.</p>
 <h2 id="what-a-cue-holds">What a cue holds <a class="heading-link" href="#what-a-cue-holds" aria-label="Link to: What a cue holds"><span aria-hidden="true">#</span></a></h2>
 <p>A cue keeps, for the whole show:</p>

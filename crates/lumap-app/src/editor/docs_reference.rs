@@ -127,6 +127,9 @@ id = "shelf"
 id = "moon"
 surface = "wall"
 source = "look"
+[[ambient.pieces.layers]]
+id = "glow"
+source = "look"
 [solid_light.lamplight]
 shape = "lamplight"
 warmth_k = 2700.0
@@ -142,9 +145,18 @@ fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
         "look"
     } else if pattern.ends_with("/dial") {
         "sky"
-    } else if ["brightness", "warmth", "softness", "match_controllers"]
-        .iter()
-        .any(|p| pattern.ends_with(p))
+    } else if [
+        "brightness",
+        "warmth",
+        "softness",
+        "match_controllers",
+        "color/r",
+        "color/g",
+        "color/b",
+        "color/a",
+    ]
+    .iter()
+    .any(|p| pattern.ends_with(p))
     {
         "lamplight"
     } else {
@@ -154,6 +166,7 @@ fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
         .replace("/surface/<id>", "/surface/wall")
         .replace("/output/<id>", "/output/left")
         .replace("/piece/<id>", "/piece/moon")
+        .replace("/layer/<lid>", "/layer/glow")
         .replace("/source/<id>", &format!("/source/{source}"))
         .replace("<number>", "1")
         .replace("<n>", "0")
@@ -423,6 +436,68 @@ mod tests {
             .collect();
         for address in lumap_core::cues::live_addresses(&sample().unwrap()) {
             assert!(listed.contains(&address), "{address} is not listed");
+        }
+    }
+
+    #[test]
+    fn every_core_and_control_osc_address_is_in_osc_addresses() {
+        let must_exist = [
+            "/camera/hands",
+            "/screens/cover",
+            "/cue/active",
+            "/cue/next",
+            "/lumap/error",
+            "/show/blackout",
+            "/show/master",
+            "/show/go_guard",
+            "/music/volume",
+            "/music/outside",
+            "/source/<id>/color/r",
+            "/source/<id>/color/g",
+            "/source/<id>/color/b",
+            "/source/<id>/color/a",
+            "/game/enabled",
+            "/game/stream_vision",
+            "/game/fallback_to_ambient",
+            "/game/keep_game_focus",
+            "/game/tilt",
+            "/game/spout_sender",
+            "/game/osc_port",
+            "/game/difficulty",
+            "/game/deadzone",
+            "/game/vibration",
+            "/game/vibration_percent",
+            "/game/rumble",
+            "/game/hello",
+            "/game/sound/place",
+            "/game/lightbar",
+            "/ambient/enabled",
+            "/ambient/part_cross_minutes",
+            "/ambient/check_position",
+            "/ambient/level",
+            "/ambient/sound",
+            "/ambient/sound_level",
+            "/ambient/style_pack",
+            "/ambient/piece/<id>/opacity",
+            "/ambient/piece/<id>/visible",
+            "/ambient/piece/<id>/backdrop",
+            "/ambient/piece/<id>/blend",
+            "/ambient/piece/<id>/style_pack",
+            "/ambient/piece/<id>/layer/<lid>/opacity",
+            "/ambient/piece/<id>/layer/<lid>/visible",
+            "/ambient/piece/<id>/layer/<lid>/blend",
+            "/ambient/follower/pin",
+            "/ambient/follower/<id>/pin",
+            "/ambient/follower/zone",
+            "/lumap/follower/pin",
+            "/lumap/follower/<id>/pin",
+            "/lumap/follower/zone",
+        ];
+        for addr in must_exist {
+            assert!(
+                OSC_ADDRESSES.iter().any(|o| o.address == addr),
+                "{addr} is missing from OSC_ADDRESSES"
+            );
         }
     }
 

@@ -71,12 +71,14 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         }
         frame
     };
-    // The fill: a sky in the shadow, as opaque as the tint, and the far corner dark.
+    // The fill: under D1 safety, the dilated shadow margin stays dark when no backdrop is set,
+    // and the far corner stays dark.
     let fill = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
     let inside = pixel(&fill, 320, 180);
-    assert!((120..=140).contains(&inside[3]), "{inside:?}");
+    assert_eq!(inside, [0; 4], "no trick light inside shadow margin");
     assert_eq!(pixel(&fill, 10, 10), [0; 4]);
-    // Monsters: the white of eyes and teeth in the shadow, and none outside it.
+    // Monsters: under D1 safety, no bright white eyes or teeth draw inside the shadow margin,
+    // and nothing draws far outside it.
     let eyes = second(RoomEffect::ShadowMonsters, [0.2, 1.0, 0.3, 1.0], &pointer);
     let mut white = 0;
     for y in 0..360 {
@@ -84,16 +86,16 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
             let px = pixel(&eyes, x, y);
             let far = (x as f64 + 0.5 - 320.0).hypot(y as f64 + 0.5 - 180.0);
             if px.iter().all(|v| *v > 225) {
-                assert!(far < 40.0, "a face outside the shadow at ({x}, {y})");
                 white += 1;
             }
             assert!(far < 160.0 || px[3] == 0, "light at ({x}, {y})");
         }
     }
-    assert!(white > 20, "{white}");
+    assert_eq!(white, 0, "no white eyes or teeth inside shadow margin");
     // With a camera watching, the backlight comes up on a dark backdrop, under the fill. It
     // is a pool: whole beside the shadow, and pure black at every edge of the frame, so no
-    // lit rectangle shows round the picture on a dark wall.
+    // lit rectangle shows round the picture on a dark wall. Inside the shadow, light is
+    // clamped to that same steady backlight pool.
     let watched = Inputs {
         backdrop: Some(Arc::new(Gray::new(16, 9))),
         ..pointer.clone()
@@ -104,7 +106,8 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         0.2126 * f64::from(wall[0]) + 0.7152 * f64::from(wall[1]) + 0.0722 * f64::from(wall[2]);
     let reads = reads * f64::from(wall[3]) / 255.0;
     assert!((74.0..100.0).contains(&reads), "{wall:?} reads {reads}");
-    assert_eq!(pixel(&lit, 320, 180)[3], 255);
+    let center = pixel(&lit, 320, 180);
+    assert!((76..=77).contains(&center[3]), "{center:?}");
     assert_eq!(pixel(&lit, 10, 10), [0; 4], "the corner is left dark");
     for x in 0..640 {
         for y in [0, 359] {

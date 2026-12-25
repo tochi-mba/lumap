@@ -8,12 +8,11 @@
 //! where the last one fell, and the ear, told it ([`Ear::know`]), lands its pulse on the real
 //! beat and follows the song's bars instead of guessing from the level meter.
 
+use crate::pulse::{BeatGate, EasedBass, BEAT_TAU};
 use lumap_core::beatmap::SongBeat;
 use lumap_vision::room_fx::fx_kit::CALLED;
 use lumap_vision::room_fx::{ChristmasClock, Lamp, Lamps};
 
-/// How long a beat's pulse takes to fall to a third of itself, in seconds.
-const BEAT_TAU: f64 = 0.15;
 /// How long a trigger's pulse takes to fall to a third of itself, in seconds.
 pub(super) const TRIGGER_TAU: f64 = 0.25;
 /// How long the ear's running mean of the level remembers, in seconds: what a beat stands
@@ -28,7 +27,8 @@ const CEILING_TAU: f64 = 20.0;
 const BEAT_OVER: f32 = 1.25;
 /// ...and this much over it besides, so hiss never beats.
 const BEAT_ABOVE: f32 = 0.03;
-/// Beats closer than this, in seconds, are one beat (240 beats a minute).
+/// Beats closer than this, in seconds, are one beat when estimating the tempo (240 beats a
+/// minute). What leaves [`Ear::fill`] is held further apart by the shared 3 Hz `BeatGate`.
 const BEAT_GAP_LEAST: f32 = 0.25;
 /// Gaps between beats longer than this, in seconds, say nothing of the tempo (40 a minute).
 const BEAT_GAP_MOST: f32 = 1.5;
@@ -267,6 +267,12 @@ pub struct Ear {
     quiet_since: Option<f64>,
     /// The beat of the listened song that plays, when one does (see [`Ear::know`]).
     known: Option<KnownBeat>,
+    /// The last raw beat pulse seen by [`Ear::fill`]: a rise offers a beat to `gate`.
+    last_pulse: f32,
+    /// The one gate every beat passes before reaching [`LiveSignals`].
+    gate: BeatGate,
+    /// The bar energy eased on its way to [`LiveSignals`].
+    eased_bar: EasedBass,
 }
 
 impl Ear {
@@ -278,12 +284,19 @@ impl Ear {
             0.0
         };
         let Some(last) = self.last.filter(|l| *l <= now) else {
+            // Preserve the beat gate cooldown and eased bar across a clock rewind so a
+            // non-monotonic clock cannot bypass 3 Hz or step bar energy; extinguish any lit
+            // beat so a future `fell` timestamp cannot clamp `since` to 0 and flash 1.0.
+            let mut gate = self.gate;
+            gate.silence();
             *self = Self {
                 last: Some(now),
                 prev: level,
                 mean: level,
                 bar: level,
                 ceiling: level,
+                gate,
+                eased_bar: self.eased_bar,
                 ..Self::default()
             };
             return;
@@ -350,7 +363,8 @@ impl Ear {
         Some(bpm)
     }
 
-    /// The beat's pulse at clock time `now`.
+    /// The ear's raw (ungated) beat pulse at clock time `now`. [`Ear::fill`] passes it through
+    /// the shared 3 Hz `BeatGate` before writing [`LiveSignals::beat_pulse`].
     #[must_use]
     pub fn beat_pulse(&self, now: f64) -> f32 {
         self.known
@@ -360,7 +374,8 @@ impl Ear {
     }
 
     /// How loud the last bar or so has been, as a share of the loudest lately: the listened
-    /// song's own bar loudness while it plays.
+    /// song's own bar loudness while it plays (raw and un-eased; [`Ear::fill`] eases it before
+    /// writing [`LiveSignals::bar_energy`]).
     #[must_use]
     pub fn bar_energy(&self) -> f32 {
         if let Some(energy) = self.known.and_then(|k| k.bar_energy) {
@@ -379,11 +394,26 @@ impl Ear {
         self.prev
     }
 
-    /// Writes what it hears into `signals` for clock time `now`.
-    pub fn fill(&self, signals: &mut LiveSignals, now: f64) {
+    /// Writes what it hears into `signals` for clock time `now`, passing beats through the
+    /// shared 3 Hz `BeatGate` and bar energy through `EasedBass` so room effects never
+    /// answer more than three beats or bass rises a second.
+    pub fn fill(&mut self, signals: &mut LiveSignals, now: f64) {
+        let raw_pulse = self.beat_pulse(now);
+        let rose = raw_pulse > self.last_pulse + 1e-4;
+        self.last_pulse = raw_pulse;
+        let beat = self.known.map_or(now, |k| k.beat_at.clamp(now - 1.0, now));
+        self.gate.pass(rose.then_some(beat), now);
+        let raw_bar = self.bar_energy();
+        let silent = self.prev < SILENT && (self.known.is_none() || raw_bar < SILENT);
         signals.audio_peak = self.peak();
-        signals.beat_pulse = self.beat_pulse(now);
-        signals.bar_energy = self.bar_energy();
+        if silent {
+            self.gate.silence();
+            signals.bar_energy = self.eased_bar.follow(0.0, now);
+            signals.beat_pulse = 0.0;
+        } else {
+            signals.bar_energy = self.eased_bar.follow(raw_bar, now);
+            signals.beat_pulse = self.gate.hit(now);
+        }
         signals.bpm = self.bpm();
     }
 }
@@ -475,12 +505,22 @@ mod tests {
         let bar = ear.bar_energy();
         assert!((0.1..0.4).contains(&bar), "{bar}");
         let mut s = LiveSignals::default();
-        ear.fill(&mut s, 570.0 / 60.0);
-        assert_eq!(s.beat_pulse, 1.0);
+        // Feed every frame through fill, as Runtime::listen does, so bar_energy eases up.
+        let mut f_ear = Ear::default();
+        for k in 0..600u32 {
+            let t = f64::from(k) / 60.0;
+            f_ear.hear(if k % 30 < 3 { 0.8 } else { 0.1 }, t);
+            f_ear.fill(&mut s, t);
+            if k == 570 {
+                assert_eq!(s.beat_pulse, 1.0);
+                assert_eq!(s.audio_peak, 0.8);
+                assert_eq!(s.bpm, Some(bpm));
+                assert!(s.bar_energy > 0.05, "{}", s.bar_energy);
+                assert!(s.audio_drive(1.0) > 0.6 && s.audio_drive(0.0) == 0.0);
+                assert_eq!(s.audio_drive(f32::NAN), 0.0);
+            }
+        }
         assert_eq!(s.audio_peak, 0.1);
-        assert_eq!(s.bpm, Some(bpm));
-        assert!(s.audio_drive(1.0) > 0.6 && s.audio_drive(0.0) == 0.0);
-        assert_eq!(s.audio_drive(f32::NAN), 0.0);
     }
 
     #[test]
@@ -497,6 +537,45 @@ mod tests {
         ear.hear(f32::NAN, 1.0);
         assert_eq!(ear.peak(), 0.0, "the clock went back: it listens afresh");
         assert_eq!(ear.bar_energy(), 0.0);
+
+        // A clock rewind must preserve the 3 Hz beat gate cooldown and eased bar level.
+        let mut gated = Ear::default();
+        let mut s = LiveSignals::default();
+        for k in 0..120u32 {
+            let t = f64::from(k) / 60.0;
+            let beat_at = (t / 0.4).floor() * 0.4;
+            gated.hear(0.8, t);
+            gated.know(Some(KnownBeat {
+                beat_at,
+                bpm: 150.0,
+                in_bar: 0,
+                beats: t / 0.4,
+                bar_energy: Some(1.0),
+            }));
+            gated.fill(&mut s, t);
+        }
+        let bar_before = s.bar_energy;
+        assert!(bar_before > 0.5, "bar warmed up: {bar_before}");
+        // Rewind to t = 0.5 s with a fresh beat right on the rewound timestamp.
+        gated.hear(0.8, 0.5);
+        gated.know(Some(KnownBeat {
+            beat_at: 0.5,
+            bpm: 150.0,
+            in_bar: 0,
+            beats: 0.0,
+            bar_energy: Some(0.0),
+        }));
+        gated.fill(&mut s, 0.5);
+        assert!(
+            s.beat_pulse < 0.1,
+            "rewind must not bypass 3 Hz gate: {}",
+            s.beat_pulse
+        );
+        assert!(
+            (s.bar_energy - bar_before).abs() < 1e-6,
+            "rewind must not step eased bar: {} vs {bar_before}",
+            s.bar_energy
+        );
     }
 
     #[test]

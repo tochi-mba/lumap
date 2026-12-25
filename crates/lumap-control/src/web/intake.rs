@@ -42,11 +42,11 @@ pub(super) const KEPT_CONNECTIONS: usize = 16;
 /// The addresses remembered as the show's own, the latest kept.
 const MAX_KEPT_ADDRESSES: usize = 16;
 
-/// True for the links that run the show: the full one (the owner) and the show operator's.
+/// True for the links that run the room or show: full, show operator, and room remote.
 /// A place is kept for them everywhere a crowd could fill the server.
 #[must_use]
 pub(super) fn keeps_a_place(role: RemoteRole) -> bool {
-    matches!(role, RemoteRole::Full | RemoteRole::Show)
+    matches!(role, RemoteRole::Full | RemoteRole::Show | RemoteRole::Room)
 }
 
 /// True when the gate may open one more connection: `open` are open, `from_address` of them
@@ -745,11 +745,11 @@ mod tests {
     }
 
     #[test]
-    fn the_full_and_show_links_keep_a_place_and_the_rest_do_not() {
+    fn the_full_show_and_room_links_keep_a_place_and_the_rest_do_not() {
         let kept: Vec<_> = RemoteRole::ALL
             .into_iter()
             .filter(|r| keeps_a_place(*r))
             .collect();
-        assert_eq!(kept, [RemoteRole::Full, RemoteRole::Show]);
+        assert_eq!(kept, [RemoteRole::Full, RemoteRole::Show, RemoteRole::Room]);
     }
 }

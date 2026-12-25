@@ -47,11 +47,43 @@ impl PartyCount {
     }
 }
 
+/// Keys persisted on this computer so remote links, notify hooks, and MCP configs survive restarts.
+#[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct PersistedRemoteKeys {
+    /// Full remote token.
+    pub full: String,
+    /// Show operator token.
+    pub show: String,
+    /// Room remote token.
+    pub room: String,
+    /// Guest remote token.
+    pub guest: String,
+    /// Game pad token.
+    pub game: String,
+    /// Notify-only token (`POST /api/notify` only).
+    pub notify: String,
+    /// Companion MCP key.
+    pub mcp_companion: String,
+    /// Show MCP key.
+    pub mcp_show: String,
+    /// Studio MCP key.
+    pub mcp_studio: String,
+}
+
+impl std::fmt::Debug for PersistedRemoteKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PersistedRemoteKeys")
+            .field("has_full", &!self.full.is_empty())
+            .field("has_notify", &!self.notify.is_empty())
+            .finish_non_exhaustive()
+    }
+}
+
 /// Session credentials held by a running [`super::RemoteServer`].
 pub struct RemoteAuth {
-    token: String,
     role_tokens: Mutex<RoleTokens>,
-    mcp_tokens: [(McpProfile, String); 3],
+    mcp_tokens: Mutex<[(McpProfile, String); 3]>,
     party: PartyCount,
     pairing: Mutex<Pairing>,
     seat_codes: Mutex<SeatCodes>,
@@ -119,10 +151,34 @@ impl SeatCodes {
     }
 }
 
-/// The scoped roles' tokens, as they were made after the `after_party`th **Party's over**.
+/// All five role tokens, their rotation generations, and the notify-only token.
 struct RoleTokens {
-    tokens: [(RemoteRole, String); 4],
+    tokens: [(RemoteRole, String); 5],
+    gens: [u64; 5],
+    notify_token: String,
     after_party: u64,
+}
+
+const fn role_index(role: RemoteRole) -> usize {
+    match role {
+        RemoteRole::Full => 0,
+        RemoteRole::Show => 1,
+        RemoteRole::Room => 2,
+        RemoteRole::Guest => 3,
+        RemoteRole::Game => 4,
+    }
+}
+
+/// Relative privilege rank of a phone remote role (`Full` highest, `Game` lowest).
+#[must_use]
+pub const fn role_rank(role: RemoteRole) -> u8 {
+    match role {
+        RemoteRole::Full => 4,
+        RemoteRole::Show => 3,
+        RemoteRole::Room => 2,
+        RemoteRole::Guest => 1,
+        RemoteRole::Game => 0,
+    }
 }
 
 struct Pairing {
@@ -149,66 +205,94 @@ impl Default for RemoteAuth {
     }
 }
 
-/// A fresh 128-bit token as 32 hex characters. `salt` keeps tokens apart if the OS has no
-/// randomness to give and the clock has to stand in.
-fn fresh_token(salt: u128) -> String {
+/// A fresh 128-bit cryptographic token as 32 hex characters, failing cleanly if the OS random
+/// source is unavailable (never falls back to the clock or a counter).
+pub fn try_fresh_secret() -> Result<String, String> {
     let mut bytes = [0u8; TOKEN_BYTES];
-    if getrandom::fill(&mut bytes).is_err() {
-        // Fall back only if the OS RNG fails unexpectedly.
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(1, |d| d.as_nanos())
-            .wrapping_add(salt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        for (i, slot) in bytes.iter_mut().enumerate() {
-            *slot = ((nanos >> ((i % 16) * 8)) ^ (i as u128).wrapping_mul(37)) as u8;
-        }
-    }
-    hex_lower(&bytes)
+    getrandom::fill(&mut bytes).map_err(|e| {
+        format!("cannot generate a secret key because the OS random source failed: {e}")
+    })?;
+    Ok(hex_lower(&bytes))
 }
 
 /// A fresh random 128-bit secret as 32 hex characters, for a new inbound webhook.
 #[must_use]
 pub fn fresh_secret() -> String {
-    fresh_token(0x686f_6f6b)
+    try_fresh_secret().unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn keep_or_fresh(saved: Option<&str>) -> Result<String, String> {
+    match saved.map(str::trim).filter(|s| s.len() >= 16) {
+        Some(s) => Ok(s.to_string()),
+        None => try_fresh_secret(),
+    }
 }
 
 impl RemoteAuth {
+    /// Generates fresh cryptographic tokens for every role, notify-only, MCP, and a 6-digit PIN.
+    pub fn try_new() -> Result<Self, String> {
+        Self::try_following(PartyCount::default())
+    }
+
     /// Generates a fresh 128-bit cryptographic bearer token, one more for each scoped role,
     /// and a 6-digit PIN.
     #[must_use]
     pub fn new() -> Self {
-        Self::following(PartyCount::default())
+        Self::try_new().unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// [`Self::new`], whose guest and game tokens are made new at each **Party's over** that
+    /// [`Self::try_new`], whose guest and game tokens are made new at each **Party's over** that
     /// `party` counts.
-    #[must_use]
-    pub fn following(party: PartyCount) -> Self {
-        let token = fresh_token(0);
+    pub fn try_following(party: PartyCount) -> Result<Self, String> {
+        Self::try_following_persisted(party, None)
+    }
+
+    /// [`Self::try_following`], reusing any valid saved keys from `persisted` so links and MCP
+    /// configurations stay working across restarts.
+    pub fn try_following_persisted(
+        party: PartyCount,
+        persisted: Option<&PersistedRemoteKeys>,
+    ) -> Result<Self, String> {
+        let p = persisted;
         let role_tokens = [
-            (RemoteRole::Show, fresh_token(1)),
-            (RemoteRole::Room, fresh_token(2)),
-            (RemoteRole::Guest, fresh_token(3)),
-            (RemoteRole::Game, fresh_token(4)),
+            (RemoteRole::Full, keep_or_fresh(p.map(|k| k.full.as_str()))?),
+            (RemoteRole::Show, keep_or_fresh(p.map(|k| k.show.as_str()))?),
+            (RemoteRole::Room, keep_or_fresh(p.map(|k| k.room.as_str()))?),
+            (
+                RemoteRole::Guest,
+                keep_or_fresh(p.map(|k| k.guest.as_str()))?,
+            ),
+            (RemoteRole::Game, keep_or_fresh(p.map(|k| k.game.as_str()))?),
+        ];
+        let notify_token = keep_or_fresh(p.map(|k| k.notify.as_str()))?;
+        let mcp_tokens = [
+            (
+                McpProfile::Companion,
+                keep_or_fresh(p.map(|k| k.mcp_companion.as_str()))?,
+            ),
+            (
+                McpProfile::Show,
+                keep_or_fresh(p.map(|k| k.mcp_show.as_str()))?,
+            ),
+            (
+                McpProfile::Studio,
+                keep_or_fresh(p.map(|k| k.mcp_studio.as_str()))?,
+            ),
         ];
         let mut pin_bytes = [0u8; 4];
-        if getrandom::fill(&mut pin_bytes).is_err() {
-            let t = token.as_bytes();
-            pin_bytes = [t[0], t[1], t[2], t[3]];
-        }
+        getrandom::fill(&mut pin_bytes).map_err(|e| {
+            format!("cannot generate a pairing PIN because the OS random source failed: {e}")
+        })?;
         let pin = format!("{:06}", u32::from_le_bytes(pin_bytes) % 1_000_000);
         let after_party = party.get();
-        Self {
-            token,
+        Ok(Self {
             role_tokens: Mutex::new(RoleTokens {
                 tokens: role_tokens,
+                gens: [0; 5],
+                notify_token,
                 after_party,
             }),
-            mcp_tokens: [
-                (McpProfile::Companion, fresh_token(6)),
-                (McpProfile::Show, fresh_token(7)),
-                (McpProfile::Studio, fresh_token(8)),
-            ],
+            mcp_tokens: Mutex::new(mcp_tokens),
             party,
             pairing: Mutex::new(Pairing {
                 pin,
@@ -216,13 +300,78 @@ impl RemoteAuth {
                 phones: HashMap::new(),
             }),
             seat_codes: Mutex::new(SeatCodes::default()),
+        })
+    }
+
+    /// [`Self::new`], whose guest and game tokens are made new at each **Party's over** that
+    /// `party` counts.
+    #[must_use]
+    pub fn following(party: PartyCount) -> Self {
+        Self::try_following(party).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// The 32-character hex bearer/QR token for full control right now.
+    #[must_use]
+    pub fn token(&self) -> String {
+        self.token_for(RemoteRole::Full)
+    }
+
+    /// The notify-only token accepted exclusively by `POST /api/notify`.
+    #[must_use]
+    pub fn notify_token(&self) -> String {
+        self.role_tokens().notify_token.clone()
+    }
+
+    /// True if `headers` presents the notify-only token via `Authorization: Bearer` or `X-Notify-Token`.
+    #[must_use]
+    pub fn matches_notify_header(&self, headers: &[(String, String)]) -> bool {
+        let expected = self.role_tokens().notify_token.clone();
+        let expected_bytes = expected.as_bytes();
+        let mut matched = false;
+        for (name, val) in headers {
+            if name.eq_ignore_ascii_case("X-Notify-Token") {
+                matched |= ct_eq(val.trim().as_bytes(), expected_bytes);
+            } else if name.eq_ignore_ascii_case("Authorization") {
+                let t = val.trim();
+                if t.len() > 7 && t[..7].eq_ignore_ascii_case("bearer ") {
+                    matched |= ct_eq(t[7..].trim().as_bytes(), expected_bytes);
+                }
+            }
+        }
+        matched
+    }
+
+    /// Snapshot of all current keys for persisting in `this-computer.toml`.
+    #[must_use]
+    pub fn persisted_keys(&self) -> PersistedRemoteKeys {
+        let held = self.role_tokens();
+        PersistedRemoteKeys {
+            full: held.tokens[role_index(RemoteRole::Full)].1.clone(),
+            show: held.tokens[role_index(RemoteRole::Show)].1.clone(),
+            room: held.tokens[role_index(RemoteRole::Room)].1.clone(),
+            guest: held.tokens[role_index(RemoteRole::Guest)].1.clone(),
+            game: held.tokens[role_index(RemoteRole::Game)].1.clone(),
+            notify: held.notify_token.clone(),
+            mcp_companion: self.mcp_token(McpProfile::Companion),
+            mcp_show: self.mcp_token(McpProfile::Show),
+            mcp_studio: self.mcp_token(McpProfile::Studio),
         }
     }
 
-    /// The 32-character hex bearer/QR token for this session. It gives everything.
+    /// Current rotation generation for `role` (bumped when that role's link is ended).
     #[must_use]
-    pub fn token(&self) -> &str {
-        &self.token
+    pub fn role_generation(&self, role: RemoteRole) -> u64 {
+        self.role_tokens().gens[role_index(role)]
+    }
+
+    /// Rotates `role`'s link token immediately, invalidating all old links and streams for `role`.
+    pub fn try_rotate_role(&self, role: RemoteRole) -> Result<String, String> {
+        let fresh = try_fresh_secret()?;
+        let mut held = self.role_tokens();
+        let idx = role_index(role);
+        held.tokens[idx].1.clone_from(&fresh);
+        held.gens[idx] = held.gens[idx].wrapping_add(1);
+        Ok(fresh)
     }
 
     /// The scoped tokens, the party ones made new first if there has been a **Party's over**
@@ -234,25 +383,38 @@ impl RemoteAuth {
             .unwrap_or_else(PoisonError::into_inner);
         let parties = self.party.get();
         if held.after_party != parties {
+            let mut bump = [false; 5];
+            let mut all_ok = true;
             for (i, (role, token)) in held.tokens.iter_mut().enumerate() {
                 if role.ends_at_party() {
-                    *token = fresh_token((u128::from(parties) << 8) | i as u128);
+                    match try_fresh_secret() {
+                        Ok(fresh) => {
+                            *token = fresh;
+                            bump[i] = true;
+                        }
+                        Err(e) => {
+                            log::warn!("could not rotate {} link after party: {e}", role.label());
+                            all_ok = false;
+                        }
+                    }
                 }
             }
-            held.after_party = parties;
+            for (i, did_bump) in bump.into_iter().enumerate() {
+                if did_bump {
+                    held.gens[i] = held.gens[i].wrapping_add(1);
+                }
+            }
+            if all_ok {
+                held.after_party = parties;
+            }
         }
         held
     }
 
-    /// The token a link for `role` carries now. The full role's is [`Self::token`]; the guest
-    /// and game links' change at each **Party's over**.
+    /// The token a link for `role` carries now.
     #[must_use]
     pub fn token_for(&self, role: RemoteRole) -> String {
-        self.role_tokens()
-            .tokens
-            .iter()
-            .find(|(r, _)| *r == role)
-            .map_or_else(|| self.token.clone(), |(_, t)| t.clone())
+        self.role_tokens().tokens[role_index(role)].1.clone()
     }
 
     /// The role `candidate` proves, if it is one of this session's tokens. Every token is
@@ -260,7 +422,7 @@ impl RemoteAuth {
     #[must_use]
     pub fn role_of_token(&self, candidate: &str) -> Option<RemoteRole> {
         let candidate = candidate.trim().as_bytes();
-        let mut found = ct_eq(candidate, self.token.as_bytes()).then_some(RemoteRole::Full);
+        let mut found = None;
         for (role, token) in &self.role_tokens().tokens {
             if ct_eq(candidate, token.as_bytes()) {
                 found = Some(*role);
@@ -272,11 +434,27 @@ impl RemoteAuth {
     /// The key an outside AI is given for `profile`. It opens the MCP endpoint with that
     /// profile's tools at most, and no other route.
     #[must_use]
-    pub fn mcp_token(&self, profile: McpProfile) -> &str {
+    pub fn mcp_token(&self, profile: McpProfile) -> String {
         self.mcp_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .find(|(p, _)| *p == profile)
-            .map_or("", |(_, t)| t.as_str())
+            .map_or_else(String::new, |(_, t)| t.clone())
+    }
+
+    /// Rotates `profile`'s MCP key immediately so any assistant using the previous key is
+    /// refused on its next request. Returns the fresh key for future set-ups.
+    pub fn try_rotate_mcp(&self, profile: McpProfile) -> Result<String, String> {
+        let fresh = try_fresh_secret()?;
+        let mut held = self
+            .mcp_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, token)) = held.iter_mut().find(|(p, _)| *p == profile) {
+            token.clone_from(&fresh);
+        }
+        Ok(fresh)
     }
 
     /// The MCP profile `candidate` is the key of, if any. Every key is compared, in constant
@@ -284,8 +462,12 @@ impl RemoteAuth {
     #[must_use]
     pub fn mcp_profile_of_token(&self, candidate: &str) -> Option<McpProfile> {
         let candidate = candidate.trim().as_bytes();
+        let held = self
+            .mcp_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut found = None;
-        for (profile, token) in &self.mcp_tokens {
+        for (profile, token) in held.iter() {
             if ct_eq(candidate, token.as_bytes()) {
                 found = Some(*profile);
             }
@@ -321,7 +503,8 @@ impl RemoteAuth {
     /// True if `candidate` matches the full session token using constant-time comparison.
     #[must_use]
     pub fn verify_token(&self, candidate: &str) -> bool {
-        ct_eq(candidate.trim().as_bytes(), self.token.as_bytes())
+        let full = self.token();
+        ct_eq(candidate.trim().as_bytes(), full.as_bytes())
     }
 
     /// Check and account for a PIN atomically across all request workers.
@@ -404,17 +587,15 @@ impl RemoteAuth {
     /// never let go to make room for a guest's.
     #[must_use]
     pub fn issue_seat_code_for(&self, owner: bool) -> (String, String) {
-        let mut salt = 5_u128;
         let code = if let Ok(mut guard) = self.seat_codes.lock() {
-            let mut candidate = fresh_token(salt);
+            let mut candidate = fresh_secret();
             while guard.contains(&candidate) {
-                salt = salt.wrapping_add(1);
-                candidate = fresh_token(salt);
+                candidate = fresh_secret();
             }
             guard.keep(candidate.clone(), owner);
             candidate
         } else {
-            fresh_token(salt)
+            fresh_secret()
         };
         let header = Self::seat_cookie_header(&code);
         (code, header)
@@ -590,12 +771,12 @@ mod tests {
             assert!(auth.session_cookie_for(role).contains(&token));
         }
         assert_eq!(auth.token_for(RemoteRole::Full), auth.token());
-        assert!(auth.set_session_cookie_header().contains(auth.token()));
+        assert!(auth.set_session_cookie_header().contains(&auth.token()));
         assert_eq!(auth.role_of_token("nope"), None);
         assert_eq!(auth.role_of_token(""), None);
         // Only the full token is "the" token: a guest's never passes for it.
         assert!(!auth.verify_token(&auth.token_for(RemoteRole::Guest)));
-        assert_ne!(fresh_token(1), fresh_token(1));
+        assert_ne!(fresh_secret(), fresh_secret());
     }
 
     #[test]
@@ -606,7 +787,7 @@ mod tests {
         let mut seen: std::collections::BTreeSet<String> =
             RemoteRole::ALL.iter().map(|&r| auth.token_for(r)).collect();
         for profile in profiles {
-            let key = auth.mcp_token(profile).to_string();
+            let key = auth.mcp_token(profile);
             assert_eq!(key.len(), 32);
             assert!(seen.insert(key.clone()), "{profile:?} shares a token");
             assert_eq!(auth.mcp_profile_of_token(&key), Some(profile));
@@ -621,7 +802,7 @@ mod tests {
         }
         assert_eq!(auth.mcp_profile_of_token(""), None);
         // Party's over is for guests: an AI's key stays.
-        let studio = auth.mcp_token(McpProfile::Studio).to_string();
+        let studio = auth.mcp_token(McpProfile::Studio);
         party.bump();
         assert_eq!(auth.mcp_profile_of_token(&studio), Some(McpProfile::Studio));
     }
@@ -661,7 +842,7 @@ mod tests {
         // `batch7_routes::resolve_caller`, tested in `web/phones_owner_tests.rs`.
         let auth = RemoteAuth::new();
         let guest = auth.token_for(RemoteRole::Guest);
-        let full = auth.token().to_string();
+        let full = auth.token().clone();
         assert_eq!(auth.query_role("/api/state"), None);
         assert_eq!(
             auth.query_role(&format!("/?role=show&token={guest}")),

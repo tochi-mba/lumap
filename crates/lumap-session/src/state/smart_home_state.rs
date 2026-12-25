@@ -157,7 +157,13 @@ impl Editor {
     /// gets a fresh random one, so a new hook is never open to the whole network.
     pub fn add_inbound_hook(&mut self, mut hook: InboundHookConfig) -> Option<String> {
         if !hook.has_secret() {
-            hook.secret = lumap_control::web::auth::fresh_secret();
+            match lumap_control::web::auth::try_fresh_secret() {
+                Ok(sec) => hook.secret = sec,
+                Err(why) => {
+                    self.problem(&why);
+                    return None;
+                }
+            }
         }
         let stem = if hook.id.trim().is_empty() {
             "doorbell"
@@ -172,8 +178,10 @@ impl Editor {
             n += 1;
         }
         hook.id.clone_from(&id);
+        let secret = hook.secret.clone();
         let label = format!("Add inbound webhook {id}");
         if self.edit_named(label, move |p| p.smart_home.inbound_hooks.push(hook)) {
+            self.remember_hook_secret(&id, &secret);
             Some(id)
         } else {
             None
@@ -197,10 +205,12 @@ impl Editor {
             return false;
         }
         let id = hook.id.clone();
+        let secret = hook.secret.clone();
         let Some(slot) = self.project.smart_home.inbound_hook_mut(&id) else {
             return false;
         };
         *slot = hook.clone();
+        self.remember_hook_secret(&id, &secret);
         self.history.push_applied(
             Some(format!("Edit inbound webhook {id}")),
             Box::new(SetInboundHook {
@@ -217,6 +227,7 @@ impl Editor {
     }
 
     /// Removes an inbound webhook by id as one undo step.
+    /// Keeps the local secret in `this-computer.toml` so Undo restores a working webhook.
     pub fn remove_inbound_hook(&mut self, id: &str) -> bool {
         let hook_id = id.to_string();
         self.edit_named(format!("Remove inbound webhook {id}"), move |p| {

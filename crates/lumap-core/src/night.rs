@@ -8,6 +8,7 @@ pub const DEFAULT_RAMP_MINUTES: u32 = 30;
 pub const MIN_LUMINANCE_CAP: f32 = 0.05;
 
 /// Projector-friendly warm-amber shift, peak glare clamp, and stillness sleep settings.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NightModeConfig {
     /// Manual override enabling Evening Wind-Down immediately.
@@ -43,6 +44,12 @@ pub struct NightModeConfig {
     /// When the room is kept quiet: nothing bright, nothing loud ([`crate::quiet`]).
     #[serde(default, skip_serializing_if = "crate::quiet::QuietHours::is_default")]
     pub quiet: crate::quiet::QuietHours,
+    /// Allow movement at night to turn on a dim bedside path light (never the full Greeting).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub movement_wakes_at_night: bool,
+    /// Camera zone IDs marked as bed zones (matched by configured kind, never English name).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bed_zones: Vec<String>,
 }
 
 fn default_start_hour() -> u8 {
@@ -78,6 +85,8 @@ impl Default for NightModeConfig {
             orientation_sliver: false,
             ramp_minutes: default_ramp_minutes(),
             quiet: crate::quiet::QuietHours::default(),
+            movement_wakes_at_night: false,
+            bed_zones: Vec::new(),
         }
     }
 }
@@ -153,7 +162,38 @@ impl NightModeConfig {
             orientation_sliver: self.orientation_sliver,
             ramp_minutes: self.ramp_minutes.min(180),
             quiet: self.quiet.sanitised(),
+            movement_wakes_at_night: self.movement_wakes_at_night,
+            bed_zones: self
+                .bed_zones
+                .iter()
+                .map(|z| z.trim().to_string())
+                .filter(|z| !z.is_empty())
+                .collect(),
         }
+    }
+
+    /// True when `zone_id` is explicitly configured as a bed zone (by kind list, not name).
+    #[must_use]
+    pub fn is_bed_zone(&self, zone_id: &str) -> bool {
+        let needle = zone_id.trim();
+        !needle.is_empty() && self.bed_zones.iter().any(|z| z.trim() == needle)
+    }
+
+    /// True when local `hour` falls inside `[start_hour, end_hour)` (wrapping midnight).
+    #[must_use]
+    pub fn hour_in_sleep_window(&self, hour: f64) -> bool {
+        if !hour.is_finite() {
+            return false;
+        }
+        let s = self.sanitised();
+        let h = hour.rem_euclid(24.0);
+        let start = f64::from(s.start_hour);
+        let end = f64::from(s.end_hour);
+        let span = (end - start).rem_euclid(24.0);
+        if span <= 1e-9 {
+            return false;
+        }
+        (h - start).rem_euclid(24.0) < span
     }
 
     /// Smoothly interpolated wind-down strength (`0.0..=1.0`) at local `hour` (`0.0..24.0`).
@@ -269,9 +309,45 @@ mod tests {
             orientation_sliver: true,
             ramp_minutes: 45,
             quiet: crate::quiet::QuietHours::default(),
+            movement_wakes_at_night: true,
+            bed_zones: vec!["lit".into(), "cama".into()],
         };
         let toml_text = toml::to_string_pretty(&p).unwrap();
         let parsed: Project = toml::from_str(&toml_text).unwrap();
         assert_eq!(parsed.night_mode, p.night_mode);
+    }
+
+    #[test]
+    fn defaults_unchanged_and_old_toml_loads_cleanly() {
+        let old = "enabled = false\nschedule_enabled = true\nstart_hour = 22\nend_hour = 7\n";
+        let cfg: NightModeConfig = toml::from_str(old).unwrap();
+        assert!(!cfg.movement_wakes_at_night);
+        assert!(cfg.bed_zones.is_empty());
+        let def = NightModeConfig::default();
+        assert!(!def.schedule_enabled);
+        assert_eq!(def.sleep_after_minutes, 0);
+        assert!(!def.movement_wakes_at_night);
+        assert!(def.bed_zones.is_empty());
+        assert!(!toml::to_string(&def)
+            .unwrap()
+            .contains("movement_wakes_at_night"));
+        assert!(!toml::to_string(&def).unwrap().contains("bed_zones"));
+    }
+
+    #[test]
+    fn bed_zone_matches_configured_kind_not_english_name() {
+        let cfg = NightModeConfig {
+            bed_zones: vec!["lit".into(), "cama".into()],
+            ..Default::default()
+        };
+        assert!(cfg.is_bed_zone("lit"));
+        assert!(cfg.is_bed_zone(" cama "));
+        assert!(!cfg.is_bed_zone("bed"));
+        assert!(!cfg.is_bed_zone("sleep"));
+        assert!(!cfg.is_bed_zone(""));
+        assert!(cfg.hour_in_sleep_window(3.0));
+        assert!(cfg.hour_in_sleep_window(21.0));
+        assert!(!cfg.hour_in_sleep_window(7.0));
+        assert!(!cfg.hour_in_sleep_window(12.0));
     }
 }

@@ -323,8 +323,8 @@ Every message and what to do about it: [If it does not work](../rig/action-camer
 
 ### A MIDI controller is not listed or stops answering
 
-The MIDI card says *No MIDI controller found. Plug one in: it shows here by itself.* or *X is no
-longer connected. Plug it in again: lumap connects it by itself.*
+The MIDI card says *No MIDI controller found. Plug one in: it shows here by itself.* or *Controller
+unplugged* (and then *Controller back* when plugged in again).
 
 1. Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
    **Refresh MIDI ports**.
@@ -345,7 +345,9 @@ See [MIDI learn](../perform/control.md#midi-learn).
 3. Messages from another computer need **Accept messages from other devices on this network**
    ticked, and Windows Firewall must let lumap receive on that port.
 4. The card counts what arrives (*Listening on port 9000: 3 messages received*). If the count
-   does not move, the messages are not reaching lumap.
+   does not move, the messages are not reaching lumap. If a message is mistyped or refused, the
+   status bar shows the count and the last refusal, and the sender gets `/lumap/error` with the
+   same sentence.
 
 See [OSC](../perform/control.md#osc).
 
@@ -387,6 +389,29 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
    - *Voice is not available locally on this browser. Type instead.* -- on-device recognition is unavailable; download the browser's local language pack or type instead.
    - *Voice could not start on this page. Type instead.* -- the browser refused to start speech recognition (retry or type instead).
 
+### Notifications
+
+Nothing shows on the wall, only an app's name appears, or a notification looks dimmer than expected.
+
+1. **Nothing comes up:** check that no show is running, blackout is off, and Focus / Do Not Disturb is off. Then press **Send test notification** in **Ambient**.
+2. **Only the app's name comes up:** pick **Words** for that app under **What each app may show**, or turn off **Friends are here** (which keeps every notification to its app's name until the next morning).
+3. **Only a faint glow appears:** the room is inside [quiet hours](#quiet-hours) (23:00 to 7:00 by default). Safety alerts still show their words.
+4. **Notifications stopped arriving:** lumap restarts the reader by itself. If it keeps stopping, **Room health** at the top of **Ambient** reports it.
+
+See [Notifications on the wall](../ambient/notifications.md).
+
+### AI Companion
+
+The companion stays silent, shows *Voice is not working*, stays asleep, or does not appear on the wall.
+
+1. ***Voice is not working*:** the speech helper could not start. The companion keeps answering in speech bubbles while voice is unavailable.
+2. ***The voice stopped answering and is being started again*:** on Windows, lumap ends a stuck speech helper and restarts it by itself. The interrupted line is skipped and the next reply is heard.
+3. **No reply or asleep:** check that *Enable AI Companion* is ticked, *Pause during running shows* is not hiding it while a cue list runs, and [quiet hours](#quiet-hours) are not muting spoken replies (during quiet hours it answers in writing). If no outside AI answers within 15 seconds, or *Companion day limit* is reached, the card explains why.
+4. **Missing on the wall:** check *Target projector* and any dead zones you marked. With *Auto-avoid blurry zones*, *Auto-avoid shadows*, or *Auto-avoid cluttered areas* on, look for the *Best AI spot* marker on the canvas.
+5. **A guest's message was ignored:** messages from a guest's phone containing words such as `save`, `delete`, `scan`, `camera`, `blackout`, `go live`, or `undo` are refused before the companion sees them.
+
+See [AI Companion](../interactive/companion.md).
+
 ## Files and updates
 
 ### A show will not open
@@ -427,6 +452,32 @@ unsaved work another window had. If that window saves or autosaves again later, 
 aside goes, so work that was kept since is never offered a second time. A window's own
 autosave never writes over another window's either: that one is set aside first, and if it
 cannot be, the status line says your changes are not being kept by themselves until you save.
+
+### lumap cannot save a safety copy next to your show
+
+If the show's folder is read-only, full, or disconnected, lumap shows one notice: *lumap cannot
+save a safety copy next to your show: the folder cannot be written (or the disk is full). Your
+work is still open. The safety copy is now kept in lumap's own folder.*
+
+- Press **Save somewhere else...** to move the show to a writable folder, or fix the folder
+  (free space, reconnect the drive, or check permissions) and press **Try again**.
+- lumap backs off instead of retrying every frame (5 seconds, doubling up to 5 minutes) and keeps
+  the safety copy inside `%APPDATA%\lumap\autosave-fallback` on Windows. The next time you open
+  the show, lumap finds that copy and offers **Recover**.
+- During a live show, no card covers the lock bar: only a small status mark shows, and the notice
+  waits until the show ends.
+- In a playlist, live projector, ambient, and rule changes made on a show whose folder cannot be
+  written are kept in memory and in lumap's safety copy folder without holding up the next show.
+  If lumap's own folder cannot be written either, closing warns you before those changes are lost.
+
+### The file is in use by another program (often OneDrive)
+
+When you press *Save* (`Ctrl+S`) and another program (often OneDrive, Dropbox, or a virus scanner)
+holds the show file open, lumap retries three times over about a second. If it is still held,
+lumap leaves the old file intact and shows *The file is in use by another program (often OneDrive).
+Wait a moment and press Save again, or save somewhere else.* Wait a moment for the sync or scan
+to finish and press `Ctrl+S` again, or use **Save as...** to write to a folder that is not being
+synced.
 
 ### lumap stopped, froze or closed by itself
 
@@ -501,6 +552,61 @@ you press **Noted**.
 
 See [The next evening](../ambient/after-a-restart.md#the-next-evening).
 
+### A show will not open at start-up
+
+If a show fails to open at start-up (double-clicking a file, or `lumap show --start-up`), lumap
+opens on the welcome page with a card at the top instead of closing quietly. On a show start-up,
+the projector stays dark and the card appears on the laptop screen only.
+
+The card names the file and explains the problem in plain words:
+
+- **The file is not there any more:** it was moved, renamed, or its drive is unplugged. Reconnect
+  the drive or press **Choose another show**.
+- **The file is damaged:** something in it is not written the way lumap writes it. Press **Open the
+  autosave** (shown when one is found), **Open an earlier version** (shown when the `.history`
+  folder has a copy), or **Start a new show**.
+- **This show was made with a newer lumap:** update lumap to open it.
+
+The broken file is never changed or deleted, and stays in *Recent shows* marked *could not be
+opened*. Open **Details** on the card to read or copy the technical message (including the line
+and column when available). The same message is written to the run log.
+
+## Shows, party and night
+
+### Party
+
+**Party now** will not start, waits silently, or shows a warning before going live.
+
+1. **No mapped room:** press **Scan my room** to scan the wall (the party question returns afterwards), or **Use the whole wall for now** to start without a scan.
+2. **No projector:** plug the projector in with Windows set to *Extend* (`Win+P`). You can also start in a window here and the party moves to the projector when you plug it in.
+3. **Nothing plays or the wall waits:** after 20 quiet seconds the look waits until music starts again. When picking **My songs...**, both `ffmpeg` and `ffplay` are required (see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from)).
+4. **Guest phones cannot open the code:** make sure **Let guests join with their phones** is ticked and guests are on the same Wi-Fi, then see [The phone remote's page will not open](#the-phone-remotes-page-will-not-open). Press **Show the guests' code** on the top bar for latecomers.
+5. **Party now is greyed out:** unlock the editor to leave a live show first. If your computer is on battery, plug it in before the night starts.
+
+See [A party right now](../perform/party.md).
+
+### Light up my wall
+
+The guided first show (**Light up my wall**) cannot find a projector, cannot see the wall through the camera, or cannot save.
+
+1. **No projector is there:** plug it in, press `Win+P`, and choose *Extend*. If it stays dark on the wall, press **No light on my wall** for tips or **Try another display** when more than one display is free. With no projector at hand, **I have no projector here** continues on the [practice wall](../get-started/wall-sim.md).
+2. **The camera needs turning or sees nothing:** follow the on-screen direction and wait for it to continue, or press **Good enough** to keep going. If the camera fails or none is connected, press **Look again** or **Go on without a camera** and drag the four corners manually (`Tab` and arrow keys work too).
+3. **Cannot save the show:** lumap saves to the `lumap` folder in your documents each time you pick a picture. If that folder cannot be written, what plays stays on and **Save it somewhere else** lets you choose another folder.
+
+See [Light up your wall](../get-started/first-light.md).
+
+### Quiet hours
+
+Between 23:00 and 7:00 (by default), flashes, notifications, companion cards, and items cast from a phone are held to a faint glow, and sounds, controller buzz, and the companion's voice are muted (it answers in writing).
+
+1. **Change or turn off the hours:** open **Evening wind-down** under **Room behaviors** and adjust *Quiet hours*, *Quiet from*, and *Quiet to*.
+2. **Let everything through tonight:** press **Lift it for tonight**. Press **Quiet again** to restore the quiet hours early.
+3. **Let one alert through:** pick it under *Let through*. Safety alerts you listed yourself are never held unless the wall is blacked out.
+4. **Why it stayed quiet during the day:** a sleeping room is quiet at any hour until woken. A live show, a game, or pressing *On Now* during quiet hours is not held.
+5. **No hours are kept:** lumap uses this computer's local clock and says so if local time is unavailable.
+
+See [Quiet hours](../ambient/room-switch.md#quiet-hours).
+
 ## The go-live check
 
 **Go live** (`F10`) opens *Before you go live* (*Ready to go live* when every line is ticked).
@@ -542,6 +648,7 @@ when some are not ticked. The `?` beside a line opens the page that explains it.
 | *This show waits for your say on 2 things: they stay off during the show* | **Answer now** |
 | *Camera trouble: ...* | **Open Rig** |
 | *The computer is busy (running at ... fps ...)* | See [The show stutters](#the-show-stutters) |
+| *... uncovered, guests will see it* | **Cover** (see [Screens and windows](../design/screens.md)) |
 
 ## Get help
 

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-core/src/cammap.rs, crates/lumap-app/src/editor/live_camera.rs]
-depends: [hands-off-switch-while-live]
+depends: []
 added: 2026-12-22
 ---
 Split from things-that-answer-people on 2026-12-22. Now a sign counts after 0.18 s (`SIGN_HOLD` in crates/lumap-core/src/cammap.rs) whatever it does. The hold times are decided: 1.5 s for weighty things (Blackout, GO, stop the show), 0.8 s for the rest; hands-off-switch-while-live holds the numbers and the rule for a live show. A swipe is over at once and is never held; a fader follows a sign as it does now.

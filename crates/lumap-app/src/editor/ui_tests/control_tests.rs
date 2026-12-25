@@ -292,6 +292,11 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         .unwrap();
     assert!(plain.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
     assert!(h.query_by_label(plain.as_str()).is_none());
+    assert!(
+        h.query_by_label("Copy plain link").is_none(),
+        "guest link already uses the plain link by default"
+    );
+    click(&mut h, lumap_control::web::RemoteRole::Full.label());
     click(&mut h, "Copy plain link");
     let at = |label: &str| h.get_by_label_contains(label).rect().expand(2.0);
     let (says, below) = (at("Open on a phone"), at("The phone warns once"));
@@ -705,14 +710,7 @@ fn live_lock_remote_card_and_health_pill_hide_tokens_and_start_on_guest() {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().editor.remote_host = Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
     h.state_mut().editor.start_ephemeral_remote();
-    let full_token = h
-        .state()
-        .editor
-        .remote
-        .as_ref()
-        .unwrap()
-        .token()
-        .to_string();
+    let full_token = h.state().editor.remote.as_ref().unwrap().token().clone();
     let guest_token = h
         .state()
         .editor
@@ -795,14 +793,7 @@ fn phone_go_with_no_next_cue_receives_sse_done_with_refusal_reason() {
     let mut h = harness(Editor::new(demo_project(), None));
     assert!(h.state().editor.project.cues.is_empty());
     let port = h.state_mut().editor.start_ephemeral_remote();
-    let token = h
-        .state()
-        .editor
-        .remote
-        .as_ref()
-        .unwrap()
-        .token()
-        .to_string();
+    let token = h.state().editor.remote.as_ref().unwrap().token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     h.step();
 

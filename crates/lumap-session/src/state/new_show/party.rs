@@ -87,6 +87,9 @@ impl Editor {
         }
         let mut project = room;
         project.outside_music = songs.is_empty();
+        // Start the party at the open show's Master brightness and music volume.
+        project.master = self.project.master;
+        project.music_volume = self.project.music_volume;
         build_party(
             &mut project,
             &Score::unheard(PARTY_SECONDS),
@@ -99,6 +102,13 @@ impl Editor {
         party.sources.set_time(now);
         party.adopt_services(self);
         party.remote_host = self.remote_host;
+        // Carry over ready scans matching the party's projectors so beam dimming works from frame 0.
+        for output in &party.project.outputs {
+            if let Some(scan) = self.scans.get(&output.id) {
+                party.scans.put_shared(scan);
+            }
+        }
+        party.remote_dirty = true;
         // The party has no ambient scene of its own to keep in the room's file.
         party.room_file = None;
         party.take_players(self);

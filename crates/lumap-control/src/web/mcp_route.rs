@@ -15,10 +15,197 @@ use crate::mcp_preview::PREVIEW_TIMEOUT;
 use crate::mcp_tools::McpProfile;
 use crate::mcp_tools::BUS_TIMEOUT;
 use serde_json::Value;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+
+/// Error message returned with HTTP 423 when MCP changes are paused at the editor.
+pub(super) const MCP_PAUSED_MESSAGE: &str =
+    "Paused at the editor: assistant can look, but not change anything.";
+
+/// Plain-language summary of what an MCP profile allows.
+#[must_use]
+pub const fn mcp_profile_may_do(profile: McpProfile) -> &'static str {
+    match profile {
+        McpProfile::Companion => "Can move, speak, and arrange the companion",
+        McpProfile::Show => "Can read the show and run live-safe cues",
+        McpProfile::Studio => "Can edit the show and run assistant commands",
+    }
+}
+
+/// One connected MCP assistant tracked while the server is running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpAssistantInfo {
+    /// Stable identifier combining profile and client name.
+    pub id: String,
+    /// Sanitized client label (for example `"Claude"` or `"Cursor"`).
+    pub client: String,
+    /// Capability profile granted by the key this assistant presented.
+    pub profile: McpProfile,
+    /// Plain-language description of what this assistant may do.
+    pub may_do: &'static str,
+    /// Unix timestamp in seconds when this assistant last called the MCP endpoint.
+    pub last_seen: u64,
+}
+
+/// Shared pause switch and connected-assistant roster for the MCP endpoint.
+#[derive(Default)]
+pub(super) struct McpGate {
+    paused: AtomicBool,
+    assistants: Mutex<Vec<McpAssistantInfo>>,
+}
+
+impl McpGate {
+    pub(super) fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
+    }
+
+    pub(super) fn record_seen(&self, profile: McpProfile, client_hint: Option<&str>, now: u64) {
+        let client = sanitize_client_label(client_hint);
+        let id = format!("{}:{}", profile.as_str(), client.to_ascii_lowercase());
+        let mut list = self
+            .assistants
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(existing) = list.iter_mut().find(|a| a.id == id) {
+            existing.last_seen = now;
+        } else {
+            // Bound growth from arbitrary header values.
+            if list.len() >= 32 {
+                if let Some(oldest) = list
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, a)| a.last_seen)
+                    .map(|(i, _)| i)
+                {
+                    list.remove(oldest);
+                }
+            }
+            list.push(McpAssistantInfo {
+                id,
+                client,
+                profile,
+                may_do: mcp_profile_may_do(profile),
+                last_seen: now,
+            });
+        }
+    }
+
+    pub(super) fn list_assistants(&self) -> Vec<McpAssistantInfo> {
+        let mut list = self
+            .assistants
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        list.sort_by(|a, b| b.last_seen.cmp(&a.last_seen).then_with(|| a.id.cmp(&b.id)));
+        list
+    }
+
+    pub(super) fn forget_profile(&self, profile: McpProfile) {
+        self.assistants
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|a| a.profile != profile);
+    }
+
+    pub(super) fn find_profile(&self, id: &str) -> Option<McpProfile> {
+        self.assistants
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find(|a| a.id == id)
+            .map(|a| a.profile)
+    }
+}
+
+fn sanitize_client_label(raw: Option<&str>) -> String {
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return "MCP assistant".into();
+    };
+    let lower = s.to_ascii_lowercase();
+    if lower.contains("claude") {
+        return "Claude".into();
+    }
+    if lower.contains("cursor") {
+        return "Cursor".into();
+    }
+    let clean: String = s
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+        .take(32)
+        .collect();
+    let trimmed = clean.trim();
+    if trimmed.is_empty() {
+        "MCP assistant".into()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Returns true when a JSON-RPC MCP message invokes a mutating tool.
+/// Read-only methods (`initialize`, `ping`, `tools/list`, notifications) and read-only tools
+/// return `false` so paused assistants can still look without changing anything.
+#[must_use]
+pub(super) fn is_mutating_call(body: &str, profile: McpProfile) -> bool {
+    let Ok(req) = serde_json::from_str::<Value>(body) else {
+        return false;
+    };
+    if req.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return false;
+    }
+    let Some(name) = req
+        .get("params")
+        .and_then(|p| p.get("name"))
+        .and_then(Value::as_str)
+    else {
+        return false;
+    };
+    if matches!(
+        name,
+        "companion_state"
+            | "companion_zones"
+            | "companion_view"
+            | "companion_events"
+            | "companion_ambient"
+            | "lumap_query_state"
+            | "lumap_query_cues"
+            | "lumap_query_command_schema"
+            | "lumap_preview"
+    ) {
+        return false;
+    }
+    let args = req
+        .get("params")
+        .and_then(|p| p.get("arguments"))
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Ok(Some(cmd)) = crate::mcp_tools::parse_command(profile, name, &args) {
+        return cmd.meta().risk != lumap_core::command::Risk::ReadOnly;
+    }
+    true
+}
+
+/// Builds a JSON-RPC HTTP 423 response refusing a mutating MCP tool call while paused.
+pub(super) fn paused_reply(body: &str) -> Reply {
+    let id = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("id").cloned())
+        .unwrap_or(Value::Null);
+    let payload = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": {
+            "code": -32000,
+            "message": MCP_PAUSED_MESSAGE,
+        }
+    });
+    json_reply(423, Some(&payload))
+}
 
 /// At most this many MCP calls wait for the editor at once; one more is answered at once with
 /// the no-answer error rather than given yet another thread.
@@ -40,7 +227,41 @@ impl RemoteServer {
     /// [`Self::token`].
     #[must_use]
     pub fn mcp_token(&self, profile: McpProfile) -> String {
-        self.auth.mcp_token(profile).to_string()
+        self.auth.mcp_token(profile)
+    }
+
+    /// True while mutating MCP calls are paused at the editor (reads still work).
+    #[must_use]
+    pub fn mcp_paused(&self) -> bool {
+        self.mcp_gate.is_paused()
+    }
+
+    /// Pauses or resumes mutating MCP tool calls immediately.
+    pub fn set_mcp_paused(&self, paused: bool) {
+        self.mcp_gate.set_paused(paused);
+    }
+
+    /// Connected MCP assistants seen by this server, newest first, with what each may do.
+    #[must_use]
+    pub fn mcp_assistants(&self) -> Vec<McpAssistantInfo> {
+        self.mcp_gate.list_assistants()
+    }
+
+    /// Revokes `profile`'s MCP key immediately by rotating it and clears matching entries from
+    /// [`Self::mcp_assistants`]. Requests using the old key are refused with HTTP 401.
+    pub fn revoke_mcp_profile(&self, profile: McpProfile) -> Result<String, String> {
+        let fresh = self.auth.try_rotate_mcp(profile)?;
+        self.mcp_gate.forget_profile(profile);
+        Ok(fresh)
+    }
+
+    /// Revokes the key backing connected assistant `id` immediately. Returns `Ok(None)` when no
+    /// assistant matches `id`.
+    pub fn revoke_mcp_assistant(&self, id: &str) -> Result<Option<String>, String> {
+        let Some(profile) = self.mcp_gate.find_profile(id) else {
+            return Ok(None);
+        };
+        self.revoke_mcp_profile(profile).map(Some)
     }
 }
 

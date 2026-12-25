@@ -426,6 +426,7 @@
     <div class="card" data-terms="Game pad|Game Mode|game difficulty" data-term-from="game-title">
       <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
+      <div id="game-paused-note" class="notice" role="status" hidden></div>
       <div id="game-wifi-hint" class="notice" hidden></div>
       <div id="game-band" class="seat-band" hidden>
         <div>
@@ -463,7 +464,8 @@
         </div>
       </div>
       <div class="row">
-        <button id="game-restart" class="wide"><span>Restart game</span></button>
+        <button id="game-pause" class="wide" hidden>Pause game</button>
+        <button id="game-restart" class="wide hold"><span>Hold to restart game</span></button>
       </div>
     </div>
   </section>

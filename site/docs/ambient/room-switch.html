@@ -305,9 +305,14 @@ off, and opens when you turn it on. Most are off until you want them.</p>
 <p><a href="room-behaviors.html">What the room can do by itself</a> has the steps for each. It also covers
 Saved room Atmospheres, Piece audio &amp; chimes, Interaction sound packs and Gyro pointer audio.</p>
 <h2 id="kept-in-the-room">Kept in the room <a class="heading-link" href="#kept-in-the-room" aria-label="Link to: Kept in the room"><span aria-hidden="true">#</span></a></h2>
-<p>The scene belongs to the room as well as to the show. lumap keeps it on this computer whenever it changes,
-with your follower screens, wind-down and grab settings. A new show, a show opened without a scene
-of its own, and the next start of lumap all take it back. There is one such scene for each computer.</p>
+<p>The scene belongs to the room as well as to the show. lumap keeps each room's scene separately on
+this computer under <code>rooms/&lt;id&gt;/ambient-room.toml</code> in its settings folder, with your follower
+screens, wind-down and grab settings. A show file can name its room with <code>room = &quot;&lt;id&gt;&quot;</code>; older
+shows without a room id use the <code>default</code> room.</p>
+<p>If you used an older lumap with a single <code>ambient-room.toml</code>, lumap copies it once into
+<code>rooms/default/ambient-room.toml</code> and leaves the original file untouched as a copy. A new show or
+another show in the same room keeps that room's scene, while a show naming a different room uses
+its own room file instead.</p>
 <p>What you change on the card while live is written into the show file a couple of seconds later, so you do
 not have to stop the room to give it a clock.</p>
 <h2 id="addresses">Addresses <a class="heading-link" href="#addresses" aria-label="Link to: Addresses"><span aria-hidden="true">#</span></a></h2>

@@ -422,6 +422,7 @@ fn hands_that_are_only_tried_change_nothing_in_the_show() {
     );
 
     // A blackout tied to a fist stays off.
+    app.editor.project.camera.hand_signs_may_blackout = true;
     app.editor.project.camera.map.learn(
         CamKey::Gesture {
             gesture: Gesture::Fist,

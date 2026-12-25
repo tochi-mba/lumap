@@ -1,7 +1,8 @@
 //! Tests of making one song's cues again.
 
 use super::*;
-use crate::cues::start_times;
+use crate::cues::{start_times, Cue};
+use crate::params::ParamValue;
 use crate::project::demo_project;
 
 const EPS: f64 = 1e-6;

@@ -111,46 +111,21 @@ pub(super) fn resolve_credentials(
 }
 
 pub(super) fn extract_inline_credentials(url: &str) -> Option<CameraCredentials> {
-    let trimmed = url.trim();
-    let scheme_end = trimmed.find("://")?;
-    let after = &trimmed[scheme_end + 3..];
-    let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
-    let authority = &after[..auth_end];
-    let at_pos = authority.rfind('@')?;
-    let userinfo = &authority[..at_pos];
-    let (user, pass) = match userinfo.split_once(':') {
-        Some((u, p)) => (u.to_string(), p.to_string()),
-        None => (userinfo.to_string(), String::new()),
-    };
+    let c = lumap_core::project::extract_url_credentials(url)?;
     Some(CameraCredentials {
-        username: user,
-        password: pass,
+        username: c.username,
+        password: c.password,
     })
 }
 
 pub(super) fn inject_url_credentials(url: &str, creds: Option<&CameraCredentials>) -> String {
-    let clean = strip_url_credentials(url);
-    let Some(creds) = creds else {
-        return clean;
-    };
-    if creds.username.is_empty() && creds.password.is_empty() {
-        return clean;
-    }
-    let Some(scheme_end) = clean.find("://") else {
-        return clean;
-    };
-    let scheme = &clean[..scheme_end];
-    let rest = &clean[scheme_end + 3..];
-    let user = encode_userinfo(&creds.username);
-    let pass = encode_userinfo(&creds.password);
-    if pass.is_empty() {
-        format!("{scheme}://{user}@{rest}")
-    } else {
-        format!("{scheme}://{user}:{pass}@{rest}")
+    match creds {
+        Some(c) => lumap_core::project::inject_url_credentials(url, &c.username, &c.password),
+        None => strip_url_credentials(url),
     }
 }
 
-fn encode_userinfo(raw: &str) -> String {
+pub(in crate::live_input::camera) fn encode_userinfo(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for byte in raw.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {

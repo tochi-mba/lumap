@@ -82,9 +82,9 @@ nothing burns into a lamp or a panel.
 | *Timer & Pomodoro* | A focus timer with a ring, then a break | *Minutes* (1 to 90), *Break minutes* (0 makes a plain timer), *Start timer* / *Pause timer*, *Reset timer*; `minutes`, `break_minutes`, `paused`, `reset` |
 | *Countdown* | Days and hours to a date, hours, minutes and seconds on the last day, then how long ago | *Target date* (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time, or `New Year` for the next one, as a new countdown starts); `target_date` |
 | *Moon & sun* | Tonight's moon as it is lit, its name, sunrise and sunset | None. Worked out on the computer for the show's place, or a guess from the time zone when none is set |
-| *Photo frame* | The PNG and JPEG photos of a folder, in name order, fading one into the next | *Local folder / file* with *Browse...*, *Seconds per photo*; `photo_seconds` |
+| *Photo frame* | The PNG and JPEG photos of a folder, in number order (2 before 10), fading one into the next | *Local folder / file* with *Browse...*, *Seconds per photo*; `photo_seconds` |
 | *Quote of the day* | One line of *Text*, a new one at local midnight | One quote per line; a name after ` -- ` |
-| *To-do list* | Up to eight items, `[x]` ticked; `[ ]`, `-` or `*` open | *Local folder / file* for a text file, else *Text* |
+| *To-do list* | Up to six items with open items first in file order, then done ones, and `"+N more"` when not all fit; `[x]` ticked, `[ ]`, `-` or `*` open | *Local folder / file* for a text file, else *Text* |
 | *Message board* | One note in large letters | *Text*; the phone remote shows the note and can send a new one |
 | *Weather forecast* | Temperature, sky and a bar per hour | *Text* as typed (`14 C Clear sky`, hourly numbers on the next line); *Allow internet fetch (opt-in)* and *Weather place* |
 | *Audio scope* | Moves with the music lumap hears | *Widget mode*: *Vinyl platter*, *Radial spectrum*, *Oscilloscope ribbon*, *VU meters* |
@@ -93,7 +93,7 @@ nothing burns into a lamp or a panel.
 | *System HUD* | Gauges for this computer's processor, memory, graphics and disk | None |
 | *Status tiles* | Up to six badges, `Label: Value`, one per line | *Widget mode*: *3 x 2 tiles*, *2 x 3 tiles*; `tile/0` to `tile/5`, `POST /api/widget/tile` |
 | *Breath pacer* | A petal of light opening and closing to a breathing rhythm | *Widget mode*: *Box 4-4-4-4*, *4-7-8*, *Coherent 5.5-5.5* |
-| *Kinetic lyrics* | `[mm:ss.xx]` lines in time with the song playing | Typed lines, or an `.lrc` file, or a folder of `.lrc` files matched to the song's title |
+| *Kinetic lyrics* | `[mm:ss.xx]` lines in time with the song playing | Typed lines, or an `.lrc` file, or a folder of `.lrc` files matched to the song's title (in number order, 2 before 10, when no file matches) |
 
 The numbers of a **breathing pattern** are seconds: breathe in, hold, breathe out. *4-7-8* is in for
 4, hold for 7, out for 8. *Box 4-4-4-4* holds again after breathing out. *Coherent 5.5-5.5* has no

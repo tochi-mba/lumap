@@ -9,10 +9,17 @@ use std::collections::HashMap;
 
 /// The hands' part of the [`Editor`].
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Hands {
-    /// True while the person has switched following hands off. It is on again with the next
-    /// start: a switch set once and forgotten would look like a fault.
+    /// True while the person has switched following hands off. Mirrored to `project.camera.hands_off`
+    /// via [`Editor::set_hands_enabled`].
     pub off: bool,
+    /// True once the one-time notice that hand signs cannot start recordings has been shown.
+    pub record_warned: bool,
+    /// True when hands were just turned off this frame (for `live_camera_safety`).
+    pub just_turned_off: bool,
+    /// True when hands were just turned back on this frame (for `live_camera_safety`).
+    pub just_turned_on: bool,
     /// Somebody tries their hands in "Try your hands": they are followed and shown, and nothing
     /// in the show hears of them.
     pub trying: bool,
@@ -38,7 +45,52 @@ struct Wiped {
 /// What Undo calls a wipe.
 pub const WIPE: &str = "Wipe the paint";
 
+impl Hands {
+    /// Creates [`Hands`] initialized with `off` (from the saved show's `camera.hands_off`).
+    pub(super) fn with_off(off: bool) -> Self {
+        Self {
+            off,
+            ..Self::default()
+        }
+    }
+}
+
 impl Editor {
+    /// Returns true when hand signs are enabled (zones keep working either way).
+    #[must_use]
+    pub fn hands_enabled(&self) -> bool {
+        !self.project.camera.hands_off && !self.hands.off
+    }
+
+    /// Switches hand signs on or off, persisting the choice on `project.camera.hands_off` (and
+    /// autosaving immediately when live). Also flags `live_camera_safety` so blackout holders
+    /// stay safe and held signs are disarmed on return.
+    pub fn set_hands_enabled(&mut self, on: bool, _now_s: f64) -> bool {
+        let was_on = self.hands_enabled();
+        self.hands.off = !on;
+        self.project.camera.hands_off = !on;
+        if was_on && !on {
+            self.hands.just_turned_off = true;
+            self.hands.just_turned_on = false;
+            self.status = "Hands off: hand signs are paused. Zones and Blackout still work.".into();
+        } else if !was_on && on {
+            self.hands.just_turned_on = true;
+            self.hands.just_turned_off = false;
+            self.status = "Hands on.".into();
+        }
+        self.dirty = true;
+        if self.show_mode {
+            self.autosave_now();
+        }
+        was_on != on
+    }
+
+    /// Toggles hand signs on or off.
+    pub fn toggle_hands(&mut self, now_s: f64) -> bool {
+        let next = !self.hands_enabled();
+        self.set_hands_enabled(next, now_s)
+    }
+
     /// Wipes the paint sources `ids`, as one step that [`Editor::undo`] takes back. False when
     /// none of them runs.
     pub fn wipe_paint(&mut self, ids: &[String]) -> bool {

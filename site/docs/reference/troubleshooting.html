@@ -223,15 +223,24 @@
           <li class="level-3"><a href="#the-phone-remote-asks-for-a-pin">The phone remote asks for a PIN</a></li>
           <li class="level-3"><a href="#the-phones-screen-goes-to-sleep">The phone's screen goes to sleep</a></li>
           <li class="level-3"><a href="#hold-to-talk-is-missing-or-stops-on-the-phone">Hold to talk is missing or stops on the phone</a></li>
+          <li class="level-3"><a href="#notifications">Notifications</a></li>
+          <li class="level-3"><a href="#ai-companion">AI Companion</a></li>
           <li class="level-2"><a href="#files-and-updates">Files and updates</a></li>
           <li class="level-3"><a href="#a-show-will-not-open">A show will not open</a></li>
           <li class="level-3"><a href="#i-broke-my-show">I broke my show</a></li>
           <li class="level-3"><a href="#recover-after-a-crash">Recover after a crash</a></li>
+          <li class="level-3"><a href="#lumap-cannot-save-a-safety-copy-next-to-your-show">lumap cannot save a safety copy next to your show</a></li>
+          <li class="level-3"><a href="#the-file-is-in-use-by-another-program-often-onedrive">The file is in use by another program (often OneDrive)</a></li>
           <li class="level-3"><a href="#lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself</a></li>
           <li class="level-3"><a href="#media-moved">Media moved</a></li>
           <li class="level-3"><a href="#an-update-will-not-install">An update will not install</a></li>
           <li class="level-2"><a href="#after-a-restart-the-room-did-not-come-back">After a restart the room did not come back</a></li>
           <li class="level-2"><a href="#last-nights-show-did-not-all-come-back">Last night's show did not all come back</a></li>
+          <li class="level-3"><a href="#a-show-will-not-open-at-start-up">A show will not open at start-up</a></li>
+          <li class="level-2"><a href="#shows-party-and-night">Shows, party and night</a></li>
+          <li class="level-3"><a href="#party">Party</a></li>
+          <li class="level-3"><a href="#light-up-my-wall">Light up my wall</a></li>
+          <li class="level-3"><a href="#quiet-hours">Quiet hours</a></li>
           <li class="level-2"><a href="#the-go-live-check">The go-live check</a></li>
           <li class="level-2"><a href="#get-help">Get help</a></li>
         </ul>
@@ -471,7 +480,7 @@ finder then says to try again in a few seconds), and once its control channel an
 nothing more is asked of it than whether its stream is there.</p>
 <ol>
 <li>Unlock the phone and keep its camera app open on screen.</li>
-<li>Keep it plugged in and out of the sun.</li>
+<li><a class="term" data-term="keep" href="../perform/party.html">Keep</a> it plugged in and out of the sun.</li>
 <li>Check the phone and the computer are on the same Wi-Fi (<em>Phone or Wi-Fi camera looks
 offline</em>).</li>
 </ol>
@@ -519,8 +528,8 @@ or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a
 <p>Every message and what to do about it: <a href="../rig/action-camera.html#if-it-does-not-work">If it does not work</a>.</p>
 <h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering <a class="heading-link" href="#a-midi-controller-is-not-listed-or-stops-answering" aria-label="Link to: A MIDI controller is not listed or stops answering"><span aria-hidden="true">#</span></a></h3>
-<p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>X is no
-longer connected. Plug it in again: lumap connects it by itself.</em></p>
+<p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>Controller
+unplugged</em> (and then <em>Controller back</em> when plugged in again).</p>
 <ol>
 <li>Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
 <strong>Refresh MIDI ports</strong>.</li>
@@ -540,7 +549,9 @@ program took the port.
 <li>Messages from another computer need <strong>Accept messages from other devices on this network</strong>
 ticked, and Windows <a class="term" data-term="firewall" href="../interactive/phone-remote.html">Firewall</a> must let lumap receive on that port.</li>
 <li>The card counts what arrives (<em>Listening on port 9000: 3 messages received</em>). If the count
-does not move, the messages are not reaching lumap.</li>
+does not move, the messages are not reaching lumap. If a message is mistyped or refused, the
+status bar shows the count and the last refusal, and the sender gets <code>/lumap/error</code> with the
+same sentence.</li>
 </ol>
 <p>See <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>.</p>
 <h3 id="the-phone-remotes-page-will-not-open">The phone remote's page will not open <a class="heading-link" href="#the-phone-remotes-page-will-not-open" aria-label="Link to: The phone remote's page will not open"><span aria-hidden="true">#</span></a></h3>
@@ -579,6 +590,25 @@ that: wait, or scan the code, which needs no PIN.</p>
 </ul>
 </li>
 </ol>
+<h3 id="notifications">Notifications <a class="heading-link" href="#notifications" aria-label="Link to: Notifications"><span aria-hidden="true">#</span></a></h3>
+<p>Nothing shows on the wall, only an app's name appears, or a notification looks dimmer than expected.</p>
+<ol>
+<li><strong>Nothing comes up:</strong> check that no show is running, blackout is off, and <a class="term" data-term="focus--do-not-disturb" href="../ambient/room-switch.html#room-behaviors">Focus / Do Not Disturb</a> is off. Then press <strong>Send test notification</strong> in <strong>Ambient</strong>.</li>
+<li><strong>Only the app's name comes up:</strong> pick <strong>Words</strong> for that app under <strong>What each app may show</strong>, or turn off <strong>Friends are here</strong> (which keeps every notification to its app's name until the next morning).</li>
+<li><strong>Only a faint glow appears:</strong> the room is inside <a href="#quiet-hours">quiet hours</a> (23:00 to 7:00 by default). Safety alerts still show their words.</li>
+<li><strong>Notifications stopped arriving:</strong> lumap restarts the reader by itself. If it keeps stopping, <strong>Room health</strong> at the top of <strong>Ambient</strong> reports it.</li>
+</ol>
+<p>See <a href="../ambient/notifications.html">Notifications on the wall</a>.</p>
+<h3 id="ai-companion">AI Companion <a class="heading-link" href="#ai-companion" aria-label="Link to: AI Companion"><span aria-hidden="true">#</span></a></h3>
+<p>The companion stays silent, shows <em>Voice is not working</em>, stays asleep, or does not appear on the wall.</p>
+<ol>
+<li><strong><em>Voice is not working</em>:</strong> the speech helper could not start. The companion keeps answering in speech bubbles while voice is unavailable.</li>
+<li><strong><em>The voice stopped answering and is being started again</em>:</strong> on Windows, lumap ends a stuck speech helper and restarts it by itself. The interrupted line is skipped and the next reply is heard.</li>
+<li><strong>No reply or asleep:</strong> check that <em>Enable AI Companion</em> is ticked, <em>Pause during running shows</em> is not hiding it while a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list runs, and <a href="#quiet-hours">quiet hours</a> are not muting spoken replies (during quiet hours it answers in writing). If no outside AI answers within 15 seconds, or <em>Companion day limit</em> is reached, the card explains why.</li>
+<li><strong>Missing on the wall:</strong> check <em>Target projector</em> and any <a class="term" data-term="dead-zone" href="../interactive/companion.html">dead zones</a> you marked. With <em>Auto-avoid blurry zones</em>, <em>Auto-avoid shadows</em>, or <em>Auto-avoid cluttered areas</em> on, look for the <em>Best AI spot</em> marker on the canvas.</li>
+<li><strong>A guest's message was ignored:</strong> messages from a guest's phone containing words such as <code>save</code>, <code>delete</code>, <code>scan</code>, <code>camera</code>, <code>blackout</code>, <code>go live</code>, or <code>undo</code> are refused before the companion sees them.</li>
+</ol>
+<p>See <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>.</p>
 <h2 id="files-and-updates">Files and updates <a class="heading-link" href="#files-and-updates" aria-label="Link to: Files and updates"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-show-will-not-open">A show will not open <a class="heading-link" href="#a-show-will-not-open" aria-label="Link to: A show will not open"><span aria-hidden="true">#</span></a></h3>
 <p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
@@ -612,6 +642,29 @@ unsaved work another window had. If that window saves or autosaves again later, 
 aside goes, so work that was kept since is never offered a second time. A window's own
 autosave never writes over another window's either: that one is set aside first, and if it
 cannot be, the status line says your changes are not being kept by themselves until you save.</p>
+<h3 id="lumap-cannot-save-a-safety-copy-next-to-your-show">lumap cannot save a safety copy next to your show <a class="heading-link" href="#lumap-cannot-save-a-safety-copy-next-to-your-show" aria-label="Link to: lumap cannot save a safety copy next to your show"><span aria-hidden="true">#</span></a></h3>
+<p>If the show's folder is read-only, full, or disconnected, lumap shows one notice: <em>lumap cannot
+save a safety copy next to your show: the folder cannot be written (or the disk is full). Your
+work is still open. The safety copy is now kept in lumap's own folder.</em></p>
+<ul>
+<li>Press <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Save somewhere else...</a></strong> to move the show to a writable folder, or fix the folder
+(free space, reconnect the drive, or check permissions) and press <strong>Try again</strong>.</li>
+<li>lumap backs off instead of retrying every frame (5 seconds, doubling up to 5 minutes) and keeps
+the safety copy inside <code>%APPDATA%\lumap\autosave-fallback</code> on Windows. The next time you open
+the show, lumap finds that copy and offers <strong>Recover</strong>.</li>
+<li>During a live show, no card covers the lock bar: only a small status mark shows, and the notice
+waits until the show ends.</li>
+<li>In a playlist, live projector, ambient, and rule changes made on a show whose folder cannot be
+written are kept in memory and in lumap's safety copy folder without holding up the next show.
+If lumap's own folder cannot be written either, closing warns you before those changes are lost.</li>
+</ul>
+<h3 id="the-file-is-in-use-by-another-program-often-onedrive">The file is in use by another program (often OneDrive) <a class="heading-link" href="#the-file-is-in-use-by-another-program-often-onedrive" aria-label="Link to: The file is in use by another program (often OneDrive)"><span aria-hidden="true">#</span></a></h3>
+<p>When you press <em>Save</em> (<kbd>Ctrl+S</kbd>) and another program (often OneDrive, Dropbox, or a virus scanner)
+holds the show file open, lumap retries three times over about a second. If it is still held,
+lumap leaves the old file intact and shows <em>The file is in use by another program (often OneDrive).
+Wait a moment and press Save again, or save somewhere else.</em> Wait a moment for the sync or scan
+to finish and press <kbd>Ctrl+S</kbd> again, or use <strong>Save as...</strong> to write to a folder that is not being
+synced.</p>
 <h3 id="lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself <a class="heading-link" href="#lumap-stopped-froze-or-closed-by-itself" aria-label="Link to: lumap stopped, froze or closed by itself"><span aria-hidden="true">#</span></a></h3>
 <p>lumap keeps a log of every run, and can read it for you.</p>
 <ol>
@@ -675,6 +728,51 @@ song does not start when the <a class="term" data-term="cue" href="../perform/cu
 hid it. Open the show from <strong>Open a show</strong> instead.</li>
 </ul>
 <p>See <a href="../ambient/after-a-restart.html#the-next-evening">The next evening</a>.</p>
+<h3 id="a-show-will-not-open-at-start-up">A show will not open at start-up <a class="heading-link" href="#a-show-will-not-open-at-start-up" aria-label="Link to: A show will not open at start-up"><span aria-hidden="true">#</span></a></h3>
+<p>If a show fails to open at start-up (double-clicking a file, or <code>lumap show --start-up</code>), lumap
+opens on the welcome page with a card at the top instead of closing quietly. On a show start-up,
+the projector stays dark and the card appears on the laptop screen only.</p>
+<p>The card names the file and explains the problem in plain words:</p>
+<ul>
+<li><strong>The file is not there any more:</strong> it was moved, renamed, or its drive is unplugged. Reconnect
+the drive or press <strong>Choose another show</strong>.</li>
+<li><strong>The file is damaged:</strong> something in it is not written the way lumap writes it. Press <strong>Open the
+autosave</strong> (shown when one is found), <strong>Open an earlier version</strong> (shown when the <code>.history</code>
+folder has a copy), or <strong>Start a new show</strong>.</li>
+<li><strong>This show was made with a newer lumap:</strong> update lumap to open it.</li>
+</ul>
+<p>The broken file is never changed or deleted, and stays in <em>Recent shows</em> marked <em>could not be
+opened</em>. Open <strong>Details</strong> on the card to read or copy the technical message (including the line
+and column when available). The same message is written to the run log.</p>
+<h2 id="shows-party-and-night">Shows, party and night <a class="heading-link" href="#shows-party-and-night" aria-label="Link to: Shows, party and night"><span aria-hidden="true">#</span></a></h2>
+<h3 id="party">Party <a class="heading-link" href="#party" aria-label="Link to: Party"><span aria-hidden="true">#</span></a></h3>
+<p><strong>Party now</strong> will not start, waits silently, or shows a warning before going live.</p>
+<ol>
+<li><strong>No mapped room:</strong> press <strong>Scan my room</strong> to scan the wall (the party question returns afterwards), or <strong>Use the whole wall for now</strong> to start without a scan.</li>
+<li><strong>No projector:</strong> plug the projector in with Windows set to <em>Extend</em> (<code>Win+P</code>). You can also start in a window here and the party moves to the projector when you plug it in.</li>
+<li><strong>Nothing plays or the wall waits:</strong> after 20 quiet seconds the look waits until music starts again. When picking <strong>My songs...</strong>, both <code>ffmpeg</code> and <code>ffplay</code> are required (see <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a>).</li>
+<li><strong>Guest phones cannot open the code:</strong> make sure <strong>Let guests join with their phones</strong> is ticked and guests are on the same Wi-Fi, then see <a href="#the-phone-remotes-page-will-not-open">The phone remote's page will not open</a>. Press <strong>Show the guests' code</strong> on the top bar for latecomers.</li>
+<li><strong>Party now is greyed out:</strong> unlock the editor to leave a live show first. If your computer is on battery, plug it in before the night starts.</li>
+</ol>
+<p>See <a class="term" data-term="party-now" href="../perform/party.html">A party right now</a>.</p>
+<h3 id="light-up-my-wall">Light up my wall <a class="heading-link" href="#light-up-my-wall" aria-label="Link to: Light up my wall"><span aria-hidden="true">#</span></a></h3>
+<p>The guided first show (<strong><a class="term" data-term="light-up-my-wall" href="../get-started/first-light.html">Light up my wall</a></strong>) cannot find a projector, cannot see the wall through the camera, or cannot save.</p>
+<ol>
+<li><strong>No projector is there:</strong> plug it in, press <code>Win+P</code>, and choose <em>Extend</em>. If it stays dark on the wall, press <strong>No light on my wall</strong> for tips or <strong>Try another display</strong> when more than one display is free. With no projector at hand, <strong>I have no projector here</strong> continues on the <a href="../get-started/wall-sim.html">practice wall</a>.</li>
+<li><strong>The camera needs turning or sees nothing:</strong> follow the on-screen direction and wait for it to continue, or press <strong>Good enough</strong> to keep going. If the camera fails or none is connected, press <strong>Look again</strong> or <strong>Go on without a camera</strong> and drag the four corners manually (<kbd>Tab</kbd> and arrow keys work too).</li>
+<li><strong>Cannot save the show:</strong> lumap saves to the <code>lumap</code> folder in your documents each time you pick a picture. If that folder cannot be written, what plays stays on and <strong>Save it somewhere else</strong> lets you choose another folder.</li>
+</ol>
+<p>See <a href="../get-started/first-light.html">Light up your wall</a>.</p>
+<h3 id="quiet-hours">Quiet hours <a class="heading-link" href="#quiet-hours" aria-label="Link to: Quiet hours"><span aria-hidden="true">#</span></a></h3>
+<p>Between 23:00 and 7:00 (by default), flashes, notifications, <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> cards, and items cast from a phone are held to a faint glow, and sounds, controller buzz, and the companion's voice are muted (it answers in writing).</p>
+<ol>
+<li><strong>Change or turn off the hours:</strong> open <strong>Evening wind-down</strong> under <strong>Room behaviors</strong> and adjust <em>Quiet hours</em>, <em>Quiet from</em>, and <em>Quiet to</em>.</li>
+<li><strong>Let everything through tonight:</strong> press <strong>Lift it for tonight</strong>. Press <strong>Quiet again</strong> to restore the quiet hours early.</li>
+<li><strong>Let one alert through:</strong> pick it under <em>Let through</em>. Safety alerts you listed yourself are never held unless the wall is blacked out.</li>
+<li><strong>Why it stayed quiet during the day:</strong> a sleeping room is quiet at any hour until woken. A live show, a game, or pressing <em>On Now</em> during quiet hours is not held.</li>
+<li><strong>No hours are kept:</strong> lumap uses this computer's local clock and says so if local time is unavailable.</li>
+</ol>
+<p>See <a class="term" data-term="quiet-hours" href="../ambient/room-switch.html#quiet-hours">Quiet hours</a>.</p>
 <h2 id="the-go-live-check">The go-live check <a class="heading-link" href="#the-go-live-check" aria-label="Link to: The go-live check"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Go live</strong> (<kbd>F10</kbd>) opens <em>Before you go live</em> (<em>Ready to go live</em> when every line is ticked).
 When it is ready the button says <strong>Go live now</strong>. The lines are advice: <strong>Go live anyway</strong> is there
@@ -715,6 +813,7 @@ when some are not ticked. The <kbd>?</kbd> beside a line opens the page that exp
 <tr><td><em>This show waits for your say on 2 things: they stay off during the show</em></td><td><strong>Answer now</strong></td></tr>
 <tr><td><em>Camera trouble: ...</em></td><td><strong>Open Rig</strong></td></tr>
 <tr><td><em>The computer is busy (running at ... fps ...)</em></td><td>See <a href="#the-show-stutters">The show stutters</a></td></tr>
+<tr><td><em>... uncovered, guests will see it</em></td><td><strong>Cover</strong> (see <a class="term" data-term="screen-or-window" href="../design/screens.html">Screens and windows</a>)</td></tr>
 </tbody></table></div>
 <h2 id="get-help">Get help <a class="heading-link" href="#get-help" aria-label="Link to: Get help"><span aria-hidden="true">#</span></a></h2>
 <p>Ask on <a href="https://github.com/tochi-mba/lumap/issues">GitHub issues</a>. Attach:</p>

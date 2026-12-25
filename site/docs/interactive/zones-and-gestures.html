@@ -214,7 +214,7 @@ watched all the time, in <a class="term" data-term="show-mode" href="../perform/
 Each zone has a meter and a <em>Sensitivity</em> value; <em>Delete zone</em> removes it. While a hand is seen,
 <em>Gestures</em> lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
 Point. On the card's picture each hand has its points, its number and the sign it makes, with a line
-that fills while you hold it. <em>Try your hands</em> lets you practise the signs without starting
+that fills while you hold it. <em><a class="term" data-term="try-your-hands" href="hands.html#try-your-hands">Try your hands</a></em> lets you practise the signs without starting
 anything, and says <a href="hands.html#try-your-hands">what to do</a> when a hand is not seen.</p>
 <p><strong>Holding a sign.</strong> Hold your hand up, open it to the camera for a moment, make the sign and hold it
 still. A hand that hangs, swings past, carries something, rests in a lap or at a head starts nothing. Once a sign counts, your
@@ -238,21 +238,26 @@ an address such as <code>/cue/go</code> under <em>Details: any camera address</e
 you teach a sign, nothing that moves in a zone is taken for it.</li>
 <li>Get ready. Nothing counts for three seconds, so you can let go of the mouse and step in front of
 the camera.</li>
-<li>Do it three times. Let go of the sign in between; walk out of a zone before you walk in again.</li>
+<li><a class="term" data-term="do-it" href="phone-remote.html">Do it</a> three times. Let go of the sign in between; walk out of a zone before you walk in again.</li>
 <li>lumap says what it saw: <em>I saw Open hand 3 times. Is that it?</em> Press the button that says yes, or
 the one that names another sign it saw, or <em>Do it again</em>. Nothing is tied to anything before you
 say so, and Undo takes it back.</li>
 </ol>
-<p>Nothing in the show answers a zone or a sign meanwhile. <em>Cancel camera learn</em> ends it, and so does
+<p>Nothing in the show answers a zone or a sign meanwhile, except that letting go of a sign or zone
+that is holding <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> still lifts it. <em>Cancel camera learn</em> ends it, and so does
 going live. It also waits for your hands while <em>Try your hands</em> is open. The camera cannot be taught
-to start a recording: use R or the Recording card. Any parameter's right-click menu has <em>Camera
+to start a recording: use R or the Recording card. Existing saved hand-sign recording ties stay
+blocked. Blackout cannot be taught as a fader (older fader ties are read as switches, on at 0.5 and
+off below 0.35). Hand signs cannot black the wall out unless <em>A hand sign may black the wall out</em> is
+ticked (older shows that already had one open with it ticked). A Blackout pressed by a person is
+never ended by a hand sign, a zone or a stopped camera. Any parameter's right-click menu has <em>Camera
 Learn (zone / gesture)</em> for the same thing; you teach it on the <em>Camera</em> card. Each mapping is listed with <em>Forget</em>.</p>
 <p><strong>What can go wrong.</strong> Zones need only the camera; gestures need the <a class="term" data-term="hand-model" href="hands.html">hand models</a> above. A zone
 that fires too easily wants a lower <em>Sensitivity</em>, one that never fires a higher one. A zone or
 gesture that is mapped, or that an <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> waits for, keeps the
 camera running, in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> too.</p>
 <p><strong>When the camera stops.</strong> When it stops, freezes or falls silent for about a second and a half more
-than its usual delay, whatever a hand or a zone held is let go: a held <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> ends, a fader goes to
+than its usual delay, whatever a hand or a zone held is let go: a held blackout ends, a fader goes to
 its low end, a brush lifts and a grabbed corner is dropped.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>

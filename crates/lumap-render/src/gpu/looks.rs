@@ -13,11 +13,32 @@ use super::{GpuError, COMPOSITE_FORMAT};
 use crate::gpu_read::Reading;
 use image::RgbaImage;
 use lumap_core::project::GeneratorKind;
-use lumap_sources::{generator, AudioPulse, Frame};
+pub use lumap_sources::generator::LookPicture;
 use std::f64::consts::TAU;
 use wgpu::util::DeviceExt;
 
 const COMMON: &str = include_str!("../shaders/look_common.wgsl");
+
+/// Longest side of a look texture painted on the graphics card.
+pub const LOOK_MAX_SIDE: u32 = 1920;
+
+/// Plain-words notice shown when this graphics card refused one or more look shaders.
+pub const REFUSED_NOTE: &str = "Looks are drawn by the processor on this computer";
+
+/// Clamps a requested look size to at least 2x2 and at most [`LOOK_MAX_SIDE`] on its long side,
+/// keeping its aspect ratio.
+#[must_use]
+pub fn cap_look_size(width: u32, height: u32) -> (u32, u32) {
+    let (w, h) = (width.max(2), height.max(2));
+    let long = w.max(h);
+    if long <= LOOK_MAX_SIDE {
+        return (w, h);
+    }
+    let scale = f64::from(LOOK_MAX_SIDE) / f64::from(long);
+    let nw = (f64::from(w) * scale).round().max(2.0) as u32;
+    let nh = (f64::from(h) * scale).round().max(2.0) as u32;
+    (nw.min(LOOK_MAX_SIDE), nh.min(LOOK_MAX_SIDE))
+}
 
 /// A look the card can draw.
 struct Shader {
@@ -40,61 +61,25 @@ fn plasma_phases(t: f64) -> [f64; 4] {
     [t, -1.3 * t, 0.7 * t, -2.0 * t]
 }
 
-/// One picture of a look: everything both renderers need to draw it.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LookPicture {
-    /// Which look.
-    pub kind: GeneratorKind,
-    /// How far it has run in seconds, its speed already counted in.
-    pub time: f64,
-    /// Tint, straight RGBA in `0..=1`.
-    pub color: [f32; 4],
-    /// What the music is doing.
-    pub pulse: AudioPulse,
-    /// Pixels across; under two is drawn as two, as the processor does.
-    pub width: u32,
-    /// Pixels down, likewise.
-    pub height: u32,
-}
-
-impl LookPicture {
-    /// The picture as the processor draws it: what the card's must look like.
-    #[must_use]
-    pub fn by_processor(&self) -> Frame {
-        generator::render_live(
-            self.kind,
-            self.time,
-            self.color,
-            self.width,
-            self.height,
-            self.pulse,
-        )
-    }
-
-    fn size(&self) -> (u32, u32) {
-        (self.width.max(2), self.height.max(2))
-    }
-
-    fn uniforms(&self, phases: fn(f64) -> [f64; 4]) -> LookUniforms {
-        let (w, h) = self.size();
-        // As `render_live` dims a look with no beat response of its own. 1 while nothing plays.
-        let gain = self.pulse.pump();
-        // What is not a number is black, as it is once the processor makes a byte of it.
-        let part = |c: f32| {
-            if c.is_nan() {
-                0.0
-            } else {
-                c.clamp(0.0, 1.0) * 255.0
-            }
-        };
-        let [r, g, b, a] = self.color;
-        LookUniforms {
-            size: [w as f32, h as f32, 0.0, 0.0],
-            ink: [part(r * gain), part(g * gain), part(b * gain), part(a)],
-            // Wrapped while there are 64 bits: in the 32 the shader has, a look that has run for
-            // days would move in visible steps, and a quick one sooner.
-            phases: phases(self.time).map(|p| p.rem_euclid(TAU) as f32),
+fn look_uniforms(look: &LookPicture, phases: fn(f64) -> [f64; 4]) -> LookUniforms {
+    let (w, h) = look.size();
+    // As `render_live` dims a look with no beat response of its own. 1 while nothing plays.
+    let gain = look.pulse.pump();
+    // What is not a number is black, as it is once the processor makes a byte of it.
+    let part = |c: f32| {
+        if c.is_nan() {
+            0.0
+        } else {
+            c.clamp(0.0, 1.0) * 255.0
         }
+    };
+    let [r, g, b, a] = look.color;
+    LookUniforms {
+        size: [w as f32, h as f32, 0.0, 0.0],
+        ink: [part(r * gain), part(g * gain), part(b * gain), part(a)],
+        // Wrapped while there are 64 bits: in the 32 the shader has, a look that has run for
+        // days would move in visible steps, and a quick one sooner.
+        phases: phases(look.time).map(|p| p.rem_euclid(TAU) as f32),
     }
 }
 
@@ -155,6 +140,30 @@ impl LookPainter {
         }
     }
 
+    /// True when a shader exists for `kind` (whether or not this card accepted it).
+    #[must_use]
+    pub fn has_shader(kind: GeneratorKind) -> bool {
+        SHADERS.iter().any(|s| s.kind == kind)
+    }
+
+    /// True when this card can draw `look` right now.
+    #[must_use]
+    pub fn can_paint(&self, look: &LookPicture) -> bool {
+        self.find(look).is_some()
+    }
+
+    /// True when this card refused at least one look shader.
+    #[must_use]
+    pub fn any_refused(&self) -> bool {
+        self.pipelines.iter().any(Option::is_none)
+    }
+
+    /// Plain-words notice for Rig when this card refused one or more look shaders.
+    #[must_use]
+    pub fn refused_note(&self) -> Option<&'static str> {
+        self.any_refused().then_some(REFUSED_NOTE)
+    }
+
     /// The shader and pipeline that draw `look`, or `None` when the processor must.
     fn find(&self, look: &LookPicture) -> Option<(&'static Shader, &wgpu::RenderPipeline)> {
         let at = SHADERS.iter().position(|s| s.kind == look.kind)?;
@@ -179,7 +188,7 @@ impl LookPainter {
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("lumap look"),
-                contents: bytemuck::bytes_of(&look.uniforms(shader.phases)),
+                contents: bytemuck::bytes_of(&look_uniforms(look, shader.phases)),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -297,7 +306,8 @@ fn pipeline(
 #[allow(clippy::unwrap_used, clippy::print_stderr)]
 mod tests {
     use super::*;
-    use crate::gpu::GpuContext;
+    use crate::gpu::{GpuContext, GpuRenderer};
+    use lumap_sources::AudioPulse;
 
     fn look(time: f64) -> LookPicture {
         LookPicture {
@@ -323,6 +333,12 @@ mod tests {
             }
         };
         let mut painter = LookPainter::new(ctx.device, ctx.queue);
+        assert!(LookPainter::has_shader(GeneratorKind::Plasma));
+        assert!(!LookPainter::has_shader(GeneratorKind::Strobe));
+        assert!(painter.can_paint(&look(1.0)));
+        assert!(!painter.can_paint(&look(f64::NAN)));
+        assert!(!painter.any_refused());
+        assert_eq!(painter.refused_note(), None);
         assert!(painter.render_to_image(&look(1.0)).unwrap().is_ok());
         for broken in [
             "this is not a shader",
@@ -332,7 +348,51 @@ mod tests {
             assert!(pipeline(&painter.device, &painter.layout, broken).is_err());
         }
         painter.pipelines[0] = None;
+        assert!(!painter.can_paint(&look(1.0)));
+        assert!(painter.any_refused());
+        assert_eq!(painter.refused_note(), Some(REFUSED_NOTE));
         assert!(painter.render_to_image(&look(1.0)).is_none());
+    }
+
+    #[test]
+    fn generator_source_describes_looks_for_the_card_until_a_dial_is_set() {
+        use lumap_sources::generator::GeneratorSource;
+        use lumap_sources::FrameSource;
+        let mut src = GeneratorSource::new(GeneratorKind::Plasma, 1.0, [1.0, 0.5, 0.25, 1.0]);
+        let pic = src.look_picture(2.0, 64, 36).unwrap();
+        assert_eq!(pic.kind, GeneratorKind::Plasma);
+        assert_eq!((pic.width, pic.height), (64, 36));
+        assert_eq!(
+            pic.color.map(f32::to_bits),
+            [1.0_f32, 0.5, 0.25, 1.0].map(f32::to_bits)
+        );
+        assert!(src.set_shown_aspect(Some(16.0 / 9.0)));
+        let (w, h) = src.size();
+        let cpu = src.frame(2.0).unwrap();
+        let same = src.look_picture(2.0, w, h).unwrap();
+        assert_eq!(same.by_processor(), *cpu);
+        let mut dialed =
+            GeneratorSource::new(GeneratorKind::Plasma, 1.0, [1.0; 4]).with_dial(Some(0.5), 0);
+        assert!(dialed.look_picture(1.0, 64, 36).is_none());
+    }
+
+    #[test]
+    fn renderer_builds_look_painter_once_and_caps_sizes() {
+        assert_eq!(cap_look_size(0, 1), (2, 2));
+        assert_eq!(cap_look_size(1280, 720), (1280, 720));
+        assert_eq!(cap_look_size(3840, 2160), (1920, 1080));
+        assert_eq!(cap_look_size(1000, 4000), (480, 1920));
+        let mut a = look(1.0);
+        assert!(a.same_value(&look(1.0)));
+        a.time = f64::NAN;
+        assert!(a.same_value(&look(f64::NAN)));
+        assert!(!a.same_value(&look(1.0)));
+        let Ok(ctx) = GpuContext::headless() else {
+            return;
+        };
+        let renderer = GpuRenderer::new(ctx.device, ctx.queue);
+        assert!(renderer.look_painter().can_paint(&look(1.0)));
+        assert_eq!(renderer.looks_refused_note(), None);
     }
 
     #[test]
@@ -340,10 +400,10 @@ mod tests {
         let mut odd = look(1.0);
         odd.color = [f32::NAN, 2.0, -1.0, 1.0];
         assert_eq!(
-            odd.uniforms(plasma_phases).ink.map(f32::to_bits),
+            look_uniforms(&odd, plasma_phases).ink.map(f32::to_bits),
             [0.0_f32, 255.0, 0.0, 255.0].map(f32::to_bits)
         );
-        let phases = look(1e9).uniforms(plasma_phases).phases;
+        let phases = look_uniforms(&look(1e9), plasma_phases).phases;
         assert!(phases.iter().all(|p| (0.0..6.3).contains(p)));
     }
 }

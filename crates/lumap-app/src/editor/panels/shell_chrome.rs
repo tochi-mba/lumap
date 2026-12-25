@@ -349,15 +349,19 @@ pub fn toasts(
         .retain(|t| now.duration_since(t.born) < TOAST_LIFE);
     let excess = state.toasts.len().saturating_sub(3);
     state.toasts.drain(..excess);
-    if state.toasts.is_empty() && state.error.is_none() {
+    let autosave_fail = editor.autosave_notice().map(|f| f.notice.clone());
+    if state.toasts.is_empty() && state.error.is_none() && autosave_fail.is_none() {
         return;
     }
     let max_toast_w = (ctx.content_rect().width() - 32.0).clamp(220.0, 400.0);
     egui::Area::new(egui::Id::unique("lumap-toasts"))
         .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -40.0))
-        .interactable(state.error.is_some())
+        .interactable(state.error.is_some() || autosave_fail.is_some())
         .show(ctx, |ui| {
             ui.set_max_width(max_toast_w);
+            if let Some(notice) = autosave_fail {
+                autosave_notice_card(ui, editor, actions, &notice, now);
+            }
             error_toast(ui, state, Some(actions));
             for t in &state.toasts {
                 crate::theme::toast_frame(false).show(ui, |ui| {
@@ -369,6 +373,29 @@ pub fn toasts(
     if !state.toasts.is_empty() {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
+}
+
+/// Persistent notice when the show's folder cannot receive safety copies (hidden in live show).
+fn autosave_notice_card(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    actions: &mut Actions,
+    notice: &str,
+    now: Instant,
+) {
+    use lumap_session::autosave::{SAVE_SOMEWHERE_ELSE_LABEL, TRY_AGAIN_LABEL};
+    crate::theme::toast_frame(true).show(ui, |ui| {
+        ui.add(egui::Label::new(RichText::new(notice).color(crate::theme::WARNING)).wrap());
+        ui.horizontal_wrapped(|ui| {
+            if ui.small_button(SAVE_SOMEWHERE_ELSE_LABEL).clicked() {
+                actions.save_as = true;
+            }
+            if ui.small_button(TRY_AGAIN_LABEL).clicked() {
+                editor.retry_autosave_now(now);
+            }
+        });
+    });
+    ui.add_space(6.0);
 }
 
 /// The error, when there is one, until it is dismissed.

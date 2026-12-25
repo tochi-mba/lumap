@@ -164,7 +164,7 @@ impl LabServer {
                 .map_err(|e| format!("cannot start the lab on {wanted}: {e}"))?,
         );
         let addr = server.server_addr().to_ip().unwrap_or(wanted);
-        let token = new_token();
+        let token = try_new_token()?;
         let (queue, rx) = channel();
         let shared = Arc::new(Shared::default());
         let worker = Worker {
@@ -606,22 +606,22 @@ pub(crate) fn read_body(
     }
 }
 
-/// A cryptographic 128-bit token as 32 hex digits via `getrandom`.
-pub(crate) fn new_token() -> String {
+/// A cryptographic 128-bit token as 32 hex digits via `getrandom`, failing instead of falling
+/// back to the clock or process id when the OS random source is unavailable.
+pub(crate) fn try_new_token() -> Result<String, String> {
     let mut bytes = [0u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        for (i, slot) in bytes.iter_mut().enumerate() {
-            *slot = ((nanos >> ((i % 16) * 8)) ^ u128::from(std::process::id())) as u8;
-        }
-    }
+    getrandom::fill(&mut bytes).map_err(|e| {
+        format!("cannot start the lab because the computer has no random numbers right now: {e}")
+    })?;
     let mut out = String::with_capacity(32);
     for b in bytes {
         use std::fmt::Write;
         let _ = write!(out, "{b:02x}");
     }
-    out
+    Ok(out)
+}
+
+#[cfg(test)]
+pub(crate) fn new_token() -> String {
+    try_new_token().unwrap_or_else(|e| panic!("{e}"))
 }

@@ -13,6 +13,25 @@ use crate::blend::EdgeBlend;
 use crate::warp::{BezierMesh, WarpKind};
 use std::path::Path;
 
+/// True when `project` has a hand-sign mapping or hand-gesture rule targeting Blackout.
+fn has_hand_sign_blackout(project: &Project) -> bool {
+    let by_map = project.camera.map.mappings.iter().any(|m| {
+        matches!(m.key, crate::cammap::CamKey::Gesture { .. })
+            && crate::camlearn::is_blackout(&m.address)
+    });
+    let by_rule = project.rules.iter().any(|r| {
+        matches!(r.trigger, crate::rules::RuleTrigger::HandGesture { .. })
+            && r.actions.iter().any(|a| match a {
+                crate::rules::RuleAction::Blackout { .. } => true,
+                crate::rules::RuleAction::Param { address, .. } => {
+                    crate::camlearn::is_blackout(address)
+                }
+                _ => false,
+            })
+    });
+    by_map || by_rule
+}
+
 /// The sentences of one opening, one per repair.
 #[derive(Default)]
 struct Said(Vec<String>);
@@ -67,11 +86,18 @@ impl Project {
     pub fn from_toml_repaired(text: &str) -> Result<(Self, Vec<String>), ProjectError> {
         let text = super::widget::repair_widget_sources(text);
         let mut doc: toml::Table = toml::from_str(&text)
-            .map_err(|e| ProjectError::Parse(crate::private_parts::parse_words(&text, &e)))?;
+            .map_err(|e| ProjectError::Parse(crate::private_parts::toml_error_words(&text, &e)))?;
         super::migrate(&mut doc)?;
-        let mut project: Self = doc
-            .try_into()
-            .map_err(|e: toml::de::Error| ProjectError::Parse(e.to_string()))?;
+        let hand_blackout_field_present = doc
+            .get("camera")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|c| c.contains_key("hand_signs_may_blackout"));
+        let mut project: Self = doc.try_into().map_err(|e: toml::de::Error| {
+            ProjectError::Parse(crate::private_parts::toml_value_error_words(&e))
+        })?;
+        if !hand_blackout_field_present && has_hand_sign_blackout(&project) {
+            project.camera.hand_signs_may_blackout = true;
+        }
         project.game.adopt_lamps();
         crate::stand_in::darken(&mut project);
         let said = project.repair();

@@ -40,6 +40,7 @@ mod live_gamepad;
 mod live_hands;
 mod missing_go;
 mod moved;
+pub(crate) mod open_fail;
 mod outputs;
 mod outputs_paint;
 mod panels;
@@ -51,6 +52,7 @@ mod prop_tests;
 mod put_back;
 mod record;
 pub(crate) mod room_canvas;
+mod room_file;
 mod rule_feeds;
 pub(crate) mod scan;
 mod scan_tapes;
@@ -131,9 +133,8 @@ pub struct Launch {
 
 /// `editor` keeping the room's ambient scene in its file across shows and restarts, with the
 /// scene kept there taken in when its show has none of its own.
-fn with_room_file(mut editor: Editor) -> Editor {
-    editor.use_room_file(state::ambient_room::RoomAmbient::default_path());
-    editor
+fn with_room_file(editor: Editor) -> Editor {
+    room_file::attach_for_show(editor)
 }
 
 /// What lumap starts with when no show is named: the demo, and the draft of a show that was
@@ -148,35 +149,44 @@ fn untitled_show() -> Editor {
 
 /// The show lumap starts with, with an autosave of it on offer, or with what was open put back
 /// after lumap started itself again.
-fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
+fn first_show(launch: &Launch, settings: &Settings) -> (Editor, Option<open_fail::OpenFailure>) {
     // `lumap show` with no file: the show opened last.
     let last = launch
         .show
         .then(|| settings.existing_recent().into_iter().next());
-    Ok(with_room_file(
-        match launch.project.as_ref().or(last.flatten().as_ref()) {
-            Some(path) => {
-                let mut editor = Editor::open(path)?;
+    match launch.project.as_ref().or(last.flatten().as_ref()) {
+        Some(path) => match Editor::open(path) {
+            Ok(mut editor) => {
                 if let Some(auto) = crate::autosave::recoverable(path) {
                     editor.offer_recovery(auto);
                 }
                 if let Some(resumed) = &launch.resumed {
                     resume(&mut editor, resumed);
                 }
-                editor
+                (with_room_file(editor), None)
             }
-            None if launch.new_show && launch.resumed.is_none() => {
-                Editor::new(Project::default(), None)
-            }
-            None => {
-                let mut editor = untitled_show();
-                if let Some(resumed) = &launch.resumed {
-                    resume(&mut editor, resumed);
-                }
-                editor
+            Err(e) => {
+                let fail = open_fail::OpenFailure::for_path(path, &e);
+                fail.log();
+                // Open cleanly on the welcome page with the card; never exit silently and never
+                // go live with the demo on the projector.
+                (
+                    with_room_file(Editor::new(demo_project(), None)),
+                    Some(fail),
+                )
             }
         },
-    ))
+        None if launch.new_show && launch.resumed.is_none() => {
+            (with_room_file(Editor::new(Project::default(), None)), None)
+        }
+        None => {
+            let mut editor = untitled_show();
+            if let Some(resumed) = &launch.resumed {
+                resume(&mut editor, resumed);
+            }
+            (with_room_file(editor), None)
+        }
+    }
 }
 
 /// Removes, on a thread, the scans of shows that were never saved and that nobody needs now.
@@ -191,7 +201,7 @@ fn clean_unsaved_scans(settings: &Settings) {
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let (settings, settings_trouble) = Settings::load_saying();
-    let editor = first_show(launch, &settings)?;
+    let (editor, startup_open_fail) = first_show(launch, &settings);
     let told = Rc::new(RefCell::new(None));
     let tell = Rc::clone(&told);
     clean_unsaved_scans(&settings);
@@ -265,11 +275,13 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             window_size::fit(cc, app.settings.window);
             app.panels.error = settings_trouble;
+            app.open_fail = startup_open_fail;
             app.live.keep_awake = true;
-            app.panels.home = !launch_for_app.new_show
-                && !launch_for_app.open_show
-                && launch_for_app.project.is_none()
-                && !app.settings.skip_welcome;
+            app.panels.home = app.open_fail.is_some()
+                || (!launch_for_app.new_show
+                    && !launch_for_app.open_show
+                    && launch_for_app.project.is_none()
+                    && !app.settings.skip_welcome);
             if launch_for_app.open_show {
                 app.open_dialog();
             }
@@ -382,6 +394,8 @@ pub struct LumapApp {
     pub(crate) wall_sim: wall_sim::WallSimState,
     /// *Party now*: its question, and what it goes back to.
     party: party::PartyUi,
+    /// Pending "Could not open" card shown at the top of the welcome page.
+    pub(crate) open_fail: Option<open_fail::OpenFailure>,
 }
 
 impl LumapApp {
@@ -464,6 +478,7 @@ impl LumapApp {
             settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
             party: party::PartyUi::default(),
+            open_fail: None,
         }
         .on_initial_workspace()
     }
@@ -584,6 +599,7 @@ impl LumapApp {
             crate::autosave::Autosave::new(Duration::from_secs(settings.autosave_seconds.max(2)));
         self.panels.update_mode = settings.update.mode;
         self.panels.ui_mode = settings.ui_mode;
+        self.panels.cameras_ui.beam_dimming_acknowledged = settings.beam_dimming_acknowledged;
         self.editor
             .game
             .sticks
@@ -611,6 +627,8 @@ impl LumapApp {
             || self.settings.snap != self.canvas.handles.snap
             || self.settings.magnifier != self.canvas.magnifier
             || self.settings.edit_on_wall != self.editor.edit_on_wall
+            || self.settings.beam_dimming_acknowledged
+                != self.panels.cameras_ui.beam_dimming_acknowledged
             || self.settings.stick_rests != self.editor.game.sticks.rests
             || self.settings.pads != self.editor.game.pads.book;
         if changed {
@@ -622,6 +640,8 @@ impl LumapApp {
             self.settings.snap = self.canvas.handles.snap;
             self.settings.magnifier = self.canvas.magnifier;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
+            self.settings.beam_dimming_acknowledged =
+                self.panels.cameras_ui.beam_dimming_acknowledged;
             self.settings.save();
         }
         let now = Instant::now();
@@ -729,6 +749,7 @@ impl LumapApp {
                         e.recovery = Some(auto);
                     }
                     self.editor = e;
+                    self.open_fail = None;
                     self.canvas.reset_view();
                     self.panels.home = false;
                     self.set_initial_workspace();
@@ -736,7 +757,10 @@ impl LumapApp {
                     true
                 }
                 Err(e) => {
-                    self.panels.error = Some(format!("{}: {e}", path.display()));
+                    let fail = open_fail::OpenFailure::for_path(&path, &e);
+                    fail.log();
+                    self.panels.error = Some(fail.short_summary());
+                    self.open_fail = Some(fail);
                     false
                 }
             },
@@ -961,7 +985,9 @@ impl eframe::App for LumapApp {
         }
         self.look_for_displays(ui.ctx(), frame, Instant::now());
         self.note_what_is_open();
+        open_fail::sync_into(ui.ctx(), &mut self.open_fail);
         self.frame(ui);
+        open_fail::take_back(ui.ctx(), &mut self.open_fail);
         self.prune_gpu_caches(frame);
         self.serve_pictures(frame);
     }

@@ -222,7 +222,7 @@ fn feedback_and_remote() {
     // A command posted over HTTP reaches the editor on the next poll.
     let addr =
         std::net::SocketAddr::from(([127, 0, 0, 1], e.remote.as_ref().unwrap().addr().port()));
-    let tok = e.remote.as_ref().unwrap().token().to_string();
+    let tok = e.remote.as_ref().unwrap().token().clone();
     let mut s = std::net::TcpStream::connect(addr).unwrap();
     let body = r#"{"address":"/show/blackout","value":true}"#;
     write!(s, "POST /api/param HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {tok}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
@@ -281,7 +281,7 @@ fn phone_remote_lamp_round_trips_color_effect_and_respects_blackout() {
 
     let mut e = editor();
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     assert_eq!(e.poll_remote(0.0), 0);
@@ -413,7 +413,7 @@ fn the_phone_is_told_which_cue_go_and_back_fade_to_and_whether_anything_runs() {
     e.edit(|p| p.cues[1].role = Some(lumap_core::cues::CueRole::Hit));
     e.cues.current = None;
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     let go = |e: &mut Editor, now: f64| {
@@ -453,7 +453,7 @@ impl GoRig {
         }
         e.cues.current = None;
         let server = RemoteServer::bind(0).unwrap();
-        let tok = server.token().to_string();
+        let tok = server.token().clone();
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
         e.remote = Some(server);
         Self { e, addr, tok }
@@ -570,7 +570,7 @@ fn the_go_guard_still_holds_a_go_that_names_its_cue() {
 fn the_phone_sees_blackout_and_master_and_sets_the_lamp_colour_in_one() {
     let mut e = editor();
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     assert!(e.set_param("/show/master", ParamValue::Number(0.4)));
@@ -622,7 +622,7 @@ fn the_phone_sees_and_changes_what_a_message_board_says() {
         kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
     });
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     assert_eq!(e.poll_remote(0.0), 0);

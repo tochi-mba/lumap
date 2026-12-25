@@ -376,6 +376,10 @@ pub struct Editor {
     /// When GO (the next cue) was last pressed, on the show clock: what the GO guard measures
     /// a doubled press from.
     pub last_go: Option<f64>,
+    /// Incremented on every change to `project.blackout` so camera blackout holders notice even
+    /// an off-then-on press between two camera reports.
+    pub blackout_epoch: u64,
+    blackout_seen: bool,
     /// The fader range the control being learned gets (`None`: the whole 0 to 1).
     pub midi_learn_range: Option<(f64, f64)>,
     /// Why the MIDI port that was asked for is not open, until one opens or it is switched off.
@@ -466,6 +470,22 @@ fn folder_of(path: Option<&Path>) -> PathBuf {
 }
 
 impl Editor {
+    /// Bumps [`Self::blackout_epoch`] whenever `project.blackout` changed since the last check,
+    /// returning the current epoch.
+    pub fn sync_blackout_epoch(&mut self) -> u64 {
+        if self.project.blackout != self.blackout_seen {
+            self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+            self.blackout_seen = self.project.blackout;
+        }
+        self.blackout_epoch
+    }
+
+    /// Bumps [`Self::blackout_epoch`] even when `project.blackout` is written twice in one frame.
+    pub fn bump_blackout_epoch(&mut self) {
+        self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+        self.blackout_seen = self.project.blackout;
+    }
+
     /// Says that something could not be done and what to do about it. It stays on the screen
     /// until somebody closes it, where [`Editor::status`] goes by itself after a few seconds
     /// and is for good news.
@@ -525,6 +545,8 @@ impl Editor {
         project.game.controller_location = None;
         crate::scan::beacon::forget_lost(None, &mut project);
         let (sources, status, arriving) = Self::open_content_as(&project, &base, &cameras, content);
+        let initial_hands_off = project.camera.hands_off;
+        let initial_blackout = project.blackout;
         Self {
             project,
             path,
@@ -579,7 +601,7 @@ impl Editor {
             scan_generation: 0,
             scan_shown: None,
             hand_cursor: std::collections::HashMap::new(),
-            hands: hands::Hands::default(),
+            hands: hands::Hands::with_off(initial_hands_off),
             cam_learn: None,
             sources_epoch: 0,
             arriving,
@@ -629,6 +651,8 @@ impl Editor {
             countdown: None,
             setlist_countdown: None,
             last_go: None,
+            blackout_epoch: 0,
+            blackout_seen: initial_blackout,
             midi_learn_range: None,
             midi_error: None,
             osc_error: None,
@@ -826,6 +850,7 @@ pub mod newer_file;
 pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
+pub mod osc_queue;
 pub mod own_games;
 mod owner_only;
 pub mod pad_book;
@@ -850,6 +875,7 @@ pub mod roster;
 mod rule_steps;
 pub mod rule_tries;
 pub mod rules;
+mod rules_hands;
 mod rules_watch;
 pub mod screens;
 pub mod screens_back;

@@ -385,7 +385,8 @@ impl Mapping {
 
     /// Parses a mapping from TOML text.
     pub fn from_toml(text: &str) -> Result<Self, ProjectError> {
-        let parsed: Self = toml::from_str(text).map_err(|e| ProjectError::Parse(e.to_string()))?;
+        let parsed: Self = toml::from_str(text)
+            .map_err(|e| ProjectError::Parse(crate::private_parts::toml_error_words(text, &e)))?;
         if parsed.schema_version > MAPPING_SCHEMA_VERSION {
             return Err(ProjectError::TooNew {
                 found: parsed.schema_version,

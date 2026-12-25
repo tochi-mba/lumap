@@ -269,6 +269,12 @@ impl LumapApp {
                 Err(e) => self.panels.error = Some(e),
             }
         }
+        if let Some(role) = actions.rotate_remote_role {
+            match self.editor.rotate_remote_role(role) {
+                Ok(()) => self.panels.error = None,
+                Err(e) => self.panels.error = Some(e),
+            }
+        }
         if let Some(host) = actions.remote_host {
             self.editor.remote_host = host.parse().ok();
             self.settings.remote_host = host;
@@ -483,20 +489,27 @@ impl LumapApp {
             self.toggle_projector_outputs();
         }
         if actions.quick_play_game {
-            self.panels.home = false;
-            self.panels.workspace = panels::shell::Workspace::Interactive;
-            self.editor.selection = super::Selection::None;
-            self.editor.extra_selected.clear();
-            self.editor.start_builtin_game();
-            if self.editor.open_outputs.is_empty() {
-                open_placed_outputs(&mut self.editor, &self.monitors);
-            }
-            if self.editor.open_outputs.is_empty() {
-                self.wall_sim.open = true;
-                self.panels.wall_sim_open = true;
-                self.editor.status =
-                    "No projector plugged in - playing Room Breaker in Simulated Wall Mini-Window."
-                        .into();
+            if self.editor.show_mode {
+                panels::golive::ask_end_show_start_game(
+                    ctx,
+                    lumap_core::arcade::GameKind::RoomBreaker,
+                );
+            } else {
+                self.panels.home = false;
+                self.panels.workspace = panels::shell::Workspace::Interactive;
+                self.editor.selection = super::Selection::None;
+                self.editor.extra_selected.clear();
+                self.editor.start_builtin_game();
+                if self.editor.open_outputs.is_empty() {
+                    open_placed_outputs(&mut self.editor, &self.monitors);
+                }
+                if self.editor.open_outputs.is_empty() {
+                    self.wall_sim.open = true;
+                    self.panels.wall_sim_open = true;
+                    self.editor.status =
+                        "No projector plugged in - playing Room Breaker in Simulated Wall Mini-Window."
+                            .into();
+                }
             }
         }
         if actions.quick_open_ambient || panels::steps::ambient::notices::take_ask(ctx) {

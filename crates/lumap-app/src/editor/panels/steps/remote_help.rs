@@ -282,7 +282,7 @@ fn remote_started_at(ui: &egui::Ui, editor: &Editor) -> std::time::Instant {
     let token_key = editor
         .remote
         .as_ref()
-        .map(|r| r.token().to_string())
+        .map(|r| r.token().clone())
         .unwrap_or_default();
     ui.ctx().data_mut(|d| {
         let entry: Option<(String, std::time::Instant)> = d.get_temp(started_id);

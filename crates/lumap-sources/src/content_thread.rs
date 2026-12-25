@@ -23,17 +23,31 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-const BATCH_COALESCE: Duration = Duration::from_millis(8);
+pub(super) const BATCH_COALESCE: Duration = Duration::from_millis(8);
 
-fn lock_unpoison<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+/// Media streams (video, camera, Spout, screen shares) run on their own dedicated worker queue
+/// so slow procedural looks cannot starve real-time playback or live inputs.
+pub(super) fn is_media_kind(kind: Option<&SourceKind>) -> bool {
+    matches!(
+        kind,
+        Some(
+            SourceKind::Video { .. }
+                | SourceKind::Camera { .. }
+                | SourceKind::Spout { .. }
+                | SourceKind::Screen(_)
+        )
+    )
+}
+
+pub(super) fn lock_unpoison<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn wait_unpoison<'a, T>(cv: &Condvar, g: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
+pub(super) fn wait_unpoison<'a, T>(cv: &Condvar, g: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
     cv.wait(g).unwrap_or_else(PoisonError::into_inner)
 }
 
-fn send_reply<T>(reply: &(Mutex<Option<T>>, Condvar), val: T) {
+pub(super) fn send_reply<T>(reply: &(Mutex<Option<T>>, Condvar), val: T) {
     *lock_unpoison(&reply.0) = Some(val);
     reply.1.notify_one();
 }
@@ -161,7 +175,7 @@ impl ContentCmd {
     }
 }
 
-struct WorkerResult {
+pub(super) struct WorkerResult {
     job_id: u64,
     id: String,
     src: Box<dyn FrameSource>,
@@ -170,7 +184,7 @@ struct WorkerResult {
     elapsed_ms: f32,
 }
 
-struct InFlightMeta {
+pub(super) struct InFlightMeta {
     id: String,
     batch: u64,
     pending_remove: bool,
@@ -185,12 +199,12 @@ struct Inbox {
     done_q: VecDeque<WorkerResult>,
 }
 
-struct JobQueue {
+pub(super) struct JobQueue {
     jobs: VecDeque<Box<dyn FnOnce() + Send>>,
     shutdown: bool,
 }
 
-struct Shared {
+pub(super) struct Shared {
     inbox: Mutex<Inbox>,
     wake: Condvar,
     latest: Mutex<Option<ContentSnapshot>>,
@@ -199,6 +213,8 @@ struct Shared {
     unread_snapshot: AtomicBool,
     job_q: Mutex<JobQueue>,
     job_wake: Condvar,
+    media_q: Mutex<JobQueue>,
+    media_wake: Condvar,
 }
 
 /// App-side mirror + handle to the `lumap-content` background thread.
@@ -236,13 +252,24 @@ impl ContentMirror {
                 shutdown: false,
             }),
             job_wake: Condvar::new(),
+            media_q: Mutex::new(JobQueue {
+                jobs: VecDeque::new(),
+                shutdown: false,
+            }),
+            media_wake: Condvar::new(),
         });
         let cores = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
         for i in 0..cores.clamp(2, 4) {
             let s = Arc::clone(&shared);
             let _ = std::thread::Builder::new()
                 .name(format!("lumap-content-w-{i}"))
-                .spawn(move || run_sub_worker(&s));
+                .spawn(move || run_sub_worker(&s.job_q, &s.job_wake));
+        }
+        for i in 0..cores.clamp(1, 2) {
+            let s = Arc::clone(&shared);
+            let _ = std::thread::Builder::new()
+                .name(format!("lumap-content-media-{i}"))
+                .spawn(move || run_sub_worker(&s.media_q, &s.media_wake));
         }
         let s = Arc::clone(&shared);
         let handle = std::thread::Builder::new()
@@ -275,6 +302,7 @@ impl ContentMirror {
         self.state.playhead_map.remove(id);
         self.state.buffering_ids.remove(id);
         self.state.error_map.remove(id);
+        self.state.late_sources.retain(|s| s != id);
     }
 
     pub(crate) fn prepare_reload(
@@ -471,10 +499,18 @@ impl ContentMirror {
     }
 
     fn shutdown_sub_workers(&self) {
-        let mut q = lock_unpoison(&self.shared.job_q);
-        q.shutdown = true;
-        q.jobs.clear();
+        {
+            let mut q = lock_unpoison(&self.shared.job_q);
+            q.shutdown = true;
+            q.jobs.clear();
+        }
         self.shared.job_wake.notify_all();
+        {
+            let mut q = lock_unpoison(&self.shared.media_q);
+            q.shutdown = true;
+            q.jobs.clear();
+        }
+        self.shared.media_wake.notify_all();
     }
 }
 
@@ -496,12 +532,12 @@ fn wait_reply<T>(reply: &(Mutex<Option<T>>, Condvar)) -> Option<T> {
     g.take()
 }
 
-fn run_sub_worker(shared: &Shared) {
+fn run_sub_worker(queue: &Mutex<JobQueue>, wake: &Condvar) {
     loop {
         let job = {
-            let mut q = lock_unpoison(&shared.job_q);
+            let mut q = lock_unpoison(queue);
             while q.jobs.is_empty() && !q.shutdown {
-                q = wait_unpoison(&shared.job_wake, q);
+                q = wait_unpoison(wake, q);
             }
             if q.shutdown {
                 return;
@@ -514,465 +550,191 @@ fn run_sub_worker(shared: &Shared) {
     }
 }
 
-struct WorkerState {
-    core: SourceCore,
-    cache: HashMap<String, Arc<Frame>>,
-    in_flight: HashMap<u64, InFlightMeta>,
-    applied_epoch: u64,
-    last_project: Option<Box<Project>>,
-    batch_seq: u64,
-    next_job_id: u64,
-    late_sources: Vec<String>,
-}
-
-impl WorkerState {
-    fn new(core: SourceCore, cache: HashMap<String, Arc<Frame>>) -> Self {
-        Self {
-            core,
-            cache,
-            in_flight: HashMap::new(),
-            applied_epoch: 0,
-            last_project: None,
-            batch_seq: 0,
-            next_job_id: 0,
-            late_sources: Vec::new(),
-        }
-    }
-
-    fn mark_pending_remove(&mut self, id: &str) {
-        for meta in self.in_flight.values_mut() {
-            if meta.id == id {
-                meta.pending_remove = true;
-            }
-        }
-    }
-
-    fn drain_done(&mut self, done: VecDeque<WorkerResult>, shared: &Shared) -> bool {
-        let had = !done.is_empty();
-        for res in done {
-            let meta = self.in_flight.remove(&res.job_id);
-            shared
-                .in_flight_count
-                .store(self.in_flight.len(), Ordering::Release);
-            if meta.as_ref().is_some_and(|m| m.pending_remove) {
-                continue;
-            }
-            let mut src = res.src;
-            src.set_room_light(self.core.room_light);
-            src.set_audio_pulse(self.core.pulse);
-            src.set_song_place(self.core.song_place);
-            src.set_hour(self.core.hour);
-            src.set_last_light_room(&self.core.last_light_room);
-            src.set_light_room(self.core.light_room);
-            src.set_audio_bands(self.core.bands);
-            if let Some(secs) = meta.as_ref().and_then(|m| m.pending_seek) {
-                src.seek(secs);
-            }
-            if meta.as_ref().is_some_and(|m| m.pending_sync) {
-                if let Some(proj) = &self.last_project {
-                    SourceCore::sync_one(
-                        &res.id,
-                        &mut src,
-                        proj,
-                        &mut self.core.opened_kinds,
-                        &mut self.cache,
-                        self.core.time,
-                    );
-                }
-            }
-            self.core.sources.insert(res.id.clone(), src);
-            self.core.post_memo.insert(res.id.clone(), res.memo);
-            if let Some(f) = res.frame {
-                self.core
-                    .source_ms
-                    .entry(res.id.clone())
-                    .and_modify(|prev| *prev = *prev * 0.8 + res.elapsed_ms * 0.2)
-                    .or_insert(res.elapsed_ms);
-                self.cache.insert(res.id, f);
-            }
-        }
-        had
-    }
-
-    fn apply_tick_settings(&mut self, req: &TickRequest) {
-        self.core.time = req.time;
-        self.applied_epoch = self.applied_epoch.max(req.look_epoch);
-        if !Arc::ptr_eq(&self.core.last_light_room, &req.last_light_room) {
-            self.core.last_light_room = Arc::clone(&req.last_light_room);
-            for src in self.core.sources.values_mut() {
-                src.set_last_light_room(&req.last_light_room);
-            }
-        }
-        if self.core.light_room != req.light_room {
-            self.core.light_room = req.light_room;
-            for src in self.core.sources.values_mut() {
-                src.set_light_room(req.light_room);
-            }
-        }
-        let pulse_changed = self.core.pulse != req.pulse;
-        let song_changed = self.core.song_place != req.song_place;
-        let hour_changed = self.core.hour != req.hour;
-        let bands_changed = self.core.bands != req.bands;
-        let light_changed = self.core.room_light != req.room_light;
-        self.core.pulse = req.pulse;
-        self.core.song_place = req.song_place;
-        self.core.hour = req.hour;
-        self.core.bands = req.bands;
-        self.core.room_light = req.room_light;
-        if pulse_changed || song_changed || hour_changed || bands_changed || light_changed {
-            for src in self.core.sources.values_mut() {
-                if pulse_changed {
-                    src.set_audio_pulse(req.pulse);
-                }
-                if song_changed {
-                    src.set_song_place(req.song_place);
-                }
-                if hour_changed {
-                    src.set_hour(req.hour);
-                }
-                if bands_changed {
-                    src.set_audio_bands(req.bands);
-                }
-                if light_changed {
-                    src.set_room_light(req.room_light);
-                }
-            }
-            if light_changed {
-                self.core.forget_pictures(&mut self.cache);
-            }
-        }
-        if self.core.style_pack != req.style_pack
-            || self.core.source_style_overrides != req.source_style_overrides
-        {
-            self.core.style_pack = req.style_pack;
-            self.core
-                .source_style_overrides
-                .clone_from(&req.source_style_overrides);
-            let widget_ids: Vec<String> = self
-                .core
-                .opened_kinds
-                .iter()
-                .filter(|(_, kind)| ambient_post::restyled(kind))
-                .map(|(id, _)| id.clone())
-                .collect();
-            for id in widget_ids {
-                self.cache.remove(&id);
-            }
-        }
-    }
-
-    fn snapshot(&self) -> ContentSnapshot {
-        let mut state = MirrorState {
-            late_sources: self.late_sources.clone(),
-            ..MirrorState::default()
-        };
-        for (id, src) in &self.core.sources {
-            SourceMeta::of(&**src).record_into(&mut state, id);
-        }
-        for m in self.in_flight.values().filter(|m| !m.pending_remove) {
-            m.meta.record_into(&mut state, &m.id);
-        }
-        ContentSnapshot {
-            frames: self.cache.clone(),
-            source_ms: self.core.source_ms.clone(),
-            opened_kinds: self.core.opened_kinds.clone(),
-            cameras: self.core.cameras.clone(),
-            state,
-            applied_epoch: self.applied_epoch,
-        }
-    }
-
-    fn publish(&self, shared: &Shared) {
-        *lock_unpoison(&shared.latest) = Some(self.snapshot());
-        shared.unread_snapshot.store(true, Ordering::Release);
-    }
-
-    #[allow(clippy::too_many_lines)]
-    fn apply_cmd(&mut self, cmd: ContentCmd, shared: &Shared) -> ControlFlow {
-        match cmd {
-            ContentCmd::Shutdown => ControlFlow::Shutdown,
-            ContentCmd::Insert {
-                id,
-                mut source,
-                epoch,
-            } => {
-                self.applied_epoch = self.applied_epoch.max(epoch);
-                self.mark_pending_remove(&id);
-                self.cache.remove(&id);
-                self.core.cameras.remove(&id);
-                self.core.source_ms.remove(&id);
-                self.core.post_memo.remove(&id);
-                source.set_room_light(self.core.room_light);
-                source.set_audio_pulse(self.core.pulse);
-                source.set_song_place(self.core.song_place);
-                source.set_hour(self.core.hour);
-                source.set_last_light_room(&self.core.last_light_room);
-                source.set_light_room(self.core.light_room);
-                source.set_audio_bands(self.core.bands);
-                self.core.sources.insert(id, source);
-                ControlFlow::Dirty
-            }
-            ContentCmd::Remove { id, epoch } => {
-                self.applied_epoch = self.applied_epoch.max(epoch);
-                self.mark_pending_remove(&id);
-                self.core.sources.remove(&id);
-                self.cache.remove(&id);
-                self.core.cameras.remove(&id);
-                self.core.opened_kinds.remove(&id);
-                self.core.source_ms.remove(&id);
-                self.core.post_memo.remove(&id);
-                ControlFlow::Dirty
-            }
-            ContentCmd::SyncProject { project, epoch } => {
-                self.applied_epoch = self.applied_epoch.max(epoch);
-                for s in &project.sources {
-                    for meta in self
-                        .in_flight
-                        .values_mut()
-                        .filter(|m| m.id == s.id && !m.pending_remove)
-                    {
-                        if let SourceKind::Camera { device } = &s.kind {
-                            let dev: &str = &camera_shown(&project, device);
-                            if self
-                                .core
-                                .cameras
-                                .get(&s.id)
-                                .is_some_and(|shown| shown != dev)
-                            {
-                                meta.pending_remove = true;
-                                self.core.cameras.insert(s.id.clone(), dev.to_string());
-                                self.core.sources.insert(
-                                    s.id.clone(),
-                                    crate::live_input::camera::open_source_with(
-                                        Arc::clone(&self.core.backend),
-                                        dev,
-                                    ),
-                                );
-                            }
-                        } else {
-                            meta.pending_sync = true;
-                        }
-                    }
-                }
-                self.core.sync(&project, &mut self.cache);
-                self.last_project = Some(project);
-                ControlFlow::Dirty
-            }
-            ContentCmd::Reload {
-                project,
-                base_dir,
-                cameras,
-                epoch,
-            } => {
-                self.applied_epoch = self.applied_epoch.max(epoch);
-                for meta in self.in_flight.values_mut() {
-                    let s = project.sources.iter().find(|s| s.id == meta.id);
-                    let changed = s.is_none_or(|s| {
-                        self.core.opened_kinds.get(&meta.id) != Some(&s.kind)
-                            || matches!(&s.kind, SourceKind::Camera { device } if self.core.cameras.get(&meta.id).map(String::as_str) != Some(camera_shown(&project, device).as_str()))
-                    });
-                    if changed {
-                        meta.pending_remove = true;
-                    }
-                }
-                let errs = self
-                    .core
-                    .reload_diff(&project, &base_dir, &cameras, &mut self.cache);
-                if !errs.is_empty() {
-                    lock_unpoison(&shared.errors).extend(errs);
-                }
-                self.last_project = Some(project);
-                ControlFlow::Dirty
-            }
-            ContentCmd::Seek { id, seconds } => {
-                if let Some(src) = self.core.sources.get_mut(&id) {
-                    src.seek(seconds);
-                } else {
-                    for meta in self
-                        .in_flight
-                        .values_mut()
-                        .filter(|m| m.id == id && !m.pending_remove)
-                    {
-                        meta.pending_seek = Some(seconds);
-                    }
-                }
-                ControlFlow::Continue
-            }
-            ContentCmd::PollNow { req, only, reply } => {
-                let single = only.as_ref().map(|id| HashSet::from([id.clone()]));
-                self.wait_for_in_flight(shared, single.as_ref().or(req.shown.as_ref()));
-                self.apply_tick_settings(&req);
-                if let Some(id) = only {
-                    self.core.poll_one(&id, &mut self.cache);
-                } else {
-                    self.core.poll_shown(&mut self.cache, |id| {
-                        req.shown.as_ref().is_none_or(|s| s.contains(id))
-                    });
-                }
-                let snap = self.snapshot();
-                *lock_unpoison(&shared.latest) = Some(self.snapshot());
-                shared.unread_snapshot.store(false, Ordering::Release);
-                send_reply(&reply, snap);
-                ControlFlow::Continue
-            }
-            ContentCmd::Extract { reply } => {
-                self.wait_for_in_flight(shared, None);
-                let backend = Arc::clone(&self.core.backend);
-                let extracted = (
-                    std::mem::replace(&mut self.core, SourceCore::empty(backend)),
-                    std::mem::take(&mut self.cache),
-                );
-                send_reply(&reply, extracted);
-                ControlFlow::Shutdown
-            }
-        }
-    }
-
-    fn wait_for_in_flight(&mut self, shared: &Shared, filter: Option<&HashSet<String>>) {
-        loop {
-            let waiting = self
-                .in_flight
-                .values()
-                .any(|m| !m.pending_remove && filter.is_none_or(|s| s.contains(&m.id)));
-            if !waiting && (self.in_flight.is_empty() || filter.is_some()) {
-                break;
-            }
-            let done = {
-                let mut inbox = lock_unpoison(&shared.inbox);
-                while inbox.done_q.is_empty() {
-                    inbox = wait_unpoison(&shared.wake, inbox);
-                }
-                std::mem::take(&mut inbox.done_q)
-            };
-            self.drain_done(done, shared);
-        }
-    }
-
-    #[allow(clippy::too_many_lines)]
-    fn dispatch_tick(&mut self, req: &TickRequest, shared: &Arc<Shared>) {
-        self.apply_tick_settings(req);
-        self.batch_seq += 1;
-        let batch = self.batch_seq;
-        let ids: Vec<String> = self.core.sources.keys().cloned().collect();
-        let mut to_draw = Vec::new();
-        for id in ids {
-            let shown_flag = req.shown.as_ref().is_none_or(|s| s.contains(&id));
-            let Some(src) = self.core.sources.get_mut(&id) else {
-                continue;
-            };
-            if !src.is_live() && !src.rests() && self.cache.contains_key(&id) {
-                self.core.source_ms.remove(&id);
-                continue;
-            }
-            if src.rests() && self.cache.contains_key(&id) && !shown_flag {
-                src.rest(self.core.time);
-                self.core.source_ms.remove(&id);
-                continue;
-            }
-            self.next_job_id += 1;
-            let job_id = self.next_job_id;
-            let meta = InFlightMeta {
-                id: id.clone(),
-                batch,
-                pending_remove: false,
-                pending_sync: false,
-                pending_seek: None,
-                meta: SourceMeta::of(&**src),
-            };
-            if let Some(src) = self.core.sources.remove(&id) {
-                self.in_flight.insert(job_id, meta);
-                let memo = self.core.post_memo.remove(&id).flatten();
-                let pack = self
-                    .core
-                    .source_style_overrides
-                    .get(&id)
-                    .or(self.core.style_pack.as_ref())
-                    .copied();
-                let kind = self.core.opened_kinds.get(&id).cloned();
-                to_draw.push((job_id, id, src, memo, pack, kind));
-            }
-        }
-        shared
-            .in_flight_count
-            .store(self.in_flight.len(), Ordering::Release);
-
-        let room_light = self.core.room_light;
-        let time = self.core.time;
-        if !to_draw.is_empty() {
-            let mut q = lock_unpoison(&shared.job_q);
-            for (job_id, id, mut src, mut memo, pack, kind) in to_draw {
-                let shared_w = Arc::clone(shared);
-                q.jobs.push_back(Box::new(move || {
-                    let started = Instant::now();
-                    let frame = src.frame(time).map(|f| {
-                        ambient_post::post_process(
-                            kind.as_ref(),
-                            f,
-                            pack.as_ref(),
-                            room_light,
-                            time,
-                            &mut memo,
-                        )
-                    });
-                    let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
-                    let mut inbox = lock_unpoison(&shared_w.inbox);
-                    inbox.done_q.push_back(WorkerResult {
-                        job_id,
-                        id,
-                        src,
-                        memo,
-                        frame,
-                        elapsed_ms,
-                    });
-                    shared_w.wake.notify_all();
-                }));
-            }
-            shared.job_wake.notify_all();
-        }
-
-        let deadline = Instant::now() + BATCH_COALESCE;
-        loop {
-            let rem_count = self
-                .in_flight
-                .values()
-                .filter(|m| m.batch == batch && !m.pending_remove)
-                .count();
-            if rem_count == 0 {
-                break;
-            }
-            let now = Instant::now();
-            if now >= deadline {
-                break;
-            }
-            let rem = deadline.saturating_duration_since(now);
-            let done = {
-                let mut inbox = lock_unpoison(&shared.inbox);
-                if inbox.cmds.front().is_some_and(ContentCmd::is_urgent) {
-                    break;
-                }
-                if inbox.done_q.is_empty() {
-                    let (g, _) = shared
-                        .wake
-                        .wait_timeout(inbox, rem)
-                        .unwrap_or_else(PoisonError::into_inner);
-                    inbox = g;
-                }
-                std::mem::take(&mut inbox.done_q)
-            };
-            self.drain_done(done, shared);
-        }
-
-        self.late_sources = self
-            .in_flight
-            .values()
-            .filter(|m| m.batch == batch && !m.pending_remove)
-            .map(|m| m.id.clone())
-            .collect();
-        self.late_sources.sort();
-        self.publish(shared);
-    }
-}
+#[path = "content_thread_state.rs"]
+mod state;
+use state::WorkerState;
 
 #[path = "content_thread_worker.rs"]
 mod worker;
 use worker::{run_worker, ControlFlow};
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::SourceSet;
+    use lumap_core::project::{GeneratorKind, ScreenShare};
+    use std::path::Path;
+    use std::sync::atomic::AtomicU32;
+    use std::sync::mpsc;
+
+    struct BlockingLook(Arc<AtomicU32>, Mutex<mpsc::Receiver<()>>);
+    impl FrameSource for BlockingLook {
+        fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            let _ = lock_unpoison(&self.1).recv_timeout(Duration::from_secs(5));
+            Some(Arc::new(Frame::solid(4, 4, [20, 20, 20, 255])))
+        }
+        fn is_live(&self) -> bool {
+            true
+        }
+    }
+
+    struct FastMedia(Arc<AtomicU32>);
+    impl FrameSource for FastMedia {
+        fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+            let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
+            Some(Arc::new(Frame::solid(
+                4,
+                4,
+                [(n & 0xff) as u8, 120, 40, 255],
+            )))
+        }
+        fn is_live(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn media_kind_routes_only_streams_and_live_inputs() {
+        let video = SourceKind::Video {
+            path: "a.mp4".into(),
+            playback: lumap_core::project::Playback::default(),
+        };
+        let camera = SourceKind::Camera {
+            device: String::new(),
+        };
+        let spout = SourceKind::Spout {
+            sender: String::new(),
+        };
+        let screen = SourceKind::Screen(ScreenShare::default());
+        let gen = SourceKind::Generator {
+            pattern: GeneratorKind::Aurora,
+            speed: 1.0,
+            color: [1.0; 4],
+            audio_reactive: false,
+            beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
+        };
+        let solid = SourceKind::Solid { color: [1.0; 4] };
+
+        assert!(is_media_kind(Some(&video)));
+        assert!(is_media_kind(Some(&camera)));
+        assert!(is_media_kind(Some(&spout)));
+        assert!(is_media_kind(Some(&screen)));
+        assert!(!is_media_kind(Some(&gen)));
+        assert!(!is_media_kind(Some(&solid)));
+        assert!(!is_media_kind(None));
+    }
+
+    #[test]
+    fn slow_looks_cannot_starve_media_workers_and_late_sources_are_reported() {
+        let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+        let cores = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
+        let look_workers = cores.clamp(2, 4);
+
+        let started = Arc::new(AtomicU32::new(0));
+        let mut releases = Vec::new();
+        for i in 0..look_workers {
+            let (tx, rx) = mpsc::channel();
+            releases.push(tx);
+            let id = format!("slow_look_{i}");
+            set.core.opened_kinds.insert(
+                id.clone(),
+                SourceKind::Generator {
+                    pattern: GeneratorKind::Plasma,
+                    speed: 1.0,
+                    color: [1.0; 4],
+                    audio_reactive: false,
+                    beats_per_cycle: None,
+                    dial: None,
+                    restart_token: 0,
+                },
+            );
+            set.insert(
+                id,
+                Box::new(BlockingLook(Arc::clone(&started), Mutex::new(rx))),
+            );
+        }
+
+        let media_hits = Arc::new(AtomicU32::new(0));
+        set.core.opened_kinds.insert(
+            "cam".into(),
+            SourceKind::Camera {
+                device: String::new(),
+            },
+        );
+        set.insert("cam".into(), Box::new(FastMedia(Arc::clone(&media_hits))));
+
+        set.enable_content_thread();
+        set.set_time(0.0);
+        set.poll();
+
+        // Wait until all look workers are pinned inside BlockingLook.
+        let pin_deadline = Instant::now() + Duration::from_secs(3);
+        while started.load(Ordering::Relaxed) < look_workers as u32 && Instant::now() < pin_deadline
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(started.load(Ordering::Relaxed), look_workers as u32);
+
+        // Even with every look worker blocked, the camera source on media_q keeps delivering frames.
+        for i in 1..=6u32 {
+            set.set_time(f64::from(i) * 0.016);
+            set.poll();
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        set.poll();
+
+        assert!(
+            media_hits.load(Ordering::Relaxed) >= 2,
+            "media worker starved while look workers were blocked: {}",
+            media_hits.load(Ordering::Relaxed)
+        );
+        assert!(set.frame("cam").is_some(), "camera frame should arrive");
+        assert!(
+            set.late_sources().iter().any(|s| s == "slow_look_0"),
+            "late_sources should list blocked look, got {:?}",
+            set.late_sources()
+        );
+        assert!(set.is_late("slow_look_0"));
+        assert!(!set.is_late("cam"));
+
+        set.acknowledge_late("slow_look_0");
+        assert!(!set.is_late("slow_look_0"));
+
+        for tx in releases {
+            let _ = tx.send(());
+        }
+    }
+
+    #[test]
+    fn direct_poll_reports_and_clears_late_sources() {
+        struct SleepOnce {
+            slow: bool,
+        }
+        impl FrameSource for SleepOnce {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                if self.slow {
+                    std::thread::sleep(Duration::from_millis(20));
+                    self.slow = false;
+                }
+                Some(Arc::new(Frame::solid(2, 2, [0, 0, 0, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+        set.insert("heavy".into(), Box::new(SleepOnce { slow: true }));
+        set.poll();
+        assert_eq!(set.late_sources(), ["heavy".to_string()]);
+        assert!(set.is_late("heavy"));
+
+        set.poll();
+        assert!(set.late_sources().is_empty());
+        assert!(!set.is_late("heavy"));
+    }
+}

@@ -6,6 +6,9 @@ related: [../reference/troubleshooting.md, go-live.md, ../ambient/after-a-restar
 
 What lumap does by itself when the graphics card, the computer or lumap stops.
 
+In a live show, `B` always turns the wall black and `B` again brings it back, whatever is on the
+laptop's screen. Held `B`, `Space` and `Escape` keys do not repeat.
+
 Find what happened. Do the last column first.
 
 | What happened | What lumap does by itself | What you see | What you do |
@@ -38,7 +41,7 @@ show the desktop.
 ## The picture stutters
 
 The line at the bottom of the live screen says *Smooth*, or how many pictures were missed in the last minute and what is
-heavy.
+heavy. When one source keeps falling behind, the line names it as `<Name> is slow here` with a **Lighter** button beside it.
 
 1. Close other programs: browsers with video, games, screen recorders.
 2. Plug a laptop in.

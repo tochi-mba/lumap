@@ -53,9 +53,14 @@ an address such as `/cue/go` under *Details: any camera address*. Press *Learn a
    the one that names another sign it saw, or *Do it again*. Nothing is tied to anything before you
    say so, and Undo takes it back.
 
-Nothing in the show answers a zone or a sign meanwhile. *Cancel camera learn* ends it, and so does
+Nothing in the show answers a zone or a sign meanwhile, except that letting go of a sign or zone
+that is holding Blackout still lifts it. *Cancel camera learn* ends it, and so does
 going live. It also waits for your hands while *Try your hands* is open. The camera cannot be taught
-to start a recording: use R or the Recording card. Any parameter's right-click menu has *Camera
+to start a recording: use R or the Recording card. Existing saved hand-sign recording ties stay
+blocked. Blackout cannot be taught as a fader (older fader ties are read as switches, on at 0.5 and
+off below 0.35). Hand signs cannot black the wall out unless *A hand sign may black the wall out* is
+ticked (older shows that already had one open with it ticked). A Blackout pressed by a person is
+never ended by a hand sign, a zone or a stopped camera. Any parameter's right-click menu has *Camera
 Learn (zone / gesture)* for the same thing; you teach it on the *Camera* card. Each mapping is listed with *Forget*.
 
 **What can go wrong.** Zones need only the camera; gestures need the hand models above. A zone

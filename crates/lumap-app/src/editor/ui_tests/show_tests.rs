@@ -196,8 +196,11 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
     click(&mut h, "Cancel countdown");
     assert!(h.state().editor.countdown.is_none());
     assert_eq!(h.state().editor.cues.current, None);
-    // Again: GO NOW does not wait for it.
+    // Again: GO NOW does not wait for it. Clear last_go after re-arming to simulate time past
+    // the default GO guard before clicking GO NOW.
     click(&mut h, "GO");
+    h.state_mut().editor.last_go = None;
+    settle(&mut h);
     h.get_by_label_contains("GO NOW").click();
     settle(&mut h);
     assert!(h.state().editor.countdown.is_none());

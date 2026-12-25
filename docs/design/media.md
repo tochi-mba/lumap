@@ -60,7 +60,7 @@ films in it, unless it holds 25 or more pictures numbered in a row: that is a fi
 |---|---|---|
 | Choose files in a window | *Add media...* | On the selected surfaces. With a projector selected, on a new surface over its whole picture. With nothing selected, into the Library, or over the first projector's whole picture when it has no surfaces yet. |
 | Paste a picture or files you copied | `Ctrl+V`, or *Paste a picture or files* | The same. It works on Windows and Linux. It has not been tried on a Mac yet. |
-| Add a folder of numbered pictures as a film | *Add frame folder...*, also in the Library under *+ Add* > *Advanced* | The same |
+| Add a folder of numbered pictures as a film | *Add frame folder...*, also in the Library under *+ Add* > *Advanced* | The same. Pictures play in number order (2 before 10) |
 | Point content at another file | *Relink file...* in the content's menu | A photo can become a film |
 
 Hold the pointer over *Add media...* to read where the files will go.

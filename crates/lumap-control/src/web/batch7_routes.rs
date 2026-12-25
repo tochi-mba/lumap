@@ -410,6 +410,20 @@ pub(super) fn dispatch_companion_mcp(
             return;
         }
     };
+    let client_hint = meta
+        .header("X-Lumap-Lab-Client")
+        .or_else(|| meta.header("User-Agent"));
+    // Record the keyed profile backing this token, not a narrower `?profile=` query, so revoking
+    // the assistant always rotates the real key it presented.
+    if let Some(keyed_profile) = keyed {
+        served
+            .mcp_gate
+            .record_seen(keyed_profile, client_hint, unix_secs());
+    }
+    if served.mcp_gate.is_paused() && mcp_route::is_mutating_call(body, profile) {
+        let _ = request.respond(mcp_route::paused_reply(body));
+        return;
+    }
     let answer = mcp_route::respond(
         body,
         snapshot,
@@ -569,14 +583,113 @@ fn dispatch_crowd_watch(
     super::send_http_text(request, parsed.status, parsed.mime, parsed.body, set_cookie);
 }
 
-/// What ends an event stream: its remembered `phone` removed, or a **Party's over** after the
-/// `party_at`th for a guest or game link (the count [`resolve_caller_at`] read before it
-/// checked the caller's token).
+pub(super) fn hook_secret_from(meta: &RequestMeta) -> Option<String> {
+    if let Some(s) = meta
+        .header("X-Webhook-Secret")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(s.to_string());
+    }
+    if let Some(auth_val) = meta.header("Authorization") {
+        let trimmed = auth_val.trim();
+        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
+            let tok = trimmed[7..].trim();
+            if !tok.is_empty() {
+                return Some(tok.to_string());
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn dispatch_inbound_hook(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    body: String,
+) {
+    let hook_id = meta.path().strip_prefix("/api/hook/").unwrap_or("").trim();
+    if hook_id.is_empty() || hook_id.contains('/') {
+        super::send_http_text(
+            request,
+            400,
+            "application/json",
+            r#"{"error":"invalid hook id"}"#.into(),
+            None,
+        );
+        return;
+    }
+    let payload_json = if body.trim().is_empty() {
+        "{}".to_string()
+    } else {
+        body
+    };
+    let _ = served.tx.send(super::RemoteCommand::InboundHook {
+        hook_id: hook_id.to_string(),
+        secret: hook_secret_from(meta),
+        payload_json,
+    });
+    served.wake.notify();
+    super::send_http_text(
+        request,
+        202,
+        "application/json",
+        r#"{"ok":true}"#.into(),
+        None,
+    );
+}
+
+/// Resolves the caller strictly from the `Cookie` header (ignoring `?token=` query params) so
+/// `GET /?token=<guest>` never overwrites a higher-role or paired phone's 180-day cookie.
+pub(super) fn cookie_for_index_request(
+    auth: &RemoteAuth,
+    phones: &PhoneStore,
+    headers: &[(String, String)],
+    url: &str,
+    now: u64,
+) -> Option<String> {
+    let offered = auth.query_role(url)?;
+    let cookie_only: Vec<(String, String)> = headers
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case("Cookie"))
+        .cloned()
+        .collect();
+    if !cookie_only.is_empty() {
+        let (has_role, has_phone, _) = resolve_caller_at(auth, phones, &cookie_only, "/", now);
+        if let Some(current) = has_role {
+            let current_rank = auth::role_rank(current);
+            let offered_rank = auth::role_rank(offered);
+            // Keep any higher role, and never replace a paired phone's 180-day cookie with a
+            // same-role unremembered QR link.
+            if offered_rank < current_rank || (has_phone.is_some() && offered_rank <= current_rank)
+            {
+                return None;
+            }
+        }
+    }
+    Some(auth.session_cookie_for(offered))
+}
+
+/// True when the request is `POST /api/notify` presenting the dedicated notify-only token header.
+pub(super) fn is_notify_only_authorized(
+    auth: &RemoteAuth,
+    headers: &[(String, String)],
+    method: &str,
+    path: &str,
+) -> bool {
+    method == "POST" && path == "/api/notify" && auth.matches_notify_header(headers)
+}
+
+/// What ends an event stream: its remembered `phone` removed, a **Party's over** after the
+/// `party_at`th for a guest or game link, or its role's link ended via **End this link**.
 #[must_use]
 pub(super) fn stream_phone_guard(
+    auth: &Arc<RemoteAuth>,
     phones: &Arc<PhoneStore>,
     phone: Option<&KnownPhoneSummary>,
+    role: RemoteRole,
     party_at: u64,
 ) -> super::stream::StreamGuard {
-    super::stream::StreamGuard::new(phones, phone, party_at)
+    super::stream::StreamGuard::new(auth, phones, phone, role, party_at)
 }

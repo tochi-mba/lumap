@@ -212,3 +212,85 @@ test('the running cue stays in view, unless a person is looking through the list
   await h.clock.advance(6100);
   assert.equal(list.scrollTop, 1025, 'and then it follows again');
 });
+
+test('a plain tap on Master or the show-position bar sends nothing, while a drag does', async () => {
+  const h = load();
+  await h.push('state', running({ cues: [{ id: 'q1', name: 'One', fade: 1 }], current: 0, transport: { paused: false, position: 2, length: 20 } }));
+  const before = h.posts().length;
+  const bar = h.$('transport-position');
+  fire(bar, 'pointerdown', { clientX: 50 });
+  bar.value = '15';
+  fire(bar, 'input');
+  fire(bar, 'change');
+  fire(bar, 'pointerup', { clientX: 52 });
+  assert.equal(h.posts().length, before, 'plain tap must not seek');
+
+  fire(bar, 'pointerdown', { clientX: 50 });
+  fire(bar, 'pointermove', { clientX: 80 });
+  bar.value = '12';
+  fire(bar, 'input');
+  fire(bar, 'change');
+  fire(bar, 'pointerup', { clientX: 80 });
+  assert.ok(h.posts().some(([url, body]) => url === '/api/param' && body.address === '/cue/seek'), 'drag must seek');
+
+  const masterBefore = h.posts().length;
+  const master = h.$('master');
+  fire(master, 'pointerdown', { clientX: 10 });
+  master.value = '0.2';
+  fire(master, 'input');
+  fire(master, 'pointerup', { clientX: 12 });
+  assert.equal(h.posts().length, masterBefore, 'plain tap on master must not send');
+  fire(master, 'pointerdown', { clientX: 10 });
+  fire(master, 'pointermove', { clientX: 40 });
+  master.value = '0.4';
+  fire(master, 'input');
+  fire(master, 'pointerup', { clientX: 40 });
+  assert.ok(h.posts().some(([url, body]) => url === '/api/param' && body.address === '/show/master'), 'drag on master must send');
+});
+
+test('after Stop all, Full and Show see the stopped clock and Take it back button', async () => {
+  const h = load();
+  await h.push('state', running({
+    current: null,
+    transport: null,
+    go: { next: 0, back: null, running: false },
+    params: {
+      ...showState().params,
+      '/cue/stopped_at': 102,
+      '/cue/take_back_remaining': 9,
+    },
+  }));
+  const btn = h.$('take-back');
+  assert.ok(btn, 'Take it back button is created');
+  assert.equal(btn.hidden, false);
+  assert.equal(btn.textContent, 'Take it back');
+  assert.equal(h.$('transport-card').hidden, false);
+  assert.equal(h.$('transport-time').textContent, '1:42');
+  assert.equal(h.$('transport-now').textContent, 'Stopped at 1:42. Take it back?');
+
+  h.tap(btn);
+  await settle();
+  const last = h.posts().at(-1);
+  assert.equal(last[0], '/api/param');
+  assert.equal(last[1].address, '/cue/take_back');
+  assert.equal(last[1].value, true);
+
+  // When the 10 s window ends, Take it back hides while the stopped clock stays visible.
+  await h.push('patch', { gone: ['/cue/take_back_remaining'] });
+  assert.equal(btn.hidden, true);
+  assert.equal(h.$('transport-now').textContent, 'Stopped at 1:42.');
+  assert.equal(h.$('transport-time').textContent, '1:42');
+
+  // Guest and Game roles never see Take it back even if params were somehow present.
+  for (const role of ['room', 'guest', 'game']) {
+    const other = load({ search: `?role=${role}` });
+    await other.push('state', showState({
+      role,
+      transport: null,
+      go: { next: 0, back: null, running: false },
+      params: { '/cue/stopped_at': 102, '/cue/take_back_remaining': 9 },
+    }));
+    const otherBtn = other.$('take-back');
+    assert.ok(!otherBtn || otherBtn.hidden || otherBtn.classList.contains('role-off'), role);
+  }
+});

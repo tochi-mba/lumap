@@ -116,6 +116,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 );
                 ui.separator();
             }
+            slow_look_notice(ui, editor);
             let lagging = editor.sources.lagging_videos();
             if let Some((worst_id, worst_s)) = lagging.first() {
                 let tip: String = lagging
@@ -131,6 +132,21 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 ui.separator();
             }
             if crate::editor::trouble_marks::status(ui, editor) {
+                ui.separator();
+            }
+            if crate::editor::panels::show_mode::osc_refused_ui::status(ui, editor) {
+                ui.separator();
+            }
+            if crate::editor::shortcuts::live_keys::is_live_sound_muted(ui.ctx()) {
+                ui.label(
+                    RichText::new(crate::editor::shortcuts::live_keys::LIVE_MUTED_TEXT)
+                        .color(crate::theme::WARNING)
+                        .small(),
+                );
+                ui.separator();
+            }
+            if let Some(mark) = editor.autosave_status_mark() {
+                ui.label(RichText::new(mark).color(crate::theme::WARNING).small());
                 ui.separator();
             }
             let selected = editor.selected_surfaces();
@@ -314,8 +330,58 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
             tip.push_str("\nHeaviest sources: ");
             tip.push_str(&list.join(", "));
         }
+        let late = editor.sources.late_sources();
+        if !late.is_empty() {
+            let list: Vec<String> = late.iter().map(|id| slow_source_name(editor, id)).collect();
+            tip.push_str("\nSlow here: ");
+            tip.push_str(&list.join(", "));
+        }
         ui.label(tip);
     });
+}
+
+fn slow_source_name(editor: &Editor, id: &str) -> String {
+    match editor.project.source(id).map(|s| &s.kind) {
+        Some(lumap_core::project::SourceKind::Generator { pattern, .. }) => {
+            pattern.label().to_string()
+        }
+        Some(lumap_core::project::SourceKind::Screen(share)) if !share.called.is_empty() => {
+            share.called.clone()
+        }
+        _ => id.to_string(),
+    }
+}
+
+/// Shows the first late source (``"<Name> is slow here"``) with a safe "Lighter" step-down button.
+fn slow_look_notice(ui: &mut egui::Ui, editor: &Editor) {
+    let late = editor.sources.late_sources();
+    let Some(id) = late.first() else {
+        return;
+    };
+    let name = slow_source_name(editor, id);
+    let tip = if late.len() == 1 {
+        format!("{name} is taking longer than a frame to draw here.")
+    } else {
+        let all: Vec<String> = late.iter().map(|s| slow_source_name(editor, s)).collect();
+        format!("Slow here: {}", all.join(", "))
+    };
+    ui.label(
+        RichText::new(format!("{name} is slow here"))
+            .color(crate::theme::WARNING)
+            .family(crate::theme::strong_family()),
+    )
+    .on_hover_text(tip);
+    let hover = if editor.show_mode {
+        "Reduce frame load safely while live (keeps the show running)."
+    } else {
+        "Step this source down to draw lighter here."
+    };
+    if ui.small_button("Lighter").on_hover_text(hover).clicked() {
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(egui::Id::unique("lumap.lighter_source"), id.clone());
+        });
+    }
+    ui.separator();
 }
 
 /// "Camera moved N px since the scan", with safe recovery choices. Quiet when it has not.
@@ -472,5 +538,74 @@ mod tests {
         h.get_by_label("OSC off").click();
         h.run_steps(1);
         assert!(h.state().actions.open_control_tab);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn refused_osc_shows_in_status_bar_and_opens_list() {
+        let mut editor = Editor::new(demo_project(), None);
+        let server = lumap_control::OscServer::bind("127.0.0.1:0").unwrap();
+        let addr = server.local_addr();
+        editor.osc = Some(server);
+        let client = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let pkt =
+            lumap_control::feedback::OscFeedback::encode_patch(&lumap_core::params::ParamPatch {
+                address: lumap_core::params::ParamAddress::parse("/surfce/door/opacity").unwrap(),
+                value: lumap_core::params::ParamValue::Number(0.5),
+            })
+            .unwrap();
+        client.send_to(&pkt, addr).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        while editor.osc_refused_count() == 0 && Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            editor.poll_osc();
+        }
+        assert_eq!(editor.osc_refused_count(), 1);
+        let rig = StatusRig {
+            editor,
+            canvas: CanvasState::default(),
+            pace: crate::editor::pace::Pace::default(),
+            banner: crate::update::flow::Banner::None,
+            moved: crate::editor::moved::Watch::default(),
+            actions: Actions::default(),
+            cpu: None,
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 120.0))
+            .build_ui_state(
+                |ui, r: &mut StatusRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let sctx = StatusBarCtx {
+                        editor: &r.editor,
+                        canvas: &r.canvas,
+                        pace: &r.pace,
+                        now: Instant::now(),
+                        banner: &r.banner,
+                        moved: &r.moved,
+                        keeping_room: false,
+                        workspace: Workspace::Design,
+                        selection: &Selection::None,
+                        info_hint: None,
+                        cpu: None,
+                    };
+                    status_bar(ui, &sctx, &mut r.actions);
+                    crate::editor::panels::show_mode::osc_refused_ui::window(
+                        ui.ctx(),
+                        &mut r.editor,
+                    );
+                },
+                rig,
+            );
+        h.run_steps(2);
+        let expected =
+            "1 OSC message refused. Last: /surfce/door/opacity is not an address lumap knows";
+        assert!(h.query_by_label(expected).is_some());
+        h.get_by_label(expected).click();
+        h.run_steps(2);
+        assert!(h.query_by_label("Refused OSC messages").is_some());
     }
 }

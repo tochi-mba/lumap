@@ -15,7 +15,11 @@ use crate::theme;
 use eframe::egui::{self, RichText};
 use lumap_core::project::{CameraKind, CameraSlot};
 use lumap_sources::camera_hub::Reason;
-use lumap_sources::live_input::camera::CameraCredentials;
+use lumap_sources::live_input::camera::{
+    clear_camera_cert_warning, pending_cert_warning, redact_url, trust_pending_camera_cert_anyway,
+    CameraCredentials, CertDecision, CERT_STOP, CERT_USE_ANYWAY, REDIRECT_REFUSED_MSG,
+    STORE_TIMEOUT_MSG,
+};
 use std::collections::BTreeMap;
 
 /// Keeps the password in this computer's own password store.
@@ -26,6 +30,10 @@ pub const FORGET: &str = "Forget password";
 pub const USE: &str = "Use this password";
 /// Sends the camera what lumap has once more.
 pub const AGAIN: &str = "Try it again";
+/// Shows the redirect target when a camera sent lumap elsewhere.
+pub const SHOW_ADDRESS: &str = "Show the address";
+/// Hides the redirect target again.
+pub const HIDE_ADDRESS: &str = "Hide the address";
 
 const LIVE: &str = "You can change this when the show is over.";
 const TYPE_FIRST: &str = "Type the password first.";
@@ -126,6 +134,23 @@ pub fn row(
 ) {
     if !matches!(slot.kind, CameraKind::WifiCam { .. }) {
         return;
+    }
+    let key = slot.hub_key();
+    let health = hub.health(&key);
+    if health.detail.contains(REDIRECT_REFUSED_MSG) {
+        redirect_warning(ui, slot, &health.detail);
+    } else if health.detail.contains(STORE_TIMEOUT_MSG) {
+        ui.add(
+            egui::Label::new(
+                RichText::new(STORE_TIMEOUT_MSG)
+                    .color(theme::WARNING)
+                    .small(),
+            )
+            .wrap(),
+        );
+    }
+    if let CameraKind::WifiCam { url, .. } = &slot.kind {
+        cert_warning(ui, 0, url, &slot.name);
     }
     if wants_one(editor, hub, slot) {
         asks(ui, editor, hub, drafts, (slot, editing));
@@ -301,4 +326,61 @@ fn username_of(slot: &CameraSlot) -> String {
 
 fn small(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
+}
+
+/// Extracts a redacted redirect destination from `detail`, if present.
+fn redirect_target(detail: &str) -> Option<String> {
+    let after = detail.split_once("-> ")?.1;
+    let end = after.find(')').unwrap_or(after.len());
+    let target = after[..end].trim();
+    (!target.is_empty()).then(|| redact_url(target))
+}
+
+fn redirect_warning(ui: &mut egui::Ui, slot: &CameraSlot, detail: &str) {
+    ui.add(
+        egui::Label::new(
+            RichText::new(REDIRECT_REFUSED_MSG)
+                .color(theme::WARNING)
+                .small(),
+        )
+        .wrap(),
+    );
+    let id = egui::Id::unique("lumap-camera-redirect-show").with(&slot.id);
+    let mut showing = ui.data_mut(|d| d.get_temp::<bool>(id).unwrap_or(false));
+    let label = if showing { HIDE_ADDRESS } else { SHOW_ADDRESS };
+    let button = ui.small_button(label);
+    if theme::named(button, &format!("{label}: {}", slot.name)).clicked() {
+        showing = !showing;
+        ui.data_mut(|d| d.insert_temp(id, showing));
+    }
+    if showing {
+        let addr = redirect_target(detail).unwrap_or_else(|| match &slot.kind {
+            CameraKind::WifiCam { url, .. } => redact_url(url),
+            _ => String::new(),
+        });
+        if !addr.is_empty() {
+            small(ui, &addr);
+        }
+    }
+}
+
+fn cert_warning(ui: &mut egui::Ui, scope: u64, url: &str, name: &str) {
+    let Some(CertDecision::Changed { message, .. }) = pending_cert_warning(scope, url) else {
+        return;
+    };
+    ui.add(egui::Label::new(RichText::new(message).color(theme::WARNING).small()).wrap());
+    ui.horizontal_wrapped(|ui| {
+        let accept = ui.small_button(CERT_USE_ANYWAY);
+        if theme::named(accept, &format!("{CERT_USE_ANYWAY}: {name}")).clicked()
+            && !refuse_all_but_a_person(ui.ctx())
+        {
+            let _ = trust_pending_camera_cert_anyway(scope, url);
+        }
+        let stop = ui.small_button(CERT_STOP);
+        if theme::named(stop, &format!("{CERT_STOP}: {name}")).clicked()
+            && !refuse_all_but_a_person(ui.ctx())
+        {
+            clear_camera_cert_warning(scope, url);
+        }
+    });
 }

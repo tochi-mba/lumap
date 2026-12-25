@@ -27,6 +27,7 @@ mod actioncam_rtp;
 mod actioncam_tally;
 mod actioncam_wire;
 mod allowed;
+mod cert_trust;
 mod controls;
 #[cfg(target_os = "windows")]
 mod controls_win;
@@ -66,6 +67,11 @@ pub use actioncam::{
 pub use allowed::{
     addresses_of, addresses_with_announced, allow_only, refusal, refused, WAITING_FOR_YOU,
 };
+pub use cert_trust::{
+    check_camera_cert, clear_camera_cert_warning, export_pins, fingerprint_der, forget_camera_cert,
+    import_pins, pending_cert_warning, trust_camera_cert_anyway, trust_pending_camera_cert_anyway,
+    CertDecision, CertTrustStore, CERT_CHANGED_MSG, CERT_STOP, CERT_USE_ANYWAY,
+};
 pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperControls};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
@@ -80,6 +86,7 @@ pub use netcam::{
 pub use netcam_discover::{
     discover_lan_cameras, discover_lan_cameras_with_window, DiscoveredLanCamera,
 };
+pub use netcam_moves::REDIRECT_REFUSED_MSG;
 pub use netcam_probe::{
     probe_camera, probe_camera_with_config, PortCheck, PortState, ProbeCandidate, ProbeConfig,
     ProbePreview, ProbeReport,
@@ -92,6 +99,7 @@ pub use remembered::{
     ask_store_again, forget_password, keep_password, kept_places, name_of, password_news,
     password_state, place_of, places_of, probe_remembered, try_password_again, use_store,
     PasswordNews, PasswordState, PasswordStore, PASSWORD_REFUSED_MSG, STORE_SILENT_MSG,
+    STORE_TIMEOUT, STORE_TIMEOUT_MSG,
 };
 pub use reopen::{
     Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,

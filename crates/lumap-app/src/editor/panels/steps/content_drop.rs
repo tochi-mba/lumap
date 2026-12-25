@@ -16,10 +16,15 @@ use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
 use lumap_session::state::tool_stage::ToolKind;
 use std::sync::Arc;
 
+mod empty;
+pub(in crate::editor) use empty::{apply_tile_on_new_surface, FULL_FRAME};
+
 /// Tag shown on tiles targeting one surface.
 pub const TAG_ONE_SURFACE: &str = "one surface";
 /// Tag shown on tiles targeting the whole projector.
 pub const TAG_WHOLE_PROJECTOR: &str = "whole projector";
+/// Canonical shelf name for a person's own things in the Library (audit C27).
+pub const OWNED_SHELF: &str = "In this show";
 
 /// Where content made by `+ Add` goes.
 pub(super) fn place_added(editor: &mut Editor, id: &str) {
@@ -439,7 +444,7 @@ pub(super) fn render_media_section(
     );
     if !media.is_empty() || show_cam || show_screen || query.is_empty() {
         shown_any = true;
-        crate::theme::section_header(ui, "In this show");
+        crate::theme::section_header(ui, OWNED_SHELF);
         if media.is_empty() {
             ui.label(
                 RichText::new("Nothing of yours here yet. Drag a photo or a film from a folder onto a surface, or press Add media.")
@@ -693,6 +698,11 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
         let Some(sid) =
             crate::editor::room_canvas::surface_at_in_view(editor, &canvas.seen_from, c)
         else {
+            if rect.contains(pos) {
+                if let Some(out) = super::map::current_projector(editor, canvas) {
+                    empty::drop_on_empty_room(ctx, editor, &out, pos);
+                }
+            }
             return;
         };
         ctx.layer_painter(egui::LayerId::new(
@@ -723,6 +733,9 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
             })
             .map(|s| (s.id.clone(), s.warp.clone()))
         else {
+            if rect.contains(pos) {
+                empty::drop_on_empty_canvas(ctx, editor, &out, rect, p);
+            }
             return;
         };
         let outline = surface_outline(&map, &warp);

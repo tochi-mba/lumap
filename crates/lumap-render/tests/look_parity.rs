@@ -86,7 +86,7 @@ fn a_moved_look_keeps_its_tint_its_music_and_its_shape() {
         tinted.color = [1.0, 0.45, 0.1, 0.5];
         assert_same(&painter, &tinted);
         let mut between_beats = tinted;
-        between_beats.pulse.env = 0.8;
+        between_beats.pulse.bass = 0.8;
         assert_ne!(
             between_beats.by_processor(),
             tinted.by_processor(),

@@ -378,10 +378,11 @@ Xbox controller cannot tell that it is shaken.</li>
 <code>/source/&lt;id&gt;/intensity</code> (0 to 1, 0.75 when not given), <code>/source/&lt;id&gt;/audio_react</code> (how far
 the music moves it, 0 to 1, 0.5 when not given), <code>/source/&lt;id&gt;/respect_clutter</code> (stay off the
 scan's keep-dark clutter, on when not given) and <code>/source/&lt;id&gt;/camera_react</code> (let the live
-camera add to an effect that works without it, off when not given). They are there for the
-effects that read them, whose content panel shows them as <em>Intensity</em>, <em>Audio reactivity</em>,
+camera add to an effect that works without it, off when not given). They are there for every room effect, whose content panel shows them as <em>Intensity</em>, <em>Audio reactivity</em>,
 <em>Respect keep-dark clutter</em> and <em>Live camera reaction</em>, each with a <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI learn</a> button, under badges
-for the scan layers the effect reads. An effect shows only the settings it uses.</p>
+for the scan layers the effect reads. An effect shows only the settings it uses, with a short hover
+hint saying what each one changes. A negative or non-finite <em>Speed</em> is clamped so every room effect
+holds still instead of running backwards.</p>
 <p>Five effects are simulations that run from the scan and answer to the room.
 For all of them, <em>Intensity</em> sets how much there is and how bright, <em>Audio reactivity</em> how
 strongly they answer the music, and with <em>Respect keep-dark clutter</em> on (the default) nothing of
@@ -501,7 +502,12 @@ room</a>, each one does something of its own, in the colour of its light:</p>
 walks is put a little ahead of them and trails behind like smoke, and balls turn away just before they
 touch you. The soft pool of light on a dark wall takes the colours of the tint, but it always reads as
 bright to the camera as before, because the camera needs that light to find your shadow. With no
-camera watching there is no pool.</p>
+camera watching there is no pool. To keep bright effect light off people and faces, <em>Shadow fill</em> and
+<em>Shadow monsters</em> hold a person's shadow <a class="term" data-term="mask" href="masks-and-pins.html">mask</a> briefly through dropped camera frames (about 0.4 s in
+real time, avoiding rapid flicker) and strip effect light inside the shadow grown by a safety margin
+(about 3 cm on a typical wall projection), leaving no pixel there brighter than the steady backlight
+pool (or black when there is no backlight). When two projectors reach the same spot, the second does
+not yet coordinate with the first projector's shadow.</p>
 <h2 id="christmas-room">Christmas room <a class="heading-link" href="#christmas-room" aria-label="Link to: Christmas room"><span aria-hidden="true">#</span></a></h2>
 <p><em>Christmas room</em> dresses your own room in light. Strings of small lights run along the shelves, round
 the door and the picture frames, and hang in curves between them. Garlands and icicles hang from the
@@ -533,7 +539,9 @@ the overgrowth. <em>Tint</em> changes it, and <em>Reset colour</em> in its right
 effect already saved in a show keeps the colour it has. If you pick another <em>Effect</em> for a source
 whose colour you never changed, the colour changes with it.</p>
 <p>With music, big moments such as a bloom, a drop on the water or a wave of gold come on the beat at
-any <em><a class="term" data-term="audio-reactivity" href="#settings-and-the-physics-effects">Audio reactivity</a></em> above 0. That setting decides how big they are.</p>
+any <em><a class="term" data-term="audio-reactivity" href="#settings-and-the-physics-effects">Audio reactivity</a></em> above 0. That setting decides how big they are. Room effects share the same
+beat gate as looks, so they answer at most three beats a second and their bar energy eases instead
+of stepping at bar lines or silence.</p>
 <p><em><a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a></em> flash one after another across the room, and each lights the ledge it sits on.
 About every twenty seconds a ring of light runs out <a class="term" data-term="across-the-whole-room" href="whole-room.html">across the whole room</a>, on the bar when music
 plays: every edge it passes flares and cools down behind it, and every firefly on its way blazes up.</p>

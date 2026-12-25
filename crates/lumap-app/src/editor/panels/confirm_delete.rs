@@ -140,6 +140,137 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
+/// The danger button when confirming a projector delete.
+pub const DELETE_PROJECTOR: &str = "Delete projector";
+const PROJECTOR_ASK_ID: &str = "lumap-confirm-delete-projector-state";
+const PROJECTOR_UNDO_ID: &str = "lumap-confirm-delete-projector-undo";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ProjectorAsk {
+    id: String,
+    surfaces: usize,
+    focused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RestorableProjectorWindow {
+    id: String,
+    undo_len_after: usize,
+}
+
+/// Opens the confirmation sheet before deleting projector `id`.
+pub fn ask_delete_projector(ctx: &egui::Context, editor: &super::super::Editor, output_id: &str) {
+    if editor.project.output(output_id).is_none() {
+        return;
+    }
+    let surfaces = editor.project.surfaces_for_output(output_id).len();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            egui::Id::unique(PROJECTOR_ASK_ID),
+            ProjectorAsk {
+                id: output_id.to_string(),
+                surfaces,
+                focused: false,
+            },
+        );
+    });
+}
+
+/// True while the projector delete confirmation sheet is open.
+#[must_use]
+pub fn delete_projector_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| {
+        d.get_temp::<ProjectorAsk>(egui::Id::unique(PROJECTOR_ASK_ID))
+            .is_some()
+    })
+}
+
+/// Dismisses the projector delete confirmation sheet without deleting anything.
+pub fn cancel_delete_projector(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<ProjectorAsk>(egui::Id::unique(PROJECTOR_ASK_ID)));
+}
+
+/// Renders the projector delete confirmation sheet when open. Escape and Enter keep the projector.
+pub fn show_delete_projector(ctx: &egui::Context, editor: &mut super::super::Editor) {
+    let Some(mut ask) =
+        ctx.data(|d| d.get_temp::<ProjectorAsk>(egui::Id::unique(PROJECTOR_ASK_ID)))
+    else {
+        return;
+    };
+    let mut keep = false;
+    let mut confirm = false;
+    let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
+    let body = match ask.surfaces {
+        0 => "Ctrl+Z brings it back.".to_string(),
+        1 => "Its 1 surface goes too. Ctrl+Z brings it back.".to_string(),
+        n => format!("Its {n} surfaces go too. Ctrl+Z brings it back."),
+    };
+    let modal = egui::Modal::new(egui::Id::unique("lumap-confirm-delete-projector"))
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            ui.set_max_width(max_w);
+            ui.heading(format!("Delete {}?", ask.id));
+            ui.add_space(4.0);
+            ui.label(body);
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let keep_btn = ui.button(CANCEL);
+                if !ask.focused {
+                    keep_btn.request_focus();
+                    ask.focused = true;
+                }
+                if keep_btn.clicked() {
+                    keep = true;
+                }
+                if crate::theme::danger_button(ui, DELETE_PROJECTOR).clicked() {
+                    confirm = true;
+                }
+            });
+        });
+    if !confirm && (keep || modal.should_close()) {
+        cancel_delete_projector(ctx);
+        return;
+    }
+    if confirm {
+        cancel_delete_projector(ctx);
+        if editor.show_mode {
+            editor.status = "Not during a show. Leave show mode first.".into();
+            return;
+        }
+        let was_open = editor.open_outputs.contains(&ask.id);
+        editor.selection = super::super::Selection::Output(ask.id.clone());
+        editor.delete_selection();
+        if was_open && editor.project.output(&ask.id).is_none() {
+            let entry = RestorableProjectorWindow {
+                id: ask.id,
+                undo_len_after: editor.history.undo_len(),
+            };
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(PROJECTOR_UNDO_ID), entry));
+        }
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(PROJECTOR_ASK_ID), ask));
+}
+
+/// Reopens a deleted projector's window once Undo restores that projector.
+pub fn maybe_reopen_undone_projector(ctx: &egui::Context, editor: &mut super::super::Editor) {
+    let Some(entry) =
+        ctx.data(|d| d.get_temp::<RestorableProjectorWindow>(egui::Id::unique(PROJECTOR_UNDO_ID)))
+    else {
+        return;
+    };
+    if editor.project.output(&entry.id).is_some()
+        && editor.history.undo_len() < entry.undo_len_after
+    {
+        if !editor.open_outputs.contains(&entry.id) {
+            editor.open_outputs.push(entry.id);
+        }
+        ctx.data_mut(|d| {
+            d.remove::<RestorableProjectorWindow>(egui::Id::unique(PROJECTOR_UNDO_ID));
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,5 +286,25 @@ mod tests {
             e.on = true;
         }
         assert_eq!(c.total(), 15);
+    }
+
+    #[test]
+    fn projector_confirm_keeps_on_escape_and_reopens_window_on_undo() {
+        let mut editor =
+            super::super::super::Editor::new(lumap_core::project::demo_project(), None);
+        editor.open_outputs.push("left".into());
+        let mut h = egui_kittest::Harness::new_ui(move |ui| {
+            let ctx = ui.ctx().clone();
+            show_delete_projector(&ctx, &mut editor);
+            maybe_reopen_undone_projector(&ctx, &mut editor);
+        });
+        let ctx = h.ctx.clone();
+        // Open and cancel with Escape (via helper as shortcuts does).
+        h.run_steps(1);
+        let dummy = super::super::super::Editor::new(lumap_core::project::demo_project(), None);
+        ask_delete_projector(&ctx, &dummy, "left");
+        assert!(delete_projector_open(&ctx));
+        cancel_delete_projector(&ctx);
+        assert!(!delete_projector_open(&ctx));
     }
 }

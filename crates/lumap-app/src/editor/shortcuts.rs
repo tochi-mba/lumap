@@ -4,24 +4,12 @@ use super::{panels, LumapApp, Pending, Selection};
 use eframe::egui;
 use std::time::{Duration, Instant};
 
-/// Active modal layer checked in strict top-to-bottom precedence for Esc & shortcut blocking.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ActiveModal {
-    Recovery,
-    PendingChanges,
-    LiveClose,
-    Palette,
-    Help,
-    Settings,
-    SaveMapping,
-    GoLive,
-    Party,
-    GameKit,
-    DeleteRoom,
-    Files,
-    ScanSheet,
-    MovedWizard,
-}
+#[path = "live_keys.rs"]
+pub(super) mod live_keys;
+#[path = "modal_escape.rs"]
+mod modal_escape;
+use modal_escape::is_confirmation_sheet;
+pub(crate) use modal_escape::ActiveModal;
 
 /// Keys pressed this frame.
 #[derive(Debug, Default, Clone, Copy)]
@@ -40,9 +28,12 @@ struct Shortcuts {
     go: bool,
     delete: bool,
     blackout: bool,
+    hands: bool,
     ambient: bool,
     mute: bool,
     record: bool,
+    mark_lyric: bool,
+    store_cue: bool,
     moment: bool,
     identify: bool,
     grid: bool,
@@ -65,51 +56,6 @@ struct Shortcuts {
 }
 
 impl LumapApp {
-    /// Returns the topmost open modal, or `None` when no blocking modal is active.
-    pub(crate) fn active_modal(&self) -> Option<ActiveModal> {
-        if self.editor.recovery.is_some() {
-            Some(ActiveModal::Recovery)
-        } else if self.editor.pending.is_some() {
-            Some(ActiveModal::PendingChanges)
-        } else if self.panels.live_close_open {
-            Some(ActiveModal::LiveClose)
-        } else if self.panels.palette.open {
-            Some(ActiveModal::Palette)
-        } else if self.panels.help {
-            Some(ActiveModal::Help)
-        } else if self.panels.settings_open {
-            Some(ActiveModal::Settings)
-        } else if self.panels.save_mapping_open {
-            Some(ActiveModal::SaveMapping)
-        } else if self.panels.golive {
-            Some(ActiveModal::GoLive)
-        } else if self.party.asks() {
-            Some(ActiveModal::Party)
-        } else if self.panels.game_kit.is_some() {
-            Some(ActiveModal::GameKit)
-        } else if self.panels.ask_delete_room.is_some() {
-            Some(ActiveModal::DeleteRoom)
-        } else if self.files.ask.is_some() {
-            Some(ActiveModal::Files)
-        } else if self.panels.scan_sheet && !self.editor.show_mode {
-            Some(ActiveModal::ScanSheet)
-        } else if self
-            .live
-            .moved_alert
-            .as_ref()
-            .is_some_and(|a| a.wizard_open)
-            || self
-                .panels
-                .moved_alert
-                .as_ref()
-                .is_some_and(|a| a.wizard_open)
-        {
-            Some(ActiveModal::MovedWizard)
-        } else {
-            None
-        }
-    }
-
     #[allow(clippy::too_many_lines)]
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
@@ -125,12 +71,13 @@ impl LumapApp {
         let typing = ctx.egui_wants_keyboard_input();
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
+        let game_show_ask_open = panels::golive::game_show_ask(ctx).is_some();
         if game_active {
             let up_launches = self
                 .editor
                 .builtin_game_kind()
                 .is_some_and(lumap_core::arcade::GameKind::up_launches);
-            let input = if typing {
+            let input = if typing || game_show_ask_open {
                 lumap_core::arcade::ArcadeInput::default()
             } else {
                 ctx.input_mut(|i| {
@@ -139,7 +86,8 @@ impl LumapApp {
                         || (up_launches
                             && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
                                 || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
-                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    // Game restart is a hold on the game's own button, never R.
+                    let restart = false;
                     lumap_core::arcade::ArcadeInput {
                         left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
                         right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
@@ -172,12 +120,17 @@ impl LumapApp {
             self.live.game_sfx.reap();
         }
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
+        let live = self.editor.show_mode;
+        let non_live_pressed = if live && !typing {
+            ctx.input(first_non_live_key)
+        } else {
+            None
+        };
         let mut k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
-        let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
         let prev_modal_key = egui::Id::unique("lumap-was-modal-open");
-        let active_modal = self.active_modal();
+        let active_modal = self.active_modal_in(ctx);
         let was_modal = ctx.data(|d| d.get_temp::<bool>(prev_modal_key).unwrap_or(false));
         if active_modal.is_none() {
             if was_modal {
@@ -195,11 +148,6 @@ impl LumapApp {
         } else if !was_modal {
             ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
         }
-        let restore_focus = |ctx: &egui::Context| {
-            // egui still blocks widgets behind the modal for this pass.
-            ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
-            ctx.request_repaint();
-        };
         // An open menu or list is on top of everything else. `read_keys` took the key, so egui
         // never sees it and would leave the menu open. Only the Escape is used up: every other
         // key of the same frame, Blackout's first of all, still acts below.
@@ -207,110 +155,17 @@ impl LumapApp {
             egui::Popup::close_all(ctx);
             k.escape = false;
         }
-        if k.escape {
-            if panels::dialogs::help_topics::is_sheet_open(ctx) {
-                panels::dialogs::help_topics::close_sheet(ctx);
-                restore_focus(ctx);
-                return;
-            }
-            match active_modal {
-                Some(ActiveModal::Help) => {
-                    self.panels.help = false;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::Settings) => {
-                    self.panels.settings_open = false;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::PendingChanges) => {
-                    if self.editor.pending == Some(Pending::Close) && self.editor.show_mode {
-                        self.live.close_of_show = super::live::CloseOfShow::Running;
-                    }
-                    self.editor.pending = None;
-                    self.panels.leave_home_after_pending = false;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::LiveClose) => {
-                    self.panels.live_close_open = false;
-                    self.panels.live_close_dont_ask = false;
-                    self.live.close_of_show = super::live::CloseOfShow::Running;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::GoLive) => {
-                    self.panels.golive = false;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::Party) => {
-                    self.party.open = false;
-                    panels::steps::controllers::party_over::forget(ctx);
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::GameKit) => {
-                    self.panels.game_kit = None;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::DeleteRoom) => {
-                    self.panels.ask_delete_room = None;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::Files) => {
-                    self.files.ask = None;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::SaveMapping) => {
-                    self.panels.save_mapping_open = false;
-                    self.panels.mapping_focus_pending = false;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::Palette) => {
-                    self.panels.palette.open = false;
-                    self.panels.palette.focus_pending = false;
-                    restore_focus(ctx);
-                    return;
-                }
-                Some(ActiveModal::MovedWizard) => {
-                    if let Some(alert) = &mut self.live.moved_alert {
-                        alert.wizard_open = false;
-                    }
-                    if let Some(alert) = &mut self.panels.moved_alert {
-                        alert.wizard_open = false;
-                    }
-                    return;
-                }
-                Some(ActiveModal::ScanSheet) => {
-                    if self
-                        .scan
-                        .as_ref()
-                        .is_none_or(lumap_session::scan::ScanSession::finished)
-                        && !self.live.closer.busy()
-                    {
-                        self.close_scan();
-                    }
-                    return;
-                }
-                Some(ActiveModal::Recovery) => return,
-                None => {
-                    if self.panels.output_popover_open || self.panels.lab.popover_open {
-                        self.panels.output_popover_open = false;
-                        self.panels.lab.popover_open = false;
-                        return;
-                    }
-                    if self.live.assistant.open {
-                        self.live.assistant.open = false;
-                        return;
-                    }
-                }
-            }
+        // Focused safe buttons ("Keep it" / "Close") make egui report `typing = true`; still let
+        // Escape close the confirmation sheet before an embedded viewport sees it.
+        if !k.escape
+            && typing
+            && active_modal.is_some_and(is_confirmation_sheet)
+            && ctx.input_mut(|i| consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            k.escape = true;
+        }
+        if k.escape && self.handle_modal_escape(ctx, active_modal, prev_modal_key) {
+            return;
         }
         if self.panels.first_light.is_some() && !live {
             // A page's button has the keyboard, which is not typing.
@@ -346,6 +201,54 @@ impl LumapApp {
             }
             return;
         }
+        // In a live show, Blackout (B) always works even over any open dialog or confirmation
+        // sheet (including when a focused safe button makes egui report `typing = true`).
+        // The game/show confirmation sheet also lets Blackout bypass when leaving a game for a
+        // show. Hold Space over confirmation sheets so it neither clicks the safe button nor leaks
+        // GO or a game launch into an embedded projector viewport.
+        let confirm_sheet = active_modal.is_some_and(is_confirmation_sheet);
+        let game_show_ask = active_modal == Some(ActiveModal::GameShowAsk);
+        if (live && confirm_sheet) || game_show_ask {
+            if !k.blackout
+                && ctx.input_mut(|i| consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B))
+            {
+                k.blackout = true;
+            }
+            ctx.input_mut(|i| {
+                i.events.retain(|ev| {
+                    !matches!(
+                        ev,
+                        egui::Event::Key {
+                            key: egui::Key::Space,
+                            ..
+                        }
+                    )
+                });
+            });
+            k.go = false;
+        }
+        if (live || game_show_ask) && k.blackout && (!typing || confirm_sheet) {
+            let clock = self.editor.sources.time();
+            self.editor.toggle_blackout(clock);
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
+        }
+        if live && !typing {
+            let over_confirm = active_modal.is_some_and(is_confirmation_sheet);
+            if !over_confirm {
+                if k.go {
+                    let clock = self.editor.sources.time();
+                    self.editor.cue_go_with_countdown(None, clock);
+                    live_keys::clear_non_live_key_notice(ctx);
+                }
+                if k.hands && !game_active {
+                    let clock = self.editor.sources.time();
+                    self.editor.toggle_hands(clock);
+                    live_keys::clear_non_live_key_notice(ctx);
+                }
+            }
+        }
         if modal_open {
             if k.help && !typing && active_modal == Some(ActiveModal::Help) {
                 self.panels.help = false;
@@ -353,13 +256,39 @@ impl LumapApp {
             // With the check before going live open, F10 again is its Go live button.
             if k.show && !live && active_modal == Some(ActiveModal::GoLive) {
                 self.panels.golive = false;
-                self.editor.enter_show_mode();
+                if self.editor.builtin_game_active() {
+                    panels::golive::ask_end_game_start_show(ctx);
+                } else {
+                    self.editor.enter_show_mode();
+                }
             }
             return;
         }
         if !typing && k.undo {
-            // In a live show this brings wiped paint back, and undoes nothing else.
-            self.editor.undo();
+            let clock = self.editor.sources.time();
+            if self.editor.can_take_stop_back(clock) {
+                // Ctrl+Z triggers *Take it back* within the 10 s window after *Stop all*.
+                self.editor.take_stop_back(clock);
+            } else {
+                // In a live show this brings wiped paint back, and undoes nothing else.
+                self.editor.undo();
+            }
+        }
+        let recovery_enter = !typing
+            && (self.editor.pending_crash_recovery().is_some()
+                || self.editor.stale_blackout_prompt_open())
+            && ctx.input_mut(|i| consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::Enter));
+        if recovery_enter {
+            if self.editor.pending_crash_recovery().is_some() {
+                let clock = self.editor.sources.time();
+                self.editor.accept_crash_recovery(clock);
+            } else {
+                self.editor
+                    .answer_stale_blackout(true, crate::recover::now_unix_secs());
+            }
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
         }
         if !typing && !live && k.redo {
             self.editor.redo();
@@ -388,6 +317,10 @@ impl LumapApp {
             self.panels.golive = true;
         }
         if k.escape {
+            if self.editor.pending_crash_recovery().is_some() {
+                self.editor.decline_crash_recovery();
+                return;
+            }
             if std::mem::take(&mut self.panels.try_hand.open) {
                 return;
             }
@@ -408,20 +341,25 @@ impl LumapApp {
             if !live && game_active && !self.editor.tool_stage_active() {
                 self.editor.stop_builtin_game();
             } else {
+                let had_tool = !live && self.editor.tool_stage_active();
                 self.editor.press_escape(now, Duration::from_secs(2));
+                if !live && !had_tool {
+                    self.editor.extra_selected.clear();
+                }
             }
         }
         if typing {
             return;
         }
-        // Show mode answers only GO, blackout, record, the big moment, help and Escape Escape (and
+        // Show mode answers only GO, blackout, hands, record, the big moment, help and Escape Escape (and
         // the ambient scene's keys): everything else could change, close or label what the
         // audience is looking at. In Design, Space is reserved for Space+drag canvas panning.
-        if k.go && (live || self.panels.workspace == panels::shell::Workspace::Perform) {
+        // Live Blackout and GO already ran above before the modal check.
+        if k.go && !live && self.panels.workspace == panels::shell::Workspace::Perform {
             let clock = self.editor.sources.time();
             self.editor.cue_go_with_countdown(None, clock);
         }
-        if k.blackout {
+        if k.blackout && !live {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
         }
@@ -434,48 +372,111 @@ impl LumapApp {
         // A dark scene still has the wall: the key sends it away too.
         if k.ambient && (self.editor.current_ambient_drawable() || self.editor.ambient.showing()) {
             self.editor.ambient_toggle();
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
         }
         if k.mute {
-            let on = !self.editor.project.ambient.sound;
-            self.editor.ambient_settings(|a| a.sound = on);
-            self.editor.status = format!("ambient sound {}", if on { "on" } else { "muted" });
+            if live {
+                live_keys::toggle_live_sound_mute(ctx, self);
+                live_keys::clear_non_live_key_notice(ctx);
+            } else {
+                let on = !self.editor.project.ambient.sound;
+                self.editor.ambient_settings(|a| a.sound = on);
+                self.editor.status = format!("ambient sound {}", if on { "on" } else { "muted" });
+            }
         }
         if k.record {
+            let was_active = self.record.active();
             self.record_key(now);
+            live_keys::apply_record_notice(self, was_active);
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
+        }
+        if k.mark_lyric {
+            let clock = self.editor.sources.time();
+            live_keys::mark_lyric(ctx, self, clock);
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
         }
         if k.moment {
             self.editor.press_moment(None, now);
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
         }
         if k.help {
             self.panels.help = !self.panels.help;
+            if live {
+                live_keys::clear_non_live_key_notice(ctx);
+            }
         }
         if live {
+            let live_acted = k.go
+                || k.blackout
+                || k.hands
+                || k.ambient
+                || k.mute
+                || k.record
+                || k.mark_lyric
+                || k.moment
+                || k.save
+                || k.undo
+                || recovery_enter
+                || k.help
+                || k.toggle_wall_sim
+                || k.escape;
+            if !live_acted {
+                if let Some(key) = non_live_pressed {
+                    live_keys::notice_non_live_key(ctx, key, now);
+                }
+            }
             return;
         }
-        self.handle_design_shortcuts(k, now);
+        self.handle_design_shortcuts(ctx, k, now);
     }
 
-    fn handle_design_shortcuts(&mut self, k: Shortcuts, now: Instant) {
-        if k.delete {
-            let deleted_vertex = if let (
-                Some(super::handles::Handle::Mask(v)),
-                Selection::Surface { id, mask: Some(mi) },
-            ) = (self.canvas.handles.active, self.editor.selection.clone())
-            {
-                if self.editor.selected_surfaces().len() <= 1
-                    && self.editor.delete_mask_vertex(&id, mi, v)
-                {
+    fn handle_delete_shortcut(&mut self, ctx: &egui::Context) {
+        let handled_vertex = if let (
+            Some(super::handles::Handle::Mask(v)),
+            Selection::Surface { id, mask: Some(mi) },
+        ) = (self.canvas.handles.active, self.editor.selection.clone())
+        {
+            if self.editor.selected_surfaces().len() <= 1 {
+                if self.editor.delete_mask_vertex(&id, mi, v) {
                     self.canvas.handles.active = None;
-                    true
-                } else {
-                    false
                 }
+                // Never fall through and delete the entire cut-out on a 3-point refusal.
+                true
             } else {
                 false
-            };
-            if !deleted_vertex {
+            }
+        } else {
+            false
+        };
+        if !handled_vertex {
+            if let Selection::Output(id) = self.editor.selection.clone() {
+                if self.editor.show_mode {
+                    self.editor.status = "Not during a show. Leave show mode first.".into();
+                } else {
+                    panels::confirm_delete::ask_delete_projector(ctx, &self.editor, &id);
+                }
+            } else {
                 self.editor.delete_selection();
             }
+        }
+    }
+
+    fn handle_design_shortcuts(&mut self, ctx: &egui::Context, k: Shortcuts, now: Instant) {
+        if k.delete {
+            self.handle_delete_shortcut(ctx);
+        }
+        if k.store_cue {
+            let name = self.panels.cue_name.clone();
+            self.editor.store_cue(&name, self.panels.cue_fade);
+            self.panels.cue_name.clear();
         }
         if k.duplicate {
             if self.editor.selected_surfaces().len() > 1 {
@@ -562,6 +563,35 @@ impl LumapApp {
 /// Delete, Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
+/// Consumes a non-repeating key press (`repeat: false`), ignoring OS auto-repeat events so a
+/// held `B`, `Space`, or `Escape` never strobes the wall, skips cues, or leaves show mode.
+pub(super) fn consume_key_no_repeat(
+    i: &mut egui::InputState,
+    modifiers: egui::Modifiers,
+    key: egui::Key,
+) -> bool {
+    let mut hit = false;
+    i.events.retain(|ev| {
+        if let egui::Event::Key {
+            key: ev_key,
+            pressed: true,
+            modifiers: ev_mod,
+            repeat,
+            ..
+        } = ev
+        {
+            if *ev_key == key && ev_mod.matches_exact(modifiers) {
+                if !*repeat && !hit {
+                    hit = true;
+                }
+                return false;
+            }
+        }
+        true
+    });
+    hit
+}
+
 fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Shortcuts {
     use egui::{Key, Modifiers};
     let shift_cmd = Modifiers::COMMAND | Modifiers::SHIFT;
@@ -601,8 +631,8 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             close_outputs,
             toggle_wall_sim,
             workspace: workspace_cmd,
-            escape: i.consume_key(Modifiers::NONE, Key::Escape),
-            blackout: i.consume_key(Modifiers::NONE, Key::B),
+            escape: consume_key_no_repeat(i, Modifiers::NONE, Key::Escape),
+            blackout: consume_key_no_repeat(i, Modifiers::NONE, Key::B),
             help: read_help_key(i),
             ..Shortcuts::default()
         };
@@ -627,14 +657,17 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         close_outputs,
         toggle_wall_sim,
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
-        escape: i.consume_key(Modifiers::NONE, Key::Escape),
-        go: i.consume_key(Modifiers::NONE, Key::Space),
+        escape: consume_key_no_repeat(i, Modifiers::NONE, Key::Escape),
+        go: consume_key_no_repeat(i, Modifiers::NONE, Key::Space),
         delete: i.consume_key(Modifiers::NONE, Key::Delete)
             || i.consume_key(Modifiers::NONE, Key::Backspace),
-        blackout: i.consume_key(Modifiers::NONE, Key::B),
+        blackout: consume_key_no_repeat(i, Modifiers::NONE, Key::B),
+        hands: consume_key_no_repeat(i, Modifiers::NONE, Key::H),
         ambient: i.consume_key(Modifiers::NONE, Key::A),
         mute: i.consume_key(Modifiers::NONE, Key::M),
         record: i.consume_key(Modifiers::NONE, Key::R),
+        mark_lyric: i.consume_key(Modifiers::NONE, Key::K),
+        store_cue: i.consume_key(Modifiers::NONE, Key::C),
         moment: i.consume_key(Modifiers::NONE, Key::E),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),
@@ -667,6 +700,23 @@ fn read_help_key(i: &mut egui::InputState) -> bool {
         || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Slash)
         || i.consume_key(egui::Modifiers::NONE, egui::Key::F1)
 }
+
+fn first_non_live_key(i: &egui::InputState) -> Option<egui::Key> {
+    i.events.iter().find_map(|ev| match ev {
+        egui::Event::Key {
+            key,
+            pressed: true,
+            repeat: false,
+            modifiers,
+            ..
+        } if live_keys::matches_live_key(*modifiers, *key).is_none() => Some(*key),
+        _ => None,
+    })
+}
+
+#[cfg(test)]
+#[path = "shortcuts_tests.rs"]
+mod extra_tests;
 
 #[cfg(test)]
 mod tests {
@@ -743,5 +793,94 @@ mod tests {
             assert!(out.contains("help: true"), "{key:?} + {modifiers:?}: {out}");
             assert_eq!(pressed(key, modifiers, true), nothing);
         }
+    }
+
+    #[test]
+    fn ctrl_z_triggers_take_it_back_within_10s_after_stop_all() {
+        let mut p = lumap_core::project::demo_project();
+        p.cues = vec![lumap_core::cues::Cue {
+            id: "c1".into(),
+            name: "Intro".into(),
+            fade_seconds: 0.0,
+            follow_seconds: Some(120.0),
+            wait_for_go: false,
+            role: None,
+            values: std::collections::BTreeMap::default(),
+        }];
+        let mut app = crate::editor::ui_tests::app(crate::editor::Editor::new(p, None));
+        app.panels.home = false;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
+        h.state_mut().editor.enter_show_mode();
+        let now = h.state().editor.sources.time();
+        assert!(h.state_mut().editor.cue_go(0, now));
+        h.state_mut().editor.cue_stop();
+        assert!(h.state().editor.can_take_stop_back(now));
+        h.run_steps(1);
+
+        // Ctrl+Z within 10 s takes back *Stop all* instead of running editor undo.
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        h.run_steps(2);
+        assert!(h.state().editor.cues.current.is_some());
+        assert!(!h.state().editor.can_take_stop_back(now));
+    }
+
+    #[test]
+    fn enter_carries_on_and_escape_stays_here_on_crash_recovery() {
+        let mut p = lumap_core::project::demo_project();
+        p.cues = vec![
+            lumap_core::cues::Cue {
+                id: "c1".into(),
+                name: "Intro".into(),
+                fade_seconds: 0.0,
+                follow_seconds: Some(60.0),
+                wait_for_go: false,
+                role: None,
+                values: std::collections::BTreeMap::default(),
+            },
+            lumap_core::cues::Cue {
+                id: "c2".into(),
+                name: "Middle".into(),
+                fade_seconds: 0.0,
+                follow_seconds: Some(60.0),
+                wait_for_go: false,
+                role: None,
+                values: std::collections::BTreeMap::default(),
+            },
+        ];
+        let mut app = crate::editor::ui_tests::app(crate::editor::Editor::new(p.clone(), None));
+        app.panels.home = false;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
+        h.state_mut().editor.enter_show_mode();
+        h.state_mut()
+            .editor
+            .offer_crash_recovery(Some("c2".into()), Some(102.0), false, Some(0.8));
+        h.run_steps(1);
+        assert!(h.state().editor.project.blackout);
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        assert!(!h.state().editor.project.blackout);
+        assert_eq!(h.state().editor.cues.current, Some(1));
+        assert_eq!(h.state().editor.status, "Carrying on from 1:42.");
+
+        // Escape declines: stays dark and does not leave show mode.
+        let mut app2 = crate::editor::ui_tests::app(crate::editor::Editor::new(p, None));
+        app2.panels.home = false;
+        let mut h2 = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app2);
+        h2.state_mut().editor.enter_show_mode();
+        h2.state_mut()
+            .editor
+            .offer_crash_recovery(Some("c1".into()), Some(15.0), false, None);
+        h2.run_steps(1);
+        h2.key_press(Key::Escape);
+        h2.run_steps(2);
+        assert!(h2.state().editor.show_mode);
+        assert!(h2.state().editor.project.blackout);
+        assert!(h2.state().editor.pending_crash_recovery().is_none());
     }
 }

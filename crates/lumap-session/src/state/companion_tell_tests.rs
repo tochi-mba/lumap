@@ -66,9 +66,12 @@ fn local_requests_run_offline_with_zero_network_even_when_ai_or_copilot_is_on() 
     assert_eq!(ev["data"]["from"], "lumap");
     assert_eq!(e.companion.tell.active_undo_count(), 1);
 
-    // Phone remote and speech go through the exact same entrypoint.
+    // Identified owner phone and speech go through the exact same entrypoint.
+    // An unidentified phone defaults to GuestPhone and cannot change the room.
+    assert_eq!(e.tell_companion("dimmer", TellFrom::Phone), None);
+    assert!((e.project.ambient.level - 1.0).abs() < 1e-6);
     assert_eq!(
-        e.tell_companion("dimmer", TellFrom::Phone),
+        e.tell_companion_as("dimmer", TellFrom::Phone, CompanionAsker::Phone, None, 0.0,),
         Some(Listener::Local)
     );
     assert!(e.project.ambient.level < 1.0);

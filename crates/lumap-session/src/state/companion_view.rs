@@ -634,8 +634,8 @@ pub fn maybe_publish_companion_view(
 pub const CAMERA_VIEW_AFTER_ASK: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Whether `asker` is known to be a person whose ask opens the camera view: the owner in lumap, a
-/// voice in the room, or a phone lumap remembers (`who`). A phone nobody named may be a program
-/// holding the link (`/api/keyboard` does not say who typed), and a guest does not decide this.
+/// voice in the room, or a phone lumap remembers (`who`). An unpaired link may be a program
+/// holding the link, and a guest does not decide this.
 fn is_a_known_person(asker: CompanionAsker, who: Option<&str>) -> bool {
     match asker {
         CompanionAsker::Owner | CompanionAsker::Voice => true,

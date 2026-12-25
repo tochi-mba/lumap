@@ -248,6 +248,109 @@ mod tests {
         assert_eq!(rigs["sprite_sheet"]["kind"], "sprite_sheet");
         assert_eq!(rigs["layered"]["kind"], "layered");
         assert!(get("claude_desktop_config.json").contains(TOKEN_PLACEHOLDER));
-        assert!(get("cursor_mcp.json").contains(&format!("token={TOKEN_PLACEHOLDER}")));
+        assert!(get("cursor_mcp.json").contains(&format!("Bearer {TOKEN_PLACEHOLDER}")));
+    }
+
+    #[test]
+    fn exported_python_and_node_clients_send_bearer_token_and_fail_without_one() {
+        use std::process::Command;
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        e.project.companion.enabled = true;
+        e.project.companion.vision.enabled = true;
+        let port = e.start_ephemeral_remote();
+        let token = e
+            .remote
+            .as_ref()
+            .unwrap()
+            .role_token(lumap_control::web::RemoteRole::Room);
+        let base = format!("http://127.0.0.1:{port}");
+        e.export_companion_sdk(dir.path()).unwrap();
+
+        // Real server token must never be written into any exported file.
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            assert!(!text.contains(&token), "exported file leaked token");
+        }
+
+        // Publish a tiny valid 1x1 PNG so view_png/viewPng returns 200.
+        let png = vec![
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 255,
+            255, 63, 0, 5, 254, 2, 254, 167, 53, 129, 132, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96,
+            130,
+        ];
+        e.remote.as_ref().unwrap().publish_companion_view(Some(png));
+        e.remote_dirty = true;
+        e.poll_remote(0.0);
+
+        let py_script = [
+            format!("import sys, urllib.error; sys.path.insert(0, r'{}'); from lumap_companion import CompanionClient", dir.path().display()),
+            format!("no_tok = CompanionClient('{base}')"),
+            "for fn in (no_tok.state, no_tok.view_png):".into(),
+            "  try:".into(),
+            "    fn(); raise AssertionError('expected 401')".into(),
+            "  except urllib.error.HTTPError as e:".into(),
+            "    assert e.code == 401, e.code".into(),
+            format!("c = CompanionClient('{base}', token='{token}')"),
+            "assert 'name' in c.state()".into(),
+            "assert c.view_png().startswith(b'\\x89PNG')".into(),
+        ]
+        .join("\n");
+        let py_out = Command::new("python")
+            .arg("-c")
+            .arg(&py_script)
+            .env_remove("LUMAP_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            py_out.status.success(),
+            "python failed: {}\n{}",
+            String::from_utf8_lossy(&py_out.stdout),
+            String::from_utf8_lossy(&py_out.stderr)
+        );
+
+        let js_path = dir.path().join("lumap_companion.mjs");
+        let js_url = format!(
+            "file:///{}",
+            js_path.display().to_string().replace('\\', "/")
+        );
+        let js_no_tok = format!(
+            "import {{ CompanionClient }} from '{js_url}';\n\
+             const noTok = new CompanionClient('{base}');\n\
+             for (const fn of [() => noTok.state(), () => noTok.viewPng()]) {{\n\
+               let code = 0;\n\
+               try {{ await fn(); }} catch (err) {{ code = err.status; }}\n\
+               if (code !== 401) throw new Error('expected 401, got ' + code);\n\
+             }}\n"
+        );
+        let node_401 = Command::new("node")
+            .args(["--input-type=module", "-e", &js_no_tok])
+            .env_remove("LUMAP_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            node_401.status.success(),
+            "node 401 check failed: {}",
+            String::from_utf8_lossy(&node_401.stderr)
+        );
+        let js_ok = format!(
+            "import {{ CompanionClient }} from '{js_url}';\n\
+             const c = new CompanionClient('{base}');\n\
+             const st = await c.state();\n\
+             if (!('name' in st)) throw new Error('missing name');\n\
+             const img = await c.viewPng();\n\
+             if (img[0] !== 137 || img[1] !== 80 || img[2] !== 78 || img[3] !== 71) throw new Error('bad png');\n"
+        );
+        let node_env_ok = Command::new("node")
+            .args(["--input-type=module", "-e", &js_ok])
+            .env("LUMAP_TOKEN", &token)
+            .output()
+            .unwrap();
+        assert!(
+            node_env_ok.status.success(),
+            "node env check failed: {}",
+            String::from_utf8_lossy(&node_env_ok.stderr)
+        );
     }
 }

@@ -321,8 +321,11 @@ stay there.</li>
 another computer is called without it. An address written in a way two programs could read as two different computers
 (a <code>#</code> or a second <code>@</code> before the path, a backslash or a space in the address, or an <a class="term" data-term="ip-address" href="../perform/control.html#osc">IP address</a> written as one long
 number) is refused. lumap's own picture readers do not follow a camera that sends them on to another address.</li>
-<li>An <code>https://</code> or RTSP stream is decoded by <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>, which is given the password in the address. Before that, lumap asks
-an <code>rtsp://</code> camera without the password whether it sends callers on to another address, and does not open one that
+<li>An <code>http://</code> stream decoded by <code>ffmpeg</code> with a password goes through a small loopback proxy on <code>127.0.0.1</code> with a
+random per-stream <a class="term" data-term="token" href="../developers/lab.html">token</a>, so the password stays off <code>ffmpeg</code>'s command line and redirects are not followed. An
+<code>https://</code> or RTSP stream is decoded by <code>ffmpeg</code>, which is given the password in the address because <code>ffmpeg</code> lacks a
+header option for RTSP credentials and lumap does not terminate TLS for <code>https://</code>. Before that, lumap asks an
+<code>rtsp://</code> camera without the password whether it sends callers on to another address, and does not open one that
 does. A camera that only does so after it has the password, and an <code>https://</code> or <code>rtsps://</code> one, is not caught by
 this.</li>
 </ul>
@@ -337,9 +340,13 @@ only yours. Without it, lumap has the password until it closes.</p>
 Keychain on a Mac, the Secret Service on Linux. It is never in the show, a settings file, a log
 or the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>. <code>this-computer.toml</code> in the settings folder lists only the addresses that
 have one. The camera's address and the username are in the show.</li>
-<li><strong>Type it in its own box, not in the address.</strong> lumap takes a password out of an address only where
-it knows it: before the <code>@</code>, and after <code>password=</code>, <code>passwd=</code>, <code>pwd=</code> or <code>pass=</code> behind a <kbd>?</kbd>.
-Anywhere else it is saved in the show with the address, for everyone you give the show to.</li>
+<li><strong>Type it in its own box, not in the address.</strong> lumap takes a password out of an address before
+saving when it recognises it: before the <code>@</code>, in common query names (<code>password</code>, <code>passwd</code>, <code>pwd</code>,
+<code>pass</code>, <code>pw</code>, <code>p</code>, <code>loginpas</code>, <code>userpassword</code>, <code>passcode</code>, <code>token</code>, <code>apikey</code>, <code>api_key</code>, <code>key</code>,
+<code>secret</code>, <code>auth</code>, <code>pin</code>), and in path segments such as <code>/user=...&amp;password=...</code> or
+<code>/path;password=...</code>. It puts the password back from memory or the password store when opening the
+camera. If an address still looks as if it holds a login elsewhere, the form warns that the
+address is saved in the show.</li>
 <li><strong>Where it is sent:</strong> to the one address it was typed for (<code>rtsp</code> or <code>http</code>, the computer and
 the port), and only after somebody here
 <a href="camera.html#a-camera-at-an-address-waits-for-your-yes">said yes to that address</a>. Cameras at the
@@ -348,16 +355,32 @@ same address, such as those of one recorder, share it.</li>
 few wrong ones. The camera's row says <em>needs its password</em> and has the boxes to type it again,
 with <strong>Use this password</strong>. <strong>Try it again</strong> sends the same one once more, for a camera that was
 only starting. Both work during a show.</li>
-<li><strong>When the store does not take it:</strong> lumap says so, and the password works until lumap closes.</li>
+<li><strong>When the store does not take it or does not answer:</strong> lumap waits at most 2 seconds for the
+password store. If the store does not answer, lumap says <em>&quot;The password store did not answer&quot;</em> and
+keeps the camera card usable; a password typed for this session works until lumap closes.</li>
+<li><strong>Redirects:</strong> lumap does not follow a redirect to another address (including after login on
+lumap's own <a class="term" data-term="http" href="../developers/lab.html">HTTP</a> reader and on its local <code>http://</code> proxy for <code>ffmpeg</code>). It stops and says <em>&quot;The
+camera sent lumap to another address, so the password was not sent.&quot;</em> with a <strong>Show the address</strong>
+control so you can inspect where the camera pointed before changing anything.</li>
+<li><strong>Remembered camera identity (certificates):</strong> home cameras commonly use self-signed HTTPS
+<a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">certificates</a>, so checking every camera against a public certificate authority would break most
+of them. lumap remembers the SHA-256 fingerprint of the certificate first seen for each camera
+address (<code>scheme://host:port</code>) and warns when it changes (<em>&quot;This camera now shows a different
+identity than before. If you did not change it, do not go on.&quot;</em>, with <strong>Use it anyway</strong> and
+<strong>Stop</strong>). Note: live TLS certificate capture from <code>https://</code> and <code>rtsps://</code> streams decoded by
+<code>ffmpeg</code> is not yet wired to real camera hardware.</li>
 <li><strong>To take it back:</strong> press <strong>Forget password</strong> on the camera's row. Taking a camera off the list
 keeps its password, so that undo brings back a camera that works; the addresses still
 remembered are under the list of cameras, each with <strong>Forget password</strong>. Undo never brings back
 a forgotten password. During a show, forgetting waits until the show is over. A picture that
 runs goes on until the camera is opened again.</li>
 <li><strong>What it does not do:</strong> an address is only an address. On another network, another device may
-answer at it, and an <code>http://</code> camera is told the password unencrypted. While an <code>rtsp://</code> or
-<code>https://</code> picture runs or an <code>rtsp://</code> one is tested, other programs on this computer can read
-the password from <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>'s command line.</li>
+answer at it, and an <code>http://</code> camera is told the password unencrypted. While an <code>rtsp://</code>,
+<code>rtsps://</code>, or <code>https://</code> picture runs (or an <code>rtsp://</code> one is tested), other programs you run can
+read it while the camera is on, because <code>ffmpeg</code> takes the password on its command line. Plain
+<code>http://</code> streams decoded by <code>ffmpeg</code> use a local loopback proxy so the password stays off
+<code>ffmpeg</code>'s command line (verified with a fake spawner and loopback camera; not yet tested on real
+camera hardware).</li>
 </ul>
 <h2 id="action-cameras-over-wi-fi">Action cameras over Wi-Fi <a class="heading-link" href="#action-cameras-over-wi-fi" aria-label="Link to: Action cameras over Wi-Fi"><span aria-hidden="true">#</span></a></h2>
 <p>A Generalplus / Sightline action camera (<code>ActionCam_*</code>, <code>Sightline_*</code>) makes its own Wi-Fi network and answers at <code>192.168.100.1</code>. Because two such cameras answer at the same address, connect them on separate Wi-Fi adapters; lumap binds each stream to its <code>adapter</code> (<code>adapter</code> in the show file). If both cameras give their adapters the exact same IPv4 address and gateway, lumap tells you so instead of showing the wrong camera: disconnect one adapter and connect it again, or give it an address of its own in Windows.</p>

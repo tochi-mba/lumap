@@ -276,32 +276,30 @@ pub(super) fn run_stream_for<W: Write>(
 /// swept, or **Party's over** while the stream holds a guest or game link
 /// ([`RemoteRole::ends_at_party`]), whose token that made new.
 pub(super) struct StreamGuard {
+    auth: Arc<super::auth::RemoteAuth>,
     store: Arc<super::phones::PhoneStore>,
     phone: Option<String>,
     party_at_open: u64,
+    gen_at_open: u64,
 }
 
 impl StreamGuard {
     /// A guard for a stream asked for by `phone` if it is a remembered one, whose token was
-    /// checked after the `party_at`th **Party's over**, counted by
-    /// [`super::batch7_routes::resolve_caller_at`] before the check. Counting here instead
-    /// would let a **Party's over** between the check and this guard pass unseen, and the
-    /// stream of a token it made dead would go on.
+    /// checked after the `party_at`th **Party's over** and at `gen_at_open` for its role.
     pub(super) fn new(
+        auth: &Arc<super::auth::RemoteAuth>,
         store: &Arc<super::phones::PhoneStore>,
         phone: Option<&super::phones::KnownPhoneSummary>,
+        role: RemoteRole,
         party_at: u64,
     ) -> Self {
         Self {
+            auth: Arc::clone(auth),
             store: Arc::clone(store),
             phone: phone.map(|p| p.id.clone()),
             party_at_open: party_at,
+            gen_at_open: auth.role_generation(role),
         }
-    }
-
-    /// Whether anything can end a stream held to `role`, so it should be looked at often.
-    fn watches(&self, role: RemoteRole) -> bool {
-        self.phone.is_some() || role.ends_at_party()
     }
 
     /// The **Party's over** count a stream held to `role` tells its page, which the page sends
@@ -322,6 +320,7 @@ impl StreamGuard {
             .as_deref()
             .is_some_and(|id| self.store.heard_on_stream(id, now))
             || (role.ends_at_party() && self.store.parties() != self.party_at_open)
+            || self.auth.role_generation(role) != self.gen_at_open
     }
 }
 
@@ -365,7 +364,7 @@ pub(super) fn run_stream_guarded<W: Write>(
             return out.flush();
         }
         let mut wait_cap = heartbeat.saturating_sub(spoke.elapsed());
-        if guard.is_some_and(|g| g.watches(role)) {
+        if guard.is_some() {
             wait_cap = wait_cap.min(Duration::from_millis(250));
         }
         let (version, state, closed, done) = hub.wait_for(seen, stream_id, wait_cap);
@@ -446,7 +445,7 @@ pub(super) fn serve(
             request,
             503,
             "application/json",
-            r#"{"error":"too many remotes are connected"}"#.into(),
+            r#"{"error":"The room is full. Ask the host, or try again in a minute.","room_full":true}"#.into(),
             None,
         );
         return;
@@ -582,17 +581,17 @@ mod tests {
             "a guest took a kept place"
         );
         assert!(hub.claim(RemoteRole::Game).is_none());
-        assert!(hub.claim(RemoteRole::Room).is_none());
         assert_eq!(hub.streams(), MAX_STREAMS - KEPT_STREAMS);
-        // The owner's and the show link's places were kept.
+        // The owner's, show's, and room display's places were kept.
         let owner = hub.claim(RemoteRole::Full).unwrap();
         let show = hub.claim(RemoteRole::Show).unwrap();
+        let room = hub.claim(RemoteRole::Room).unwrap();
         guests.pop();
         assert!(
             hub.claim(RemoteRole::Guest).is_some(),
             "a freed guest place"
         );
-        drop((owner, show, guests));
+        drop((owner, show, room, guests));
         assert_eq!(hub.streams(), 0);
     }
 

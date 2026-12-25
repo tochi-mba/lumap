@@ -119,9 +119,15 @@ Saved room Atmospheres, Piece audio & chimes, Interaction sound packs and Gyro p
 
 ## Kept in the room
 
-The scene belongs to the room as well as to the show. lumap keeps it on this computer whenever it changes,
-with your follower screens, wind-down and grab settings. A new show, a show opened without a scene
-of its own, and the next start of lumap all take it back. There is one such scene for each computer.
+The scene belongs to the room as well as to the show. lumap keeps each room's scene separately on
+this computer under `rooms/<id>/ambient-room.toml` in its settings folder, with your follower
+screens, wind-down and grab settings. A show file can name its room with `room = "<id>"`; older
+shows without a room id use the `default` room.
+
+If you used an older lumap with a single `ambient-room.toml`, lumap copies it once into
+`rooms/default/ambient-room.toml` and leaves the original file untouched as a copy. A new show or
+another show in the same room keeps that room's scene, while a show naming a different room uses
+its own room file instead.
 
 What you change on the card while live is written into the show file a couple of seconds later, so you do
 not have to stop the room to give it a clock.

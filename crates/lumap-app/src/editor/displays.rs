@@ -16,7 +16,67 @@ use lumap_core::project::Project;
 use lumap_core::words::count;
 pub use lumap_session::displays::{missing, placed_on, placed_on_index, MonitorInfo, LOOK_EVERY};
 use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+fn unplugged_store() -> &'static Mutex<HashMap<u64, Vec<String>>> {
+    static STORE: OnceLock<Mutex<HashMap<u64, Vec<String>>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Persistent mid-show notice text for a projector whose display is gone.
+#[must_use]
+pub fn unplug_message(name: &str) -> String {
+    format!(
+        "Projector {name} is gone. The show goes on at the others. Plug it in and it comes back."
+    )
+}
+
+/// Projector names with an active, undismissed unplug notice for `session_id`.
+#[must_use]
+pub fn unplug_notices(session_id: u64) -> Vec<String> {
+    unplugged_store()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&session_id).cloned())
+        .unwrap_or_default()
+}
+
+/// Records newly unplugged projectors so the live console keeps showing a notice until dismissed
+/// or plugged back in.
+pub fn note_unplugged(session_id: u64, names: &[&str]) {
+    if names.is_empty() {
+        return;
+    }
+    if let Ok(mut map) = unplugged_store().lock() {
+        let entry = map.entry(session_id).or_default();
+        for name in names {
+            if !entry.iter().any(|existing| existing == name) {
+                entry.push((*name).to_string());
+            }
+        }
+    }
+}
+
+/// Removes unplug notices for projectors that have come back.
+pub fn clear_unplugged(session_id: u64, names: &[&str]) {
+    if names.is_empty() {
+        return;
+    }
+    if let Ok(mut map) = unplugged_store().lock() {
+        if let Some(entry) = map.get_mut(&session_id) {
+            entry.retain(|existing| !names.iter().any(|n| n == existing));
+            if entry.is_empty() {
+                map.remove(&session_id);
+            }
+        }
+    }
+}
+
+/// Dismisses the persistent unplug notice for one projector until it drops again.
+pub fn dismiss_unplugged(session_id: u64, name: &str) {
+    clear_unplugged(session_id, &[name]);
+}
 
 /// Takes a new list of displays. The windows of `waiting` (outputs whose display was missing)
 /// start counting their frames again, so each goes fullscreen on its display once it has moved
@@ -305,6 +365,7 @@ impl LumapApp {
             .map(String::as_str)
             .collect();
         if !came.is_empty() {
+            clear_unplugged(self.editor.session_id, &came);
             self.editor.status = format!(
                 "The display of projector {} is back, and its picture with it.",
                 came.join(", ")
@@ -316,11 +377,8 @@ impl LumapApp {
             .map(String::as_str)
             .collect();
         if !gone.is_empty() {
-            self.editor.status = format!(
-                "The display of projector {} is unplugged. Plug it back in: the picture returns \
-                 by itself.",
-                gone.join(", ")
-            );
+            note_unplugged(self.editor.session_id, &gone);
+            self.editor.status = unplug_message(&gone.join(", "));
         }
     }
 }
@@ -378,5 +436,25 @@ mod tests {
         assert!(!windows.contains_key("left"), "it goes fullscreen afresh");
         assert!(windows.contains_key("right"));
         assert!(missing(&p, &open, &both).is_empty());
+    }
+
+    #[test]
+    fn unplug_notice_persists_until_dismissed_or_reconnected() {
+        let session = 9_999_001_u64;
+        clear_unplugged(session, &["Left", "Right"]);
+        note_unplugged(session, &["Left"]);
+        // Duplicate unplug event does not duplicate the notice.
+        note_unplugged(session, &["Left", "Right"]);
+        assert_eq!(unplug_notices(session), ["Left", "Right"]);
+        assert_eq!(
+            unplug_message("Left"),
+            "Projector Left is gone. The show goes on at the others. Plug it in and it comes back."
+        );
+        // Plugging Right back in clears only Right.
+        clear_unplugged(session, &["Right"]);
+        assert_eq!(unplug_notices(session), ["Left"]);
+        // Dismiss clears Left.
+        dismiss_unplugged(session, "Left");
+        assert!(unplug_notices(session).is_empty());
     }
 }

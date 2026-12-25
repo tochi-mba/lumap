@@ -109,3 +109,96 @@ fn opening_touching_nothing_and_closing_leaves_nothing_to_recover() {
     let h = started(Duration::from_hours(1));
     assert!(h.query_by_label("Recover autosave?").is_none());
 }
+
+#[test]
+fn unwritable_folder_backs_off_over_ten_minutes_falls_back_and_recovers() {
+    use lumap_core::params::ParamValue;
+    use std::time::{Duration, Instant};
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show_dir = dir.path().join("readonly-show");
+    std::fs::create_dir_all(&show_dir).unwrap();
+    let show_path = show_dir.join("evening.lumap.toml");
+    demo_project().save(&show_path).unwrap();
+
+    // Make the real folder unwritable. On Windows, a read-only flag on a directory may still let
+    // the file owner create files, so replace the folder path with a regular file if a probe
+    // write succeeds, guaranteeing a genuine OS write failure without skipping the test.
+    let mut perms = std::fs::metadata(&show_dir).unwrap().permissions();
+    perms.set_readonly(true);
+    let _ = std::fs::set_permissions(&show_dir, perms);
+    let probe = show_dir.join(".probe-write");
+    let readonly_blocks = std::fs::write(&probe, b"x").is_err();
+    if !readonly_blocks {
+        let _ = std::fs::remove_file(&probe);
+        let mut perms = std::fs::metadata(&show_dir).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        let _ = std::fs::set_permissions(&show_dir, perms);
+        std::fs::remove_dir_all(&show_dir).unwrap();
+        std::fs::write(&show_dir, b"blocking-file").unwrap();
+    }
+
+    let mut h = harness(Editor::new(demo_project(), Some(show_path.clone())));
+    h.state_mut().editor.autosave = crate::autosave::Autosave::new(Duration::ZERO);
+    h.state_mut()
+        .editor
+        .set_param("/show/master", ParamValue::Number(0.37));
+
+    // Step through 10 minutes (600 s) in 1-second frames.
+    let t0 = Instant::now();
+    let mut attempt_seconds = Vec::new();
+    let mut notices_raised = 0usize;
+    for s in 0..=600_u64 {
+        let now = t0 + Duration::from_secs(s);
+        let was_due = h.state().editor.autosave.due(h.state().editor.dirty, now);
+        assert!(!h.state_mut().editor.maybe_autosave(now));
+        if was_due {
+            attempt_seconds.push(s);
+        }
+        if h.state_mut().editor.problem.take().is_some() {
+            notices_raised += 1;
+        }
+    }
+
+    // Attempts happen at: 0 (initial), 5, 15, 35, 75, 155, 315 (waits: 5, 10, 20, 40, 80, 160, 300).
+    assert_eq!(attempt_seconds, vec![0, 5, 15, 35, 75, 155, 315]);
+    assert_eq!(notices_raised, 1, "one notice, not one per frame");
+    let notice = h.state().editor.autosave_notice().unwrap();
+    assert!(notice.using_fallback);
+    assert_eq!(notice.notice, crate::autosave::FALLBACK_NOTICE);
+
+    // Fallback safety copy lives in lumap's settings folder and recoverable() finds it.
+    let fb = crate::autosave::fallback_autosave_path(&show_path).unwrap();
+    assert!(fb.is_file(), "fallback copy must exist in settings folder");
+    assert_eq!(crate::autosave::recoverable(&show_path), Some(fb.clone()));
+    assert_eq!(
+        lumap_core::project::Project::load(&fb).unwrap().master,
+        0.37
+    );
+
+    // During a live show, no notice card is shown, only a small status mark.
+    h.state_mut().editor.show_mode = true;
+    assert!(h.state().editor.autosave_notice().is_none());
+    assert_eq!(
+        h.state().editor.autosave_status_mark(),
+        Some("safety copy in lumap's folder")
+    );
+    h.state_mut().editor.exit_show_mode();
+    assert!(h.state().editor.autosave_notice().is_some());
+
+    // *Try again* triggers immediately without losing notice while still failing.
+    assert!(!h
+        .state_mut()
+        .editor
+        .retry_autosave_now(t0 + Duration::from_secs(320)));
+    assert!(h.state().editor.autosave_notice().is_some());
+
+    // *Save somewhere else...* clears the notice, deletes the fallback, and reports "Safety copy saved".
+    let elsewhere = dir.path().join("elsewhere.lumap.toml");
+    h.state_mut().editor.save_as(&elsewhere).unwrap();
+    assert!(elsewhere.is_file());
+    assert!(h.state().editor.autosave_notice().is_none());
+    assert_eq!(h.state().editor.status, crate::autosave::SAVED_STATUS);
+    assert!(!fb.exists(), "fallback cleaned up after saving elsewhere");
+}

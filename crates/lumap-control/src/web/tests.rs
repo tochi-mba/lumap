@@ -157,7 +157,7 @@ fn server_round_trip() {
         fade: 2.0,
     });
     server.publish(state);
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let (status, page) = http_auth(addr, &tok, "GET", "/", "");
     assert_eq!(status, 200);
     assert!(page.contains("lumap remote"));
@@ -233,7 +233,7 @@ fn only_json_from_this_page_may_post() {
 fn cross_site_posts_change_nothing() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let body = r#"{"address":"/show/master","value":0.3}"#;
     let plain = format!("Authorization: Bearer {tok}\r\nContent-Type: text/plain\r\n");
     assert_eq!(http_with(addr, "POST", "/api/param", body, &plain).0, 403);
@@ -500,7 +500,7 @@ fn reading_the_companion_event_feed_is_how_an_outside_ai_is_seen() {
 
     let server = RemoteServer::bind(0).unwrap();
     assert!(!server.recent_events_read(30));
-    let token = server.token().to_string();
+    let token = server.token().clone();
     let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     let _ = http_auth(addr, &token, "GET", "/api/companion/zones", "");
     assert!(!server.recent_events_read(30), "other reads do not count");

@@ -164,31 +164,16 @@ fn a_guest_phone_gets_one_change_in_twenty_seconds_and_the_owner_does_not() {
         )
     };
 
-    // Does it: the guest's first change runs.
-    e.run_remote_command(guest("phone-g", "dimmer"), 10.0)
-        .unwrap();
-    let once = e.project.ambient.level;
-    assert!(once < 1.0);
+    // A guest phone may only ask read-only questions and read written answers.
+    let before_level = e.project.ambient.level;
+    assert!(e
+        .run_remote_command(guest("phone-g", "dimmer"), 10.0)
+        .is_err());
+    assert!((e.project.ambient.level - before_level).abs() < 1e-9);
 
-    // A question is not a change; the second change inside 20 s is refused, with the wait.
+    // A read-only question succeeds (written reply only).
     e.run_remote_command(guest("phone-g", "what time is it"), 12.0)
         .unwrap();
-    e.run_remote_command(guest("phone-g", "dimmer"), 15.0)
-        .unwrap();
-    assert!((e.project.ambient.level - once).abs() < 1e-9, "refused");
-    assert_eq!(
-        e.status,
-        "Guests may ask for one change every 20 seconds (wait 15 s)."
-    );
-
-    // Another guest has their own 20 seconds; the first guest may again after 20 s.
-    e.run_remote_command(guest("phone-h", "dimmer"), 16.0)
-        .unwrap();
-    let twice = e.project.ambient.level;
-    assert!(twice < once);
-    e.run_remote_command(guest("phone-g", "brighter"), 30.0)
-        .unwrap();
-    assert!(e.project.ambient.level > twice);
 
     // The owner's phone is never held back.
     let before = e.project.ambient.level;
@@ -199,48 +184,27 @@ fn a_guest_phone_gets_one_change_in_twenty_seconds_and_the_owner_does_not() {
         "two changes, no wait"
     );
 
-    // Asks first is not for guests, even past the web page's word list.
-    e.run_remote_command(guest("phone-g", "undo"), 90.0)
-        .unwrap();
+    // Asks first is refused to guests with an Err(why), never queued.
+    let undo_err = e
+        .run_remote_command(guest("phone-g", "undo"), 90.0)
+        .unwrap_err();
     assert!(e.bus.companion_ask.is_none());
-    assert_eq!(
-        e.status,
-        "Guests may only ask for everyday room and companion changes, not to undo my last change."
-    );
+    assert!(undo_err.contains("Guests can ask questions"), "{undo_err}");
 
-    // Tonight's list says who asked.
+    // Tonight's list records the owner's phone, never a refused guest.
     let who = who_asked(&mut e);
-    assert!(
-        who.iter().any(|w| w == "asked from a guest's phone"),
-        "{who:?}"
-    );
     assert!(who.iter().any(|w| w == "asked from a phone"), "{who:?}");
 
-    // Guests on a link no phone was paired with share one 20 seconds, however many tabs.
+    // An unpaired guest link and a bare CompanionTell are refused too.
     let mut shared = room();
     let unpaired =
         |text: &str| RemoteRole::Guest.asked(None, RemoteCommand::CompanionTell(text.into()));
-    shared.run_remote_command(unpaired("dimmer"), 1.0).unwrap();
-    shared.run_remote_command(unpaired("dimmer"), 2.0).unwrap();
-    assert!(
-        shared.status.starts_with("Guests may ask for one change"),
-        "{}",
-        shared.status
-    );
+    assert!(shared.run_remote_command(unpaired("dimmer"), 1.0).is_err());
 
-    // A phone message that does not say who sent it is a guest's.
     let mut fresh = room();
-    fresh
+    assert!(fresh
         .run_remote_command(RemoteCommand::CompanionTell("dimmer".into()), 1.0)
-        .unwrap();
-    fresh
-        .run_remote_command(RemoteCommand::CompanionTell("dimmer".into()), 2.0)
-        .unwrap();
-    assert!(
-        fresh.status.starts_with("Guests may ask for one change"),
-        "{}",
-        fresh.status
-    );
+        .is_err());
 }
 
 #[test]
@@ -568,19 +532,22 @@ fn a_claude_run_for_the_companion_runs_as_whoever_asked() {
         ["asked from a phone", "asked from a phone"]
     );
 
-    // A guest's run gets one change in 20 seconds.
+    // A guest's Claude tool call is refused outright.
     s.companion.asker = CompanionAsker::GuestPhone;
     s.companion.who = Some("phone-g".into());
     let sad = call(&serde_json::json!({"cmd": "companion_mood", "mood": "sleepy"}));
-    assert!(!execute(&mut s, &mut e, sad.clone(), 10.0).is_error);
-    let held = execute(&mut s, &mut e, sad.clone(), 14.0);
-    assert!(held.is_error);
-    assert_eq!(
-        held.content,
-        "Guests may ask for one change every 20 seconds (wait 16 s)."
+    let held = execute(&mut s, &mut e, sad.clone(), 10.0);
+    assert!(held.is_error, "guest tool call must be refused");
+    assert!(
+        held.content.contains("Guests can ask questions"),
+        "{}",
+        held.content
     );
-    let p = preview(&mut s, &mut e, sad, 14.0);
-    assert!(p.refused.unwrap_or_default().contains("wait 16 s"));
+    let p = preview(&mut s, &mut e, sad, 10.0);
+    assert!(p
+        .refused
+        .unwrap_or_default()
+        .contains("Guests can ask questions"));
 }
 
 /// Shows the card for `call` and has the owner tap yes on it, the way the Co-Pilot panel does.
@@ -682,14 +649,22 @@ fn a_claude_run_over_a_cent_asks_first() {
     let guest = e.take_companion_message_asked().unwrap();
     assert!(!e.companion_may_spend(&guest, 3, 3.0));
     assert!(e.bus.companion_ask.is_none());
-    assert!(e.status.starts_with("Guests may only ask"), "{}", e.status);
+    assert!(
+        e.status.starts_with("Guests can ask questions"),
+        "{}",
+        e.status
+    );
 
     // Nor a cent, nor nothing: a guest never starts a Claude run on the owner's key.
     for cents in [1, 0] {
         e.status.clear();
         assert!(!e.companion_may_spend(&guest, cents, 3.0), "{cents} cents");
         assert!(e.bus.companion_ask.is_none());
-        assert!(e.status.starts_with("Guests may only ask"), "{}", e.status);
+        assert!(
+            e.status.starts_with("Guests can ask questions"),
+            "{}",
+            e.status
+        );
     }
 
     // A queue that lost track of who sent what is read as a guest's (fail closed).
@@ -747,17 +722,19 @@ fn a_guests_message_never_reaches_claude_and_their_stop_leaves_the_owners_run_al
     );
     assert_eq!(e.companion.tell.for_copilot.len(), 1);
 
-    // A guest's "stop" hushes the companion; the owner's run and its queue go on.
-    e.tell_companion_as(
-        "stop",
-        TellFrom::Phone,
-        CompanionAsker::GuestPhone,
-        Some("phone-g"),
-        4.0,
-    );
+    // A guest's "stop" is refused and leaves the owner's run and its queue alone.
+    assert!(e
+        .tell_companion_checked(
+            "stop",
+            TellFrom::Phone,
+            CompanionAsker::GuestPhone,
+            Some("phone-g"),
+            4.0,
+            false,
+        )
+        .is_err());
     assert!(!e.companion.tell.stop_requested, "the run is not cancelled");
     assert_eq!(e.companion.tell.for_copilot.len(), 1, "the queue is kept");
-    assert_eq!(e.status, "Stopped talking.");
     // The owner's "stop" stops everything.
     e.tell_companion_as("stop", TellFrom::Lumap, CompanionAsker::Owner, None, 5.0);
     assert!(e.companion.tell.stop_requested);

@@ -1,6 +1,7 @@
 //! Pure-Rust HTTP MJPEG (`multipart/x-mixed-replace`) and HTTP JPEG snapshot readers.
 
 use super::super::actioncam_connect;
+use super::super::netcam_moves::{redirect_refused_message, REDIRECT_REFUSED_MSG};
 use super::super::netcam_wakeup::{
     basic_auth_header, read_http_head, resolve_socket_addr, HttpResponseHead, ParsedHttpUrl,
 };
@@ -35,6 +36,12 @@ pub(super) fn open_http_socket(
     if matches!(head.status, 401 | 403) {
         return Err(AUTH_REQUIRED_MSG.to_string());
     }
+    if (300..400).contains(&head.status) {
+        return Err(redirect_refused_message(
+            head.status,
+            head.location.as_deref(),
+        ));
+    }
     if !(200..300).contains(&head.status) {
         return Err(format!(
             "Camera answered HTTP {} {}",
@@ -53,17 +60,33 @@ pub(super) fn send_http_get(
     keep_alive: bool,
 ) -> Result<(), String> {
     let conn = if keep_alive { "keep-alive" } else { "close" };
+    let target_pq = if parsed.path_and_query.contains("=***") {
+        if let Some(c) = creds {
+            let full = format!("http://{}{}", parsed.host_header(), parsed.path_and_query);
+            let filled =
+                lumap_core::project::inject_url_credentials(&full, &c.username, &c.password);
+            filled
+                .split_once("://")
+                .and_then(|(_, rest)| rest.find('/').map(|i| rest[i..].to_string()))
+                .unwrap_or_else(|| parsed.path_and_query.clone())
+        } else {
+            parsed.path_and_query.clone()
+        }
+    } else {
+        parsed.path_and_query.clone()
+    };
     let mut req = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: lumap/1.0\r\nAccept: {accept}\r\nConnection: {conn}\r\n",
-        parsed.path_and_query,
+        "GET {target_pq} HTTP/1.1\r\nHost: {}\r\nUser-Agent: lumap/1.0\r\nAccept: {accept}\r\nConnection: {conn}\r\n",
         parsed.host_header()
     );
-    if let Some(c) = creds.filter(|c| !c.username.is_empty() || !c.password.is_empty()) {
-        let _ = write!(
-            req,
-            "Authorization: {}\r\n",
-            basic_auth_header(&c.username, &c.password)
-        );
+    if !parsed.path_and_query.contains("=***") {
+        if let Some(c) = creds.filter(|c| !c.username.is_empty() || !c.password.is_empty()) {
+            let _ = write!(
+                req,
+                "Authorization: {}\r\n",
+                basic_auth_header(&c.username, &c.password)
+            );
+        }
     }
     req.push_str("\r\n");
     stream
@@ -410,7 +433,7 @@ pub(super) fn run_snapshot_loop(
             Err(why) => {
                 conn = None;
                 *lock(sock_handle) = None;
-                if why == AUTH_REQUIRED_MSG {
+                if why == AUTH_REQUIRED_MSG || why.contains(REDIRECT_REFUSED_MSG) {
                     slot.fail(why);
                     return;
                 }
@@ -465,6 +488,12 @@ fn fetch_one_snapshot(
     let (head, initial) = read_http_head(&mut stream, deadline)?;
     if matches!(head.status, 401 | 403) {
         return Err(AUTH_REQUIRED_MSG.to_string());
+    }
+    if (300..400).contains(&head.status) {
+        return Err(redirect_refused_message(
+            head.status,
+            head.location.as_deref(),
+        ));
     }
     if !(200..300).contains(&head.status) {
         return Err(format!(

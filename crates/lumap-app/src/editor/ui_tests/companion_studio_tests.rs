@@ -213,7 +213,7 @@ fn copied_set_up_holds_only_the_chosen_key(h: &mut Harness<'static, LumapApp>) {
     let (full, companion, studio) = {
         let remote = h.state().editor.remote.as_ref().unwrap();
         (
-            remote.token().to_string(),
+            remote.token().clone(),
             remote.mcp_token(McpProfile::Companion),
             remote.mcp_token(McpProfile::Studio),
         )

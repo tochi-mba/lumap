@@ -128,6 +128,8 @@ pub struct OutputUiState {
     pub pattern: Option<(usize, egui::TextureHandle)>,
     /// The room's edges for the reveal, as a texture, keyed by the scan they came from.
     pub reveal: Option<(usize, egui::TextureHandle)>,
+    /// The beam dimming overlay mask, as a texture, keyed by the raster it came from.
+    pub beam_tex: Option<(Arc<lumap_render::scene::BeamRaster>, egui::TextureHandle)>,
     /// Frames this window has been shown.
     pub frames: u32,
     /// Fullscreen has been asked for.
@@ -160,6 +162,7 @@ impl Default for OutputUiState {
             last_pos: None,
             pattern: None,
             reveal: None,
+            beam_tex: None,
             frames: 0,
             fullscreen: false,
             fullscreen_at: 0,
@@ -371,6 +374,9 @@ pub fn show_output_windows(
         let blackout = editor.project.blackout || off;
         let scene = if scan.is_some() || beacon_running || off {
             None
+        } else if editor.beams.contains_key(&id) {
+            // `paint_beam` dims the entire window (scene + overlays) once by exact share.
+            editor.undimmed_output_scene(&id)
         } else {
             editor.output_scene(&id)
         };
@@ -584,7 +590,7 @@ pub fn show_output_windows(
             // Over everything the window draws on top of the scene (a reveal, a countdown, a
             // notice, a flash): none of it may light somebody in the beam either.
             if let Some(beam) = editor.beams.get(&id).filter(|_| scan.is_none()) {
-                super::outputs_paint::paint_beam(ui.painter(), rect, beam);
+                super::outputs_paint::paint_beam(ui, rect, &id, beam, &mut state.beam_tex);
             }
             let pos = ui.input(|i| i.pointer.hover_pos());
             if cursor_idle(state, pos, now) || editor.show_mode {
@@ -600,26 +606,42 @@ pub fn show_output_windows(
             } else {
                 ui.ctx().pixels_per_point()
             };
+            let ask_open = super::panels::golive::game_show_ask(ui.ctx()).is_some();
             ui.input_mut(|i| {
                 child_touched = super::tool::by_hand(&i.raw.events);
                 let shift_cmd = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                if super::shortcuts::consume_key_no_repeat(
+                    i,
+                    egui::Modifiers::NONE,
+                    egui::Key::Escape,
+                ) {
                     child_escape = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::B) {
+                if super::shortcuts::consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B) {
                     child_blackout = true;
                 }
-                if let Some(game) = editor.builtin_game_kind() {
+                if ask_open {
+                    i.events.retain(|ev| {
+                        !matches!(
+                            ev,
+                            egui::Event::Key {
+                                key: egui::Key::Space,
+                                ..
+                            }
+                        )
+                    });
+                } else if let Some(game) = editor.builtin_game_kind() {
                     let up_launches = game.up_launches();
                     let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
                         || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
                         || (up_launches
                             && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
                                 || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
-                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    // Restart is a hold on Options/Start, never the R key (D3).
+                    let restart = false;
                     let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
                     let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);
                     let up = i.key_down(egui::Key::ArrowUp) || i.key_down(egui::Key::W);
@@ -635,7 +657,13 @@ pub fn show_output_windows(
                             ..Default::default()
                         });
                     }
-                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                } else if editor.show_mode
+                    && super::shortcuts::consume_key_no_repeat(
+                        i,
+                        egui::Modifiers::NONE,
+                        egui::Key::Space,
+                    )
+                {
                     child_go = true;
                 }
             });
@@ -657,12 +685,16 @@ pub fn show_output_windows(
             editor.tool_touched(now);
         }
         if child_escape {
-            // A Set up tool covers the game: it goes first.
-            let game = editor.builtin_game_active() && !editor.tool_stage_active();
-            if !editor.show_mode && game {
-                editor.stop_builtin_game();
+            if super::panels::golive::game_show_ask(ctx).is_some() {
+                super::panels::golive::cancel_game_show_ask(ctx);
             } else {
-                editor.press_escape(now, Duration::from_secs(2));
+                // A Set up tool covers the game: it goes first.
+                let game = editor.builtin_game_active() && !editor.tool_stage_active();
+                if !editor.show_mode && game {
+                    editor.stop_builtin_game();
+                } else {
+                    editor.press_escape(now, Duration::from_secs(2));
+                }
             }
         }
         if child_blackout {
@@ -730,6 +762,7 @@ pub fn show_output_windows(
             editor.open_outputs.retain(|o| *o != id);
         }
     }
+    super::panels::golive::show_game_show_ask(ctx, editor);
 }
 
 /// Ctrl+Shift+D in a projector window: closes every projector window, as the editor's own key

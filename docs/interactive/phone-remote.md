@@ -17,27 +17,29 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 | *Full remote* | everything, including **Ask** | |
 | *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording, room effects' big moments | room, companion, game, Ask |
 | *Room remote* (`?role=room`) | ambient, room lamp, notices, companion, blackout, room effects' big moments | cues, master, Ask |
-| *Guest remote* (`?role=guest`) | the room lamp, the game pad and its difficulty | everything else |
-| *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
+| *Guest remote* (`?role=guest`) | the room lamp, the game pad, its difficulty, and Pause/Resume while seated | everything else |
+| *Game pad* (`?role=game`) | the game pad, its difficulty, and Pause/Resume while seated | everything else |
 
-A *Guest remote* may also send the companion a message for everyday room changes, at most one
-change every 20 seconds for each paired phone (guests on the link without pairing share one 20
-seconds, however many tabs they open); for a second change sooner the companion says on the wall
-that guests may ask for one change every 20 seconds, and how long is left. A question such as the time is not a change.
-A message with words such as "save", "delete", "scan", "camera", "key", "file", "blackout",
-"go live", "stop show" or "undo" in it is refused before the companion sees it, and anything the
-companion would ask first about is refused for a guest outright. Going live, leaving show mode,
-undo, redo and saving the show the companion never does for anyone, even with your yes. A guest never starts a Claude
-answer (it would be paid for on your key), and a guest's "stop" only stops the companion talking.
-A guest cannot say yes to what the companion asks; lumap and your own phone can, once it is paired
-(an invite link or a PIN). The full or room link opened without pairing counts as an outside AI
-for the companion: it may ask, but its "yes" does nothing. Your own phone's yes does not count
-for lumap's own controls (storing a cue, adding, renaming or restyling a surface, a calibration
-overlay, opening or closing a projector window): the phone says "That needs a yes at the
-computer: answer it in lumap, where the question is still waiting." and the question waits in
-lumap.
+A *Guest remote* can only ask the companion read-only questions (such as the time or what it can
+do) and read written answers; it can never change the room, end quiet or focus, move the
+companion, or make it speak aloud. Guest questions are limited to 6 a minute per phone and 20 a
+minute across the guest link (joining again does not reset the link limit), and appear in the
+companion event feed marked as a guest's (`A guest says: ...`). A guest cannot say yes to what
+the companion asks; lumap and your own phone can, once it is paired (an invite link or a PIN).
+A full or room link opened without pairing counts as an outside AI for the companion (including
+words typed through `/api/keyboard` with `target_kind: "companion"`): it may ask, but its "yes"
+does nothing. Your own phone's yes does not count for lumap's own controls (storing a cue,
+adding, renaming or restyling a surface, a calibration overlay, opening or closing a projector
+window): the phone says "That needs a yes at the computer: answer it in lumap, where the question
+is still waiting." and the question waits in lumap.
 
-*Copy remote URL* puts the link on the clipboard for a message. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
+*Copy remote URL* puts the link on the clipboard for a message. The *Guest remote* QR code uses
+plain `http://` so guests never meet a certificate warning, while *Full remote* stays on `https://`
+when available. Scanning a lower-role code (such as a Guest code) never demotes a phone that already
+holds a higher or paired cookie. Use **End this link** beside a role's link to rotate that role's
+token and sign out phones using it right away. Only a *Full remote* can cover or uncover every
+screen; Master and the show-position bar act on a drag, not a stray tap. One-tap shortcut pages
+(`/go/<id>`) show a **Do it** button and do nothing on open or reload. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
 
 **Which network.** *Remote network* chooses the address the links point at. *Automatic* takes the network a phone is most likely on. It leaves out, unless there is nothing else, a **VPN** (a private tunnel over the internet, such as Tailscale) and the networks that programmers' tools make inside the computer (WSL, Hyper-V, Docker), because a phone cannot reach lumap through them. Pick another when the phone is on a different one, and *Rescan networks* after plugging in a cable or joining another Wi-Fi. The choice is remembered.
 
@@ -54,7 +56,7 @@ Five tabs, each with its own thumb bar:
 - **Show** (thumb bar: **Back**, **GO**, **Pause show** or **Resume show**): **GO** and **Back** carry the name of the cue they fade to. lumap works that out, so it is right in a list that loops or has hits **GO** passes over. **Back** is the same as in lumap: the cue before, or this one from its start when it has run for a while (`/cue/back`). A second **GO** while the first is on its way is ignored. lumap runs only the cue the button named: when somebody else pressed first, or the list changed, nothing runs, and the phone says which cue is next now. While the countdown before the show runs, the button says "GO NOW", how many seconds it skips, and the cue. A button that can do nothing now is dimmed, and says why when you press it (*Nothing is running to pause.*). Above the list: master level, the cue that is on now, **Pause show** / **Resume show**, **Hold to stop show** to end playback and music, and a position bar to scrub a running show (`/cue/pause`, `/cue/resume`, `/cue/seek`). The cue list has a **GO** for each cue and keeps the running cue in view, except for a few seconds after you scroll it yourself; then enable toggles (**hold** for each projector output) and level sliders for every projector output and mapped surface by name.
 - **Room** (thumb bar: **Turn the scene off**, lamp on or off): what you use most is on the first screen, and the rest waits under *More*; see [The Room tab](#the-room-tab).
 - **Companion** (thumb bar: Companion on or off, *Clear card*): One-Box **Talk to Companion** prompt (`POST /api/companion/tell`) with quick chips (*Quiet for an hour*, *Wake up*, *Hide the ambient room pieces*, *Show the room*, *Undo all that*), a question answered with one press (below), moods, quick speech (`Say`), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.
-- **Game** (thumb bar: **Play**, and in the game **Left**, **Launch**, **Right**): opening the page only shows the game. **Play** takes a seat (up to 8 phones, `POST /api/game/join`), and a band says which player you are and your colour on the wall, such as "You are Player 2" and "Your colour is blue." When every seat is taken you are in line for the next free one. Drag on the big pad to steer (`POST /api/game/input`, forwarded over OSC). **Leave game** gives the seat to the next person at once. The phone sends nothing between rounds, and you keep your seat for the next round. It also sends nothing while its screen is off: the game waits for you, and after 20 seconds your seat goes to somebody else and you press **Play** again. The owner's phone can restart the game without taking a seat. **Watch** makes you part of the crowd: when a vote opens there are two big buttons and the seconds left, and **Cheer** any time. A vote that lumap could not count is taken back with the reason, so you can vote again. There is also a private hand drawer scoped strictly to that player's seat (`/api/game/player/<seat>/private` and `player_private` SSE; no game deals a hand into it yet), host-gated difficulty (**Chill**, **Normal**, **Arcade**; `/game/difficulty`), and *Restart game*.
+- **Game** (thumb bar: **Play**, and in the game **Left**, **Launch**, **Right**): opening the page only shows the game. **Play** takes a seat (up to 8 phones, `POST /api/game/join`), and a band says which player you are and your colour on the wall, such as "You are Player 2" and "Your colour is blue." When every seat is taken you are in line for the next free one. Drag on the big pad to steer (`POST /api/game/input`, forwarded over OSC). **Leave game** gives the seat to the next person at once. The phone sends nothing between rounds, and you keep your seat for the next round. It also sends nothing while its screen is off: the game waits for you, and after 20 seconds your seat goes to somebody else and you press **Play** again. The owner's phone can restart the game without taking a seat. **Watch** makes you part of the crowd: when a vote opens there are two big buttons and the seconds left, and **Cheer** any time. A vote that lumap could not count is taken back with the reason, so you can vote again. There is also a private hand drawer scoped strictly to that player's seat (`/api/game/player/<seat>/private` and `player_private` SSE; no game deals a hand into it yet), host-gated difficulty (**Chill**, **Normal**, **Arcade**; `/game/difficulty`), **Pause game** / **Resume game** for every seated player (which says who paused the round, cannot resume during Blackout, and lets phones-only parties resume after Blackout lifts; `/game/pause`, `/game/resume`), and **Hold to restart game** (always a hold, never a single tap, even at score 0).
 - **Ask** (thumb bar: **Stop**, **Undo**): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. Only your own paired phone can approve or skip it: the full link opened without pairing counts as an outside AI, and its answer is refused with *Only the owner can answer the Co-Pilot. Pair this phone with lumap, or answer in lumap.* **Stop** ends the run, **Undo** takes back everything the last run changed (never during a show).
 
 **The companion's question.** When the companion asks before it does something, the Companion tab gets a dot, and the tab shows the question with **Yes, do it** and **No, leave it**. The question is there for a minute, as long as lumap waits for the answer; for the first moment the buttons do nothing, so a thumb already on its way does not answer. Your answer goes to the question you saw: when the companion has asked something else since, nothing happens and the phone says so. Only a phone lumap knows by name may say yes. Another phone sees how to get a name instead of the buttons. Some things only the computer can allow, and lumap then says so.

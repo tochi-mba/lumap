@@ -4,6 +4,10 @@
 
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
+use lumap_sources::camera_hub::health::{
+    NIGHT_VISION_BADGE, NIGHT_VISION_BORROW_COLOUR_NOTICE, NIGHT_VISION_DARK_JOB_HINT,
+    NIGHT_VISION_HOVER, NIGHT_VISION_SCAN_HINT,
+};
 use lumap_sources::camera_hub::{CameraHub, CameraStatus, Health, Reason};
 use lumap_sources::live_input::camera::actioncam::{self, Life, ACTIONCAM_COST};
 use lumap_sources::live_input::camera::CameraStream;
@@ -36,6 +40,56 @@ pub fn more(health: &Health) -> String {
 pub fn pill(ui: &mut egui::Ui, health: &Health) {
     crate::theme::pill_tone(ui, health.reason.pill(), tone(health.reason))
         .on_hover_text(more(health));
+}
+
+/// Crisp text badge shown when a camera sees in monochrome infrared Night Vision.
+pub fn night_vision_pill(ui: &mut egui::Ui, active: bool) {
+    if !active {
+        return;
+    }
+    crate::theme::pill_tone(ui, NIGHT_VISION_BADGE, PillTone::Info)
+        .on_hover_text(NIGHT_VISION_HOVER);
+}
+
+/// Gentle warning shown for colour-sampling jobs when only a Night vision camera is active.
+#[allow(dead_code)] // Ready for borrow_colour_ui.rs wiring (outside this slot's file ownership).
+pub fn night_vision_borrow_colour_notice(ui: &mut egui::Ui, ir_active: bool) {
+    if !ir_active {
+        return;
+    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(NIGHT_VISION_BORROW_COLOUR_NOTICE)
+                .color(crate::theme::WARNING)
+                .small(),
+        )
+        .wrap(),
+    );
+}
+
+/// One-line hint shown during visible scans when a camera's IR night light may wash out stripes.
+#[allow(dead_code)] // Ready for camera_scan.rs wiring (outside this slot's file ownership).
+pub fn night_vision_scan_hint(ui: &mut egui::Ui, ir_active: bool) {
+    if !ir_active {
+        return;
+    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(NIGHT_VISION_SCAN_HINT)
+                .color(crate::theme::WARNING)
+                .small(),
+        )
+        .wrap(),
+    );
+}
+
+/// Plain-English note shown for dark-room presence and beam-dimming camera jobs.
+#[allow(dead_code)] // Ready for camera job / sees.rs wiring (outside this slot's file ownership).
+pub fn night_vision_dark_job_hint(ui: &mut egui::Ui, ir_active: bool) {
+    if !ir_active {
+        return;
+    }
+    ui.label(RichText::new(NIGHT_VISION_DARK_JOB_HINT).weak().small());
 }
 
 /// Under a camera in trouble: what it means, and the button that opens it again where that

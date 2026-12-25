@@ -26,7 +26,11 @@ python scripts/lab/lab.py post /lab/act '[{"do":"identify"}]'
 
 `post PATH JSON` sends any JSON body (or `@file.json`) to any endpoint. The client names itself
 on the Lab pill with `X-Lumap-Lab-Client` (`--client Claude`, or `LUMAP_LAB_CLIENT`; `lab.py`
-by default), and says plainly when no lab is listening instead of printing a traceback.
+by default), and says plainly when no lab is listening instead of printing a traceback. When an
+assistant is active, the **Claude is working here** pill (showing **Claude is paused** when paused)
+offers **Pause** / **Resume** (stopping a running batch within one step and blocking MCP edits with
+HTTP 423 while reads still work), **End**, and a **Connected assistants** list where **Revoke**
+rotates an assistant's key immediately (HTTP 401).
 
 To have Claude Code make a whole show through the lab, use the `lumap-show` skill
 (`.claude/skills/lumap-show/SKILL.md`): it covers the camera check, scanning, fitting surfaces to

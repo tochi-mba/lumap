@@ -1,0 +1,325 @@
+//! Tests for Track C live-show safety (C1-C6):
+//! - C1: Blackout and GO work over open dialogs, held keys do not repeat, `go_guard` defaults to
+//!   0.3 s for new shows while old TOML keeps 0.0, BLACKOUT pill + plain text shown in show mode,
+//!   and OSC / remote blackout work with a modal open.
+//! - C2: Blackout held by a camera sign/zone releases when let go even while teaching.
+//! - C3: A Blackout a person pressed is never ended by a sign, zone, 0.45 dip, or camera stop.
+//! - C4: Blackout cannot be taught as a fader; saved fader ties coerce to switch (camera & MIDI).
+//! - C5: `H` toggles hands in show mode (not in text boxes), B works with hands off.
+//! - C6: Hand signs never start a recording (one-time status message), never black out unless
+//!   ticked, old shows auto-tick `hand_signs_may_blackout`, and zones keep working.
+
+use super::super::vision::Seen;
+use super::{app, harness, settle};
+use crate::editor::Editor;
+use eframe::egui::{self, Key, Modifiers};
+use egui_kittest::kittest::Queryable;
+use lumap_core::cammap::{CamKey, Gesture};
+use lumap_core::midimap::{MidiEvent, MidiKey, MidiMode};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::project::{demo_project, Project, DEFAULT_GO_GUARD};
+use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
+use lumap_vision::gestures::GestureReading;
+
+fn press_key(
+    h: &mut egui_kittest::Harness<'static, crate::editor::LumapApp>,
+    key: Key,
+    repeat: bool,
+) {
+    let ev = egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat,
+        modifiers: Modifiers::NONE,
+    };
+    h.input_mut().events.push(ev);
+}
+
+fn seen_gesture(gesture: Gesture, value: f64) -> Seen {
+    Seen {
+        gestures: vec![GestureReading { gesture, value }],
+        ..Seen::default()
+    }
+}
+
+fn seen_zone(zone: &str, value: f64) -> Seen {
+    Seen {
+        zones: vec![(zone.into(), value)],
+        ..Seen::default()
+    }
+}
+
+#[test]
+fn blackout_works_over_help_and_confirm_and_shows_words_in_show_mode() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.enter_show_mode();
+    h.state_mut().panels.help = true;
+    settle(&mut h);
+
+    // B over Help sheet blacks the wall out and leaves Help open.
+    press_key(&mut h, Key::B, false);
+    h.run_steps(2);
+    assert!(h.state().editor.project.blackout);
+    assert!(h.state().panels.help, "Help stays open under blackout");
+    assert!(h.query_by_label("BLACKOUT").is_some());
+    assert!(h
+        .query_by_label("Press B to bring the light back")
+        .is_some());
+    h.input_mut().events.push(egui::Event::Key {
+        key: Key::B,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(1);
+
+    // B again over a confirm modal lifts blackout and keeps the modal open.
+    h.state_mut().panels.help = false;
+    h.state_mut().panels.golive = true;
+    settle(&mut h);
+    let wants_kb = h.ctx.egui_wants_keyboard_input();
+    let focused = h.ctx.memory(egui::Memory::focused);
+    press_key(&mut h, Key::B, false);
+    h.run_steps(2);
+    assert!(
+        !h.state().editor.project.blackout,
+        "B over golive modal failed: wants_kb={wants_kb} focused={focused:?} active_modal={:?} live={} last_patch={:?}",
+        h.state().active_modal(),
+        h.state().editor.show_mode,
+        h.state().editor.last_patch,
+    );
+    assert!(h.state().panels.golive);
+
+    // OSC /show/blackout 1 and remote blackout still work with a modal open.
+    let patch = ParamPatch {
+        address: ParamAddress::parse("/show/blackout").unwrap(),
+        value: ParamValue::Bool(true),
+    };
+    assert!(h.state_mut().editor.handle_control(&patch, 1.0));
+    assert!(h.state().editor.project.blackout);
+    assert!(h.state().panels.golive);
+}
+
+#[test]
+fn held_b_space_and_escape_fire_once_without_strobing_or_exiting() {
+    let mut p = demo_project();
+    p.go_guard = 0.0;
+    let mut ed = Editor::new(p, None);
+    ed.store_cue("One", 0.0);
+    ed.store_cue("Two", 0.0);
+    ed.store_cue("Three", 0.0);
+    let mut h = harness(ed);
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+
+    // First B turns blackout on; repeated B events do nothing.
+    press_key(&mut h, Key::B, false);
+    for _ in 0..8 {
+        press_key(&mut h, Key::B, true);
+    }
+    h.run_steps(2);
+    assert!(h.state().editor.project.blackout);
+
+    // First Space fires one GO; repeats do not skip cues.
+    press_key(&mut h, Key::Space, false);
+    for _ in 0..8 {
+        press_key(&mut h, Key::Space, true);
+    }
+    h.run_steps(2);
+    assert_eq!(h.state().editor.cues.current, Some(0));
+
+    // Held Escape counts as one press and never exits show mode.
+    press_key(&mut h, Key::Escape, false);
+    for _ in 0..8 {
+        press_key(&mut h, Key::Escape, true);
+    }
+    h.run_steps(2);
+    assert!(h.state().editor.show_mode);
+}
+
+#[test]
+fn new_show_defaults_go_guard_to_0_3_while_old_toml_keeps_0_0() {
+    assert!((Project::default().go_guard - DEFAULT_GO_GUARD).abs() < 1e-9);
+    assert!((DEFAULT_GO_GUARD - 0.3).abs() < 1e-9);
+    let old = "schema_version = 2\nname = \"old\"\n";
+    let (loaded, _) = Project::from_toml_repaired(old).unwrap();
+    assert!((loaded.go_guard - 0.0).abs() < 1e-9);
+}
+
+#[test]
+fn b_and_h_in_text_box_do_not_trigger_blackout_or_hands() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.enter_show_mode();
+    h.run_steps(2);
+    // H toggles hands off in show mode.
+    press_key(&mut h, Key::H, false);
+    h.run_steps(2);
+    assert!(!h.state().editor.hands_enabled());
+    // B still blacks out while hands are off.
+    press_key(&mut h, Key::B, false);
+    h.run_steps(2);
+    assert!(h.state().editor.project.blackout);
+    // Leaving show mode and editing: typing in palette keeps B as a letter.
+    h.state_mut().editor.exit_show_mode();
+    h.state_mut().editor.project.blackout = false;
+    h.state_mut().panels.palette.open = true;
+    h.state_mut().panels.palette.query.clear();
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::Text("b".into()));
+    press_key(&mut h, Key::B, false);
+    h.run_steps(2);
+    assert!(!h.state().editor.project.blackout);
+}
+
+#[test]
+fn blackout_holders_and_fader_coercion_protect_person_blackout_and_teaching() {
+    let mut p = demo_project();
+    p.camera.hand_signs_may_blackout = true;
+    p.camera.map.learn(
+        CamKey::Gesture {
+            gesture: Gesture::Fist,
+        },
+        "/show/blackout",
+        MidiMode::Fader,
+    );
+    p.camera.map.learn(
+        CamKey::Zone {
+            zone: "door".into(),
+        },
+        "/show/blackout",
+        MidiMode::Switch,
+    );
+    let mut a = app(Editor::new(p, None));
+
+    // Coerced fader at 0.01 leaves wall lit; at 1.0 blacks out; at 0.0 lifts (even while teaching).
+    a.camera_events(&seen_gesture(Gesture::Fist, 0.01));
+    assert!(!a.editor.project.blackout);
+    a.camera_events(&seen_gesture(Gesture::Fist, 1.0));
+    assert!(a.editor.project.blackout);
+    // Start teaching while fist holds blackout; letting go still lifts it.
+    a.editor.cam_learn = Some(lumap_core::camlearn::CamLearn::new(
+        "/cue/go",
+        MidiMode::Button,
+        false,
+    ));
+    a.camera_events(&seen_gesture(Gesture::Fist, 0.45));
+    assert!(a.editor.project.blackout, "0.45 dip keeps blackout on");
+    a.camera_events(&seen_gesture(Gesture::Fist, 0.0));
+    assert!(
+        !a.editor.project.blackout,
+        "release while teaching lifts blackout"
+    );
+    a.editor.cam_learn = None;
+
+    // Person presses B: sign/zone and camera stop never lift it.
+    a.editor.toggle_blackout(1.0);
+    assert!(a.editor.project.blackout);
+    a.camera_events(&seen_gesture(Gesture::Fist, 1.0));
+    a.camera_events(&seen_gesture(Gesture::Fist, 0.0));
+    assert!(a.editor.project.blackout);
+    a.camera_events(&seen_zone("door", 0.9));
+    a.camera_events(&seen_zone("door", 0.0));
+    assert!(a.editor.project.blackout);
+    let mut gone = seen_zone("door", 0.9);
+    a.let_go(&mut gone);
+    assert!(a.editor.project.blackout);
+
+    // MIDI fader tied to /show/blackout coerces to switch.
+    let mut map = lumap_core::midimap::MidiMap::default();
+    let cc = MidiKey::Cc {
+        channel: 0,
+        controller: 1,
+    };
+    map.learn(cc, "/show/blackout", MidiMode::Fader);
+    assert_eq!(
+        map.translate(&MidiEvent { key: cc, value: 1 })[0].value,
+        ParamValue::Bool(false)
+    );
+    assert_eq!(
+        map.translate(&MidiEvent {
+            key: cc,
+            value: 100
+        })[0]
+            .value,
+        ParamValue::Bool(true)
+    );
+}
+
+#[test]
+fn hand_signs_never_record_and_auto_tick_blackout_only_for_old_shows() {
+    let mut p = demo_project();
+    p.camera.map.learn(
+        CamKey::Gesture {
+            gesture: Gesture::OpenPalm,
+        },
+        "/record/toggle",
+        MidiMode::Button,
+    );
+    p.camera.map.learn(
+        CamKey::Gesture {
+            gesture: Gesture::Fist,
+        },
+        "/show/blackout",
+        MidiMode::Switch,
+    );
+    p.camera.map.learn(
+        CamKey::Gesture {
+            gesture: Gesture::ThumbsUp,
+        },
+        "/camera/hands",
+        MidiMode::Switch,
+    );
+    p.rules.push(Rule {
+        id: "r-rec".into(),
+        name: "Rec".into(),
+        enabled: true,
+        trigger: RuleTrigger::HandGesture {
+            gesture: "point".into(),
+        },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions: vec![RuleAction::Param {
+            address: "/record/start".into(),
+            value: ParamValue::Bool(true),
+        }],
+        cooldown_seconds: 0.0,
+    });
+
+    // New show has hand_signs_may_blackout = false: fist does not black out.
+    let mut a = app(Editor::new(p.clone(), None));
+    assert!(!a.editor.project.camera.hand_signs_may_blackout);
+    a.camera_events(&seen_gesture(Gesture::Fist, 1.0));
+    assert!(!a.editor.project.blackout);
+
+    // Record tie is blocked and warns once.
+    a.camera_events(&seen_gesture(Gesture::OpenPalm, 1.0));
+    assert!(!a.editor.recording);
+    assert!(a
+        .editor
+        .status
+        .contains("Hand signs no longer start a recording"));
+    a.editor.status.clear();
+    a.camera_events(&seen_gesture(Gesture::OpenPalm, 0.0));
+    a.camera_events(&seen_gesture(Gesture::OpenPalm, 1.0));
+    assert!(!a
+        .editor
+        .status
+        .contains("Hand signs no longer start a recording"));
+
+    // Record automation on hand gesture is blocked too.
+    a.camera_events(&seen_gesture(Gesture::Point, 1.0));
+    assert!(!a.editor.recording);
+
+    // Hands off stops signs, and a sign cannot turn /camera/hands back on.
+    a.editor.set_hands_enabled(false, 2.0);
+    a.camera_events(&seen_gesture(Gesture::ThumbsUp, 1.0));
+    assert!(!a.editor.hands_enabled());
+
+    // Old show TOML omitting hand_signs_may_blackout opens with it ticked.
+    let toml = p.to_toml().unwrap();
+    assert!(!toml.contains("hand_signs_may_blackout"));
+    let (loaded, _) = Project::from_toml_repaired(&toml).unwrap();
+    assert!(loaded.camera.hand_signs_may_blackout);
+}

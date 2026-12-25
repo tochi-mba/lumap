@@ -99,6 +99,7 @@ Camera card:
   corner say how long is left. **Let it go** ends it sooner.
 - **Camera busy** gives the camera to another app while the projectors carry on. Untick it, or press **Release** on the
   note in the corner, to take it back.
+- A camera row shows a **Night vision** badge when lumap detects monochrome infrared night-vision frames, so colour sampling, visible scans, and dark-room notices adjust automatically.
 
 ## Who sets the camera
 

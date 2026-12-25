@@ -38,13 +38,30 @@ impl Editor {
     /// when the patch named a widget's file, folder or place.
     /// The log is warned once per address in a run: a MIDI fader mapped to one sends many.
     pub(super) fn control_refused(&mut self, e: &ProjectError) -> bool {
-        if let ProjectError::OwnerOnly(address) = e {
-            if first_refusal(address) {
-                log::warn!("control: {e}");
+        match e {
+            ProjectError::OwnerOnly(address) => {
+                if first_refusal(address) {
+                    log::warn!("control: {e}");
+                }
+                let why = owner_only_refusal(address);
+                self.status.clone_from(&why);
+                self.bus.osc_waiting.last_refusal = Some((address.clone(), why));
             }
-            self.status = owner_only_refusal(address);
-        } else {
-            log::debug!("control: {e}");
+            ProjectError::UnknownParam(address) => {
+                log::debug!("control: {e}");
+                self.bus.osc_waiting.last_refusal = Some((
+                    address.clone(),
+                    format!("{address} is not an address lumap knows"),
+                ));
+            }
+            ProjectError::BadValue(address, _) => {
+                log::debug!("control: {e}");
+                self.bus.osc_waiting.last_refusal =
+                    Some((address.clone(), format!("{address} cannot take that value")));
+            }
+            _ => {
+                log::debug!("control: {e}");
+            }
         }
         false
     }
@@ -52,6 +69,7 @@ impl Editor {
     /// Starts `cue` (at `index`) at `at` on the cue runner, then [`Self::note_owner_only_cue`].
     pub(super) fn go_noting_owner_only(&mut self, cue: &Cue, index: usize, at: f64) {
         self.cues.go(&self.project, cue, index, at);
+        self.send_cue_feedback();
         self.note_owner_only_cue(cue);
         self.moments.come_with(cue);
     }

@@ -18,6 +18,12 @@ pub fn build_companion_sdk(
         "name": config.name,
         "api_base": api_base,
         "osc_port": osc_port,
+        "auth": {
+            "scheme": "Bearer",
+            "header": "Authorization: Bearer <token>",
+            "env": "LUMAP_TOKEN",
+            "note": "Required on every /api/companion/* route (401 without it). Never put the token in a URL query string (?token=)."
+        },
         "constraints": {
             "auto_avoid_blur": config.auto_avoid_blur,
             "max_blur_px": config.max_blur_px,
@@ -66,16 +72,24 @@ pub fn build_companion_sdk(
     let py = format!(
         r#""""Lumap AI Companion Client ({PROTOCOL_VERSION}) - zero external dependencies."""
 import json
+import os
 import urllib.request
 
 class CompanionClient:
-    def __init__(self, base_url: str = "{api_base}"):
+    def __init__(self, base_url: str = "{api_base}", token: str | None = None):
         self.base_url = base_url.rstrip("/")
+        self.token = token if token is not None else os.environ.get("LUMAP_TOKEN")
 
-    def _req(self, method: str, path: str, payload: dict | None = None) -> dict:
+    def _request(self, method: str, path: str, payload: dict | None = None) -> urllib.request.Request:
         data = None if payload is None else json.dumps(payload).encode("utf-8")
         headers = {{"Content-Type": "application/json"}} if data is not None else {{}}
         req = urllib.request.Request(f"{{self.base_url}}{{path}}", data=data, headers=headers, method=method)
+        if self.token:
+            req.add_unredirected_header("Authorization", f"Bearer {{self.token}}")
+        return req
+
+    def _req(self, method: str, path: str, payload: dict | None = None) -> dict:
+        req = self._request(method, path, payload)
         with urllib.request.urlopen(req, timeout=5) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
@@ -128,7 +142,8 @@ class CompanionClient:
         return self._req("POST", "/api/companion/ambient", {{"op": op, **fields}})
 
     def view_png(self) -> bytes:
-        with urllib.request.urlopen(f"{{self.base_url}}/api/companion/view.png", timeout=5) as resp:
+        req = self._request("GET", "/api/companion/view.png")
+        with urllib.request.urlopen(req, timeout=5) as resp:
             return resp.read()
 
 if __name__ == "__main__":
@@ -145,16 +160,33 @@ if __name__ == "__main__":
     let js = format!(
         r#"// Lumap AI Companion Client ({PROTOCOL_VERSION}) - zero external dependencies.
 export class CompanionClient {{
-  constructor(baseUrl = "{api_base}") {{
+  constructor(baseUrl = "{api_base}", token = (typeof process !== "undefined" && process.env && process.env.LUMAP_TOKEN) || null) {{
     this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.token = token || null;
+  }}
+  _headers(hasBody) {{
+    const headers = {{}};
+    if (hasBody) headers["Content-Type"] = "application/json";
+    if (this.token) headers["Authorization"] = `Bearer ${{this.token}}`;
+    return headers;
   }}
   async _req(method, path, body) {{
     const res = await fetch(`${{this.baseUrl}}${{path}}`, {{
       method,
-      headers: body ? {{ "Content-Type": "application/json" }} : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      headers: this._headers(body !== undefined),
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      redirect: "manual",
     }});
-    return res.json();
+    const text = await res.text();
+    let data = null;
+    try {{ data = text ? JSON.parse(text) : {{}}; }} catch {{ data = {{ error: text }}; }}
+    if (!res.ok) {{
+      const err = new Error(`HTTP ${{res.status}}: ${{(data && data.error) || text || res.statusText}}`);
+      err.status = res.status;
+      err.body = data;
+      throw err;
+    }}
+    return data;
   }}
   state() {{ return this._req("GET", "/api/companion"); }}
   move(opts) {{ return this._req("POST", "/api/companion/move", opts); }}
@@ -185,13 +217,23 @@ export class CompanionClient {{
     return this._req("POST", "/api/companion/ambient", {{ op, ...fields }});
   }}
   async viewPng() {{
-    const res = await fetch(`${{this.baseUrl}}/api/companion/view.png`);
+    const res = await fetch(`${{this.baseUrl}}/api/companion/view.png`, {{
+      headers: this._headers(false),
+      redirect: "manual",
+    }});
+    if (!res.ok) {{
+      const text = await res.text();
+      const err = new Error(`HTTP ${{res.status}}: ${{text || res.statusText}}`);
+      err.status = res.status;
+      throw err;
+    }}
     return new Uint8Array(await res.arrayBuffer());
   }}
 }}
 "#
     );
 
+    let talk_box = format!("Talk to {}", config.name);
     let readme = format!(
         "# Lumap AI Companion SDK ({PROTOCOL_VERSION})\n\n\
          Connect any local or cloud AI agent to project an interactive face, speech bubbles, and\n\
@@ -199,9 +241,14 @@ export class CompanionClient {{
          - **Base URL**: `{api_base}`\n\
          - **OSC Port**: `{osc_port}`\n\
          - **Files**: `companion_protocol.json`, `lumap_companion.py`, `lumap_companion.mjs`\n\n\
+         ## Token\n\n\
+         Every `/api/companion/*` route needs `Authorization: Bearer <token>` (without one, lumap\n\
+         answers `401`). Get the token in lumap from **Phone remote** -> **Room remote** ->\n\
+         **Copy plain link** (the value after `token=`), and set it in `LUMAP_TOKEN` or pass it\n\
+         to `CompanionClient(url, token)`. Never put the token in a URL, and never share it.\n\n\
          ## Quick start (Python)\n\n\
          ```bash\n\
-         python lumap_companion.py\n\
+         LUMAP_TOKEN=<your-token> python lumap_companion.py\n\
          ```\n\n\
          ## Changing the ambient scene\n\n\
          `GET /api/companion/ambient` names every piece and surface; `POST` one request:\n\
@@ -211,7 +258,7 @@ export class CompanionClient {{
          or a position (\"the wall in front\"); an unclear one comes back (409) with its\n\
          candidates. No camera needed.\n\n\
          ## Being told things\n\n\
-         What the person types in lumap's *Tell the companion* box arrives on\n\
+         What the person types in lumap's *{talk_box}* box arrives on\n\
          `GET /api/companion/events` as `user_message` events (`data.text`). Answer only those whose\n\
          `data.answered_by` is `outside_ai` (`messages()` in both clients): lumap marks a message\n\
          `outside_ai` while something read the event feed in the last 30 seconds, and otherwise\n\
@@ -243,21 +290,30 @@ mod tests {
         assert!(files.iter().any(|(n, c)| n == "companion_protocol.json"
             && c.contains(PROTOCOL_VERSION)
             && c.contains("/api/companion/events")
-            && c.contains("POST /api/companion/ambient")));
+            && c.contains("POST /api/companion/ambient")
+            && c.contains("Authorization: Bearer <token>")));
         assert!(files.iter().any(|(n, c)| n == "lumap_companion.py"
             && c.contains("class CompanionClient")
+            && c.contains("LUMAP_TOKEN")
+            && c.contains("add_unredirected_header")
             && c.contains("def events(")
             && c.contains("def change_ambient(")
             && c.contains("def messages(")));
         assert!(files.iter().any(|(n, c)| n == "lumap_companion.mjs"
             && c.contains("export class CompanionClient")
+            && c.contains("LUMAP_TOKEN")
+            && c.contains("Authorization")
+            && c.contains("if (!res.ok)")
             && c.contains("events(")
             && c.contains("setVision")
             && c.contains("changeAmbient(")
             && c.contains("messages(since")));
-        assert!(files
-            .iter()
-            .any(|(n, c)| n == "README.md" && c.contains("the clock") && c.contains("outside_ai")));
+        assert!(files.iter().any(|(n, c)| n == "README.md"
+            && c.contains("the clock")
+            && c.contains("outside_ai")
+            && c.contains("LUMAP_TOKEN")
+            && c.contains("Talk to ")
+            && !c.contains("Tell the companion")));
         assert!(files
             .iter()
             .any(|(n, c)| n == "companion_protocol.json" && c.contains("user_message")));

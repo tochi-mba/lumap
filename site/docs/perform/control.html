@@ -236,7 +236,13 @@ send to the number lumap listens on.</p>
 <li>Press <strong>Copy /cue/go</strong>, and paste it into the other program as the address to send.</li>
 <li>Send it.</li>
 </ol>
-<p>You should see the show go to its next <a class="term" data-term="cue" href="cues.html">cue</a>, and the number of messages on the card go up.</p>
+<p>You should see the show go to its next <a class="term" data-term="cue" href="cues.html">cue</a>, and the number of messages on the card go up.
+<a class="term" data-term="blackout" href="cues.html">Blackout</a> and transport messages (<code>/show/blackout</code>, <code>/cue/go</code>, <code>/cue/&lt;id&gt;/go</code>, <code>/cue/back</code>,
+<code>/cue/stop</code>, <code>/cue/pause</code>, <code>/cue/resume</code>) run first and are never dropped behind a fader flood.
+Repeated fader updates to the same address collapse to the newest value.</p>
+<p>If a message is mistyped or refused, the status bar (and the live screen's status line, never the
+projector) shows how many were refused and the last one in words. Click it to open the list (and
+<strong>Clear list</strong> empties it). The sender receives <code>/lumap/error</code> with the same sentence.</p>
 <p>lumap remembers the port. <strong>Stop listening</strong> closes it, and it stays closed until you start it again.</p>
 <div class="callout callout-warning" role="note"><p><strong>Warning:</strong> with that tick, every device on the network can press <a class="term" data-term="go" href="cues.html">GO</a>, black out and start or stop a recording. Use it
 on a network that is yours, not on the guests' Wi-Fi.</p>
@@ -256,6 +262,8 @@ address, with an example, is in <a href="../reference/osc.html">OSC addresses</a
 <li>In <strong>Send changes to (address:port)</strong>, type the other device's address and port, such as <code>192.168.1.20:9001</code>.</li>
 <li>Press <strong>Send changes back</strong>.</li>
 </ol>
+<p>When the cue changes, lumap also sends <code>/cue/active</code> and <code>/cue/next</code> with the cue ids (or empty
+when there is none) so a control surface can follow along.</p>
 <p>To turn it off, empty the box and press the button again.</p>
 <h2 id="midi-learn">MIDI learn <a class="heading-link" href="#midi-learn" aria-label="Link to: MIDI learn"><span aria-hidden="true">#</span></a></h2>
 <p><strong>MIDI</strong> is the language that fader boxes, pads and keyboards speak. <strong>MIDI learn</strong> ties one of their controls to
@@ -277,8 +285,9 @@ something in lumap.</p>
 </tbody></table></div>
 <p><strong>Forget</strong> removes one control. <strong>Cancel learn</strong> stops waiting for one. For something that is not in the list, open
 <em>Details: any address</em> and type its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> in <strong>Learn address</strong>.</p>
-<p>If the controller is pulled out, lumap connects it again by itself when it is back, also during a show. One you
-disconnected yourself stays off.</p>
+<p>If the controller is pulled out, the MIDI card says <strong>Controller unplugged</strong> and lumap connects it
+again by itself (<strong>Controller back</strong>) when it is plugged back in, in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> and during a
+show. One you disconnected yourself stays off.</p>
 <h2 id="the-quick-way-right-click">The quick way: right-click <a class="heading-link" href="#the-quick-way-right-click" aria-label="Link to: The quick way: right-click"><span aria-hidden="true">#</span></a></h2>
 <p>Right-click a slider or a switch, such as <strong>Master</strong> or a surface's opacity.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The quick way: right-click"><table class="api-table">

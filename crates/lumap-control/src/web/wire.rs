@@ -35,6 +35,13 @@ const COMPANION_KEYS: [&str; 12] = [
     "question",
 ];
 
+/// Stopped show clock position (seconds), visible only to `Full` and `Show` roles.
+pub const STOPPED_AT_PARAM: &str = "/cue/stopped_at";
+/// Seconds left in the *Take it back* window after *Stop all*, visible only to `Full` and `Show`.
+pub const TAKE_BACK_REMAINING_PARAM: &str = "/cue/take_back_remaining";
+/// Control address sent by *Take it back* on the phone remote (`POST /api/param`).
+pub const TAKE_BACK_PARAM: &str = "/cue/take_back";
+
 /// The state as `role` sees it (with no seat cookie resolved). Every key is always there
 /// (`null` when it has nothing), so a later [`diff_wire`] can say that something went away.
 #[must_use]
@@ -66,20 +73,48 @@ pub fn wire_state_for_seat(
     base
 }
 
+fn wire_params(
+    state: &RemoteState,
+    role: RemoteRole,
+    show: bool,
+    active_show: bool,
+) -> Map<String, Value> {
+    let mut params = Map::new();
+    for (address, value) in &state.params {
+        if !role.may_see(address) {
+            continue;
+        }
+        let wire_value = match address.as_str() {
+            STOPPED_AT_PARAM => {
+                if !show || active_show {
+                    continue;
+                }
+                let Some(s) = value.as_f64().filter(|s| s.is_finite() && *s >= 0.0) else {
+                    continue;
+                };
+                json!(s.floor())
+            }
+            TAKE_BACK_REMAINING_PARAM => {
+                if !show || active_show {
+                    continue;
+                }
+                let Some(s) = value.as_f64().filter(|s| s.is_finite() && *s > 0.0) else {
+                    continue;
+                };
+                json!(s.ceil())
+            }
+            _ => serde_json::to_value(value).unwrap_or(Value::Null),
+        };
+        params.insert(address.clone(), wire_value);
+    }
+    params
+}
+
 fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
-    let params: Map<String, Value> = state
-        .params
-        .iter()
-        .filter(|(address, _)| role.may_see(address))
-        .map(|(address, value)| {
-            (
-                address.clone(),
-                serde_json::to_value(value).unwrap_or(Value::Null),
-            )
-        })
-        .collect();
     let show = role.runs_the_show();
     let room = role.runs_the_room();
+    let active_show = state.transport.is_some() || state.go.is_some_and(|g| g.running);
+    let params = wire_params(state, role, show, active_show);
     let cues = if show {
         serde_json::to_value(&state.cues).unwrap_or(Value::Null)
     } else {
@@ -829,5 +864,71 @@ mod tests {
         assert_eq!(batch["latest_seq"], 5);
         assert_eq!(batch["events"].as_array().unwrap().len(), 1);
         assert_eq!(sent, 5);
+    }
+
+    #[test]
+    fn stopped_and_take_back_reach_only_show_roles_and_drop_when_expired_or_running() {
+        let mut state = busy();
+        state
+            .params
+            .insert(STOPPED_AT_PARAM.into(), ParamValue::Number(102.7));
+        state
+            .params
+            .insert(TAKE_BACK_REMAINING_PARAM.into(), ParamValue::Number(8.2));
+        state.transport = None;
+        state.go = Some(super::super::RemoteGo {
+            next: Some(0),
+            back: None,
+            running: false,
+            countdown: None,
+        });
+
+        for role in [RemoteRole::Full, RemoteRole::Show] {
+            let wire = wire_state(&state, role);
+            assert_eq!(wire["params"][STOPPED_AT_PARAM], json!(102.0), "{role:?}");
+            assert_eq!(
+                wire["params"][TAKE_BACK_REMAINING_PARAM],
+                json!(9.0),
+                "{role:?}"
+            );
+        }
+        for role in [RemoteRole::Room, RemoteRole::Guest, RemoteRole::Game] {
+            let wire = wire_state(&state, role);
+            assert!(wire["params"].get(STOPPED_AT_PARAM).is_none(), "{role:?}");
+            assert!(
+                wire["params"].get(TAKE_BACK_REMAINING_PARAM).is_none(),
+                "{role:?}"
+            );
+        }
+
+        // Fractional countdown ticks within the same second emit no diff patch.
+        let mut ticked = state.clone();
+        ticked
+            .params
+            .insert(TAKE_BACK_REMAINING_PARAM.into(), ParamValue::Number(8.9));
+        let before = wire_state(&state, RemoteRole::Show);
+        assert_eq!(
+            diff_wire(&before, &wire_state(&ticked, RemoteRole::Show)),
+            None
+        );
+
+        // Once expired, Take it back disappears via `gone` while stopped_at remains.
+        let mut expired = state.clone();
+        expired
+            .params
+            .insert(TAKE_BACK_REMAINING_PARAM.into(), ParamValue::Number(0.0));
+        let patch = diff_wire(&before, &wire_state(&expired, RemoteRole::Show)).unwrap();
+        assert_eq!(patch, json!({ "gone": [TAKE_BACK_REMAINING_PARAM] }));
+
+        // Once the show runs again, both stopped fields are dropped.
+        let mut resumed = state;
+        resumed.transport = Some(RemoteTransport {
+            paused: false,
+            position: 103.0,
+            length: Some(180.0),
+        });
+        let after = wire_state(&resumed, RemoteRole::Full);
+        assert!(after["params"].get(STOPPED_AT_PARAM).is_none());
+        assert!(after["params"].get(TAKE_BACK_REMAINING_PARAM).is_none());
     }
 }

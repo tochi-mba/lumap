@@ -313,7 +313,8 @@ impl Editor {
         for f in &fired {
             self.rules.last_fired_ui.insert(f.rule_id.clone(), now);
             self.rules.active_spells.insert(f.rule_id.clone());
-            self.execute_rule_actions(f, now_s, now);
+            let filtered = self.filter_hand_rule_actions(&event, f);
+            self.execute_rule_actions(&filtered, now_s, now);
         }
         self.note_what_comes(None);
         self.rules.dispatching = false;

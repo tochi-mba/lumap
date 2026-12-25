@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: sources
 files: [crates/lumap-session/src/state/dropped.rs]
-depends: [frame-folders-play-in-number-order]
+depends: []
 added: 2026-12-22
 ---
 Split out of media-opens-in-its-true-colours on 2026-12-22; read from the code, nothing was run.

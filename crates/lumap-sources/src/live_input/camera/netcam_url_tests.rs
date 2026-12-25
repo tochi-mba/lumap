@@ -149,3 +149,36 @@ fn a_wakeup_on_the_camera_itself_still_carries_the_password() {
         "{req:?}"
     );
 }
+
+#[test]
+fn query_and_path_password_slots_are_restored_when_opening_the_camera() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut req = [0u8; 2048];
+        let n = sock.read(&mut req).unwrap_or(0);
+        let _ = std::io::Write::write_all(
+            &mut sock,
+            b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        String::from_utf8_lossy(&req[..n]).into_owned()
+    });
+    let raw = format!("http://127.0.0.1:{port}/video?user=admin&password=secret-query");
+    let scrubbed = strip_url_credentials(&raw);
+    assert!(!scrubbed.contains("secret-query"));
+    let parsed = parse_http_url(&scrubbed).unwrap();
+    let creds = CameraCredentials {
+        username: "admin".into(),
+        password: "secret-query".into(),
+    };
+    let mut sock = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+    http_transport::send_http_get(&mut sock, &parsed, Some(&creds), "*/*", false).unwrap();
+    let req = server.join().unwrap();
+    assert!(req.contains("password=secret-query"), "{req:?}");
+    assert!(
+        !req.contains("Authorization: Basic"),
+        "do not double-send Basic auth when filling a query password slot: {req:?}"
+    );
+}

@@ -1,40 +1,19 @@
 //! Project source registry and frame polling.
 
+#[path = "source_set_core.rs"]
+mod core;
+pub(crate) use core::{camera_shown, SourceCore};
+
 use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    ambient_post, instep, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
-    FrameSource, ShowHour, SongPlace, SourceError, Standby,
+    ambient_post, instep, live_input, room_light, AudioPulse, Frame, FrameSource, ShowHour,
+    SongPlace, SourceError, Standby,
 };
-use lumap_core::project::{Project, SourceKind};
+use lumap_core::project::Project;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
-
-/// Core source-owning state shared between direct [`SourceSet`] execution and `lumap-content`.
-pub(crate) struct SourceCore {
-    pub sources: HashMap<String, Box<dyn FrameSource>>,
-    pub time: f64,
-    pub cameras: HashMap<String, String>,
-    pub opened_kinds: HashMap<String, SourceKind>,
-    pub backend: Arc<dyn CameraBackend>,
-    pub screens: Arc<live_input::screens::ScreenRuntime>,
-    pub source_ms: HashMap<String, f32>,
-    pub room_light: Option<room_light::LightAdaptation>,
-    pub style_pack: Option<lumap_core::style_pack::PackStyle>,
-    pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
-    pub pulse: AudioPulse,
-    pub song_place: Option<SongPlace>,
-    pub hour: Option<ShowHour>,
-    pub last_light_room: Arc<crate::last_light_src::LastLightRoom>,
-    pub light_room: crate::light_shapes::LightRoom,
-    pub bands: Option<crate::bands::Bands>,
-    pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
-    /// The ffmpeg tools films open with: the ones lumap finds when `None`.
-    pub video_tools: Option<crate::video::Tools>,
-    /// Waited for before each photo or picture sequence decodes on its thread (a test's).
-    pub picture_hold: Option<crate::Hold>,
-}
 
 /// All of a project's sources, opened and ready to be polled each frame.
 pub struct SourceSet {
@@ -48,379 +27,6 @@ pub struct SourceSet {
     pub(crate) outside: crate::now_playing::OutsideMeter,
     /// Optional background `lumap-content` thread owning `core` off the frame loop.
     pub(crate) content: Option<ContentMirror>,
-}
-
-/// The camera a camera source shows: the one it names, or the show's camera when it names none
-/// (the camera chosen in Setup). Still empty when the show has chosen none either, which opens
-/// the first camera the system lists.
-pub(crate) fn camera_shown(project: &Project, device: &str) -> String {
-    if device.is_empty() {
-        project.camera.main_camera()
-    } else {
-        device.to_string()
-    }
-}
-
-struct PollJob {
-    id: String,
-    src: Box<dyn FrameSource>,
-    memo: Option<ambient_post::PostMemo>,
-    pack: Option<lumap_core::style_pack::PackStyle>,
-    room_light: Option<room_light::LightAdaptation>,
-    kind: Option<SourceKind>,
-    time: f64,
-}
-
-struct PollResult {
-    id: String,
-    src: Box<dyn FrameSource>,
-    memo: Option<ambient_post::PostMemo>,
-    frame: Option<Arc<Frame>>,
-    elapsed_ms: f32,
-}
-
-impl SourceCore {
-    pub(crate) fn empty(backend: Arc<dyn CameraBackend>) -> Self {
-        Self::new_core(backend, live_input::screens::runtime())
-    }
-
-    fn new_core(
-        backend: Arc<dyn CameraBackend>,
-        screens: Arc<live_input::screens::ScreenRuntime>,
-    ) -> Self {
-        Self {
-            sources: HashMap::new(),
-            time: 0.0,
-            cameras: HashMap::new(),
-            opened_kinds: HashMap::new(),
-            backend,
-            screens,
-            source_ms: HashMap::new(),
-            room_light: None,
-            style_pack: None,
-            source_style_overrides: HashMap::new(),
-            pulse: AudioPulse::QUIET,
-            song_place: None,
-            hour: None,
-            last_light_room: Arc::default(),
-            light_room: crate::light_shapes::LightRoom::default(),
-            bands: None,
-            post_memo: HashMap::new(),
-            video_tools: None,
-            picture_hold: None,
-        }
-    }
-
-    pub(crate) fn mirror_shell(&self) -> Self {
-        let mut s = Self::new_core(Arc::clone(&self.backend), Arc::clone(&self.screens));
-        (s.time, s.room_light, s.style_pack) = (self.time, self.room_light, self.style_pack);
-        (s.pulse, s.song_place, s.bands) = (self.pulse, self.song_place, self.bands);
-        (s.hour, s.last_light_room) = (self.hour, Arc::clone(&self.last_light_room));
-        s.light_room = self.light_room;
-        s.cameras.clone_from(&self.cameras);
-        s.opened_kinds.clone_from(&self.opened_kinds);
-        s.source_ms.clone_from(&self.source_ms);
-        s.source_style_overrides
-            .clone_from(&self.source_style_overrides);
-        s
-    }
-
-    fn drop_local(&mut self, id: &str, cache: &mut HashMap<String, Arc<Frame>>) {
-        self.sources.remove(id);
-        cache.remove(id);
-        self.cameras.remove(id);
-        self.screens.detach(id);
-        self.opened_kinds.remove(id);
-        self.source_ms.remove(id);
-        self.post_memo.remove(id);
-    }
-
-    pub(crate) fn reload_diff(
-        &mut self,
-        project: &Project,
-        base_dir: &Path,
-        cameras: &Arc<dyn CameraBackend>,
-        cache: &mut HashMap<String, Arc<Frame>>,
-    ) -> Vec<SourceError> {
-        self.reload_diff_with(project, base_dir, cameras, cache, true)
-    }
-
-    pub(crate) fn reload_diff_with(
-        &mut self,
-        project: &Project,
-        base_dir: &Path,
-        cameras: &Arc<dyn CameraBackend>,
-        cache: &mut HashMap<String, Arc<Frame>>,
-        background_video: bool,
-    ) -> Vec<SourceError> {
-        self.backend = Arc::clone(cameras);
-        let stale: Vec<String> = self
-            .opened_kinds
-            .keys()
-            .filter(|id| project.sources.iter().all(|s| &s.id != *id))
-            .cloned()
-            .collect();
-        for id in &stale {
-            self.drop_local(id, cache);
-        }
-        let mut errors = Vec::new();
-        for s in &project.sources {
-            let same_kind =
-                self.opened_kinds.get(&s.id) == Some(&s.kind) && self.sources.contains_key(&s.id);
-            let same_cam = match &s.kind {
-                SourceKind::Camera { device } => {
-                    self.cameras.get(&s.id).map(String::as_str)
-                        == Some(camera_shown(project, device).as_str())
-                }
-                _ => true,
-            };
-            if same_kind && same_cam {
-                continue;
-            }
-            self.opened_kinds.insert(s.id.clone(), s.kind.clone());
-            self.source_ms.remove(&s.id);
-            let late = background_video && crate::source_set_late::opens_late(&s.kind);
-            if !late {
-                cache.remove(&s.id);
-            }
-            if let SourceKind::Camera { device } = &s.kind {
-                let dev: &str = &camera_shown(project, device);
-                self.cameras.insert(s.id.clone(), dev.to_string());
-                let src = live_input::camera::open_source_with(Arc::clone(cameras), dev);
-                self.sources.insert(s.id.clone(), src);
-                continue;
-            }
-            self.cameras.remove(&s.id);
-            match &s.kind {
-                SourceKind::Screen(share) => {
-                    let s_id = &s.id;
-                    let src = live_input::screens::open_source_with(
-                        Arc::clone(&self.screens),
-                        s_id,
-                        share.clone(),
-                    );
-                    self.sources.insert(s.id.clone(), src);
-                }
-                // Films and pictures open on threads (keeping any previous frame in `cache`
-                // until they deliver); a path that is not here is refused at once below.
-                _ => match late
-                    .then(|| self.open_late(s, base_dir))
-                    .flatten()
-                    .map_or_else(|| open_source_with(s, base_dir, cameras), Ok)
-                {
-                    Ok(src) => {
-                        let src = self.mending(src, s, base_dir);
-                        self.insert_configured(&s.id, src, project);
-                    }
-                    Err(e) => {
-                        log::warn!(event = lumap_core::flight::SOURCE_FAILED, source = s.id.as_str(); "source {:?}: {e}", s.id);
-                        // Its surface keeps the picture it had, if any: an error is told to
-                        // the person at the computer, never shown on the wall.
-                        let refused = self.refused(&e, s, base_dir);
-                        self.sources.insert(s.id.clone(), refused);
-                        errors.push(e);
-                    }
-                },
-            }
-        }
-        errors
-    }
-
-    fn insert_configured(&mut self, id: &str, mut src: Box<dyn FrameSource>, project: &Project) {
-        src.set_room_light(self.room_light);
-        src.set_last_light_room(&self.last_light_room);
-        src.set_light_room(self.light_room);
-        src.set_shown_place(crate::shown_place(project, id));
-        // A light opens as the light it is, never as one frame of its flat colour; and at once,
-        // not at the next sync: until it is told, it is a plain solid, and a lamp that lights a
-        // dark bedroom for a frame wakes whoever sleeps there.
-        if crate::light_shapes::draws_a_picture(project, id) {
-            src.configure_project(project);
-            src.set_hour(self.hour);
-        }
-        self.sources.insert(id.to_string(), src);
-    }
-
-    fn record_ms(&mut self, id: &str, elapsed_ms: f32) {
-        self.source_ms
-            .entry(id.to_string())
-            .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
-            .or_insert(elapsed_ms);
-    }
-
-    pub(crate) fn sync_one(
-        id: &str,
-        src: &mut Box<dyn FrameSource>,
-        project: &Project,
-        opened_kinds: &mut HashMap<String, SourceKind>,
-        cache: &mut HashMap<String, Arc<Frame>>,
-        time: f64,
-    ) {
-        let Some(s) = project.sources.iter().find(|s| s.id == id) else {
-            return;
-        };
-        let kind_changed = opened_kinds.get(id) != Some(&s.kind);
-        if kind_changed {
-            opened_kinds.insert(id.to_string(), s.kind.clone());
-        }
-        if let Some(pb) = s.kind.playback() {
-            src.set_playback(pb);
-        }
-        if kind_changed {
-            src.configure(&s.kind);
-            if matches!(s.kind, SourceKind::Spout { .. }) {
-                cache.remove(id);
-            }
-            if !src.is_live() && src.buffer_error().is_none() {
-                cache.remove(id);
-                if let Some(frame) = src.frame(time) {
-                    cache.insert(id.to_string(), frame);
-                }
-            }
-        }
-        src.configure_project(project);
-        let shaped = matches!(
-            s.kind,
-            SourceKind::Generator { .. }
-                | SourceKind::TestPattern { .. }
-                | SourceKind::Clock { .. }
-                | SourceKind::Widget(_)
-                | SourceKind::Solid { .. }
-        );
-        if shaped && src.set_shown_place(crate::shown_place(project, id)) && !src.is_live() {
-            if let Some(frame) = src.frame(time) {
-                cache.insert(id.to_string(), frame);
-            }
-        }
-    }
-
-    pub(crate) fn sync(&mut self, project: &Project, cache: &mut HashMap<String, Arc<Frame>>) {
-        for s in &project.sources {
-            if let SourceKind::Camera { device } = &s.kind {
-                let device: &str = &camera_shown(project, device);
-                if self.cameras.get(&s.id).is_some_and(|shown| shown != device) {
-                    self.cameras.insert(s.id.clone(), device.to_string());
-                    self.sources.insert(
-                        s.id.clone(),
-                        live_input::camera::open_source_with(Arc::clone(&self.backend), device),
-                    );
-                }
-                continue;
-            }
-            if let Some(src) = self.sources.get_mut(&s.id) {
-                Self::sync_one(
-                    &s.id,
-                    src,
-                    project,
-                    &mut self.opened_kinds,
-                    cache,
-                    self.time,
-                );
-            }
-        }
-    }
-
-    pub(crate) fn poll_one(&mut self, id: &str, cache: &mut HashMap<String, Arc<Frame>>) {
-        let Some(src) = self.sources.get_mut(id) else {
-            return;
-        };
-        if !src.is_live() && !src.rests() && cache.contains_key(id) {
-            self.source_ms.remove(id);
-            return;
-        }
-        let started = std::time::Instant::now();
-        if let Some(mut f) = src.frame(self.time) {
-            let pack = self
-                .source_style_overrides
-                .get(id)
-                .or(self.style_pack.as_ref());
-            let memo = self.post_memo.entry(id.to_string()).or_default();
-            f = ambient_post::post_process(
-                self.opened_kinds.get(id),
-                f,
-                pack,
-                self.room_light,
-                self.time,
-                memo,
-            );
-            // The style and the room light are part of what it costs to show.
-            self.record_ms(id, started.elapsed().as_secs_f32() * 1000.0);
-            cache.insert(id.to_string(), f);
-        }
-    }
-
-    pub(crate) fn poll_shown(
-        &mut self,
-        cache: &mut HashMap<String, Arc<Frame>>,
-        shown: impl Fn(&str) -> bool,
-    ) {
-        let ids: Vec<String> = self.sources.keys().cloned().collect();
-        let mut jobs = Vec::with_capacity(ids.len());
-        for id in ids {
-            let is_shown = shown(&id);
-            let Some(src) = self.sources.get_mut(&id) else {
-                continue;
-            };
-            if !src.is_live() && !src.rests() && cache.contains_key(&id) {
-                self.source_ms.remove(&id);
-                continue;
-            }
-            if src.rests() && cache.contains_key(&id) && !is_shown {
-                src.rest(self.time);
-                self.source_ms.remove(&id);
-                continue;
-            }
-            if let Some(src) = self.sources.remove(&id) {
-                let memo = self.post_memo.remove(&id).flatten();
-                let pack = self
-                    .source_style_overrides
-                    .get(&id)
-                    .or(self.style_pack.as_ref())
-                    .copied();
-                let kind = self.opened_kinds.get(&id).cloned();
-                jobs.push(PollJob {
-                    id,
-                    src,
-                    memo,
-                    pack,
-                    room_light: self.room_light,
-                    kind,
-                    time: self.time,
-                });
-            }
-        }
-
-        let results = pool::run_batch(jobs, |mut job| {
-            let started = std::time::Instant::now();
-            let frame = job.src.frame(job.time).map(|f| {
-                ambient_post::post_process(
-                    job.kind.as_ref(),
-                    f,
-                    job.pack.as_ref(),
-                    job.room_light,
-                    job.time,
-                    &mut job.memo,
-                )
-            });
-            let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
-            PollResult {
-                id: job.id,
-                src: job.src,
-                memo: job.memo,
-                frame,
-                elapsed_ms,
-            }
-        });
-
-        for res in results {
-            self.sources.insert(res.id.clone(), res.src);
-            self.post_memo.insert(res.id.clone(), res.memo);
-            if let Some(f) = res.frame {
-                self.record_ms(&res.id, res.elapsed_ms);
-                cache.insert(res.id, f);
-            }
-        }
-    }
 }
 
 impl SourceSet {
@@ -488,12 +94,30 @@ impl SourceSet {
             .is_some_and(ContentMirror::has_pending_work)
     }
 
-    /// Sources that were still drawing past the last batch deadline on `lumap-content`.
+    /// Sources that were still drawing past the last batch deadline on `lumap-content` (or took
+    /// longer than `core::LATE_MS` on a direct poll).
     #[must_use]
     pub fn late_sources(&self) -> &[String] {
         self.content
             .as_ref()
-            .map_or(&[], |c| c.state.late_sources.as_slice())
+            .map_or(self.core.late_sources.as_slice(), |c| {
+                c.state.late_sources.as_slice()
+            })
+    }
+
+    /// Whether `id` is currently listed in [`Self::late_sources`].
+    #[must_use]
+    pub fn is_late(&self, id: &str) -> bool {
+        self.late_sources().iter().any(|s| s == id)
+    }
+
+    /// Clears `id` from [`Self::late_sources`] after a step-down so the notice resets until the
+    /// next slow tick.
+    pub fn acknowledge_late(&mut self, id: &str) {
+        self.core.late_sources.retain(|s| s != id);
+        if let Some(c) = &mut self.content {
+            c.state.late_sources.retain(|s| s != id);
+        }
     }
 
     /// Drains any asynchronous source-open errors reported by the background content thread.
