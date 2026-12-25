@@ -102,6 +102,12 @@ pub struct ShowHere {
     /// for when the show opens again.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub windows: BTreeMap<String, SharedHere>,
+    /// Room shortcut secret keys kept on this computer only, by shortcut id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcut_keys: BTreeMap<String, String>,
+    /// Inbound webhook secrets kept on this computer only, by hook id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub hook_secrets: BTreeMap<String, String>,
     /// What a newer lumap keeps here that this one does not know: written back as it was.
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -147,6 +153,9 @@ pub struct ThisComputer {
     /// Friends are here until this many seconds since 1970: names only on the wall.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub friends_until: Option<i64>,
+    /// Persistent phone remote, notify-only, and MCP keys for this computer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_keys: Option<lumap_control::web::auth::PersistedRemoteKeys>,
     /// What is kept for each show, by [`crate::consents::show_key`].
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shows: BTreeMap<String, ShowHere>,

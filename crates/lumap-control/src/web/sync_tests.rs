@@ -10,7 +10,7 @@ use std::net::TcpStream;
 #[path = "phones_owner_tests.rs"]
 mod phones_owner_tests;
 
-fn local(server: &RemoteServer) -> SocketAddr {
+pub(super) fn local(server: &RemoteServer) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], server.addr().port()))
 }
 
@@ -46,7 +46,7 @@ fn read_all(s: &mut TcpStream, what: &str) -> Vec<u8> {
 }
 
 /// One request, read to the end: status, head and body.
-fn http(
+pub(super) fn http(
     addr: SocketAddr,
     method: &str,
     path: &str,
@@ -104,7 +104,7 @@ fn a_chunked_body_is_put_back_together() {
     assert_eq!(dechunk(b"0\r\n\r\n"), b"");
 }
 
-fn bearer(token: &str) -> String {
+pub(super) fn bearer(token: &str) -> String {
     format!("Authorization: Bearer {token}\r\n")
 }
 
@@ -171,7 +171,7 @@ impl Events {
     }
 }
 
-fn show(name: &str, master: f64) -> RemoteState {
+pub(super) fn show(name: &str, master: f64) -> RemoteState {
     let mut state = RemoteState {
         name: name.into(),
         ..RemoteState::default()
@@ -293,7 +293,7 @@ fn a_stream_is_held_to_its_role_and_resumes_the_assistant_feed() {
 
     // The full role resumes the assistant's feed after the step it already has.
     let path = "/api/v1/events?ask_since=1";
-    let mut events = Events::open(addr, path, &bearer(server.token()));
+    let mut events = Events::open(addr, path, &bearer(&server.token()));
     let state = events.event("state");
     assert_eq!(state["assistant"]["latest_seq"], 2);
     assert_eq!(
@@ -641,7 +641,7 @@ fn a_preview_the_editor_has_not_answered_holds_up_no_other_request() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
     server.publish(show("Busy", 1.0));
-    let auth = bearer(server.token());
+    let auth = bearer(&server.token());
     let call = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"lumap_preview","arguments":{"command":{"cmd":"toggle_blackout"}}}}"#;
     let waiting = {
         let ai = bearer(&server.mcp_token(crate::mcp::McpProfile::Show));
@@ -836,7 +836,7 @@ fn unauthenticated_stalled_upload_returns_401_drops_socket_and_never_delays_go_o
     .unwrap();
     let start = Instant::now();
     assert_eq!(
-        http(addr, "POST", "/api/cue/go", &bearer(server.token()), "{}").0,
+        http(addr, "POST", "/api/cue/go", &bearer(&server.token()), "{}").0,
         200
     );
     rx.recv_timeout(Duration::from_secs(1)).unwrap();
@@ -880,7 +880,7 @@ fn twenty_guest_wrong_pin_requests_end_in_429_and_another_ip_still_pairs() {
     );
     assert_eq!(status, 200);
     assert_eq!(body, r#"{"ok":true,"role":"full"}"#);
-    assert!(cookie.unwrap().contains(server.token()));
+    assert!(cookie.unwrap().contains(&server.token()));
 }
 
 #[test]
@@ -888,7 +888,7 @@ fn tracked_taps_return_202_and_deliver_targeted_sse_done_events() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
     server.publish(show("Live", 1.0));
-    let auth = bearer(server.token());
+    let auth = bearer(&server.token());
 
     let mut phone1 = Events::open(addr, "/api/v1/events", &auth);
     let state1 = phone1.event("state");
@@ -956,7 +956,7 @@ fn tracked_taps_return_202_and_deliver_targeted_sse_done_events() {
 fn stalled_companion_view_and_oversized_small_post_never_delay_go_or_shutdown() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
-    let auth = bearer(server.token());
+    let auth = bearer(&server.token());
     server.publish_companion_view(Some(vec![0x89; 256 * 1024]));
 
     // Four clients open GET /api/companion/view.png and never read the response body.

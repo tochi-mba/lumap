@@ -101,7 +101,10 @@ impl Kept {
             return Self::default();
         };
         toml::from_str(&text).unwrap_or_else(|e| {
-            log::warn!("the file with a camera's own values cannot be read: {e}");
+            log::warn!(
+                "the file with a camera's own values cannot be read: {}",
+                lumap_core::private_parts::toml_error_words(&text, &e)
+            );
             Self::default()
         })
     }

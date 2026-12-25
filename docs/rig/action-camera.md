@@ -152,9 +152,13 @@ only yours. Without it, lumap has the password until it closes.
   Keychain on a Mac, the Secret Service on Linux. It is never in the show, a settings file, a log
   or the phone remote. `this-computer.toml` in the settings folder lists only the addresses that
   have one. The camera's address and the username are in the show.
-- **Type it in its own box, not in the address.** lumap takes a password out of an address only where
-  it knows it: before the `@`, and after `password=`, `passwd=`, `pwd=` or `pass=` behind a `?`.
-  Anywhere else it is saved in the show with the address, for everyone you give the show to.
+- **Type it in its own box, not in the address.** lumap takes a password out of an address before
+  saving when it recognises it: before the `@`, in common query names (`password`, `passwd`, `pwd`,
+  `pass`, `pw`, `p`, `loginpas`, `userpassword`, `passcode`, `token`, `apikey`, `api_key`, `key`,
+  `secret`, `auth`, `pin`), and in path segments such as `/user=...&password=...` or
+  `/path;password=...`. It puts the password back from memory or the password store when opening the
+  camera. If an address still looks as if it holds a login elsewhere, the form warns that the
+  address is saved in the show.
 - **Where it is sent:** to the one address it was typed for (`rtsp` or `http`, the computer and
   the port), and only after somebody here
   [said yes to that address](camera.md#a-camera-at-an-address-waits-for-your-yes). Cameras at the

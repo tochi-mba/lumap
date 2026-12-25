@@ -6,7 +6,8 @@ use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
 pub use super::camera_slot::{
-    redact_url, strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol,
+    extract_url_credentials, inject_url_credentials, looks_like_login_in_url, redact_url,
+    strip_url_credentials, CameraKind, CameraRole, CameraSlot, UrlCredentials, WifiCamProtocol,
     ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 

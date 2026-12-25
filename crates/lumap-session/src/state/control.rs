@@ -398,13 +398,39 @@ impl Editor {
         if port == 0 {
             return Ok(());
         }
-        let mut server = RemoteServer::bind_with_phones(port, self.phone_store())?;
+        let saved_keys = self.saved_remote_keys();
+        let mut server = RemoteServer::bind_with_phones_and_keys(
+            port,
+            self.phone_store(),
+            saved_keys.as_ref(),
+        )?;
+        let current_keys = server.persisted_keys();
+        if saved_keys.as_ref() != Some(&current_keys) {
+            self.save_remote_keys(current_keys);
+        }
         if let Some(dir) = certificates {
             server.keep_secure(dir, port.checked_add(1).unwrap_or(0));
         }
         self.remote = Some(server);
         self.remote_published_port = None;
         self.remote_dirty = true;
+        Ok(())
+    }
+
+    /// Ends `role`'s current phone remote link, rotating its token, dropping open streams for
+    /// that role, and persisting the updated keys on this computer.
+    pub fn rotate_remote_role(&mut self, role: lumap_control::web::RemoteRole) -> Result<(), String> {
+        let keys = {
+            let server = self
+                .remote
+                .as_ref()
+                .ok_or_else(|| "The phone remote is not running.".to_string())?;
+            let _ = server.try_rotate_role(role)?;
+            server.persisted_keys()
+        };
+        self.save_remote_keys(keys);
+        self.remote_dirty = true;
+        self.status = format!("Ended the {} link. Phones using it were signed out.", role.label());
         Ok(())
     }
 
@@ -655,10 +681,16 @@ impl Editor {
             }
             RemoteCommand::CompanionAmbient(op) => self.companion_ambient_from_api(&op),
             RemoteCommand::CompanionTell(text) => {
-                // Who sent it is not known: a guest's phone, the least trusted.
-                self.tell_companion(&text, super::companion_tell::TellFrom::Phone);
-                self.remote_dirty = true;
-                Ok(true)
+                // Who sent it is not known: treat as a guest (least trusted, answer-only).
+                self.tell_companion_checked(
+                    &text,
+                    super::companion_tell::TellFrom::Phone,
+                    lumap_core::companion::rights::CompanionAsker::GuestPhone,
+                    None,
+                    now,
+                    false,
+                )
+                .map(|_| true)
             }
             RemoteCommand::CompanionAnswer { question, text } => {
                 let asker = lumap_core::companion::rights::CompanionAsker::GuestPhone;

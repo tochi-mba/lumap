@@ -227,13 +227,43 @@ function bindCues() {
   onTap($('transport-pause'), () => togglePause($('transport-pause')), 12);
   cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}, false, $('stop-show')),
     () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
-  // The bar shows the finger's place while it moves and seeks once, where it is let go.
+  // Require a deliberate drag (not a stray thumb tap) to seek; keyboard arrows still work.
   const bar = $('transport-position');
+  let barStart = null;
+  let barDragged = false;
+  let barRestored = bar.value;
+  bar.addEventListener('pointerdown', ev => {
+    barStart = typeof ev.clientX === 'number' ? ev.clientX : null;
+    barDragged = false;
+    barRestored = bar.value;
+  });
+  bar.addEventListener('pointermove', ev => {
+    if (barStart !== null && typeof ev.clientX === 'number' && Math.abs(ev.clientX - barStart) >= 10) {
+      barDragged = true;
+    }
+  });
+  bar.addEventListener('pointerup', () => {
+    if (barStart !== null && !barDragged) {
+      bar.value = barRestored;
+      $('transport-time').textContent = formatClock(parseFloat(barRestored));
+      release('transport');
+    }
+    barStart = null;
+  });
+  bar.addEventListener('pointercancel', () => {
+    barStart = null;
+    barDragged = false;
+  });
   bar.addEventListener('input', () => {
+    if (barStart !== null && !barDragged) return;
     hold('transport', DRAG_HOLD_MS);
     $('transport-time').textContent = formatClock(parseFloat(bar.value));
   });
   bar.addEventListener('change', () => {
+    if (barStart !== null && !barDragged) {
+      bar.value = barRestored;
+      return;
+    }
     setParam('/cue/seek', parseFloat(bar.value));
     release('transport');
   });

@@ -249,7 +249,7 @@ struct Served<'a> {
     wake: &'a crate::InputWake,
     stop: &'a AtomicBool,
     gate: &'a intake::Gate,
-    auth: &'a RemoteAuth,
+    auth: &'a Arc<RemoteAuth>,
     phones: &'a Arc<phones::PhoneStore>,
     key_limiter: &'a Mutex<lumap_core::couch_input::KeyRateLimiter>,
     hub: &'a Arc<Hub>,
@@ -283,29 +283,6 @@ pub fn reads_companion_events(method: &str, path: &str, body: &str) -> bool {
     }
 }
 
-fn hook_secret_from(meta: &RequestMeta) -> Option<String> {
-    if let Some(s) = meta
-        .header("X-Webhook-Secret")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return Some(s.to_string());
-    }
-    if let Some(auth_val) = meta.header("Authorization") {
-        let trimmed = auth_val.trim();
-        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
-            let tok = trimmed[7..].trim();
-            if !tok.is_empty() {
-                return Some(tok.to_string());
-            }
-        }
-    }
-    auth::query_value(&meta.url, "secret")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
 fn authorize_and_read(
     request: tiny_http::Request,
     served: &Served<'_>,
@@ -335,8 +312,11 @@ fn authorize_and_read(
             unread_body,
         );
     };
+    let notify_ok =
+        batch7_routes::is_notify_only_authorized(served.auth, &meta.headers, method, meta.path());
     let public_post = pairing
         || hook_req
+        || notify_ok
         || meta.path() == "/api/phones/invite/redeem"
         || meta.path() == "/api/phones/pending";
     if !public_post && role.is_none() {
@@ -370,43 +350,6 @@ fn authorize_and_read(
     Some((request, String::new()))
 }
 
-fn dispatch_inbound_hook(
-    request: tiny_http::Request,
-    served: &Served<'_>,
-    meta: &RequestMeta,
-    body: String,
-) {
-    let hook_id = meta.path().strip_prefix("/api/hook/").unwrap_or("").trim();
-    if hook_id.is_empty() || hook_id.contains('/') {
-        send_http_text(
-            request,
-            400,
-            "application/json",
-            r#"{"error":"invalid hook id"}"#.into(),
-            None,
-        );
-        return;
-    }
-    let payload_json = if body.trim().is_empty() {
-        "{}".to_string()
-    } else {
-        body
-    };
-    let _ = served.tx.send(RemoteCommand::InboundHook {
-        hook_id: hook_id.to_string(),
-        secret: hook_secret_from(meta),
-        payload_json,
-    });
-    served.wake.notify();
-    send_http_text(
-        request,
-        202,
-        "application/json",
-        r#"{"ok":true}"#.into(),
-        None,
-    );
-}
-
 fn handle_early_static_or_upload(
     request: tiny_http::Request,
     served: &Served<'_>,
@@ -422,10 +365,13 @@ fn handle_early_static_or_upload(
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            let cookie = served
-                .auth
-                .query_role(&meta.url)
-                .map(|role| served.auth.session_cookie_for(role));
+            let cookie = batch7_routes::cookie_for_index_request(
+                served.auth,
+                served.phones,
+                &meta.headers,
+                &meta.url,
+                unix_secs(),
+            );
             send_static(request, mime, text, cookie);
             return None;
         }
@@ -527,11 +473,19 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     }
     if hook_req {
-        dispatch_inbound_hook(request, served, &meta, body);
+        batch7_routes::dispatch_inbound_hook(request, served, &meta, body);
         return;
     }
     if path == "/api/phones" || path.starts_with("/api/phones/") {
         batch7_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body);
+        return;
+    }
+    if method == "POST"
+        && path == "/api/notify"
+        && role.is_none()
+        && batch7_routes::is_notify_only_authorized(served.auth, &meta.headers, method, path)
+    {
+        dispatch(request, served, &meta, RemoteRole::Room, None, &body, party);
         return;
     }
     let Some(role) = role else {
@@ -578,7 +532,13 @@ fn serve_special_get(
             .auth
             .seat_code_from_headers(&meta.headers)
             .and_then(|c| snap.seat_map.get(&c).copied());
-        let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone, party);
+        let guard = batch7_routes::stream_phone_guard(
+            served.auth,
+            served.phones,
+            caller_phone,
+            role,
+            party,
+        );
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
         served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
@@ -707,6 +667,15 @@ impl RemoteServer {
 
     /// Binds `0.0.0.0:port` sharing `phones` with the desktop editor UI.
     pub fn bind_with_phones(port: u16, phones: Arc<phones::PhoneStore>) -> Result<Self, String> {
+        Self::bind_with_phones_and_keys(port, phones, None)
+    }
+
+    /// Binds `0.0.0.0:port` sharing `phones` and reusing saved keys from `persisted` when present.
+    pub fn bind_with_phones_and_keys(
+        port: u16,
+        phones: Arc<phones::PhoneStore>,
+        persisted: Option<&auth::PersistedRemoteKeys>,
+    ) -> Result<Self, String> {
         let server = tiny_http::Server::http(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
         let upstream = crate::platform::listen_addr_ip(server.server_addr())?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -714,7 +683,10 @@ impl RemoteServer {
         let reachability = gate.clone();
         let (addr, tls_relay_port, gate_thread) =
             gate.listen(port, upstream.port(), Arc::clone(&stop))?;
-        let auth = Arc::new(RemoteAuth::following(phones.party_count()));
+        let auth = Arc::new(RemoteAuth::try_following_persisted(
+            phones.party_count(),
+            persisted,
+        )?);
         let key_limiter = Arc::new(Mutex::new(
             lumap_core::couch_input::KeyRateLimiter::default(),
         ));
@@ -879,9 +851,24 @@ impl RemoteServer {
         self.addr
     }
 
-    /// Cryptographic bearer/QR token required to control this session.
-    pub fn token(&self) -> &str {
+    /// Cryptographic bearer/QR token for full control right now.
+    pub fn token(&self) -> String {
         self.auth.token()
+    }
+
+    /// Notify-only token accepted exclusively by `POST /api/notify`.
+    pub fn notify_token(&self) -> String {
+        self.auth.notify_token()
+    }
+
+    /// Ends `role`'s current link, rotating its token and dropping open streams for it.
+    pub fn try_rotate_role(&self, role: RemoteRole) -> Result<String, String> {
+        self.auth.try_rotate_role(role)
+    }
+
+    /// Snapshot of all current keys for persisting in `this-computer.toml`.
+    pub fn persisted_keys(&self) -> auth::PersistedRemoteKeys {
+        self.auth.persisted_keys()
     }
 
     /// The token a link for `role` carries. A request that shows it is held to that role.
@@ -992,6 +979,8 @@ pub fn qr_modules(text: &str) -> Option<(usize, Vec<bool>)> {
     ))
 }
 
+#[cfg(test)]
+mod remote_links_tests;
 #[cfg(test)]
 mod sync_tests;
 #[cfg(test)]

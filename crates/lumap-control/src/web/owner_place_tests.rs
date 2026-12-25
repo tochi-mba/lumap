@@ -85,7 +85,7 @@ fn the_owners_go_is_answered_while_guests_hold_every_worker() {
 
     // The owner's GO jumps the queue and is answered by the worker kept for the show.
     let asked = Instant::now();
-    let (status, _, body) = http(addr, "POST", "/api/cue/go", &bearer(server.token()), "{}");
+    let (status, _, body) = http(addr, "POST", "/api/cue/go", &bearer(&server.token()), "{}");
     assert_eq!(status, 200, "{body}");
     assert!(
         asked.elapsed() < Duration::from_secs(2),

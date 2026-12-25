@@ -583,6 +583,7 @@
       const role = currentState.role || 'guest';
       const isFull = role === 'full';
       const isRoomOrFull = isFull || role === 'room';
+      coverAllBtn.hidden = !isFull;
       uncoverAllBtn.hidden = !isFull;
       uncoverAllBtn.disabled = !isFull || Boolean(currentState.auto_locked);
 

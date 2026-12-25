@@ -20,24 +20,26 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 | *Guest remote* (`?role=guest`) | the room lamp, the game pad and its difficulty | everything else |
 | *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
 
-A *Guest remote* may also send the companion a message for everyday room changes, at most one
-change every 20 seconds for each paired phone (guests on the link without pairing share one 20
-seconds, however many tabs they open); for a second change sooner the companion says on the wall
-that guests may ask for one change every 20 seconds, and how long is left. A question such as the time is not a change.
-A message with words such as "save", "delete", "scan", "camera", "key", "file", "blackout",
-"go live", "stop show" or "undo" in it is refused before the companion sees it, and anything the
-companion would ask first about is refused for a guest outright. Going live, leaving show mode,
-undo, redo and saving the show the companion never does for anyone, even with your yes. A guest never starts a Claude
-answer (it would be paid for on your key), and a guest's "stop" only stops the companion talking.
-A guest cannot say yes to what the companion asks; lumap and your own phone can, once it is paired
-(an invite link or a PIN). The full or room link opened without pairing counts as an outside AI
-for the companion: it may ask, but its "yes" does nothing. Your own phone's yes does not count
-for lumap's own controls (storing a cue, adding, renaming or restyling a surface, a calibration
-overlay, opening or closing a projector window): the phone says "That needs a yes at the
-computer: answer it in lumap, where the question is still waiting." and the question waits in
-lumap.
+A *Guest remote* can only ask the companion read-only questions (such as the time or what it can
+do) and read written answers; it can never change the room, end quiet or focus, move the
+companion, or make it speak aloud. Guest questions are limited to 6 a minute per phone and 20 a
+minute across the guest link (joining again does not reset the link limit), and appear in the
+companion event feed marked as a guest's (`A guest says: ...`). A guest cannot say yes to what
+the companion asks; lumap and your own phone can, once it is paired (an invite link or a PIN).
+A full or room link opened without pairing counts as an outside AI for the companion (including
+words typed through `/api/keyboard` with `target_kind: "companion"`): it may ask, but its "yes"
+does nothing. Your own phone's yes does not count for lumap's own controls (storing a cue,
+adding, renaming or restyling a surface, a calibration overlay, opening or closing a projector
+window): the phone says "That needs a yes at the computer: answer it in lumap, where the question
+is still waiting." and the question waits in lumap.
 
-*Copy remote URL* puts the link on the clipboard for a message. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
+*Copy remote URL* puts the link on the clipboard for a message. The *Guest remote* QR code uses
+plain `http://` so guests never meet a certificate warning, while *Full remote* stays on `https://`
+when available. Scanning a lower-role code (such as a Guest code) never demotes a phone that already
+holds a higher or paired cookie. Use **End this link** beside a role's link to rotate that role's
+token and sign out phones using it right away. Only a *Full remote* can cover or uncover every
+screen; Master and the show-position bar act on a drag, not a stray tap. One-tap shortcut pages
+(`/go/<id>`) show a **Do it** button and do nothing on open or reload. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
 
 **Which network.** *Remote network* chooses the address the links point at. *Automatic* takes the network a phone is most likely on. It leaves out, unless there is nothing else, a **VPN** (a private tunnel over the internet, such as Tailscale) and the networks that programmers' tools make inside the computer (WSL, Hyper-V, Docker), because a phone cannot reach lumap through them. Pick another when the phone is on a different one, and *Rescan networks* after plugging in a cable or joining another Wi-Fi. The choice is remembered.
 

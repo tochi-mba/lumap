@@ -278,7 +278,7 @@ impl CompanionTell {
         self.turns.iter().skip(skip).cloned().collect()
     }
 
-    fn push_turn(
+    pub(super) fn push_turn(
         &mut self,
         speaker: TellSpeaker,
         from: TellFrom,
@@ -409,9 +409,28 @@ impl Editor {
         self.tell_companion_as(text, from, asker, None, now)
     }
 
+    /// [`Self::tell_companion`] for speech heard by the microphone, stating whether the utterance
+    /// may open the live camera view (talk button held, or the wake name with trusted helper
+    /// timestamps).
+    pub(super) fn tell_companion_speech(
+        &mut self,
+        text: &str,
+        may_open_camera: bool,
+    ) -> Option<Listener> {
+        let now = self.sources.time();
+        self.tell_companion_inner(
+            text,
+            TellFrom::Speech,
+            CompanionAsker::Voice,
+            None,
+            now,
+            may_open_camera,
+        )
+    }
+
     /// [`Self::tell_companion`] for `asker` (and which phone, `who`) at show time `now`: what it
     /// may do, what it asks first and what it never does follow the one rights table
-    /// (`lumap_core::companion::rights`), and a guest gets one room change every 20 seconds.
+    /// (`lumap_core::companion::rights`).
     pub fn tell_companion_as(
         &mut self,
         text: &str,
@@ -420,48 +439,81 @@ impl Editor {
         who: Option<&str>,
         now: f64,
     ) -> Option<Listener> {
+        self.tell_companion_inner(text, from, asker, who, now, true)
+    }
+
+    /// [`Self::tell_companion`] for `asker` (and which phone, `who`) at show time `now`, returning
+    /// `Err(why)` when refused (guests are answer-only and rate-limited, and never change the room
+    /// or make sound).
+    pub(super) fn tell_companion_checked(
+        &mut self,
+        text: &str,
+        from: TellFrom,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+        may_open_camera: bool,
+    ) -> Result<Option<Listener>, String> {
         let text: String = text.trim().chars().take(MAX_MESSAGE_CHARS).collect();
         if text.is_empty() {
-            return None;
+            return Ok(None);
         }
         if !self.project.companion.enabled {
-            self.problem("Turn on the AI Companion to tell it things.");
-            return None;
+            let msg = "Turn on the AI Companion to tell it things.";
+            self.problem(msg);
+            return Err(msg.into());
+        }
+        if self.answer_companion_ask_in_words(&text, from, asker, now) {
+            return Ok(Some(Listener::Local));
+        }
+        if asker.is_guest() {
+            return self.tell_companion_guest(&text, from, asker, who, now);
         }
         self.companion
             .tell
             .push_turn(TellSpeaker::You, from, text.clone(), false, None, None);
-        if self.answer_companion_ask_in_words(&text, from, asker, now) {
-            return Some(Listener::Local);
-        }
         let listing = self.ambient_listing(true);
         match understand(&text, &listing, &self.companion.tell.context) {
             Understood::Do(intent) => {
                 if self.local_intent_allowed(&intent, &text, from, asker, who, now) {
                     self.handle_local_intent(&intent, &text, from, &listing, asker);
                 }
-                Some(Listener::Local)
+                Ok(Some(Listener::Local))
             }
             Understood::Ask(q) => {
                 self.companion.tell.context.set_question(&q);
                 self.push_companion_note(from, &q.message);
                 self.nod_companion_briefly();
                 self.speak_companion_reply(&q.message, Some(CompanionMood::Alert), Some(15.0));
-                self.emit_tell_event(&text, from, Listener::Local);
+                self.emit_tell_event(&text, from, asker, Listener::Local);
                 self.companion.tell.last_sent_to = Some(Listener::Local);
                 self.remote_dirty = true;
                 self.status = q.message;
-                Some(Listener::Local)
+                Ok(Some(Listener::Local))
             }
             Understood::NotMine => {
                 self.companion.tell.failed_phrases.record(&text);
                 let listener = self.handle_not_mine(&text, from, &listing, asker, who);
-                if listener == Listener::OutsideAi {
+                if listener == Listener::OutsideAi && may_open_camera {
                     self.let_camera_view_leave_for(asker, who, Instant::now());
                 }
-                Some(listener)
+                Ok(Some(listener))
             }
         }
+    }
+
+    fn tell_companion_inner(
+        &mut self,
+        text: &str,
+        from: TellFrom,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+        may_open_camera: bool,
+    ) -> Option<Listener> {
+        self.tell_companion_checked(text, from, asker, who, now, may_open_camera)
+            .ok()
+            .flatten()
     }
 
     pub(super) fn nod_companion_briefly(&mut self) {
@@ -543,7 +595,7 @@ impl Editor {
             }
             self.push_companion_render_state(self.companion.turn_clock);
         }
-        self.emit_tell_event(raw_text, from, Listener::Local);
+        self.emit_tell_event(raw_text, from, asker, Listener::Local);
         self.companion.tell.last_sent_to = Some(Listener::Local);
         self.remote_dirty = true;
         self.status = reply;
@@ -564,7 +616,7 @@ impl Editor {
         } else {
             self.companion_listener()
         };
-        self.emit_tell_event(text, from, who);
+        self.emit_tell_event(text, from, asker, who);
         let now = Instant::now();
         if who == Listener::CoPilot {
             self.queue_for_copilot(text, asker, phone.map(str::to_string), false);
@@ -609,7 +661,13 @@ impl Editor {
         who
     }
 
-    pub(super) fn emit_tell_event(&mut self, text: &str, from: TellFrom, who: Listener) {
+    pub(super) fn emit_tell_event(
+        &mut self,
+        text: &str,
+        from: TellFrom,
+        asker: CompanionAsker,
+        who: Listener,
+    ) {
         let dup_speech = from == TellFrom::Speech
             && self.companion.events.back().is_some_and(|ev| {
                 ev.kind == CompanionEventKind::UserSpeech
@@ -618,16 +676,21 @@ impl Editor {
         if dup_speech {
             return;
         }
-        self.push_companion_event(
-            CompanionEventKind::UserMessage,
-            format!("The person says: {text}"),
-            None,
-            Some(json!({
-                "text": text,
-                "from": from.slug(),
-                "answered_by": who.slug(),
-            })),
-        );
+        let message = if asker.is_guest() {
+            format!("A guest says: {text}")
+        } else {
+            format!("The person says: {text}")
+        };
+        let mut data = json!({
+            "text": text,
+            "from": from.slug(),
+            "answered_by": who.slug(),
+            "asker": asker.slug(),
+        });
+        if asker.is_guest() {
+            data["guest"] = json!(true);
+        }
+        self.push_companion_event(CompanionEventKind::UserMessage, message, None, Some(data));
     }
 
     pub(super) fn speak_companion_reply(
@@ -665,7 +728,7 @@ impl Editor {
         self.project.ambient.piece(id).map(|p| p.surface.clone())
     }
 
-    fn execute_local_intent(
+    pub(super) fn execute_local_intent(
         &mut self,
         intent: &LocalIntent,
         listing: &AmbientListing,

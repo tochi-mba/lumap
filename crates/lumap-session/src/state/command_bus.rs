@@ -51,8 +51,10 @@ pub struct CommandBus {
     pub events: VecDeque<CommandEvent>,
     /// Companion edits from this evening for *Undo what it did tonight* (persists across runs).
     pub tonight: Vec<TonightEntry>,
-    /// Per-guest-phone 20 s rate limiter.
+    /// Per-guest-phone 20 s rate limiter (kept for tests/legacy callers).
     pub guest_cooldown: lumap_core::companion::rights::GuestCooldown,
+    /// Per-phone (6/min) and per-link (20/min) guest question rate limiter.
+    pub guest_questions: lumap_core::companion::rights::GuestQuestionLimiter,
     /// Optional local Unix seconds override for deterministic tests.
     pub clock_override_local_secs: Option<i64>,
     /// What the companion asked first and is waiting for a yes on (see `companion_rights`).

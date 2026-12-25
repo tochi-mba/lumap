@@ -123,3 +123,52 @@ fn import_mapping_never_writes_over_a_show_that_holds_the_only_token() {
     }
     assert_eq!(std::fs::read_to_string(&old).unwrap(), HOLDS_ALL);
 }
+
+#[test]
+fn broken_show_prints_no_secret_in_line_wrong_kind_or_bare_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("broken.lumap.toml");
+    let cases = [
+        (
+            "schema_version = 2\nname = \"x\"\nsecret = \"MARKER-LINE\n",
+            "MARKER-LINE",
+        ),
+        (
+            "schema_version = 2\nname = \"x\"\nsecret_token = \"MARKER-SHORT\n",
+            "MARKER-SHORT",
+        ),
+        (
+            "schema_version = 2\nname = \"x\"\n\n[[smart_home.targets]]\nid = \"ha\"\nname = \"Home\"\nurl = \"http://homeassistant.local:8123\"\nbearer_token = 123456789\n",
+            "123456789",
+        ),
+        (
+            "schema_version = \"MARKER-KIND\"\nname = \"x\"\n",
+            "MARKER-KIND",
+        ),
+        (
+            "schema_version = 2\nname = \"x\"\nfoo = 99999999999999999999999999999\n",
+            "99999999999999999999999999999",
+        ),
+    ];
+    for (toml_text, marker) in cases {
+        std::fs::write(&show, toml_text).unwrap();
+        for sub in ["validate", "migrate", "render"] {
+            let mut cmd = Command::cargo_bin("lumap").unwrap();
+            cmd.args([sub, show.to_str().unwrap()]);
+            if sub == "render" {
+                cmd.args(["--out", dir.path().join("out.png").to_str().unwrap()]);
+            }
+            let out = cmd.output().unwrap();
+            assert!(!out.status.success(), "{sub} should fail for {marker}");
+            let combined = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(
+                !combined.contains(marker),
+                "{sub} leaked marker {marker:?} in:\n{combined}"
+            );
+        }
+    }
+}

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: docs
 files: [docs/developers/build-on-lumap.md, docs/developers/unity.md, docs/developers/companion-clients.md, docs/developers/lab.md, docs/nav.json]
-depends: [companion-sdk-clients-send-the-token, docs-snippets-are-checked-in-ci]
+depends: [docs-snippets-are-checked-in-ci]
 added: 2026-12-22
 ---
 Split from `docs-developers-area` on 2026-12-22.

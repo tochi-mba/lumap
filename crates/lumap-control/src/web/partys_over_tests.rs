@@ -34,7 +34,7 @@ fn partys_over_ends_qr_guests_and_their_streams_and_keeps_the_owner_and_the_room
     let mut room_events = Events::open(addr, "/api/v1/events", &bearer(&room));
     assert_eq!(room_events.event("state")["role"], "room");
 
-    let owner = bearer(server.token());
+    let owner = bearer(&server.token());
     let (status, _, text) = http(addr, "POST", "/api/phones/party-over", &owner, "{}");
     assert_eq!(status, 200, "{text}");
 
@@ -119,7 +119,7 @@ fn a_guest_stream_whose_token_passed_just_before_partys_over_ends_too() {
             "the token is dead for every other request"
         );
 
-        let guard = batch7_routes::stream_phone_guard(&store, None, party_at);
+        let guard = batch7_routes::stream_phone_guard(&Arc::new(RemoteAuth::following(store.party_count())), &store, None, role, party_at);
         let hub = Hub::new();
         let mut out = Vec::new();
         stream::run_stream_guarded(

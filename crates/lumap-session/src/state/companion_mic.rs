@@ -394,12 +394,21 @@ fn with_ears<R>(sid: u64, f: impl FnOnce(&mut EarsSessionEntry) -> R) -> R {
         .or_default())
 }
 
+/// Trusted clock relationship established by an `open` event with `at_s` from the current
+/// ear helper instance. Never carried across `close`, `reset_live`, or a new `open` without
+/// a finite `at_s`.
+#[derive(Debug, Clone, Copy)]
+struct HelperClock {
+    offset_s: f64,
+    opened_at_s: f64,
+}
+
 #[derive(Default)]
 struct HubState {
     action_ptt: bool,
     started: OnceLock<Instant>,
     test_clock_s: Option<f64>,
-    stream_offset_s: f64,
+    helper_clock: Option<HelperClock>,
     ptt_tracker: SoundIntervalTracker,
     deaf_tracker: SoundIntervalTracker,
     follow_up_until_s: Option<f64>,
@@ -420,9 +429,9 @@ impl HubState {
         self.level = 0.0;
         self.partial = None;
         self.follow_up_until_s = None;
+        self.helper_clock = None;
         if clear_device {
             self.device_name = None;
-            self.stream_offset_s = 0.0;
         }
     }
 
@@ -435,12 +444,14 @@ impl HubState {
         match ev {
             EarEvent::Open { at_s, device } => {
                 (self.mic_open, self.device_name, self.error) = (true, device, None);
-                if let Some(t) = at_s {
-                    self.stream_offset_s = now_s - t;
-                }
+                self.helper_clock = at_s.filter(|t| t.is_finite()).map(|t| HelperClock {
+                    offset_s: now_s - t,
+                    opened_at_s: now_s,
+                });
             }
             EarEvent::Close { .. } => {
                 (self.mic_open, self.level, self.partial) = (false, 0.0, None);
+                self.helper_clock = None;
             }
             EarEvent::Level { rms, .. } => self.level = if allow { rms } else { 0.0 },
             EarEvent::Partial { text, .. } => {
@@ -459,6 +470,32 @@ impl HubState {
         None
     }
 
+    /// Maps helper-reported sound bounds `[s0, s1]` to lumap's clock only when an `open` line
+    /// with a finite `at_s` came from this helper, `start_s` (`s0`) is present and finite, and
+    /// the mapped span lies inside `[opened_at_s, now_s]`. Anything else is untimed (`None`).
+    fn trusted_span(&self, s0: Option<f64>, s1: Option<f64>, now_s: f64) -> Option<(f64, f64)> {
+        let clk = self.helper_clock?;
+        let raw_start = s0.filter(|t| t.is_finite())?;
+        let start = raw_start + clk.offset_s;
+        if !start.is_finite() || start < clk.opened_at_s || start > now_s {
+            return None;
+        }
+        let end = match s1 {
+            Some(raw_end) => {
+                if !raw_end.is_finite() || raw_end < raw_start {
+                    return None;
+                }
+                let mapped = raw_end + clk.offset_s;
+                if !mapped.is_finite() || mapped > now_s {
+                    return None;
+                }
+                mapped
+            }
+            None => now_s.max(start),
+        };
+        Some((start, end))
+    }
+
     fn decide(
         &self,
         text: &str,
@@ -467,15 +504,11 @@ impl HubState {
         now_s: f64,
         ptt: bool,
         wake: &str,
-    ) -> UtteranceDecision {
-        let a = s0.map(|t| t + self.stream_offset_s);
-        let b = s1.map(|t| t + self.stream_offset_s);
-        let span = (
-            a.or(b).unwrap_or(now_s),
-            b.unwrap_or_else(|| a.map_or(now_s, |t| t.max(now_s))),
-        );
+    ) -> (UtteranceDecision, Option<SpeechOrigin>, bool) {
+        let trusted = self.trusted_span(s0, s1, now_s);
+        let span = trusted.unwrap_or((now_s, now_s));
         let follow = self.follow_up_until_s.is_some_and(|u| now_s <= u);
-        decide_utterance(
+        let (decision, origin) = decide_utterance_with_origin(
             text,
             span,
             follow,
@@ -483,7 +516,8 @@ impl HubState {
             wake,
             &self.ptt_tracker,
             &self.deaf_tracker,
-        )
+        );
+        (decision, origin, trusted.is_some())
     }
 }
 
@@ -712,20 +746,16 @@ impl Editor {
         gate: EarsGate,
         listening_now: bool,
     ) {
+        // Only a question lumap asked because of a person's own words opens the 6 s follow-up
+        // window; an alert posted by a program (`CompanionTurn::AskedYou`) waits for the
+        // companion's name or the talk button.
         let q = self
             .companion
             .tell
             .context
             .open_question
             .as_ref()
-            .map(|q| q.message.clone())
-            .or_else(|| {
-                if let CompanionTurn::AskedYou { question, .. } = &self.companion.turn.turn {
-                    Some(question.clone())
-                } else {
-                    None
-                }
-            });
+            .map(|q| q.message.clone());
         if q.is_some() && q != hub.s.last_question_sig && gate.allows_helper_process() {
             hub.open_follow_up_window();
         }
@@ -775,8 +805,10 @@ impl Editor {
                 continue;
             };
             match hub.s.decide(&text, s0, s1, now_s, ptt_mode, wake) {
-                UtteranceDecision::Emit(utt) => {
+                (UtteranceDecision::Emit(utt), origin, timed) => {
                     hub.s.follow_up_until_s = None;
+                    let may_open_camera = matches!(origin, Some(SpeechOrigin::PushToTalk))
+                        || (matches!(origin, Some(SpeechOrigin::WakeWord)) && timed);
                     let data = json!({ "transcript": utt, "push_to_talk": ptt_mode });
                     self.push_companion_event(
                         CompanionEventKind::UserSpeech,
@@ -785,14 +817,16 @@ impl Editor {
                         Some(data),
                     );
                     self.remote_dirty = true;
-                    let _ = self.tell_companion(&utt, super::companion_tell::TellFrom::Speech);
+                    let _ = self.tell_companion_speech(&utt, may_open_camera);
                     emitted += 1;
                 }
-                UtteranceDecision::OpenFollowUp => hub.open_follow_up_window(),
-                UtteranceDecision::Drop if hub.s.follow_up_until_s.is_some_and(|u| now_s <= u) => {
+                (UtteranceDecision::OpenFollowUp, _, _) => hub.open_follow_up_window(),
+                (UtteranceDecision::Drop, _, _)
+                    if hub.s.follow_up_until_s.is_some_and(|u| now_s <= u) =>
+                {
                     hub.s.follow_up_until_s = None;
                 }
-                UtteranceDecision::Drop => {}
+                (UtteranceDecision::Drop, _, _) => {}
             }
         }
         emitted

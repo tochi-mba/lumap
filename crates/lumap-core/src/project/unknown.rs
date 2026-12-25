@@ -37,6 +37,7 @@ pub fn parts_lost(text: &str) -> Option<String> {
     // about and kept here. The fields of that kind are known ones, and this list is the one
     // that sits among the settings kept as they stood, where any value would pass for unknown.
     crate::private_parts::take_safety_list(&mut doc);
+    let _ = crate::private_parts::take_shortcut_keys(&mut doc);
 
     let mut found = Vec::new();
     let mut tried: HashMap<String, bool> = HashMap::new();

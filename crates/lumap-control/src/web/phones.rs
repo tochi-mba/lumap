@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// Persistent cookie lifetime: 180 days in seconds (`15_552_000`).
 pub const COOKIE_MAX_AGE_SECS: u64 = 180 * 24 * 60 * 60;
@@ -944,24 +944,18 @@ fn resolve_phone_name(existing: &[KnownPhoneRecord], proposed: Option<&str>) -> 
         })
         .unwrap_or_else(|| "Phone 1".into())
 }
-fn random_u32(salt: u64) -> u32 {
+fn random_u32(_salt: u64) -> u32 {
     let mut b = [0u8; 4];
-    if getrandom::fill(&mut b).is_err() {
-        b = (salt as u32).wrapping_mul(0x9E37_79B9).to_le_bytes();
-    }
+    getrandom::fill(&mut b).unwrap_or_else(|e| {
+        panic!("OS random source unavailable for pairing code: {e}")
+    });
     u32::from_le_bytes(b)
 }
-fn fresh_secret(salt: u128) -> String {
+fn fresh_secret(_salt: u128) -> String {
     let mut b = [0u8; 16];
-    if getrandom::fill(&mut b).is_err() {
-        let ns = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(1, |d| d.as_nanos())
-            .wrapping_add(salt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        for (i, slot) in b.iter_mut().enumerate() {
-            *slot = ((ns >> ((i % 16) * 8)) ^ (i as u128 * 37)) as u8;
-        }
-    }
+    getrandom::fill(&mut b).unwrap_or_else(|e| {
+        panic!("OS random source unavailable for phone token: {e}")
+    });
     hex_lower(&b)
 }
 fn hex_lower(bytes: &[u8]) -> String {

@@ -7,10 +7,7 @@
 
 use crate::project::Project;
 use serde::{Deserialize, Serialize};
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::fmt;
 
 /// Key used to persist room shortcuts in `Project::extra` without bumping `SCHEMA_VERSION`.
 pub const ROOM_SHORTCUTS_KEY: &str = "room_shortcuts";
@@ -23,8 +20,6 @@ pub const MIN_SHORTCUT_RATE_LIMIT_MS: u64 = 250;
 
 /// Maximum configurable anti-bounce cooldown in milliseconds.
 pub const MAX_SHORTCUT_RATE_LIMIT_MS: u64 = 60_000;
-
-static SECRET_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn default_true() -> bool {
     true
@@ -112,7 +107,7 @@ impl ShortcutTarget {
 }
 
 /// Scoped, revocable room shortcut bound to a single [`ShortcutTarget`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RoomShortcut {
     /// Stable URL-safe slug identifier (`"welcome-home"`, `"bedtime"`).
@@ -120,6 +115,8 @@ pub struct RoomShortcut {
     /// Human-friendly label shown in desktop, phone, and home-screen icons.
     pub label: String,
     /// Scoped secret token required by `/go/<id>?k=<secret>` and `POST /api/shortcut/<id>`.
+    /// Never written to the show file; kept on this computer only.
+    #[serde(default, skip_serializing)]
     pub secret_token: String,
     /// Single room action this shortcut is allowed to fire.
     pub target: ShortcutTarget,
@@ -129,6 +126,24 @@ pub struct RoomShortcut {
     /// Anti-bounce cooldown in milliseconds (default `1500`).
     #[serde(default = "default_rate_limit_ms")]
     pub rate_limit_ms: u64,
+}
+
+impl fmt::Debug for RoomShortcut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let secret = if self.secret_token.is_empty() {
+            ""
+        } else {
+            crate::smart_home::REDACTED
+        };
+        f.debug_struct("RoomShortcut")
+            .field("id", &self.id)
+            .field("label", &self.label)
+            .field("secret_token", &secret)
+            .field("target", &self.target)
+            .field("enabled", &self.enabled)
+            .field("rate_limit_ms", &self.rate_limit_ms)
+            .finish()
+    }
 }
 
 impl Default for RoomShortcut {
@@ -214,26 +229,6 @@ pub fn fresh_shortcut_id(existing: &[RoomShortcut], label: &str) -> String {
     }
 }
 
-/// Generates a fresh 32-character hex scoped secret token for a shortcut.
-#[must_use]
-pub fn fresh_shortcut_secret() -> String {
-    let seq = SECRET_SEQ.fetch_add(1, Ordering::Relaxed);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(1_u128, |d| d.as_nanos());
-    let hi = mix_hash(seq, nanos);
-    let lo = mix_hash(seq.wrapping_add(0x9E37_79B9_7F4A_7C15), nanos ^ 0xA5A5_5A5A);
-    format!("{hi:016x}{lo:016x}")
-}
-
-fn mix_hash(seq: u64, nanos: u128) -> u64 {
-    let rs = RandomState::new();
-    let mut h = rs.build_hasher();
-    h.write_u64(seq);
-    h.write_u128(nanos);
-    h.finish()
-}
-
 /// Constant-time equality comparison for secret byte slices.
 #[must_use]
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
@@ -307,17 +302,15 @@ mod tests {
     use crate::project::demo_project;
 
     #[test]
-    fn shortcuts_persist_in_project_extra_without_bumping_schema_version() {
+    fn shortcuts_persist_in_project_extra_without_secret_or_schema_bump() {
         let mut proj = demo_project();
         let ver = proj.schema_version;
-        let secret = fresh_shortcut_secret();
-        assert_eq!(secret.len(), 32);
-        assert_ne!(secret, fresh_shortcut_secret());
+        let secret = "0123456789abcdef0123456789abcdef".to_string();
 
         let item = RoomShortcut {
             id: fresh_shortcut_id(&[], "Welcome Home"),
             label: "Welcome Home".into(),
-            secret_token: secret.clone(),
+            secret_token: secret,
             target: ShortcutTarget::RecallAtmosphere("welcome".into()),
             enabled: true,
             rate_limit_ms: DEFAULT_SHORTCUT_RATE_LIMIT_MS,
@@ -326,9 +319,14 @@ mod tests {
         write_room_shortcuts(&mut proj, std::slice::from_ref(&item));
 
         let saved = proj.to_toml().unwrap();
+        assert!(!saved.contains("0123456789abcdef"), "secret must not be saved");
+        assert!(!format!("{item:?}").contains("0123456789abcdef"));
         let loaded = Project::from_toml(&saved).unwrap();
         assert_eq!(loaded.schema_version, ver);
-        assert_eq!(read_room_shortcuts(&loaded), vec![item]);
+        let read = read_room_shortcuts(&loaded);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].id, item.id);
+        assert!(read[0].secret_token.is_empty());
     }
 
     #[test]

@@ -543,9 +543,16 @@ pub(in crate::editor::panels) fn pairing_code(
     ui: &mut egui::Ui,
     editor: &Editor,
     role: lumap_control::web::RemoteRole,
-    actions: Option<&mut Actions>,
+    mut actions: Option<&mut Actions>,
 ) {
-    let Some(url) = editor.remote_role_url(role) else {
+    let url = if role == lumap_control::web::RemoteRole::Guest {
+        editor
+            .remote_plain_role_url(role)
+            .or_else(|| editor.remote_role_url(role))
+    } else {
+        editor.remote_role_url(role)
+    };
+    let Some(url) = url else {
         return;
     };
     ui.label("Open on a phone");
@@ -563,8 +570,11 @@ pub(in crate::editor::panels) fn pairing_code(
         }
     }
     qr_code(ui, &url);
-    reachability_help(ui, editor, actions);
-    plain_link(ui, editor, role);
+    reachability_help(ui, editor, actions.as_deref_mut());
+    party_over::end_link_button(ui, role, actions);
+    if url.starts_with("https://") {
+        plain_link(ui, editor, role);
+    }
 }
 
 /// Under an https link: what its one warning is, and the plain link for a phone that will not

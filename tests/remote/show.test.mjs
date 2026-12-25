@@ -212,3 +212,38 @@ test('the running cue stays in view, unless a person is looking through the list
   await h.clock.advance(6100);
   assert.equal(list.scrollTop, 1025, 'and then it follows again');
 });
+
+test('a plain tap on Master or the show-position bar sends nothing, while a drag does', async () => {
+  const h = load();
+  await h.push('state', running({ cues: [{ id: 'q1', name: 'One', fade: 1 }], current: 0, transport: { paused: false, position: 2, length: 20 } }));
+  const before = h.posts().length;
+  const bar = h.$('transport-position');
+  fire(bar, 'pointerdown', { clientX: 50 });
+  bar.value = '15';
+  fire(bar, 'input');
+  fire(bar, 'change');
+  fire(bar, 'pointerup', { clientX: 52 });
+  assert.equal(h.posts().length, before, 'plain tap must not seek');
+
+  fire(bar, 'pointerdown', { clientX: 50 });
+  fire(bar, 'pointermove', { clientX: 80 });
+  bar.value = '12';
+  fire(bar, 'input');
+  fire(bar, 'change');
+  fire(bar, 'pointerup', { clientX: 80 });
+  assert.ok(h.posts().some(([url, body]) => url === '/api/param' && body.address === '/cue/seek'), 'drag must seek');
+
+  const masterBefore = h.posts().length;
+  const master = h.$('master');
+  fire(master, 'pointerdown', { clientX: 10 });
+  master.value = '0.2';
+  fire(master, 'input');
+  fire(master, 'pointerup', { clientX: 12 });
+  assert.equal(h.posts().length, masterBefore, 'plain tap on master must not send');
+  fire(master, 'pointerdown', { clientX: 10 });
+  fire(master, 'pointermove', { clientX: 40 });
+  master.value = '0.4';
+  fire(master, 'input');
+  fire(master, 'pointerup', { clientX: 40 });
+  assert.ok(h.posts().some(([url, body]) => url === '/api/param' && body.address === '/show/master'), 'drag on master must send');
+});

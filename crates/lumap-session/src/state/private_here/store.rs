@@ -202,6 +202,20 @@ impl Here {
         if !self.show().safety_answered {
             self.add_offered(&found.safety_sources);
         }
+        if newest && !found.shortcut_keys.is_empty() {
+            self.opening.push(
+                "This show's file held room shortcut keys, which lumap keeps on this computer \
+                 now. Make a new link for each shortcut you want to use here."
+                    .into(),
+            );
+        }
+        if newest && !found.hook_secrets.is_empty() {
+            self.opening.push(
+                "This show's file held inbound webhook secrets, which lumap keeps on this \
+                 computer now. Make a new secret for each webhook you want to use here."
+                    .into(),
+            );
+        }
     }
 
     /// Writes down what is still to be answered, for a show just opened. What cannot be kept now
@@ -254,6 +268,11 @@ impl Here {
             && name.len() <= LONGEST_NAME
             && !listed(&self.book.safety_sources, name)
             && !listed(list, name)
+    }
+
+    /// Returns the persisted phone remote, notify-only, and MCP keys, if any.
+    pub(super) fn remote_keys(&self) -> Option<lumap_control::web::auth::PersistedRemoteKeys> {
+        self.book.remote_keys.clone()
     }
 
     /// Takes `book`, just read or written, as what the file says. What was answered in another

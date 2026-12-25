@@ -127,7 +127,7 @@ fn http(h: &Ui, key: Option<&str>, method: &str, path: &str, body: &str) -> Stri
         let port = remote.addr().port();
         (
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            key.unwrap_or_else(|| remote.token()).to_string(),
+            key.map_or_else(|| remote.token(), str::to_string),
         )
     };
     let mut s = std::net::TcpStream::connect(addr).unwrap();

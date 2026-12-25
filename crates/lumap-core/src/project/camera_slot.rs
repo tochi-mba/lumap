@@ -179,25 +179,186 @@ pub enum CameraKind {
 /// The most an action camera's exposure can be moved either way, in thirds of a stop.
 pub const EXPOSURE_LIMIT: i8 = 6;
 
-/// Masks any embedded password in `url` (`scheme://user:secret@host` -> `scheme://user:***@host`)
-/// and sensitive password query parameters so secrets never appear in logs, UI, or error strings.
+const SECRET_QUERY_KEYS: &[&str] = &[
+    "password",
+    "passwd",
+    "pwd",
+    "pass",
+    "pw",
+    "p",
+    "loginpas",
+    "userpassword",
+    "passcode",
+    "token",
+    "apikey",
+    "api_key",
+    "key",
+    "secret",
+    "auth",
+    "pin",
+];
+
+const USER_QUERY_KEYS: &[&str] = &["user", "usr", "username", "loginuse", "u", "account"];
+
+const PLACEHOLDER: &str = "***";
+
+fn is_secret_key(k: &str) -> bool {
+    let lower = k.to_ascii_lowercase();
+    SECRET_QUERY_KEYS.contains(&lower.as_str())
+}
+
+fn is_user_key(k: &str) -> bool {
+    let lower = k.to_ascii_lowercase();
+    USER_QUERY_KEYS.contains(&lower.as_str())
+}
+
+/// Credentials extracted from a camera URL (userinfo `@`, query param, or path param).
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct UrlCredentials {
+    /// Extracted username (may be empty).
+    pub username: String,
+    /// Extracted password (masked in `Debug`).
+    pub password: String,
+}
+
+impl std::fmt::Debug for UrlCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UrlCredentials")
+            .field("username", &self.username)
+            .field(
+                "password",
+                &if self.password.is_empty() { "" } else { PLACEHOLDER },
+            )
+            .finish()
+    }
+}
+
+fn percent_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(val) = u8::from_str_radix(hex, 16) {
+                    out.push(val);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn split_scheme_auth_rest(url: &str) -> Option<(&str, &str, &str)> {
+    let scheme_end = url.find("://")?;
+    let after = &url[scheme_end + 3..];
+    let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
+    Some((&url[..scheme_end], &after[..auth_end], &after[auth_end..]))
+}
+
+fn split_path_query_frag(rest: &str) -> (&str, Option<&str>, Option<&str>) {
+    let (without_frag, frag) = match rest.split_once('#') {
+        Some((a, f)) => (a, Some(f)),
+        None => (rest, None),
+    };
+    let (path, query) = match without_frag.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (without_frag, None),
+    };
+    (path, query, frag)
+}
+
+fn map_kv_pairs(
+    segment: &str,
+    sep: char,
+    mut f: impl FnMut(&str, &str) -> Option<String>,
+) -> (String, bool) {
+    let mut changed = false;
+    let out: Vec<String> = segment
+        .split(sep)
+        .map(|part| {
+            if let Some((k, v)) = part.split_once('=') {
+                if let Some(new_v) = f(k, v) {
+                    changed = true;
+                    return format!("{k}={new_v}");
+                }
+            }
+            part.to_string()
+        })
+        .collect();
+    (out.join(&sep.to_string()), changed)
+}
+
+fn rewrite_path_kv(path: &str, mut f: impl FnMut(&str, &str) -> Option<String>) -> (String, bool) {
+    let mut changed = false;
+    let segs: Vec<String> = path
+        .split('/')
+        .map(|seg| {
+            if !seg.contains('=') {
+                return seg.to_string();
+            }
+            let parts: Vec<String> = seg
+                .split(';')
+                .map(|semi| {
+                    let (s, c) = map_kv_pairs(semi, '&', &mut f);
+                    changed |= c;
+                    s
+                })
+                .collect();
+            parts.join(";")
+        })
+        .collect();
+    (segs.join("/"), changed)
+}
+
+/// Extracts credentials embedded in `url`'s authority (`user:pass@`), query params, or path
+/// key=value segments (e.g. Xiongmai `/user=admin&password=secret&channel=1`).
+#[must_use]
+pub fn extract_url_credentials(url: &str) -> Option<UrlCredentials> {
+    let trimmed = url.trim();
+    let mut creds = UrlCredentials::default();
+    let (_, authority, rest) = split_scheme_auth_rest(trimmed)?;
+    if let Some(at_pos) = authority.rfind('@') {
+        let userinfo = &authority[..at_pos];
+        let (u, p) = userinfo
+            .split_once(':')
+            .map_or((userinfo, ""), |(u, p)| (u, p));
+        creds.username = percent_decode(u);
+        creds.password = percent_decode(p);
+    }
+    let (path, query, _) = split_path_query_frag(rest);
+    let mut inspect = |k: &str, v: &str| -> Option<String> {
+        if v.is_empty() || v == PLACEHOLDER {
+            return None;
+        }
+        if is_secret_key(k) && creds.password.is_empty() {
+            creds.password = percent_decode(v);
+        } else if is_user_key(k) && creds.username.is_empty() {
+            creds.username = percent_decode(v);
+        }
+        None
+    };
+    let _ = rewrite_path_kv(path, &mut inspect);
+    if let Some(q) = query {
+        let _ = map_kv_pairs(q, '&', &mut inspect);
+    }
+    (!creds.username.is_empty() || !creds.password.is_empty()).then_some(creds)
+}
+
+/// Masks any embedded password in `url` (authority, query parameters, and path parameters) so
+/// secrets never appear in logs, UI, probe reports, or error strings.
 #[must_use]
 pub fn redact_url(url: &str) -> String {
     let trimmed = url.trim();
-    let redacted_auth = if let Some(scheme_end) = trimmed.find("://") {
-        let after_scheme = &trimmed[scheme_end + 3..];
-        let auth_end = after_scheme
-            .find(['/', '?', '#'])
-            .unwrap_or(after_scheme.len());
-        let authority = &after_scheme[..auth_end];
+    let redacted_auth = if let Some((scheme, authority, rest)) = split_scheme_auth_rest(trimmed) {
         if let Some(at_pos) = authority.rfind('@') {
             let userinfo = &authority[..at_pos];
             if let Some((user, _pass)) = userinfo.split_once(':') {
-                format!(
-                    "{}://{user}:***{}",
-                    &trimmed[..scheme_end],
-                    &after_scheme[at_pos..]
-                )
+                format!("{scheme}://{user}:***@{}{rest}", &authority[at_pos + 1..])
             } else {
                 trimmed.to_string()
             }
@@ -207,66 +368,149 @@ pub fn redact_url(url: &str) -> String {
     } else {
         trimmed.to_string()
     };
-
-    redact_query_secrets(&redacted_auth)
+    scrub_query_and_path_secrets(&redacted_auth)
 }
 
-/// Strips any `userinfo@` segment from `url` (`scheme://user:pass@host/path` -> `scheme://host/path`)
-/// and masks secret query parameters so stream keys never carry credentials.
+/// Strips any `userinfo@` segment from `url` and replaces known query/path secret values with
+/// `***` so saved show files and stream keys never carry passwords while preserving the slot so
+/// [`inject_url_credentials`] can restore them at connect time.
 #[must_use]
 pub fn strip_url_credentials(url: &str) -> String {
     let trimmed = url.trim();
-    let stripped = if let Some(scheme_end) = trimmed.find("://") {
-        let after_scheme = &trimmed[scheme_end + 3..];
-        let auth_end = after_scheme
-            .find(['/', '?', '#'])
-            .unwrap_or(after_scheme.len());
-        let authority = &after_scheme[..auth_end];
+    let stripped = if let Some((scheme, authority, rest)) = split_scheme_auth_rest(trimmed) {
         if let Some(at_pos) = authority.rfind('@') {
-            format!(
-                "{}://{}",
-                &trimmed[..scheme_end],
-                &after_scheme[at_pos + 1..]
-            )
+            format!("{scheme}://{}{rest}", &authority[at_pos + 1..])
         } else {
             trimmed.to_string()
         }
     } else {
         trimmed.to_string()
     };
-
-    redact_query_secrets(&stripped)
+    scrub_query_and_path_secrets(&stripped)
 }
 
-fn redact_query_secrets(url: &str) -> String {
-    let Some((base, query_and_frag)) = url.split_once('?') else {
-        return url.to_string();
+/// Restores `username`/`password` into `url`: fills any masked query/path placeholder slots in
+/// place (without duplicating `user:pass@` into the authority), or injects `user:pass@` before
+/// the host when no query/path password slot exists.
+#[must_use]
+pub fn inject_url_credentials(url: &str, username: &str, password: &str) -> String {
+    let clean = strip_url_credentials(url);
+    if username.is_empty() && password.is_empty() {
+        return clean;
+    }
+    let Some((scheme, authority, rest)) = split_scheme_auth_rest(&clean) else {
+        return clean;
     };
-    let (query, frag) = match query_and_frag.split_once('#') {
-        Some((q, f)) => (q, Some(f)),
-        None => (query_and_frag, None),
+    let (path, query, frag) = split_path_query_frag(rest);
+    let enc_user = encode_wificam_param(username);
+    let enc_pass = encode_wificam_param(password);
+    let mut filled_pass_slot = false;
+    let mut filler = |k: &str, v: &str| -> Option<String> {
+        if is_secret_key(k) && v == PLACEHOLDER && !password.is_empty() {
+            filled_pass_slot = true;
+            Some(enc_pass.clone())
+        } else if is_user_key(k) && (v.is_empty() || v == PLACEHOLDER) && !username.is_empty() {
+            Some(enc_user.clone())
+        } else {
+            None
+        }
     };
-    let mut changed = false;
-    let parts: Vec<String> = query
-        .split('&')
-        .map(|pair| {
-            if let Some((k, _v)) = pair.split_once('=') {
-                let lower = k.to_ascii_lowercase();
-                if matches!(lower.as_str(), "password" | "passwd" | "pwd" | "pass") {
-                    changed = true;
-                    return format!("{k}=***");
-                }
-            }
-            pair.to_string()
+    let (new_path, pc) = rewrite_path_kv(path, &mut filler);
+    let (new_query, qc) = match query {
+        Some(q) => {
+            let (nq, c) = map_kv_pairs(q, '&', &mut filler);
+            (Some(nq), c)
+        }
+        None => (None, false),
+    };
+    let mut rebuilt_rest = new_path;
+    if let Some(q) = new_query {
+        rebuilt_rest.push('?');
+        rebuilt_rest.push_str(&q);
+    }
+    if let Some(f) = frag {
+        rebuilt_rest.push('#');
+        rebuilt_rest.push_str(f);
+    }
+    if filled_pass_slot || pc || qc {
+        return format!("{scheme}://{authority}{rebuilt_rest}");
+    }
+    if enc_pass.is_empty() {
+        format!("{scheme}://{enc_user}@{authority}{rebuilt_rest}")
+    } else {
+        format!("{scheme}://{enc_user}:{enc_pass}@{authority}{rebuilt_rest}")
+    }
+}
+
+/// True when `url` still appears to hold a login/secret in a place lumap did not strip, so the
+/// camera form can warn the user that the typed address is saved in the show file.
+#[must_use]
+pub fn looks_like_login_in_url(url: &str) -> bool {
+    let clean = strip_url_credentials(url);
+    let Some((_, _, rest)) = split_scheme_auth_rest(&clean) else {
+        return false;
+    };
+    let (path, query, _) = split_path_query_frag(rest);
+    let suspicious_key = |k: &str, v: &str| {
+        if v.is_empty() || v == PLACEHOLDER {
+            return false;
+        }
+        let l = k.to_ascii_lowercase();
+        ["pass", "auth", "cred", "tok", "sig", "key", "secret", "login", "pwd"]
+            .iter()
+            .any(|needle| l.contains(needle))
+    };
+    let mut hit = false;
+    let _ = rewrite_path_kv(path, |k, v| {
+        hit |= suspicious_key(k, v);
+        None
+    });
+    if let Some(q) = query {
+        let _ = map_kv_pairs(q, '&', |k, v| {
+            hit |= suspicious_key(k, v);
+            None
+        });
+    }
+    hit || path.split('/').any(|seg| {
+        seg.split_once(':').is_some_and(|(a, b)| {
+            !a.is_empty()
+                && !b.is_empty()
+                && !a.chars().all(|c| c.is_ascii_digit())
+                && !b.chars().all(|c| c.is_ascii_digit())
+                && !a.eq_ignore_ascii_case("channel")
         })
-        .collect();
-    if !changed {
+    })
+}
+
+fn scrub_query_and_path_secrets(url: &str) -> String {
+    let Some((scheme, authority, rest)) = split_scheme_auth_rest(url) else {
+        return url.to_string();
+    };
+    let (path, query, frag) = split_path_query_frag(rest);
+    let mut scrub = |k: &str, v: &str| -> Option<String> {
+        (is_secret_key(k) && v != PLACEHOLDER).then(|| PLACEHOLDER.to_string())
+    };
+    let (new_path, pc) = rewrite_path_kv(path, &mut scrub);
+    let (new_query, qc) = match query {
+        Some(q) => {
+            let (nq, c) = map_kv_pairs(q, '&', &mut scrub);
+            (Some(nq), c)
+        }
+        None => (None, false),
+    };
+    if !pc && !qc {
         return url.to_string();
     }
-    match frag {
-        Some(f) => format!("{base}?{}#{f}", parts.join("&")),
-        None => format!("{base}?{}", parts.join("&")),
+    let mut out = format!("{scheme}://{authority}{new_path}");
+    if let Some(q) = new_query {
+        out.push('?');
+        out.push_str(&q);
     }
+    if let Some(f) = frag {
+        out.push('#');
+        out.push_str(f);
+    }
+    out
 }
 
 fn encode_wificam_param(value: &str) -> String {
@@ -661,5 +905,37 @@ mod tests {
             redact_url("http://192.168.1.50/live?user=admin&password=secret"),
             "http://192.168.1.50/live?user=admin&password=***"
         );
+        // Xiongmai path-embedded credentials and other maker query names.
+        assert_eq!(
+            redact_url("rtsp://192.168.1.50:554/user=admin&password=secret&channel=1&stream=0.sdp"),
+            "rtsp://192.168.1.50:554/user=admin&password=***&channel=1&stream=0.sdp"
+        );
+        assert_eq!(
+            strip_url_credentials("http://192.168.1.50/cgi?loginuse=admin&loginpas=topsecret"),
+            "http://192.168.1.50/cgi?loginuse=admin&loginpas=***"
+        );
+        assert_eq!(
+            strip_url_credentials("http://192.168.1.50/stream;passcode=9876"),
+            "http://192.168.1.50/stream;passcode=***"
+        );
+        let extracted =
+            extract_url_credentials("rtsp://192.168.1.50:554/user=admin&password=p%201&channel=1")
+                .unwrap();
+        assert_eq!(extracted.username, "admin");
+        assert_eq!(extracted.password, "p 1");
+        assert_eq!(
+            inject_url_credentials(
+                "rtsp://192.168.1.50:554/user=admin&password=***&channel=1",
+                "admin",
+                "p 1"
+            ),
+            "rtsp://192.168.1.50:554/user=admin&password=p%201&channel=1"
+        );
+        assert!(looks_like_login_in_url(
+            "http://192.168.1.50/feed?custom_auth_val=mysecret"
+        ));
+        assert!(!looks_like_login_in_url(
+            "http://192.168.1.50/live?password=secret"
+        ));
     }
 }

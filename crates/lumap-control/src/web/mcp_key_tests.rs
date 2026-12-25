@@ -112,7 +112,7 @@ fn no_phone_token_opens_the_mcp_server_and_no_mcp_key_opens_the_remote() {
     server.publish(show("Keys", 1.0));
     // The owner's full token is the phone remote's, not an AI's: refused, whatever it asks.
     for path in ["/api/companion/mcp", "/api/companion/mcp?profile=studio"] {
-        let (status, why) = listed(addr, path, server.token()).unwrap_err();
+        let (status, why) = listed(addr, path, &server.token()).unwrap_err();
         assert_eq!(status, 403, "{path}: {why}");
         assert!(why.contains("Connect AI"), "{why}");
     }

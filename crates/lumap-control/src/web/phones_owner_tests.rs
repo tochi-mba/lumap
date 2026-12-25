@@ -96,7 +96,7 @@ fn only_the_owner_may_manage_known_phones_over_the_real_socket() {
     assert!(!store.is_revoked(&guest_phone.id));
 
     // The owner's link does each of them.
-    let owner = bearer(server.token());
+    let owner = bearer(&server.token());
     let (status, _, list) = http(addr, "GET", "/api/phones", &owner, "");
     assert_eq!(status, 200, "{list}");
     let list: Value = serde_json::from_str(&list).unwrap();

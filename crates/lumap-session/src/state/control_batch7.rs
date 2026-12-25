@@ -50,7 +50,7 @@ impl Editor {
         let now_ms = now_unix_ms();
         match cmd {
             RemoteCommand::TrackpadKeyboard(tk) => {
-                self.run_trackpad_keyboard_command(tk, now, now_ms)
+                self.run_trackpad_keyboard_command_as(tk, None, now)
             }
             RemoteCommand::Window(req) => self.run_window_request(req, None),
             RemoteCommand::RoomWalk(act) => self.apply_walk_action(act),
@@ -59,12 +59,16 @@ impl Editor {
         }
     }
 
-    fn run_trackpad_keyboard_command(
+    pub(super) fn run_trackpad_keyboard_command_as(
         &mut self,
         cmd: TrackpadKeyboardCommand,
+        asked: Option<(
+            lumap_core::companion::rights::CompanionAsker,
+            Option<String>,
+        )>,
         now: f64,
-        now_ms: u64,
     ) -> Result<bool, String> {
+        let now_ms = now_unix_ms();
         match cmd {
             TrackpadKeyboardCommand::ScreenCover {
                 cover,
@@ -145,7 +149,7 @@ impl Editor {
                 Ok(true)
             }
             TrackpadKeyboardCommand::Keyboard { input, .. } => {
-                self.apply_couch_keyboard_input(input, now)
+                self.apply_couch_keyboard_input(input, asked, now)
             }
         }
     }
@@ -173,6 +177,10 @@ impl Editor {
     fn apply_couch_keyboard_input(
         &mut self,
         input: SanitizedKeyInput,
+        asked: Option<(
+            lumap_core::companion::rights::CompanionAsker,
+            Option<String>,
+        )>,
         now: f64,
     ) -> Result<bool, String> {
         match input.target {
@@ -266,10 +274,11 @@ impl Editor {
                 if input.text.trim().is_empty() {
                     return Err("Enter a message for Companion.".into());
                 }
-                // Only a link that runs the room may type here (`RemoteRole::permits`), so this
-                // is an owner or room phone, never a guest's.
-                let asker = lumap_core::companion::rights::CompanionAsker::Phone;
-                let _ = self.tell_companion_as(&input.text, TellFrom::Phone, asker, None, now);
+                // Fail closed: an unwrapped keyboard message is read as an outside AI, never a
+                // trusted phone, so an unpaired link cannot say yes to a waiting ask.
+                let (asker, who) =
+                    asked.unwrap_or((lumap_core::companion::rights::CompanionAsker::OutsideAi, None));
+                let _ = self.tell_companion_as(&input.text, TellFrom::Phone, asker, who.as_deref(), now);
                 self.remote_dirty = true;
                 Ok(true)
             }

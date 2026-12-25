@@ -9,6 +9,7 @@
 
 #[path = "netcam_creds.rs"]
 mod creds;
+pub(in crate::live_input::camera) use creds::encode_userinfo;
 #[path = "netcam_ffmpeg.rs"]
 mod ffmpeg_transport;
 #[path = "netcam_http.rs"]

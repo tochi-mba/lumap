@@ -269,6 +269,12 @@ impl LumapApp {
                 Err(e) => self.panels.error = Some(e),
             }
         }
+        if let Some(role) = actions.rotate_remote_role {
+            match self.editor.rotate_remote_role(role) {
+                Ok(()) => self.panels.error = None,
+                Err(e) => self.panels.error = Some(e),
+            }
+        }
         if let Some(host) = actions.remote_host {
             self.editor.remote_host = host.parse().ok();
             self.settings.remote_host = host;

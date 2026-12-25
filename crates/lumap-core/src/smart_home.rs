@@ -124,8 +124,8 @@ pub struct InboundHookConfig {
     /// Plain description (e.g. `"Front doorbell"`).
     #[serde(default)]
     pub name: String,
-    /// Shared secret or token required in header/query (redacted in `Debug`).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// Shared secret or token required in header (redacted in `Debug`, never written to the show file).
+    #[serde(default, skip_serializing)]
     pub secret: String,
 }
 
@@ -338,8 +338,10 @@ mod tests {
         let toml_text = toml::to_string(&cfg).unwrap();
         let back: SmartHomeConfig = toml::from_str(&toml_text).unwrap();
         assert!(!toml_text.contains("tok"), "{toml_text}");
+        assert!(!toml_text.contains("sec"), "{toml_text}");
         let mut without = cfg.clone();
         without.targets[0].bearer_token.clear();
+        without.inbound_hooks[0].secret.clear();
         assert_eq!(back, without);
         assert_eq!(back.target("ha").unwrap().display_name(), "Home Assistant");
         assert_eq!(

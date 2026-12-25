@@ -4,9 +4,8 @@
 use super::Editor;
 use lumap_core::project::Project;
 use lumap_core::shortcuts::{
-    cooldown_elapsed, fresh_shortcut_id, fresh_shortcut_secret, read_room_shortcuts,
-    verify_shortcut_secret, write_room_shortcuts, RoomShortcut, ShortcutTarget,
-    DEFAULT_SHORTCUT_RATE_LIMIT_MS,
+    cooldown_elapsed, fresh_shortcut_id, read_room_shortcuts, verify_shortcut_secret,
+    write_room_shortcuts, RoomShortcut, ShortcutTarget, DEFAULT_SHORTCUT_RATE_LIMIT_MS,
 };
 use lumap_core::spatial_grab::SpatialSoundEvent;
 use lumap_core::undo::Command;
@@ -80,10 +79,18 @@ impl Command<Project> for SaveShortcutsCmd {
 }
 
 impl Editor {
-    /// Returns all persisted scoped [`RoomShortcut`] entries.
+    /// Returns all persisted scoped [`RoomShortcut`] entries, with secrets hydrated from this computer.
     #[must_use]
     pub fn room_shortcuts(&self) -> Vec<RoomShortcut> {
-        read_room_shortcuts(&self.project)
+        let mut shortcuts = read_room_shortcuts(&self.project);
+        for sc in &mut shortcuts {
+            if sc.secret_token.is_empty() {
+                if let Some(key) = self.shortcut_key(&sc.id) {
+                    sc.secret_token = key;
+                }
+            }
+        }
+        shortcuts
     }
 
     /// Creates a new scoped [`RoomShortcut`] with a fresh secret token (undoable).
@@ -106,7 +113,7 @@ impl Editor {
         let entry = RoomShortcut {
             id: fresh_shortcut_id(&before, &clean_label),
             label: clean_label,
-            secret_token: fresh_shortcut_secret(),
+            secret_token: lumap_control::web::auth::try_fresh_secret()?,
             target: clean_target,
             enabled: true,
             rate_limit_ms: rate_limit_ms.unwrap_or(DEFAULT_SHORTCUT_RATE_LIMIT_MS),
@@ -115,6 +122,7 @@ impl Editor {
 
         let mut after = before.clone();
         after.push(entry.clone());
+        self.remember_shortcut_key(&entry.id, &entry.secret_token);
         self.commit_room_shortcuts(
             format!("Create shortcut \"{}\"", entry.label),
             before,
@@ -158,10 +166,11 @@ impl Editor {
         let before = self.room_shortcuts();
         let mut after = before.clone();
         let sc = after.iter_mut().find(|s| s.id == id)?;
-        let fresh = fresh_shortcut_secret();
+        let fresh = lumap_control::web::auth::try_fresh_secret().ok()?;
         sc.secret_token.clone_from(&fresh);
         sc.enabled = true;
         let lbl = sc.label.clone();
+        self.remember_shortcut_key(id, &fresh);
         self.commit_room_shortcuts(format!("Regenerate key for \"{lbl}\""), before, after);
         Some(fresh)
     }
@@ -175,6 +184,7 @@ impl Editor {
         if after.len() == prev {
             return false;
         }
+        self.remember_shortcut_key(id, "");
         self.commit_room_shortcuts("Delete room shortcut".into(), before, after);
         true
     }
