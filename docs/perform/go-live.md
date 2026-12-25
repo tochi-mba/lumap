@@ -39,8 +39,9 @@ You can also start live from a terminal, with `lumap show project.lumap.toml`.
 
 ## The live console
 
-- **The LIVE LOCK bar**, at the top: the show's name, **Put it back** for a bumped projector,
-  **Record show**, **Practice wall** and **Unlock editor**.
+- **The LIVE LOCK bar**, at the top: the show's name, **BLACKOUT** with *Press B to bring the light
+  back* when blacked out, **Put it back** for a bumped projector, **Record show**, **Hands on** /
+  **Hands off**, **Practice wall** and **Unlock editor**.
 - **The safety bus:** **GO**, **Back**, **Stop all**, the countdown, the clock, the fade bar,
   **Blackout**, **Master**, **Music level** and the sound meter. The [console page](console.md) explains
   each.
@@ -58,7 +59,8 @@ You can also start live from a terminal, with `lumap show project.lumap.toml`.
 | Key | What it does |
 |---|---|
 | `Space` | GO: fades to the next cue |
-| `B` | Blackout on and off. The songs and the ambient sound go silent with it, and run on |
+| `B` | Blackout on and off, whatever dialog is open on the laptop. The songs and the ambient sound go silent with it, and run on |
+| `H` | Turns hand signs on or off. Zones and Blackout still work |
 | `A` | The ambient scene now, or away, when the show has one |
 | `M` | The ambient sound on and off. The songs play on. The change is kept in the show |
 | `R` | Starts a recording. Press it twice to stop one |
@@ -73,8 +75,8 @@ You can also start live from a terminal, with `lumap show project.lumap.toml`.
 games runs, the game has the keys: `R` starts it again and `Space` launches. `B`, `?`, `Escape`,
 `Ctrl+S` and `Ctrl+Shift+M` still work as above. `A`, `M` and `E` do not, and `R` does not record.
 
-The keys act when lumap's own window is in front. When a projector window is in front, only `Space`,
-`B` and `Escape` work.
+In a live show, `B` always turns the wall black and `B` again brings it back, whatever is on the
+laptop's screen. Held keys do not repeat for `B`, `Space` or `Escape`.
 
 ## Leave show mode
 

@@ -40,6 +40,7 @@ struct Shortcuts {
     go: bool,
     delete: bool,
     blackout: bool,
+    hands: bool,
     ambient: bool,
     mute: bool,
     record: bool,
@@ -346,6 +347,22 @@ impl LumapApp {
             }
             return;
         }
+        // In a live show, Blackout (B) and GO (Space) ALWAYS work even over an open dialog
+        // (such as Help or a confirmation sheet), without closing the dialog underneath.
+        if live && !typing {
+            if k.blackout {
+                let clock = self.editor.sources.time();
+                self.editor.toggle_blackout(clock);
+            }
+            if k.go {
+                let clock = self.editor.sources.time();
+                self.editor.cue_go_with_countdown(None, clock);
+            }
+            if k.hands && !game_active {
+                let clock = self.editor.sources.time();
+                self.editor.toggle_hands(clock);
+            }
+        }
         if modal_open {
             if k.help && !typing && active_modal == Some(ActiveModal::Help) {
                 self.panels.help = false;
@@ -414,14 +431,15 @@ impl LumapApp {
         if typing {
             return;
         }
-        // Show mode answers only GO, blackout, record, the big moment, help and Escape Escape (and
+        // Show mode answers only GO, blackout, hands, record, the big moment, help and Escape Escape (and
         // the ambient scene's keys): everything else could change, close or label what the
         // audience is looking at. In Design, Space is reserved for Space+drag canvas panning.
-        if k.go && (live || self.panels.workspace == panels::shell::Workspace::Perform) {
+        // Live Blackout and GO already ran above before the modal check.
+        if k.go && !live && self.panels.workspace == panels::shell::Workspace::Perform {
             let clock = self.editor.sources.time();
             self.editor.cue_go_with_countdown(None, clock);
         }
-        if k.blackout {
+        if k.blackout && !live {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
         }
@@ -562,6 +580,35 @@ impl LumapApp {
 /// Delete, Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
+/// Consumes a non-repeating key press (`repeat: false`), ignoring OS auto-repeat events so a
+/// held `B`, `Space`, or `Escape` never strobes the wall, skips cues, or leaves show mode.
+pub(super) fn consume_key_no_repeat(
+    i: &mut egui::InputState,
+    modifiers: egui::Modifiers,
+    key: egui::Key,
+) -> bool {
+    let mut hit = false;
+    i.events.retain(|ev| {
+        if let egui::Event::Key {
+            key: ev_key,
+            pressed: true,
+            modifiers: ev_mod,
+            repeat,
+            ..
+        } = ev
+        {
+            if *ev_key == key && ev_mod.matches_exact(modifiers) {
+                if !*repeat && !hit {
+                    hit = true;
+                }
+                return false;
+            }
+        }
+        true
+    });
+    hit
+}
+
 fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Shortcuts {
     use egui::{Key, Modifiers};
     let shift_cmd = Modifiers::COMMAND | Modifiers::SHIFT;
@@ -601,8 +648,8 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             close_outputs,
             toggle_wall_sim,
             workspace: workspace_cmd,
-            escape: i.consume_key(Modifiers::NONE, Key::Escape),
-            blackout: i.consume_key(Modifiers::NONE, Key::B),
+            escape: consume_key_no_repeat(i, Modifiers::NONE, Key::Escape),
+            blackout: consume_key_no_repeat(i, Modifiers::NONE, Key::B),
             help: read_help_key(i),
             ..Shortcuts::default()
         };
@@ -627,11 +674,12 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         close_outputs,
         toggle_wall_sim,
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
-        escape: i.consume_key(Modifiers::NONE, Key::Escape),
-        go: i.consume_key(Modifiers::NONE, Key::Space),
+        escape: consume_key_no_repeat(i, Modifiers::NONE, Key::Escape),
+        go: consume_key_no_repeat(i, Modifiers::NONE, Key::Space),
         delete: i.consume_key(Modifiers::NONE, Key::Delete)
             || i.consume_key(Modifiers::NONE, Key::Backspace),
-        blackout: i.consume_key(Modifiers::NONE, Key::B),
+        blackout: consume_key_no_repeat(i, Modifiers::NONE, Key::B),
+        hands: consume_key_no_repeat(i, Modifiers::NONE, Key::H),
         ambient: i.consume_key(Modifiers::NONE, Key::A),
         mute: i.consume_key(Modifiers::NONE, Key::M),
         record: i.consume_key(Modifiers::NONE, Key::R),

@@ -336,13 +336,20 @@ fn learn(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         );
     });
     let suggested = chosen.map(|p| p.mode);
+    let target_addr = state.midi_address.trim();
+    let blackout = lumap_core::camlearn::is_blackout(target_addr);
+    let no_fader = "Blackout is on or off, not a fader. Use Learn button or Learn switch.";
     ui.horizontal_wrapped(|ui| {
         for (what, mode) in [
             ("Learn fader", MidiMode::Fader),
             ("Learn button", MidiMode::Button),
             ("Learn switch", MidiMode::Switch),
         ] {
-            let button = if suggested == Some(mode) {
+            let blocked = blackout && mode == MidiMode::Fader;
+            let button = if blocked {
+                ui.add_enabled(false, egui::Button::new(what))
+                    .on_disabled_hover_text(no_fader)
+            } else if suggested == Some(mode) {
                 crate::theme::primary_button(ui, what)
             } else {
                 ui.button(what)
@@ -353,6 +360,9 @@ fn learn(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             }
         }
     });
+    if blackout {
+        ui.label(RichText::new(no_fader).weak().small());
+    }
     if let Some((target, _)) = editor.midi_learn.clone() {
         ui.horizontal(|ui| {
             crate::theme::pill(ui, "learning", true);

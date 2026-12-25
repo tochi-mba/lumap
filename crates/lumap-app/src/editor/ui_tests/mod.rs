@@ -377,6 +377,7 @@ mod tape_tests;
 mod terms_tests;
 mod test_shot_tests;
 mod text_size_tests;
+mod live_blackout_hands_tests;
 mod tool_tests;
 mod trouble_tests;
 mod turn_tests;

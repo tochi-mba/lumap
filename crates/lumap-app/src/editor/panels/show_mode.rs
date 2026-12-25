@@ -12,6 +12,9 @@ use super::{param_slider, steps, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
 
+#[path = "hands_pill.rs"]
+mod hands_pill;
+
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
 
 /// What the live console reads besides the show itself.
@@ -92,6 +95,15 @@ fn lock_bar(
             ui.horizontal(|ui| {
                 crate::theme::pill_tone(ui, "LIVE LOCK", crate::theme::PillTone::Live)
                     .on_hover_text("The show is live: editing is locked until you unlock it");
+                if editor.project.blackout {
+                    crate::theme::pill_tone(ui, "BLACKOUT", crate::theme::PillTone::Live)
+                        .on_hover_text("The wall is dark. Press B to bring the light back.");
+                    ui.label(
+                        RichText::new("Press B to bring the light back")
+                            .small()
+                            .color(crate::theme::TEXT),
+                    );
+                }
                 ui.add(
                     egui::Label::new(
                         RichText::new(&editor.project.name)
@@ -140,6 +152,7 @@ fn lock_bar(
                     }
                     recorder(ui, editor, state);
                     put_back(ui, editor, actions);
+                    hands_pill::pill(ui, editor, editor.sources.time());
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });

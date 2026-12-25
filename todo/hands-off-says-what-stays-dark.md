@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/state/hands.rs]
-depends: [hands-off-switch-while-live]
+depends: []
 added: 2026-12-22
 ---
 Found 2026-12-22 by reading, not run.

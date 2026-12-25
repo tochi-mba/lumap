@@ -180,7 +180,10 @@ fn params_get_and_set() {
     assert_eq!(get(&p, "/music/volume"), Some(ParamValue::Number(0.4)));
     set(&mut p, "/music/volume", ParamValue::Number(-3.0)).unwrap();
     assert_eq!(p.music_volume, 0.0);
-    assert_eq!(get(&p, "/show/go_guard"), Some(ParamValue::Number(0.0)));
+    assert_eq!(
+        get(&p, "/show/go_guard"),
+        Some(ParamValue::Number(DEFAULT_GO_GUARD))
+    );
     set(&mut p, "/show/go_guard", ParamValue::Number(0.5)).unwrap();
     assert_eq!(get(&p, "/show/go_guard"), Some(ParamValue::Number(0.5)));
     set(&mut p, "/show/go_guard", ParamValue::Number(99.0)).unwrap();
@@ -867,12 +870,16 @@ fn fresh_ids_and_duplicates() {
 
 #[test]
 fn the_music_level_and_go_guard_are_only_written_when_they_are_set() {
-    // A show that never touched them saves as before, and an older file loads with them off.
-    let p = demo_project();
+    // New shows default to DEFAULT_GO_GUARD; an older file without go_guard loads as 0.0.
+    let mut p = demo_project();
+    assert_eq!(p.go_guard, DEFAULT_GO_GUARD);
+    p.go_guard = 0.0;
     let text = p.to_toml().unwrap();
     assert!(!text.contains("music_volume") && !text.contains("go_guard"));
     let back = Project::from_toml(&text).unwrap();
     assert_eq!((back.music_volume, back.go_guard), (1.0, 0.0));
+    let literal_old = "schema_version = 2\nname = \"old\"\n";
+    assert_eq!(Project::from_toml(literal_old).unwrap().go_guard, 0.0);
 
     let mut p = demo_project();
     p.music_volume = 0.5;

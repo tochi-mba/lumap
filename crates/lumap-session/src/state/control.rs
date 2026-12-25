@@ -100,6 +100,13 @@ impl Editor {
             },
             ["cue", id, "go"] => released || self.cue_go_id(id, now),
             ["paint", id, "clear"] => self.wipe_paint(&[(*id).to_string()]),
+            ["camera", "hands"] => match patch.value.as_bool() {
+                Some(on) => self.set_hands_enabled(on, now),
+                None => {
+                    self.status = "expected a yes-or-no value for /camera/hands".into();
+                    false
+                }
+            },
             ["record", verb] => self.record_control(verb, &patch.value),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
@@ -156,6 +163,10 @@ impl Editor {
                 match self.project.apply_patch(patch) {
                     Ok(()) => {
                         self.dirty = true;
+                        if lumap_core::camlearn::is_blackout(&patch.address.to_string()) {
+                            self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+                            self.blackout_seen = self.project.blackout;
+                        }
                         for other in kin {
                             if self.project.apply_patch(other).is_ok() {
                                 if let Some(fb) = &self.feedback {
@@ -326,6 +337,10 @@ impl Editor {
             return self.handle_control(&ParamPatch { address, value }, now);
         }
         let ok = self.set_param("/show/blackout", value);
+        if ok {
+            self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+            self.blackout_seen = self.project.blackout;
+        }
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
         }

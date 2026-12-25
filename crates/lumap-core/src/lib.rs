@@ -36,6 +36,7 @@ pub mod bedside_dock;
 pub mod behind_door;
 pub mod blend;
 pub mod borrow_colour;
+pub mod cam_blackout;
 pub mod camlearn;
 pub mod cammap;
 pub mod camview;

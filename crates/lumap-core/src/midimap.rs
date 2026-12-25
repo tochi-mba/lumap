@@ -177,7 +177,13 @@ impl MidiMap {
                 let address = ParamAddress::parse(&m.address).ok()?;
                 let pressed = event.value >= 64
                     || (matches!(event.key, MidiKey::Note { .. }) && event.value > 0);
-                let value = match m.mode {
+                let mode = if m.mode == MidiMode::Fader && crate::camlearn::is_blackout(&m.address)
+                {
+                    MidiMode::Switch
+                } else {
+                    m.mode
+                };
+                let value = match mode {
                     MidiMode::Fader => {
                         ParamValue::Number(m.min + (m.max - m.min) * f64::from(event.value) / 127.0)
                     }
@@ -187,7 +193,11 @@ impl MidiMap {
                         }
                         ParamValue::Bool(true)
                     }
-                    MidiMode::Switch => ParamValue::Bool(pressed),
+                    MidiMode::Switch => ParamValue::Bool(if m.mode == MidiMode::Fader {
+                        event.value >= 64
+                    } else {
+                        pressed
+                    }),
                 };
                 Some(ParamPatch { address, value })
             })

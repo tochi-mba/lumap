@@ -144,10 +144,7 @@ impl Editor {
             return self.go_or_count(index, now);
         }
         if self.go_guard_holds(now) {
-            self.status = format!(
-                "GO ignored: pressed again within {:.1} s (the GO guard)",
-                self.project.go_guard
-            );
+            self.status = "GO ignored: pressed twice".into();
             return false;
         }
         let went = self.go_or_count(None, now);

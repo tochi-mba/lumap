@@ -155,6 +155,20 @@ pub fn starts_a_recording(address: &str) -> bool {
     })
 }
 
+/// Whether `address` is the show's Blackout switch (`/show/blackout`).
+#[must_use]
+pub fn is_blackout(address: &str) -> bool {
+    ParamAddress::parse(address)
+        .is_ok_and(|a| a.seg(0) == Some("show") && a.seg(1) == Some("blackout") && a.seg(2).is_none())
+}
+
+/// Whether `address` is the live hands switch (`/camera/hands`).
+#[must_use]
+pub fn is_camera_hands(address: &str) -> bool {
+    ParamAddress::parse(address)
+        .is_ok_and(|a| a.seg(0) == Some("camera") && a.seg(1) == Some("hands") && a.seg(2).is_none())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

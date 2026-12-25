@@ -317,6 +317,9 @@ pub struct Project {
     pub extra: toml::Table,
 }
 
+/// Default minimum seconds between consecutive GO presses for new shows (prevents double-tap skips).
+pub const DEFAULT_GO_GUARD: f64 = 0.3;
+
 impl Default for Project {
     fn default() -> Self {
         Self {
@@ -326,7 +329,7 @@ impl Default for Project {
             master: 1.0,
             music_volume: 1.0,
             outside_music: false,
-            go_guard: 0.0,
+            go_guard: DEFAULT_GO_GUARD,
             walkaround: None,
             sources: Vec::new(),
             outputs: Vec::new(),
@@ -902,8 +905,10 @@ pub use ambient::{
     OWN_SOURCE,
 };
 pub use camera::{
-    redact_url, strip_url_credentials, Brush, CameraKind, CameraRole, CameraSetup, CameraSlot,
-    PaintInput, RoomEffect, ScanLayer, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+    extract_url_credentials, inject_url_credentials, looks_like_login_in_url, redact_url,
+    strip_url_credentials, Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput,
+    RoomEffect, ScanLayer, UrlCredentials, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS,
+    EXPOSURE_LIMIT,
 };
 pub use camera_looks::LooksAt;
 pub use christmas::{ChristmasLook, ChristmasMood, CHRISTMAS_SNOW};

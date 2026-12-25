@@ -64,9 +64,10 @@ Drag a card by its dots, or right-click it and choose **Move up** or **Move down
 
 ## Stop a doubled press
 
-Set **GO guard**, on the bar across the top, to a second or so. A second GO that comes sooner than that is
-ignored, wherever it comes from. It goes up to 5 seconds, and 0 turns it off. Its address is
-`/show/go_guard`. **Back**, and **GO** on a cue's own card, are never held.
+A new show sets **GO guard** to 0.3 seconds so a doubled press is ignored and the status line says
+*GO ignored: pressed twice*. Older show files keep the value they were saved with. Set **GO guard**,
+on the bar across the top, higher or lower as you need. It goes up to 5 seconds, and 0 turns it off.
+Its address is `/show/go_guard`. **Back**, and **GO** on a cue's own card, are never held.
 
 ## The Storyboard
 

@@ -606,10 +606,18 @@ pub fn show_output_windows(
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                if super::shortcuts::consume_key_no_repeat(
+                    i,
+                    egui::Modifiers::NONE,
+                    egui::Key::Escape,
+                ) {
                     child_escape = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::B) {
+                if super::shortcuts::consume_key_no_repeat(
+                    i,
+                    egui::Modifiers::NONE,
+                    egui::Key::B,
+                ) {
                     child_blackout = true;
                 }
                 if let Some(game) = editor.builtin_game_kind() {
@@ -635,7 +643,13 @@ pub fn show_output_windows(
                             ..Default::default()
                         });
                     }
-                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                } else if editor.show_mode
+                    && super::shortcuts::consume_key_no_repeat(
+                        i,
+                        egui::Modifiers::NONE,
+                        egui::Key::Space,
+                    )
+                {
                     child_go = true;
                 }
             });

@@ -36,7 +36,8 @@ fn a_doubled_go_inside_the_guard_is_ignored_and_said() {
     for name in ["one", "two", "three"] {
         e.store_cue(name, 0.0);
     }
-    // No guard: two presses are two cues, as they always were.
+    // With guard explicitly off: two presses are two cues.
+    e.project.go_guard = 0.0;
     assert!(!e.go_guard_holds(0.0));
     assert!(e.cue_go_with_countdown(None, 10.0));
     assert!(e.cue_go_with_countdown(None, 10.1));
@@ -51,10 +52,7 @@ fn a_doubled_go_inside_the_guard_is_ignored_and_said() {
     assert!(e.go_guard_holds(20.2));
     assert!(!e.cue_go_with_countdown(None, 20.2), "the doubled press");
     assert_eq!(e.cues.current, Some(0), "the second cue was not skipped to");
-    assert_eq!(
-        e.status,
-        "GO ignored: pressed again within 0.5 s (the GO guard)"
-    );
+    assert_eq!(e.status, "GO ignored: pressed twice");
     // OSC, MIDI and the remote come the same way.
     assert!(!e.handle_control(&patch("/cue/go", ParamValue::Bool(true)), 20.3));
     assert_eq!(e.cues.current, Some(0));

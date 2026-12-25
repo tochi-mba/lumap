@@ -49,6 +49,8 @@ pub enum CloseOfShow {
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct LiveState {
+    /// Tracks which camera zones or signs currently hold Blackout on (never a person's press).
+    pub(super) blackout_holders: lumap_core::cam_blackout::BlackoutHolders,
     /// Last camera readings, for Camera learn edges.
     pub(super) previous: Vec<CamEvent>,
     /// Which zones and gestures are pressed, told once a visit.

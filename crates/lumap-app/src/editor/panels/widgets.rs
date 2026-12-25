@@ -187,6 +187,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+N / Ctrl+O", "New / open show"),
             ("Ctrl+S / Ctrl+Shift+S", "Save / save as"),
             ("B", "Blackout"),
+            ("H", "Turn hand signs on or off (live show)"),
             ("A", "Show or hide the ambient scene"),
             ("M", "Ambient sound on and off"),
             ("R", "Record the show (twice to stop when live)"),

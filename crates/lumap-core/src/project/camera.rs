@@ -35,6 +35,15 @@ pub struct CameraSetup {
     /// there while the show is made, and no audience sees it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hand_ring_live: bool,
+    /// When true, hand signs are switched off (zones still work). Kept in the show file so
+    /// switching hands off while live persists.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hands_off: bool,
+    /// Opt-in allowing a hand sign (mapping or rule) to black the wall out. Off in a new show;
+    /// automatically turned on when loading an older show that omits this field and already has
+    /// a hand-sign blackout tie or rule.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hand_signs_may_blackout: bool,
     /// What zones and gestures drive.
     #[serde(flatten)]
     pub map: CamMap,
@@ -50,6 +59,8 @@ impl CameraSetup {
             && self.views.is_empty()
             && self.zones.is_empty()
             && !self.hand_ring_live
+            && !self.hands_off
+            && !self.hand_signs_may_blackout
             && self.map.mappings.is_empty()
     }
 
