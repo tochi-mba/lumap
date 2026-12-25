@@ -134,6 +134,7 @@ fn the_same_second_gives_the_same_picture_and_a_still_light_is_drawn_once() {
 #[test]
 fn a_masked_surface_has_no_hard_rim() {
     let mut p = show(LightSettings::new(LightShape::SoftWash));
+    p.surface_mut("wall-left").unwrap().crop = Crop::default();
     // A round plate: a window mask that leaves an oval of the surface.
     let round: Vec<Vec2> = (0..24)
         .map(|i| {

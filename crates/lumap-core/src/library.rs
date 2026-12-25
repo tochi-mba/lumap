@@ -408,14 +408,16 @@ impl Item {
     #[must_use]
     pub const fn needs(self) -> &'static [Need] {
         match self {
-            // The other room effects draw with neither a scan nor a camera, and are better with
-            // them.
+            // Room wonders that need real room structure from a scan to draw.
             Self::RoomEffect(
-                RoomEffect::Trace | RoomEffect::Kintsugi | RoomEffect::ShadowPortals,
+                RoomEffect::Blueprint
+                | RoomEffect::Frost
+                | RoomEffect::Lanterns
+                | RoomEffect::Peekaboo
+                | RoomEffect::Cobwebs,
             ) => &[Need::Scan],
-            // For paint, the scan says where on the wall the camera sees the torch.
-            Self::RoomEffect(RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
-            | Self::Paint(PaintInput::Light) => &[Need::Camera, Need::Scan],
+            // For paint with light, the scan says where on the wall the camera sees the torch.
+            Self::Paint(PaintInput::Light) => &[Need::Camera, Need::Scan],
             // A webcam facing the person who draws needs no scan.
             Self::Paint(PaintInput::Hand) | Self::Camera => &[Need::Camera],
             Self::Paint(PaintInput::Controller) => &[Need::MotionController],
@@ -610,7 +612,10 @@ mod tests {
         assert!(borrow.needs().is_empty(), "a phone or a pick will do");
         assert_eq!(borrow.better_with(), [Need::Camera, Need::Phone]);
         let snow = Item::RoomEffect(RoomEffect::Snow);
-        assert_eq!(snow.better_with(), [Need::Camera, Need::Scan]);
+        assert_eq!(
+            snow.better_with(),
+            [Need::Camera, Need::Scan, Need::Controller, Need::Music]
+        );
         let things: HashSet<&str> = Need::ALL.into_iter().map(Need::thing).collect();
         assert_eq!(things.len(), Need::ALL.len());
     }

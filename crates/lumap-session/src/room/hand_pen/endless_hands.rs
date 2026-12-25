@@ -7,10 +7,10 @@
 use super::super::{hand_on_source, Inputs};
 use super::endless::Endless;
 use super::HandPen;
-use crate::hand_point::{picture_time, reading};
-use lumap_core::cammap::{Gesture, Held};
+use crate::hand_point::picture_time;
+use lumap_core::cammap::Held;
 use lumap_core::geom::Vec2;
-use lumap_vision::gestures::GestureClassifier;
+use lumap_vision::gestures::{still_pinching, HandPose};
 use lumap_vision::hand_track::MOST_HANDS;
 use std::sync::PoisonError;
 use std::time::Instant;
@@ -24,14 +24,45 @@ const NEAREST: f64 = 0.05;
 /// The wrist and the middle finger's knuckle: half way is the palm, which stays put when
 /// fingers move.
 const PALM: [usize; 2] = [0, 9];
+/// Knuckle and tip of the index, middle, ring and little fingers in `MediaPipe`'s order.
+const FINGERS: [(usize, usize); 4] = [(5, 8), (9, 12), (13, 16), (17, 20)];
+
+/// Whether `hand` is held up open, facing the camera and not pinching: dragging or zooming does
+/// not ask a person to close their hand into a fist first (unlike the mapped `OpenPalm` sign),
+/// and [`MEANT`] keeps accidental fleeting open hands from moving the drawing.
+fn is_open(hand: &HandPose) -> bool {
+    let lm = &hand.landmarks;
+    if !lm.iter().all(|p| p.is_finite()) || still_pinching(hand) {
+        return false;
+    }
+    let wrist = lm[0];
+    let palm = FINGERS
+        .iter()
+        .map(|&(k, _)| lm[k].distance(wrist))
+        .sum::<f64>()
+        / 4.0;
+    if palm < 1e-6 {
+        return false;
+    }
+    let up = FINGERS
+        .iter()
+        .fold(Vec2::ZERO, |sum, &(k, _)| sum + (lm[k] - wrist));
+    let down = up.y / up.length().max(1e-9);
+    let wide = lm[5].distance(lm[17]) / palm;
+    if down > 0.64 || !(0.38..=1.1).contains(&wide) {
+        return false;
+    }
+    FINGERS.iter().all(|&(k, tip)| {
+        let along = lm[k] - wrist;
+        let reach = (lm[tip] - lm[k]).dot(along) / along.length().max(1e-9) / palm;
+        reach >= 0.37
+    })
+}
 
 /// What the hands do to one endless drawing.
 #[derive(Debug, Default)]
 pub(crate) struct EndlessHands {
     pen: HandPen,
-    /// What each hand in the picture shows, by its number: the camera's own readings are only of
-    /// the first hand.
-    signs: Vec<(u32, GestureClassifier)>,
     grip: Option<Grip>,
     /// What a camera that does not date its pictures is timed from.
     since: Option<Instant>,
@@ -106,26 +137,14 @@ impl EndlessHands {
         let vision = inputs.vision.as_ref()?;
         let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
         if seen.stale(now, vision.delay()) {
-            self.signs.clear();
             return None;
         }
         let picture = picture_time(&seen, *self.since.get_or_insert(now), now);
-        self.signs
-            .retain(|(track, _)| seen.hands.iter().any(|h| h.track == *track));
         let mut open = Vec::with_capacity(MOST_HANDS);
         // A hand nobody follows, number 0, cannot be told from the next one.
         for hand in seen.hands.iter().filter(|h| h.track != 0).take(MOST_HANDS) {
-            let known = self
-                .signs
-                .iter()
-                .position(|(track, _)| *track == hand.track);
-            let i = known.unwrap_or_else(|| {
-                self.signs.push((hand.track, GestureClassifier::new()));
-                self.signs.len() - 1
-            });
-            let signs = self.signs[i].1.update(Some(hand), picture);
             let palm = hand.landmarks[PALM[0]].lerp(hand.landmarks[PALM[1]], 0.5);
-            if reading(&signs, Gesture::OpenPalm) >= 0.5 {
+            if is_open(hand) {
                 if let Some(at) = hand_on_source(inputs, &seen, palm, size) {
                     open.push((hand.track, at, !hand.carried));
                 }

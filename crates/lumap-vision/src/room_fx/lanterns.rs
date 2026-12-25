@@ -163,7 +163,7 @@ impl Lanterns {
                 let i = i as u32;
                 Lantern {
                     hook,
-                    string: short * (0.15 + 0.13 * hash01(i, 1, seed)),
+                    string: short * (0.10 + 0.09 * hash01(i, 1, seed)),
                     rate: TAU / (3.5 + 2.0 * hash01(i, 2, seed)),
                     phase: TAU * hash01(i, 3, seed),
                     push: 0.0,

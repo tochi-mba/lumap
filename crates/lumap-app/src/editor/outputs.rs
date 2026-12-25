@@ -478,7 +478,7 @@ pub fn show_output_windows(
             }
             if !blackout && scan.is_none() && !beacon_running && revealed.is_none() {
                 super::lamp_marks::ring_on_wall(ui, editor, rect, &id, now);
-                if !editor.builtin_game_active() {
+                if !editor.builtin_game_active() && super::lamp_marks::placing(editor).is_none() {
                     let paint_by_pad = editor.project.surfaces.iter().any(|s| {
                         s.output == id
                             && s.visible

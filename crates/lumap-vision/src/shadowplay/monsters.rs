@@ -128,16 +128,29 @@ impl ShadowPlay {
         self.hide(critters, backdrop, drive);
         self.lay(out);
         let alpha = drive.color[3].clamp(0.0, 1.0);
-        let least = if backdrop.is_some() { WASH } else { 0.0 };
+        let least = |x: u32, y: u32| self.least_at(backdrop, x, y);
         let mut faces = [Face::default(); MOST_FACES];
         let n = self.faces(critters, drive, &mut faces);
         for f in &faces[..n] {
-            face::horns(out, f, alpha);
+            face::horns(out, f, alpha, &least);
         }
         for f in &faces[..n] {
-            face::draw(out, f, (alpha, least), |x, y| self.coverage(x, y));
+            face::draw(out, f, alpha, &least, |x, y| self.coverage(x, y));
         }
         light::finish(out);
+    }
+
+    /// How bright the lit wall reads at pixel `(x, y)`: nothing drawn over it is darker.
+    fn least_at(&self, backdrop: Option<&Gray>, x: u32, y: u32) -> f32 {
+        let Some(backdrop) = backdrop else {
+            return 0.0;
+        };
+        let b = super::behind(backdrop, (x, y), (self.w, self.h));
+        let c = self.cells;
+        let cx = (x as usize / c.side).min(c.cols.saturating_sub(1));
+        let cy = (y as usize / c.side).min(c.rows.saturating_sub(1));
+        let reach = self.reach.get(cy * c.cols + cx).copied().unwrap_or(1.0);
+        b.max(b + (WASH - b) * reach)
     }
 
     /// Where everybody looks, and what their mouths do.

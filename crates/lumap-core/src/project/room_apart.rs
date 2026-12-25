@@ -183,6 +183,13 @@ mod tests {
     #[test]
     fn the_defaults_stay_out_of_a_file_and_the_rest_comes_back() {
         let plain = show(ApartTuning::default()).to_toml().unwrap();
+        let apart_section = plain
+            .split("id = \"apart\"")
+            .nth(1)
+            .unwrap()
+            .split("\n[")
+            .next()
+            .unwrap();
         for name in [
             "wildness",
             "points",
@@ -190,7 +197,7 @@ mod tests {
             "room_colors",
             "second_color",
         ] {
-            assert!(!plain.contains(name), "{name}");
+            assert!(!apart_section.contains(name), "{name}");
         }
         let set = ApartTuning {
             wildness: 0.25,

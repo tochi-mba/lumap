@@ -39,7 +39,7 @@ const STEPS_PER_SECOND: f32 = 90.0;
 /// The most steps one frame takes, so a slow frame never takes long.
 const MAX_STEPS: usize = 6;
 /// What a step takes of the water's height on open wall...
-const DAMP_OPEN: f32 = 0.004;
+const DAMP_OPEN: f32 = 0.008;
 /// ...right beside a wall...
 const DAMP_WALL: f32 = 0.05;
 /// ...in an unreached patch...
@@ -662,7 +662,7 @@ impl AcousticRipples {
                     let (l, r) = (u[row + left], u[row + right]);
                     let (t, b) = (u[up + x], u[down + x]);
                     let bend = 4.0 * v - l - r - t - b;
-                    lit[c] = 1.7 * v.max(0.0) + 5.0 * bend.max(0.0) + 0.3 * (-v).max(0.0);
+                    lit[c] = 1.7 * v.max(0.0) + 5.0 * bend.max(0.0);
                     slope = [slope[0] + r - l, slope[1] + b - t];
                 }
                 let glint = (slope[0] * sun_x + slope[1] * sun_y).max(0.0);
@@ -670,9 +670,10 @@ impl AcousticRipples {
                 // Faint water stays dark, and bright water keeps its hue: all three colours are
                 // held back by the same share.
                 let top = lit[0].max(lit[1]).max(lit[2]);
-                let held = top / (top + FAINT) / (top + glint + 0.75);
+                let quiet = top / (top + FAINT);
+                let held = quiet / (top + glint + 0.75);
                 for v in &mut lit[..3] {
-                    *v = alpha * (*v * held + glint / (glint + 0.75));
+                    *v = alpha * (*v * held + quiet * glint / (glint + 0.75));
                 }
                 lit[3] = lit[0].max(lit[1]).max(lit[2]);
                 self.lit[row + x] = if self.solid[row + x] { [0.0; 4] } else { lit };
@@ -810,14 +811,18 @@ fn leapfrog(u: &[f32], prev: &mut [f32], (c2, keep): (&[f32], &[f32]), (gw, gh):
 /// Takes every open cell a little toward the mean of those round it.
 fn calm(grid: &mut [f32], spare: &mut [f32], solid: &[bool], gw: usize) {
     spare.copy_from_slice(grid);
-    let n = grid.len();
-    if n < 2 * gw + 1 {
+    let gh = grid.len() / gw.max(1);
+    if gw < 3 || gh < 3 {
         return;
     }
-    for i in gw..n - gw {
-        if !solid[i] {
-            let round = spare[i - 1] + spare[i + 1] + spare[i - gw] + spare[i + gw];
-            grid[i] += CALM * (0.25 * round - spare[i]);
+    for y in 1..gh - 1 {
+        let row = y * gw;
+        for x in 1..gw - 1 {
+            let i = row + x;
+            if !solid[i] {
+                let round = spare[i - 1] + spare[i + 1] + spare[i - gw] + spare[i + gw];
+                grid[i] += CALM * (0.25 * round - spare[i]);
+            }
         }
     }
 }
@@ -825,13 +830,21 @@ fn calm(grid: &mut [f32], spare: &mut [f32], solid: &[bool], gw: usize) {
 /// Blurs a grid of rows `gw` long by a cell each way.
 fn soften(grid: &mut [f32], spare: &mut [f32], gw: usize) {
     let n = grid.len();
-    for step in [1, gw] {
-        spare.copy_from_slice(grid);
-        for (i, v) in grid.iter_mut().enumerate() {
-            let before = i.checked_sub(step).map_or(0.0, |j| spare[j]);
-            let after = if i + step < n { spare[i + step] } else { 0.0 };
-            *v = 0.5 * spare[i] + 0.25 * (before + after);
-        }
+    if gw == 0 || n == 0 {
+        return;
+    }
+    spare.copy_from_slice(grid);
+    for (i, v) in grid.iter_mut().enumerate() {
+        let x = i % gw;
+        let before = if x > 0 { spare[i - 1] } else { 0.0 };
+        let after = if x + 1 < gw { spare[i + 1] } else { 0.0 };
+        *v = 0.5 * spare[i] + 0.25 * (before + after);
+    }
+    spare.copy_from_slice(grid);
+    for (i, v) in grid.iter_mut().enumerate() {
+        let before = i.checked_sub(gw).map_or(0.0, |j| spare[j]);
+        let after = if i + gw < n { spare[i + gw] } else { 0.0 };
+        *v = 0.5 * spare[i] + 0.25 * (before + after);
     }
 }
 

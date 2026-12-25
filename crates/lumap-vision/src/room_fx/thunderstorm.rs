@@ -280,7 +280,6 @@ impl Thunderstorm {
         let now = self.moments.read(drive);
         self.clock += dt;
         self.dark += self.passed.take().unwrap_or(dt);
-        let due = self.due.step(dt, drive);
         let lamps = drive.lamps.within(self.width, self.height);
         self.quiet += dt;
         if let Some(mut s) = self.strike {
@@ -291,6 +290,7 @@ impl Thunderstorm {
             }
             self.strike = (s.age <= STRIKE).then_some(s);
         } else {
+            let due = self.due.step(dt, drive);
             let waiting = self.coming.is_some_and(|c| c.go);
             let loud = now.loud && self.quiet > 8.0;
             self.prepare(&lamps, now.pulled || due || loud || waiting);

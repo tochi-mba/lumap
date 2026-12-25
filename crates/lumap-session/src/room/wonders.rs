@@ -187,7 +187,8 @@ mod tests {
             let mut state = State::default();
             let k = kind(effect, 1.0);
             let mut drew = 0;
-            for i in 0..40 {
+            // Twelve seconds so slow-growing frost reaches the scan's edges too.
+            for i in 0..120 {
                 let frame = render_room(&k, &inputs, &mut state, 0.1, f64::from(i) * 0.1, 0);
                 // A third of the 320 by 180 projector.
                 assert_eq!((frame.width, frame.height), (106, 60), "{effect:?}");

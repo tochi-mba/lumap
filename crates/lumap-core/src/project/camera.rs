@@ -331,7 +331,7 @@ impl RoomEffect {
             Self::Blueprint => "Blueprint",
             Self::LaserSweep => "Laser sweep",
             Self::Frost => "Creeping frost",
-            Self::WindowLight => "Window light",
+            Self::WindowLight => "Sunlit window",
             Self::Lanterns => "Hanging lanterns",
             Self::Peekaboo => "Peekaboo",
             Self::Cobwebs => "Corner cobwebs",

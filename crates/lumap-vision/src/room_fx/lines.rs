@@ -252,12 +252,23 @@ pub(crate) fn bit(number: u8) -> u32 {
 }
 
 /// Turns pulses that die away into the one frame each came.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Ears {
     on_beat: bool,
     quiet: f32,
     down: u32,
     any_down: bool,
+}
+
+impl Default for Ears {
+    fn default() -> Self {
+        Self {
+            on_beat: false,
+            quiet: BEAT_GAP,
+            down: 0,
+            any_down: false,
+        }
+    }
 }
 
 impl Ears {

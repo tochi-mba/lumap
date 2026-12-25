@@ -58,7 +58,7 @@ fn the_surface_climbs_the_edges_it_meets() {
         let mut tide = Tide::new(fields, 1);
         let mut out = Rgba::default();
         tide.render(&mut out, fields, &Drive::default());
-        (0..90).filter(|y| out.get(x, *y)[3] > 0).count()
+        (0..90).filter(|y| out.get(x, *y)[3] > 128).count()
     };
     let bare_wall = bare();
     // On the edge the water stands higher than far from it, and higher than in the same

@@ -3,6 +3,7 @@
 use super::super::Paper;
 use super::*;
 use crate::vision::{Seen, Shared};
+use lumap_core::cammap::Gesture;
 use lumap_vision::fake_hand::{hand, Held as Shape};
 use lumap_vision::gestures::{GestureReading, HandPose};
 use lumap_vision::image::Rgba;

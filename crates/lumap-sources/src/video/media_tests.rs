@@ -125,7 +125,7 @@ fn real_ffmpeg_shows_an_untagged_hd_red_as_it_was_made() {
         &film,
         (1280, 720),
         "yuv420p",
-        [&[78], &[106], &[223]],
+        [&[78], &[108], &[216]],
         &[],
     );
     assert!(probe(&tools, &film).unwrap().untagged_hd);

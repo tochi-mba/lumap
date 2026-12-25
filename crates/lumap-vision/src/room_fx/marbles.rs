@@ -26,7 +26,7 @@ const CASCADE_EVERY: (f32, f32) = (12.0, 20.0);
 const CASCADE: usize = 18;
 const HANDFUL: usize = 6;
 /// Seconds between two marbles a lamp shoots.
-const SHOOT_EVERY: f32 = 1.7;
+const SHOOT_EVERY: f32 = 1.1;
 /// How long the light on a ledge lingers behind a marble, in seconds.
 const LINGER: f32 = 0.55;
 /// A room with less level edge than this share of the frame's width gets a run of its own.
@@ -245,8 +245,15 @@ impl MarbleRun {
             self.reload[i] -= dt;
             let at = Vec2::new(f64::from(lamp.pos[0]), f64::from(lamp.pos[1]));
             let rgb = lamp_light(lamp.rgb);
-            // To one side and then the other.
-            let side = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            // Away from the nearest wall, else to one side and then the other.
+            let w = self.width as f32;
+            let side = if lamp.pos[0] < 0.25 * w {
+                1.0
+            } else if lamp.pos[0] > 0.75 * w || self.rng.unit() < 0.5 {
+                -1.0
+            } else {
+                1.0
+            };
             let pulled = lamp.trigger > 0.6;
             if pulled && !self.pulled[i] {
                 let v = Vec2::new(side * 0.3 * h, -0.85 * h);

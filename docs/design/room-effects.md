@@ -245,7 +245,7 @@ controller's trigger brings the moment on at once. Pick one in **Design > Librar
 | **Blueprint** | A glowing pen draws your room, with arrows, notes and lengths in pixels. | Edges, ledges, corners, depth | The finished drawing lights up and unfolds toward you. |
 | **Laser sweep** | A thick sheet of laser light crosses the wall and bends over what stands out. The outline burns behind it and cools. | Depth, ledges, edges | A second sheet crosses the first, and they flare white where they meet. |
 | **Creeping frost** | Ice grows from the corners and the shadows, along the edges, then thaws. A sparkle travels through it. | Corners, blind spots, edges, ledges | It all freezes at once, and white light cracks out along every fern. |
-| **Window light** | Golden sun through a window that is not there, with leaves moving outside and dust in the light. | Depth, ledges, edges | Somebody or something goes past: a cat, a walker, birds, a balloon, a bicycle. |
+| **Sunlit window** | Golden sun through a window that is not there, with leaves moving outside and dust in the light. | Depth, ledges, edges | Somebody or something goes past: a cat, a walker, birds, a balloon, a bicycle. |
 | **Hanging lanterns** | Glowing paper lanterns hang under the shelves and sway. | Ledges, depth, edges | A gust sets them swinging one after another, and the shadows swing with them. |
 | **Peekaboo** | Creatures look out from behind the shelves and out of the shadows, and blink. | Ledges, blind spots, depth | They all come up, in a wave across the room. |
 | **Corner cobwebs** | Webs hang in the real corners and under the shelf ends, with glowing dew. | Corners, ledges, edges | A spider lets itself down and stops at the shelf below. |
@@ -269,7 +269,7 @@ Located controllers take part, and each one does something of its own, however m
   real edge.
 - **Laser sweep**: each holds an upright laser line in its light bar's colour, bent by what it crosses.
 - **Creeping frost**: each keeps a patch of wall warm.
-- **Window light**: the dust glitters round each of them.
+- **Sunlit window**: the dust glitters round each of them.
 - **Hanging lanterns**: the lanterns lean toward the controllers near them. A trigger also pushes the
   nearest ones hardest.
 - **Peekaboo**: the creatures share their looks between the controllers, and all turn to one whose

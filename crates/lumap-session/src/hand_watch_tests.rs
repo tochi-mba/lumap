@@ -91,8 +91,12 @@ fn see(
 ) -> Option<SignNow> {
     let t = f64::from(i) / 30.0;
     let mut hand = hand(shape, Vec2::new(300.0, 200.0), 40.0, 1);
-    // Closing the fingers does not move the wrist.
-    let by = Vec2::new(300.0, 260.0) - hand.landmarks[0];
+    // Turning or closing the fingers keeps the middle of the palm in the same place.
+    let middle = [0, 5, 9, 13, 17]
+        .into_iter()
+        .fold(Vec2::ZERO, |sum, k| sum + hand.landmarks[k])
+        * 0.2;
+    let by = Vec2::new(300.0, 230.0) - middle;
     hand.landmarks = hand.landmarks.map(|p| p + by);
     let readings = signs.update(Some(&hand), t);
     watch.take(&readings, true, t, Instant::now())

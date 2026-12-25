@@ -88,7 +88,10 @@ fn an_occasion_finds_room_effects_too() {
             .map(|e| e.label())
             .collect()
     };
-    assert_eq!(effects("christmas"), ["Snow that settles"]);
+    assert_eq!(
+        effects("christmas"),
+        ["Snow that settles", "Christmas room"]
+    );
     assert!(effects("halloween").contains(&"Shadow monsters"));
     assert_eq!(effects("room").len(), RoomEffect::ALL.len());
     assert_eq!(effects("marble"), ["Marble run"]);

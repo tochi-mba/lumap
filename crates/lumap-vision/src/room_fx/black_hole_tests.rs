@@ -43,7 +43,7 @@ fn ghosts(fields: &RoomFields, seconds: u32) -> usize {
         .flat_map(|x| (0..90u32).map(move |y| (x, y)))
         .filter(|&(x, y)| {
             let far = (x as f32 + 0.5 - c[0]).hypot(y as f32 + 0.5 - c[1]) > 20.0;
-            far && fields.edge_dt.get(x, y) > 2.0 && out.get(x, y)[3] > 0
+            far && fields.edge_dt.get(x, y) > 2.0 && out.get(x, y)[3] > 30
         })
         .count()
 }

@@ -173,7 +173,7 @@ fn the_tank_draws_its_crests_and_allocates_nothing_once_running() {
     assert_eq!(out.data.capacity(), frame_cap);
     assert!(lit(&out) > 0 && clear_is_black(&out));
     assert!(
-        lit(&out) < 160 * 90,
+        out.data.chunks_exact(4).filter(|p| p[3] > 16).count() < 160 * 90,
         "still water between the crests stays clear"
     );
     // A step that is not a number takes no steps.

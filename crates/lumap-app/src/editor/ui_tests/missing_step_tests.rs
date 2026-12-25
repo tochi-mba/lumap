@@ -202,7 +202,7 @@ fn a_library_tile_pressed_too_early_is_offered_again_once_there_is_a_projector()
     let _settings = settings_guard();
     let mut h = empty();
     design_library(&mut h);
-    click(&mut h, "White");
+    click(&mut h, "Northern lights");
     assert!(h.state().editor.project.surfaces.is_empty());
     assert!(h.state().editor.project.outputs.is_empty());
 

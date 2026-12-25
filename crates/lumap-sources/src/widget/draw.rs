@@ -33,7 +33,7 @@ pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
         .arc(gx, gy, r, wide, -FRAC_PI_2, TAU * share, ink.glow(0.3, 9.0));
     // A timer started again is not one that ended.
     let ended = c.changing("block", &(p.focus, p.round), 1.8);
-    if let Some(x) = ended.filter(|_| c.time.timer > 1.8) {
+    if let Some(x) = ended.filter(|_| !p.focus || p.round > 1) {
         c.bloom((gx, gy), r * 1.05, x);
     }
     let left = left as u64;

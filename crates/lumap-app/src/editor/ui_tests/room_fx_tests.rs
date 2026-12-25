@@ -86,15 +86,15 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
     assert!(h
         .query_by_label("Follows the game controller once it is located in the room.")
         .is_some());
-    // Snow draws the same whatever its tuning says, so it shows none.
+    // Snow now reads its tuning (intensity, audio reactivity, controller) too.
     let snow = h.state_mut().editor.add_source(room(RoomEffect::Snow));
     h.state_mut().editor.selection = Selection::Source(snow);
     settle(&mut h);
     assert!(h
         .query_by_role_and_label(Role::Slider, "Intensity")
-        .is_none());
+        .is_some());
     assert!(h.query_by_label("Live camera reaction").is_none());
-    // Shadow portals read the sound and the camera but not the controller.
+    // Shadow portals read sound, camera, and controller too.
     let portals = h
         .state_mut()
         .editor
@@ -106,7 +106,7 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
         .is_some());
     assert!(h
         .query_by_label("Follows the game controller once it is located in the room.")
-        .is_none());
+        .is_some());
 }
 
 #[test]

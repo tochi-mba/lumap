@@ -198,8 +198,8 @@ fn a_timer_that_ends_blooms_and_one_started_again_does_not() {
     cfg.reset += 1;
     src.configure(&SourceKind::Widget(cfg));
     src.frame(63.0).unwrap();
-    let again = light(&src.frame(63.8).unwrap());
-    let still = light(&src.frame(65.8).unwrap());
+    let again = light(&src.frame(63.5).unwrap());
+    let still = light(&src.frame(65.5).unwrap());
     assert!(again.abs_diff(still) < still / 50, "{again} then {still}");
 }
 

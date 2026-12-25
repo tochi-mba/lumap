@@ -38,11 +38,14 @@ impl Reading {
     pub fn of(room: &Room, map: &Correspondence) -> Self {
         let mut out = Self::default();
         let spare = pixel_width(room).max(2.0);
-        let truth = |p: Vec2| room.seen(p).and_then(|hit| room.lit(&hit));
+        let hit_at = |p: Vec2| {
+            room.seen(p)
+                .and_then(|hit| room.lit(&hit).map(|t| (hit.face, t)))
+        };
         for y in (1..map.cam_h).step_by(3) {
             for x in (1..map.cam_w).step_by(3) {
                 let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
-                let here = truth(p);
+                let here = hit_at(p);
                 out.lit += usize::from(here.is_some());
                 let Some(read) = map.get(x, y) else { continue };
                 let band = Correspondence::band_width(map.band((y * map.cam_w + x) as usize));
@@ -50,10 +53,11 @@ impl Reading {
                     let off = read - t;
                     off.x.abs().max(off.y.abs()) <= band / 2.0 + spare
                 };
-                let right = here.is_some_and(near)
+                let right = here.is_some_and(|(_, t)| near(t))
                     || (0..9u32).any(|k| {
                         let by = Vec2::new(f64::from(k % 3) - 1.0, f64::from(k / 3) - 1.0);
-                        truth(p + by).is_some_and(near)
+                        hit_at(p + by)
+                            .is_some_and(|(face, t)| here.is_none_or(|(f, _)| face != f) && near(t))
                     });
                 out.readings += 1;
                 out.wrong += usize::from(!right);

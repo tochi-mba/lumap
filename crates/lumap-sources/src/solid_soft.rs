@@ -487,9 +487,13 @@ mod tests {
         write_borrow_colour_state(&mut project, &state);
         let picture = |reshape: bool| {
             let mut src = SoftSolidSource::new("borrow-1".into(), [1.0; 4]);
+            if !reshape {
+                let _ = src.set_shown_aspect(Some(2.0));
+            }
             src.configure_project(&project);
-            let _ = src.frame(0.0);
+            let first = src.frame(0.0).unwrap();
             if reshape {
+                assert_eq!(first.width, first.height);
                 assert!(src.set_shown_aspect(Some(2.0)));
             }
             let f = src.frame(60.0).unwrap();
@@ -498,10 +502,10 @@ mod tests {
                 f.pixel(i64::from(f.width / 2), i64::from(f.height / 2)),
             )
         };
-        let (square, before) = picture(false);
+        let (wide_square, expected) = picture(false);
         let (still_square, after) = picture(true);
-        assert!(square && !still_square);
-        assert!(before[2] > before[0], "{before:?}");
-        assert_eq!(before, after, "a dragged corner took the colour away");
+        assert!(!wide_square && !still_square);
+        assert!(expected[2] > expected[0], "{expected:?}");
+        assert_eq!(expected, after, "a dragged corner took the colour away");
     }
 }

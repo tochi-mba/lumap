@@ -81,7 +81,7 @@ impl Glass {
             let clear = 1.0 - f64::from(g.covered[i]);
             out.within[i] = (inside + 0.5).clamp(0.0, 1.0) as f32;
             foot(&mut out.still[i], g, x, y, 0.4 + 0.6 * clear);
-            if inside > -2.0 * g.unit {
+            if inside > -1.0 {
                 let (window, streak) = shines(g, x, y);
                 let seen = f64::from(out.within[i]) * (0.3 + 0.7 * clear);
                 out.window[i] = (window * seen) as f32;
@@ -117,7 +117,12 @@ fn glass(px: &mut Rgb, g: &DomeGeometry, [x, y, inside]: [f64; 3], clear: f64) {
     let u = g.unit;
     // The front of the floor is snow and wood: only a thread of glass there.
     let low = if up < 0.0 { 0.35 } else { 1.0 };
-    put(px, GLASS, lit * low * line(inside - 0.4 * u, 0.85 * u));
+    let rim = smoothstep(-1.0, -0.2, inside);
+    put(
+        px,
+        GLASS,
+        lit * low * rim * line(inside - 0.4 * u, 0.85 * u),
+    );
     if inside < 0.0 {
         return;
     }

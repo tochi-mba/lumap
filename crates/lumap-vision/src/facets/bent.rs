@@ -67,7 +67,7 @@ impl Pieces {
                 .collect();
             let within = NEARLY * readings.same;
             let one = total(cells, &all).plane().is_some_and(|plane| {
-                let does = |&i: &usize| stays(cells, readings, &self.all[i], plane, within);
+                let does = |&i: &usize| stays(cells, &self.all[i], plane, within);
                 parts.iter().all(does)
             });
             for &i in &parts {
@@ -78,7 +78,7 @@ impl Pieces {
                         self.of[c] = first as u32;
                     }
                 } else if p.cells.len() * 4 < all.len()
-                    || rough(cells, readings, p) >= STRAIGHT * readings.slack
+                    || rough(cells, p) >= STRAIGHT * readings.slack
                 {
                     bent[i] = Some(first);
                 }
@@ -130,7 +130,7 @@ impl Pieces {
             if ids.len() < 4 * LEAST_CELLS {
                 continue;
             }
-            let Some(bend) = self.bend(cells, readings, &ids, [a, b]) else {
+            let Some(bend) = self.bend(cells, &ids, [a, b]) else {
                 continue;
             };
             let clear = bend.flat >= 1.5 * readings.slack || bend.flat >= 8.0 * bend.noise;
@@ -141,23 +141,17 @@ impl Pieces {
         false
     }
 
-    fn bend(
-        &self,
-        cells: &Cells,
-        readings: &Readings,
-        ids: &[usize],
-        pair: [u32; 2],
-    ) -> Option<Bend> {
+    fn bend(&self, cells: &Cells, ids: &[usize], pair: [u32; 2]) -> Option<Bend> {
         let plane = total(cells, ids).plane()?;
         let n = ids.len() as f64;
         let mut points: Vec<[f64; 3]> = Vec::with_capacity(ids.len());
         let mut noise = 0.0;
         for m in ids.iter().filter_map(|&c| cells.all[c].as_ref()) {
             let spot = m.middle();
-            let px = readings.slack / m.spread().max(1e-300);
+            let px = 1.0 / m.step().max(1e-300);
             points.push([spot.x, spot.y, m.off(plane) * px]);
             if let Some(own) = m.plane() {
-                noise += m.typical(own) / m.worth.max(1e-9) * readings.slack.powi(2);
+                noise += m.typical(own) / m.worth.max(1e-9) * (m.spread() * px).powi(2);
             }
         }
         let sheet = Sheet::through(&points)?;
@@ -169,7 +163,7 @@ impl Pieces {
             }
             let plane = total(cells, &own).plane()?;
             for m in own.iter().filter_map(|&c| cells.all[c].as_ref()) {
-                two += (m.off(plane) * readings.slack / m.spread().max(1e-300)).powi(2);
+                two += (m.off(plane) / m.step().max(1e-300)).powi(2);
             }
         }
         let flat: f64 = points.iter().map(|p| p[2] * p[2]).sum();
@@ -185,12 +179,12 @@ impl Pieces {
 }
 
 /// How far the cells of `piece` are off its plane, in projector pixels (root of the mean square).
-fn rough(cells: &Cells, readings: &Readings, piece: &Piece) -> f64 {
+fn rough(cells: &Cells, piece: &Piece) -> f64 {
     let sum: f64 = piece
         .cells
         .iter()
         .filter_map(|&c| cells.all[c].as_ref())
-        .map(|m| (m.off(piece.plane) * readings.slack / m.spread().max(1e-300)).powi(2))
+        .map(|m| (m.off(piece.plane) / m.step().max(1e-300)).powi(2))
         .sum();
     (sum / piece.cells.len().max(1) as f64).sqrt()
 }

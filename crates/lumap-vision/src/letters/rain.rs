@@ -643,6 +643,8 @@ impl LetterRain {
                     (d.tone, d.tinted, d.flare) = (rgb, 1.0, d.flare.max(blown));
                     if d.doing == Doing::Caught {
                         d.doing = Doing::Loose;
+                    } else if d.doing == Doing::Home {
+                        d.doing = Doing::Sent;
                     }
                 }
             }

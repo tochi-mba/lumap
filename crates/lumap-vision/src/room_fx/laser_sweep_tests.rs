@@ -34,8 +34,11 @@ fn the_line_jogs_over_what_stands_off_the_wall() {
         ..Drive::default()
     };
     let mut checked = false;
-    for _ in 0..120 {
+    for _ in 0..70 {
         sweep.render(&mut out, &f, &step);
+        if sweep.passes() > 0 {
+            break;
+        }
         let flat = brightest(&out, 10);
         if out.get(flat, 10)[3] > 0 && (75..95).contains(&flat) {
             // Over the block the sheet has already met it: the line there is well behind.

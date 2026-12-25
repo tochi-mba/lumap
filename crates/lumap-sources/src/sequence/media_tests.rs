@@ -366,7 +366,7 @@ fn a_frame_still_being_copied_is_held_over_and_the_folder_plays() {
     std::fs::write(dir.path().join("f2.jpg"), &whole[..whole.len() / 2]).unwrap();
     let mut s = SequenceSource::open(dir.path(), 10.0, Playback::default()).unwrap();
     let grey = |s: &mut SequenceSource, t: f64| s.frame(t).unwrap().pixel(0, 0)[0];
-    assert_eq!(grey(&mut s, 0.05), 0);
+    assert_eq!(grey(&mut s, 0.0), 0);
     assert_eq!(grey(&mut s, 0.15), 60);
     assert_eq!(grey(&mut s, 0.25), 60, "the one before, not half a picture");
     assert_eq!(grey(&mut s, 0.35), 180);

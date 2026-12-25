@@ -64,6 +64,8 @@ struct Gold {
 /// One pour.
 #[derive(Debug, Clone)]
 struct Pour {
+    /// Where it started, in pixels.
+    origin: [f32; 2],
     /// When it reaches each seam pixel, in pixels of seam.
     arrival: Vec<f32>,
     last_arrival: f32,
@@ -127,6 +129,7 @@ pub struct Kintsugi {
 /// A pour that is not running, with room for `count` seam pixels.
 fn blank_pour(count: usize) -> Pour {
     Pour {
+        origin: [0.0; 2],
         arrival: vec![f32::MAX; count],
         last_arrival: 0.0,
         t: 0.0,
@@ -243,6 +246,7 @@ impl Kintsugi {
             return false;
         };
         let mut pour = std::mem::replace(&mut self.pours[k], blank_pour(0));
+        pour.origin = origin;
         self.reach(&mut pour.arrival, origin);
         pour.last_arrival = pour.arrival.iter().copied().fold(0.0, f32::max);
         pour.t = 0.0;
@@ -385,8 +389,12 @@ impl Kintsugi {
                 if s % 13 == 0 {
                     fresh = Some(s);
                 }
-                let meets =
-                    |o: &Pour| o.running && o.t > 0.4 && (o.t * speed - o.arrival[s]).abs() < MEET;
+                let meets = |o: &Pour| {
+                    o.running
+                        && o.t > 0.4
+                        && dist(pour.origin, o.origin) > 16.0
+                        && (o.t * speed - o.arrival[s]).abs() < MEET
+                };
                 if met.is_none() && pour.t > 0.4 && others.iter().chain(later).any(meets) {
                     let i = self.seams[s] as usize;
                     met = Some([(i % w) as f32 + 0.5, (i / w) as f32 + 0.5]);
@@ -476,7 +484,12 @@ impl Kintsugi {
             let shade = 1.0 - round * (0.62 - 0.62 * ridge);
             let mut rgb = tinted(molten(heat, poured), drive.rgb(), 0.3).map(|c| c * shade);
             let shine = round * ridge * ridge * ripple * (0.12 + 0.5 * heat * heat);
-            rgb = mixed(rgb, [1.0, 0.93, 0.66], shine);
+            let shine_rgb = if poured.is_some() {
+                [1.0, 0.98, 1.0]
+            } else {
+                [1.0, 0.93, 0.66]
+            };
+            rgb = mixed(rgb, shine_rgb, shine);
             let mut a = strength * cover * (0.36 + 0.64 * heat);
             if g.glint > 0.0 {
                 let k = (t * (0.7 + 0.6 * g.glint) + g.glint * 40.0).sin().max(0.0);
@@ -622,7 +635,7 @@ fn molten(heat: f32, poured: Option<[f32; 3]>) -> [f32; 3] {
             // Its own colour from the front to where it is nearly cold, as a metal of that
             // colour: white-hot at the front, deeper as it cools, a little gold in it always.
             let metal = mixed(rgb, out, 0.16).map(|c| c * (0.5 + 0.6 * h).min(1.0));
-            let hot = mixed(metal, [1.0, 0.97, 0.9], (h - 0.78) * 4.0);
+            let hot = mixed(metal, [1.0, 0.98, 1.0], ((h - 0.78) * 3.0).min(0.65));
             mixed(out, hot, (h - 0.12) * 5.0)
         }
         None => out,

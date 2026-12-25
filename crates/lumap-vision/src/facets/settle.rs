@@ -176,24 +176,18 @@ impl Pieces {
             return true;
         }
         let near = readings.same * if apart { 0.5 } else { 1.0 };
-        stays(cells, readings, p, plane, near) && stays(cells, readings, q, plane, near)
+        stays(cells, p, plane, near) && stays(cells, q, plane, near)
     }
 }
 
 /// Whether `plane` moves the light on nearly all cells of `piece` by at most `within` projector
 /// pixels.
-pub(super) fn stays(
-    cells: &Cells,
-    readings: &Readings,
-    piece: &Piece,
-    plane: [f64; 3],
-    within: f64,
-) -> bool {
+pub(super) fn stays(cells: &Cells, piece: &Piece, plane: [f64; 3], within: f64) -> bool {
     let moved = piece.cells.iter().filter(|&&c| {
         cells.all[c].as_ref().is_some_and(|m| {
             let spot = m.middle();
             let by = relief(plane, spot) - relief(piece.plane, spot);
-            by.abs() > within * m.spread() / readings.slack
+            by.abs() > within * m.step()
         })
     });
     moved.count() as f64 <= (1.0 - MOST) * piece.cells.len() as f64

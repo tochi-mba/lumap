@@ -235,7 +235,7 @@ fn side_spread(blur: f64) -> f64 {
             .sum::<f64>()
     };
     let steps: Vec<(f64, f64)> = (x - 9..x + 9)
-        .map(|x| (f64::from(x), light(x) - light(x + 1)))
+        .map(|x| (f64::from(x), (light(x) - light(x + 1)).max(0.0)))
         .collect();
     let all: f64 = steps.iter().map(|s| s.1).sum();
     let middle = steps.iter().map(|s| s.0 * s.1).sum::<f64>() / all;

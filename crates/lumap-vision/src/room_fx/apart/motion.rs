@@ -515,8 +515,8 @@ impl World {
         if taken {
             if held > 0.12 {
                 p.when = tick.now;
-            } else if tick.now - p.when > 0.5 + p.dice[1] {
-                p.takes = 1.0 + 0.8 * p.dice[0];
+            } else if tick.now - p.when > 0.25 + 0.55 * p.dice[1] {
+                p.takes = 0.75 + 0.65 * p.dice[0];
                 self.turn_home(p, tick.now);
                 return false;
             }

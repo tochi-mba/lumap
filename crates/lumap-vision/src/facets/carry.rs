@@ -281,7 +281,7 @@ impl Planes {
             .fold(1e-9, f64::max);
         let step = f64::from(own.first()?.step);
         // In projector pixels: how far the plane may be moved, and tilted at the corners.
-        let held = [4.0, 4.0, 40.0].map(|px: f64| 1.0 / (px * r.scale).powi(2));
+        let held = [4.0, 4.0, 40.0].map(|px: f64| 1.0 / px.powi(2));
         let mut kept: Vec<&Reading> = own.to_vec();
         let mut found = None;
         for _ in 0..3 {

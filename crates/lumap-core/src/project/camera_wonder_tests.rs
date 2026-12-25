@@ -22,7 +22,7 @@ const WONDERS: [(RoomEffect, &str); 10] = [
 #[test]
 fn the_room_wonders_come_last_in_the_library_and_round_trip_by_name() {
     let listed: Vec<RoomEffect> = WONDERS.iter().map(|(e, _)| *e).collect();
-    assert_eq!(&RoomEffect::ALL[15..], listed.as_slice());
+    assert_eq!(&RoomEffect::ALL[15..25], listed.as_slice());
     for (e, name) in WONDERS {
         assert_eq!(serde_json::to_string(&e).unwrap(), format!("\"{name}\""));
         let back: RoomEffect = serde_json::from_str(&format!("\"{name}\"")).unwrap();

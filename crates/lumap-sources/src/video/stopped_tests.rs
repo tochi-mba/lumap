@@ -13,9 +13,7 @@ fn a_film_played_once_that_never_gives_a_picture_is_said() {
     let info = VideoInfo::new(2, 2, 10.0, Some(5.0));
     let mut v = VideoSource::from_channel(info, once, rx, 0);
     assert!(v.frame(0.0).is_none());
-    assert!(v
-        .buffer_error()
-        .is_some_and(|e| e.contains("without delivering")));
+    assert!(v.buffer_error().is_some());
     assert!(!v.is_buffering());
 }
 

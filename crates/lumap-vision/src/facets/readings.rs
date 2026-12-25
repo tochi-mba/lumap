@@ -4,7 +4,7 @@ use super::moments::Moments;
 use crate::correspondence::Correspondence;
 use crate::homography::{self, RansacSettings, TwoViewRule};
 use crate::lens::{fit_two_view_rule, LensDistortion};
-use lumap_core::geom::{Homography, Vec2};
+use lumap_core::geom::{Homography, Mat3, Vec2};
 
 /// No reading, or no plane.
 pub(super) const NONE: u32 = u32::MAX;
@@ -117,7 +117,69 @@ fn from_main_plane(corr: &Correspondence, lens: &LensDistortion) -> Option<TwoVi
                 .is_none_or(|q| q.distance(r.1) > 4.0 * Correspondence::band_sigma(r.2))
         })
         .collect();
-    Some(TwoViewRule::from_plane(&plane, &off))
+    let rule = TwoViewRule::from_plane(&plane, &off);
+    if rule.e[2].abs() < 1e-9 || off.is_empty() {
+        return Some(rule);
+    }
+    let parallel = parallel_rule(&plane, &off);
+    let rms = |r: &TwoViewRule| {
+        let (mut sum, mut n) = (0.0f64, 0.0f64);
+        for &(cam, proj, band) in &off {
+            let cap = 6.0 * Correspondence::band_sigma(band);
+            let err = r
+                .epipolar_error_px(cam, proj)
+                .map_or(cap, |e| e.abs().min(cap));
+            sum += err * err;
+            n += 1.0;
+        }
+        (sum / n.max(1.0)).sqrt()
+    };
+    let (r_fin, r_par) = (rms(&rule), rms(&parallel));
+    Some(if r_fin < 0.85 * r_par && r_par - r_fin > 0.25 {
+        rule
+    } else {
+        parallel
+    })
+}
+
+/// The rule with its epipole at infinity in the mean direction of `off` from `plane`.
+fn parallel_rule(plane: &Homography, off: &[(Vec2, Vec2, u8)]) -> TwoViewRule {
+    let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
+    for &(cam, proj, band) in off {
+        let Some(q) = plane.map(cam).filter(|q| q.is_finite()) else {
+            continue;
+        };
+        let allowed = 2.0 * Correspondence::band_sigma(band);
+        let (x, y) = ((proj.x - q.x) / allowed, (proj.y - q.y) / allowed);
+        xx += x * x;
+        xy += x * y;
+        yy += y * y;
+    }
+    let most = f64::midpoint(xx, yy) + f64::midpoint(xx, -yy).hypot(xy);
+    let (one, two) = ([most - yy, xy], [xy, most - xx]);
+    let dir = if one[0].hypot(one[1]) > two[0].hypot(two[1]) {
+        one
+    } else {
+        two
+    };
+    let len = dir[0].hypot(dir[1]);
+    let e = if len > 1e-300 {
+        [dir[0] / len, dir[1] / len, 0.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let s = plane.matrix().0;
+    let f = Mat3([0.0, 0.0, e[1], 0.0, 0.0, -e[0], -e[1], e[0], 0.0]).mul(&Mat3(s));
+    TwoViewRule {
+        f: f.0,
+        e,
+        s,
+        median_err_px: 0.0,
+        median_sigma: 0.0,
+        off_plane_fraction: 0.0,
+        misread_fraction: 0.0,
+        samples: off.len(),
+    }
 }
 
 /// One camera pixel's reading.
@@ -262,7 +324,8 @@ impl Readings {
     /// Adds `r` to `sum`.
     pub fn add(&self, sum: &mut Moments, r: &Reading) {
         let counts = self.counts(r.band);
-        let spread = f64::from(r.step) * self.allowed(r.band);
-        sum.add(r.spot, r.k, counts / (spread * spread), counts);
+        let step = f64::from(r.step);
+        let spread = step * self.allowed(r.band);
+        sum.add(r.spot, r.k, counts / (spread * spread), counts, step);
     }
 }

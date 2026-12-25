@@ -426,7 +426,14 @@ impl ShadowPortals {
         let short = self.width.min(self.height) as f32;
         let bare = self.from == Rims::Nothing;
         let strength = drive.strength();
-        let due = self.moments.step(dt, drive.hit());
+        let due = self.moments.step(dt, drive.hit()) || drive.trigger > 0.5;
+        if drive.trigger > 0.5 {
+            if let Some(g) = self.gates[0] {
+                let rgb = tinted(abyss(g.tone), drive.rgb(), 0.5);
+                self.flash(fields, g.at, g.size, rgb, strength);
+                self.spit((g.at, g.size), 10, 1.4 * g.size, None);
+            }
+        }
         for k in 0..GATES {
             if let Some(g) = &mut self.gates[k] {
                 g.age += dt;

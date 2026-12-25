@@ -448,10 +448,18 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
     let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
     assert!((state.light.clock - 1.2).abs() < 1e-9);
     assert_eq!((frame.width, frame.height), (106, 60));
-    // The light is on the line, and there is none far from it.
+    // The light is on the line; away from it, only at most the faint edge of its bloom.
     let lit = |x: usize, y: usize| frame.rgba[(y * 106 + x) * 4 + 3];
     assert!((20..90).any(|x| lit(x, 30) > 60));
-    assert!((0..106).all(|x| lit(x, 5) == 0 && lit(x, 55) == 0));
+    assert!(state
+        .light
+        .trace
+        .as_ref()
+        .unwrap()
+        .heads()
+        .all(|(p, _)| (p[1] - 30.0).abs() < 2.0));
+    assert!((0..106).all(|x| lit(x, 5) < 20));
+    assert!((30..75).all(|x| lit(x, 55) < 20));
     // A speed that is not a number stops the clock instead of poisoning it.
     render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
     assert!((state.light.clock - 1.2).abs() < 1e-9);

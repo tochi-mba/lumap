@@ -100,7 +100,7 @@ mod tests {
         bare.features.clear();
         bare.relief = None;
         bare.edges.data.fill(0);
-        for e in &RoomEffect::ALL[15..] {
+        for e in &RoomEffect::ALL[15..25] {
             assert!(controllers(*e).is_some_and(|w| w.ends_with('.')), "{e:?}");
             assert!(missing(*e, &bare).is_some(), "{e:?}");
             assert!(no_scan(*e, "left").is_some_and(|w| w.starts_with("left")));

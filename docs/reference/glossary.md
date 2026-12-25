@@ -2070,7 +2070,7 @@ A look. Sun through a window that is not there, leaf shadows stirring in it, sla
 
 More about it: [The content library](../design/library.md#light-and-set-up).
 
-Used on: [Looks](../design/looks.md), [Room effects](../design/room-effects.md).
+Used on: [Looks](../design/looks.md).
 
 ### CRT phosphor
 

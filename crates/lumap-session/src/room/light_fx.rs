@@ -388,14 +388,14 @@ mod tests {
     #[test]
     fn with_no_scan_each_draws_but_the_gold() {
         let inputs = Inputs::default();
-        for (effect, drawn) in [
-            (RoomEffect::Trace, true),
-            (RoomEffect::Letters, true),
-            (RoomEffect::Topography, true),
-            (RoomEffect::RoomArcs, true),
-            (RoomEffect::Kintsugi, false),
-            (RoomEffect::ShadowPortals, true),
-            (RoomEffect::ChristmasRoom, true),
+        for effect in [
+            RoomEffect::Trace,
+            RoomEffect::Letters,
+            RoomEffect::Topography,
+            RoomEffect::RoomArcs,
+            RoomEffect::Kintsugi,
+            RoomEffect::ShadowPortals,
+            RoomEffect::ChristmasRoom,
         ] {
             let mut state = State::default();
             let k = kind(effect, RoomTuning::default());
@@ -405,7 +405,7 @@ mod tests {
                 assert_eq!((frame.width, frame.height), (640, 360));
                 drew = drew.max(lit(&frame));
             }
-            assert_eq!(drew > 0, drawn, "{effect:?}");
+            assert!(drew > 0, "{effect:?}");
         }
     }
 

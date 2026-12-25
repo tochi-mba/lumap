@@ -63,8 +63,10 @@ const STILL: f64 = 1.3;
 const VERY_STILL: f64 = 1.0;
 /// One slower than this can show that it is open...
 const SLOW: f64 = 2.0;
+/// ...or over [`QUICK`] seconds has come to a stop after turning.
+const STOPPED: f64 = 0.5;
 /// ...this one can be about to swipe...
-const SWIPE_SLOW: f64 = 2.6;
+const SWIPE_SLOW: f64 = 2.0;
 /// ...and this one, over [`QUICK`] seconds, has stopped to draw.
 const PEN_SLOW: f64 = 1.5;
 const QUICK: f64 = 0.07;
@@ -86,6 +88,8 @@ const CLOSED: f64 = 0.35;
 /// The last three fingers of a closed hand are no longer than this in the mean, in palms. Relaxed
 /// ones that point at the camera reach no further along the hand, but are longer.
 const CURLED: f64 = 0.52;
+/// The last three fingers of a pinch stay this far out in the mean: a grab curls all four.
+const PINCH_OTHERS: f64 = 0.75;
 /// How an open hand looks that shows that a sign may come...
 const SHOWN: Flat = Flat {
     long: 0.5,
@@ -105,7 +109,7 @@ const SWIPE_SHOWN: Flat = Flat {
     long: 0.5,
     wide: (0.5, 0.95),
     thumb: 0.3,
-    down: -0.5,
+    down: -0.6,
 };
 /// ...and how one looks, over the time it is held, that is a sign itself.
 const OPEN_SIGN: Flat = Flat {
@@ -303,8 +307,8 @@ impl GestureClassifier {
         self.last = Some(t);
         self.moves.push(t, shape.middle, shape.palm);
         let speed = self.moves.speed().unwrap_or(f64::INFINITY);
-        self.ready.see(shape, speed, t);
         let quick = self.moves.quick(QUICK).unwrap_or(f64::INFINITY);
+        self.ready.see(shape, speed, quick, t);
         self.ready.stops_to_draw(shape, quick, t);
         self.pen.update(shape, &self.ready, t);
         let pen_down = self.pen.down();
@@ -464,10 +468,9 @@ impl Flat {
 /// Whether the hand has shown that a sign may come.
 #[derive(Debug, Clone, Copy, Default)]
 struct Ready {
-    /// Since when it is open and slow enough for a sign, and for the pen.
+    /// Since when it is open and slow enough for a sign.
     open: Option<f64>,
-    pen_open: Option<f64>,
-    /// When it last was, for long enough.
+    /// When it last was, for long enough, and when it last paused open for the pen.
     shown: Option<f64>,
     pen_shown: Option<f64>,
     /// When it was last closed without that being a sign.
@@ -478,8 +481,8 @@ struct Ready {
 }
 
 impl Ready {
-    fn see(&mut self, shape: &Shape, speed: f64, t: f64) {
-        let open = shape.shows(&SHOWN) && speed <= SLOW;
+    fn see(&mut self, shape: &Shape, speed: f64, quick: f64, t: f64) {
+        let open = shape.shows(&SHOWN) && (speed <= SLOW || quick <= STOPPED);
         if lasts(&mut self.open, open, OPEN_FIRST, t) {
             self.shown = Some(t);
         }
@@ -491,15 +494,14 @@ impl Ready {
 
     /// The same for the pen, by a speed over a shorter time: who draws hardly stops.
     fn stops_to_draw(&mut self, shape: &Shape, quick: f64, t: f64) {
-        let open = shape.shows(&PEN_SHOWN) && shape.gap >= PARTED && quick <= PEN_SLOW;
-        if lasts(&mut self.pen_open, open, OPEN_FIRST, t) {
+        if shape.shows(&PEN_SHOWN) && shape.gap >= PARTED && quick <= PEN_SLOW {
             self.pen_shown = Some(t);
         }
     }
 
     /// A closed hand that opens is a sign, unless it opens because its own is over (`signing`).
     fn see_closed(&mut self, shape: &Shape, signing: bool, t: f64) {
-        let closed = shape.fingers.iter().all(|f| *f <= CLOSED);
+        let closed = shape.fingers.iter().all(|f| *f <= CLOSED) && shape.others <= CURLED;
         if signing {
             self.closed = None;
         } else if closed && shape.faces() && shape.down <= UPRIGHT {
@@ -581,14 +583,15 @@ impl Pen {
         });
         let ready_to =
             twice || within(self.drew, PEN_READY, t) || within(ready.pen_shown, PEN_WITHIN, t);
-        if ready_to && PEN_FACES.contains(&shape.wide) && !shape.hangs() {
+        let others_open = shape.fingers[1..].iter().sum::<f64>() / 3.0 >= PINCH_OTHERS;
+        if ready_to && PEN_FACES.contains(&shape.wide) && !shape.hangs() && others_open {
             self.refused = None;
             if !self.sign.on {
                 self.meant = ready.just_shown(t);
             }
         } else {
             self.refused = Some(t);
-            self.tried = within(self.parted, PEN_WITHIN, t).then_some(t);
+            self.tried = (within(self.parted, PEN_WITHIN, t) && others_open).then_some(t);
         }
     }
 

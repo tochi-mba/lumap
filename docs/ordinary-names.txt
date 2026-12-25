@@ -2803,6 +2803,7 @@ Not shown: the photos say it all
 Warm amber
 Warm and golden
 White and icy
+Sunlit window
 # opens a paragraph of a guide: the guide's own words, no name in the app
 A second camera
 A tile's menu

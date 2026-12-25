@@ -16,6 +16,8 @@ pub(super) struct Moments {
     xk: f64,
     yk: f64,
     kk: f64,
+    /// Weighted sum of relief per projector pixel.
+    step: f64,
     /// How many independent readings they are worth.
     pub worth: f64,
     /// How many readings were added.
@@ -23,7 +25,7 @@ pub(super) struct Moments {
 }
 
 impl Moments {
-    pub fn add(&mut self, spot: Vec2, k: f64, weight: f64, worth: f64) {
+    pub fn add(&mut self, spot: Vec2, k: f64, weight: f64, worth: f64, step: f64) {
         let (x, y, w) = (spot.x, spot.y, weight);
         self.w += w;
         self.x += w * x;
@@ -35,6 +37,7 @@ impl Moments {
         self.xk += w * x * k;
         self.yk += w * y * k;
         self.kk += w * k * k;
+        self.step += w * step;
         self.worth += worth;
         self.count += 1;
     }
@@ -50,6 +53,7 @@ impl Moments {
         self.xk += o.xk;
         self.yk += o.yk;
         self.kk += o.kk;
+        self.step += o.step;
         self.worth += o.worth;
         self.count += o.count;
     }
@@ -110,6 +114,11 @@ impl Moments {
     /// One spread of a reading here, in relief.
     pub fn spread(&self) -> f64 {
         (self.worth / self.w.max(1e-300)).sqrt()
+    }
+
+    /// How much relief one projector pixel is here.
+    pub fn step(&self) -> f64 {
+        self.step / self.w.max(1e-300)
     }
 
     /// How unsure the best plane's relief is at a place: nine numbers `C`, the square of one

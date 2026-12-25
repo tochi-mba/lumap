@@ -104,6 +104,8 @@ fn ambient_widget_gallery_adds_widget_to_surface_and_refuses_blurry_or_tiny_spot
 fn the_owner_sets_a_widget_file_in_the_inspector_and_it_undoes() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     let id = h
         .state_mut()
         .editor
@@ -147,6 +149,8 @@ fn the_owner_sets_a_widget_file_in_the_inspector_and_it_undoes() {
 fn the_inspector_says_what_the_wall_does_not() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     let mut board = WidgetConfig::preset(WidgetKind::MessageBoard);
     let id = h
         .state_mut()

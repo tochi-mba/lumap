@@ -17,11 +17,17 @@ const FILLS: f64 = 0.85;
 /// Four-cornered ground of at least `least_area` between the edges of `photo`.
 pub(super) fn shapes(photo: &Gray, least_area: f64) -> Vec<[Vec2; 4]> {
     let soft = features::blur(photo, 1.0);
+    let whole = f64::from(photo.width) * f64::from(photo.height);
     let mut out = Vec::new();
     for (low, high) in EDGES {
-        let ground = between(&features::canny(&soft, low, high));
+        let edges = features::canny(&soft, low, high);
+        if edges.data.iter().all(|&v| v == 0) {
+            continue;
+        }
+        let ground = between(&edges);
         for outline in features::contours(&ground) {
-            if polygon_area(&outline) < least_area {
+            let area = polygon_area(&outline);
+            if area < least_area || area > 0.95 * whole {
                 continue;
             }
             let Some(fit) = shapes::quad_from_outline(&outline) else {

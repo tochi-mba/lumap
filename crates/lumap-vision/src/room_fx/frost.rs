@@ -247,7 +247,7 @@ impl Frost {
             .iter()
             .map(|l| {
                 let d = (l.pos[0] - p[0]).hypot(l.pos[1] - p[1]);
-                short * 0.3 * (-d / (short * 0.12)).exp()
+                short * 0.85 * (-d / (short * 0.18)).exp()
             })
             .fold(0.0, f32::max)
     }

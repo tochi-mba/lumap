@@ -351,7 +351,10 @@ pub(super) fn choose(fields: &RoomFields, photo: &Rgba, most: usize, seed: u64) 
         let i = y as usize * w as usize + x as usize;
         let edgy = want > FILL * 2.0;
         let mut spread = || (rng.unit() as f32 - 0.5) * if edgy { 0.5 } else { 0.9 };
-        let home = [x as f32 + 0.5 + spread(), y as f32 + 0.5 + spread()];
+        let mut home = [x as f32 + 0.5 + spread(), y as f32 + 0.5 + spread()];
+        if whole && reach.fade_at(home) <= 0.25 {
+            home = [x as f32 + 0.5, y as f32 + 0.5];
+        }
         let depth = near.as_ref().map_or_else(
             || cloud(home[0] / scale / 2.0, home[1] / scale / 2.0, seed ^ 77),
             |f| f.get(x, y),
@@ -406,6 +409,10 @@ fn scatter(want: &Field, most: usize, mut make: impl FnMut(u32, u32, f32) -> Poi
         for i in 0..w {
             let x = if y % 2 == 0 { i } else { w - 1 - i };
             let ask = want.data[y * w + x];
+            if ask <= 0.0 {
+                carry = 0.0;
+                continue;
+            }
             let v = (ask * gain).min(1.0) + carry + owed[x + 1];
             // The line it must pass is never quite the same, or the plain wall fills in rows.
             let put = v >= 0.5 + (hash01(i as u64, y as u64) as f32 - 0.5) * 0.7;

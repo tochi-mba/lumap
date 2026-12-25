@@ -53,40 +53,59 @@ fn turn(w: &Weighed, width: f64) -> u8 {
     }
 }
 
+/// Whether two sides lie on the same line and overlap.
+fn same_side(p: Vec2, q: Vec2, u: Vec2, v: Vec2, near: f64) -> bool {
+    let long = u.distance(v).max(1e-9);
+    let along = (v - u) * (1.0 / long);
+    let (s, t) = ((p - u).dot(along), (q - u).dot(along));
+    along.cross(p - u).abs() < near
+        && along.cross(q - u).abs() < near
+        && s.max(t).min(long) - s.min(t).max(0.0) > 0.3 * long.min(p.distance(q))
+}
+
+fn outline_sides(o: &[Vec2]) -> impl Iterator<Item = (Vec2, Vec2)> + '_ {
+    (0..o.len()).map(move |i| (o[i], o[(i + 1) % o.len()]))
+}
+
 /// Whether two four-sided outlines have three sides on the same lines: the same place with one
 /// side taken from another edge.
 fn three_sides(a: &[Vec2], b: &[Vec2], near: f64) -> bool {
-    let sides = |o: &[Vec2]| -> Vec<(Vec2, Vec2)> {
-        (0..o.len()).map(|i| (o[i], o[(i + 1) % o.len()])).collect()
-    };
-    let known = sides(b);
-    let same = sides(a)
-        .into_iter()
-        .filter(|&(p, q)| {
-            known.iter().any(|&(u, v)| {
-                let long = u.distance(v).max(1e-9);
-                let along = (v - u) * (1.0 / long);
-                let (s, t) = ((p - u).dot(along), (q - u).dot(along));
-                along.cross(p - u).abs() < near
-                    && along.cross(q - u).abs() < near
-                    && s.max(t).min(long) - s.min(t).max(0.0) > 0.3 * long.min(p.distance(q))
-            })
-        })
+    let same = outline_sides(a)
+        .filter(|&(p, q)| outline_sides(b).any(|(u, v)| same_side(p, q, u, v, near)))
         .count();
     a.len() == 4 && b.len() == 4 && same >= 3
 }
 
-/// Whether `new` is a place already in the list.
-fn is_known(new: &Suggestion, offers: &[Suggestion], width: f64) -> bool {
-    offers.iter().any(|o| {
+/// Whether every side of four-sided `a` already lies on a side of some accepted quad in `offers`.
+fn borrowed_sides(a: &[Vec2], offers: &[Suggestion], near: f64) -> bool {
+    a.len() == 4
+        && outline_sides(a).all(|(p, q)| {
+            offers
+                .iter()
+                .filter(|o| o.kind == SuggestionKind::Quad && o.points.len() == 4)
+                .any(|o| outline_sides(&o.points).any(|(u, v)| same_side(p, q, u, v, near)))
+        })
+}
+
+/// Whether `w` is a place already in the list, or a chimera built purely from lines of accepted
+/// quads.
+fn is_known(w: &Weighed, offers: &[Suggestion], width: f64) -> bool {
+    let new = &w.offer;
+    let near = 0.008 * width;
+    if offers.iter().any(|o| {
         let quads = new.kind == SuggestionKind::Quad && o.kind == SuggestionKind::Quad;
         let both = share(&o.points, &new.points);
         if quads {
-            both > ONE || (both > 0.3 && three_sides(&new.points, &o.points, 0.008 * width))
+            both > ONE || (both > 0.3 && three_sides(&new.points, &o.points, near))
         } else {
             both > SAME
         }
-    })
+    }) {
+        return true;
+    }
+    w.source == Source::Lines
+        && (w.closed < 0.75 || (!w.backed && w.across > 0.9 && w.least < 0.95))
+        && borrowed_sides(&new.points, offers, near)
 }
 
 /// Throws out what is not one surface, takes each place once and puts the rest in order.
@@ -107,7 +126,7 @@ pub(super) fn choose(shapes: &[Weighed], map: &Correspondence, s: &FindSettings)
         if offers.len() == s.max {
             break;
         }
-        if !is_known(&w.offer, &offers, size.0) {
+        if !is_known(w, &offers, size.0) {
             offers.push(w.offer.clone());
             first += usize::from(turn == 0 && first < FIRST);
         }

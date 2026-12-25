@@ -206,9 +206,26 @@ impl Cells {
         if same {
             let by = |i: usize| now[i].mean - self.cells[i].mean;
             // What the whole picture does together is the camera's exposure.
-            let all = (0..count).map(by).sum::<f32>() / count.max(1) as f32;
+            let (sum, lit_both) = now
+                .iter()
+                .zip(&self.cells)
+                .filter(|(n, b)| n.lit && b.lit)
+                .fold((0.0f32, 0usize), |(s, k), (n, b)| {
+                    (s + n.mean - b.mean, k + 1)
+                });
+            let all = if lit_both > 0 {
+                sum / lit_both as f32
+            } else {
+                0.0
+            };
             let change: Vec<f32> = (0..count)
-                .map(|i| ((by(i) - all).abs() - STILL).max(0.0))
+                .map(|i| {
+                    if now[i].lit {
+                        ((by(i) - all).abs() - STILL).max(0.0)
+                    } else {
+                        0.0
+                    }
+                })
                 .collect();
             for (cell, change) in now.iter_mut().zip(change) {
                 cell.change = change;
@@ -271,7 +288,7 @@ impl Cells {
     }
 
     fn moved(&self, cut: &Cut, known: &[Cut]) -> f32 {
-        self.news(cut, known, |c| c.moved)
+        self.news(cut, known, |c| if c.lit { c.moved } else { 0.0 })
     }
 
     fn people(&self, cut: &Cut, known: &[Cut]) -> f32 {

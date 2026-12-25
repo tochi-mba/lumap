@@ -161,7 +161,14 @@ fn a_hand_missed_for_a_moment_is_the_same_and_after_longer_another() {
         assert_eq!(follower.follow(&mut Room::default(), HD, t).len(), 1);
     }
     assert!(follower.follow(&mut Room::default(), HD, 0.7).is_empty());
-    let new = follower.follow(&mut Room::with(&[hand(800.0, 500.0, 190.0, 0.9)]), HD, 0.8);
+    // A lost hand's place is looked at every other picture, so it is found within two.
+    let mut new = Vec::new();
+    for t in [0.8, 0.9] {
+        new = follower.follow(&mut Room::with(&[hand(800.0, 500.0, 190.0, 0.9)]), HD, t);
+        if !new.is_empty() {
+            break;
+        }
+    }
     assert_eq!(new.len(), 1);
     assert_ne!(new[0].track, first[0].track);
 }

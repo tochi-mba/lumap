@@ -87,6 +87,20 @@ struct SetAmbient {
     /// The room lamp an Atmosphere sets goes with the scene, in the same undo step.
     before_lamp: lumap_core::haptics::LightbarConfig,
     after_lamp: lumap_core::haptics::LightbarConfig,
+    before_lights: Option<toml::Value>,
+    after_lights: Option<toml::Value>,
+}
+
+fn replace_lights_extra(p: &mut Project, val: Option<&toml::Value>) {
+    match val {
+        Some(v) => {
+            p.extra
+                .insert(lumap_core::lamps::LIGHTS_EXTRA_KEY.into(), v.clone());
+        }
+        None => {
+            p.extra.remove(lumap_core::lamps::LIGHTS_EXTRA_KEY);
+        }
+    }
 }
 
 fn replace_own_sources(sources: &mut Vec<Source>, own: &[Source]) {
@@ -99,11 +113,13 @@ impl Command<Project> for SetAmbient {
         p.ambient = self.after_ambient.clone();
         replace_own_sources(&mut p.sources, &self.after_own);
         p.game.lightbar = self.after_lamp;
+        replace_lights_extra(p, self.after_lights.as_ref());
     }
     fn revert(&self, p: &mut Project) {
         p.ambient = self.before_ambient.clone();
         replace_own_sources(&mut p.sources, &self.before_own);
         p.game.lightbar = self.before_lamp;
+        replace_lights_extra(p, self.before_lights.as_ref());
     }
     fn coalesce_key(&self) -> Option<String> {
         Some("ambient-scene".into())
@@ -114,6 +130,7 @@ impl Command<Project> for SetAmbient {
                 self.after_ambient.clone_from(&l.after_ambient);
                 self.after_own.clone_from(&l.after_own);
                 self.after_lamp = l.after_lamp;
+                self.after_lights.clone_from(&l.after_lights);
                 true
             }
             _ => false,
@@ -569,6 +586,15 @@ impl Editor {
         staged.tidy_ambient();
         let after_lamp = staged.game.lightbar;
         let before_lamp = self.project.game.lightbar;
+        let after_lights = staged
+            .extra
+            .get(lumap_core::lamps::LIGHTS_EXTRA_KEY)
+            .cloned();
+        let before_lights = self
+            .project
+            .extra
+            .get(lumap_core::lamps::LIGHTS_EXTRA_KEY)
+            .cloned();
         let after_ambient = staged.ambient;
         let after_own: Vec<Source> = staged
             .sources
@@ -585,6 +611,7 @@ impl Editor {
         if after_ambient == self.project.ambient
             && after_own == before_own
             && after_lamp == before_lamp
+            && after_lights == before_lights
         {
             if commit {
                 self.history.commit();
@@ -593,15 +620,19 @@ impl Editor {
         }
         let before_level = self.project.ambient.level;
         let dimmed = (after_ambient.level - before_level).abs() > 1e-9;
-        let only_level_changed = after_own == before_own && after_lamp == before_lamp && {
-            let mut cmp = after_ambient.clone();
-            cmp.level = before_level;
-            cmp == self.project.ambient
-        };
+        let only_level_changed = after_own == before_own
+            && after_lamp == before_lamp
+            && after_lights == before_lights
+            && {
+                let mut cmp = after_ambient.clone();
+                cmp.level = before_level;
+                cmp == self.project.ambient
+            };
         let before_sources = self.project.sources.clone();
         let before_ambient = std::mem::replace(&mut self.project.ambient, after_ambient.clone());
         replace_own_sources(&mut self.project.sources, &after_own);
         self.project.game.lightbar = after_lamp;
+        replace_lights_extra(&mut self.project, after_lights.as_ref());
         self.history.push_applied(
             Some(label.into()),
             Box::new(SetAmbient {
@@ -611,6 +642,8 @@ impl Editor {
                 after_own,
                 before_lamp,
                 after_lamp,
+                before_lights,
+                after_lights,
             }),
         );
         if commit {

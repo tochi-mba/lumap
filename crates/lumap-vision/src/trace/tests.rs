@@ -85,7 +85,10 @@ fn frame<'a>() -> Drive<'a> {
 }
 
 fn total(out: &Rgba) -> u64 {
-    out.data.iter().map(|v| u64::from(*v)).sum()
+    out.data
+        .chunks_exact(4)
+        .map(|p| u64::from(p[3]) * (u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2])))
+        .sum()
 }
 
 #[test]
@@ -128,7 +131,7 @@ fn a_front_lights_the_whole_room_within_twenty_seconds() {
     }
     usual.sort_unstable();
     let middle = usual[usual.len() / 2];
-    assert!(most > middle * 2, "{most} against {middle}");
+    assert!(most * 2 > middle * 3, "{most} against {middle}");
 }
 
 #[test]

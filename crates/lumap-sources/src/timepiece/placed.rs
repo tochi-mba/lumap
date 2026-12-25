@@ -78,8 +78,12 @@ fn stacked(s: f64, seconds: bool, hours24: bool, dots: bool) -> Face {
 /// The face of `look` at `s` seconds since midnight for a surface `aspect` times as wide as it
 /// is tall.
 fn face(look: Look, s: f64, aspect: f64, fine: bool) -> Face {
-    let digits = matches!(look.face, ClockFace::Digital | ClockFace::Pulse);
-    if digits && aspect < NARROW {
+    let stack = match look.face {
+        ClockFace::Digital => aspect < WIDE,
+        ClockFace::Pulse => aspect < NARROW,
+        _ => false,
+    };
+    if stack {
         let seconds = look.seconds && fine;
         return stacked(s, seconds, look.hours24, look.face == ClockFace::Pulse);
     }

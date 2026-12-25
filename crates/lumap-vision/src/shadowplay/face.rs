@@ -32,6 +32,7 @@ pub(super) struct Face {
 fn paint(
     out: &mut Rgba,
     (c, half, unit): ([f32; 2], [f32; 2], f32),
+    least: &impl Fn(u32, u32) -> f32,
     cover: &impl Fn(u32, u32) -> f32,
     shade: impl Fn(f32, f32) -> Option<([f32; 3], f32)>,
 ) {
@@ -49,6 +50,7 @@ fn paint(
             let Some((rgb, a)) = shade(u, v) else {
                 continue;
             };
+            let rgb = super::lifted(rgb, least(x, y));
             let a = a.clamp(0.0, 1.0) * cover(x, y);
             if a <= 0.0 {
                 continue;
@@ -84,7 +86,8 @@ fn eyes(id: u64) -> &'static [([f32; 2], f32)] {
 pub(super) fn draw(
     out: &mut Rgba,
     f: &Face,
-    (alpha, least): (f32, f32),
+    alpha: f32,
+    least: &impl Fn(u32, u32) -> f32,
     cover: impl Fn(u32, u32) -> f32,
 ) {
     let alpha = alpha * (f.shown * 2.0).clamp(0.0, 1.0);
@@ -92,11 +95,11 @@ pub(super) fn draw(
     if alpha <= 0.0 || r < 1.0 {
         return;
     }
-    mouth(out, f, r, (alpha, least), &cover);
+    mouth(out, f, r, alpha, least, &cover);
     for (at, size) in eyes(f.id) {
         let size = size * (1.0 + 0.14 * f.wide);
         let c = [f.at[0] + at[0] * r, f.at[1] + at[1] * r * f.tall];
-        eye(out, f, (c, size * r), (alpha, least), &cover);
+        eye(out, f, (c, size * r), alpha, least, &cover);
     }
 }
 
@@ -104,19 +107,20 @@ fn eye(
     out: &mut Rgba,
     f: &Face,
     (c, r): ([f32; 2], f32),
-    (alpha, least): (f32, f32),
+    alpha: f32,
+    least: &impl Fn(u32, u32) -> f32,
     cover: &impl Fn(u32, u32) -> f32,
 ) {
     let soft = 1.0 / r;
     let iris = family(f.rgb, 0.6);
-    let deep = super::lifted(iris.map(|c| c * 0.4), least);
-    let pupil = super::lifted([0.05, 0.0, 0.1], least);
-    let lid = super::lifted(family(f.rgb, -0.4).map(|c| c * 0.62), least.max(0.2));
+    let deep = iris.map(|c| c * 0.4);
+    let pupil = [0.05, 0.0, 0.1];
+    let lid = super::lifted(family(f.rgb, -0.4).map(|c| c * 0.62), 0.2);
     let look = [f.gaze[0] * 0.4, f.gaze[1] * 0.36];
     // A stare makes the pupils small.
     let hole = 0.3 - 0.12 * f.wide;
     let line = -1.05 + 2.1 * f.shut;
-    paint(out, (c, [r + 1.5; 2], r), cover, |u, v| {
+    paint(out, (c, [r + 1.5; 2], r), least, cover, |u, v| {
         let d = u.hypot(v);
         let on = ((1.0 - d) / soft + 0.5).clamp(0.0, 1.0);
         if on <= 0.0 {
@@ -159,7 +163,8 @@ fn mouth(
     out: &mut Rgba,
     f: &Face,
     r: f32,
-    (alpha, least): (f32, f32),
+    alpha: f32,
+    least: &impl Fn(u32, u32) -> f32,
     cover: &impl Fn(u32, u32) -> f32,
 ) {
     let open = f.mouth.clamp(0.0, 1.0);
@@ -170,43 +175,49 @@ fn mouth(
     let c = [f.at[0], f.at[1] + (0.36 - 0.08 * open) * r * f.tall];
     let teeth = [5.0, 7.0, 4.0, 6.0][(f.id / 2 % 4) as usize];
     let bite = 0.24 + 0.1 * open;
-    let throat = super::lifted([0.42, 0.0, 0.16], least);
-    let tongue = super::lifted([1.0, 0.3, 0.42], least);
+    let throat = [0.42, 0.0, 0.16];
+    let tongue = [1.0, 0.3, 0.42];
     let lip = family(f.rgb, -0.2);
     let soft = 1.0 / w.max(1.0);
-    paint(out, (c, [w + 2.5, w * 1.6 + 2.0], w), cover, |u, v| {
-        let k = 1.0 - u * u;
-        if k <= -0.08 {
-            return None;
-        }
-        // The corners are up: it is pleased with itself.
-        let up = -0.24 * u * u * (1.0 - 0.5 * open);
-        let low = up + deep * k.max(0.0).sqrt();
-        let inside = ((v - up).min(low - v) / soft + 0.5).clamp(0.0, 1.0);
-        let round = (0.07 - (v - up).min(low - v).abs()) / soft + 0.5;
-        if inside <= 0.0 {
-            let on = round.clamp(0.0, 1.0);
-            return (on > 0.0 && k > -0.04).then_some((lip, alpha * on));
-        }
-        let mut rgb = throat;
-        // The tongue lies at the bottom.
-        let lick = hump((u - 0.1) / 0.62) * 0.55 * deep;
-        let t = ((v - (low - lick)) / soft + 0.5).clamp(0.0, 1.0);
-        rgb = std::array::from_fn(|c| rgb[c] + (tongue[c] - rgb[c]) * t);
-        let long = bite * tooth(u + 1.0 / teeth, teeth) * k.max(0.0).sqrt();
-        let short = 0.7 * bite * tooth(u, teeth) * k.max(0.0).sqrt() * open.sqrt();
-        let bit = ((up + long - v).max(v - (low - short)) / soft + 0.5).clamp(0.0, 1.0);
-        let white = 0.93 - 0.12 * u * u;
-        rgb = std::array::from_fn(|c| rgb[c] + (white - rgb[c]) * bit);
-        Some((rgb, alpha * inside))
-    });
+    paint(
+        out,
+        (c, [w + 2.5, w * 1.6 + 2.0], w),
+        least,
+        cover,
+        |u, v| {
+            let k = 1.0 - u * u;
+            if k <= -0.08 {
+                return None;
+            }
+            // The corners are up: it is pleased with itself.
+            let up = -0.24 * u * u * (1.0 - 0.5 * open);
+            let low = up + deep * k.max(0.0).sqrt();
+            let inside = ((v - up).min(low - v) / soft + 0.5).clamp(0.0, 1.0);
+            let round = (0.07 - (v - up).min(low - v).abs()) / soft + 0.5;
+            if inside <= 0.0 {
+                let on = round.clamp(0.0, 1.0);
+                return (on > 0.0 && k > -0.04).then_some((lip, alpha * on));
+            }
+            let mut rgb = throat;
+            // The tongue lies at the bottom.
+            let lick = hump((u - 0.1) / 0.62) * 0.55 * deep;
+            let t = ((v - (low - lick)) / soft + 0.5).clamp(0.0, 1.0);
+            rgb = std::array::from_fn(|c| rgb[c] + (tongue[c] - rgb[c]) * t);
+            let long = bite * tooth(u + 1.0 / teeth, teeth) * k.max(0.0).sqrt();
+            let short = 0.7 * bite * tooth(u, teeth) * k.max(0.0).sqrt() * open.sqrt();
+            let bit = ((up + long - v).max(v - (low - short)) / soft + 0.5).clamp(0.0, 1.0);
+            let white = 0.93 - 0.12 * u * u;
+            rgb = std::array::from_fn(|c| rgb[c] + (white - rgb[c]) * bit);
+            Some((rgb, alpha * inside))
+        },
+    );
 }
 
 /// The pieces a horn is drawn in.
 const PARTS: u8 = 7;
 
 /// The horns, feelers or tufts on the head of `f`, light on the wall over the shadow.
-pub(super) fn horns(out: &mut Rgba, f: &Face, alpha: f32) {
+pub(super) fn horns(out: &mut Rgba, f: &Face, alpha: f32, least: &impl Fn(u32, u32) -> f32) {
     let grown = f.shown.clamp(0.0, 1.2);
     let r = f.r.max(1.0) * grown;
     if alpha <= 0.0 || r < 3.0 {
@@ -231,6 +242,18 @@ pub(super) fn horns(out: &mut Rgba, f: &Face, alpha: f32) {
                 f64::from(root[1] - long * r * perk * s),
             )
         };
+        let (p0, p1, p2) = (at(0.0), at(0.5), at(1.0));
+        let pad = (thick * r).max(0.3 * r) + 2.5;
+        let x0 = (p0.x.min(p1.x).min(p2.x) as f32 - pad).floor().max(0.0) as u32;
+        let x1 = ((p0.x.max(p1.x).max(p2.x) as f32 + pad).ceil().max(0.0) as u32).min(out.width);
+        let y0 = (p0.y.min(p1.y).min(p2.y) as f32 - pad).floor().max(0.0) as u32;
+        let y1 = ((p0.y.max(p1.y).max(p2.y) as f32 + pad).ceil().max(0.0) as u32).min(out.height);
+        let mut floor = 0.0f32;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                floor = floor.max(least(x, y));
+            }
+        }
         for k in 0..PARTS {
             let (s0, s1) = (
                 f32::from(k) / f32::from(PARTS),
@@ -248,11 +271,13 @@ pub(super) fn horns(out: &mut Rgba, f: &Face, alpha: f32) {
                 // Rings round a horn, and light along its middle.
                 let ridge = 0.8 + 0.2 * (s * 26.0).sin();
                 let rgb = std::array::from_fn(|c| (base[c] + (tip[c] - base[c]) * s) * ridge);
+                let rgb = super::lifted(rgb, floor);
                 light::tint(rgb, alpha * on, 0.35 * hump((d / half) as f32))
             });
         }
         if kind == 1 {
             let ball = f64::from(0.13 * r).max(1.5);
+            let tip = super::lifted(tip, floor);
             light::radial(out, at(1.0), ball * 2.2, |d, _| {
                 let halo = 0.5 * light::glow(d, ball * 1.1);
                 let on = light::disc(d, ball);

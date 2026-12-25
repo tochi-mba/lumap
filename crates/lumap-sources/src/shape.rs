@@ -394,7 +394,7 @@ mod tests {
             assert!(w.max(h) <= 2560);
         }
         // A corner moved by a pixel asks for the same picture.
-        assert_eq!(at(1.5, 600.0), at(1.501, 601.0));
+        assert_eq!(at(1.6, 600.0), at(1.601, 601.0));
         assert_eq!(at(f64::NAN, f64::NAN), (288, 288));
     }
 

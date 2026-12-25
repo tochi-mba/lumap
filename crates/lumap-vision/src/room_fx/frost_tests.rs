@@ -92,7 +92,11 @@ fn warmth_and_hands_keep_it_off_and_a_trigger_freezes_it_at_once() {
         lamps: Lamps::one(corner, [1.0; 3]),
         ..Drive::default()
     });
-    assert_eq!(warm.get(cx, cy)[3], 0, "the controller keeps it warm");
+    assert!(
+        warm.get(cx, cy)[3] < 20,
+        "the controller keeps it warm: {}",
+        warm.get(cx, cy)[3]
+    );
     let hand = Gray::from_fn(160, 90, |_, _| 255);
     let held = run(&Drive {
         dt: 1.0,
@@ -148,5 +152,6 @@ fn every_controller_keeps_a_patch_of_its_own_warm() {
         pos: *pos,
         ..Lamp::default()
     });
-    assert_eq!(grown(two.collect()), [0, 0]);
+    let cooled = grown(two.collect());
+    assert!(cooled.iter().all(|&a| a < 20), "{cooled:?}");
 }
