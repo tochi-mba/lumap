@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,39 +174,82 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#put-one-picture-over-the-room">Put one picture over the room</a></li>
+          <li class="level-2"><a href="#light-the-edges-of-the-room">Light the edges of the room</a></li>
+          <li class="level-2"><a href="#paint-your-own-picture-for-the-room">Paint your own picture for the room</a></li>
+          <li class="level-2"><a href="#how-it-works">How it works</a></li>
+          <li class="level-2"><a href="#in-the-project-file">In the project file</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Design on the room</li></ol></nav>
 <h1 id="design-on-the-room">Design on the room</h1>
 <p>Lay one picture over the whole room, across every projector.</p>
-<p><strong>Design on the room</strong> (Design ▸ <em><a class="term" data-term="library" href="library.html">Library</a></em> ▸ <em>Design on the room</em>). A <em>room view</em> lays content over
-the camera's picture of the whole room instead of one projector's pixels: pick the content in
-<em>Room view of</em> and press <em>Put it over the whole room</em>; <em>Take it off the room</em>, in the same place, undoes it. Every projector with a scan gets a surface that
-shows its share, warped through its scan's camera-to-projector map, so one picture runs across
-every surface and every projector, the joins where the camera sees them. Content for a room view
-is laid out in camera space: an image the size of the camera's picture (<code>&lt;show&gt;.scan/&lt;projector&gt;/camera.png</code>
-is a good thing to paint over) lands on the room where the camera saw it. A surface that shows a
-room view draws through the scan and ignores its own corners; its opacity, level, <a class="term" data-term="blend-mode" href="surfaces.html#blend-modes">blend mode</a>,
-<a class="term" data-term="mask" href="masks-and-pins.html">masks</a> (in camera space) and layer order still apply. Where the room steps back (the edge of
-anything standing in front of the wall) the cells of the <a class="term" data-term="warp" href="surfaces.html">warp</a> that straddle a jump of more than
-about 14 camera pixels are left out, so content does not smear across the step; the content
-panel says how many cells each projector draws and leaves out. Patches the scan could not read
-(gloss, blur, a <a class="term" data-term="clipped" href="../rig/scan-details.html#how-the-scan-checks-itself">clipped</a> highlight, a shadow) are filled from the readings around them, up to
-about 80 camera pixels across, so content runs over them instead of leaving black squares; a
-fill never reaches across a step, and the surfaces the scan finds are fitted to real readings
-only. Wall the camera never saw at all (behind something standing in front of it, or in the
-projector's own shadow) is not guessed at: a room view leaves it dark. A projector without a scan shows nothing of a room view. <em>Edges of the room</em> is content made for it: the room's edges found in
-the scan's photo with the projector dark (<code>black.png</code>), with a soft light running along them;
-its panel sets which projector's scan, the line colour and the speed of the light
-(<code>/source/&lt;id&gt;/speed</code>, <code>0</code> holds it still). In a project file:</p>
+<p>A <em>room view</em> lays content over the camera's picture of the room instead of one projector's picture. So
+one picture runs across every surface and every projector, with the joins where the camera sees them.</p>
+<h2 id="put-one-picture-over-the-room">Put one picture over the room <a class="heading-link" href="#put-one-picture-over-the-room" aria-label="Link to: Put one picture over the room"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Before you start:</strong> a <a href="../rig/scan.html">scan</a> of every projector that shall take part.</p>
+<ol>
+<li>Open Design's <strong>Library</strong> and find <em>Design on the room</em>.</li>
+<li>Choose the content in <em>Room view of</em>. It starts on <em>Edges of the room</em>, which is made for this.</li>
+<li>Press <em>Put it over the whole room</em>.</li>
+</ol>
+<p><strong>You should see:</strong> one picture across the room, each projector showing its own share.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>One projector shows nothing of it: it has no scan. Scan it, select the room view's surface and press
+<em>Lay over every scanned projector</em>.</li>
+<li>A patch stays dark: the camera never saw that part of the wall. Move the camera and scan again.</li>
+<li>You want it gone: press <em>Take it off the room</em>, in the same place.</li>
+</ul>
+<p>A surface that shows a room view ignores its own corners. Its opacity, level, <a class="term" data-term="blend-mode" href="surfaces.html#blend-modes">blend mode</a>, masks and
+layer order still work.</p>
+<h2 id="light-the-edges-of-the-room">Light the edges of the room <a class="heading-link" href="#light-the-edges-of-the-room" aria-label="Link to: Light the edges of the room"><span aria-hidden="true">#</span></a></h2>
+<p><em>Edges of the room</em> is a soft light that runs along the edges the scan found. Its settings are:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Light the edges of the room"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Edges from</em></td><td>Which projector's scan the edges come from</td></tr>
+<tr><td><em>Line colour</em></td><td>The colour of the lines</td></tr>
+<tr><td><em>Light speed</em></td><td>How fast the light runs. 0 holds it still.</td></tr>
+</tbody></table></div>
+<h2 id="paint-your-own-picture-for-the-room">Paint your own picture for the room <a class="heading-link" href="#paint-your-own-picture-for-the-room" aria-label="Link to: Paint your own picture for the room"><span aria-hidden="true">#</span></a></h2>
+<p>Content for a room view is laid out as the camera sees it. So a picture that you paint over the camera's
+own photo lands on the room where the camera saw it.</p>
+<ol>
+<li>Save the show and scan. The photo is <code>camera.png</code>, in the folder <code>&lt;show&gt;.scan/&lt;projector&gt;</code> beside the
+show.</li>
+<li>Paint over a copy of it in any program. Keep its size, and paint black where no light shall fall.</li>
+<li>Add the picture with <em>Add media...</em>.</li>
+<li>Choose it in <em>Room view of</em> and press <em>Put it over the whole room</em>.</li>
+</ol>
+<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
+<p>Every scanned projector gets a surface whose picture is bent through its scan. The surface is divided
+into small cells. Where the room steps back, such as at the edge of a cupboard, the cells that cross the
+step are left out, so content does not smear over it. The content panel says how many cells each
+projector draws and leaves out.</p>
+<p>Patches the scan could not read (gloss, blur, a small shadow) are filled from the readings round them,
+but never across a step. Wall the camera never saw at all is not guessed at. It stays dark.</p>
+<h2 id="in-the-project-file">In the project file <a class="heading-link" href="#in-the-project-file" aria-label="Link to: In the project file"><span aria-hidden="true">#</span></a></h2>
 
 <div class="code-block"><button class="copy-button" type="button" data-copy="[[sources]]&#10;id = &quot;edges&quot;&#10;kind = &quot;room_edges&quot;&#10;projector = &quot;left&quot;   # the projector whose scan photo the edges come from&#10;color = [0.84, 1.0, 0.25, 1.0]&#10;speed = 1.0&#10;&#10;[[sources]]&#10;id = &quot;room-edges&quot;&#10;kind = &quot;room_view&quot;&#10;content = &quot;edges&quot;    # any source but another room view">Copy</button><pre tabindex="0"><code class="language-toml">[[sources]]
 id = &quot;edges&quot;
@@ -208,7 +262,8 @@ speed = 1.0
 id = &quot;room-edges&quot;
 kind = &quot;room_view&quot;
 content = &quot;edges&quot;    # any source but another room view</code></pre></div>
-<p><code>lumap render</code> reads the scans named by each output's <code>scan</code> and draws room views the same way.</p>
+<p>The speed of the light is also <code>/source/&lt;id&gt;/speed</code>. <code>lumap render</code> reads the scans that each output's
+<code>scan</code> names, and draws room views the same way.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -219,7 +274,7 @@ content = &quot;edges&quot;    # any source but another room view</code></pre></
             <a class="prev" rel="prev" href="room-effects.html"><span>Previous</span>Room effects</a>
             <a class="next" rel="next" href="camera-as-content.html"><span>Next</span>The camera as content</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/design-on-the-room.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Design%20on%20the%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fdesign-on-the-room.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/design-on-the-room.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Design%20on%20the%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fdesign-on-the-room.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

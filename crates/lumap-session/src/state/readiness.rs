@@ -1,6 +1,7 @@
 //! How far a show has got: the facts behind the step ticks, the coach line and the pre-flight
 //! check before going live. Pure reads of the editor; nothing here changes anything.
 
+use super::super::scan::Misfit;
 use super::super::MonitorInfo;
 use super::Editor;
 use lumap_core::project::SourceKind;
@@ -110,6 +111,8 @@ pub enum Fix {
     Realign,
     /// Scan the room again (the camera moved).
     Rescan,
+    /// Cut the camera's black bars as they were when the room was scanned.
+    CutBars,
     /// Check through the camera that a scanned projector is still where it was scanned.
     CheckPosition,
     /// Lift the blackout.
@@ -120,6 +123,8 @@ pub enum Fix {
     Control,
     /// Open the ambient room, where its sounds are.
     Ambient,
+    /// Ask what the show wants the person's say about.
+    AnswerNow,
 }
 
 impl Fix {
@@ -137,11 +142,13 @@ impl Fix {
             Self::CheckDrift => "Check with the camera",
             Self::Realign => "Re-align",
             Self::Rescan => "Scan again",
+            Self::CutBars => "Cut the bars again",
             Self::CheckPosition => "Check position",
             Self::BlackoutOff => "Lift the blackout",
             Self::MasterFull => "Master to full",
             Self::Control => "Open Control",
             Self::Ambient => "Open Ambient",
+            Self::AnswerNow => "Answer now",
         }
     }
 }
@@ -221,11 +228,7 @@ impl Editor {
             .project
             .outputs
             .iter()
-            .filter(|o| {
-                self.scans
-                    .error(&o.id)
-                    .is_some_and(|why| why != super::super::scan::TURNED)
-            })
+            .filter(|o| self.scans.error(&o.id).is_some() && self.scans.unfit(&o.id).is_none())
             .map(|o| o.id.clone())
             .collect();
         (!lost.is_empty()).then(|| {
@@ -234,6 +237,27 @@ impl Editor {
                 names(&lost)
             )
         })
+    }
+
+    /// Why a projector's scan does not fit the camera's picture any more, and the one press that
+    /// puts it right. A scan that is not in use comes first.
+    pub fn scan_unfit(&self) -> Option<(Misfit, Fix)> {
+        let unfit = |used: bool| {
+            let here = self.project.outputs.iter();
+            let mut ids = here
+                .map(|o| o.id.as_str())
+                .filter(|id| self.scans.get(id).is_some() == used);
+            ids.find_map(|id| self.scans.unfit(id))
+        };
+        let why = unfit(false).or_else(|| unfit(true))?;
+        Some((
+            why,
+            if why == Misfit::BarsBack {
+                Fix::CutBars
+            } else {
+                Fix::Rescan
+            },
+        ))
     }
 
     /// The camera's line of the check, when any projector has a scan: not checked yet, where
@@ -253,6 +277,9 @@ impl Editor {
         }
         if let Some(missing) = self.scan_missing() {
             return Some(Check::fix(missing, Fix::Rescan));
+        }
+        if let Some((why, fix)) = self.scan_unfit() {
+            return Some(Check::fix(why.told(), fix));
         }
         let Some(drift) = drift else {
             return Some(Check::fix(
@@ -320,7 +347,8 @@ impl Editor {
     }
 
     /// The recording's line of the check, when every show is recorded: whether the camera is
-    /// ready to film it. The sheet keeps the camera on while it is up, so a phone that needs
+    /// ready to film it, and whether what it films would be the show: a picture that is stuck or
+    /// not of the wall is no film of it. The sheet keeps the camera on while it is up, so a phone that needs
     /// half a minute to answer has had it by the time the show starts.
     pub fn preflight_recording(view: &crate::record::View) -> Option<Check> {
         use crate::record::Blocked;
@@ -332,11 +360,15 @@ impl Editor {
                 "The show will not be recorded: lumap cannot find ffmpeg",
                 Fix::Settings,
             ),
-            Some(Blocked::NoCamera) => {
-                Check::fix("The show will not be recorded: no camera", Fix::Setup)
-            }
+            Some(Blocked::NoCamera) => Check::fix(
+                "There is no camera: the show is recorded from when one is connected",
+                Fix::Setup,
+            ),
             _ if view.active() => Check::ok("Recording through the camera already"),
-            None if view.camera_ready => Check::ok("The camera is ready to record the show"),
+            None if view.camera_ready => match view.trouble {
+                Some(trouble) => Check::fix(trouble.before(), Fix::Setup),
+                None => Check::ok("The camera is ready to record the show"),
+            },
             _ => Check {
                 ok: false,
                 text: format!(
@@ -349,8 +381,8 @@ impl Editor {
     }
 
     /// Displays a projector could go on: connected, not hosting the editor window (or falling
-    /// back to skipping the first display when `editor_monitor` is unknown), and not already
-    /// holding a projector.
+    /// back to skipping the first display when `editor_monitor` is unknown), not made up by a
+    /// program, where nobody would see the show, and not already holding a projector.
     pub fn free_displays_excluding<'m>(
         &self,
         monitors: &'m [MonitorInfo],
@@ -364,6 +396,7 @@ impl Editor {
             .enumerate()
             .filter(|&(i, _)| i != editor_idx)
             .map(|(_, m)| m)
+            .filter(|m| !self.screens.displays.is_virtual(&m.name))
             .filter(|m| {
                 !self.project.outputs.iter().any(|o| {
                     super::super::displays::placed_on(o, monitors)

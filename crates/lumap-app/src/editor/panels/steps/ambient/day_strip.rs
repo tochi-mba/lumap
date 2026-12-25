@@ -977,17 +977,16 @@ mod tests {
         assert!(h.query_by_label("Day strip marker").is_some());
 
         // Focus marker and press ArrowRight / ArrowLeft.
+        // The hour is held: the clock moves on between reading it and the press.
+        let before = 10.0;
+        h.state_mut().editor.preview_hour = Some(before);
+        h.run_steps(1);
         h.get_by_label("Day strip marker").focus();
         h.run_steps(2);
-        let before = h
-            .state()
-            .editor
-            .preview_hour
-            .unwrap_or_else(|| h.state().editor.local_hour());
         h.key_press(Key::ArrowRight);
         h.run_steps(2);
         let after = h.state().editor.preview_hour.unwrap();
-        assert!((after - (before + 0.25).rem_euclid(24.0)).abs() < 1e-6);
+        assert!((after - (before + 0.25)).abs() < 1e-6);
         h.key_press(Key::Escape);
         h.run_steps(2);
         assert_eq!(h.state().editor.preview_hour, None);

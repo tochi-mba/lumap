@@ -3,6 +3,7 @@
 //! blending, calibration, and the precise numbers tucked away until wanted.
 
 use super::super::super::{Editor, MonitorInfo, Selection};
+use super::super::missing::{self, Step, Want};
 use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::project::{Output, Overlay, Placement};
@@ -48,7 +49,7 @@ pub fn placement_label(output: &Output, monitors: &[MonitorInfo]) -> String {
     }
 }
 
-/// The left panel in Setup: one card per projector.
+/// The left panel in Setup: the scan of the room, one card per projector, and the camera's.
 pub fn projector_list(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -64,6 +65,7 @@ pub fn projector_list(
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
+                super::camera::scan_card(ui, editor, camera, state, actions);
                 ui.horizontal_wrapped(|ui| {
                     ui.heading("Projectors");
                     crate::theme::keycap(ui, &editor.project.outputs.len().to_string());
@@ -279,10 +281,14 @@ pub(super) fn pattern_label(pattern: Option<Overlay>) -> &'static str {
     pattern.map_or("Off", Overlay::label)
 }
 
-/// Puts `pattern` on a projector in place of whatever is up there: another test pattern, or a
+/// Puts `pattern` on a projector in place of whatever is up there: another test pattern, a Set
+/// up tool (which blacks out every other projector, so it comes off wherever it is), or a
 /// picture a wall check or the lab left behind. Choosing what is already on changes nothing in
 /// the project, so it leaves nothing to undo.
 pub(super) fn choose_pattern(editor: &mut Editor, id: &str, pattern: Option<Overlay>) {
+    if pattern.is_some() || editor.tool_up().is_some_and(|up| up.projector == id) {
+        editor.exit_tool_stage();
+    }
     if matches!(&editor.scan_pattern, Some((on, _)) if on == id) {
         editor.scan_pattern = None;
     }
@@ -414,7 +420,12 @@ fn placement_section(
                     .map(|(idx, _)| idx);
                 for (idx, m) in monitors.iter().enumerate() {
                     let on = matched_idx == Some(idx);
-                    if ui.selectable_label(on, display_label(m)).clicked() {
+                    let label = if editor.screens.displays.is_virtual(&m.name) {
+                        format!("{} (virtual)", display_label(m))
+                    } else {
+                        display_label(m)
+                    };
+                    if ui.selectable_label(on, label).clicked() {
                         choice = Some(Some(m));
                     }
                 }
@@ -511,6 +522,11 @@ fn colour_and_white_balance_section(
                     if let Err(err) = editor.measure_output_color_gain(id) {
                         state.error = Some(err);
                     }
+                }
+                if !scanned {
+                    let wants = vec![Want::MeasureWhite(id.to_string())];
+                    let step = Step::Scan(id.to_string());
+                    missing::row(ui, editor, step, "measure its white", wants);
                 }
                 // Named for what it resets: the three gains, and nothing else in this section.
                 if !unit_gain
@@ -714,6 +730,7 @@ mod tests {
 
     #[test]
     fn choosing_a_pattern_replaces_a_picture_left_on_that_projector_only() {
+        use lumap_session::state::tool_stage::ToolKind;
         let frame = std::sync::Arc::new(lumap_sources::Frame::solid(4, 4, [255, 255, 255, 255]));
         let on_left = |e: &Editor| e.project.output("left").map(|o| o.overlay);
         let mut e = Editor::new(lumap_core::project::demo_project(), None);
@@ -725,5 +742,15 @@ mod tests {
         choose_pattern(&mut e, "left", None);
         assert_eq!(on_left(&e), Some(None));
         assert!(e.scan_pattern.is_none());
+        // A Set up tool on the left would keep the right one's pattern off the wall.
+        let grid = ToolKind::Pattern(lumap_core::project::TestPattern::Grid);
+        assert!(e.enter_tool_stage("left", grid));
+        choose_pattern(&mut e, "right", None);
+        assert!(
+            e.tool_stage_active(),
+            "Off on another projector is not for it"
+        );
+        choose_pattern(&mut e, "right", Some(Overlay::Checker));
+        assert!(!e.tool_stage_active() && e.scan_pattern.is_none());
     }
 }

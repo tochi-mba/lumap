@@ -5,8 +5,8 @@
 //! until the person picks a window/display or clicks **Show it**.
 
 use super::{Editor, Snapshot};
-use crate::displays::{placed_on_index, MonitorInfo};
-use lumap_core::project::{Project, ScreenShare, ScreenShows, Source, SourceKind};
+use crate::displays::{placed_on_index, DisplayBook, MonitorInfo};
+use lumap_core::project::{Fit, Project, ScreenShare, ScreenShows, Source, SourceKind};
 use lumap_sources::live_input::screens::{
     CaptureRequest, DisplayEntry, ScreenCatalog, ScreenRuntime, ScreenRuntimeInfo, ScreenTarget,
     WindowEntry, ERR_ONLY_ON_WINDOWS, ERR_PROJECTOR_DISPLAY, ERR_PROJECTOR_MOVED, ERR_WIN10_2004,
@@ -51,6 +51,8 @@ pub struct ScreenPickerState {
     pub hover_surface: Option<String>,
     /// Last inline error message inside the picker.
     pub error: Option<String>,
+    /// The web address being pasted for **Put web page on**. Never in the debug text.
+    pub web_address: String,
     /// Latest window/display catalog snapshot while the picker is open.
     pub catalog: ScreenCatalog,
     previews: HashMap<ScreenTarget, PreviewSlot>,
@@ -90,13 +92,14 @@ impl ScreenPickerState {
         self.catalog = runtime.catalog();
     }
 
-    /// Closes the picker and stops live thumbnail polling immediately.
-    pub fn close(&mut self, runtime: &ScreenRuntime) {
+    /// Closes the picker and stops live thumbnail polling immediately. The windows go on being
+    /// listed when something else is `listing` them.
+    pub fn close(&mut self, runtime: &ScreenRuntime, listing: bool) {
         self.open = false;
         self.previews.clear();
         self.error = None;
         self.hover_surface = None;
-        runtime.set_picker_open(false);
+        runtime.set_picker_open(listing);
     }
 
     /// Refreshes the catalog and throttled (2/s) preview thumbnails for `visible_targets` only.
@@ -202,14 +205,19 @@ impl ScreenPickerState {
 pub struct ScreensState {
     /// Picker sheet state and throttled preview thumbnails.
     pub picker: ScreenPickerState,
-    /// Previous `surface.source` per surface id so **Take off** restores what was there before.
-    pub previous_sources: HashMap<String, String>,
+    /// Previous `surface.source` and its fit per surface id, so **Take off** restores what was
+    /// there before.
+    pub previous_sources: HashMap<String, (String, Fit)>,
     /// Last Eco-mode flag applied to active captures (`15` fps in Eco, `30` normally).
     pub last_eco: Option<bool>,
     /// Latest OS monitor list recorded by [`Editor::tick_screens`].
     pub monitors: Vec<MonitorInfo>,
     /// Latest OS monitor hosting the editor window, recorded by [`Editor::tick_screens`].
     pub editor_monitor: Option<String>,
+    /// Which monitor each display is, and what lumap is not sure of.
+    pub displays: DisplayBook,
+    /// The windows that were on the wall when the show was saved, offered again.
+    pub back: super::screens_back::WindowsBack,
 }
 
 /// Generates a unique plain-English screen name (e.g. `"VLC"`, `"VLC 2"`), never using a title
@@ -354,7 +362,8 @@ impl Editor {
     /// Closes the **Screen or window** picker and stops preview thumbnail capture.
     pub fn close_screen_picker(&mut self) {
         let rt = Arc::clone(self.sources.screens());
-        self.screens.picker.close(&rt);
+        let listing = self.screens.back.is_listing();
+        self.screens.picker.close(&rt, listing);
     }
 
     /// Live status and metadata for screen source `source_id`.
@@ -428,6 +437,7 @@ impl Editor {
             }
         }
 
+        self.tick_windows_back(Instant::now());
         screens.editor_display_captured()
     }
 
@@ -500,6 +510,21 @@ impl Editor {
         monitors: &[MonitorInfo],
         editor_monitor: Option<&str>,
     ) -> Result<String, String> {
+        self.put_screen_over(target, called, surfaces, monitors, editor_monitor, None)
+    }
+
+    /// The same, but the screen source `over`, when there is one, is used again with its rate and
+    /// pointer instead of a new one. The caller sees to it that nothing in the show
+    /// uses it.
+    pub(super) fn put_screen_over(
+        &mut self,
+        target: ScreenTarget,
+        called: &str,
+        surfaces: &[String],
+        monitors: &[MonitorInfo],
+        editor_monitor: Option<&str>,
+        over: Option<&str>,
+    ) -> Result<String, String> {
         if self.show_mode {
             return Err("Leave show mode before adding a screen.".to_string());
         }
@@ -513,33 +538,40 @@ impl Editor {
         } else {
             called.trim().to_string()
         };
+        let earlier = over.and_then(|id| self.project.source(id));
+        let (fps, pointer) = match earlier.map(|s| &s.kind) {
+            Some(SourceKind::Screen(was)) => (was.fps.max(1), was.pointer),
+            _ => (ScreenShare::DEFAULT_FPS, true),
+        };
         let share = ScreenShare {
             called: called.clone(),
             shows,
-            app,
-            fps: ScreenShare::DEFAULT_FPS,
-            pointer: true,
+            app: app.clone(),
+            fps,
+            pointer,
         };
         for sid in surfaces {
             if let Some(s) = self.project.surface(sid) {
                 self.screens
                     .previous_sources
                     .entry(sid.clone())
-                    .or_insert_with(|| s.source.clone());
+                    .or_insert_with(|| (s.source.clone(), s.fit));
             }
         }
         let mut new_id = String::new();
         let ok = self.edit_named(format!("Put {called} on surface"), |p| {
-            let id = p.fresh_id("screen");
+            let id = over.map_or_else(|| p.fresh_id("screen"), str::to_string);
             new_id.clone_from(&id);
-            p.sources.push(Source {
-                id: id.clone(),
-                kind: SourceKind::Screen(share),
-            });
+            let kind = SourceKind::Screen(share);
+            match p.sources.iter_mut().find(|s| s.id == id) {
+                Some(source) => source.kind = kind,
+                None => p.sources.push(Source {
+                    id: id.clone(),
+                    kind,
+                }),
+            }
             for sid in surfaces {
-                if let Some(s) = p.surface_mut(sid) {
-                    s.source.clone_from(&id);
-                }
+                p.put_on(sid, &id);
             }
         });
         if !ok || new_id.is_empty() {
@@ -550,11 +582,12 @@ impl Editor {
         let fps = if self.power.eco_active {
             ScreenShare::ECO_FPS
         } else {
-            ScreenShare::DEFAULT_FPS
+            fps
         };
         self.sources
             .screens()
-            .attach(&new_id, target, suggested, fps, true, display, admin);
+            .attach(&new_id, target, suggested, fps, pointer, display, admin);
+        self.remember_shared(&new_id, &app, false);
         self.status = format!("{called} is live.");
         Ok(new_id)
     }
@@ -585,7 +618,7 @@ impl Editor {
             if let Some(src) = p.sources.iter_mut().find(|s| s.id == source_id) {
                 if let SourceKind::Screen(sc) = &mut src.kind {
                     sc.shows = shows;
-                    sc.app = app;
+                    sc.app.clone_from(&app);
                     if let Some(name) = called.map(str::trim).filter(|n| !n.is_empty()) {
                         sc.called = name.to_string();
                     }
@@ -607,6 +640,7 @@ impl Editor {
             display,
             admin,
         );
+        self.remember_shared(source_id, &app, false);
         Ok(())
     }
 
@@ -675,7 +709,7 @@ impl Editor {
     /// before (**Take off**). Works in Show mode too (nothing can be added; taking off works).
     pub fn take_off_screen(&mut self, source_id: &str) -> bool {
         self.sources.screens().detach(source_id);
-        let affected: Vec<(String, Option<String>)> = self
+        let affected: Vec<(String, Option<(String, Fit)>)> = self
             .project
             .surfaces
             .iter()
@@ -685,7 +719,7 @@ impl Editor {
                     .screens
                     .previous_sources
                     .get(&s.id)
-                    .filter(|pid| *pid != source_id && self.project.source(pid).is_some())
+                    .filter(|(pid, _)| pid != source_id && self.project.source(pid).is_some())
                     .cloned()
                     .or_else(|| {
                         self.project
@@ -694,7 +728,7 @@ impl Editor {
                             .find(|src| {
                                 src.id != source_id && !matches!(src.kind, SourceKind::Screen(_))
                             })
-                            .map(|src| src.id.clone())
+                            .map(|src| (src.id.clone(), Fit::for_content(&src.kind)))
                     });
                 (s.id.clone(), prev)
             })
@@ -704,8 +738,8 @@ impl Editor {
         }
         if self.show_mode {
             for (sid, prev) in &affected {
-                if let (Some(surface), Some(prev_src)) = (self.project.surface_mut(sid), prev) {
-                    surface.source.clone_from(prev_src);
+                if let (Some(s), Some(prev)) = (self.project.surface_mut(sid), prev) {
+                    (s.source, s.fit) = prev.clone();
                 }
             }
             self.reload_sources();
@@ -716,10 +750,8 @@ impl Editor {
         let before = Arc::new(self.project.clone());
         let mut after = self.project.clone();
         for (sid, prev) in &affected {
-            if let Some(prev_src) = prev {
-                if let Some(s) = after.surface_mut(sid) {
-                    s.source.clone_from(prev_src);
-                }
+            if let (Some(s), Some(prev)) = (after.surface_mut(sid), prev) {
+                (s.source, s.fit) = prev.clone();
             }
         }
         after

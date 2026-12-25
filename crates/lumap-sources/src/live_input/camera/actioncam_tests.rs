@@ -680,6 +680,54 @@ fn a_camera_that_gave_its_picture_away_is_left_alone_until_it_has_been_away() {
     cam.switch_off();
 }
 
+/// How many times the camera was asked how it is.
+fn status_questions(cam: &MockCam) -> usize {
+    let asked = lock(&cam.asked);
+    asked.iter().filter(|a| *a == "GetDeviceStatus").count()
+}
+
+#[test]
+fn a_yes_taken_back_ends_all_that_is_sent_to_the_camera_watched_or_not() {
+    use super::super::{allow_only, shared, CompositeCameraBackend, FakeCamera};
+    use std::collections::BTreeSet;
+    for watched in [true, false] {
+        let cam = MockCam::new(vec![Rtsp::Plays]);
+        let key = format!(
+            "actioncam://127.0.0.1:{}?gpsocket={}",
+            cam.stream.port, cam.control.port
+        );
+        let desk = FakeCamera::solid("Desk Cam (taken back)", 8, 8, [1, 2, 3, 255]);
+        let all = CompositeCameraBackend::new(Box::new(desk), ActionCamBackend::default());
+        let yes = BTreeSet::from([called_at(&key).unwrap()]);
+        allow_only(all.scope(), &yes);
+        let stream = shared(&all, &key, &CaptureSettings::default()).unwrap();
+        first_frame(&stream);
+        wait_for("its first status question", || status_questions(&cam) > 0);
+        // With nobody watching it goes on: the camera would not give another picture.
+        let stream = watched.then_some(stream);
+        assert_eq!(life(&key), Life::Running);
+
+        allow_only(all.scope(), &BTreeSet::new());
+        wait_for("the end of its stream", || life(&key) != Life::Running);
+        let Life::Ended(why) = life(&key) else {
+            panic!("it never ran")
+        };
+        assert!(why.starts_with(TAKEN_BACK) && needs_restart(&why), "{why}");
+        if let Some(stream) = stream {
+            assert!(stream.latest().is_none());
+            assert_eq!(
+                stream.error().as_deref(),
+                Some(super::super::WAITING_FOR_YOU)
+            );
+        }
+        let (asked, before) = (status_questions(&cam), cam.asked());
+        std::thread::sleep(STATUS_EVERY + Duration::from_millis(500));
+        assert_eq!(status_questions(&cam), asked, "it is still asked how it is");
+        assert_eq!(cam.asked(), before, "it was asked for something else");
+        cam.switch_off();
+    }
+}
+
 #[test]
 fn the_card_is_read_down_the_stream_s_own_channel_and_ends_its_picture() {
     use super::super::actioncam_fake::{FakeControl, FakeFile};
@@ -852,4 +900,83 @@ fn an_exposure_is_asked_for_down_the_stream_s_channel_and_read_back() {
     drop(stream);
     drop(control);
     pictures.stop();
+}
+
+#[test]
+fn probing_a_camera_whose_picture_lumap_shows_asks_it_nothing() {
+    use super::super::actioncam_fake::FakeControl;
+    use super::super::netcam_probe::{
+        probe_camera_with_config, ProbeConfig, ACTION_CAMERA_RUNNING,
+    };
+    let asked = Asked::default();
+    let pictures = stream_server(vec![Rtsp::Plays], &asked);
+    let control = FakeControl::start(Vec::new()).unwrap();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    let stream = ActionCamBackend::default()
+        .open(&key, &CaptureSettings::default())
+        .unwrap();
+    first_frame(&stream);
+    let config = ProbeConfig {
+        scan_ports: vec![pictures.port, control.port],
+        rtsp_ports: vec![pictures.port],
+        http_ports: vec![pictures.port, control.port],
+        generalplus_ports: (pictures.port, control.port),
+        try_ffmpeg_rtsp_preview: false,
+        ..ProbeConfig::default()
+    };
+    let started = Instant::now();
+    let report = probe_camera_with_config("127.0.0.1", None, None, &config, |_| {});
+    // Answered from what lumap knows, without a connection: no port scan, no OPTIONS.
+    // The empty port checks below are the proof; the bound only catches a scan that waited on
+    // its timeouts, and is loose enough for a loaded Windows runner.
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(report.port_checks.is_empty(), "{:?}", report.port_checks);
+    let found = report.working_candidate.unwrap();
+    assert_eq!(found.summary, ACTION_CAMERA_RUNNING);
+    assert_eq!(life(&key), Life::Running);
+    assert!(stream.error().is_none(), "its picture still runs");
+    drop(stream);
+    drop(control);
+    pictures.stop();
+}
+
+#[test]
+fn a_packet_or_picture_whose_end_never_comes_is_dropped_at_a_size_limit() {
+    let jpeg = encode_test_jpeg_640x360();
+    let sent = split_jfif_to_rtp_packets(&jpeg, 0x2222_2222, 7500, 0, 1400, ACTIONCAM_SIZE);
+    // A packet header from the camera, then far more than a picture's worth of bytes with no
+    // other header after it, then a whole picture.
+    let mut runaway = sent[0][..12].to_vec();
+    runaway.extend(std::iter::repeat_n(0u8, MOST_PICTURE_BYTES + (1 << 20)));
+    runaway.extend(sent.concat());
+    let mut splitter = BareRtpSplitter::default();
+    let got: Vec<Vec<u8>> = runaway
+        .chunks(64 * 1024)
+        .flat_map(|bytes| splitter.push(bytes))
+        .collect();
+    assert_eq!(
+        got, sent,
+        "the runaway packet is dropped, the picture after it is whole"
+    );
+
+    // A picture whose fragments keep coming without its last: refused once it is too big,
+    // and the next picture is joined as usual.
+    let mut middle = sent[1].clone();
+    middle[1] &= 0x7F;
+    let mut joiner = RtpJpegReassembler::new();
+    let mut first = sent[0].clone();
+    first[1] &= 0x7F;
+    assert_eq!(joiner.push_packet_jpeg(&first).unwrap(), None);
+    let refused = (0..MOST_PICTURE_BYTES / 1000 + 10)
+        .find_map(|_| joiner.push_packet_jpeg(&middle).err())
+        .unwrap();
+    assert!(refused.contains("without ending"), "{refused}");
+    let mut whole = Vec::new();
+    for packet in &sent {
+        whole.extend(joiner.push_packet_jpeg(packet).unwrap());
+    }
+    assert_eq!(whole, vec![jpeg]);
 }

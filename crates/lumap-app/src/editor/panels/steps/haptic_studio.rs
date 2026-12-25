@@ -10,6 +10,7 @@
 )]
 
 use super::super::super::Editor;
+use super::super::missing;
 use eframe::egui::{self, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use lumap_core::game::{clean_clip_name, MAX_RUMBLE_MS};
 use lumap_core::haptics::{Ease, HapticClip, CLIP_PRESETS, MAX_RATE_HZ};
@@ -67,6 +68,15 @@ enum Motor {
     Heavy,
     Light,
 }
+
+/// The pulse rate a steady clip gets from the button beside its duty.
+const FIRST_RATE_HZ: f32 = 8.0;
+/// The step the duty waits for.
+const PULSE: (&str, &str, &str) = (
+    "This clip does not pulse.",
+    "Pulse 8 times a second",
+    "Sets the clip's pulse rate to 8 Hz. Slide it back to 0 for a steady clip.",
+);
 
 /// The menu's name for entry `i`: a preset, then the show's saved clips.
 fn entry_name(editor: &Editor, i: usize) -> Option<String> {
@@ -146,6 +156,10 @@ fn body(ui: &mut egui::Ui, editor: &mut Editor) {
         .on_hover_text("How much of each pulse the motors are on.")
         .on_disabled_hover_text("Set a pulse rate first: duty shapes each pulse.");
     });
+    // The clip on the bench is not in the show until it is saved: this is free during one.
+    if rate <= 0.0 && missing::fix_unless(ui, None, PULSE, "set how long each pulse is") {
+        rate = FIRST_RATE_HZ;
+    }
     studio.clip = HapticClip::new(studio.clip.keys.clone(), rate, duty / 100.0);
     let playhead = editor.game.pads.clip.as_ref().map(|c| {
         Instant::now()
@@ -497,4 +511,9 @@ fn play_row(
                 .small(),
         );
     });
+    if editor.project.game.vibration {
+        missing::blackout(ui, editor, "play a clip");
+    } else {
+        missing::vibration(ui, editor, "play a clip");
+    }
 }

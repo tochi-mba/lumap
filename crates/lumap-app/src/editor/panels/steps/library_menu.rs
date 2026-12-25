@@ -11,8 +11,9 @@ use super::super::super::canvas::CanvasState;
 use super::super::super::room::whole::{hidden_strip_for_surface, is_hidden_strip_source};
 use super::super::super::state::ambient::{Content, Put};
 use super::super::super::{Editor, Selection};
+use super::super::missing::{self, Step, Want};
 use super::super::Actions;
-use super::content::{apply_tile_to_surfaces, tile_kind, Tile, SOLID_PRESETS};
+use super::content::{apply_tile_to_surfaces, tile_kind, Tile};
 use eframe::egui::{self, RichText};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{Project, Source, SourceKind};
@@ -43,7 +44,7 @@ pub const REMOVE: &str = "Remove from show";
 /// Why the selected-surfaces item is greyed out.
 const NO_SELECTION: &str = "Select a surface on the canvas or in the Surfaces list first.";
 /// Why the projector and whole-room items are greyed out.
-const NO_PROJECTOR: &str = "Add a projector in Rig first.";
+const NO_PROJECTOR: &str = "Add a projector first.";
 
 /// What a tile's menu asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +121,14 @@ pub fn settings_source(editor: &Editor, tile: &Tile, projector: Option<&str>) ->
             return lumap_session::room::snow_dome::snow_dome_for_surface(&editor.project, &sid)
                 .map(|(id, _)| id);
         }
+        Tile::BorrowColour => {
+            let mut all = editor.project.sources.iter().map(|s| s.id.clone());
+            return all.find(|id| is_borrow_colour_source(&editor.project, id));
+        }
+        Tile::Light(shape) => {
+            let sid = ambient_surface(editor, projector)?;
+            return super::lights_ui::settings_of(&editor.project, *shape, &sid);
+        }
         other => {
             let sid = ambient_surface(editor, projector)?;
             let kind = tile_kind(editor, other, &sid)?;
@@ -148,11 +157,8 @@ pub(super) fn source_to_tile(project: &Project, surface_id: &str, source_id: &st
     if is_borrow_colour_source(project, source_id) {
         return Some(Tile::BorrowColour);
     }
-    if source_id == "light-white" {
-        return Some(Tile::White);
-    }
-    if let Some(i) = SOLID_PRESETS.iter().position(|p| p.0 == source_id) {
-        return Some(Tile::SolidLight(i));
+    if let Some(shape) = super::lights_ui::shape_on(project, source_id) {
+        return Some(Tile::Light(shape));
     }
     if let Some(i) = LOOKS.iter().position(|l| l.source_id() == source_id) {
         return Some(Tile::Look(i));
@@ -243,7 +249,7 @@ pub(super) fn snow_dome_active(editor: &Editor, targets: &[String]) -> bool {
 pub(super) fn take_off_active_tile(
     editor: &mut Editor,
     target_ids: &[String],
-    prior_sources: &std::collections::HashMap<String, String>,
+    prior_sources: &std::collections::HashMap<String, (String, lumap_core::project::Fit)>,
 ) -> bool {
     if target_ids.is_empty() {
         return false;
@@ -253,43 +259,13 @@ pub(super) fn take_off_active_tile(
     let done = editor.edit_named("Take off content", |p| {
         let mut off_id: Option<String> = None;
         for sid in &ids {
-            let prev = prior.get(sid).filter(|id| p.source(id).is_some()).cloned();
-            let replacement = match prev {
-                Some(id) => id,
-                None => {
-                    if let Some(id) = &off_id {
-                        id.clone()
-                    } else {
-                        let existing = p
-                            .sources
-                            .iter()
-                            .find(|s| {
-                                s.id.starts_with("off")
-                                    && matches!(
-                                        s.kind,
-                                        SourceKind::Solid { color }
-                                            if color[0].abs() + color[1].abs() + color[2].abs() < 1e-4
-                                                && (color[3] - 1.0).abs() < 1e-4
-                                    )
-                            })
-                            .map(|s| s.id.clone());
-                        let id = existing.unwrap_or_else(|| {
-                            let fresh = p.fresh_id("off");
-                            p.sources.push(Source {
-                                id: fresh.clone(),
-                                kind: SourceKind::Solid {
-                                    color: [0.0, 0.0, 0.0, 1.0],
-                                },
-                            });
-                            fresh
-                        });
-                        off_id = Some(id.clone());
-                        id
-                    }
-                }
-            };
+            let prev = prior.get(sid).filter(|(id, _)| p.source(id).is_some());
+            let before = prev.cloned().unwrap_or_else(|| {
+                let off = off_id.get_or_insert_with(|| lumap_core::behind_door::black_source(p));
+                (off.clone(), lumap_core::project::Fit::default())
+            });
             if let Some(surf) = p.surface_mut(sid) {
-                surf.source = replacement;
+                (surf.source, surf.fit) = before;
             }
         }
     });
@@ -300,14 +276,15 @@ pub(super) fn take_off_active_tile(
     done
 }
 
-/// The folder that holds file content `id`'s file, resolved against the show's folder.
+/// The folder that holds file content `id`'s file, resolved against the show's folder; `None`
+/// for a path not on this computer (a network share is never opened in the file manager).
 #[must_use]
 pub fn containing_folder(editor: &Editor, id: &str) -> Option<PathBuf> {
     let path = editor.project.source(id)?.kind.path()?;
-    if path.trim().is_empty() {
+    if path.trim().is_empty() || !lumap_sources::local_path::is_local(path) {
         return None;
     }
-    let full = editor.base_dir().join(path);
+    let full = lumap_sources::resolve(path, &editor.base_dir());
     full.parent().map(std::path::Path::to_path_buf)
 }
 
@@ -487,6 +464,12 @@ impl LibraryMenu {
         {
             pick = Some(Pick::Room);
         }
+        if editor.project.outputs.is_empty() {
+            let wants = vec![Want::Tile(tile.clone())];
+            if missing::row(ui, editor, Step::AddProjector, "put this one on it", wants) {
+                ui.close();
+            }
+        }
         if !room
             && !matches!(tile, Tile::HiddenStrip | Tile::SnowDome | Tile::Screen)
             && entry(
@@ -650,6 +633,7 @@ fn add_to_ambient(editor: &mut Editor, tile: &Tile, projector: Option<&str>) {
             None => return,
         },
         Tile::Source(id) => Content::Source(id.clone()),
+        Tile::Light(shape) => Content::Light(*shape),
         other => match tile_kind(editor, other, &surface) {
             Some(kind) => Content::Kind(kind),
             None => return,
@@ -759,7 +743,7 @@ mod tests {
             settings_source(&e, &Tile::Pattern(TestPattern::Checker), left),
             None
         );
-        assert_eq!(settings_source(&e, &Tile::White, None), None, "no surface");
+        assert_eq!(settings_source(&e, &Tile::Camera, None), None, "no surface");
     }
 
     #[test]
@@ -769,6 +753,23 @@ mod tests {
         assert!(folder.ends_with("pictures"), "{}", folder.display());
         assert_eq!(containing_folder(&e, "grid"), None);
         assert_eq!(containing_folder(&e, "gone"), None);
+    }
+
+    #[test]
+    fn a_files_folder_on_a_network_share_is_never_offered() {
+        let mut e = editor();
+        for share in [
+            "\\\\203.0.113.9\\x\\a.png",
+            "\\??\\UNC\\203.0.113.9\\x\\a.png",
+            "//203.0.113.9/x/a.png",
+        ] {
+            let src = e.project.sources.iter_mut().find(|s| s.id == "poster");
+            let Some(src) = src else {
+                panic!("the demo has a poster");
+            };
+            src.kind = SourceKind::Image { path: share.into() };
+            assert_eq!(containing_folder(&e, "poster"), None, "{share}");
+        }
     }
 
     #[test]

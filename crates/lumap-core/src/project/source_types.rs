@@ -101,6 +101,16 @@ pub enum GeneratorKind {
     AutumnLanterns,
     /// A six-fold frost crystal growing its branches and melting back.
     FrostCrystal,
+    /// Light from a window that is not there: a soft slanted patch of four panes with leaf
+    /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
+    /// street light with a passing car after dark.
+    WindowLight,
+    /// Somebody's in there: light leaking out all round a closed door, strongest at the gap
+    /// along the floor, and the shadows of feet going past under it. With music, a party.
+    SomebodysInThere,
+    /// Two small birds on a sagging wire, far apart at first, shuffling together over the
+    /// evening until one falls asleep on the other.
+    TwoBirds,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.
@@ -129,6 +139,8 @@ pub enum GeneratorKind {
     LilacChaser,
     /// Waterfall motion aftereffect: steady flowing bands pausing around a fixation point.
     Waterfall,
+    /// Afterimage: a picture in opposite colours to stare at, then the same picture in greys.
+    ColoursYouMadeUp,
     /// Submerged titanium-and-glass underwater corridor with turquoise god-rays.
     AbyssalHallway,
     /// Octagonal spacecraft observation airlock overlooking Earth's blue atmospheric limb.
@@ -157,6 +169,20 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// Rotating snakes illusion: still wheels of four grey steps that seem to turn at the edge of
+    /// sight.
+    WheelsThatTurn,
+    /// What a turning mirror ball throws: soft spots of light sweeping across the wall, racing
+    /// and stretching towards its ends and dimming as they do.
+    MirrorBallSpots,
+    /// A lift: two metal halves that part on somewhere else every time, a needle swinging over
+    /// a half-moon of lamps above them. On a wide surface, a goods lift.
+    TheLift,
+    /// A stack of loudspeakers whose cones push in and out with the bass, by their shading alone.
+    LoudspeakerDoor,
+    /// Fogged glass a finger nobody has draws on, drops running down from its lines, until the
+    /// mist creeps back.
+    WrittenInTheSteam,
 }
 
 /// Built-in test patterns.

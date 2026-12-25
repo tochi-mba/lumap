@@ -271,12 +271,9 @@ impl LabServer {
             "pid": std::process::id(),
         });
         let content = format!("{session:#}\n");
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&tmp)?;
-        crate::platform::restrict_owner_only(&tmp);
+        // Owner-only from the moment it exists: a file made first and narrowed after could be
+        // opened by another user in between, and kept open to read the token.
+        let mut f = crate::platform::create_owner_only(&tmp)?;
         if let Err(e) = f.write_all(content.as_bytes()).and_then(|()| f.sync_all()) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e);

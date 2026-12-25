@@ -18,6 +18,8 @@ fn the_wire_format_of_every_action() {
         {"do": "add_surface", "projector": "left"},
         {"do": "straight_screen", "projector": "left"},
         {"do": "straight_screen", "projector": "left", "clear": true},
+        {"do": "map_room"},
+        {"do": "map_room", "projector": "left", "leave_out": ["door"]},
         {"do": "outline_surface", "projector": "left",
          "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
         {"do": "outline_surface", "projector": "left", "name": "bowl", "guard": 0,
@@ -82,6 +84,14 @@ fn the_wire_format_of_every_action() {
         Action::StraightScreen {
             projector: "left".into(),
             clear: true,
+        },
+        Action::MapRoom {
+            projector: None,
+            leave_out: vec![],
+        },
+        Action::MapRoom {
+            projector: Some("left".into()),
+            leave_out: vec!["door".into()],
         },
         Action::OutlineSurface {
             projector: "left".into(),
@@ -249,6 +259,23 @@ fn requests_serialise_for_logs_and_read_back() {
     assert_eq!(wire[3]["scan_image"]["which"], json!("footprint"));
     let again: Vec<LabRequest> = serde_json::from_value(wire).unwrap();
     assert_eq!(again, requests);
+}
+
+#[test]
+fn why_takes_a_run_or_none() {
+    assert_eq!(ok("GET", "/lab/why", ""), LabRequest::Why { run: None });
+    assert_eq!(
+        ok("GET", "/lab/why?run=20261220-032100-4711", ""),
+        LabRequest::Why {
+            run: Some("20261220-032100-4711".into()),
+        }
+    );
+    assert_eq!(status("GET", "/lab/why?run=", ""), 400);
+    assert_eq!(status("GET", "/lab/why?last=1", ""), 400);
+    assert_eq!(status("POST", "/lab/why", ""), 405);
+    let wire = serde_json::to_value(LabRequest::Why { run: None }).unwrap();
+    let again: LabRequest = serde_json::from_value(wire).unwrap();
+    assert_eq!(again, LabRequest::Why { run: None });
 }
 
 #[test]

@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html" aria-current="page">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,47 +174,189 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#drag-files-onto-a-surface">Drag files onto a surface</a></li>
+          <li class="level-3"><a href="#several-files-at-once">Several files at once</a></li>
+          <li class="level-3"><a href="#files-that-do-something-else">Files that do something else</a></li>
+          <li class="level-2"><a href="#add-media-or-paste">Add media, or paste</a></li>
+          <li class="level-2"><a href="#where-files-may-be">Where files may be</a></li>
+          <li class="level-2"><a href="#kinds-of-content">Kinds of content</a></li>
+          <li class="level-2"><a href="#large-photos-and-gifs">Large photos and GIFs</a></li>
+          <li class="level-2"><a href="#content-that-cannot-be-shown">Content that cannot be shown</a></li>
+          <li class="level-2"><a href="#play-loop-and-speed">Play, loop and speed</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Images, video and other content</li></ol></nav>
 <h1 id="images-video-and-other-content">Images, video and other content</h1>
 <p>Add your own files, and know every kind of content lumap has.</p>
-<p><em>Add media…</em> opens a file dialog; <em>Add frame folder…</em> (also in the <a class="term" data-term="library" href="library.html">Library</a>'s <em>+ Add</em> ▸
-<em>Advanced</em>, beside <em>Spout receiver</em>) adds a numbered image sequence; or drop files anywhere on
-the window. What <em>+ Add</em> makes goes on the selected surfaces; with none selected the status
-line says to drag it onto one. The Library's <em>All</em> view opens on its first category of looks:
-<em>Show every look</em> unfolds the rest, and a search shows every match. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
-files) is not content: it joins the show's music, and lumap opens Perform on the Music card.</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Images, video and other content"><table class="api-table">
-<thead><tr><th scope="col">Kind</th><th scope="col">Notes</th></tr></thead>
+<h2 id="drag-files-onto-a-surface">Drag files onto a surface <a class="heading-link" href="#drag-files-onto-a-surface" aria-label="Link to: Drag files onto a surface"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open the folder with your photo or film beside lumap.</li>
+<li>Drag the file over a surface. The surface lights up, and lumap says where the file will go.</li>
+<li>Let go.</li>
+</ol>
+<p><strong>You should see:</strong> the photo or the film on that surface. It is one step to undo.</p>
+<p>You can drop on the canvas, in the view of all projectors, in the whole-room view and in a projector's
+own window.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Drag files onto a surface"><table class="api-table">
+<thead><tr><th scope="col">Where you let go</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><td><a class="term" data-term="test-pattern" href="../rig/test-patterns.html">Test pattern</a></td><td>Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors: it is drawn at the shape of the surface that shows it, so the circle is round on the wall when the surface is mapped true</td></tr>
-<tr><td>Solid</td><td>Colour with alpha</td></tr>
-<tr><td>Image</td><td>PNG, JPEG</td></tr>
-<tr><td>Video</td><td>Any format <code>ffmpeg</code> decodes. The installer bundles ffmpeg; see <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a></td></tr>
-<tr><td>Sequence</td><td>Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate</td></tr>
-<tr><td>Generator</td><td>61 patterns in nine groups, speed and tint: <strong>Scenes</strong> (painted rooms, windows and alcoves), <strong>Illusions</strong> (optical illusions tuned for a wall), <strong>Edges</strong> (edge chase, outline, scan), <strong>Facade</strong> (bricks, windows, blocks, wireframe, topographic contours, <a class="term" data-term="bauhaus-grid" href="looks.html#edges-walls-nature-and-the-rest">Bauhaus grid</a>, sun shafts, <a class="term" data-term="crt-phosphor" href="looks.html#edges-walls-nature-and-the-rest">CRT phosphor</a>, kinetic moire), <strong>Nature</strong> (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), <strong>Party</strong> (disco, kaleidoscope, Lissajous laser), <strong>Romance</strong> (hearts, candle), <strong>Seasonal</strong> (cherry blossom drift, autumn lanterns, frost crystal), <strong>Classic</strong> (plasma, noise, colour cycle, strobe, radar, grid pulse). With <code>audio_reactive = true</code> (<code>/source/&lt;id&gt;/audio_reactive</code>, off when not given) a generator moves with the songs and <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sounds</a> that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> and <code>lumap validate</code> warn, because that can trigger seizures in people with photosensitive epilepsy</td></tr>
-<tr><td>Spout</td><td>Windows builds: any Spout sender by name (empty = the active sender)</td></tr>
-<tr><td>Room view</td><td>Other content laid over the camera's picture of the room, each scanned projector showing its share; see <a class="term" data-term="room-view" href="design-on-the-room.html">Design on the room</a></td></tr>
-<tr><td>Room edges</td><td>The room's edges from a projector's scan, in camera space, as content for a room view</td></tr>
-<tr><td>Camera</td><td>The live picture of the show's camera; see <a href="camera-as-content.html">The camera as content</a></td></tr>
-<tr><td>Screen or window</td><td>Live application window or whole display on Windows with one-press <strong>Cover all</strong> privacy; see <a class="term" data-term="screen-or-window" href="screens.html">Screens and windows</a></td></tr>
-<tr><td>Room, Paint</td><td>Room effects and painting with light or a hand; see <a class="term" data-term="room-effect" href="room-effects.html">Room effects</a></td></tr>
-<tr><td>Clock, Notifications, Notice glow, <a class="term" data-term="device-status" href="status-and-now-playing.html">Device status</a>, Now playing, Widget</td><td>Live panels; see <a class="term" data-term="widget" href="widgets.html">Widgets</a></td></tr>
-<tr><td>Pet, Illusion</td><td>A <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> that walks the room and 3D illusions; see <a href="creatures-and-illusions.html">Mote and 3D illusions</a></td></tr>
+<tr><td>On a surface</td><td>The surface shows the file. What it showed before stays in the <a class="term" data-term="library" href="library.html">Library</a></td></tr>
+<tr><td>In the picture, between surfaces</td><td>A new surface is made there</td></tr>
+<tr><td>On a projector with no surfaces</td><td>The file fills the whole picture</td></tr>
+<tr><td>Beside the picture, or on a panel</td><td>It goes where <em>Add media...</em> would put it</td></tr>
 </tbody></table></div>
+<p>A locked surface takes files too: locking holds its shape, not its
+content. When the surface is hidden or its projector is switched off, lumap says that the wall
+does not show the file yet.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>On Windows the first file you drag can take a few seconds to light up a surface. You can let go before
+that. If lumap cannot tell where you let go, the selected surface gets the file, and lumap says so.</li>
+<li>lumap leaves the file out and says why: it cannot show that kind. Save HEIC, WebP, TIFF and BMP
+pictures as JPEG or PNG first.</li>
+<li>Nothing changes during a live show: leave the show to add files.</li>
+</ul>
+<h3 id="several-files-at-once">Several files at once <a class="heading-link" href="#several-files-at-once" aria-label="Link to: Several files at once"><span aria-hidden="true">#</span></a></h3>
+<p>lumap asks what they should do:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Several files at once"><table class="api-table">
+<thead><tr><th scope="col">Choose</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td><em>One after another</em></td><td>They take turns where you let go, 8 seconds each, with a soft change between them. <em>Each is up for</em> in the content's settings changes the time, and <em>Earlier</em> moves one up in the order.</td></tr>
+<tr><td><em>One on each surface</em></td><td>The first goes where you let go, the others on the other surfaces of that projector, from left to right. The list shows which goes where. Files that are left over go into the Library.</td></tr>
+</tbody></table></div>
+<p><kbd>Escape</kbd> adds none of them. lumap takes 20 files at a time. A folder counts as the photos and
+films in it, unless it holds 25 or more pictures numbered in a row: that is a film made of frames.</p>
+<h3 id="files-that-do-something-else">Files that do something else <a class="heading-link" href="#files-that-do-something-else" aria-label="Link to: Files that do something else"><span aria-hidden="true">#</span></a></h3>
+<ul>
+<li>A song (mp3, wav, flac, m4a, ogg and the other audio files) joins the show's music. When
+nothing else was dropped with it, lumap opens Perform on the Music card.</li>
+<li>A room mapping (<code>.lumap-map.toml</code>) is applied to the show.</li>
+</ul>
+<h2 id="add-media-or-paste">Add media, or paste <a class="heading-link" href="#add-media-or-paste" aria-label="Link to: Add media, or paste"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Add media, or paste"><table class="api-table">
+<thead><tr><th scope="col">To do this</th><th scope="col">Do this</th><th scope="col">Where it goes</th></tr></thead>
+<tbody>
+<tr><td>Choose files in a window</td><td><em>Add media...</em></td><td>On the selected surfaces. With a projector selected, on a new surface over its whole picture. With nothing selected, into the <a class="term" data-term="library" href="library.html">Library</a>, or over the first projector's whole picture when it has no surfaces yet.</td></tr>
+<tr><td>Paste a picture or files you copied</td><td><kbd>Ctrl+V</kbd>, or <em>Paste a picture or files</em></td><td>The same. It works on Windows and Linux. It has not been tried on a Mac yet.</td></tr>
+<tr><td>Add a folder of numbered pictures as a film</td><td><em>Add frame folder...</em>, also in the Library under <em>+ Add</em> &gt; <em>Advanced</em></td><td>The same</td></tr>
+<tr><td>Point content at another file</td><td><em>Relink file...</em> in the content's menu</td><td>A photo can become a film</td></tr>
+</tbody></table></div>
+<p>Hold the pointer over <em>Add media...</em> to read where the files will go.</p>
+<p>On Linux, lumap reads what you copied through a small free program: <code>wl-paste</code> (the package
+<code>wl-clipboard</code>) on a Wayland desktop, <code>xclip</code> (the package <code>xclip</code>) on an X11 one. When it is
+missing, lumap says which one to install. Files that are not on this computer, such as those on a
+network address, are not fetched: save them here first.</p>
+<p>A pasted picture is kept as a PNG file in a folder named <code>pasted</code>, beside the show. For a show that was
+never saved it is beside lumap's settings.</p>
+<h2 id="where-files-may-be">Where files may be <a class="heading-link" href="#where-files-may-be" aria-label="Link to: Where files may be"><span aria-hidden="true">#</span></a></h2>
+<p>Every picture, film, frame folder and song a show names must be a file on this computer. lumap refuses:</p>
+<ul>
+<li>a web address (<code>http://...</code>)</li>
+<li>a network share (<code>\\server\share\...</code>)</li>
+<li>a Windows device path</li>
+</ul>
+<p>The status line says which one it was. This keeps a show that someone sent you from fetching anything or
+reaching another machine.</p>
+<p>The same goes for every other file a show names, such as a <a class="term" data-term="widget" href="widgets.html">widget</a>'s photo folder, a calendar, the
+<a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s pictures, your own sounds and a projector's scan folder. Those count as missing: the widget
+shows its placeholder, the companion its drawn face, and the sound is the built-in one.</p>
+<p>To use a file from a share, copy it onto this computer first. A mapped drive letter such as <code>Z:</code> works.</p>
+<h2 id="kinds-of-content">Kinds of content <a class="heading-link" href="#kinds-of-content" aria-label="Link to: Kinds of content"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Kinds of content"><table class="api-table">
+<thead><tr><th scope="col">Kind</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td>Test pattern</td><td>Grid, bars, checker and ramp, to line things up: see <a class="term" data-term="test-pattern" href="../rig/test-patterns.html">Test patterns</a></td></tr>
+<tr><td>Solid</td><td>One colour, as clear or as strong as you like</td></tr>
+<tr><td>Image</td><td>A PNG or JPEG file: see <a href="#large-photos-and-gifs">Large photos and GIFs</a></td></tr>
+<tr><td>Video</td><td>Any film that <code>ffmpeg</code> can read. The installer has it: see <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a></td></tr>
+<tr><td>Sequence</td><td>A folder of numbered PNG or JPEG pictures, or a GIF, shown as a film</td></tr>
+<tr><td>One after another</td><td>Photos, films or other content that take turns on one surface. Made by dropping several files</td></tr>
+<tr><td>Generator</td><td>70 patterns in nine groups, with speed and tint: see <a href="looks.html">Looks</a></td></tr>
+<tr><td>Spout</td><td>The picture of another program on Windows. No name means the active sender: see <a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></td></tr>
+<tr><td>Room view</td><td>Other content laid over the whole room: see <a class="term" data-term="room-view" href="design-on-the-room.html">Design on the room</a></td></tr>
+<tr><td>Room edges</td><td>A light along the edges of your room: see <a class="term" data-term="room-view" href="design-on-the-room.html#light-the-edges-of-the-room">Design on the room</a></td></tr>
+<tr><td>Camera</td><td>The live picture of the show's camera: see <a href="camera-as-content.html">The camera as content</a></td></tr>
+<tr><td>Screen or window</td><td>A window or a whole display, live, on Windows, with <strong>Cover all</strong> for privacy: see <a class="term" data-term="screen-or-window" href="screens.html">Screens and windows</a></td></tr>
+<tr><td>Room, Paint</td><td>Room effects, and painting with light or a hand: see <a class="term" data-term="room-effect" href="room-effects.html">Room effects</a></td></tr>
+<tr><td>Clock, Notifications, Notice glow, <a class="term" data-term="device-status" href="status-and-now-playing.html">Device status</a>, Now playing, Widget</td><td>Live panels: see <a class="term" data-term="widget" href="widgets.html">Widgets</a></td></tr>
+<tr><td>Pet, Illusion</td><td>A <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> that walks the room, and 3D illusions: see <a href="creatures-and-illusions.html">Mote and 3D illusions</a></td></tr>
+</tbody></table></div>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> more than 3 flashes a second can trigger seizures in people with photosensitive epilepsy.
+lumap holds each generator below that, the strobe too, but a film, a shared
+window or another program's picture can flash faster: see
+<a href="looks.html#no-look-flashes-too-fast">No look flashes too fast</a>.</p>
+</div>
+<p>A photo or a film keeps its shape when you put it on a surface, also a film from a DVD, whose
+pixels are not square. <a class="term" data-term="picture-shape" href="surfaces.html#picture-shape">Picture shape</a> says how, and which part of it stays
+in view.</p>
+<h2 id="large-photos-and-gifs">Large photos and GIFs <a class="heading-link" href="#large-photos-and-gifs" aria-label="Link to: Large photos and GIFs"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>A phone photo.</strong> It stands the way it was taken.</li>
+<li><strong>A large photo.</strong> One longer than 4096 pixels is shrunk to 4096 on that side and keeps its shape. A
+photo of up to 256 megapixels opens, so those of today's phones do.</li>
+<li><strong>A GIF or a frame of a sequence.</strong> It may have up to 100 megapixels. All its frames together may take
+1 GB: later frames are left out.</li>
+<li><strong>Anything larger.</strong> It is refused, with a sentence that says it is too big to open.</li>
+<li><strong>During a show.</strong> A new photo, GIF or sequence opens in the background. The surface keeps what it
+showed until the new one is ready.</li>
+<li><strong>Colours.</strong> A photo saved in Display P3 (iPhones do), Adobe RGB or another wide colour space is shown in
+the right colours for a projector, from the colour profile in the file. A film of 720 lines or more (or
+1280 wide) that does not say how its colours are stored is read as BT.709, as video players do. An HDR
+film (iPhone, HDR10) is brought to the projector's range. A VP8 or VP9 WebM with a transparent
+background stays transparent.</li>
+<li><strong>A file still being copied.</strong> A photo that is only partly copied is refused until it is all there. In a
+sequence such a frame is passed over, with the one before it held.</li>
+<li><strong>Frames of a sequence.</strong> They play in the order you would count them (<code>frame2</code> before <code>frame10</code>). One
+with a side over 1920 pixels is shrunk to 1920, smoothly.</li>
+<li><strong>Kinds lumap cannot open.</strong> HEIC, WebP, TIFF, BMP and AVIF pictures do not open yet: save them as JPEG
+or PNG.</li>
+</ul>
+<h2 id="content-that-cannot-be-shown">Content that cannot be shown <a class="heading-link" href="#content-that-cannot-be-shown" aria-label="Link to: Content that cannot be shown"><span aria-hidden="true">#</span></a></h2>
+<p>A file that is missing, will not open or stops in the middle never puts an error on the wall.
+Its surface keeps the last good picture. If it has none, the surface is not drawn: what is
+under it shows, or true black. A <a class="term" data-term="crossfade" href="../perform/music.html">crossfade</a> to it fades to nothing.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Content that cannot be shown"><table class="api-table">
+<thead><tr><th scope="col">What happened</th><th scope="col">On the wall</th><th scope="col">On your screen</th></tr></thead>
+<tbody>
+<tr><td>The file is missing or will not open, or <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> is not there</td><td>The last picture, or nothing</td><td>Which file, and why</td></tr>
+<tr><td>A film stops in the middle</td><td>The last picture</td><td>The same</td></tr>
+<tr><td>A folder of pictures goes away while it plays (a drive that was pulled out)</td><td>The last picture</td><td>The same</td></tr>
+<tr><td>A Spout sender goes away</td><td>The last picture</td><td>The same</td></tr>
+<tr><td>The camera or a shared screen goes away</td><td>See <a href="camera-as-content.html">The camera as content</a> and <a class="term" data-term="screen-or-window" href="screens.html">Screens and windows</a></td><td>Its own row says so</td></tr>
+</tbody></table></div>
+<p>Your screen says it in every place you may look. The <a class="term" data-term="library" href="library.html">Library</a> shows a <a class="term" data-term="magenta-and-black" href="../reference/troubleshooting.html#a-picture-or-film-does-not-show">magenta and black</a> tile, and
+a row with the reason and <strong>Relink file...</strong> to pick the file again. The canvas draws a frame
+with the reason over the surface, and the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> and the status bar (<em>No picture: ...</em>) say it
+too. None of this is ever sent to a projector. The recording of a show is filmed through the
+camera, so it has what the wall had.</p>
+<p>lumap looks for the file again by itself, every few seconds, and shows it when it is back: a
+drive that is plugged in again, a copy that has finished, a file you put right. A film that had
+played goes on from where it stopped. A file that has not changed is tried again once a minute.</p>
+<p><code>lumap render</code> draws the same as the wall and prints a warning for each file it could not open.</p>
 <h2 id="play-loop-and-speed">Play, loop and speed <a class="heading-link" href="#play-loop-and-speed" aria-label="Link to: Play, loop and speed"><span aria-hidden="true">#</span></a></h2>
-<p>Video, sequences and generators share a <strong>transport</strong>: play/pause, loop, speed, restart. They
-are also parameters (<code>/source/&lt;id&gt;/play</code>, <code>/loop</code>, <code>/speed</code>, <code>/restart</code>) so cues, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> and MIDI
-drive them.</p>
+<p>Films, sequences and generators can be paused, looped, sped up and started again. Together these are the
+<strong>transport</strong>. Cues, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> and MIDI can drive it too: <code>/source/&lt;id&gt;/play</code>, <code>/loop</code>, <code>/speed</code> and
+<code>/restart</code>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -215,7 +368,7 @@ drive them.</p>
             <a class="prev" rel="prev" href="library.html"><span>Previous</span>The content library</a>
             <a class="next" rel="next" href="looks.html"><span>Next</span>Looks</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/media.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Images%2C%20video%20and%20other%20content&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fmedia.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/media.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Images%2C%20video%20and%20other%20content&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fmedia.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

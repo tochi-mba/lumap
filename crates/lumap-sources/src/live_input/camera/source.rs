@@ -1,9 +1,13 @@
 //! A camera as content: its newest picture on a surface.
 //!
 //! Making the source opens nothing. The first poll starts the camera on a thread of its own,
-//! and every poll returns at once: black until the camera's first picture arrives, then always
-//! its newest. A camera that will not open, or that drops out mid-show, is tried again by
-//! itself ([`Reopener`]); meanwhile the source keeps the last picture it had.
+//! and every poll returns at once: black until the camera's first picture arrives (or a card
+//! that says it waits for a yes), then always its newest. A camera that will not open, or that
+//! drops out mid-show, is tried again by itself ([`Reopener`]); meanwhile the source keeps the
+//! last picture it had. So, as a last resort and slowly, is one whose pictures stop coming while
+//! its stream stays open, as a phone's Wi-Fi webcam does when it freezes
+//! ([`Reopener::noticing_quiet`]): never an action camera, and never while the camera hub watches
+//! the same stream.
 
 use super::{CameraBackend, Reopener};
 use crate::{Frame, FrameSource, Standby};
@@ -15,6 +19,8 @@ pub(super) struct CameraSource {
     backend: Arc<dyn CameraBackend>,
     /// The camera, opened and tried again off the thread that polls.
     pub(super) camera: Reopener,
+    /// The camera's key.
+    device: String,
     /// What the source shows: black until the camera's first picture, then its newest one.
     shown: Arc<Frame>,
     /// The trouble last written to the log, so a camera that stays away is logged once.
@@ -26,7 +32,8 @@ impl CameraSource {
     pub(super) fn new(backend: Arc<dyn CameraBackend>, device: &str) -> Self {
         Self {
             backend,
-            camera: Reopener::new(device, Instant::now()),
+            camera: Reopener::new(device, Instant::now()).noticing_quiet(),
+            device: device.to_string(),
             shown: Arc::new(Frame::solid(16, 16, [0, 0, 0, 255])),
             logged: None,
         }
@@ -41,21 +48,33 @@ impl CameraSource {
             self.shown = frame;
         }
         let problem = self.camera.problem();
-        if problem
-            .as_ref()
-            .is_some_and(|p| p.contains(super::TURNED_OFF))
+        let waits = self.camera.waits_for_a_yes();
+        if waits && !super::allowed::told_no(self.backend.scope(), &self.device) {
+            // Whoever stands there can read why it is not there. Told no, it is dark.
+            self.shown = super::waiting_card::card();
+        } else if waits
+            || problem
+                .as_ref()
+                .is_some_and(|p| p.contains(super::TURNED_OFF))
         {
-            // Turned off for the people in the room: no picture of them stays up.
+            // Turned off for the people in the room, or no longer allowed: no picture of it
+            // stays up.
             self.shown = Arc::new(Frame::solid(16, 16, [0, 0, 0, 255]));
         }
-        if problem != self.logged {
+        // One that waits has no fault, and nothing was tried.
+        if !waits && problem != self.logged {
             // Without its name, which on a phone is often its owner's.
             match &problem {
                 Some(why) => log::warn!(
+                    event = lumap_core::flight::CAMERA_LOST,
+                    why = super::without_names(why).as_str();
                     "camera content: {}; trying again",
                     super::without_names(why)
                 ),
-                None => log::info!("camera content: the camera is back"),
+                None => log::info!(
+                    event = lumap_core::flight::CAMERA_FOUND;
+                    "camera content: the camera is back"
+                ),
             }
             self.logged = problem;
         }
@@ -75,6 +94,9 @@ impl FrameSource for CameraSource {
     fn standby(&self) -> Option<Standby> {
         if self.camera.running() {
             return None;
+        }
+        if self.camera.waits_for_a_yes() {
+            return Some(Standby::WaitingForYou);
         }
         Some(match self.camera.problem() {
             Some(why) => Standby::Retrying(why),

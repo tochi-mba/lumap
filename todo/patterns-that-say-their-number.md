@@ -26,7 +26,7 @@ colour finely, not broadly. The three states are re-learnt from the first three 
 moving white balance does not matter much.
 Files: `graycode.rs` (a tint beside each `PatternFrame`), `session_tick.rs` (`gray_frame`), new
 `crates/lumap-session/src/scan/tag.rs`, `sync.rs`, `extra_cams.rs`.
-Needs: nothing. Works with `one-exposure-for-all-photos`.
+Needs: nothing. Works with `one-exposure-for-all-photos` (not on the list: done or renamed).
 Risk and fallback: strong colours on the wall or little light weaken it. If the three states are
 not at least 4 times their own scatter apart after three patterns, go back to `Detail` and the
 clock for this camera, and log it. Patterns must be held, not blended, or an unmixing patent comes
@@ -43,6 +43,32 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the patterns are `PatternFrame` in
+`crates/lumap-vision/src/graycode.rs` (line 19: `White`, `Black`, `Bit`); the picture sent to
+the projector is made by `gray_frame` in `crates/lumap-session/src/scan/session_tick.rs` (676).
+The rule "wait to see it, not go by the clock" is described in `scan/detail.rs` (37) and
+`scan/checks.rs` (358). `scan/tag.rs` does not exist yet: it is new.
+
+Done looks like, by the real way in: a session test beside `scan/session_tests.rs` runs a whole
+scan through the fake camera with lag jumping between 0.3 and 3 s and dropped frames, 50 seeds,
+and asserts that every kept photo carries the tag of its pattern and none was taken by the
+clock; a second test gives the camera a strongly coloured wall and sees the fall back to
+`Detail` and the clock, with the log line. `extra_cams_tests.rs` gets the same for a second
+camera.
+
+UI/UX: the person presses nothing new. What they see: the stripes on the wall are faintly
+tinted (white, a little yellow, a little cyan) and the scan ends sooner. The scan sheet keeps
+its words; when a camera falls back to the clock the sheet's line for that camera says in plain
+words "<camera name> could not read the colour marks, so lumap waited a little longer for each
+photo", and the expert's figure ("0 on the clock") goes in the log and in the scan's details
+(`docs/rig/scan-details.md`). Nothing is asked of the person and nothing can be got wrong.
+Safety: the tint is a held, steady picture; the number and pace of patterns does not rise, so
+no new flashing. A scan never runs during a live show, so the show is not touched.
+
+Size: one change, as the task says (medium).
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -53,6 +79,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-patterns-that-say-their-number.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

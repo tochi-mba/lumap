@@ -19,7 +19,7 @@ pub use crate::light_bridge::{
     bridge_anchors, eval_light_bridge, BridgePhase, BridgeReadiness, LightBridgeState,
 };
 use crate::params::ParamValue;
-use crate::project::{Crop, Issue, Output, Project, Surface};
+use crate::project::{Crop, Fit, Issue, Output, Project, Surface};
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -612,6 +612,8 @@ impl Project {
                     visible: true,
                     opacity: 1.0,
                     crop: Crop::default(),
+                    // A game is laid out for the whole of each surface.
+                    fit: Fit::default(),
                     ..s.clone()
                 })
             })
@@ -684,6 +686,7 @@ impl Project {
                 pins: Vec::new(),
                 blend_mode: super::project::BlendMode::Normal,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp: WarpKind::default(),
                 masks: backdrop::holes(&proj.surfaces, &o.id),
                 locked: false,
@@ -691,6 +694,7 @@ impl Project {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
         if !stage_backdrops.is_empty() {

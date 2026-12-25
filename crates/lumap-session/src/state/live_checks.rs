@@ -99,8 +99,8 @@ impl Editor {
         out
     }
 
-    /// Pictures, films and sequences that a surface shows and that are no longer on the disk.
-    /// `None` when no surface shows a file.
+    /// Pictures, films and sequences that a surface shows and that are no longer on the disk, or
+    /// are there and cannot be shown. `None` when no surface shows a file.
     pub fn preflight_files(&self) -> Option<Check> {
         let base = self.base_dir();
         let shown: Vec<(&str, &str)> = self
@@ -118,17 +118,34 @@ impl Editor {
             .filter(|(_, path)| !lumap_sources::resolve(path, &base).exists())
             .map(|(id, path)| format!("{path} ({id})"))
             .collect();
-        Some(if missing.is_empty() {
+        let broken: Vec<(String, String)> = shown
+            .iter()
+            .filter(|(_, path)| lumap_sources::resolve(path, &base).exists())
+            .filter_map(|(id, path)| {
+                let why = self.trouble_with(id)?.why;
+                Some((format!("{path} ({id})"), why))
+            })
+            .collect();
+        Some(if missing.is_empty() && broken.is_empty() {
             let are = if shown.len() == 1 { "is" } else { "are" };
             Check::ok(format!(
                 "{} {are} on the disk",
                 count(shown.len(), "media file")
             ))
         } else {
-            Check::fix(
-                format!("Missing on the disk: {}", names(&missing)),
-                Fix::Content,
-            )
+            let mut said = Vec::new();
+            if !missing.is_empty() {
+                said.push(format!("Missing on the disk: {}", names(&missing)));
+            }
+            match broken.as_slice() {
+                [] => {}
+                [(one, why)] => said.push(format!("Cannot be shown: {one}: {why}")),
+                many => {
+                    let many: Vec<String> = many.iter().map(|(one, _)| one.clone()).collect();
+                    said.push(format!("Cannot be shown: {}", names(&many)));
+                }
+            }
+            Check::fix(said.join(". "), Fix::Content)
         })
     }
 
@@ -299,10 +316,11 @@ impl Editor {
         out
     }
 
-    /// [`Self::preflight_files`], cached for two seconds per show/file-list so the Go live sheet
-    /// does not stat every picture and video sixty times a second.
+    /// [`Self::preflight_files`], cached for two seconds per show, file list and which of them
+    /// cannot be shown, so the Go live sheet does not stat every picture and video sixty times a
+    /// second.
     fn preflight_files_cached(&self) -> Option<Check> {
-        type FilesKey = (std::path::PathBuf, Vec<(String, String)>);
+        type FilesKey = (std::path::PathBuf, Vec<(String, String)>, Vec<String>);
         type FilesEntry = (std::time::Instant, FilesKey, Option<Check>);
         const DISK_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
         static FILES_CHECK: std::sync::Mutex<Vec<(u64, FilesEntry)>> =
@@ -318,7 +336,12 @@ impl Editor {
         if shown.is_empty() {
             return None;
         }
-        let key = (self.base_dir(), shown);
+        let broken = shown
+            .iter()
+            .filter(|(id, _)| self.trouble_with(id).is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        let key = (self.base_dir(), shown, broken);
         let now = std::time::Instant::now();
         {
             let cache = FILES_CHECK

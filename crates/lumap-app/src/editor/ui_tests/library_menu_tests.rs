@@ -137,7 +137,11 @@ fn file_content_is_made_unique_relinked_and_removed_once_nothing_shows_it() {
         .unwrap();
 
     // The copy is pointed at another file through the file picker.
-    let picked = std::env::temp_dir().join("lumap-relinked-poster.png");
+    let dir = tempfile::tempdir().unwrap();
+    let picked = dir.path().join("lumap-relinked-poster.png");
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]))
+        .save(&picked)
+        .unwrap();
     let chosen = picked.clone();
     fake(&mut h, move |d| d.media = vec![chosen]);
     tile_menu(&mut h, &copy);

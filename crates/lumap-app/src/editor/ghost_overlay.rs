@@ -91,7 +91,7 @@ impl PressPreview {
     }
 
     /// Records a press preview for this frame with an explicit wall-glow opt-in flag.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn point_on_wall(&self, response: &egui::Response, on_wall: bool) {
         PreviewRequest {
             preview: self.clone(),

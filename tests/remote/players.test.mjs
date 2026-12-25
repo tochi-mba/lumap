@@ -100,6 +100,7 @@ function createPlayerHarness(options = {}) {
     setInterval: setIntervalFn,
     clearInterval: clearTimerFn,
     now: () => now,
+    party: options.party,
   });
 
   return {
@@ -118,7 +119,8 @@ test('30 Hz coalesced drag sends monotonic seq packets and trailing final point'
   h.pad.pointerDown(100, 100, rect);
   await settle();
   assert.equal(h.requests.length, 1);
-  assert.equal(h.requests[0].body.seq, 1);
+  const first = h.requests[0].body.seq;
+  assert.ok(first >= h.now(), 'numbered by the clock');
 
   // Rapid 5 ms pointer moves within a single 33 ms frame coalesce into one trailing packet.
   for (let i = 1; i <= 5; i += 1) {
@@ -129,7 +131,7 @@ test('30 Hz coalesced drag sends monotonic seq packets and trailing final point'
 
   await h.advance(15);
   assert.equal(h.requests.length, 2, 'coalesced trailing move fires at 33 ms');
-  assert.equal(h.requests[1].body.seq, 2);
+  assert.ok(h.requests[1].body.seq > first);
   assert.equal(h.requests[1].body.pointer_x, 0.75);
   assert.ok(h.requests[1].body.steer > 0);
   assert.ok(h.requests[1].body.steer_y > 0);
@@ -139,15 +141,32 @@ test('30 Hz coalesced drag sends monotonic seq packets and trailing final point'
   h.pad.pointerMove(120, 120, rect, 'paddle');
   await settle();
   const last = h.requests[h.requests.length - 1].body;
-  assert.equal(last.seq, 3);
+  assert.ok(last.seq > h.requests[1].body.seq);
   assert.equal(last.steer_y, undefined);
 
   h.pad.pointerUp();
   await settle();
   const zeroed = h.requests[h.requests.length - 1].body;
-  assert.equal(zeroed.seq, 4);
+  assert.ok(zeroed.seq > last.seq);
   assert.equal(zeroed.steer, 0);
   assert.equal(zeroed.steer_y, 0);
+});
+
+test('two tabs of one phone both steer: each counts on from the clock', async () => {
+  const h = createPlayerHarness();
+  const tab = () => h.LumapPocket.createPlayerPad({ now: h.now, fetch: async () => ({ ok: true }) });
+  const first = tab();
+  await h.advance(1000);
+  const second = tab();
+  // lumap drops a number at or under the last one it took, whichever tab sent it.
+  let last = 0;
+  for (const pad of [first, second, first, second]) {
+    await h.advance(20);
+    const seq = pad.nextSeq();
+    assert.ok(seq > last, `${seq} after ${last}`);
+    last = seq;
+  }
+  assert.ok(first.nextSeq() < first.nextSeq(), 'and within one millisecond');
 });
 
 test('2 Hz heartbeat keeps seat alive while playing and stops cleanly', async () => {
@@ -226,4 +245,27 @@ test('remote-pocket.js has no unsafe HTML sinks and uses ASCII dashes only', () 
     assert.equal(POCKET_JS.includes(forbidden), false, `must not use ${forbidden}`);
   }
   assert.equal(/[\u2013\u2014]/.test(POCKET_JS), false, 'must use ASCII hyphens only');
+});
+
+test('the player pad sends the Party\'s over count it was given with its join, packets and heartbeats', async () => {
+  // The page hands the pad the count its event stream gave it; lumap drops a join or input
+  // from a party that has ended, so one queued just before Party's over seats nobody.
+  let party = 2;
+  const h = createPlayerHarness({ party: () => party });
+  await h.pad.join();
+  h.pad.pointerDown(50, 50, { left: 0, top: 0, width: 100, height: 100 });
+  await h.pad.pressAction();
+  await h.advance(600);
+  const join = h.requests.find(r => r.url === '/api/game/join');
+  assert.deepEqual(join.body, { party: 2 });
+  const inputs = h.requests.filter(r => r.url === '/api/game/input');
+  assert.ok(inputs.some(r => r.body.launch === true));
+  assert.ok(inputs.some(r => r.body.heartbeat === true));
+  assert.ok(inputs.every(r => r.body.party === 2), JSON.stringify(inputs));
+
+  // A page that was given no count sends none, and lumap goes by the link it came in with.
+  party = null;
+  h.pad.pointerUp();
+  await settle();
+  assert.equal('party' in h.requests[h.requests.length - 1].body, false);
 });

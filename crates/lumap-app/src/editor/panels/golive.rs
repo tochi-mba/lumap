@@ -19,8 +19,10 @@ pub fn sheet(
     drift: Option<&[super::super::scan::DriftReport]>,
     placed: &[PlacedReport],
     placed_checking: bool,
+    scan_again: &[String],
     pace: &crate::editor::pace::Pace,
     hub: &lumap_sources::camera_hub::CameraHub,
+    cpu: Option<&str>,
     actions: &mut Actions,
 ) {
     if !state.golive {
@@ -29,7 +31,9 @@ pub fn sheet(
     let mut checks = editor.preflight_beside(monitors, editor_monitor, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
     checks.extend(editor.preflight_placed(placed, placed_checking));
+    offer_scan_after_put_back(&mut checks, scan_again, drift, placed);
     checks.extend(editor.preflight_wall());
+    checks.extend(editor.preflight_here());
     checks.extend(Editor::preflight_recording(&state.record));
     // A controller the show counts on is looked for while the check is open.
     if editor.midi.is_some() || !editor.project.midi.mappings.is_empty() {
@@ -85,6 +89,7 @@ pub fn sheet(
             fix: None,
         });
     }
+    checks.extend(cpu_check(cpu));
     // Keep remediation first without changing the order inside either group.
     checks.sort_by_key(|check| check.ok);
     let ready = checks.iter().all(|c| c.ok) && screen_checks.iter().all(|sc| sc.check.ok);
@@ -259,6 +264,35 @@ fn mark(ui: &mut egui::Ui, ok: bool) {
     }
 }
 
+/// A *Re-align* line about a projector whose last put-back could not tell (it said to scan
+/// again) offers the scan instead: two more photos would only say the same. A put-back that
+/// put the picture back, or found it had not moved, answers the line itself (`put_back.rs`).
+pub(crate) fn offer_scan_after_put_back(
+    checks: &mut [Check],
+    scan_again: &[String],
+    drift: Option<&[super::super::scan::DriftReport]>,
+    placed: &[PlacedReport],
+) {
+    let drifted = drift
+        .unwrap_or_default()
+        .iter()
+        .filter(|d| d.mean >= 2.0)
+        .map(|d| d.projector.as_str());
+    let off = placed
+        .iter()
+        .filter(|r| r.moved == Some(true))
+        .map(|r| r.projector.as_str());
+    if !drifted
+        .chain(off)
+        .any(|p| scan_again.iter().any(|s| s == p))
+    {
+        return;
+    }
+    for check in checks.iter_mut().filter(|c| c.fix == Some(Fix::Realign)) {
+        check.fix = Some(Fix::Rescan);
+    }
+}
+
 /// Carries out a fix. Steps and Settings close the sheet so the work can be done there; the
 /// rest happen in place and the sheet ticks the line.
 fn apply(
@@ -291,14 +325,22 @@ fn apply(
         Fix::StoreCue => {
             editor.store_cue("", state.cue_fade);
         }
-        Fix::CheckDrift | Fix::Realign | Fix::Rescan => {
+        // A bumped projector: two photos put its picture back (`put_back.rs`); when they cannot
+        // tell, it says to scan again, and the line offers *Scan again* after that
+        // (`offer_scan_after_put_back`).
+        Fix::Realign => {
+            actions.put_back = true;
+        }
+        Fix::CheckDrift | Fix::Rescan => {
             let kind = match fix {
                 Fix::CheckDrift => super::super::scan::Kind::Drift,
-                Fix::Realign => super::super::scan::Kind::Realign,
                 _ => super::super::scan::Kind::Full,
             };
             actions.scan = Some((kind, None));
             state.golive = false;
+        }
+        Fix::CutBars => {
+            editor.cut_bars_again();
         }
         Fix::CheckPosition => {
             actions.check_placed = true;
@@ -319,5 +361,19 @@ fn apply(
             go_to(Workspace::Perform, None, state);
         }
         Fix::Ambient => go_to(Workspace::Ambient, None, state),
+        Fix::AnswerNow => {
+            editor.ask_here_now();
+            state.golive = false;
+        }
     }
+}
+
+/// The line in the check before going live while the app draws without a graphics card: not
+/// ticked, and nothing in lumap puts it right.
+pub fn cpu_check(cpu: Option<&str>) -> Option<Check> {
+    cpu.map(|said| Check {
+        ok: false,
+        text: said.to_string(),
+        fix: None,
+    })
 }

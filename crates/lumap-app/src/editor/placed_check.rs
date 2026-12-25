@@ -1,7 +1,7 @@
 //! The projector position check of the go-live sheet and of *Check position*: the
 //! white-then-black camera comparison of `lab/placed.rs`, one projector after another. It lights
-//! the whole wall, so it starts only when somebody presses one of them: opening a show never
-//! does.
+//! the whole wall, so it starts only when somebody presses one of them, or *Put last night's
+//! show back on the wall* (`last_night.rs`): opening a show by itself never does.
 
 use super::lab::placed;
 use super::state::PlacedReport;
@@ -13,6 +13,7 @@ impl LumapApp {
     /// (called when opening/creating a show or finishing a fresh scan).
     pub(crate) fn reset_placed_check(&mut self) {
         self.stop_placed_check();
+        self.stop_spot_test();
         if self.live.follow_run.take().is_some() {
             self.editor.scan_pattern = None;
         }
@@ -31,6 +32,7 @@ impl LumapApp {
         self.live.auto_placed_queue.clear();
         self.live.placed_reports.clear();
         self.live.placed_checked_for_show = false;
+        self.editor.stage.last_night = None;
     }
 
     /// Drops the check under way and gives its projector back.
@@ -48,6 +50,7 @@ impl LumapApp {
             self.live.placed_reports.clear();
         }
         self.live.placed_checked_for_show = true;
+        self.editor.exit_tool_stage();
         for out in &self.editor.project.outputs {
             if out.scan.is_some()
                 && self.editor.scans.get(&out.id).is_some()
@@ -61,6 +64,7 @@ impl LumapApp {
     /// Starts the check once per scanned show, when its go-live sheet is opened, and advances
     /// the one under way.
     pub(crate) fn tick_placed_check(&mut self, now: Instant) {
+        self.tick_last_night_note();
         let has_ready_scan = self.editor.project.outputs.iter().any(|o| {
             o.scan.is_some()
                 && self.editor.scans.get(&o.id).is_some()
@@ -71,9 +75,9 @@ impl LumapApp {
             && has_ready_scan
             && self.camera_device().is_some()
             && !self.editor.show_mode
-            // Something else has the projector (Place by light's patches, a test pattern):
-            // the check waits instead of putting its white over it.
-            && self.editor.scan_pattern.is_none()
+            // Something else has the projector (Place by light's patches, the lab's picture):
+            // the check waits instead of putting its white over it. A Set up tool makes way.
+            && (self.editor.scan_pattern.is_none() || self.editor.tool_stage_active())
         {
             self.queue_placed_check(false);
         }
@@ -111,12 +115,25 @@ impl LumapApp {
             || self.live.beacon.is_some()
             || self.live.follow_run.is_some()
             || self.editor.scan_pattern.is_some()
+            || self.live.put_back.busy()
         {
             return;
         }
         while let Some(id) = self.live.auto_placed_queue.pop_front() {
-            if !self.editor.open_outputs.iter().any(|o| o == &id) {
+            // A window waiting for its display is not on the wall: its white would land nowhere.
+            let waiting = !super::displays::missing(
+                &self.editor.project,
+                std::slice::from_ref(&id),
+                &self.monitors,
+            )
+            .is_empty();
+            if !self.editor.open_outputs.iter().any(|o| o == &id) || waiting {
                 continue;
+            }
+            // A scan still loading (just after a show opened) is waited for, not failed.
+            if self.editor.scans.loading(&id) {
+                self.live.auto_placed_queue.push_front(id);
+                break;
             }
             match placed::Run::start(self, &id) {
                 Ok(run) => {

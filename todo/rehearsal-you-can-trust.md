@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-session/src/state/readiness.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-app/src/editor/displays.rs, crates/lumap-session/src/state/live_checks.rs, crates/lumap-session/src/state/objects_layout.rs, docs/perform/go-live.md]
-depends: [missed-pictures-counted]
+depends: []
 added: 2026-12-15
 ---
 
@@ -104,6 +104,39 @@ Live, the same words stay as pills in the health strip, so the check and the sho
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved. 'Tried' means
 ffmpeg and ffprobe were run on small made-up films.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the checks are the `preflight_*` functions in
+`crates/lumap-session/src/state/live_checks.rs` (levels 79, files 104, ambient sound 154, OSC
+197, MIDI 215, power 227) and `readiness.rs` (`free_displays` 411, `free_displays_excluding`
+386); `place_on_free_displays_excluding` is in `state/objects_layout.rs` (148); the sheet is
+`crates/lumap-app/src/editor/panels/golive.rs` ("Ready to go live" 108, "Go live anyway" 208);
+UI tests `ui_tests/golive_tests.rs` and `preflight_tests.rs`. `editor/rehearse.rs` is new.
+
+The plan and "The ideal screen" above already give the words and the layout. Four things to
+add so nothing is left to guess:
+- Keyboard: the sheet opens with focus on "Go live now" (or on the one thing to mend), Enter
+  goes live, Esc is "Not yet", and `F10` twice still goes live at once, skipping the rehearsal.
+- The rehearsal lights the wall for 3 s at master 0.3. The sheet says so before it does it:
+  "The wall will light up for 3 seconds." If the wall is in blackout, or quiet hours are on,
+  the rehearsal does not light it: those lines read "Not checked: the wall is blacked out".
+  Blackout pressed during the rehearsal ends it at once.
+- Marks are a tick, a ring and a dash as well as a colour, and each line's accessible name
+  starts with "Ready:", "Needs you:", "Worth a look:" or "Not used:".
+- The phone remote's Go live uses the same three groups and the same words (it must not say
+  "ready" when the sheet would not).
+- Guide: `docs/perform/go-live.md`; screenshots; CHANGELOG line.
+
+Split when taken (the plan is a medium, but it is five separable things):
+1. `Check` gets `state: Seen | Assumed | Failed | NotUsed`; cues, MIDI and OSC become "Not
+   used"; an ambient-only show reads "Ready" (stops the false red today).
+2. Place uses the editor's real display in both places; a window that does not fill its
+   display is red.
+3. Content really opened: each film decoded for two seconds on a thread, songs opened.
+4. The heaviest moment played for 3 s and the ledger read (`missed-pictures-counted` is no
+   longer on the list: the ledger should exist, see `crates/lumap-session/src/missed.rs`).
+5. The camera's look at the wall, and the ideal screen's layout and health-strip words.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -114,6 +147,6 @@ ffmpeg and ffprobe were run on small made-up films.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-rehearsal-you-can-trust.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

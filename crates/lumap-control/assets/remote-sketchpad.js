@@ -81,7 +81,7 @@
     }
     const sketch = stateObj?.sketch || {};
     if (!sketch.allow_guest_sketch) {
-      return { allowed: false, reason: 'Guest sketching is turned off by the host.' };
+      return { allowed: false, reason: 'The host has not opened drawing for guests.' };
     }
     const whitelist = Array.isArray(sketch.allowed_surfaces) ? sketch.allowed_surfaces : [];
     if (whitelist.length > 0 && surfaceId && !whitelist.includes(surfaceId)) {
@@ -178,6 +178,8 @@
     const doc = opts?.document || opts?.doc || root.document;
     const fetchImpl = opts?.fetch || opts?.fetchImpl || root.fetch?.bind(root);
     const nowFn = typeof opts?.now === 'function' ? opts.now : () => Date.now();
+    // The Party's over count the page was given (a guest's event stream says it).
+    const partyFn = typeof opts?.party === 'function' ? opts.party : () => null;
     const clientId = opts?.clientId || `sk-${Math.random().toString(36).slice(2, 10)}`;
 
     let remoteState = opts?.initialState || { role: 'full', sketch: { surfaces: [], strokes: [] } };
@@ -195,11 +197,11 @@
 
     const header = doc.createElement('h2');
     const titleSpan = doc.createElement('span');
-    titleSpan.textContent = 'Wall sketchpad';
+    titleSpan.textContent = 'Draw on a wall';
     const accentBadge = doc.createElement('span');
     accentBadge.id = 'sketch-accent-badge';
     accentBadge.className = 'role-tag';
-    accentBadge.textContent = 'Your ink';
+    accentBadge.textContent = 'Your colour';
     header.append(titleSpan, accentBadge);
 
     const guestNote = doc.createElement('div');
@@ -224,12 +226,12 @@
     const laserBtn = doc.createElement('button');
     laserBtn.id = 'sketch-mode-laser';
     laserBtn.className = 'chip lit';
-    laserBtn.textContent = 'Laser Ink';
+    laserBtn.textContent = 'Fades away';
     applyTouchTargetSize(laserBtn);
     const keepBtn = doc.createElement('button');
     keepBtn.id = 'sketch-mode-keep';
     keepBtn.className = 'chip';
-    keepBtn.textContent = 'Keep Sketch';
+    keepBtn.textContent = 'Stays';
     applyTouchTargetSize(keepBtn);
     modeRow.append(laserBtn, keepBtn);
 
@@ -329,7 +331,7 @@
     const guestToggleBtn = doc.createElement('button');
     guestToggleBtn.id = 'sketch-guest-toggle';
     guestToggleBtn.className = 'chip';
-    guestToggleBtn.textContent = 'Allow guests to sketch';
+    guestToggleBtn.textContent = 'Let guests draw';
     applyTouchTargetSize(guestToggleBtn);
     hostRow.appendChild(guestToggleBtn);
 
@@ -369,10 +371,13 @@
 
     async function sendJson(url, payload) {
       if (typeof fetchImpl !== 'function') return { ok: false, status: 0 };
+      // A guest's page says which party it belongs to, so lumap drops a stroke sent just
+      // before Party's over.
+      const party = partyFn();
       const res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(typeof party === 'number' ? { ...payload, party } : payload),
       });
       return res;
     }
@@ -475,16 +480,19 @@
 
     function renderSurfaceChrome() {
       const list = currentSurfaces();
-      const optsNodes = list.map(s => {
-        const opt = doc.createElement('option');
-        opt.value = s.id;
-        opt.textContent = s.name || s.id;
-        return opt;
-      });
-      surfaceSelect.replaceChildren(...optsNodes);
+      const looks = JSON.stringify(list.map(s => [s.id, s.name]));
+      if (surfaceSelect.liveLooks !== looks) { // an open picker is not shut by every update
+        surfaceSelect.liveLooks = looks;
+        surfaceSelect.replaceChildren(...list.map(s => {
+          const opt = doc.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.name || s.id;
+          return opt;
+        }));
+      }
       const surf = currentSurface();
       selectedSurfaceId = surf ? surf.id : '';
-      surfaceSelect.value = selectedSurfaceId;
+      if (surfaceSelect.value !== selectedSurfaceId) surfaceSelect.value = selectedSurfaceId;
 
       const aspect = surf ? (Number(surf.aspect) || (16 / 9)) : (16 / 9);
       const rectW = canvas.parentNode?.getBoundingClientRect?.().width || 320;
@@ -627,7 +635,7 @@
         await sendJson('/api/sketch/stroke', draftKeepStroke);
         draftKeepStroke = null;
       }
-      statusLine.textContent = 'Sketch saved on wall.';
+      statusLine.textContent = 'Your drawing is on the wall.';
     });
     undoBtn.addEventListener('click', async () => {
       if (!selectedSurfaceId || !canGuestSketch(remoteState, selectedSurfaceId).allowed) return;
@@ -639,7 +647,7 @@
       await sendJson('/api/sketch/clear', { surface: selectedSurfaceId });
       localLaserStrokes.length = 0;
       renderLaserPreview(nowFn());
-      statusLine.textContent = 'Wall sketch cleared.';
+      statusLine.textContent = 'The wall is clear again.';
     });
     guestToggleBtn.addEventListener('click', async () => {
       const next = !Boolean(remoteState?.sketch?.allow_guest_sketch);

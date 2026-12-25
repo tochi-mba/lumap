@@ -1,7 +1,7 @@
 //! Guided Wi-Fi camera UI tests: rename, 2-tab switching, already-connected fast path,
 //! likely-camera grouping + filterable Other Wi-Fi, WPA2 12345678 join & auth retry,
 //! probe preview -> Add Wi-Fi camera (including Main), proprietary-port failure card,
-//! ONVIF LAN discovery, session-only passwords, and + Add camera / Edit & Re-test.
+//! ONVIF LAN discovery, passwords that stay out of the show, and + Add camera / Edit & Re-test.
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
@@ -25,10 +25,10 @@ use std::sync::Mutex;
 static LAST_JOIN_PASS: Mutex<Option<String>> = Mutex::new(None);
 
 const HOTSPOT_NETS: &str = "\
-SSID 1 : ZC_M11_10651999fd36
+SSID 1 : ZC_M11_0123456789ab
     Authentication         : WPA2-Personal
     Encryption             : CCMP
-    BSSID 1                : 10:65:19:99:fd:36
+    BSSID 1                : 02:00:00:00:00:01
          Signal            : 94%
 
 SSID 2 : CafeGuestWiFi
@@ -61,7 +61,7 @@ fn adapters_already_on_zc() -> Result<Vec<WifiAdapter>, String> {
         name: "Wi-Fi 2".into(),
         description: "USB Wi-Fi".into(),
         state: "connected".into(),
-        ssid: Some("ZC_M11_10651999fd36".into()),
+        ssid: Some("ZC_M11_0123456789ab".into()),
         ipv4: Some(Ipv4Addr::new(192, 168, 169, 2)),
         gateway: Some(Ipv4Addr::new(192, 168, 169, 1)),
     }])
@@ -194,6 +194,7 @@ fn wifi_cameras_tabs_likely_grouping_filter_and_wpa2_12345678_flow() {
         join: join_requiring_12345678,
         probe: probe_viidure_success,
         discover_lan: discover_one_onvif,
+        ..WifiTools::default()
     };
 
     assert!(h.query_by_label_contains("Action camera Wi-Fi").is_none());
@@ -216,7 +217,7 @@ fn wifi_cameras_tabs_likely_grouping_filter_and_wpa2_12345678_flow() {
     }));
     settle(&mut h);
     assert!(h
-        .query_by_label("ZC_M11_10651999fd36 (94% signal)")
+        .query_by_label("ZC_M11_0123456789ab (94% signal)")
         .is_some());
     assert!(h.query_by_label("Body / Action cam").is_some());
     assert!(h.query_by_label("Other nearby Wi-Fi (2)").is_some());
@@ -234,7 +235,7 @@ fn wifi_cameras_tabs_likely_grouping_filter_and_wpa2_12345678_flow() {
     assert!(h.query_by_label("NeighborRouter (45% signal)").is_none());
 
     // Joining without a password fails -> keeps drawer open with friendly password prompt.
-    click(&mut h, "Join ZC_M11_10651999fd36");
+    click(&mut h, "Join ZC_M11_0123456789ab");
     click(&mut h, "Connect");
     assert!(eventually(|| {
         h.run_steps(1);
@@ -265,7 +266,7 @@ fn wifi_cameras_tabs_likely_grouping_filter_and_wpa2_12345678_flow() {
     settle(&mut h);
     let views = &h.state().editor.project.camera.views;
     assert_eq!(views.len(), 1);
-    assert_eq!(views[0].name, "ZC_M11_10651999fd36");
+    assert_eq!(views[0].name, "ZC_M11_0123456789ab");
     assert_eq!(views[0].role, CameraRole::Main);
     assert!(matches!(
         &views[0].kind,
@@ -287,6 +288,7 @@ fn fast_path_connected_hotspot_and_proprietary_8899_failure_card() {
         join: join_requiring_12345678,
         probe: probe_proprietary_8899,
         discover_lan: discover_one_onvif,
+        ..WifiTools::default()
     };
 
     click(&mut h, "Wi-Fi cameras (Rig)");
@@ -296,7 +298,7 @@ fn fast_path_connected_hotspot_and_proprietary_8899_failure_card() {
     }));
     settle(&mut h);
     assert!(h
-        .query_by_label("Connected to ZC_M11_10651999fd36 on Wi-Fi 2 (gateway 192.168.169.1)")
+        .query_by_label("Connected to ZC_M11_0123456789ab on Wi-Fi 2 (gateway 192.168.169.1)")
         .is_some());
 
     click(&mut h, "Detect & connect stream");
@@ -336,6 +338,7 @@ fn network_tab_onvif_discovery_session_password_and_add_camera_rename() {
         join: join_requiring_12345678,
         probe: probe_viidure_success,
         discover_lan: discover_one_onvif,
+        ..WifiTools::default()
     };
 
     // + Add camera uses "Wi-Fi camera" (not "Action camera (Wi-Fi)").
@@ -378,4 +381,99 @@ fn network_tab_onvif_discovery_session_password_and_add_camera_rename() {
 
     // No battery-pull text anywhere for WifiCam.
     assert!(h.query_by_label_contains("battery").is_none());
+}
+
+/// How often the held adapter lookup was asked, and whether the test has let it answer.
+static RETEST_LOOKUPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static RETEST_RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// An adapter lookup (netsh, on Windows) that hangs until the test lets it answer.
+// Match the adapter lookup's signature.
+#[allow(clippy::unnecessary_wraps)]
+fn held_adapter_ip(_name: &str) -> Option<Ipv4Addr> {
+    use std::sync::atomic::Ordering;
+    RETEST_LOOKUPS.fetch_add(1, Ordering::SeqCst);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !RETEST_RELEASED.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    Some(Ipv4Addr::new(192, 168, 169, 2))
+}
+
+#[test]
+fn a_held_re_test_never_holds_up_a_frame_and_a_second_click_starts_nothing() {
+    use lumap_core::project::CameraSlot;
+    use std::sync::atomic::Ordering;
+    let _settings = settings_guard();
+    let mut ed = Editor::new(demo_project(), None);
+    ed.project.camera.views.push(CameraSlot {
+        id: "bodycam".into(),
+        name: "ZC Bodycam".into(),
+        kind: CameraKind::WifiCam {
+            url: "rtsp://192.168.169.1:5000/live".into(),
+            protocol: WifiCamProtocol::ViidureRtsp,
+            adapter: Some("Wi-Fi 2".into()),
+            wakeup_url: None,
+            username: None,
+        },
+        role: CameraRole::SecondView,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    });
+    // As if typed here: nothing is asked about it.
+    let kind = ed.project.camera.views[0].kind.clone();
+    ed.camera_typed_here(&kind);
+    let mut h = harness(ed);
+    h.state_mut().panels.cameras_ui.wifi.tools = WifiTools {
+        probe: probe_viidure_success,
+        adapter_ip: held_adapter_ip,
+        ..WifiTools::default()
+    };
+    workspace(&mut h, "Rig");
+    h.run_steps(3);
+    click(&mut h, "Edit or re-test ZC Bodycam");
+
+    // The lookup hangs, and the frames go on: the click's own frames come back at once.
+    let clicked = std::time::Instant::now();
+    click(&mut h, "Re-test stream");
+    assert!(
+        clicked.elapsed() < std::time::Duration::from_secs(10),
+        "a frame waited for the adapter lookup: {:?}",
+        clicked.elapsed()
+    );
+    assert!(eventually(|| RETEST_LOOKUPS.load(Ordering::SeqCst) == 1));
+    settle(&mut h);
+    assert!(
+        h.query_by_label("Testing...").is_some(),
+        "it shows it is testing"
+    );
+    assert!(h
+        .query_by_label("Testing the stream. This takes a few seconds.")
+        .is_some());
+
+    // A second click while the first runs starts nothing, whatever the button looks like.
+    h.get_by_label("Testing...").click();
+    settle(&mut h);
+    assert_eq!(RETEST_LOOKUPS.load(Ordering::SeqCst), 1);
+    // Closing the drawer and opening it again does not start a second beside the first.
+    click(&mut h, "Edit or re-test ZC Bodycam");
+    click(&mut h, "Edit or re-test ZC Bodycam");
+    assert!(h.query_by_label("Testing...").is_some());
+    h.get_by_label("Testing...").click();
+    settle(&mut h);
+    assert_eq!(RETEST_LOOKUPS.load(Ordering::SeqCst), 1);
+
+    // Let go, the old drawer's test ends, and a fresh one can start and report.
+    RETEST_RELEASED.store(true, Ordering::SeqCst);
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Re-test stream").is_some()
+    }));
+    click(&mut h, "Re-test stream");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Viidure RTSP 1280x720").is_some()
+    }));
+    assert_eq!(RETEST_LOOKUPS.load(Ordering::SeqCst), 2);
 }

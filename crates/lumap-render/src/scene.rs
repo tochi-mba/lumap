@@ -7,13 +7,18 @@ pub use crate::mask_raster::{MaskRaster, MASK_RESOLUTION};
 use crate::tile::FinishTile;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{BlendMode, ColorAdjust, Crop, Overlay, Project, SourceKind};
+use lumap_core::project::turns::Turn;
+use lumap_core::project::{
+    BlendMode, ColorAdjust, Crop, Overlay, PictureEdge, Project, SourceKind, Surface,
+};
 use lumap_core::warp::{Quad, Warp, WarpError, WarpKind, WarpMesh};
 use lumap_sources::{Frame, SourceSet};
 use std::sync::{Arc, OnceLock};
 
 #[path = "night_filter.rs"]
 pub mod night_filter;
+#[path = "quiet_hold.rs"]
+mod quiet_hold;
 
 /// Default subdivision per Bezier patch.
 pub const DEFAULT_MESH_DENSITY: u32 = 16;
@@ -24,7 +29,8 @@ pub enum SceneError {
     /// The output id does not exist.
     #[error("unknown output {0:?}")]
     UnknownOutput(String),
-    /// A surface's warp could not be tessellated.
+    /// A warp could not be tessellated. A surface's own bad warp no longer fails the scene
+    /// (that surface is left out); this is kept for the full-frame mesh.
     #[error("surface {0:?}: {1}")]
     Warp(String, WarpError),
 }
@@ -44,6 +50,10 @@ pub struct SurfaceDraw {
     pub opacity: f64,
     /// Colour scale in `[0,1]`: the surface's level.
     pub level: f64,
+    /// What each channel of the picture is multiplied by, as the picture is encoded and before
+    /// it is decoded to light, so a half is the same half on an output that mixes in linear
+    /// light. All 1 but for an ambient scene the night dims ([`Scene::lay_night_on_ambient`]).
+    pub tint: [f64; 3],
     /// Compositing mode.
     pub blend_mode: BlendMode,
     /// Source crop.
@@ -51,6 +61,9 @@ pub struct SurfaceDraw {
     /// In place of `crop`: the surface's (u, v, 1) to its source's (x w, y w, w), row by row,
     /// so a source quad is drawn in perspective.
     pub source_map: Option<[f64; 9]>,
+    /// Where the picture ends inside `crop`, when it is shown whole with bars beside it
+    /// ([`SurfaceDraw::bars_are_black`]). `None` for a picture that covers the surface.
+    pub edge: Option<PictureEdge>,
     /// Mask coverage.
     pub mask: Arc<MaskRaster>,
 }
@@ -113,6 +126,36 @@ pub struct Post {
 }
 
 impl Post {
+    /// The post pass of `output`: its blend and colour, the project's master and blackout,
+    /// the night filter, and the sharpening held to the range both renderers draw.
+    fn for_output(project: &Project, output: &lumap_core::project::Output) -> Self {
+        let mut post = Post {
+            blend: output.blend,
+            color: output.color,
+            master: project.master,
+            blackout: project.blackout,
+        };
+        if project.night_mode.enabled {
+            let clean = project.night_mode.sanitised();
+            night_filter::apply_night_to_post(&mut post, clean.warmth, clean.max_luminance);
+        }
+        post.color.sharpen = post.sharpen();
+        post
+    }
+
+    /// The sharpening both renderers apply: the colour's `sharpen` held to `0..=2`, and none
+    /// for a number that is not finite. A project file can hold any number; live writes are
+    /// already held to the same range.
+    #[must_use]
+    pub fn sharpen(&self) -> f64 {
+        let amount = self.color.sharpen;
+        if amount.is_finite() {
+            amount.clamp(0.0, 2.0)
+        } else {
+            0.0
+        }
+    }
+
     /// Final multiplier and transfer applied to a composited colour at normalised `(x, y)`.
     ///
     /// Order: contrast, brightness, output gamma, edge blend, master, blackout. Both renderers
@@ -152,6 +195,9 @@ pub struct MaskCache {
     warps: std::collections::HashMap<String, (WarpKind, u32, Arc<WarpMesh>)>,
     source_maps: std::collections::HashMap<String, ([Vec2; 4], [f64; 9])>,
     overlays: std::collections::HashMap<(Overlay, u32, u32), Arc<Frame>>,
+    /// Surfaces whose warp would not tessellate and that the log has been told of, so a bad
+    /// corner held for a whole show is said once, and again after it has drawn in between.
+    warp_failed: std::collections::HashSet<String>,
     dragging: bool,
 }
 
@@ -232,6 +278,30 @@ impl MaskCache {
             (warp.clone(), density, Arc::clone(&mesh)),
         );
         Ok(mesh)
+    }
+
+    /// [`MaskCache::warp`] for a surface to be drawn: `None` when its shape cannot be warped,
+    /// told to the log once until it has drawn again.
+    fn surface_warp(
+        &mut self,
+        surface_id: &str,
+        warp: &WarpKind,
+        density: u32,
+    ) -> Option<Arc<WarpMesh>> {
+        match self.warp(surface_id, warp, density) {
+            Ok(mesh) => {
+                self.warp_failed.remove(surface_id);
+                Some(mesh)
+            }
+            Err(e) => {
+                if self.warp_failed.insert(surface_id.to_string()) {
+                    log::warn!(
+                        "surface {surface_id:?} is not drawn: its shape cannot be warped ({e})"
+                    );
+                }
+                None
+            }
+        }
     }
 
     /// Returns the cached `unit_square_to(quad)` matrix for `surface_id`.
@@ -318,6 +388,15 @@ pub(crate) fn same_arc<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
 }
 
 impl SurfaceDraw {
+    /// What the bars beside a picture are. On a surface laid over others they are black and as
+    /// see-through as the nearest edge of the picture: solid beside a photo, nothing beside a
+    /// drawing with a clear background. On one that is mixed into them (Add, Screen, Multiply)
+    /// they are clear, and what is behind shows as if the surface ended where the picture does.
+    #[must_use]
+    pub fn bars_are_black(&self) -> bool {
+        self.blend_mode == BlendMode::Normal
+    }
+
     /// True when drawing `self` and `other` gives the same pixels. Frames and masks are
     /// compared by identity: the same `Arc` is the same picture, and a new one is taken to be
     /// new.
@@ -326,9 +405,11 @@ impl SurfaceDraw {
         Arc::ptr_eq(&self.frame, &other.frame)
             && self.opacity.to_bits() == other.opacity.to_bits()
             && self.level.to_bits() == other.level.to_bits()
+            && self.tint.map(f64::to_bits) == other.tint.map(f64::to_bits)
             && self.blend_mode == other.blend_mode
             && self.crop == other.crop
             && self.source_map == other.source_map
+            && self.edge == other.edge
             && (Arc::ptr_eq(&self.mask, &other.mask) || self.mask == other.mask)
             && self.id == other.id
             && self.source_id == other.source_id
@@ -431,15 +512,19 @@ impl Scene {
                 },
                 _ => None,
             };
-            let Some(frame) = sources.frame(room.as_ref().map_or(s.source.as_str(), |r| r.0))
-            else {
+            // Pictures that take turns are drawn as whichever is up.
+            let shown = room.as_ref().map_or(s.source.as_str(), |r| r.0);
+            let turn = project.turn_at(shown, sources.time());
+            let Some(frame) = sources.frame(turn.now) else {
                 continue;
             };
-            let mesh = match &room {
-                Some((_, mesh)) => Arc::clone(mesh),
-                None => cache
-                    .warp(&s.id, &s.warp, mesh_density)
-                    .map_err(|e| SceneError::Warp(s.id.clone(), e))?,
+            // A surface whose shape cannot be warped is left out, not the whole output.
+            let Some(mesh) = room
+                .as_ref()
+                .map(|r| Arc::clone(&r.1))
+                .or_else(|| cache.surface_warp(&s.id, &s.warp, mesh_density))
+            else {
+                continue;
             };
             if !s.masks.is_empty() {
                 let mut sz = surface_mask_size(&mesh, width, height);
@@ -452,11 +537,8 @@ impl Scene {
                 masked_slots.push(pending.len());
                 mask_sizes.push(sz);
             }
-            let source_id = room
-                .as_ref()
-                .map_or_else(|| s.source.clone(), |r| r.0.to_string());
             let source_map = s.source_quad.and_then(|q| cache.source_map(&s.id, q));
-            pending.push((s, mesh, frame, source_id, source_map));
+            pending.push((s, mesh, frame, turn, source_map));
         }
         fit_mask_budget(&mut mask_sizes, MASK_BUDGET_BYTES);
         let mut slot_sizes = vec![(1, 1); pending.len()];
@@ -464,19 +546,25 @@ impl Scene {
             slot_sizes[slot] = sz;
         }
         let mut draws = Vec::with_capacity(pending.len() + 1);
-        for ((s, mesh, frame, source_id, source_map), sz) in pending.into_iter().zip(slot_sizes) {
-            draws.push(SurfaceDraw {
+        for ((s, mesh, frame, turn, source_map), sz) in pending.into_iter().zip(slot_sizes) {
+            let placed = project.placed(s, (width, height), (frame.width, frame.height));
+            let mut draw = SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
                 frame: Arc::clone(frame),
-                source_id,
+                source_id: turn.now.to_string(),
                 opacity: s.opacity.clamp(0.0, 1.0),
                 level: s.level.clamp(0.0, 1.0),
+                tint: [1.0; 3],
                 blend_mode: s.blend_mode,
-                crop: s.crop,
+                crop: placed.crop,
                 source_map,
+                edge: placed.edge,
                 mask: cache.get_sized(&s.id, &s.masks, sz),
-            });
+            };
+            let next = coming_in(project, sources, s, &turn, (width, height), &mut draw);
+            draws.push(draw);
+            draws.extend(next);
         }
         if let Some(kind) = output.overlay.filter(|_| overlays) {
             draws.push(SurfaceDraw {
@@ -488,22 +576,15 @@ impl Scene {
                 source_id: format!("overlay:{kind:?}:{width}x{height}"),
                 opacity: 1.0,
                 level: 1.0,
+                tint: [1.0; 3],
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
                 source_map: None,
+                edge: None,
                 mask: MaskRaster::shared_unit_full(),
             });
         }
-        let mut post = Post {
-            blend: output.blend,
-            color: output.color,
-            master: project.master,
-            blackout: project.blackout,
-        };
-        if project.night_mode.enabled {
-            let clean = project.night_mode.sanitised();
-            night_filter::apply_night_to_post(&mut post, clean.warmth, clean.max_luminance);
-        }
+        let post = Post::for_output(project, output);
         Ok(Self {
             output_id: output_id.to_string(),
             width,
@@ -514,6 +595,33 @@ impl Scene {
             tile: crate::tile::current(),
         })
     }
+}
+
+/// The picture that is coming in over `draw` on surface `s`, whose pictures take turns, while
+/// one changes into the next; `draw` goes down as it comes up.
+fn coming_in(
+    project: &Project,
+    sources: &SourceSet,
+    s: &Surface,
+    turn: &Turn<'_>,
+    output: (u32, u32),
+    draw: &mut SurfaceDraw,
+) -> Option<SurfaceDraw> {
+    let next = turn.next.filter(|_| turn.change > 0.0)?;
+    let frame = sources.frame(next)?;
+    let placed = project.placed(s, output, (frame.width, frame.height));
+    let over = SurfaceDraw {
+        // Its own name, so a renderer keeps the two apart.
+        id: format!("{}+next", s.id),
+        frame: Arc::clone(frame),
+        source_id: next.to_string(),
+        opacity: draw.opacity * turn.change,
+        crop: placed.crop,
+        edge: placed.edge,
+        ..draw.clone()
+    };
+    draw.opacity *= turn.hold(s.blend_mode == BlendMode::Normal);
+    Some(over)
 }
 
 impl Scene {
@@ -551,9 +659,11 @@ impl Scene {
             source_id: "camera-dot".into(),
             opacity: 1.0,
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask: MaskRaster::shared_unit_full(),
         });
     }
@@ -598,9 +708,11 @@ impl Scene {
             source_id: format!("flash:{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]),
             opacity: strength.min(1.0),
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: BlendMode::Add,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask,
         };
         let at = self
@@ -632,6 +744,16 @@ impl Scene {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "scene_warp_tests.rs"]
+mod warp_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "scene_turns_tests.rs"]
+mod turns_tests;
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]
@@ -768,8 +890,9 @@ mod tests {
         if let WarpKind::Quad(q) = &mut p.surfaces[0].warp {
             q.corners[1] = q.corners[0];
         }
-        let err = Scene::build(&p, "left", &s, 4).unwrap_err();
-        assert!(err.to_string().starts_with("surface \"wall-left\""));
+        // A surface whose corners cannot be warped is left out; the projector still draws.
+        let left = Scene::build(&p, "left", &s, 4).unwrap();
+        assert!(left.draws.iter().all(|d| d.id != "wall-left"));
         p.outputs[0].width = 0;
         p.surfaces[0].warp = WarpKind::default();
         assert_eq!(Scene::build(&p, "left", &s, 4).unwrap().width, 1);

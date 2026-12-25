@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/game/mod.rs, crates/lumap-sources/src/shape.rs, crates/lumap-app/src/editor/panels/inspectors.rs]
-depends: [straight-on-by-the-rooms-own-edges, know-what-kind-of-room-it-is]
+depends: [know-what-kind-of-room-it-is, depth-from-one-scan]
 added: 2026-12-15
 ---
-
 Where the two plans differ: two things of known size that agree may set an 'about' size with its
 error shown; one typed length always wins; nothing prints a centimetre unless the scan says its
 scale is known.
@@ -39,7 +38,7 @@ How:
 8. Say "about" over 2 % error. Under 2 votes, or one under 70 % sure: shapes only, no size.
 Files: new `crates/lumap-vision/src/calib/size.rs` with the list as a small table;
 `crates/lumap-session/src/scan/calib.rs`; stage seven's `real` field.
-Needs: `depth-from-one-scan` or `straight-on-by-the-rooms-own-edges`; `names-a-person-would-use`
+Needs: `depth-from-one-scan` or `straight-on-by-the-rooms-own-edges` (done); `names-a-person-would-use`
 and `small-parts-by-rule`. Gives: cm to all.
 Risk and fallback: a cupboard door taken for a door: the floor and the checks catch one wrong
 vote, not two that agree by chance; show which things were used ("from the light switch and the
@@ -106,6 +105,32 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-sources/src/shape.rs`, `crates/lumap-core/src/game/mod.rs`, `crates/lumap-core/src/project/mod.rs`, `crates/lumap-app/src/editor/panels/inspectors.rs` are named by the task; `crates/lumap-vision/src/room_model/` exists (it holds `round.rs` and `model.rs`), so `room_model/size.rs` has a home. `crates/lumap-vision/src/calib/` exists (it holds `directions.rs`), so `calib/size.rs` has a home; `crates/lumap-session/src/scan/calib.rs` is not found: it would be new.
+
+## UI/UX
+
+- Where a size shows: on a surface's inspector (Design) under its name, and on the found thing's row after a scan. Words first, numbers for those who want them: "Door, about 76 x 198 cm" and, in the hover or details, "plus or minus 3 %, from the light switch and the door".
+- "About" whenever the error is over 2 %. With no scale known, no centimetre is printed anywhere: shapes only ("a little taller than wide", or the ratio for an expert).
+- Units: centimetres by default; inches where Windows' region uses them, with a choice in Settings. Never mix.
+- The one question, asked once, optional, never in the way: on the scan's results, a quiet line "Tell lumap one real size and it will know them all." *Type a size*. Then: pick a thing by clicking it on the photo, a field "How wide is it?" with the unit beside it. Wrong input: "Type a number, for example 82". A typed size always wins and can be changed or removed; one undo step.
+- When two guesses disagree: "lumap is not sure of the size: the door says one thing and the switch another." *How tall is this door?* Never a silent pick.
+- Per surface: *Real shape* (default) or *As seen from the camera*, a choice with an accessible name and one undo step; old shows keep what they showed.
+- "The A4 sheet" way: "Hold a sheet of A4 paper flat on the wall for a second." then "Got it." or "lumap did not see the sheet. Hold it flat, in the projector's light."
+- Accessible names for the size field and its unit; all by keyboard. Sizes never appear on the projector. Nothing is measured during a live show.
+- Guide: `docs/rig/scan.md` (sizes after a scan), `docs/design/surfaces.md` (real shape), `docs/reference/project-file.md` (the optional `real` field: no schema bump if optional). `docs/terms.json`: "about", "real shape". CHANGELOG under Added.
+
+## Split when taken
+
+The file holds two plans. (1) "True shape, and sizes in centimetres": the optional `real` on a surface, shape from the plane, `shown_aspect` and `rectified_aspect` using it, the per-surface choice, and one typed size setting the scale. (2) "Centimetres by vote": known things proposing a scale, the vote, the one question. Do (1) first: it gives (2) somewhere to put its answer and is useful alone.
+
+## Test that drives the real way in
+
+A UI test types one width on a fake scan's results and reads "76 x 198 cm" on another surface's inspector; a core test loads an old show with no `real` and saves it unchanged.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -117,6 +142,8 @@ on it. Found on 2026-12-15.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-sizes-in-centimetres.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs depth-from-one-scan; added to depends.

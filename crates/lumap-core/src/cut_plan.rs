@@ -312,6 +312,8 @@ mod tests {
                     bpm: 120.0,
                     bars: vec![0.0, 2.0, 4.0, 6.0],
                     energy: vec![0.2, 0.5, 1.4, 0.9],
+                    per_bar: 0,
+                    ..Song::default()
                 },
                 // A song that was not heard has no bars.
                 Song {
@@ -326,6 +328,8 @@ mod tests {
                     bpm: 60.0,
                     bars: vec![20.0, 24.0],
                     energy: vec![0.4, 0.6],
+                    per_bar: 0,
+                    ..Song::default()
                 },
             ],
         };

@@ -3,6 +3,19 @@ use super::*;
 use lumap_core::warp::Quad;
 use lumap_vision::{Gray, Rgba};
 
+/// Camera points carried through `plane` to the projector's picture, 0 to 1.
+fn corners_to_norm(
+    plane: &lumap_core::geom::Homography,
+    cam: [Vec2; 4],
+    pw: f64,
+    ph: f64,
+) -> [[f64; 2]; 4] {
+    cam.map(|c| {
+        let p = plane.map(c).unwrap();
+        [p.x / pw, p.y / ph]
+    })
+}
+
 fn surface(output: &str, x0: f64, x1: f64) -> Surface {
     let mut s = lumap_core::project::demo_project().surfaces[0].clone();
     s.output = output.into();
@@ -177,12 +190,10 @@ fn snap_surface_to_edges_pulls_outline_3px_off_back_to_edge() {
     ];
     let mut s = s0;
     s.warp = WarpKind::Quad(Quad {
-        corners: corners_to_norm(&plane, rough_cam, pw, ph)
-            .unwrap()
-            .map(|[x, y]| Vec2::new(x, y)),
+        corners: corners_to_norm(&plane, rough_cam, pw, ph).map(|[x, y]| Vec2::new(x, y)),
     });
 
-    let snapped_norm = snap_surface_to_edges(&scan, &s, 8.0).unwrap();
+    let snapped_norm = snap_surface_to_edges(&scan, &s, Some(8.0)).unwrap().corners;
     let snapped_cam: [Vec2; 4] =
         snapped_norm.map(|[x, y]| plane.unmap(Vec2::new(x * pw, y * ph)).unwrap());
     let truth = [
@@ -267,6 +278,34 @@ fn text_readability_prefers_sharp_dark_high_lift_over_washed_or_soft() {
             .unwrap()
             .washed
     );
+    // Each of the three is 64 px across, too narrow for a 48 px clock.
+    assert!(ranked.iter().all(|r| !r.fits), "{ranked:?}");
+    assert_eq!(
+        ranked[0].reason,
+        "sharp, bright, but no flat and clear part is big enough for text you can read from \
+         across the room"
+    );
+}
+
+#[test]
+fn a_big_surface_and_a_small_one_are_ranked_by_whether_text_fits() {
+    let mut scan = crate::scan::leaning_scan("wall");
+    let (w, h) = (scan.white.width, scan.white.height);
+    scan.sharp = Rgba::from_fn(w, h, |_, _| [95, 90, 98, 100]);
+    let mut big = surface("wall", 0.4, 0.95);
+    big.id = "big".into();
+    let mut small = surface("wall", 0.05, 0.15);
+    small.id = "small".into();
+    let mut store = super::super::ScanStore::default();
+    store.put(scan);
+    let ranked = rank_surfaces_for_text(&store, &[small, big]);
+    assert_eq!(ranked[0].surface_id, "big", "{ranked:?}");
+    assert!(ranked[0].fits && !ranked[1].fits, "{ranked:?}");
+    assert_eq!(
+        ranked[0].reason,
+        "sharp, bright, with room for text you can read from across the room"
+    );
+    assert!(!ranked.iter().any(|r| r.reason.contains('%')));
 }
 
 #[test]

@@ -735,15 +735,38 @@ fn snippet_problems(file: &str, text: &str) -> Vec<String> {
 /// The writing guide: it quotes the forms the others may not use, and example labels.
 const STYLE_GUIDE: &str = "docs/STYLE.md";
 
+/// The part of the README whose names are not looked up yet: it still has labels that are gone
+/// (to-do `docs-dead-labels-and-the-list-that-excuses-them`). Delete this once they are put right.
+const README_UNREAD: &str = "## Two-minute start";
+
+/// `text` with the lines of the section under `heading` emptied, so that the others keep their
+/// numbers.
+fn without_section(text: &str, heading: &str) -> String {
+    let mut inside = false;
+    let mut out = String::with_capacity(text.len());
+    for line in text.lines() {
+        if line.starts_with("## ") {
+            inside = line == heading;
+        }
+        if !inside {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
+}
+
 /// Every `.rs` file under `dir`, read, and the phone remote's page and scripts (`.html`, `.js`),
-/// whose labels are in their text rather than in Rust string literals.
+/// whose labels are in their text rather than in Rust string literals. Tests are left out: a name
+/// that only a test still says is on no screen.
 fn rust_sources(dir: &Path, out: &mut Vec<(bool, String)>) -> anyhow::Result<()> {
     for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let path = entry?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if name == "target" || labels::is_for_tests(&name) {
+            continue;
+        }
         if path.is_dir() {
-            if path.file_name().is_some_and(|n| n == "target") {
-                continue;
-            }
             rust_sources(&path, out)?;
         } else if path
             .extension()
@@ -751,14 +774,20 @@ fn rust_sources(dir: &Path, out: &mut Vec<(bool, String)>) -> anyhow::Result<()>
         {
             let text = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
-            out.push((path.extension().is_some_and(|e| e == "rs"), text));
+            let rust = path.extension().is_some_and(|e| e == "rs");
+            let text = if rust {
+                labels::without_tests(&text)
+            } else {
+                text
+            };
+            out.push((rust, text));
         }
     }
     Ok(())
 }
 
-/// Interface names the user documents emphasise that the code does not have.
-fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
+/// The strings of the app and the phone remote, ready to look names up in.
+fn app_strings(root: &Path) -> anyhow::Result<labels::Strings> {
     let mut sources = Vec::new();
     rust_sources(&root.join("crates"), &mut sources)?;
     let mut strings = labels::Strings::new(
@@ -768,14 +797,37 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
             .map(|(_, text)| text.as_str()),
     );
     for (_, text) in sources.iter().filter(|(rust, _)| !*rust) {
-        strings.add_text(&strip_tags(text));
+        strings.add_text(text);
+        // Two elements side by side are two texts.
+        strings.add_text(&strip_tags(&text.replace('<', " <")));
     }
+    Ok(strings)
+}
+
+/// Interface names the README and the user documents emphasise that the code does not have, and
+/// the names `docs/ordinary-names.txt` excuses that the app no longer says.
+fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
+    let strings = app_strings(root)?;
     let mut problems = Vec::new();
+    let mut run_in = Vec::new();
     for file in docs {
-        if file.starts_with("docs/") && is_ext(file, "md") && file != STYLE_GUIDE {
-            problems.extend(labels::missing_labels(file, &read(root, file)?, &strings));
+        let guide = file.starts_with("docs/") && file != STYLE_GUIDE;
+        if is_ext(file, "md") && (guide || file == "README.md") {
+            let mut text = read(root, file)?;
+            if !guide {
+                text = without_section(&text, README_UNREAD);
+            }
+            problems.extend(labels::missing_labels(file, &text, &strings));
+            run_in.extend(labels::run_in_headings(&text));
         }
     }
+    let ordinary = read(root, crate::site_docs::ORDINARY)?;
+    problems.extend(labels::stale_ordinary(
+        crate::site_docs::ORDINARY,
+        &ordinary,
+        &strings,
+        &run_in,
+    ));
     Ok(problems)
 }
 
@@ -815,6 +867,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         &read(root, "docs/platforms.json")?,
         &rules,
     )?);
+    problems.extend(crate::adrs::check(root)?);
     Ok(problems)
 }
 

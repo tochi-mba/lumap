@@ -5,7 +5,7 @@ use crate::editor::panels::steps::game::{
 };
 use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
 use crate::editor::panels::steps::game_kit::{
-    role_label, GAME_KIT, KIT_CLOSE, KIT_EXPORT, KIT_HDRP, KIT_TITLE,
+    role_label, GAME_KIT, KIT_CLOSE, KIT_EXPORT, KIT_HDRP, KIT_TITLE, KIT_TOUCHDESIGNER,
 };
 use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
@@ -63,10 +63,11 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_ki
     click(&mut h, KIT_CLOSE);
     assert!(h.state().panels.game_kit.is_none());
 
-    // Untick HDRP, make the logo a portal, export: stage.json v2, the template, the baked warps
+    // Untick HDRP and TouchDesigner, make the logo a portal, export: stage.json v2, the template, the baked warps
     // and the chosen starter packs land in the folder FakeDialogs picks.
     click(&mut h, GAME_KIT);
     click(&mut h, KIT_HDRP);
+    click(&mut h, KIT_TOUCHDESIGNER);
     click(&mut h, &role_label("logo"));
     click(&mut h, "portal");
     assert_eq!(h.state().editor.project.game.surface_role("logo"), "portal");
@@ -85,6 +86,7 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_ki
         assert!(dir.path().join(rel).is_file(), "{rel} missing");
     }
     assert!(!dir.path().join("unity/hdrp").exists());
+    assert!(!dir.path().join("touchdesigner").exists());
     let json = std::fs::read_to_string(dir.path().join("stage.json")).unwrap();
     assert!(json.contains("\"portal\""));
     assert!(h.state().panels.game_kit.is_none());

@@ -1,58 +1,123 @@
 ---
-updated: 2026-12-18
-related: [when-something-fails.md, console.md, music.md, ../reference/troubleshooting.md]
+updated: 2026-12-22
+related: [go-live-check.md, when-something-fails.md, console.md, cues.md, ../developers/film-kit.md]
 ---
 # Go live
 
 Check the show, lock the editor and open the projectors.
 
-## The check and show mode
-
-**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and - for a scanned show - a white/black camera check, started by opening this sheet and never by opening a show, that confirms no projector moved since its scan (offering *Check position* or *Re-align*; in bright daylight, or with somebody in the light, it says that it cannot tell and holds nothing up), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. The check also says when blackout is on, the master is at 0, a picture or film a surface shows is missing on the disk, the ambient sound has no player, OSC would not listen, MIDI is mapped but not connected, Eco is on, or one of several cameras sends no picture. `F10` opens the same check and, pressed again, goes live; `lumap show project.lumap.toml` starts live. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and edits not saved yet are kept as a draft. Going live does not change the screen: the Perform console stays, under a **LIVE LOCK** bar. Its safety bus keeps **GO** (with an optional *GO guard* that ignores a doubled press), **Back**, **Stop all**, the countdown with **Cancel countdown** and *GO NOW*, the fade bar, **Blackout**, **Master**, **Music level** and the VU meter (it meters what plays through lumap's own mixer, songs and ambient sound alike; the music level, a blackout's mute and a pause reach a song while it plays. Only when the mixer cannot open a sound output do songs fall back to one ffplay each, with no meter and a level that changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), **Record show** and **Wall Sim** on the LIVE LOCK bar, **Ambient & sound**, the playlist, the **Setlist** and the collapsible **Phone remote** QR on the right, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens. Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `M` (mute the ambient sound), `R` (record), `?`, `Ctrl+S`, and double-`Escape` (`F10`, `Ctrl+K` and undo wait for the unlock) (or two taps on **Unlock editor**) to unlock. The window's own X opens an **"A show is running"** confirmation offering **Stop show & close**, **Keep running**, and **Don't ask again while a show is running** (which turns on **Settings -> Live shows -> Allow closing while a show is running**). Pressing X again within three seconds still exits right away; unsaved changes are prompted afterwards either way.
-
 ## In short
 
-**Go live** (or `F10`) opens *Before you go live*: one line per thing the show needs, each ticked
-or with a button that fixes it, some of which take you to the workspace where the fix is. When all
-are ticked the button is *Go live now*; otherwise it is *Go live anyway* (the lines are advice).
-*Not yet* closes it. With the check open, `F10` again goes live. What it checks is above.
+1. Press **Go live** in the top bar, or `F10`. A sheet lists what the show needs.
+2. Press the button beside a line that is not ticked, to put it right.
+3. Press **Go live now**, or `F10` again.
 
-Going live opens every projector that is on in the show and turns Perform into the live console,
-under a **LIVE LOCK** bar with the show's name (and *Eco* or *Pad low* when power saving is on).
+To stop, press `Escape` twice within two seconds.
 
-What stays live:
+The sheet is called *Before you go live*, or *Ready to go live* when every line is ticked. The
+lines are advice: when some are not ticked the button says **Go live anyway**, and it always works.
+**Not yet** closes the sheet.
 
-- the safety bus: GO, Back, Stop all, the countdown, Blackout, Master and Music level;
-- the cue list on the left: each cue's *GO* works, but *Locked while live: GO a cue here.
-  Storing and editing wait for the unlock.*;
-- the right-hand console: *Ambient & sound* with *Ambient level*, the *Playlist* of songs (read
-  only), the *Setlist*, and *Phone remote* (its address, PIN and QR code, or *Start remote*);
-- **Record show** (`R`, twice to stop) and **Wall Sim** on the lock bar;
-- the keys `Space`, `B`, `A`, `M`, `R`, `?` and `Ctrl+S`.
+## Before you go live
 
-What is locked: everything else. The *GO guard* says *Locked while the show is live*, the health
-pills are no longer buttons, the Layers tab, the Show and Control tabs and the workspaces are
-gone, and `Ctrl+K`, `F10`, the number keys, Undo, Open, New and Save as do nothing. The middle
-of the screen shows every projector's picture, large; if none is on it says *No projector is on*.
+The sheet has one line for each thing the show needs. lumap shows only the lines that matter for your
+show: the camera lines come with a scanned room, the film line with a film, and so on. The ones that
+need you come first, most with a button that puts them right.
 
-**Unlock editor**: press `Escape` twice within two seconds (the bar says *Press Escape again
-within 2s to unlock the editor* after the first), or tap *Unlock editor* and then *Tap again to
-unlock editor*. The projectors stay open and the show keeps playing; you are back in the
-workspace you went live from.
+[The go-live check](go-live-check.md) has every line, what it means and what its button does.
+
+## What happens when you go live
+
+- Editing is locked, so nobody can move a surface by mistake.
+- Every projector that is on opens on its display. One that is off opens black if it has a display to
+  itself, so a cue can light it later. If not, it stays dark, and the status line says so.
+- Test patterns and guide lines come off the wall.
+- Unsaved edits are written to a draft.
+- [Perform](console.md) stays on the screen, under the **LIVE LOCK** bar.
+
+You can also start live from a terminal, with `lumap show project.lumap.toml`.
+
+## The live console
+
+- **The LIVE LOCK bar**, at the top: the show's name, **Put it back** for a bumped projector,
+  **Record show**, **Practice wall** and **Unlock editor**.
+- **The safety bus:** **GO**, **Back**, **Stop all**, the countdown, the clock, the fade bar,
+  **Blackout**, **Master**, **Music level** and the sound meter. The [console page](console.md) explains
+  each.
+- **The health pills:** projector, camera, MIDI, OSC, remote, sound and power. Under them is the last
+  message from a controller, so you can see a fader arrive.
+- **On the left:** the cues. **GO** or **Play** on one works. Storing and editing wait for the unlock.
+- **In the middle:** the picture of every projector, large.
+- **On the right:** **Ambient & sound**, **Ambient level**, a button for each
+  [big moment](../design/room-effects.md#big-moment-now) on the wall, the songs, the **Setlist** and
+  the phone remote with its QR code.
+- **At the bottom:** how many projector windows are open, and *Smooth* or how many pictures were missed.
+
+## Keys that work while live
+
+| Key | What it does |
+|---|---|
+| `Space` | GO: fades to the next cue |
+| `B` | Blackout on and off. The songs and the ambient sound go silent with it, and run on |
+| `A` | The ambient scene now, or away, when the show has one |
+| `M` | The ambient sound on and off. The songs play on. The change is kept in the show |
+| `R` | Starts a recording. Press it twice to stop one |
+| `E` | [Big moment now](../design/room-effects.md#big-moment-now) |
+| `?` | The list of shortcuts |
+| `Ctrl+S` | Saves the show |
+| `Ctrl+Shift+M` | The practice wall, on and off |
+| `Ctrl+Z` | Brings back paint that was just wiped, and nothing else |
+| `Escape` twice | Leaves show mode |
+
+`F10`, `Ctrl+K`, the number keys, New, Open and Save as wait for the unlock. While one of lumap's own
+games runs, the game has the keys: `R` starts it again and `Space` launches. `B`, `?`, `Escape`,
+`Ctrl+S` and `Ctrl+Shift+M` still work as above. `A`, `M` and `E` do not, and `R` does not record.
+
+The keys act when lumap's own window is in front. When a projector window is in front, only `Space`,
+`B` and `Escape` work.
+
+## Leave show mode
+
+Press `Escape` twice within two seconds. Or press **Unlock editor**, then
+**Tap again to unlock editor**.
+
+The projectors stay open and the show plays on. You are back in the editor.
+
+If you press the window's own X, lumap asks: *A show is running*. **Keep running** goes back.
+**Stop show & close** ends it. X pressed again within three seconds closes at once. To never be asked,
+tick **Allow closing while a show is running** in Settings.
+
+## What is saved while live, and what is not
+
+| What was changed during the show | Is it kept? |
+|---|---|
+| A projector's own settings, from a phone or a controller: brightness, blend widths | Yes, by itself, about two seconds after the last change |
+| The ambient scene and its sound, also with `M` | Yes, by itself |
+| Automation rules | Yes, by itself |
+| Master, Blackout, Music level, a surface's opacity | No, unless you save, during the show or after it |
+| Edits you made before you went live and did not save | They wait in the draft until you save |
+
+This needs a show that has a file. In one that was never saved, `Ctrl+S` gives it one without asking.
+
+**Warning:** before you save, lift the **Blackout** and bring **Master** back up. A save writes them as they are at that
+moment, so the show would open dark the next time.
 
 ## The displays stay on
 
-While a projector window is open, in show mode or not, lumap holds the computer's displays on:
-a show that runs on cues, OSC, MIDI or the phone remote is not blacked out when the system's
-"turn off the display" minutes run out, and the computer does not lock itself in the middle of
-it. The hold ends when the last projector window closes. This works on Windows and macOS; on
-Linux turn screen blanking off yourself for the show. A lock that a company policy forces after
-a fixed time is not lumap's to prevent.
+While a projector window is open, lumap keeps the displays from going to sleep and the computer from
+locking itself. This works on Windows and macOS. On Linux, turn screen blanking off yourself. A lock
+that a company forces after a fixed time is not lumap's to prevent.
 
-## Show clock and buffer wait
+## If the computer sleeps
 
-In live shows with a soundtrack, audio is the authoritative clock for cues and surface videos
-(see [Music](music.md)). Choose **Keep audio and video locked (wait on buffer)** (default) to
-hold both sides smoothly if either stalls (with a `12 ms` micro-fade pause and an `8 s` safety
-timeout), or **Never pause audio (live DJ)** to keep music playing while a stalled video catches
-up and re-seeks.
+A lid closed by mistake does not run the show without you. While the computer sleeps, or something holds
+lumap up for more than two seconds, the show stands still. Then it goes on from where it was: the look,
+the film, the fade, the song and any countdown. The status line says for how long nothing was drawn.
+
+What belongs to a time of day keeps to the clock: clocks on the wall, quiet hours and timed rules. A
+computer screen shown on the wall is covered when the computer wakes. Uncover it when you want it seen.
+
+To move on, press **GO**, or drag **Show position** to where the show should be.
+
+If something else goes wrong, see [When something fails in a show](when-something-fails.md). For a film
+made in another program, see [The film kit](../developers/film-kit.md).

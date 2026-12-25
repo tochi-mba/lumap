@@ -1,6 +1,12 @@
 //! Room-persistent ambient layer (`ambient-room.toml`) so the room's ambient scene survives
 //! a new show, opening another show (unless it defines its own ambient pieces) and restarting
 //! the app. Every committed edit to the scene writes the file; the app reads it at start.
+//!
+//! A file that cannot be read is set aside, never written over, and the room comes back as it was
+//! at the last good start (`ambient-room.last.toml`); the person is told (`room_health.rs`).
+
+#[path = "room_health.rs"]
+mod room_health;
 
 use super::Editor;
 use lumap_core::cast_rules::{read_cast_rules_config, write_cast_rules_config, CastRulesConfig};
@@ -8,7 +14,7 @@ use lumap_core::focus::{read_focus_config, write_focus_config, FocusConfig};
 use lumap_core::follower::FollowerConfig;
 use lumap_core::memory_pins::MemoryPinsConfig;
 use lumap_core::night::NightModeConfig;
-use lumap_core::project::{Ambient, Output, Project, Source, SourceKind, Surface, OWN_SOURCE};
+use lumap_core::project::{Ambient, Output, Project, Source, Surface, OWN_SOURCE};
 use lumap_core::spatial_menu::{
     read_spatial_menu_config, read_wall_buttons_config, write_spatial_menu_config,
     write_wall_buttons_config, SpatialMenuConfig, WallButtonsConfig,
@@ -113,11 +119,9 @@ fn push_unique_source(project: &Project, source_id: &str, sources: &mut Vec<Sour
         if !sources.iter().any(|s| s.id == src.id) {
             sources.push(src.clone());
         }
-        if let SourceKind::RoomView { content } = &src.kind {
-            if let Some(inner) = project.source(content) {
-                if !sources.iter().any(|s| s.id == inner.id) {
-                    sources.push(inner.clone());
-                }
+        for inner in project.sources.iter().filter(|s| src.kind.shows(&s.id)) {
+            if !sources.iter().any(|s| s.id == inner.id) {
+                sources.push(inner.clone());
             }
         }
     }
@@ -329,17 +333,105 @@ impl RoomAmbient {
     }
 }
 
+/// What the room file holds.
+enum Kept {
+    /// There is none.
+    Nothing,
+    /// The room.
+    Room(Box<RoomAmbient>),
+    /// Something that is not a room.
+    Broken,
+    /// It is there and the system will not give it.
+    Refused(std::io::Error),
+}
+
+impl Kept {
+    fn read(path: &Path) -> Self {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::Nothing,
+            Err(e) => return Self::Refused(e),
+        };
+        String::from_utf8(bytes)
+            .ok()
+            .and_then(|raw| {
+                let raw = lumap_core::project::widget::repair_widget_sources(&raw);
+                toml::from_str(&raw).ok()
+            })
+            .map_or(Self::Broken, |room| Self::Room(Box::new(room)))
+    }
+}
+
+/// The room as it was at the last good start, beside the room file.
+fn last_good(path: &Path) -> PathBuf {
+    path.with_extension("last.toml")
+}
+
+/// Where a room file that cannot be read is put.
+fn unreadable(path: &Path) -> PathBuf {
+    path.with_extension("unreadable.toml")
+}
+
 impl Editor {
+    /// The room kept in `path`. One that cannot be read is set aside and the last good one
+    /// taken, with a word to the person; `true` when the file may be written from now on.
+    fn read_room_file(&mut self, path: &Path) -> (Option<RoomAmbient>, bool) {
+        let what = match Kept::read(path) {
+            Kept::Nothing => return (None, true),
+            Kept::Room(room) => {
+                // Safety alert sources have a place of their own on this computer.
+                let mut copy = room.clone();
+                copy.focus.safety_sources.clear();
+                if let Err(e) = copy.save_to_path(&last_good(path)) {
+                    log::debug!("no copy of the room's scene: {e}");
+                }
+                return (Some(*room), true);
+            }
+            Kept::Broken => std::fs::rename(path, unreadable(path)).map(|()| {
+                format!(
+                    "The room's saved scene was damaged. The damaged file is kept as {}",
+                    unreadable(path).display()
+                )
+            }),
+            Kept::Refused(e) => Err(e),
+        };
+        let free = what.is_ok();
+        let what = what.unwrap_or_else(|e| {
+            format!(
+                "The room's saved scene cannot be opened ({e}), so changes to the room are not \
+                 kept. Close whatever holds {} and start lumap again",
+                path.display()
+            )
+        });
+        let last = RoomAmbient::load_from_path(&last_good(path));
+        let then = if last.is_some() {
+            "The room is as it was when lumap last started well."
+        } else {
+            "There is no earlier copy: choose an Atmosphere to begin again."
+        };
+        let says = format!("{what}. {then}");
+        log::warn!("ambient room: {says}");
+        self.status.clone_from(&says);
+        self.rules.watch.room_note = Some(says);
+        (last, free)
+    }
+
     /// Carries the previous editor's room ambient scene onto a newly opened show if the opened show
     /// defines no ambient pieces of its own. The room file goes with it.
     pub fn preserve_room_ambient_from(&mut self, previous: &Self) {
         if self.room_file.is_none() {
             self.room_file.clone_from(&previous.room_file);
         }
-        let Some(room) = RoomAmbient::capture(&previous.project) else {
-            return;
-        };
-        self.take_room_ambient(&room);
+        if self.rules.watch.room_note.is_none() {
+            let note = &previous.rules.watch.room_note;
+            self.rules.watch.room_note.clone_from(note);
+        }
+        if let Some(room) = RoomAmbient::capture(&previous.project) {
+            self.take_room_ambient(&room);
+        }
+        // The last show's loops ended with it: the ones this show has (its own, or the room's
+        // it has just taken in) play now.
+        self.sync_soundboard_audio();
     }
 
     /// Puts `room` into this show when it has no ambient pieces of its own: what a new show,
@@ -376,8 +468,11 @@ impl Editor {
     /// Keeps the room's ambient scene in `path` from now on, and takes the one kept there into
     /// this show when it has none of its own. The app calls it once at start.
     pub fn use_room_file(&mut self, path: PathBuf) -> bool {
-        let kept = RoomAmbient::load_from_path(&path);
-        self.room_file = Some(path);
+        let (kept, free) = self.read_room_file(&path);
+        self.room_file = free.then_some(path);
+        if let Some(room) = &kept {
+            self.offer_safety_sources(&room.focus.safety_sources);
+        }
         kept.is_some_and(|room| self.take_room_ambient(&room))
     }
 
@@ -387,6 +482,11 @@ impl Editor {
         let Some(path) = self.room_file.clone() else {
             return;
         };
+        // An older lumap's safety alert sources are kept on this computer before they leave it.
+        let listed = RoomAmbient::load_from_path(&path).map(|r| r.focus.safety_sources);
+        if !self.offer_safety_sources(&listed.unwrap_or_default()) {
+            return;
+        }
         let room = RoomAmbient::capture(&self.project).unwrap_or_default();
         if let Err(e) = room.save_to_path(&path) {
             log::warn!("ambient room: {e}");
@@ -400,7 +500,7 @@ impl Editor {
 mod tests {
     use super::*;
     use crate::state::ambient::{Content, Put};
-    use lumap_core::project::{demo_project, ClockFace};
+    use lumap_core::project::{demo_project, ClockFace, SourceKind};
 
     fn put_clock(surface: &str, id: &str) -> Put {
         Put {
@@ -501,6 +601,52 @@ mod tests {
         assert!(empty.ambient.pieces.is_empty() && !empty.ambient.enabled);
         let mut again = Editor::new(demo_project(), None);
         assert!(!again.use_room_file(file));
+    }
+
+    #[test]
+    fn a_damaged_room_file_is_set_aside_and_the_last_good_room_comes_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("ambient-room.toml");
+        let mut e = Editor::new(demo_project(), None);
+        e.use_room_file(file.clone());
+        let target = e.project.surfaces[0].id.clone();
+        e.ambient_put(put_clock(&target, "hall-clock")).unwrap();
+        // A good start keeps a copy.
+        assert!(Editor::new(demo_project(), None).use_room_file(file.clone()));
+
+        // Bytes that are not text, as a disk that lost power leaves them.
+        std::fs::write(&file, [0_u8, 0xff, 0xfe, 0]).unwrap();
+        let mut hurt = Editor::new(demo_project(), None);
+        assert!(hurt.use_room_file(file.clone()));
+        assert_eq!(hurt.project.ambient.pieces[0].id, "hall-clock");
+        assert!(hurt.status.contains("damaged"), "{}", hurt.status);
+        assert!(hurt.room_health().iter().any(|l| l.contains("damaged")));
+        let aside = tmp.path().join("ambient-room.unreadable.toml");
+        assert_eq!(std::fs::read(&aside).unwrap(), [0_u8, 0xff, 0xfe, 0]);
+        // The next change is kept as ever, and the next start says nothing.
+        hurt.ambient_settings(|a| a.enabled = true);
+        let mut well = Editor::new(demo_project(), None);
+        assert!(well.use_room_file(file));
+        assert!(!well.room_health().iter().any(|l| l.contains("damaged")));
+        assert!(aside.exists());
+    }
+
+    #[test]
+    fn a_room_file_the_system_refuses_is_never_written_over() {
+        // A folder of its name is the refusal every system gives alike.
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("ambient-room.toml");
+        std::fs::create_dir(&file).unwrap();
+        let mut e = Editor::new(demo_project(), None);
+        assert!(!e.use_room_file(file.clone()));
+        assert_eq!(e.room_file, None);
+        let said = e.room_health().join(" ");
+        assert!(
+            said.contains("not") && said.contains("start lumap again"),
+            "{said}"
+        );
+        e.ambient_settings(|a| a.enabled = true);
+        assert!(file.is_dir());
     }
 
     #[test]

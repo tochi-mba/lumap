@@ -11,6 +11,13 @@ impl Editor {
         self.edit_even_live_named(false, None, f)
     }
 
+    /// Applies a repair the person asked for as one named undo step, also while live when no
+    /// show is running (the room idling in its ambient scene): putting a bumped projector's
+    /// picture back. Refused, like any edit, while a show runs.
+    pub fn edit_repair(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Project)) -> bool {
+        self.edit_even_live_named(true, Some(label.into()), f)
+    }
+
     /// Applies a structural edit as one named undo step.
     pub fn edit_named(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Project)) -> bool {
         self.edit_even_live_named(false, Some(label.into()), f)
@@ -67,14 +74,21 @@ impl Editor {
     }
 
     /// Undo the latest edit and reconcile all derived runtime state with the restored project.
+    /// What was changed live since stays as it is (see `undo_live.rs`).
     pub fn undo(&mut self) -> bool {
+        if self.wipe_is_newest() {
+            // Paint is part of what a show plays, not of what it is: its wipe can be undone live.
+            return self.bring_paint_back();
+        }
         if self.show_mode {
             return false;
         }
         self.stop_trying();
         let prev = self.project.clone();
-        let did = self.history.undo(&mut self.project);
+        let did = self.step_keeping_live(&prev, true);
         if did {
+            // Where the walkaround photos are is not an edit: only Save As moves them.
+            self.project.walkaround.clone_from(&prev.walkaround);
             self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
@@ -101,8 +115,10 @@ impl Editor {
         }
         self.stop_trying();
         let prev = self.project.clone();
-        let did = self.history.redo(&mut self.project);
+        let did = self.step_keeping_live(&prev, false);
         if did {
+            // Where the walkaround photos are is not an edit: only Save As moves them.
+            self.project.walkaround.clone_from(&prev.walkaround);
             self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
@@ -113,36 +129,96 @@ impl Editor {
         did
     }
 
+    /// Every scan folder name a step of the undo history holds, read from the steps
+    /// themselves (only whole-show steps change a projector's scan). `None` when there are redo
+    /// steps, which cannot be read: the caller then counts every folder named this session.
+    pub(crate) fn scans_in_history(&self) -> Option<Vec<String>> {
+        if self.history.redo_len() > 0 {
+            return None;
+        }
+        let mut names = Vec::new();
+        for i in 0..self.history.undo_len() {
+            let step = self.history.command_at(i)?;
+            if let Some(snap) = step.as_any().downcast_ref::<Snapshot>() {
+                for p in [&snap.before, &snap.after] {
+                    names.extend(p.outputs.iter().filter_map(|o| o.scan.clone()));
+                }
+            }
+        }
+        Some(names)
+    }
+
+    /// Every state of the show an undo or a redo step can bring back, rebuilt on copies of the
+    /// show (each undo step reverted in turn, each redo step applied in turn), whatever kind of
+    /// step it is, and both sides of every change on the undo-tonight list. `None` when a step
+    /// cannot be read.
+    pub(crate) fn shows_in_history(&self) -> Option<Vec<Arc<Project>>> {
+        let mut shows = Vec::new();
+        let mut back = self.project.clone();
+        for i in (0..self.history.undo_len()).rev() {
+            self.history.command_at(i)?.revert(&mut back);
+            shows.push(Arc::new(back.clone()));
+        }
+        let mut ahead = self.project.clone();
+        for i in (0..self.history.redo_len()).rev() {
+            self.history.redo_command_at(i)?.apply(&mut ahead);
+            shows.push(Arc::new(ahead.clone()));
+        }
+        for entry in &self.bus.tonight {
+            if let super::command_bus::TonightRevert::Project { before, after } = &entry.revert {
+                shows.push(Arc::clone(before));
+                shows.push(Arc::clone(after));
+            }
+        }
+        Some(shows)
+    }
+
+    /// True while a rule is being tried: the show it would put back is held aside.
+    pub(crate) fn trying_a_rule(&self) -> bool {
+        self.rules.tried.is_some()
+    }
+
     /// Reconciles transient editor runtime state after `self.project` transitions from `prev`
     /// (on undo, redo, structural edit, recovery, or ambient undo).
     pub fn reconcile_after_project_change(&mut self, prev: &Project) {
+        // First: a permission the restored project turns on without the person's tick is put
+        // back off before anything below can act on it.
+        self.keep_consents();
         self.prune_selection();
         self.keep_cue_places(prev);
         self.prune_cue_state();
         self.open_outputs
             .retain(|id| self.project.output(id).is_some());
 
-        if prev.sources != self.project.sources || prev.camera.device != self.project.camera.device
+        // With the new colours, not a frame after them: a borrowed one runs in, taken or undone.
+        self.tell_last_light();
+        if prev.sources != self.project.sources
+            || prev.camera.main_camera() != self.project.camera.main_camera()
         {
             self.reload_sources();
         } else {
             self.sources.sync(&self.project);
         }
 
-        let view_changed = prev.camera.view != self.project.camera.view;
-        let crop_changed = prev.camera.view.crop != self.project.camera.view.crop;
-        if view_changed && !crop_changed {
-            self.scans.reorient_all(self.project.camera.view);
-        }
         let outputs_scan_changed = prev.outputs.len() != self.project.outputs.len()
             || prev
                 .outputs
                 .iter()
                 .zip(&self.project.outputs)
                 .any(|(a, b)| a.id != b.id || a.scan != b.scan);
-        if crop_changed || outputs_scan_changed {
+        if outputs_scan_changed {
             let base = self.base_dir();
             self.scans.sync(&self.project, &base);
+        }
+        // Any camera's picture turned, flipped or cut another way: the scans follow it.
+        let camera = &self.project.camera;
+        let turned = prev.camera.view != camera.view
+            || camera.views.iter().any(|slot| {
+                let was = prev.camera.views.iter().find(|s| s.id == slot.id);
+                was.is_none_or(|was| was.view != slot.view)
+            });
+        if turned {
+            self.scans.follow_cameras(camera);
         }
 
         if prev.companion != self.project.companion
@@ -161,7 +237,10 @@ impl Editor {
             self.push_companion_render_state(self.sources.time());
         }
 
-        if prev.game != self.project.game {
+        // Undo and Redo of Game Mode bring the wall and the receiver along with the flag.
+        if prev.game.enabled != self.project.game.enabled {
+            self.follow_game_flag(self.project.game.enabled);
+        } else if prev.game != self.project.game {
             self.sync_game_source();
         }
 
@@ -295,17 +374,41 @@ mod tests {
 
     #[test]
     fn reconcile_syncs_scans_after_undo_redo_of_scan_path() {
+        // The scan loads on a thread: waits for it to land, and says why it did not load.
+        fn landed(e: &mut Editor) -> Option<String> {
+            for _ in 0..500 {
+                e.scans.receive();
+                if !e.scans.loading("left") {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(!e.scans.loading("left"), "the scan never finished loading");
+            e.scans.error("left").map(str::to_string)
+        }
         let dir = tempfile::tempdir().unwrap();
         let mut e = fake_editor();
         e.path = Some(dir.path().join("show.lumap.toml"));
-        e.edit_named("Set missing scan folder", |p| {
+        assert!(e.edit_named("Set missing scan folder", |p| {
             p.outputs[0].scan = Some("missing-scan".into());
-        });
-        // Even a nonexistent scan path registers a Failed slot under outputs[0].id in ScanStore.
-        assert!(e.scans.error("left").is_some() || e.scans.get("left").is_none());
+        }));
+        // A nonexistent scan folder is looked for, and fails with a reason under outputs[0].id.
+        assert!(e.scans.loading("left") || e.scans.error("left").is_some());
+        assert!(landed(&mut e).is_some(), "the missing scan has no error");
+        assert!(e.scans.get("left").is_none());
+
         assert!(e.undo());
         assert_eq!(e.project.outputs[0].scan, None);
         assert!(e.scans.error("left").is_none());
+        assert!(!e.scans.loading("left"));
+
+        assert!(e.redo());
+        assert_eq!(e.project.outputs[0].scan.as_deref(), Some("missing-scan"));
+        assert!(
+            landed(&mut e).is_some(),
+            "redo looked for the missing scan again"
+        );
+        assert!(e.scans.get("left").is_none());
     }
 
     #[test]
@@ -381,7 +484,11 @@ mod tests {
             paths.push(p);
         }
         e.selection = Selection::Output("left".into());
-        assert_eq!(e.add_files(&paths), 3);
+        let how = crate::state::dropped::Several::OneAfterAnother;
+        assert_eq!(
+            e.put_files(&paths, &crate::state::dropped::Place::Selected, how),
+            3
+        );
         assert_eq!(e.history.undo_len(), before_undo + 3);
         assert!(e.undo());
         assert_eq!(e.project.sources.len(), 2);

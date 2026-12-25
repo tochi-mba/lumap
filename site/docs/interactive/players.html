@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -192,8 +209,8 @@
 controller: orange, blue, green, pink, and others after that. What a game shows on the <a class="term" data-term="light-bar" href="../rig/controllers.html">light bar</a> (a
 hit, a win) shows on Player 1's controller too, also while the room has lamps.</p>
 <p>A built-in game takes up to eight players, the controllers in the first seats, each from its first
-press. Only <a class="term" data-term="room-breaker" href="each-game.html#room-breaker">Room Breaker</a> is for one. With more players than a game has places for, a line over the
-cards says who plays, and the others take over when a place is free. What the others do in each
+press. <a class="term" data-term="room-breaker" href="each-game.html#room-breaker">Room Breaker</a> is for one, and <a class="term" data-term="pass-it-on" href="each-game.html#pass-it-on">Pass it on</a> is one controller that goes round. With more players
+than a game has places for, a line over the cards says who plays, and the others take over when a place is free. What the others do in each
 game: <a href="each-game.html">the room games, one by one</a>.</p>
 <p>When every controller is a lamp or runs the show, nobody plays with one. The keyboard still does:
 the arrow keys and <kbd>Space</kbd>.</p>
@@ -214,16 +231,24 @@ is nobody's. One that is lost three times within a minute is not waited for agai
 and the controller is listed under <em>Not here now</em> until then. <em>Give its seat away</em> ends that at once.</p>
 <h2 id="phones-as-players">Phones as players <a class="heading-link" href="#phones-as-players" aria-label="Link to: Phones as players"><span aria-hidden="true">#</span></a></h2>
 <p>Up to <strong>eight players</strong> can also join straight from their phones by scanning the Game <a class="term" data-term="qr-code" href="phone-remote.html">QR code</a> in the
-<a class="term" data-term="phone-remote" href="phone-remote.html">Phone remote</a> (<code>Game</code> or <code>Guest</code> link). Each phone automatically claims the next
-free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
-touch pad for the running game with haptic taps, keeps its seat alive on heartbeat, and pauses or
-yields cleanly if the phone sleeps or disconnects. Only the host seat (or <em><a class="term" data-term="full-remote" href="phone-remote.html">Full remote</a></em>) can change
-round difficulty or restart an active round, and secret card/prompt games keep each seat's hand
-strictly private on that phone.</p>
+<a class="term" data-term="phone-remote" href="phone-remote.html">Phone remote</a> (<code>Game</code> or <code>Guest</code> link). Opening the page only watches: <strong>Play</strong> takes the next
+free seat and colour (using Seat 1 as host when no PC controller holds host rights) and gives a tailored
+touch pad for the running game with haptic taps, and keeps the seat until <strong>Leave game</strong>. When a
+phone goes quiet for three seconds (it slept, or lost the Wi-Fi), the game waits for it. A phone
+quiet for 20 seconds gives its seat back and the game goes on without it: the phone that has
+waited longest in the crowd takes that seat (a new phone takes it only when nobody is waiting),
+and the quiet phone, when it comes back, joins again as a new player in the next free seat
+(after its screen was off its person presses <strong>Play</strong> again). Between rounds a phone sends nothing and
+keeps its seat. When
+you pause the game yourself, no phone is timed out while it stays paused, since people put their
+phones down on a break; only <em>Resume game</em> starts it again, and every phone's three and 20
+seconds count from then. Only the host seat (or <em><a class="term" data-term="full-remote" href="phone-remote.html">Full remote</a></em>) can change
+round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
+player's phone, are planned: no game deals one yet.</p>
 <h2 id="the-crowd-has-a-say">The crowd has a say <a class="heading-link" href="#the-crowd-has-a-say" aria-label="Link to: The crowd has a say"><span aria-hidden="true">#</span></a></h2>
 <p>When all eight <a class="term" data-term="player-seat" href="#seats-and-colours">player seats</a> are occupied -- or whenever a phone toggles <strong>Watch</strong> in the <strong>Game</strong> tab -- viewers join the <strong>Crowd</strong> without interfering with player controls:</p>
 <ul>
-<li><strong>10-second live votes.</strong> Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across <code>&gt;= 44x44</code> touch buttons while the bottom of the wall displays the live split bar and countdown.</li>
+<li><strong>10-second live votes.</strong> Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across two big buttons with the seconds left, and a vote that did not count is taken back with the reason, while the bottom of the wall displays the live split bar and countdown.</li>
 <li><strong>Cheer &amp; safe fallback.</strong> Anyone in the Crowd can tap <strong>Cheer</strong> (rate-limited to once per second per phone) to pulse a warm ambient glow around the edges of the wall. Ties or zero-vote rounds always fall back safely so the game keeps playing cleanly.</li>
 </ul>
         <footer class="docs-foot">
@@ -237,7 +262,7 @@ strictly private on that phone.</p>
             <a class="prev" rel="prev" href="game-mode.html"><span>Previous</span>Game Mode and Room Breaker</a>
             <a class="next" rel="next" href="room-games.html"><span>Next</span>The built-in room games</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/players.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Players%20and%20their%20controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fplayers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/players.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Players%20and%20their%20controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fplayers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

@@ -1,12 +1,24 @@
-//! Headless outline/suggestion surface builders and depth-edge step guards.
+//! Headless outline/suggestion surface builders and depth-edge step guards. What shape an outline
+//! gets on the wall is worked out in `shape`.
 
 use crate::scan::ScanData;
 use crate::state::Editor;
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
+use lumap_core::project::Surface;
 use lumap_core::warp::{Quad, WarpKind};
-use lumap_vision::find::{Suggestion, SuggestionKind};
+use lumap_vision::find::Suggestion;
 use lumap_vision::wand::Outline;
+use shape::Shape;
+pub(crate) use shape::{lit_box, make_true, Ruler};
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod drawn_room;
+mod shape;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod shape_tests;
 
 /// How far in, in projector pixels, the sides of a new surface that run along a step back in the
 /// room are pulled: about the scan map's error right at such an edge.
@@ -82,30 +94,6 @@ pub fn slug(label: &str) -> String {
     out
 }
 
-/// Adds a surface shaped like a suggestion: a quad pinned to its corners, a polygon or circle as
-/// a surface over its bounds with a window cut-out of its outline.
-pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, guard: Guard<'_>) {
-    let pts = guard.apply(&s.points);
-    // A name the user gave this area in the scan sheet wins over the scan's own.
-    let index = guard.scan.found.iter().position(|f| f.points == s.points);
-    let given = index.and_then(|i| editor.scans.found_name(output, i).map(slug));
-    let name = given.unwrap_or_else(|| slug(&s.label));
-    let added = match s.kind {
-        SuggestionKind::Quad if pts.len() == 4 => {
-            let q = Quad {
-                corners: [pts[0], pts[1], pts[2], pts[3]],
-            };
-            editor.add_surface_shaped(output, &name, WarpKind::Quad(q), Vec::new())
-        }
-        _ => add_bounded(editor, output, &name, &pts, true),
-    };
-    if let (Some(id), Some(i)) = (added, index) {
-        if let Some(surface) = editor.project.surface_mut(&id) {
-            crate::scan::rematch::remember_suggestion(surface, guard.scan, i);
-        }
-    }
-}
-
 /// Adds the biggest straight screen the scan allows on `output`: a surface that looks upright
 /// and rectangular from where the camera stood. `clear` keeps it to wall with nothing standing
 /// in front; otherwise it is the whole picture squared up. One undo step. Returns the new
@@ -141,22 +129,46 @@ pub fn add_straight_screen(
         .ok_or_else(|| "Leave show mode to add a surface.".into())
 }
 
-/// Turns every detected area into one connected surface.
+/// Turns every detected area into one connected surface: the level rectangle round them on their
+/// wall when nearly all of them are on one, else the upright box round them in the projector's
+/// picture, since no one wall's rectangle holds them. One undo step. Says which it made.
 pub fn add_all_as_one(
     editor: &mut Editor,
     output: &str,
     suggestions: &[Suggestion],
     size: (f64, f64),
 ) {
-    let points: Vec<Vec2> = suggestions
+    let place = |p: &Vec2| Vec2::new(p.x / size.0, p.y / size.1);
+    let places: Vec<Vec<Vec2>> = suggestions
         .iter()
-        .flat_map(|s| &s.points)
-        .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
+        .map(|s| s.points.iter().map(place).collect())
         .collect();
-    let _ = add_bounded(editor, output, "scanned-wall", &points, false);
+    let scan = editor.scans.get(output);
+    if let Some(shape) = scan.and_then(|scan| Ruler::of(&scan).shape_round(&places)) {
+        if let Some(id) = add_shape(editor, output, "scanned-wall", &shape) {
+            editor.status = made_words(editor, &id);
+        }
+    } else if let Some((quad, _)) = bounding_quad(&places.concat()) {
+        let warp = WarpKind::Quad(quad);
+        if let Some(id) = editor.add_surface_shaped(output, "scanned-wall", warp, Vec::new()) {
+            editor.status = format!(
+                "Made {id}, a plain box round them all: they are not on one flat wall, so a \
+                 picture on it may lean."
+            );
+        }
+    }
 }
 
-/// Adds a surface for a picked outline (a quad when it has four clear corners).
+/// What was made, and whether its shape is a guess.
+fn made_words(editor: &Editor, id: &str) -> String {
+    match editor.project.surface(id).and_then(Surface::shape_guess) {
+        Some(guess) => format!("Made {id}. {}", guess.words()),
+        None => format!("Made {id}, square and level on the wall it is on."),
+    }
+}
+
+/// Adds a surface for a picked outline: pinned to its corners when it has four clear ones, else
+/// its true shape on the wall it is on. Says what it made.
 pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, guard: Guard<'_>) {
     if let Some(q) = &o.quad {
         let c = guard.apply(q);
@@ -166,18 +178,16 @@ pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, guard: Guard<
         editor.add_surface_shaped(output, "object", WarpKind::Quad(quad), Vec::new());
     } else {
         let pts = guard.apply(&o.points);
-        let _ = add_bounded(editor, output, "object", &pts, true);
+        let shape = Ruler::of(guard.scan).shape(&pts);
+        if let Some(id) = shape.and_then(|shape| add_shape(editor, output, "object", &shape)) {
+            editor.status = made_words(editor, &id);
+        }
     }
 }
 
-/// A surface covering the outline's bounding box, with an optional window cut-out of the outline.
-pub fn add_bounded(
-    editor: &mut Editor,
-    output: &str,
-    name: &str,
-    pts: &[Vec2],
-    mask: bool,
-) -> Option<String> {
+/// The upright box round an outline, and the outline in shares of that box. `None` for fewer
+/// than three points.
+pub(crate) fn bounding_quad(pts: &[Vec2]) -> Option<(Quad, Vec<Vec2>)> {
     if pts.len() < 3 {
         return None;
     }
@@ -194,18 +204,20 @@ pub fn add_bounded(
         .iter()
         .map(|p| Vec2::new((p.x - lo.x) / w, (p.y - lo.y) / h))
         .collect();
-    let masks = if mask {
-        vec![Mask::window(local)]
-    } else {
-        Vec::new()
-    };
-    editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks)
+    Some((quad, local))
 }
 
-/// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
-/// over its bounding box that shows only inside the outline. When the projector has a scan,
-/// the sides that run along a step back in the room are first pulled in by `guard` projector
-/// pixels (0: not at all). One undo step. Returns its id and the sides pulled in.
+/// Adds a surface with an outline's shape. One undo step. Returns its id, or `None` while the show
+/// is live.
+fn add_shape(editor: &mut Editor, output: &str, name: &str, shape: &Shape) -> Option<String> {
+    let (masks, guessed) = (shape.masks(), shape.guessed());
+    editor.add_surface_guessed(output, name, WarpKind::Quad(shape.quad), masks, guessed)
+}
+
+/// Adds a surface for an outline of any shape, given in the output's 0..1 space, as
+/// [`add_outline_surface`] does. When the projector has a scan, the sides that run along a step
+/// back in the room are first pulled in by `guard_px` projector pixels (0: not at all). One undo
+/// step. Returns its id and the sides pulled in.
 pub fn add_guarded_outline_surface(
     editor: &mut Editor,
     output: &str,
@@ -226,8 +238,10 @@ pub fn add_guarded_outline_surface(
     add_outline_surface(editor, output, name, &back).map(|id| (id, sides))
 }
 
-/// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
-/// over its bounding box that shows only inside the outline. One undo step. Returns its id.
+/// Adds a surface for an outline of any shape, given in the output's 0..1 space: a level
+/// rectangle on the wall the outline is on, that shows only inside the outline. Without a scan it
+/// is the upright box round the outline, and the surface says its shape is a guess. One undo step.
+/// Returns its id.
 pub fn add_outline_surface(
     editor: &mut Editor,
     output: &str,
@@ -256,7 +270,12 @@ pub fn add_outline_surface(
     if pts.len() < 3 || hi.x - lo.x < 1e-4 || hi.y - lo.y < 1e-4 {
         return Err("An outline needs three corners at least, and some area.".into());
     }
-    add_bounded(editor, output, name, &pts, true)
+    let shape = match editor.scans.get(output) {
+        Some(scan) => Ruler::of(&scan).shape(&pts),
+        None => Shape::boxed(&pts),
+    };
+    shape
+        .and_then(|shape| add_shape(editor, output, name, &shape))
         .ok_or_else(|| "An outline needs three corners at least.".into())
 }
 
@@ -322,6 +341,11 @@ mod tests {
         };
         assert_eq!(q.corners[0], Vec2::new(0.2, 0.2));
         assert_eq!(q.corners[2], Vec2::new(0.6, 0.7));
+        assert_eq!(
+            surface.shape_guess(),
+            Some(lumap_core::project::ShapeGuess::Upright),
+            "with no scan it says that it is a guess"
+        );
         assert_eq!(surface.masks.len(), 1);
         assert!(!surface.masks[0].subtract);
         let m = &surface.masks[0].points;
@@ -409,10 +433,10 @@ mod tests {
         let (id, sides) =
             add_guarded_outline_surface(&mut editor, &output, "box", &points, GUARD).unwrap();
         assert_eq!(sides, [1]);
-        let WarpKind::Quad(q) = &editor.project.surface(&id).unwrap().warp else {
-            panic!("an outline's surface is a quad over its box");
-        };
-        assert!((q.corners[1].x - 220.0 / 320.0).abs() < 1e-6, "{q:?}");
+        // What it lights ends short of the step; its corners are square to the wall.
+        let lit = shape::lit_outline(editor.project.surface(&id).unwrap()).unwrap();
+        assert!((lit[1].x - 220.0 / 320.0).abs() < 1e-6, "{lit:?}");
+        assert!((lit[0].x - 100.0 / 320.0).abs() < 1e-6, "{lit:?}");
         let (_, none) =
             add_guarded_outline_surface(&mut editor, &output, "box", &points, 0.0).unwrap();
         assert!(none.is_empty());

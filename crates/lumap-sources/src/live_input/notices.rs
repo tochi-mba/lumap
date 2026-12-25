@@ -18,14 +18,15 @@
 //! words and the picture reach the wall together.
 
 use super::awake::System;
+use super::feed::{self, Health, Heard, Line, Reader};
 pub use super::notice_pictures::Picture;
 use super::notice_pictures::{self as pictures, Files};
+use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
-use std::process::Stdio;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// One notification.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +47,33 @@ pub struct Notice {
 const KEEP: usize = 20;
 /// The most of the kept notifications that keep their pictures (the rest keep their words).
 const KEEP_PICTURES: usize = 4;
+/// The most characters of a notification's app, title and body that are kept: more than a
+/// banner shows, and a notification that is a whole book still takes no more.
+pub const APP_CHARS: usize = 60;
+/// See [`APP_CHARS`].
+pub const TITLE_CHARS: usize = 200;
+/// See [`APP_CHARS`].
+pub const BODY_CHARS: usize = 1000;
+/// The longest line read from the helper (a toast's XML, in base64): toasts are a few
+/// kilobytes, and a longer line is skipped rather than held in memory however long it grows.
+const MOST_LINE: usize = 256 * 1024;
+/// What the helper prints every half minute while it can read the notifications, with the number
+/// of the last one: how lumap knows that no news is no news and not a helper that hangs.
+const BEAT: &str = "beat ";
+/// Silent for this long, the helper has hung or cannot read them: it is started again.
+const SILENCE: Duration = Duration::from_mins(3);
+/// Notifications that came while the helper was away for longer than this are not shown late.
+const STILL_NEWS: Duration = Duration::from_mins(2);
+
+/// `text` without the space around it and cut to `most` characters, with `...` where it was
+/// cut.
+fn clip(text: &str, most: usize) -> String {
+    let text = text.trim();
+    match text.char_indices().nth(most) {
+        Some((cut, _)) => format!("{}...", text[..cut].trim_end()),
+        None => text.to_string(),
+    }
+}
 
 /// A notification on its way in, before lumap has decided whether the wall shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,9 +95,9 @@ impl Incoming {
     #[must_use]
     pub fn words(app: &str, title: &str, body: &str) -> Self {
         Self {
-            app: app.trim().to_string(),
-            title: title.trim().to_string(),
-            body: body.trim().to_string(),
+            app: clip(app, APP_CHARS),
+            title: clip(title, TITLE_CHARS),
+            body: clip(body, BODY_CHARS),
             picture: None,
             by_hand: false,
         }
@@ -86,11 +114,24 @@ pub enum FeedState {
     Listening,
     /// This system has no reader (only Windows has one so far).
     Unsupported,
+    /// The reader stopped and is being started again.
+    Returning,
+    /// The reader stops every time it is started; it is still tried every few minutes.
+    Missing,
     /// The reader would not start.
     Failed,
 }
 
 impl FeedState {
+    /// A reader that was started, as its helper is doing now.
+    fn as_heard(self, health: Health) -> Self {
+        match (self, health) {
+            (Self::Listening, Health::Returning) => Self::Returning,
+            (Self::Listening, Health::Missing) => Self::Missing,
+            _ => self,
+        }
+    }
+
     /// One line for the inspector.
     #[must_use]
     pub fn says(self) -> &'static str {
@@ -100,6 +141,14 @@ impl FeedState {
             Self::Unsupported => {
                 "Computer notifications are not read on this system yet: OSC /notify, \
                  /api/notify and the phone remote still reach the wall."
+            }
+            Self::Returning => {
+                "Computer notifications: the reader stopped. lumap is starting it again."
+            }
+            Self::Missing => {
+                "Computer notifications: the reader keeps stopping, so none reach the wall. lumap \
+                 tries again every few minutes. OSC /notify, /api/notify and the phone remote \
+                 still reach the wall."
             }
             Self::Failed => {
                 "Computer notifications: the reader would not start. OSC /notify, /api/notify \
@@ -139,7 +188,8 @@ impl NoticeFeed for SystemFeed {
     }
 
     fn state(&self) -> FeedState {
-        log().lock().map_or(FeedState::Failed, |l| l.state)
+        let state = log().lock().map_or(FeedState::Failed, |l| l.state);
+        state.as_heard(feed::health(Reader::Notices))
     }
 }
 
@@ -196,6 +246,8 @@ impl NoticeFeed for FakeFeed {
 struct Log {
     notices: VecDeque<Notice>,
     seq: u64,
+    /// The newest notification that may no longer be on a wall (see [`withdraw`]).
+    withdrawn: u64,
     started: bool,
     /// The system's notifications waiting for the editor's decision.
     inbox: VecDeque<Incoming>,
@@ -296,9 +348,9 @@ fn add(l: &mut Log, app: &str, title: &str, body: &str, picture: Option<Picture>
     let seq = l.seq;
     l.notices.push_back(Notice {
         seq,
-        app: app.trim().to_string(),
-        title: title.trim().to_string(),
-        body: body.trim().to_string(),
+        app: clip(app, APP_CHARS),
+        title: clip(title, TITLE_CHARS),
+        body: clip(body, BODY_CHARS),
         picture,
     });
     while l.notices.len() > KEEP {
@@ -321,6 +373,20 @@ pub fn since(seq: u64) -> Vec<Notice> {
     l.notices.iter().filter(|n| n.seq > seq).cloned().collect()
 }
 
+/// Takes every notification so far off the walls: somebody chose to show less from now on, and
+/// what is already up must not finish its way across.
+pub fn withdraw() {
+    if let Ok(mut l) = log().lock() {
+        l.withdrawn = l.seq;
+    }
+}
+
+/// The number of the newest notification that was taken off the walls; 0 for none.
+#[must_use]
+pub fn withdrawn() -> u64 {
+    log().lock().map_or(0, |l| l.withdrawn)
+}
+
 /// The newest notification's number: a banner opened now starts after it.
 pub fn newest() -> u64 {
     log().lock().map_or(0, |l| l.seq)
@@ -340,6 +406,7 @@ public static class LumapNotices {
   [DllImport(L)] static extern int sqlite3_column_bytes(IntPtr st, int i);
   [DllImport(L)] static extern int sqlite3_finalize(IntPtr st);
   [DllImport(L)] static extern int sqlite3_close(IntPtr db);
+  public static bool CanRead;
   static byte[] Z(string s) { return Encoding.UTF8.GetBytes(s + "\0"); }
   static string B(IntPtr st, int i) {
     int n = sqlite3_column_bytes(st, i); if (n <= 0) return "";
@@ -347,6 +414,7 @@ public static class LumapNotices {
     return Convert.ToBase64String(b);
   }
   public static long Poll(string path, long after, bool print) {
+    CanRead = false;
     IntPtr db; if (sqlite3_open_v2(Z(path), out db, 1, IntPtr.Zero) != 0) { sqlite3_close(db); return after; }
     IntPtr st;
     string sql = "SELECT n.Id, h.PrimaryId, n.Payload FROM Notification n LEFT JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Type = 'toast' AND n.Id > " + after + " ORDER BY n.Id";
@@ -357,6 +425,7 @@ public static class LumapNotices {
         if (print) { Console.Out.WriteLine(id + "\t" + B(st, 1) + "\t" + B(st, 2)); }
       }
       sqlite3_finalize(st);
+      CanRead = true;
     }
     sqlite3_close(db);
     Console.Out.Flush();
@@ -367,15 +436,30 @@ public static class LumapNotices {
 
 impl System {
     /// The program that prints new notifications as lines, ending when lumap (`lumap`, its
-    /// process id) does.
-    fn notice_helper(self, lumap: u32) -> Option<(&'static str, Vec<String>)> {
+    /// process id) does: those after number `after`, or only new ones when that is 0. Every half
+    /// minute it can read them it prints [`BEAT`] and the last number. Until the first look
+    /// succeeds it does not know what is new, so it waits rather than print the whole list.
+    fn notice_helper(self, lumap: u32, after: u64) -> Option<(&'static str, Vec<String>)> {
         match self {
             Self::Windows => {
                 let script = format!(
                     "Add-Type -TypeDefinition @'\n{WINDOWS_READER}\n'@\n\
                      $p = Join-Path $env:LOCALAPPDATA 'Microsoft\\Windows\\Notifications\\wpndatabase.db'\n\
+                     function Alive {{ Get-Process -Id {lumap} -ErrorAction SilentlyContinue }}\n\
                      $last = [LumapNotices]::Poll($p, 0, $false)\n\
-                     while (Get-Process -Id {lumap} -ErrorAction SilentlyContinue) {{\n\
+                     while (-not [LumapNotices]::CanRead -and (Alive)) {{\n\
+                       Start-Sleep -Milliseconds 1500\n\
+                       $last = [LumapNotices]::Poll($p, 0, $false)\n\
+                     }}\n\
+                     if ({after} -gt 0 -and {after} -lt $last) {{ $last = {after} }}\n\
+                     $turn = 0\n\
+                     while (Alive) {{\n\
+                       if ([LumapNotices]::CanRead) {{\n\
+                         if ($turn % 20 -eq 0) {{\n\
+                           [Console]::Out.WriteLine('{BEAT}' + $last); [Console]::Out.Flush()\n\
+                         }}\n\
+                         $turn++\n\
+                       }}\n\
                        Start-Sleep -Milliseconds 1500\n\
                        $last = [LumapNotices]::Poll($p, $last, $true)\n\
                      }}"
@@ -393,47 +477,112 @@ impl System {
     }
 }
 
+/// Starts the thread that reads the system's notifications for as long as lumap runs.
 fn listen() -> FeedState {
-    let Some((program, args)) = System::current().notice_helper(std::process::id()) else {
+    let system = System::current();
+    if system.notice_helper(std::process::id(), 0).is_none() {
         return FeedState::Unsupported;
-    };
-    let child = super::background(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
-    let Ok(mut child) = child else {
-        log::warn!("the notification reader would not start: the banner shows nothing new");
-        return FeedState::Failed;
-    };
-    let Some(out) = child.stdout.take() else {
-        return FeedState::Failed;
-    };
+    }
     let spawned = std::thread::Builder::new()
         .name("lumap-notices".into())
-        .spawn(move || {
-            let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-            let disk: Arc<dyn Files> = Arc::new(pictures::Disk);
-            for line in BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some(t) = read_line(&line) {
-                    let path = t
-                        .image
-                        .as_deref()
-                        .and_then(|src| pictures::resolve(src, &t.app_id, local.as_deref()));
-                    let n = Incoming::words(&t.app, &t.title, &t.body);
-                    wait_then(disk.clone(), path, move |picture| {
-                        queue(Incoming { picture, ..n });
-                    });
-                }
-            }
-            let _ = child.wait();
-        });
+        .spawn(move || read_system(system));
     if spawned.is_err() {
         log::warn!("the notification reader has no thread: the banner shows nothing new");
         return FeedState::Failed;
     }
     FeedState::Listening
+}
+
+/// Keeps the system's helper going ([`feed::watch`]) and queues what it prints. A helper that is
+/// back soon goes on from the last notification heard of, so none that came meanwhile is missed;
+/// one that was away longer starts with the next, because hours-old news is no news.
+fn read_system(system: System) {
+    let place = RefCell::new(Place::default());
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let disk: Arc<dyn Files> = Arc::new(pictures::Disk);
+    let mut helper = feed::Program {
+        thread: "lumap-notice-lines",
+        most: MOST_LINE,
+        make: || {
+            let after = place.borrow().go_on_from(Instant::now());
+            let (program, args) = system
+                .notice_helper(std::process::id(), after)
+                .unwrap_or(("", Vec::new()));
+            let mut command = super::background(program);
+            command.args(args);
+            command
+        },
+    };
+    feed::watch(
+        &feed::Watched {
+            reader: Reader::Notices,
+            silence: SILENCE,
+            board: &feed::BOARD,
+        },
+        &mut helper,
+        &feed::RealPace,
+        &mut || true,
+        &mut |heard| match heard {
+            Heard::Line(Line::Text(line)) => {
+                place.borrow_mut().note(&line, Instant::now());
+                take_line(&line, local.as_deref(), &disk);
+            }
+            Heard::Line(Line::TooLong) => {
+                log::debug!("a notification too long to read was left out");
+            }
+            // What stands on the wall came when it says it came.
+            Heard::Lost => {}
+        },
+    );
+}
+
+/// How far the helper has read.
+#[derive(Debug, Default)]
+struct Place {
+    /// The number Windows gave the last notification heard of.
+    last: u64,
+    /// When the helper last said anything.
+    at: Option<Instant>,
+}
+
+impl Place {
+    /// Takes a line's number: a toast's, or the one the helper says every half minute.
+    fn note(&mut self, line: &str, now: Instant) {
+        self.at = Some(now);
+        let id = line
+            .strip_prefix(BEAT)
+            .unwrap_or_else(|| line.split('\t').next().unwrap_or_default());
+        if let Ok(id) = id.trim().parse() {
+            self.last = id;
+        }
+    }
+
+    /// The number a helper started at `now` goes on after; 0 for the newest there is.
+    fn go_on_from(&self, now: Instant) -> u64 {
+        let soon = self
+            .at
+            .is_some_and(|at| now.saturating_duration_since(at) <= STILL_NEWS);
+        if soon {
+            self.last
+        } else {
+            0
+        }
+    }
+}
+
+/// Queues the notification in one line of the helper's, once its picture is read.
+fn take_line(line: &str, local: Option<&Path>, disk: &Arc<dyn Files>) {
+    let Some(t) = read_line(line) else {
+        return;
+    };
+    let path = t
+        .image
+        .as_deref()
+        .and_then(|src| pictures::resolve(src, &t.app_id, local));
+    let n = Incoming::words(&t.app, &t.title, &t.body);
+    wait_then(disk.clone(), path, move |picture| {
+        queue(Incoming { picture, ..n });
+    });
 }
 
 /// One toast as the helper prints it.
@@ -591,195 +740,5 @@ fn app_name(id: &str) -> String {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    fn b64(bytes: &[u8]) -> String {
-        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::new();
-        for chunk in bytes.chunks(3) {
-            let n = chunk
-                .iter()
-                .enumerate()
-                .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
-            for i in 0..=chunk.len() {
-                out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
-            }
-            for _ in chunk.len()..3 {
-                out.push('=');
-            }
-        }
-        out
-    }
-
-    fn tiny_png() -> Vec<u8> {
-        let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]));
-        let mut out = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
-            .unwrap();
-        out
-    }
-
-    #[test]
-    fn a_picture_comes_with_its_words_after_it_is_read() {
-        struct One(PathBuf, Vec<u8>);
-        impl Files for One {
-            fn len(&self, p: &std::path::Path) -> Option<u64> {
-                (p == self.0).then_some(self.1.len() as u64)
-            }
-            fn read(&self, p: &std::path::Path) -> Option<Vec<u8>> {
-                (p == self.0).then(|| self.1.clone())
-            }
-        }
-        let path = PathBuf::from("made-up/picture.png");
-        let files: Arc<dyn Files> = Arc::new(One(path.clone(), tiny_png()));
-        let (tx, rx) = std::sync::mpsc::channel();
-        let tx2 = tx.clone();
-        wait_then(files.clone(), Some(path), move |p| {
-            let _ = tx.send(p.map(|p| p.size()));
-        });
-        let wait = std::time::Duration::from_secs(10);
-        assert_eq!(rx.recv_timeout(wait).unwrap(), Some((2, 2)));
-        wait_then(files.clone(), Some("elsewhere.png".into()), move |p| {
-            let _ = tx2.send(p.map(|p| p.size()));
-        });
-        assert_eq!(rx.recv_timeout(wait + wait).unwrap(), None, "words alone");
-        let (tx, rx) = std::sync::mpsc::channel();
-        wait_then(files, None, move |p| {
-            let _ = tx.send(p.is_none());
-        });
-        assert!(rx.try_recv().unwrap(), "no picture: at once");
-    }
-
-    #[test]
-    fn a_toast_line_gives_the_app_its_title_and_the_rest() {
-        let xml = "<toast launch=\"x\"><visual><binding template=\"ToastGeneric\">\
-                   <text hint-maxLines=\"1\">Sam &amp; Alex</text><text>Dinner at 8?\n See you</text>\
-                   <text placement=\"attribution\">via Phone</text><text/></binding></visual></toast>";
-        let line = format!(
-            "42\t{}\t{}",
-            b64(b"Microsoft.YourPhone_8wekyb3d8bbwe!App"),
-            b64(xml.as_bytes())
-        );
-        let t = read_line(&line).unwrap();
-        assert_eq!(t.app, "YourPhone");
-        assert_eq!(t.title, "Sam & Alex");
-        assert_eq!(t.body, "Dinner at 8? See you  via Phone");
-        assert_eq!(t.image, None);
-    }
-
-    #[test]
-    fn a_toast_with_a_picture_names_its_file() {
-        let xml = "<toast><visual><binding template=\"ToastGeneric\">\
-                   <image placement=\"appLogoOverride\" src=\"ms-appx:///avatar.png\"/>\
-                   <text>Robin</text><text>look at this</text>\
-                   <image placement=\"hero\" src=\"file:///C:/Temp/made-up.gif\"/>\
-                   </binding></visual></toast>";
-        let line = format!(
-            "43\t{}\t{}",
-            b64(b"Example.Phone_abcdefghij123!App"),
-            b64(xml.as_bytes())
-        );
-        let t = read_line(&line).unwrap();
-        assert_eq!(t.app_id, "Example.Phone_abcdefghij123!App");
-        assert_eq!(t.image.as_deref(), Some("file:///C:/Temp/made-up.gif"));
-        assert_eq!(t.title, "Robin");
-    }
-
-    #[test]
-    fn odd_lines_and_empty_toasts_are_skipped() {
-        assert_eq!(read_line("not a line"), None);
-        assert_eq!(read_line("7\t%%%\tAAAA"), None);
-        let empty = format!(
-            "7\t{}\t{}",
-            b64(b"Chrome"),
-            b64(b"<toast><visual/></toast>")
-        );
-        assert_eq!(read_line(&empty), None);
-    }
-
-    #[test]
-    fn app_ids_become_short_names() {
-        assert_eq!(
-            app_name("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"),
-            "WindowsTerminal"
-        );
-        assert_eq!(
-            app_name("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"),
-            "Chrome"
-        );
-        assert_eq!(app_name("com.squirrel.Discord.Discord"), "Discord");
-        assert_eq!(app_name("Microsoft.Office.OUTLOOK.EXE.15"), "OUTLOOK");
-        assert_eq!(app_name(""), "");
-    }
-
-    #[test]
-    fn entities_and_spaces_are_cleaned() {
-        assert_eq!(
-            unescape("a &lt;b&gt; &#65;&#x42; &bogus; &"),
-            "a <b> AB &bogus; &"
-        );
-        assert_eq!(unescape("  two\n\tlines  "), "two lines");
-    }
-
-    #[test]
-    fn the_log_keeps_the_newest_and_counts_on() {
-        let mut l = Log::default();
-        for i in 0..(KEEP + 5) {
-            let pic = super::super::notice_pictures::decode(&tiny_png());
-            add(&mut l, "App", &format!("n{i}"), "", pic);
-        }
-        assert_eq!(l.notices.len(), KEEP);
-        let with = l.notices.iter().filter(|n| n.picture.is_some()).count();
-        assert_eq!(with, KEEP_PICTURES, "only the newest keep their pictures");
-        assert!(l.notices.back().unwrap().picture.is_some());
-        assert_eq!(l.notices.back().map(|n| n.seq), Some((KEEP + 5) as u64));
-        assert_eq!(l.notices.front().map(|n| n.title.as_str()), Some("n5"));
-    }
-
-    #[test]
-    fn the_inbox_keeps_the_newest_and_never_reaches_the_wall_by_itself() {
-        let mut l = Log::default();
-        for i in 0..(KEEP + 3) {
-            push_inbox(&mut l, Incoming::words("App", &format!("n{i}"), ""));
-        }
-        assert_eq!(l.inbox.len(), KEEP);
-        assert_eq!(l.inbox.front().map(|n| n.title.as_str()), Some("n3"));
-        assert!(
-            l.notices.is_empty(),
-            "the editor decides what the wall shows"
-        );
-        assert_eq!(l.state, FeedState::Idle);
-    }
-
-    #[test]
-    fn a_fake_feed_hands_out_what_it_was_sent_once() {
-        let fake = FakeFeed::new(FeedState::Unsupported);
-        assert!(!fake.wanted());
-        fake.want();
-        assert!(fake.wanted());
-        fake.send(Incoming::words(" Mail ", " Hi ", " there "));
-        let got = fake.take();
-        assert_eq!(got.len(), 1);
-        assert_eq!((got[0].app.as_str(), got[0].title.as_str()), ("Mail", "Hi"));
-        assert_eq!(got[0].body, "there");
-        assert!(!got[0].by_hand);
-        assert!(fake.take().is_empty());
-        assert_eq!(fake.state(), FeedState::Unsupported);
-        assert!(FeedState::Unsupported.says().contains("/notify"));
-        assert!(FeedState::Failed.says().contains("would not start"));
-        assert!(FeedState::Listening.says().contains("listening"));
-        assert!(FeedState::Idle.says().contains("rule"));
-    }
-
-    #[test]
-    fn only_windows_has_a_reader_and_it_ends_with_lumap() {
-        let (program, args) = System::Windows.notice_helper(4321).unwrap();
-        assert_eq!(program, "powershell");
-        let script = args.last().unwrap();
-        assert!(script.contains("Get-Process -Id 4321"), "{script}");
-        assert!(script.contains("wpndatabase.db"));
-        assert!(System::MacOs.notice_helper(1).is_none());
-        assert!(System::Other.notice_helper(1).is_none());
-    }
-}
+#[path = "notices_tests.rs"]
+mod tests;

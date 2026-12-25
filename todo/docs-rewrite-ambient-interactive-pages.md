@@ -1,76 +1,78 @@
 ---
 id: docs-rewrite-ambient-interactive-pages
-title: Rewrite the Ambient and Interactive pages as tasks: the room between shows, automations, the phone remote, companion and games for users
+title: Rewrite the Interactive pages as tasks, move their developer parts out, and finish the Ambient pages with pictures and tried recipes
 status: open
 priority: 3
 area: docs
-files: [docs/ambient/room-switch.md, docs/ambient/automations.md, docs/ambient/presence.md, docs/developers/companion.md, docs/rig/controllers.md, docs/developers/game-kit.md, docs/interactive/phone-remote.md]
+files: [docs/interactive/phone-remote.md, docs/interactive/companion.md, docs/interactive/game-mode.md, docs/interactive/zones-and-gestures.md, docs/interactive/co-pilot.md, docs/interactive/audience-view.md, docs/developers/companion.md, docs/developers/game-kit.md, docs/ambient/automation-recipes.md, docs/terms.json, docs/ordinary-names.txt]
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
-
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
-Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
-makes those pages easy to follow, to `docs/STYLE.md`.
+Interactive, Perform). It makes the pages easy to follow, to `docs/STYLE.md`.
 
-What is wrong with the text today:
-- `docs/ambient.md` is one page of about 4,300 words. It is the feature a home user is most
-  likely to want (a room that looks good when nothing is running) and the hardest to get into.
-- The phone remote (in `docs/manual.md`) has a good table of who each link is for, then one
-  long paragraph, "The page.", that explains the live connection, reconnecting, slider send
-  rates and the five tabs together, and ends with the HTTP API, which is for programmers.
-- `docs/companion.md`, `docs/controllers.md` and `docs/game-dev-kit.md` are written for the
-  person building on lumap. The person who only wants to switch the companion on, hand a
-  guest the game pad link or play Room Breaker has no page.
-- `docs/automations.md` lists triggers, conditions and actions but gives no worked recipe.
-- "Keep the room running" and "Power and energy saver" are sub-headings of other sections in
-  the manual.
+The words of every page under `docs/ambient/` are written (see the note at the end). What is
+left is below.
 
-For each page under Ambient (The room switch; Atmospheres; Pieces; Zones; Day parts; Sound;
-Room lamp; Automations; Presence and the manual override; Keep the room running after a
-restart; Power and energy saver) and under Interactive (Phone remote; AI Companion; Game Mode
-and Room Breaker; Zones and gestures; Co-Pilot; Audience view):
-1. The how-to template: what you will have, "Before you start", numbered steps of one action,
-   "You should see" with a named shot, "If it goes wrong".
-2. Start Ambient with a five-minute "Make the room look good when nothing is on": switch it
-   on, pick an atmosphere, set when it comes on. Everything else hangs off that page.
-3. Automations: keep the reference lists, and add three recipes written as steps, each a
-   thing people want: "Flash the wall when the doorbell rings", "Dim the room at sunset",
-   "Wake the room when someone walks in". Each names the blueprint to start from.
-4. Phone remote: "Put the remote on your phone" (three steps and the QR picture), "Give
-   someone a link that can only do X" (the roles table), "It will not connect" (network,
-   VPN, firewall, the Remote network picker, the PIN), then one short section per tab with a
-   picture of that tab on a phone. What plain HTTP cannot do on a phone (screen wake, hold to
-   talk) is a Note, kept in step with `remote-secure-context-wake-voice`.
-5. User pages for the companion, the game and controllers: switch it on, choose where it may
-   go, what the guest sees. Everything about endpoints, SDKs, report formats and `stage.json`
-   moves to the Developers area (`docs-developers-area`) with a link each way.
-6. Keep the room running: steps, then a table "After a restart, what happens and when" (the
-   show goes live, each projector finds its display, the camera when it answers, the
-   watchdog), from the bullets the manual has.
-7. Mark what only shows in Studio mode.
+## Left: Interactive (docs/interactive/)
 
-Done looks like:
-- No user page in these two sections names an endpoint, an SDK file or a crate.
-- `ambient.md` is at least six pages, none over about 1,200 words.
-- The three automation recipes were built once in the app as written and work (say so in the
-  PR).
-- Each page fits the template and has at least one picture.
+1. `phone-remote.md`: "Put the remote on your phone" (three steps and the QR picture), "Give
+   someone a link that can only do X" (the roles table), "It will not connect" (network, VPN,
+   firewall, the Remote network picker, the PIN), then one short section per tab. What plain
+   HTTP cannot do on a phone (screen wake, hold to talk) is a Note. Its HTTP API moves to
+   Developers with a link each way. Keep the heading "Bedside Nightstand Dock": Ambient links it.
+2. `companion.md`: say first what the companion is for, then switch it on, choose where it may go,
+   what a guest sees. Its first sentence was about 100 words of jargon at the review.
+3. `game-mode.md`, with Room Breaker: play it, hand a guest the game pad link. It said "through the
+   stage's one owner" at the review. Read `each-game.md`, `game-night.md`, `players.md`,
+   `room-games.md` and `own-game.md` beside it, so that nothing is said twice.
+4. `zones-and-gestures.md`: said everything twice and "on another step" at the review.
+5. `co-pilot.md` ("Map canvas" at the review) and `audience-view.md`.
 
-Note (2026-12-15, doc-links): 2026-12-15, every Ambient and Interactive page read in full. More faults: room-lamp.md leaves out the whole Controller Lamp card (docs-links-1-explain-every-name writes it); notifications.md has OKLab and k-means; presence.md 'debounced and has hysteresis'; automations.md repeats itself at the end and says 'wall notice' where the app says 'Wall toast'; room-switch.md lacks the drift watch that What's new 0.14 links it for; interactive/companion.md is one sentence of about 100 words in jargon and never says what the companion is for; zones-and-gestures.md says everything twice, points at 'the hand models above' that are not there and says 'on another step'; co-pilot.md says 'Map canvas'; game-mode.md says 'through the stage's one owner'; phone-remote.md ends in an HTTP API that belongs to the developers.
+## Left: Developers (docs/developers/)
+
+6. `companion.md` and `game-kit.md`: take the endpoints, SDKs, report formats and `stage.json` out
+   of the user pages, with a link each way. No user page names an endpoint, an SDK file or a crate.
+
+`docs/rig/controllers.md` is another writer's, and is no longer part of this task.
+
+## Left: Ambient (docs/ambient/)
+
+7. At least one picture a page, once `docs-screenshots-five-workspaces` has made them. No page has
+   one now.
+8. Build the three recipes of `automation-recipes.md` once in the app, as written, and put right
+   what does not match. They were written from the source and never tried.
+9. Read again the sentences that depend on `nobody-means-nobody`,
+   `night-a-restart-does-not-wake-the-room`, `rooms-each-room-keeps-its-own` and
+   `parts-of-the-day-cross-over` once those land. They are listed in
+   `docs/plans/untested/docs-rewrite-ambient-interactive-pages.md`.
+10. Take the stale names out of `docs/terms.json` (Re-fit) and `docs/ordinary-names.txt` (Ignore):
+    the buttons are now *Put it back*, *Choose new places* and *Leave it where it is*. One sentence
+    of `position-check.md` ("Older guides call these") is there only so that both files still pass
+    the names check; take it out with them. Add the names the new pages would like to use.
+
+Found while writing, each to become its own to-do if wanted: the "Night stand-up path light" rule
+exists in the code (`add_night_standup_path_light_preset`) but no control in the app adds it.
+
+## How to write them
+
+- The how-to template: what you will have, "Before you start", numbered steps of one action, "You
+  should see", "If it goes wrong" where every line ends in a next step. None over about 1,200 words.
+- Every label is the exact label in the app: grep it in `crates/lumap-app/src/editor/panels/` before
+  writing it. No app text changes in this task; a wrong word in the app becomes its own to-do.
+- Mark what only shows with *Show technical details* on (the one switch quiet-screen-until-you-ask
+  puts in place of Starter/Studio). Until that lands it is Studio mode: on 2026-12-22 the code still
+  had Starter and Studio. Nothing on the Ambient cards is behind it.
+- Names follow D10 ('Co-Pilot', 'companion', 'Wall apps', 'Room' is the physical room) and D1 ('Beam
+  dimming').
+- A page is changed in its Markdown, then `cargo xtask docs` rebuilds `site/`, and both are committed.
+- Split when taken: the phone remote; the companion; games, zones, Co-Pilot and audience view.
 
 ## Docs & ADRs to update
 
-- User documentation pages:
-  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
-  - `docs/ambient/automations.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/ambient/presence.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/developers/companion.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/rig/controllers.md` -- already named in task; update behavior and examples to match final code.
-- Docs sync & validation:
-  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
-- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
-- Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
-  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
-- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+- `docs/terms.json` for a new name, `site/` (`cargo xtask docs`), then `cargo xtask check-docs` and
+  `cargo xtask check-site-docs`.
+- `CHANGELOG.md`: the Ambient pages have their line; the Interactive pages need one.
+- No ADR is expected.
+
+Note (2026-12-22, worktree-agent-aaea1238d1eb9843c): Written 2026-12-22, not built or run: see docs/plans/untested/docs-rewrite-ambient-interactive-pages.md

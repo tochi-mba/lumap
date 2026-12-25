@@ -3,7 +3,7 @@
 //! in `CompanionUiState` (the canvas state), so selecting something on the canvas never changes it.
 
 use super::super::super::Editor;
-use super::super::{Actions, PanelState};
+use super::super::{missing, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 use lumap_core::companion::privacy::{effective_wake_word, EarsGate, VoiceModelStage};
 use lumap_core::companion::PrivacyTier;
@@ -129,7 +129,7 @@ fn privacy_section(ui: &mut egui::Ui, editor: &mut Editor) {
                 .clicked()
                 && current != Some(tier)
             {
-                editor.companion_settings(|c| tier.apply(c));
+                editor.by_consent_control(|e| e.companion_settings(|c| tier.apply(c)));
             }
         }
     });
@@ -241,6 +241,20 @@ fn ears_status_banner(
     }
 }
 
+/// In the Private tier: what stops the microphone, and the smallest step out of it.
+const LEAVE_PRIVATE: (&str, &str, &str) = (
+    "Private keeps the microphone off.",
+    "Switch to Ask first",
+    "Listens only while you hold Talk. The AI then sees the simulated wall, never the camera.",
+);
+
+/// While the microphone is muted: the way to talk.
+const UNMUTE: (&str, &str, &str) = (
+    "The microphone is muted.",
+    "Unmute the microphone",
+    "Listens again, as you chose above.",
+);
+
 fn ears_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -255,12 +269,9 @@ fn ears_controls(
         )
         .on_disabled_hover_text("Choose Ask first or Open room to enable microphone input.")
         .on_hover_text("Everything stays on this computer; nothing is sent or written to disk");
-        if in_private {
-            ui.label(
-                RichText::new("Switch privacy to Ask first or Open room above to turn on.")
-                    .weak()
-                    .small(),
-            );
+        if in_private && missing::fix(ui, editor.show_mode, LEAVE_PRIVATE, "talk to it") {
+            let ask = PrivacyTier::AskFirst;
+            editor.by_consent_control(|e| e.companion_settings(|c| ask.apply(c)));
         }
     });
 
@@ -298,7 +309,14 @@ fn ears_controls(
     }
 
     if next != cfg.mic {
+        // Every microphone setting but the Listen box, as any edit; ticking that box alone is
+        // a consent control.
+        let ticked = next.enabled && !cfg.mic.enabled;
+        next.enabled = next.enabled && cfg.mic.enabled;
         editor.companion_settings(|c| c.mic = next);
+        if ticked {
+            editor.by_consent_control(|e| e.companion_settings(|c| c.mic.enabled = true));
+        }
     }
 }
 
@@ -356,11 +374,9 @@ fn hold_to_talk_button(
         held_now = can_hold && (resp.is_pointer_button_down_on() || key_hold);
 
         if cfg.mic.muted {
-            ui.label(
-                RichText::new("Untick Mute microphone to talk.")
-                    .weak()
-                    .small(),
-            );
+            if missing::fix(ui, editor.show_mode, UNMUTE, "talk to it now") {
+                editor.companion_settings(|c| c.mic.muted = false);
+            }
         } else if !snap.helper_available && !snap.testing_fake {
             ui.label(
                 RichText::new("Needs lumap-ears or LUMAP_STT_CMD to capture live mic audio.")
@@ -484,14 +500,23 @@ mod tests {
         h.get_by_label(PrivacyTier::Private.label()).click();
         h.run_steps(3);
         assert!(h.query_by_label(HOLD_TO_TALK_BUTTON).is_none());
-        assert!(h
-            .query_by_label("Switch privacy to Ask first or Open room above to turn on.")
-            .is_some());
 
-        // Ask first enables Hold to talk button.
-        h.get_by_label(PrivacyTier::AskFirst.label()).click();
+        // The way out of it stands beside the greyed box: one press, and Hold to talk is there.
+        h.get_by_label("Switch to Ask first, to talk to it").click();
         h.run_steps(3);
         assert!(h.query_by_label(HOLD_TO_TALK_BUTTON).is_some());
+        let tier = PrivacyTier::of(&h.state().editor.project.companion);
+        assert_eq!(tier, Some(PrivacyTier::AskFirst));
+
+        // Muted, the same: the button under it, not a tick to go and look for.
+        h.state_mut()
+            .editor
+            .companion_settings(|c| c.mic.muted = true);
+        h.run_steps(3);
+        h.get_by_label("Unmute the microphone, to talk to it now")
+            .click();
+        h.run_steps(3);
+        assert!(!h.state().editor.project.companion.mic.muted);
 
         // Open room switches to wake-name mode using the companion's display name.
         h.state_mut().editor.project.companion.name = "Lumen".into();

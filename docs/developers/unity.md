@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [game-kit.md, ../reference/osc.md]
 ---
 # Unity, step by step
@@ -14,8 +14,8 @@ Spout, which shares it on the graphics card of one computer.
 
 Press **Play Room Breaker** on the *Game Mode* card in Interactive, or open
 [examples/atelier-room-game.lumap.toml](../../examples/atelier-room-game.lumap.toml). Every mapped
-surface becomes part of the game: walls are banks of bricks, surfaces named `*_portal` are linked
-portals, and a surface named `*_door` is the locked door at the end. A surface that fills the
+surface becomes part of the game: a surface with `portal` in its name is a linked portal, one with
+`door` in it is the locked door at the end, and all the others are banks of bricks. A surface that fills the
 projector (0.92 of its width and height or more) is left out.
 
 ## Export the room
@@ -38,14 +38,17 @@ surface in `stage.json` looks like this ([all the fields](game-kit.md#stagejson-
 }
 ```
 
-The role comes from the surface's name:
+The role comes from a word in the surface's name, unless you chose one for it when you exported
+[the game kit](game-kit.md#export-complete-game-kit). The first of these words that the name holds
+counts, from the top down:
 
-| Name | Role | What a game can do with it |
+| Word in the name | Role | What a game can do with it |
 |---|---|---|
-| `*_portal` | `portal` | Pairs to jump between, also from one projector to another |
-| `*_door` | `door` | A locked way out that opens when every target is gone |
-| `*_wall`, `*_floor`, `*_ceiling`, `*_window`, `*_pillar`, `*_table`, `*_screen` | the same word | Places for bricks, scores and things that appear; use `aspect_ratio` so pictures are not stretched |
-| anything that fills the projector | `surface` | A background; Room Breaker puts no targets on it |
+| `portal` | `portal` | Pairs to jump between, also from one projector to another |
+| `floor`, `ceiling` | the same word | Places for bricks, scores and things that appear; use `aspect_ratio` so pictures are not stretched |
+| `door` | `door` | A locked way out that opens when every target is gone |
+| `window`, `pillar` (or `column`), `table` (or `desk`), `screen`, `wall` | `window`, `pillar`, `table`, `screen`, `wall` | As for `floor` |
+| none of these | `surface` | As for `floor`. One that fills the projector is a background |
 
 ## Set up Unity
 
@@ -63,7 +66,7 @@ The role comes from the surface's name:
 5. `LumapStage` also sets `Application.runInBackground` and 60 frames a second. Leave both as they
    are.
 6. In lumap, leave **Keep game window focused** ticked, so a click on a projector does not take the
-   keyboard from Unity. Leave **Fallback to Ambient** ticked, so the ambient scene comes back when
+   keyboard from Unity. Leave **Fallback to Ambient when game closes** ticked, so the ambient scene comes back when
    you stop the game.
 
 ```csharp
@@ -97,8 +100,8 @@ walls.
 
 ## Other engines
 
-Godot, Unreal, TouchDesigner or your own program work the same way, if it can publish a Spout sender
-on Windows and read JSON:
+TouchDesigner has [a page and a script of its own](touchdesigner.md). Godot, Unreal or your own
+program work the same way, if it can publish a Spout sender on Windows and read JSON:
 
 - read the canvas size and each surface's `bounds` and `aspect_ratio` from `stage.json`, or line
   things up on `stage_template.png`;

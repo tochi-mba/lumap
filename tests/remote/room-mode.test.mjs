@@ -43,7 +43,8 @@ test('Room Mode toggles (wind-down, follower pins, grab) sync state and send par
   assert.equal(night.hidden, false);
   assert.equal(pin.hidden, false);
   assert.equal(grab.hidden, false);
-  assert.equal(night.textContent, 'Evening wind-down');
+  assert.equal(night.children[0].textContent, 'Good night');
+  assert.equal(h.$('night-says').textContent, 'Warm, dim walls');
   assert.equal(pin.textContent, 'Pin screens here');
   assert.equal(grab.textContent, 'Grab: Idle');
 
@@ -68,11 +69,26 @@ test('Room Mode toggles (wind-down, follower pins, grab) sync state and send par
       },
     },
   });
-  assert.equal(night.textContent, 'Wind-down: On');
+  assert.equal(night.children[0].textContent, 'Good night: on');
+  assert.equal(h.$('night-says').textContent, 'Press again to end it');
   assert.equal(night.getAttribute('aria-pressed'), 'true');
   assert.equal(pin.textContent, 'Screens pinned');
   assert.equal(pin.getAttribute('aria-pressed'), 'true');
   assert.equal(grab.hidden, true);
+
+  // A live show has the wall: the wind-down is on and says what it waits for.
+  await h.push('patch', {
+    set: {
+      ambient: {
+        ...showState().ambient,
+        night_active: true,
+        night_phase: 'Wind-down: On, waiting for the show to end',
+      },
+    },
+  });
+  assert.equal(night.children[0].textContent, 'Good night: on');
+  assert.equal(h.$('night-says').textContent, 'Starts when the show ends');
+  assert.equal(night.getAttribute('aria-pressed'), 'true');
 });
 
 test('Wall notes card renders pins, adds a pin, and dismisses one', async () => {
@@ -150,6 +166,30 @@ test('Focus mode toggle and saved custom atmospheres recall from Room tab', asyn
   assert.equal(atmoHost.hidden, true);
 });
 
+test('Friends are here is one press on the Room tab, says until when, and one press off', async () => {
+  const h = load();
+  await h.push('state', showState());
+  const friends = h.$('ambient-friends');
+  assert.equal(friends.hidden, false);
+  assert.equal(friends.closest('.more-group'), null, 'it is not under More');
+  assert.match(friends.textContent, /^Friends are here/);
+  assert.equal(friends.getAttribute('aria-pressed'), 'false');
+  h.tap(friends);
+  await settle();
+
+  await h.push('patch', { set: { ambient: { ...showState().ambient, friends: 'until 6:00' } } });
+  assert.equal(friends.getAttribute('aria-pressed'), 'true');
+  assert.equal(h.$('friends-says').textContent, 'Names only, until 6:00');
+  h.tap(friends);
+  await settle();
+  assert.deepEqual(tapless(h.posts()), [
+    ['/api/param', { address: '/ambient/friends', value: true }],
+    ['/api/param', { address: '/ambient/friends', value: false }],
+  ]);
+  await h.push('patch', { set: { ambient: null } });
+  assert.equal(friends.hidden, true, 'no ambient scene, no switch');
+});
+
 test('Companion One-Box sends /api/companion/tell, renders turns, and fires quick chips', async () => {
   const h = load();
   await h.push('state', showState({
@@ -178,10 +218,10 @@ test('Companion One-Box sends /api/companion/tell, renders turns, and fires quic
   await settle();
 
   assert.deepEqual(tapless(h.posts()), [
-    ['/api/companion/tell', { text: 'dim the wall' }],
-    ['/api/companion/tell', { text: 'quiet for an hour' }],
-    ['/api/companion/tell', { text: 'hide' }],
-    ['/api/companion/tell', { text: 'undo all that' }],
+    ['/api/companion/tell', { text: 'dim the wall', question: 0 }],
+    ['/api/companion/tell', { text: 'quiet for an hour', question: 0 }],
+    ['/api/companion/tell', { text: 'hide', question: 0 }],
+    ['/api/companion/tell', { text: 'undo all that', question: 0 }],
   ]);
 });
 

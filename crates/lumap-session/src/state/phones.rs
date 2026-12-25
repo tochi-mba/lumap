@@ -107,6 +107,13 @@ impl Editor {
         self.phone_store().list_pending(now_unix_secs())
     }
 
+    /// The remembered phones and those waiting for **Allow**, under one look at the store and
+    /// with nothing written to disk: what the editor shows each frame.
+    #[must_use]
+    pub fn phones_view(&self) -> (Vec<KnownPhoneSummary>, Vec<PendingPhoneSummary>) {
+        self.phone_store().view(now_unix_secs())
+    }
+
     /// Creates a new role-scoped phone invitation (`10 minutes` or `Until I close it`).
     pub fn create_phone_invite(
         &mut self,
@@ -118,6 +125,12 @@ impl Editor {
             .create_invite(role, lifetime, now_unix_secs());
         self.remote_dirty = true;
         inv
+    }
+
+    /// The invitations that still let phones in.
+    #[must_use]
+    pub fn open_phone_invites(&self) -> Vec<IssuedInvite> {
+        self.phone_store().active_invites(now_unix_secs())
     }
 
     /// Closes an active phone invitation.
@@ -136,11 +149,12 @@ impl Editor {
         pin
     }
 
-    /// Approves a pending 2-digit Full/Show phone request (**Allow**).
+    /// Approves a pending 2-digit Full/Show phone request (**Allow**). The phone is in at
+    /// once; `phones.json` is written on the store's writer thread, never on the frame.
     pub fn approve_pending_phone(&mut self, pending_id: &str) -> Result<KnownPhoneSummary, String> {
         let phone = self
             .phone_store()
-            .approve_pending(pending_id, now_unix_secs())
+            .approve_pending_from_computer(pending_id, now_unix_secs())
             .map_err(str::to_string)?;
         self.remote_dirty = true;
         Ok(phone)
@@ -163,28 +177,59 @@ impl Editor {
     ) -> Result<KnownPhoneSummary, String> {
         let updated = self
             .phone_store()
-            .rename_phone(phone_id, new_name)
+            .rename_phone_from_computer(phone_id, new_name)
             .map_err(str::to_string)?;
         self.remote_dirty = true;
         Ok(updated)
     }
 
-    /// Removes a single remembered phone and returns its id so its active stream drops.
+    /// Removes a single remembered phone and returns its id so its active stream drops. Its
+    /// token fails and its stream ends at once; `phones.json` is written on the store's writer
+    /// thread, never on the frame.
     pub fn remove_known_phone(&mut self, phone_id: &str) -> Option<String> {
-        let removed = self.phone_store().remove_phone(phone_id);
+        let removed = self.phone_store().remove_phone_from_computer(phone_id);
         if removed.is_some() {
+            self.forget_gone_phones();
             self.remote_dirty = true;
         }
         removed
     }
 
-    /// Revokes every Guest phone immediately (**Party's over**), returning all revoked phone ids.
+    /// **Party's over**: revokes every remembered Guest and Game phone and makes the Guest and
+    /// Game links new, so whoever came in by the QR codes is let in no more and their streams
+    /// end, and empties the game's seats (all but the owner's) and its Crowd at once. Returns
+    /// the revoked remembered phones' ids.
     pub fn party_over(&mut self) -> Vec<String> {
-        let revoked = self.phone_store().party_over(now_unix_secs());
-        if !revoked.is_empty() {
-            self.remote_dirty = true;
-        }
+        let revoked = self.phone_store().party_over_from_computer(now_unix_secs());
+        self.empty_seats_after_partys_over();
+        // The QR codes' links are new even when no remembered phone went.
+        self.remote_dirty = true;
         revoked
+    }
+
+    /// Says in the status line that `phones.json` could not be written, once per failure:
+    /// the frame calls it, so a failed write is seen and not only logged.
+    pub fn say_phone_save_trouble(&mut self) {
+        let store = self.phone_store();
+        if let Some(trouble) = store.take_save_trouble() {
+            self.status = trouble;
+        }
+    }
+
+    /// Waits up to `timeout` for every session's phone changes made at the computer to be in
+    /// `phones.json` (lumap closing). Returns whether they all are.
+    #[must_use]
+    pub fn finish_phone_writes(timeout: std::time::Duration) -> bool {
+        let stores: Vec<Arc<PhoneStore>> = phone_stores()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .cloned()
+            .collect();
+        let end = std::time::Instant::now() + timeout;
+        stores
+            .iter()
+            .all(|s| s.finish_writes(end.saturating_duration_since(std::time::Instant::now())))
     }
 
     /// Returns the Walk-the-Room zone tag stored for `surface_id`, if any.
@@ -477,6 +522,135 @@ mod tests {
         let remaining = editor.known_phones();
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, approved.id);
+    }
+
+    #[test]
+    fn closing_right_after_remove_at_the_computer_leaves_the_file_without_that_phone() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut editor = Editor::new(demo_project(), None);
+        editor.use_phone_store_dir(dir.path());
+        let inv = editor.create_phone_invite(RemoteRole::Room, InviteLifetime::UntilClosed);
+        let lumap_control::web::phones::InviteOutcome::Granted { phone, token, .. } = editor
+            .phone_store()
+            .redeem_invite(&inv.code, Some("Kitchen"), now_unix_secs(), false)
+            .unwrap()
+        else {
+            panic!("a Room invitation lets the phone in at once")
+        };
+        // The frame's Remove: the phone is gone at once.
+        assert_eq!(editor.remove_known_phone(&phone.id), Some(phone.id.clone()));
+        assert!(editor.phones_view().0.is_empty());
+        // Closing lumap waits (bounded) for the file.
+        assert!(Editor::finish_phone_writes(std::time::Duration::from_secs(
+            10
+        )));
+        let disk = std::fs::read_to_string(dir.path().join("phones.json")).unwrap();
+        assert!(!disk.contains(&phone.id), "{disk}");
+        let again = PhoneStore::load_from_dir(dir.path());
+        assert!(again.verify_token(&token, now_unix_secs()).is_none());
+    }
+
+    #[test]
+    fn a_failed_write_of_the_phones_file_is_said_in_the_status_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("blocker");
+        std::fs::write(&blocker, b"not a folder").unwrap();
+        let mut editor = Editor::new(demo_project(), None);
+        editor.use_phone_store_dir(&blocker.join("config"));
+        let inv = editor.create_phone_invite(RemoteRole::Guest, InviteLifetime::UntilClosed);
+        let lumap_control::web::phones::InviteOutcome::Granted { phone, .. } = editor
+            .phone_store()
+            .redeem_invite(&inv.code, None, now_unix_secs(), false)
+            .unwrap()
+        else {
+            panic!("a Guest invitation lets the phone in at once")
+        };
+        editor.say_phone_save_trouble();
+        editor.status.clear();
+        editor.remove_known_phone(&phone.id);
+        assert!(editor
+            .phone_store()
+            .finish_writes(std::time::Duration::from_secs(10)));
+        editor.say_phone_save_trouble();
+        assert!(
+            editor.status.contains("could not save its list of phones"),
+            "{}",
+            editor.status
+        );
+    }
+
+    /// `GET path` on the editor's own phone remote with `headers`; the status code.
+    fn remote_get(e: &Editor, path: &str, headers: &str) -> u16 {
+        use std::io::{Read, Write};
+        let port = e.remote.as_ref().unwrap().addr().port();
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            s,
+            "GET {path} HTTP/1.1\r\nHost: x\r\n{headers}Connection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        resp.split_whitespace().nth(1).unwrap().parse().unwrap()
+    }
+
+    #[test]
+    fn partys_over_ends_the_phones_that_came_by_the_guest_and_game_qr_codes() {
+        use std::io::{Read, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = Editor::new(demo_project(), None);
+        // A store of its own: never the phones remembered on this machine.
+        e.use_phone_store_dir(dir.path());
+        e.start_ephemeral_remote();
+        let token_in = |url: String| url.split("token=").nth(1).unwrap()[..32].to_string();
+        let guest = token_in(e.remote_role_url(RemoteRole::Guest).unwrap());
+        let game = token_in(e.remote_role_url(RemoteRole::Game).unwrap());
+        let room_url = e.remote_role_url(RemoteRole::Room).unwrap();
+        let full_url = e.remote_url().unwrap();
+        let cookie = |t: &str| format!("Cookie: lumap_session={t}\r\n");
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&guest)), 200);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&game)), 200);
+
+        // A guest from the QR code keeps its event stream open.
+        let port = e.remote.as_ref().unwrap().addr().port();
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        write!(
+            stream,
+            "GET /api/v1/events HTTP/1.1\r\nHost: x\r\nAccept: text/event-stream\r\n{}Connection: close\r\n\r\n",
+            cookie(&guest)
+        )
+        .unwrap();
+        let mut seen = String::new();
+        let mut buf = [0u8; 4096];
+        while !seen.contains("event: state") {
+            let n = stream.read(&mut buf).unwrap();
+            assert!(n > 0, "the stream ended before its state: {seen}");
+            seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+
+        // The owner's button: no remembered phone, and still everybody from the QR codes goes.
+        assert!(e.party_over().is_empty());
+        while !seen.contains("event: bye") {
+            let n = stream.read(&mut buf).unwrap();
+            assert!(n > 0, "the stream ended without a bye: {seen}");
+            seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+        assert!(seen.contains("revoked"), "{seen}");
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&guest)), 401);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&game)), 401);
+
+        // The QR codes now carry new links, which work; the owner's and the room's are kept.
+        let new_guest = token_in(e.remote_role_url(RemoteRole::Guest).unwrap());
+        let new_game = token_in(e.remote_role_url(RemoteRole::Game).unwrap());
+        assert_ne!(new_guest, guest);
+        assert_ne!(new_game, game);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&new_guest)), 200);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&new_game)), 200);
+        assert_eq!(e.remote_role_url(RemoteRole::Room).unwrap(), room_url);
+        assert_eq!(e.remote_url().unwrap(), full_url);
     }
 
     #[test]

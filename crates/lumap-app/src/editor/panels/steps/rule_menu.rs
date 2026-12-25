@@ -168,4 +168,37 @@ mod tests {
         assert!(e.status.starts_with("Tested rule"), "{}", e.status);
         assert!(!trace_text(&e, &e.project.rules[0]).is_empty());
     }
+
+    #[test]
+    fn going_live_right_after_try_it_starts_the_show_as_it_was() {
+        use lumap_core::command::{Actor, Command, CommandEnvelope};
+        use lumap_core::rules::{RuleAction, RuleTrigger};
+        use lumap_session::state::rule_tries::{PUT_BACK_FOR, PUT_BACK_FOR_THE_SHOW};
+        let mut e = Editor::new(demo_project(), None);
+        e.add_rule(Rule {
+            id: "dark".into(),
+            name: "Go dark".into(),
+            enabled: true,
+            trigger: RuleTrigger::Notification { topic: "*".into() },
+            conditions: Vec::new(),
+            run_during_show: false,
+            actions: vec![RuleAction::Blackout { on: true }],
+            cooldown_seconds: 0.0,
+        });
+        let (show, steps) = (e.project.clone(), e.history.undo_len());
+        apply(&mut e, "dark", Pick::Try);
+        assert!(e.project.blackout, "Try it does it for real");
+        let live = e.dispatch(CommandEnvelope::new(Actor::Person, Command::GoLive), 1.0);
+        assert!(live.is_ok(), "{live:?}");
+        assert!(e.show_mode);
+        assert_eq!(e.project, show, "live as it was before the try");
+        assert_eq!(e.history.undo_len(), steps);
+        assert!(e.status.contains(PUT_BACK_FOR_THE_SHOW), "{}", e.status);
+        let later = std::time::Instant::now() + PUT_BACK_FOR * 2;
+        assert!(
+            !e.tick_rule_tries(later),
+            "the try's end has nothing left to do"
+        );
+        assert_eq!(e.project, show);
+    }
 }

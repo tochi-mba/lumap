@@ -477,9 +477,7 @@ fn the_studio_lamp_flashes_when_a_status_tile_needs_eyes() {
     let Some(SourceKind::Widget(cfg)) = source.map(|s| &mut s.kind) else {
         panic!("the studio has status tiles");
     };
-    cfg.text = cfg
-        .text
-        .replacen("Front door: Locked", "Front door: Open", 1);
+    cfg.text = "Front door: Open\nWasher: Done".into();
     e.eval_lamp(0.1);
     assert!(e.rules.notice_lightbar.is_some(), "the desk lamp flashed");
 }

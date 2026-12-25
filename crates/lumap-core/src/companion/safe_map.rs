@@ -588,8 +588,8 @@ impl SafeMap {
         if limit == 0 {
             return Vec::new();
         }
-        let hw = screen_size[0].clamp(0.06, 0.8) * 0.5;
-        let hh = screen_size[1].clamp(0.06, 0.8) * 0.5;
+        let hw = super::finite_or(screen_size[0], 0.24).clamp(0.06, 0.8) * 0.5;
+        let hh = super::finite_or(screen_size[1], 0.24).clamp(0.06, 0.8) * 0.5;
         let mut candidates = Vec::new();
         for iy in 0..self.height {
             let v = ((iy as f32 + 0.5) / self.height as f32).clamp(hh, 1.0 - hh);
@@ -771,8 +771,8 @@ impl SafeMap {
             0.5
         }
         .clamp(0.04, 0.96);
-        let hw = pin_size[0].clamp(0.04, 0.5) * 0.5;
-        let hh = pin_size[1].clamp(0.04, 0.5) * 0.5;
+        let hw = super::finite_or(pin_size[0], 0.24).clamp(0.04, 0.5) * 0.5;
+        let hh = super::finite_or(pin_size[1], 0.24).clamp(0.04, 0.5) * 0.5;
         let has_surf =
             target_surface.is_some_and(|sid| self.surface_table.iter().any(|s| s == sid));
         let hit = |u: f32, v: f32| -> Option<String> {

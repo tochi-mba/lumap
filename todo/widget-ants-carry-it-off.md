@@ -58,6 +58,65 @@ being told what it is.
 
 Size: large. Wow: 5
 
+Where it lives (checked 2026-12-22): a widget kind is a variant of `WidgetKind` in
+crates/lumap-core/src/project/widget.rs. Adding it to `WidgetKind::ALL` gives it a Library tile
+by itself (`WidgetPreset::ALL`, `label` and `blurb` in
+crates/lumap-app/src/editor/panels/steps/content_widgets.rs), in Design, Library, *Widgets*. Its
+settings are drawn by crates/lumap-app/src/editor/panels/steps/ambient_widget_inspector.rs.
+Widgets are drawn in crates/lumap-sources/src/widget/ and never see the scan. Things that use
+the real room (ledges, edges, pins) are room effects, drawn in crates/lumap-vision/src/room_fx/
+from `RoomFields`. `room-effects-read-live-information` (open) is the groundwork that lets one
+thing do both. This to-do waits for it. UI tests: crates/lumap-app/src/editor/ui_tests/ambient_widget_tests.rs and
+content_tests.rs. Phone routes: crates/lumap-control/src/web/widget_routes.rs (`tile`, `habit`,
+`message`), tested by tests/remote/. Pins are made in Map, *Tools*, *Pin a point*, and need a
+scan.
+
+UI/UX:
+- Where: Design, Library, *Widgets*, a tile named **Ants carry it off** (the owner may rename) whose
+  moving picture is a word being carried away letter by letter along a door frame. It belongs in whichever group `widgets-are-easy-to-find-and-set`
+  makes. One click puts it on the selected surface; with none selected the tile says "Pick a
+  surface first". Press the tile on a second surface and it is a second one with its own
+  settings.
+- Settings are in the inspector under the names given above, each with an accessible name
+  (`labelled_by` for fields and sliders) and a default that works with nothing typed. Each gets
+  a parameter address so OSC, MIDI, cues and undo work.
+- It fades in when put on and fades out when taken off. With reduce motion on (Settings) it
+  keeps its meaning and drops the lively parts. A live show and Blackout treat it as any
+  content; nothing of the editor reaches the projector.
+- Instructions and errors are said in the inspector, never drawn on the wall: guests read the
+  wall.
+- Guide: docs/design/room-widgets.md (and docs/design/widgets.md); its name in docs/terms.json;
+  CHANGELOG under Added.
+- The list comes from the file or the typed lines the To-do widget already reads. A tick is made
+  in the inspector (a tick box per line, named by its text), by editing the file, or on the
+  phone remote: a new list there with a large tick box per item, for the owner's and room
+  roles, not for guest links. `widgets-are-easy-to-find-and-set` also wants ticks in the
+  inspector: build the tick once and use it in both.
+- A tick made by mistake: untick within the walk and the ants bring the word back; after it,
+  the item returns as a new line. A tick is one undo step in the editor.
+- **Ant home** lists pins by name. No pin called "light switch": "Pin your light switch in Map
+  to give the ants a home. Until then they leave at the nearest upright edge."
+- A line starting with `#` is never drawn; say so under the list: "Start a line with # to keep
+  it off the wall." *First word only* is a tick box with that name.
+- A file that cannot be read: the inspector names the file and offers *Choose another*; the
+  wall keeps the last list for an hour, as said above, and never shows a path.
+- With the live camera on, ants walk round a hand's shadow; with it off nothing is said.
+- Safety: small soft dots moving slowly on a dark wall; letters under full white; no flashing.
+
+Done looks like, added: a UI test ticks an item by its name in the inspector and a test in tests/remote/ ticks one
+from the phone; a guest link is refused; a render test that a `#` line and the file's name are in
+no frame.
+
+Frame time: 8 ms a frame at 1920x1080 is the target. Measure it over 200 frames the way
+crates/lumap-session/examples/room_fx_sheets.rs does for room effects (ms a frame, the worst
+frame, 19 in 20 under) and write the numbers in the change.
+
+Split when taken (it is marked large):
+1. The tick: in the inspector and on the phone, with the route beside `habit`.
+2. Ants that carry one ticked item's letters to the foot of the surface, with no scan.
+3. The route along the room's real edges to a pin, the scouts and the sleeping ant.
+4. Ants that go round a hand's shadow.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -67,6 +126,6 @@ Size: large. Wow: 5
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-widget-ants-carry-it-off.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

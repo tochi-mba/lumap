@@ -24,6 +24,10 @@ pub(super) const HEARTBEAT: Duration = Duration::from_secs(3);
 /// up on it, so this is well above the phones a room has.
 pub(super) const MAX_STREAMS: usize = 24;
 
+/// Of those, the places only the people running the show (the full and show links) may take,
+/// so a room full of guests never leaves the owner's phone without live state.
+pub(super) const KEPT_STREAMS: usize = 4;
+
 /// The response head. The body is chunked so the stream can end cleanly, and the connection
 /// closes with it so a browser never reuses it for a request nobody will answer.
 const HEAD: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -50,12 +54,16 @@ pub(super) struct Hub {
     inner: Mutex<Published>,
     changed: Condvar,
     streams: AtomicUsize,
+    /// How many of those are from links that may not take a kept place.
+    guests: AtomicUsize,
 }
 
 /// One of the [`MAX_STREAMS`] places, given back when dropped.
 pub(super) struct Slot {
     hub: Arc<Hub>,
     id: String,
+    /// True for a link that may not take a kept place: it is counted among the guests too.
+    guest: bool,
 }
 
 impl Slot {
@@ -68,6 +76,9 @@ impl Drop for Slot {
     fn drop(&mut self) {
         self.hub.lock().done.remove(&self.id);
         self.hub.streams.fetch_sub(1, Ordering::SeqCst);
+        if self.guest {
+            self.hub.guests.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -83,6 +94,7 @@ impl Hub {
             }),
             changed: Condvar::new(),
             streams: AtomicUsize::new(0),
+            guests: AtomicUsize::new(0),
         }
     }
 
@@ -138,10 +150,22 @@ impl Hub {
         self.changed.notify_all();
     }
 
-    /// Takes a place for one more stream, or `None` when they are all taken.
-    pub(super) fn claim(self: &Arc<Self>) -> Option<Slot> {
+    /// Takes a place for one more stream from a link for `role`, or `None` when the places
+    /// that role may take are all taken. Only the show's own links may take the last
+    /// [`KEPT_STREAMS`].
+    pub(super) fn claim(self: &Arc<Self>, role: RemoteRole) -> Option<Slot> {
+        // Guests are counted by themselves, so the show's own links holding their kept places
+        // never cost the guests one of theirs.
+        let guest = !super::intake::keeps_a_place(role);
+        if guest && self.guests.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS - KEPT_STREAMS {
+            self.guests.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
         if self.streams.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS {
             self.streams.fetch_sub(1, Ordering::SeqCst);
+            if guest {
+                self.guests.fetch_sub(1, Ordering::SeqCst);
+            }
             return None;
         }
         let mut inner = self.lock();
@@ -152,6 +176,7 @@ impl Hub {
         Some(Slot {
             hub: Arc::clone(self),
             id,
+            guest,
         })
     }
 
@@ -247,6 +272,75 @@ pub(super) fn run_stream_for<W: Write>(
     )
 }
 
+/// What ends a phone's event stream before the phone goes: its remembered phone removed or
+/// swept, or **Party's over** while the stream holds a guest or game link
+/// ([`RemoteRole::ends_at_party`]), whose token that made new.
+pub(super) struct StreamGuard {
+    store: Arc<super::phones::PhoneStore>,
+    phone: Option<String>,
+    party_at_open: u64,
+}
+
+impl StreamGuard {
+    /// A guard for a stream asked for by `phone` if it is a remembered one, whose token was
+    /// checked after the `party_at`th **Party's over**, counted by
+    /// [`super::batch7_routes::resolve_caller_at`] before the check. Counting here instead
+    /// would let a **Party's over** between the check and this guard pass unseen, and the
+    /// stream of a token it made dead would go on.
+    pub(super) fn new(
+        store: &Arc<super::phones::PhoneStore>,
+        phone: Option<&super::phones::KnownPhoneSummary>,
+        party_at: u64,
+    ) -> Self {
+        Self {
+            store: Arc::clone(store),
+            phone: phone.map(|p| p.id.clone()),
+            party_at_open: party_at,
+        }
+    }
+
+    /// Whether anything can end a stream held to `role`, so it should be looked at often.
+    fn watches(&self, role: RemoteRole) -> bool {
+        self.phone.is_some() || role.ends_at_party()
+    }
+
+    /// The **Party's over** count a stream held to `role` tells its page, which the page sends
+    /// back with what it asks for (a join, a move, a sketch stroke, a vote): only for a guest
+    /// or game link, the links a party
+    /// ends (the owner's seat stays at **Party's over**, so its page needs none).
+    fn party_for(&self, role: RemoteRole) -> Option<u64> {
+        role.ends_at_party().then_some(self.party_at_open)
+    }
+
+    /// Whether the stream held to `role` must end now. A remembered phone's open stream is
+    /// its phone being heard from ([`super::phones::PhoneStore::heard_on_stream`]).
+    fn ended(&self, role: RemoteRole) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        self.phone
+            .as_deref()
+            .is_some_and(|id| self.store.heard_on_stream(id, now))
+            || (role.ends_at_party() && self.store.parties() != self.party_at_open)
+    }
+}
+
+/// The first `state` a stream sends: the wire state, the stream's `client` id, and the
+/// **Party's over** count of a party's link ([`StreamGuard::party_for`]). Both are said once:
+/// a party's stream ends at its **Party's over**, and the page keeps them until it reconnects.
+fn first_state(wire: &Value, stream_id: &str, party: Option<u64>) -> Value {
+    let mut init = wire.clone();
+    if let Some(obj) = init.as_object_mut() {
+        if !stream_id.is_empty() {
+            obj.insert("client".into(), Value::String(stream_id.to_string()));
+        }
+        if let Some(party) = party {
+            obj.insert("party".into(), Value::from(party));
+        }
+    }
+    init
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_stream_guarded<W: Write>(
     out: &mut W,
@@ -256,7 +350,7 @@ pub(super) fn run_stream_guarded<W: Write>(
     heartbeat: Duration,
     stream_id: &str,
     caller_seat: Option<u8>,
-    phone_guard: Option<(&super::phones::PhoneStore, &str)>,
+    guard: Option<&StreamGuard>,
 ) -> std::io::Result<()> {
     out.write_all(HEAD.as_bytes())?;
     out.flush()?;
@@ -265,22 +359,17 @@ pub(super) fn run_stream_guarded<W: Write>(
     let mut last_private_hand: Option<String> = None;
     let mut spoke = Instant::now();
     loop {
-        if phone_guard
-            .as_ref()
-            .is_some_and(|(store, pid)| store.is_revoked(pid))
-        {
+        if guard.is_some_and(|g| g.ended(role)) {
             send(out, "bye", r#"{"reason":"revoked"}"#)?;
             out.write_all(LAST_CHUNK)?;
             return out.flush();
         }
         let mut wait_cap = heartbeat.saturating_sub(spoke.elapsed());
-        if phone_guard.is_some() {
+        if guard.is_some_and(|g| g.watches(role)) {
             wait_cap = wait_cap.min(Duration::from_millis(250));
         }
         let (version, state, closed, done) = hub.wait_for(seen, stream_id, wait_cap);
-        let revoked = phone_guard
-            .as_ref()
-            .is_some_and(|(store, pid)| store.is_revoked(pid));
+        let revoked = guard.is_some_and(|g| g.ended(role));
         if closed || revoked {
             let reason = if revoked {
                 r#"{"reason":"revoked"}"#
@@ -297,11 +386,8 @@ pub(super) fn run_stream_guarded<W: Write>(
             let wire = wire_state_for_seat(&state, role, caller_seat);
             let event = match &last {
                 None => {
-                    let mut init = wire.clone();
-                    if let Some(obj) = init.as_object_mut().filter(|_| !stream_id.is_empty()) {
-                        obj.insert("client".into(), Value::String(stream_id.to_string()));
-                    }
-                    Some(("state", init.to_string()))
+                    let party = guard.and_then(|g| g.party_for(role));
+                    Some(("state", first_state(&wire, stream_id, party).to_string()))
                 }
                 Some(prev) => diff_wire(prev, &wire).map(|patch| ("patch", patch.to_string())),
             };
@@ -353,9 +439,9 @@ pub(super) fn serve(
     role: RemoteRole,
     ask_seq: u64,
     caller_seat: Option<u8>,
-    phone_guard: Option<(Arc<super::phones::PhoneStore>, String)>,
+    guard: StreamGuard,
 ) {
-    let Some(slot) = hub.claim() else {
+    let Some(slot) = hub.claim(role) else {
         super::send_http_text(
             request,
             503,
@@ -372,9 +458,6 @@ pub(super) fn serve(
         .name("lumap-remote-events".into())
         .spawn(move || {
             let mut out = request.into_writer();
-            let guard_ref = phone_guard
-                .as_ref()
-                .map(|(s, id)| (s.as_ref(), id.as_str()));
             if let Err(e) = run_stream_guarded(
                 &mut out,
                 &hub,
@@ -383,7 +466,7 @@ pub(super) fn serve(
                 HEARTBEAT,
                 slot.stream_id(),
                 caller_seat,
-                guard_ref,
+                Some(&guard),
             ) {
                 log::debug!("phone remote: an event stream ended: {e}");
             }
@@ -475,14 +558,41 @@ mod tests {
     #[test]
     fn only_so_many_streams_at_once() {
         let hub = Arc::new(Hub::new());
-        let mut slots: Vec<Slot> = (0..MAX_STREAMS).map(|_| hub.claim().unwrap()).collect();
+        let mut slots: Vec<Slot> = (0..MAX_STREAMS)
+            .map(|_| hub.claim(RemoteRole::Full).unwrap())
+            .collect();
         assert_eq!(hub.streams(), MAX_STREAMS);
-        assert!(hub.claim().is_none(), "one too many");
+        assert!(hub.claim(RemoteRole::Full).is_none(), "one too many");
         assert_eq!(hub.streams(), MAX_STREAMS, "a refusal takes no place");
         slots.pop();
         assert_eq!(hub.streams(), MAX_STREAMS - 1);
-        assert!(hub.claim().is_some());
+        assert!(hub.claim(RemoteRole::Full).is_some());
         drop(slots);
+        assert_eq!(hub.streams(), 0);
+    }
+
+    #[test]
+    fn a_room_full_of_guests_leaves_streams_for_the_show() {
+        let hub = Arc::new(Hub::new());
+        let mut guests: Vec<Slot> = (0..MAX_STREAMS - KEPT_STREAMS)
+            .map(|_| hub.claim(RemoteRole::Guest).unwrap())
+            .collect();
+        assert!(
+            hub.claim(RemoteRole::Guest).is_none(),
+            "a guest took a kept place"
+        );
+        assert!(hub.claim(RemoteRole::Game).is_none());
+        assert!(hub.claim(RemoteRole::Room).is_none());
+        assert_eq!(hub.streams(), MAX_STREAMS - KEPT_STREAMS);
+        // The owner's and the show link's places were kept.
+        let owner = hub.claim(RemoteRole::Full).unwrap();
+        let show = hub.claim(RemoteRole::Show).unwrap();
+        guests.pop();
+        assert!(
+            hub.claim(RemoteRole::Guest).is_some(),
+            "a freed guest place"
+        );
+        drop((owner, show, guests));
         assert_eq!(hub.streams(), 0);
     }
 

@@ -3,15 +3,20 @@
 //!
 //! On disk, beside the show, each projector gets a folder with `photo.png` (the projector's-eye
 //! photo), `white.png` and `black.png` (the camera's view lit and dark), `cam2proj.png` (16-bit:
-//! for each camera pixel, the projector pixel it sees) and `scan.toml` (sizes, camera, quality).
+//! for each camera pixel, the projector pixel it sees), `direct.png` and `glow.png` (the light
+//! straight from the projector and where bounced light switched stripes, see `scan::light`),
+//! `cam2proj-error.png` (how far off each reading may be, also in `scan::light`) and
+//! `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
-use super::store::{load_gray, load_rgba, room_model_io, save_gray, save_rgba, stretches};
+use super::store::{
+    load_gray, load_rgba, room_model_io, same_size, sane_projector, save_gray, save_rgba, stretches,
+};
 use lumap_core::camview::CameraView;
-use lumap_vision::correspondence::{Correspondence, ProjectorMap};
+use lumap_vision::correspondence::{pixel_near, Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
 use lumap_vision::merge::MergedProjectorMap;
-use lumap_vision::{features, find, photo, room_features, screen, snap, unreached, Gray, Rgba};
+use lumap_vision::{find, photo, room_features, screen, snap, unreached, Gray, Rgba};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -34,10 +39,15 @@ pub struct ScanData {
     pub black: Gray,
     /// What the projector "sees": the camera photo warped into its pixels.
     pub photo: Rgba,
-    /// The room's edges in projector pixels (Trace the room, physics).
+    /// The room's edges in projector pixels (Trace the room, physics), without the border of
+    /// the projector's reach: made again from the photo every time a scan is read.
     pub edges: Gray,
     /// Surfaces worth mapping, best first.
     pub found: Vec<find::Suggestion>,
+    /// How many of [`Self::found`], from the first, to show at once; the rest are less sure.
+    pub found_first: usize,
+    /// Why nothing was found, when nothing was.
+    pub found_nothing: Option<find::Nothing>,
     /// For each found surface, how much more the projector's pixels stretch on it than on the
     /// main wall (see [`lumap_vision::square::stretch`]); over
     /// [`lumap_vision::square::SHALLOW`] it is too shallow to map. `None` where it could not
@@ -57,22 +67,28 @@ pub struct ScanData {
     /// How sharp the projector's picture is at each camera pixel (`sharp.png`, see
     /// [`lumap_vision::focus`]); empty for a scan made before it was kept.
     pub sharp: Rgba,
+    /// The direct light and glow the decoder measured (`direct.png`, `glow.png`); what decides
+    /// [`Self::unreached`] when known. Empty for a scan made before they were kept.
+    pub light: super::light::ScanLight,
     /// The box the projector lights in the camera's picture (left, top, right, bottom, camera
     /// pixels), from the white and black photos; `None` when it lit nothing the camera saw.
     pub lit: Option<[u32; 4]>,
     /// The room's edges worth lighting, its corners and its clutter, in the projector's picture.
     pub features: Vec<room_features::RoomFeature>,
-    /// Camera pixels inside the projector beam that received no light, plus occluding edges.
+    /// Camera pixels inside the projector beam that received no direct light (no light at all
+    /// for a scan without [`Self::light`]), plus occluding edges.
     pub unreached: unreached::UnreachedReport,
     /// Auxiliary (`SecondView` and `AudienceView`) decodes saved under `<projector>/views/`.
     pub views: HashMap<String, super::multicam::AuxScanView>,
     /// Downscaled RGB camera photo (`<= 960 px` wide) captured during the scan, for real-wall simulation.
     pub camera_preview: Option<Arc<Rgba>>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
-    optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
+    pub(super) optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
+    /// The views out with the cameras' workers (see [`ScanData::share_eye`]).
+    pub(super) shared_eyes: super::eyes::SharedEyes,
     /// Every camera's view merged in projector pixels, made when first asked for, with the
     /// views it was made from (see [`ScanData::merged`]).
-    merged_cache: std::sync::Mutex<Option<MergedFrom>>,
+    pub(super) merged_cache: std::sync::Mutex<Option<MergedFrom>>,
     /// The room in three dimensions, worked out when first asked for (see `scan::room3d`).
     pub(super) room3d_job: super::room3d::RoomJob,
     pub(super) room: room_model_io::RoomSlot,
@@ -110,6 +126,10 @@ pub struct ScanInfo {
     pub mean_contrast: f64,
     /// When, in seconds since 1970.
     pub taken: u64,
+    /// The size of the picture the camera itself sent, before it was cut, turned and flipped as
+    /// [`Self::view`] says. Scans made before it was kept have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_size: Option<(u32, u32)>,
     /// Areas of the camera's picture the scan could not read well, biggest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub troubles: Vec<Trouble>,
@@ -120,7 +140,7 @@ pub struct ScanInfo {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub merged: bool,
     /// How the camera's picture was set upright while it scanned: every camera pixel above is
-    /// in that picture. A scan is only used while the camera is set upright the same way.
+    /// in that picture. Set upright another way since, the scan is turned (`scan::reorient`).
     #[serde(default, skip_serializing_if = "CameraView::is_plain")]
     pub view: CameraView,
     /// The places read again close up after the scan, and why (see `scan::closer`).
@@ -132,6 +152,10 @@ pub struct ScanInfo {
     /// Fitted relative exposure gains per scan photo (`[white, black, ...]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gains: Vec<f64>,
+    /// The guard spots chosen at the end of the scan, for putting the picture back after a
+    /// bump (see `scan::guard_spots`). Scans made before they were kept have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guards: Vec<super::guard_spots::GuardNote>,
 }
 
 /// Fitted radial lens distortion model stored inside `scan.toml`.
@@ -306,6 +330,7 @@ impl ScanData {
             coverage: map.coverage(),
             mean_contrast: stats.mean_contrast,
             taken,
+            raw_size: None,
             troubles: Vec::new(),
             careful: false,
             merged: false,
@@ -313,6 +338,7 @@ impl ScanData {
             closeups: Vec::new(),
             lens,
             gains: Vec::new(),
+            guards: super::guard_spots::choose(&corr, &white, &black),
         };
         Self::derive(RawScan {
             projector,
@@ -339,9 +365,21 @@ impl ScanData {
         } = raw;
         let photo = photo::projector_eye(&map, color);
         let grey = Gray::from_rgba(&photo);
-        let edges = features::canny(&features::blur(&grey, 1.2), 25.0, 70.0);
-        let found = find::from_camera(color, &corr, &find::FindSettings::default());
-        let snap = snap::SnapIndex::build(&photo);
+        // Edges, surfaces and snaps never follow the border of the light (see `room_edges`).
+        let reach = lumap_vision::reach::Reach::of_scan(&corr, &map);
+        let edges = reach.room_edges(&grey);
+        let scene = find::Scene {
+            photo: color,
+            black: Some(&black),
+            map: &corr,
+            reach: Some(&reach),
+        };
+        let find::Found {
+            offers: found,
+            first: found_first,
+            nothing: found_nothing,
+        } = find::in_scan(&scene, &find::FindSettings::default());
+        let snap = snap::SnapIndex::build(&photo, Some(&reach));
         // A wide-angle camera bends the wall: its pixels are straightened before any plane is
         // fitted to them, or the far parts of a flat wall read as standing off it.
         let lens = stats
@@ -369,6 +407,8 @@ impl ScanData {
             photo,
             edges,
             found,
+            found_first,
+            found_nothing,
             stretch,
             snap,
             wall,
@@ -376,12 +416,14 @@ impl ScanData {
             steps,
             stats,
             sharp: Rgba::new(0, 0),
+            light: super::light::ScanLight::default(),
             lit,
             features: Vec::new(),
             unreached,
             views: HashMap::new(),
             camera_preview,
             optics_cache: std::sync::OnceLock::new(),
+            shared_eyes: super::eyes::SharedEyes::default(),
             merged_cache: std::sync::Mutex::new(None),
             room3d_job: super::room3d::RoomJob::default(),
             room: std::sync::OnceLock::default(),
@@ -633,10 +675,7 @@ impl ScanData {
             for x in 0..width {
                 let (px, py) = (px_at(x, pw, width), px_at(y, ph, height));
                 let alpha = if let Some(cam) = self.map.get(px, py) {
-                    let (cx, cy) = (
-                        clip(cam.x.round() as i64, cw),
-                        clip(cam.y.round() as i64, ch),
-                    );
+                    let (cx, cy) = pixel_near(cam, cw, ch);
                     let (mut edge, mut mask) = (false, false);
                     for dy in -1..=1i64 {
                         for dx in -1..=1i64 {
@@ -677,6 +716,7 @@ impl ScanData {
         if self.sharp.width > 0 {
             save_rgba(&self.folder.join("sharp.png"), &self.sharp)?;
         }
+        self.light.save(&self.folder)?;
         let (w, h) = (self.corr.cam_w, self.corr.cam_h);
         let data = self.corr.to_rgba16();
         let img: image::ImageBuffer<image::Rgba<u16>, Vec<u16>> =
@@ -694,18 +734,32 @@ impl ScanData {
 
     /// Reads a scan folder back. Heavy: call it on a worker thread.
     pub fn load(projector: &str, folder: &Path) -> Result<Self, String> {
+        // A swap stopped part-way may have left this scan set aside beside its folder.
+        super::folders::mend_swap(folder);
         let text = std::fs::read_to_string(folder.join("scan.toml")).map_err(|e| e.to_string())?;
         let stats: ScanInfo = toml::from_str(&text).map_err(|e| e.to_string())?;
         let raw = image::open(folder.join("cam2proj.png"))
             .map_err(|e| e.to_string())?
             .into_rgba16();
-        let (pw, ph) = stats.projector_size;
+        let (pw, ph) = sane_projector(stats.projector_size)?;
         let corr = Correspondence::from_rgba16(raw.width(), raw.height(), pw, ph, raw.as_raw())
             .ok_or("the scan map does not match its sizes")?;
-        let map = corr.invert();
         let white = load_gray(&folder.join("white.png"))?;
         let black = load_gray(&folder.join("black.png"))?;
-        let color = load_rgba(&folder.join("camera.png"))?;
+        // White and black are read at the map's camera pixels: one of another size is refused
+        // here, not found out by a read past its end.
+        let size = (corr.cam_w, corr.cam_h);
+        same_size("white.png", (white.width, white.height), size)?;
+        same_size("black.png", (black.width, black.height), size)?;
+        // The colour photo is only looked at (and every reader checks its size), and a camera
+        // that moved may keep the one from before: one of another size is set aside, not the scan.
+        let mut color = load_rgba(&folder.join("camera.png"))?;
+        let odd_photo = (color.width, color.height) != size;
+        if odd_photo {
+            log::warn!(target: "lumap::scan", "{projector}: camera.png is {}x{}, unlike the map's {}x{}; the scan loads without it", color.width, color.height, size.0, size.1);
+            color = Rgba::from_fn(size.0, size.1, |_, _| [0, 0, 0, 255]);
+        }
+        let map = corr.invert();
         let mut data = Self::derive(RawScan {
             projector,
             folder: folder.to_path_buf(),
@@ -716,6 +770,10 @@ impl ScanData {
             color: &color,
             stats,
         });
+        if odd_photo {
+            // Shown as the white photo instead of a black one.
+            data.camera_preview = None;
+        }
         // Older scans have none: their surfaces' focus is not known.
         if let Some(sharp) = load_rgba(&folder.join("sharp.png"))
             .ok()
@@ -723,6 +781,9 @@ impl ScanData {
         {
             data.set_sharp(sharp);
         }
+        // Older scans have none either: "reached" stays decided by brightness.
+        let light = super::light::ScanLight::load(folder, (data.corr.cam_w, data.corr.cam_h));
+        data.set_light(light);
         data.views = super::multicam::load_aux_views(folder);
         room_model_io::load_into_scan(&data, Some(&color));
         Ok(data)
@@ -735,8 +796,10 @@ impl ScanData {
         mut stats: ScanInfo,
         sharp: Rgba,
     ) -> Result<Self, String> {
-        let color = load_rgba(&self.folder.join("camera.png"))?;
+        let color = self.camera_rgba()?;
         stats.coverage = map.coverage();
+        // Readings a close-up put in were not measured with the kept errors.
+        let light = self.light.forget_moved(&self.corr.proj, &corr.proj);
         let raw = RawScan {
             projector: &self.projector,
             folder: self.folder.clone(),
@@ -747,14 +810,22 @@ impl ScanData {
             color: &color,
             stats,
         };
-        self.save_derived(raw, sharp)
+        self.save_derived(raw, sharp, light)
     }
 
-    fn save_derived(&self, raw: RawScan<'_>, sharp: Rgba) -> Result<Self, String> {
+    fn save_derived(
+        &self,
+        raw: RawScan<'_>,
+        sharp: Rgba,
+        light: super::light::ScanLight,
+    ) -> Result<Self, String> {
         let color = raw.color;
         let mut data = Self::derive(raw);
         data.views.clone_from(&self.views);
         data.set_sharp(sharp);
+        data.set_light(light);
+        // What a person named keeps its name, whatever order it is found in now.
+        super::names::carry(self, &data, color, |p| p);
         data.save(color)?;
         Ok(data)
     }
@@ -841,7 +912,7 @@ impl ScanData {
         };
         let shift_rgba = |src: &Rgba, bg: [u8; 4]| {
             Rgba::from_fn(src.width, src.height, |x, y| {
-                if src.width != w {
+                if (src.width, src.height) != (w, h) {
                     return bg;
                 }
                 from(x, y).map_or(bg, |j| {
@@ -854,13 +925,14 @@ impl ScanData {
                 })
             })
         };
-        let old = load_rgba(&self.folder.join("camera.png"))?;
+        let old = self.camera_rgba()?;
         let color = shift_rgba(&old, [0, 0, 0, 255]);
         let sharp = if (self.sharp.width, self.sharp.height) == (w, h) {
             shift_rgba(&self.sharp, [lumap_vision::focus::UNKNOWN; 4])
         } else {
             self.sharp.clone()
         };
+        let light = self.light.remap((w, h), (w, h), from);
         let (map, mut stats) = (corr.invert(), self.stats.clone());
         stats.coverage = map.coverage();
         // The other cameras did not move with this one: their views stay as they were.
@@ -875,25 +947,7 @@ impl ScanData {
             color: &color,
             stats,
         };
-        self.save_derived(raw, sharp)
-    }
-
-    pub(super) fn load_or_blank_camera_rgba(&self, w: u32, h: u32) -> Rgba {
-        load_rgba(&self.folder.join("camera.png"))
-            .unwrap_or_else(|_| Rgba::from_fn(w, h, |_, _| [0, 0, 0, 255]))
-    }
-
-    pub(super) fn rederive_after_transform(
-        raw: RawScan<'_>,
-        sharp: Rgba,
-        color: &Rgba,
-    ) -> Result<Self, String> {
-        let mut data = Self::derive(raw);
-        data.set_sharp(sharp);
-        if !data.folder.as_os_str().is_empty() && data.folder.exists() {
-            data.save(color)?;
-        }
-        Ok(data)
+        self.save_derived(raw, sharp, light)
     }
 
     /// The projector's-eye photo as a frame for textures.
@@ -921,7 +975,7 @@ fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
     })
 }
 
-pub use super::store::{Coarse, ScanStore, TURNED};
+pub use super::store::{Coarse, ScanStore};
 
 #[cfg(test)]
 mod data_tests;

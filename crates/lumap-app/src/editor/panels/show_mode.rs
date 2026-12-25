@@ -10,7 +10,6 @@ use super::super::Editor;
 use super::steps::bus::{self, BusCtx};
 use super::{param_slider, steps, Actions, PanelState};
 use eframe::egui::{self, RichText};
-use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
@@ -111,6 +110,7 @@ fn lock_bar(
                         .on_hover_text(format!("Power saving: {}", editor.power.reason));
                 }
                 crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
+                bring_paint_back(ui, editor);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let unlock = if armed {
                         crate::theme::danger_button(ui, "Tap again to unlock editor")
@@ -139,10 +139,14 @@ fn lock_bar(
                         actions.toggle_wall_sim = true;
                     }
                     recorder(ui, editor, state);
+                    put_back(ui, editor, actions);
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
             ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));
+            if state.scan_waits {
+                ui.label(RichText::new(super::scan::places::SHOW_ON).color(crate::theme::WARNING));
+            }
             if let Some(rem) = escape_left {
                 let secs = rem.as_secs_f32().ceil().max(1.0);
                 ui.label(
@@ -156,17 +160,58 @@ fn lock_bar(
         });
 }
 
+/// A fist can wipe the paint in the middle of a show: the way back is here as long as there is
+/// one. Ctrl+Z does the same.
+fn bring_paint_back(ui: &mut egui::Ui, editor: &mut Editor) {
+    if editor.can_bring_paint_back()
+        && ui
+            .button(steps::try_hand::BRING_BACK)
+            .on_hover_text("Undo the last wipe (Ctrl+Z)")
+            .clicked()
+    {
+        editor.bring_paint_back();
+    }
+}
+
+/// *Put it back*, for a projector knocked during the evening: between cues, never while the
+/// show runs or under Blackout (it says why on its hover then). Shown once a projector has a
+/// scan.
+fn put_back(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+    use crate::editor::put_back::{PUT_BACK, PUT_BACK_HOW};
+    if !editor.project.outputs.iter().any(|o| o.scan.is_some()) {
+        return;
+    }
+    let why = if editor.project.blackout {
+        Some("Lift the blackout first: the dots are light.")
+    } else if !editor.wall_can_be_borrowed() {
+        Some("Stop the show first: the surfaces cannot move while it runs.")
+    } else {
+        None
+    };
+    // The first text shows only while it is greyed out, the second only while it can be pressed.
+    let button = ui
+        .add_enabled(why.is_none(), egui::Button::new(PUT_BACK))
+        .on_disabled_hover_text(why.unwrap_or_default())
+        .on_hover_text(format!("The projector was bumped? {PUT_BACK_HOW}"));
+    if crate::theme::named(button, "Put it back: every projector").clicked() {
+        actions.put_back = true;
+    }
+}
+
 /// Record show, or the running recording and how to stop it.
-fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
-    if state.record.active() {
+fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+    if state.record.waits() {
+        steps::record::pill(ui, &state.record);
+        steps::record::stop_waiting(ui, editor);
+    } else if state.record.active() {
         ui.label(
             RichText::new("press R twice to stop")
                 .small()
                 .color(crate::theme::MUTED),
         );
-        if let Some(pill) = state.record.pill() {
-            crate::theme::pill(ui, &pill, true);
-        }
+        steps::record::pill(ui, &state.record);
+        let view = state.record.clone();
+        steps::test_shot::fix(ui, state, &view);
         if crate::theme::danger_button(ui, "Stop recording").clicked() {
             editor.record_ask = Some(Ask::Stop);
         }
@@ -179,8 +224,9 @@ fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
     }
 }
 
-/// The right-hand console of a live show: the ambient scene and its sound, the playlist, and
-/// the phone remote. Nothing here edits the show, and nothing clicked elsewhere replaces it.
+/// The right-hand console of a live show: the ambient scene and its sound, the room effects'
+/// big moments, the playlist, and the phone remote. Nothing here edits the show, and nothing
+/// clicked elsewhere replaces it.
 fn console(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -201,6 +247,7 @@ fn console(
                     crate::theme::section_header(ui, "Ambient & sound");
                     steps::ambient::live_room(ui, editor, actions, false);
                     param_slider(ui, editor, "Ambient level", "/ambient/level", 0.0..=1.0);
+                    steps::room::moment::live(ui, editor);
                     playlist(ui, editor, clock);
                     steps::live_setlist::section(ui, state, actions);
                     remote(ui, editor, state, actions);
@@ -283,20 +330,18 @@ fn status(
             .filter_map(|id| editor.project.output(id))
             .filter(|o| !super::super::outputs::waiting_for_monitor(o, monitors))
             .count();
-        let mut fps_line = format!(
-            "{} · {fps:.0} fps · {}",
+        // "Smooth", or how many pictures the projectors missed and what is heavy; the numbers
+        // are on hover.
+        let now = Instant::now();
+        let fps_line = format!(
+            "{} · {} · {}",
             lumap_core::words::count(windows, "projector window"),
+            pace.said(now, &editor.sources),
             match &editor.osc {
                 Some(s) => format!("OSC {}", s.local_addr()),
                 None => "OSC off".into(),
             }
         );
-        if let Some(c) = pace.costs() {
-            if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
-                let (part, ms) = c.bottleneck();
-                let _ = write!(fps_line, " ({part} {ms:.0} ms)");
-            }
-        }
         let fps_color = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
             crate::theme::LIVE
         } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
@@ -305,7 +350,9 @@ fn status(
             crate::theme::MUTED
         };
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(fps_line).color(fps_color).small());
+            ui.label(RichText::new(fps_line).color(fps_color).small())
+                .on_hover_text(crate::editor::flight::numbers(pace, now));
+            crate::editor::trouble_marks::status(ui, editor);
             ui.label(
                 RichText::new("Escape twice unlocks the editor")
                     .small()

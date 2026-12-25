@@ -1,14 +1,13 @@
-//! Step 0 asynchronous camera pre-flight & plain-English camera error recovery for Room
-//! Calibration Studio and the Setup camera card.
+//! How the camera is before a scan, and what to do when it is in trouble: for the Room
+//! Calibration Studio and the camera card.
 
 use super::super::super::camera::CameraHub;
 use super::super::super::Editor;
 use super::super::steps::{camera_light, turn};
 use super::super::Actions;
-use crate::theme::{LIVE, PANEL, RAISED, SIGNAL, WARNING};
+use crate::theme::{LIVE, RAISED, WARNING};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{redact_url, CameraKind};
-use lumap_core::words::count;
 use lumap_sources::camera_hub::{Health, Reason};
 use lumap_sources::live_input::camera::actioncam::ACTIONCAM_COST;
 use lumap_sources::live_input::camera::{is_netcam_key, stream_metadata};
@@ -116,7 +115,8 @@ pub fn recovery_card(
     hub: &mut CameraHub,
     actions: &mut Actions,
 ) {
-    let tone = if recovery.reason == Some(Reason::Starting) {
+    let waits = recovery.reason == Some(Reason::WaitingForYou);
+    let tone = if waits || recovery.reason == Some(Reason::Starting) {
         WARNING
     } else {
         LIVE
@@ -134,6 +134,14 @@ pub fn recovery_card(
                     .color(tone),
             );
             ui.add(egui::Label::new(RichText::new(&recovery.detail).weak().small()).wrap());
+            if waits {
+                super::super::steps::smart_home_calls::camera_notice(
+                    ui,
+                    editor,
+                    in_use,
+                    "the camera",
+                );
+            }
             ui.add_space(4.0);
             let retry = recovery.reason.is_none_or(Reason::retry_helps);
             recovery_actions_row(ui, device_names, in_use, retry, editor, hub, actions);
@@ -200,7 +208,9 @@ fn recovery_actions_row(
     });
 }
 
-/// Step 0 Pre-Flight card inside the Room Calibration Studio modal.
+/// How the camera and the projectors are, under the Studio's scan button: a line while all is
+/// well, and a box with what to do for a camera that is in trouble. It opens the cameras, so
+/// that they run by the time the scan starts.
 pub fn preflight_panel(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -209,17 +219,18 @@ pub fn preflight_panel(
 ) {
     let now = Instant::now();
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
-    let mut selected = editor.project.camera.main_camera();
-    if selected.is_empty() {
-        selected = names.first().cloned().unwrap_or_default();
-    }
+    let selected = in_use(editor, &names);
     if !selected.is_empty() {
         let _ = hub.ensure(&selected, now);
     }
     let health = hub.health(&selected);
     let has_any = !names.is_empty() || !selected.is_empty();
-    let recovery = recovery_for(&health, has_any, &selected);
-    let display_selected = if selected.is_empty() {
+    // A camera that is only starting is said in the line: no box comes and goes over that.
+    let trouble = (has_any || !hub.looking())
+        .then(|| recovery_for(&health, has_any, &selected))
+        .flatten()
+        .filter(|told| told.reason != Some(Reason::Starting));
+    let called = if selected.is_empty() {
         String::new()
     } else {
         let friendly = editor.project.camera.main_camera_name();
@@ -229,65 +240,56 @@ pub fn preflight_panel(
             friendly
         }
     };
-
-    egui::Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0, crate::theme::LINE))
-        .corner_radius(egui::CornerRadius::same(8))
-        .inner_margin(egui::Margin::same(10))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            preflight_header(
-                ui,
-                &display_selected,
-                health.reason,
-                recovery.is_some(),
-                hub,
-            );
-            if health.reason == Reason::Good {
-                ui.horizontal_wrapped(|ui| {
-                    crate::editor::panels::steps::sees::pill(ui, editor, &selected);
-                });
-            }
-            ui.add_space(4.0);
-            if let Some(rec) = &recovery {
-                recovery_card(ui, rec, &names, &selected, editor, hub, actions);
-                ui.add_space(4.0);
-            }
-            if !selected.is_empty() {
-                turn::row(ui, editor, hub, &selected);
-            }
-            extra_cameras_row(ui, editor, hub, now);
-            preflight_projectors_row(ui, editor);
-        });
-}
-
-fn preflight_header(
-    ui: &mut egui::Ui,
-    selected: &str,
-    reason: Reason,
-    needs_help: bool,
-    hub: &CameraHub,
-) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Step 0 · Pre-Flight Check").family(crate::theme::strong_family()));
-        if hub.looking() {
-            crate::theme::pill_tone(ui, "looking", crate::theme::PillTone::Warning);
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(80));
-        } else if reason == Reason::Good && !needs_help {
-            crate::theme::pill_tone(ui, "camera ready", crate::theme::PillTone::Signal);
-        } else if reason == Reason::Starting {
-            crate::theme::pill_tone(ui, "waking camera", crate::theme::PillTone::Warning);
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(80));
-        } else {
-            crate::theme::pill_tone(ui, "attention", crate::theme::PillTone::Live);
+        camera_pill(ui, health.reason, hub);
+        if !called.is_empty() {
+            ui.label(RichText::new(&called).weak().small());
         }
-        if !selected.is_empty() {
-            ui.label(RichText::new(selected).weak().small());
+        if health.reason == Reason::Good {
+            crate::editor::panels::steps::sees::pill(ui, editor, &selected);
         }
     });
+    if let Some(told) = &trouble {
+        ui.add_space(4.0);
+        recovery_card(ui, told, &names, &selected, editor, hub, actions);
+        ui.add_space(4.0);
+    }
+    extra_cameras_row(ui, editor, hub, now);
+    unplaced_row(ui, editor);
+    if !selected.is_empty() {
+        egui::CollapsingHeader::new("Turn the camera's picture")
+            .id_salt("lumap-studio-turn")
+            .show(ui, |ui| turn::row(ui, editor, hub, &selected, actions));
+    }
+}
+
+/// The camera a scan would use now: the show's choice, or the first one there is.
+pub(super) fn in_use(editor: &Editor, names: &[String]) -> String {
+    let chosen = editor.project.camera.main_camera();
+    if chosen.is_empty() {
+        names.first().cloned().unwrap_or_default()
+    } else {
+        chosen
+    }
+}
+
+/// The camera's state in a word or two.
+fn camera_pill(ui: &mut egui::Ui, reason: Reason, hub: &CameraHub) {
+    use crate::theme::PillTone;
+    let (word, tone) = if hub.looking() {
+        ("looking for cameras", PillTone::Warning)
+    } else if reason == Reason::Good {
+        ("camera ready", PillTone::Signal)
+    } else if matches!(reason, Reason::Starting | Reason::Idle) {
+        ("starting the camera", PillTone::Warning)
+    } else {
+        (reason.pill(), camera_light::tone(reason))
+    };
+    if tone == PillTone::Warning {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(80));
+    }
+    crate::theme::pill_tone(ui, word, tone);
 }
 
 /// The extra cameras, opened and warmed here so they are running before a scan's stripes start
@@ -356,28 +358,17 @@ fn ask_for_picture(ui: &mut egui::Ui, name: &str) -> bool {
         .clicked()
 }
 
-fn preflight_projectors_row(ui: &mut egui::Ui, editor: &Editor) {
-    let total = editor.project.outputs.len();
-    let placed = editor
-        .project
-        .outputs
-        .iter()
-        .filter(|o| o.enabled && o.placement.is_some())
-        .count();
-    let msg = if total == 0 {
-        "No projector configured yet - lumap can add one when you scan.".to_string()
-    } else if placed == 0 {
-        "No projector is assigned to a secondary display yet (auto-placement will try when \
-         scanning)."
-            .to_string()
+/// Said only when no projector is on a display yet: nothing to say is nothing shown.
+fn unplaced_row(ui: &mut egui::Ui, editor: &Editor) {
+    let outputs = &editor.project.outputs;
+    let msg = if outputs.is_empty() {
+        "There is no projector in this show yet: lumap adds one when you scan."
+    } else if outputs.iter().any(|o| o.enabled && o.placement.is_some()) {
+        return;
     } else {
-        format!(
-            "{placed} of {projectors} placed and ready.",
-            projectors = count(total, "projector")
-        )
+        "No projector is on a display yet: lumap looks for the right one when you scan."
     };
-    let col = if placed > 0 { SIGNAL } else { WARNING };
-    ui.label(RichText::new(msg).color(col).small());
+    ui.add(egui::Label::new(RichText::new(msg).color(WARNING).small()).wrap());
 }
 
 #[cfg(test)]

@@ -1,8 +1,7 @@
-//! Headless automation server, request queue, scheduled dark-hour previews, and ambient linter.
+//! Headless automation server, request queue, and ambient linter.
 
 pub mod guard;
 pub mod lint;
-pub mod scheduled_preview;
 pub mod warm;
 
 use lumap_control::lab::{LabRequest, LabServer, Pending, Reply};
@@ -10,23 +9,22 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-/// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder).
+/// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder; a temporary
+/// folder in a test build, see [`crate::folders`]).
 pub fn lab_dir() -> PathBuf {
-    dirs::data_local_dir()
+    crate::folders::local_data_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("lumap")
         .join("lab")
 }
 
-/// Headless lab automation core owning the optional HTTP [`LabServer`], request inbox, and
-/// scheduled preview queue without any UI/egui dependency.
+/// Headless lab automation core owning the optional HTTP [`LabServer`] and request inbox without
+/// any UI/egui dependency.
 pub struct LabCore {
     /// Embedded HTTP lab control server when enabled.
     pub server: Option<LabServer>,
     /// Queued HTTP requests waiting to be serviced on the session tick.
     pub inbox: Vec<Pending>,
-    /// Queued dark-hour scheduled previews (`POST /lab/preview/schedule`).
-    pub scheduled_previews: scheduled_preview::ScheduledPreviewQueue,
     /// Scratch/state folder for lab artifacts and logs.
     pub dir: PathBuf,
     /// The cameras whose names lab answers hide, as last told to the server.
@@ -48,7 +46,6 @@ impl LabCore {
         Self {
             server: None,
             inbox: Vec::new(),
-            scheduled_previews: scheduled_preview::ScheduledPreviewQueue::default(),
             dir: lab_dir(),
             cameras: Vec::new(),
             busy_timeout: guard::BUSY_WAIT,

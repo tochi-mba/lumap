@@ -52,6 +52,7 @@ impl Editor {
             RemoteCommand::TrackpadKeyboard(tk) => {
                 self.run_trackpad_keyboard_command(tk, now, now_ms)
             }
+            RemoteCommand::Window(req) => self.run_window_request(req, None),
             RemoteCommand::RoomWalk(act) => self.apply_walk_action(act),
             RemoteCommand::Crowd(act) => self.handle_crowd_route_action(act, now_ms),
             _ => Ok(false),
@@ -265,7 +266,10 @@ impl Editor {
                 if input.text.trim().is_empty() {
                     return Err("Enter a message for Companion.".into());
                 }
-                let _ = self.tell_companion(&input.text, TellFrom::Phone);
+                // Only a link that runs the room may type here (`RemoteRole::permits`), so this
+                // is an owner or room phone, never a guest's.
+                let asker = lumap_core::companion::rights::CompanionAsker::Phone;
+                let _ = self.tell_companion_as(&input.text, TellFrom::Phone, asker, None, now);
                 self.remote_dirty = true;
                 Ok(true)
             }
@@ -307,6 +311,7 @@ impl Editor {
             allow_remote_keyboard: self.couch_policy.allow_remote_keyboard,
             blackout: self.project.blackout,
         };
+        state.window = self.window_remote_state();
         state.auto_locked = self.cover_screens.auto_locked_reason.is_some();
         if let Some(game) = state.game.as_mut() {
             game.crowd = Some(self.remote_crowd_state(None, game.crowd_count));
@@ -355,6 +360,7 @@ impl Editor {
 
     /// Steps trackpad 0.5 s drag-release timeout and workstation-lock / sleep-gap screen auto-cover.
     pub fn tick_couch_and_privacy(&mut self, now_secs: f64, now_ms: u64) {
+        self.tick_window_remote(now_secs);
         self.couch_policy.blackout = self.project.blackout;
         if self.trackpad_arbiter.tick_timeout(now_ms) {
             let _ = self

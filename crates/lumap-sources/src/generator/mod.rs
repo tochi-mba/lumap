@@ -2,8 +2,15 @@
 
 mod architectural;
 mod canvas;
+mod door;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod flash_tests;
 mod hearth;
+mod helpers;
 mod illusions;
+mod lattice;
+mod library;
 mod looks;
 mod nature;
 mod scenes;
@@ -13,18 +20,25 @@ mod seasonal;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod wall_tests;
+mod window;
 
 use crate::phase::Phase;
 use crate::song_lock::SongLock;
-use crate::{AudioPulse, Frame, FrameSource, SongPlace};
+use crate::{AudioPulse, Frame, FrameSource, ShowHour, SongPlace};
 pub(crate) use canvas::cover;
 use canvas::Canvas;
+use lattice::Lattice;
 use lumap_core::project::{GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// Side length of a generated frame that is square.
 pub const GENERATOR_SIZE: u32 = 256;
+
+/// How long a look whose dial sets its length stays at its beginning after the dial last moved,
+/// in seconds of the show. A fast look comes up in a fifth of a second: started again by each
+/// step of a slow drag without this, it would flash.
+const DIAL_SETTLES: f64 = 0.5;
 
 #[inline]
 fn tint_px(v: f64, color: [f32; 4]) -> [u8; 4] {
@@ -156,8 +170,8 @@ pub fn render_sized(
     }
 }
 
-/// Renders the generators that answer the music themselves (the architectural, hearth and
-/// seasonal looks), or `None` for any other kind.
+/// Renders the generators that answer the music themselves (the architectural, hearth,
+/// seasonal and Library looks), or `None` for any other kind.
 fn moving(
     kind: GeneratorKind,
     t: f64,
@@ -168,6 +182,7 @@ fn moving(
     architectural::render(kind, t, c, color, pulse)
         .or_else(|| hearth::render(kind, t, c, color, pulse))
         .or_else(|| seasonal::render(kind, t, c, color, pulse))
+        .or_else(|| library::render(kind, t, c, color, pulse))
 }
 
 /// Renders a pattern as [`render_sized`] does, moving with the music as `pulse` says. Given
@@ -245,83 +260,6 @@ fn noise_with(x: f64, y: f64, z: f64, corner: impl Fn(i64, i64, i64) -> f64) -> 
     lerp(x0, x1, sz)
 }
 
-/// The lattice of [`value_noise`] over one box, hashed once for a whole frame: a generator
-/// that asks for noise at every pixel pays for a few dozen hashes instead of eight a pixel,
-/// and gets exactly the same values (a point outside the box is hashed as before).
-struct Lattice {
-    from: (i64, i64, i64),
-    size: (i64, i64),
-    corners: Vec<f64>,
-}
-
-impl Lattice {
-    /// The lattice under every point with `x` and `y` in the given ranges and depth `z`.
-    fn over(x: (f64, f64), y: (f64, f64), z: f64) -> Self {
-        let from = (x.0.floor() as i64, y.0.floor() as i64, z.floor() as i64);
-        let size = (
-            x.1.floor() as i64 - from.0 + 2,
-            y.1.floor() as i64 - from.1 + 2,
-        );
-        let mut corners = Vec::with_capacity((size.0 * size.1 * 2).max(0) as usize);
-        for dz in 0..2 {
-            for dy in 0..size.1 {
-                for dx in 0..size.0 {
-                    corners.push(hash(from.0 + dx, from.1 + dy, from.2 + dz));
-                }
-            }
-        }
-        Self {
-            from,
-            size,
-            corners,
-        }
-    }
-
-    fn noise(&self, x: f64, y: f64, z: f64) -> f64 {
-        let (xi, yi, zi) = (x.floor(), y.floor(), z.floor());
-        let (dx, dy, dz) = (
-            xi as i64 - self.from.0,
-            yi as i64 - self.from.1,
-            zi as i64 - self.from.2,
-        );
-        if dx >= 0 && dx + 1 < self.size.0 && dy >= 0 && dy + 1 < self.size.1 && dz == 0 {
-            let (fx, fy, fz) = (x - xi, y - yi, z - zi);
-            let sx = fx * fx * (3.0 - 2.0 * fx);
-            let sy = fy * fy * (3.0 - 2.0 * fy);
-            let sz = fz * fz * (3.0 - 2.0 * fz);
-            let w = self.size.0 as usize;
-            let plane = (self.size.0 * self.size.1) as usize;
-            let i00 = dy as usize * w + dx as usize;
-            let i01 = i00 + w;
-            let c = &self.corners;
-            let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
-            let x0 = lerp(
-                lerp(c[i00], c[i00 + 1], sx),
-                lerp(c[i01], c[i01 + 1], sx),
-                sy,
-            );
-            let x1 = lerp(
-                lerp(c[plane + i00], c[plane + i00 + 1], sx),
-                lerp(c[plane + i01], c[plane + i01 + 1], sx),
-                sy,
-            );
-            lerp(x0, x1, sz)
-        } else {
-            noise_with(x, y, z, |cx, cy, cz| {
-                let (dx, dy, dz) = (cx - self.from.0, cy - self.from.1, cz - self.from.2);
-                if (0..self.size.0).contains(&dx)
-                    && (0..self.size.1).contains(&dy)
-                    && (0..2).contains(&dz)
-                {
-                    self.corners[((dz * self.size.1 + dy) * self.size.0 + dx) as usize]
-                } else {
-                    hash(cx, cy, cz)
-                }
-            })
-        }
-    }
-}
-
 /// A generator as a frame source.
 pub struct GeneratorSource {
     kind: GeneratorKind,
@@ -347,6 +285,16 @@ pub struct GeneratorSource {
     audio_reactive: bool,
     /// What the music is doing, as last told.
     pulse: AudioPulse,
+    /// Where its dial is set, for a look with one (`None`: the look's default).
+    dial: Option<f32>,
+    /// The last Start again it was told of, and whether the next frame starts from the top.
+    restart_token: u32,
+    start_again: bool,
+    /// When a dial that sets the look's length last moved: it waits at its beginning until the
+    /// dial has been still for [`DIAL_SETTLES`].
+    dial_moved: Option<f64>,
+    /// What time it is in the show, as last told, for a look that knows the hour.
+    hour: Option<ShowHour>,
 }
 
 impl GeneratorSource {
@@ -358,8 +306,13 @@ impl GeneratorSource {
             color,
             size: native_size(kind),
             aspect: None,
-            phase: Phase::new(speed),
+            phase: Phase::new(kind.safe_speed(speed)),
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
+            start_again: false,
+            dial_moved: None,
+            hour: None,
             song: None,
             lock: SongLock::default(),
             last_t: None,
@@ -384,21 +337,38 @@ impl GeneratorSource {
         self
     }
 
+    /// The same generator with its dial at `dial`, having seen Start again `restart_token`
+    /// times already (a source opened again does not start again by itself).
+    #[must_use]
+    pub fn with_dial(mut self, dial: Option<f32>, restart_token: u32) -> Self {
+        (self.dial, self.restart_token) = (dial, restart_token);
+        self
+    }
+
     /// The pulse it draws with: what the music is doing when it moves with the music, and
-    /// [`AudioPulse::QUIET`] when it does not.
+    /// [`AudioPulse::QUIET`] when it does not. A pattern that flashes more than once a second
+    /// by itself hears the music softly: the dip between beats would be a flash on top of its
+    /// own, and the two together may pass three a second.
     fn drawn_pulse(&self) -> AudioPulse {
-        if self.audio_reactive {
-            self.pulse
+        if !self.audio_reactive {
+            return AudioPulse::QUIET;
+        }
+        let own = self
+            .kind
+            .flashes_per_second(self.kind.safe_speed(self.speed));
+        if own.is_some_and(|rate| rate > 1.0) {
+            self.pulse.softened()
         } else {
-            AudioPulse::QUIET
+            self.pulse
         }
     }
 
     /// Updates the parameters without resetting time: a new speed carries the pattern on from
-    /// where it is, without a jump.
+    /// where it is, without a jump. However fast it is set, it runs no faster than is safe to
+    /// show ([`GeneratorKind::safe_speed`]).
     pub fn configure(&mut self, speed: f32, color: [f32; 4]) {
         if (speed, color) != (self.speed, self.color) {
-            self.phase.set_speed(speed);
+            self.phase.set_speed(self.kind.safe_speed(speed));
             self.speed = speed;
             self.color = color;
             self.last_t = None;
@@ -420,20 +390,28 @@ impl FrameSource for GeneratorSource {
             if let Some(spare) = self.spare.take().and_then(|f| Arc::try_unwrap(f).ok()) {
                 scratch::give_rgba(spare.rgba);
             }
+            let settling = self
+                .dial_moved
+                .is_some_and(|at| (0.0..DIAL_SETTLES).contains(&(t - at)));
+            if std::mem::take(&mut self.start_again) || settling {
+                self.phase.put(t, 0.0);
+            }
             let phase = self.lock.phase(
                 &mut self.phase,
                 t,
                 self.song,
-                self.beats_per_cycle,
+                self.beats_per_cycle
+                    .map(|b| b.max(self.kind.fewest_beats_per_cycle())),
                 self.kind.cycle().map(|(seconds, _)| seconds),
             );
-            let next = Arc::new(render_live(
-                self.kind,
-                phase,
-                self.color,
-                self.size.0,
-                self.size.1,
-                self.drawn_pulse(),
+            let tuning = helpers::Tuning {
+                dial: self.dial,
+                hour: self.hour.filter(|_| self.kind.knows_the_hour()),
+            };
+            let (w, h) = self.size;
+            let pulse = self.drawn_pulse();
+            let next = Arc::new(helpers::render_tuned(
+                self.kind, phase, self.color, w, h, pulse, tuning,
             ));
             self.spare = self.frame.replace(next);
             self.last_t = Some(t);
@@ -454,8 +432,21 @@ impl FrameSource for GeneratorSource {
             color,
             audio_reactive,
             beats_per_cycle,
+            dial,
+            restart_token,
         } = kind
         {
+            if (*dial, *restart_token) != (self.dial, self.restart_token) {
+                // A dial that sets how long the look's round lasts would cut the picture to an
+                // unrelated moment at every step of a drag: such a look starts again instead.
+                let new_length = *dial != self.dial && pattern.dial_sets_its_length();
+                self.start_again |= *restart_token != self.restart_token || new_length;
+                if new_length {
+                    self.dial_moved = self.phase.last();
+                }
+                (self.dial, self.restart_token) = (*dial, *restart_token);
+                self.last_t = None;
+            }
             if *beats_per_cycle != self.beats_per_cycle {
                 self.beats_per_cycle = *beats_per_cycle;
                 self.last_t = None;
@@ -469,6 +460,7 @@ impl FrameSource for GeneratorSource {
             }
             if *pattern != self.kind {
                 self.kind = *pattern;
+                self.phase.set_speed(pattern.safe_speed(self.speed));
                 self.size = size_for(*pattern, self.aspect);
                 self.last_t = None;
             }
@@ -485,6 +477,10 @@ impl FrameSource for GeneratorSource {
     fn set_song_place(&mut self, place: Option<SongPlace>) {
         // The next frame is drawn for another time than the last: it needs no telling.
         self.song = place;
+    }
+    fn set_hour(&mut self, hour: Option<ShowHour>) {
+        // Likewise: the hour moves on with the frames, and only a look that knows it reads it.
+        self.hour = hour;
     }
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
         self.aspect = aspect;
@@ -550,8 +546,8 @@ mod tests {
             .collect()
     }
 
-    /// Prints what every generator costs: `cargo test -p lumap-sources -- --ignored
-    /// --nocapture generator_costs`.
+    /// Prints what every generator costs, then a look with its dial, one told the hour and the
+    /// drawing helpers: `cargo test -p lumap-sources -- --ignored --nocapture generator_costs`.
     #[test]
     #[ignore = "prints timings; run on purpose"]
     #[allow(clippy::print_stderr)]
@@ -560,6 +556,10 @@ mod tests {
         all.sort_by_key(|(_, t)| std::cmp::Reverse(*t));
         for (kind, t) in all {
             eprintln!("{:>8.2} ms  {kind:?}", t.as_secs_f64() * 1000.0);
+        }
+        // A look with its dial, one that knows the hour, and the drawing helpers.
+        for (what, t) in helpers::costs() {
+            eprintln!("{:>8.2} ms  {what}", t.as_secs_f64() * 1000.0);
         }
     }
 
@@ -576,23 +576,6 @@ mod tests {
         assert!(
             cost <= middle * 10,
             "{slowest:?} takes {cost:?} a frame; a generator in the middle takes {middle:?}"
-        );
-    }
-
-    #[test]
-    fn a_lattice_gives_exactly_the_noise_it_stands_for() {
-        let field = Lattice::over((0.0, 5.0), (1.3, 3.8), 2.7);
-        for i in 0..200 {
-            let (x, y) = (f64::from(i) * 0.031, 1.3 + f64::from(i % 17) * 0.15);
-            assert_eq!(
-                field.noise(x, y, 2.7).to_bits(),
-                value_noise(x, y, 2.7).to_bits()
-            );
-        }
-        // Outside its box it hashes as before.
-        assert_eq!(
-            field.noise(-3.2, 9.5, 7.1).to_bits(),
-            value_noise(-3.2, 9.5, 7.1).to_bits()
         );
     }
 
@@ -649,6 +632,8 @@ mod tests {
                 color: [1.0; 4],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         );
         let f = g.frame(1.5).unwrap();
@@ -767,6 +752,8 @@ mod tests {
             color: ink,
             audio_reactive,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         };
         FrameSource::configure(&mut g, &source(true));
         assert_eq!(
@@ -817,6 +804,8 @@ mod tests {
                 color: ink,
                 audio_reactive: false,
                 beats_per_cycle: Some(1.0),
+                dial: None,
+                restart_token: 0,
             },
         );
         assert_eq!(
@@ -934,6 +923,8 @@ mod tests {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         };
         FrameSource::configure(&mut g, &pattern(GeneratorKind::Bricks));
         assert_eq!(g.size(), (341, 192));

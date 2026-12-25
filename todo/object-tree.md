@@ -107,6 +107,45 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done, split; read from the code, not run)
+
+As the code stands. `find_surfaces` is in `crates/lumap-vision/src/find/mod.rs`, `pick` in
+`crates/lumap-vision/src/wand.rs`, the colour regions in `crates/lumap-vision/src/facets/`
+(`flatness` and `edge_weight` are fields in `facets/mod.rs`),
+`crates/lumap-vision/src/room_model/` holds the room's model (`room.toml`), and there is no
+`crates/lumap-vision/src/objects/`. `ledges-that-lean` is no longer on the list.
+
+UI/UX. What a person sees of this:
+- Where: Map, with "Found surfaces" ticked, and the scan's done page. One outline per real
+  thing (a door, a panel, a box, a shelf) in place of many ragged pieces and doubles.
+- A click on a found thing picks the smallest part under the pointer; a second click picks
+  what it belongs to (the panel, then the door). Say that once, on hover: "Click again for
+  the whole door."
+- Each found thing can say why it is one, in plain words, on hover or in its row: "Stands 20
+  cm in front of the wall", "Same wall, different paint", "Not sure of the left edge". An
+  unsure edge is said in words, not by colour alone.
+- Old scans and rooms with fewer than three planes use today's finder, and the list says
+  "Found by colour only" so the person knows why it is rougher.
+- A thing swallowed by the wall (a pale box) can be brought back by clicking it.
+- Nothing destructive: suggestions are made anew at every load; taking one is an undo step
+  as today.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Keyboard: the found things are a list as well as outlines, reached with Tab, each named
+  for a screen reader.
+- Words to update: `docs/rig/scan.md`, `docs/design/picking-surfaces.md`,
+  `docs/plans/one-scan.md`, `.claude/skills/lumap-show/references/fitting.md`, `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. The hand-fitted scan lives on the owner's computer: "7 of the 8"
+is run there and reported as run or not run. Add a UI test that clicks a found panel twice
+and gets the door.
+
+Split when taken (the to-do says large).
+1. Pieces and the measures between neighbours, pure, in `crates/lumap-vision/src/objects/`,
+   with the six weights fitted on the bench.
+2. The tree, the candidates and `find_surfaces` asking the tree first, with the fallback.
+3. Families: faces grouped into things, kept in `room.toml`; the second click in `wand.rs`.
+4. The reasons shown in the list.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -116,6 +155,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-object-tree.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

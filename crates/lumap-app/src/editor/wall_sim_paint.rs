@@ -307,8 +307,8 @@ fn paint_overlays(
         let here = lamps.iter().map(|(lamp, at)| (spot(*at), lamp));
         lamp_marks::marks(ui, painter, &here.collect::<Vec<_>>());
     }
-    if let Some((_, name)) = lamp_marks::placing(editor) {
-        lamp_marks::banner(painter, view_rect, &lamp_marks::placing_hint(&name));
+    if let Some(hint) = editor.placing_hint() {
+        lamp_marks::banner(painter, view_rect, &hint);
     }
     if cfg.mode == WallSimModeSetting::SplitWipeCompare {
         paint_split_labels(painter, view_rect, state.split_x, state.split_vertical);
@@ -321,6 +321,7 @@ fn paint_overlays(
             text,
             accent,
             alpha_byte,
+            light_byte,
         } => {
             draw_wall_toast(
                 painter,
@@ -328,6 +329,7 @@ fn paint_overlays(
                 &text,
                 accent,
                 f32::from(alpha_byte) / 255.0,
+                f32::from(light_byte) / 255.0,
             );
         }
         lumap_session::state::notify::WallToastDisplay::CalmDot(dot) => {
@@ -602,8 +604,7 @@ fn build_single_projector_cache(editor: &Editor, id: &str) -> CachedStaticScan {
         for x in 0..dims[0] {
             let px = (u64::from(x) * u64::from(scan.corr.proj_w)) / u64::from(dims[0]);
             if let Some(c) = scan.map.reading(px as u32, py as u32) {
-                let cx = (c.x.round() as u32).min(cw - 1);
-                let cy = (c.y.round() as u32).min(ch - 1);
+                let (cx, cy) = lumap_vision::correspondence::pixel_near(c, cw, ch);
                 wb_white.push(scan.white.get(cx, cy));
                 wb_black.push(scan.black.get(cx, cy));
             } else {
@@ -636,7 +637,7 @@ fn blank_cache() -> CachedStaticScan {
     }
 }
 
-/// Every lamp with a place in `view`, and where that is (0 to 1).
+/// Every lamp that stands in `view`, and where that is (0 to 1).
 fn lamps_in_view(
     editor: &Editor,
     view: &WallSimView,
@@ -646,7 +647,7 @@ fn lamps_in_view(
         .room_lamps()
         .into_iter()
         .filter_map(|lamp| {
-            let at = place_in_view(editor, view, cached, lamp.place.as_ref()?)?;
+            let at = place_in_view(editor, view, cached, lamp.at.as_ref()?)?;
             Some((lamp, at))
         })
         .collect()

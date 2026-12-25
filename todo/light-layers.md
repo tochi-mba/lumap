@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/unreached.rs, crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/data.rs]
-depends: [direct-light-decides]
+depends: []
 added: 2026-12-15
 ---
 
@@ -83,6 +83,23 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**In plain words:** the scan already takes all the photos needed to tell, for every place, how much light it gained from the projector, how much of that came straight and how much bounced, its tint, whether it changes by itself (a television, a candle), and how fine a stripe survives there. Today none of that is kept. Keep it as five small pictures with the scan, and use the first to decide properly where the projector reaches.
+
+**Where it lives:** crates/lumap-vision/src/unreached.rs, graycode.rs (`Decoder::add`), crates/lumap-session/src/scan/session_tick.rs, scan/data.rs; `layers.rs` does not exist. `direct-light-decides` and `one-exposure-for-all-photos` are no longer on the list: crates/lumap-vision/src/graycode_direct.rs and exposure.rs (with exposure_solve.rs) look like their results, so the "needs stage one's gains, first" may now be met. Check that before starting, and reuse the direct share from graycode_direct.rs rather than working it out a second time.
+
+**UI/UX:** the layers are data for later steps. A person sees two things:
+- The scan's result gets one more view beside the unsure view: "Show where the projector's light reaches". Lit places plain, places that only get bounced light hatched, places it does not reach dark. Words under it: "The projector lights 82 % of this picture directly."
+- "Changes by itself" places (a television, a candle, a person who moved) get a line in the scan's troubles when they are large: "Something here changed by itself during the scan (a screen or a flame?). lumap ignored it."
+- No new setting. An old scan without layers shows today's view.
+- The scan must not take longer for the person: the sums are kept while photos come in. Measure the scan's time before and after.
+- The view has a spoken name; hatched, not only coloured. Nothing changes in a live show.
+
+**Done looks like, besides the synthetic room:** the synthetic test (shadow and spill marked with under 3 % error where today's rule misses them) in CI; the fallback tested (pairs that do not add up within 10 % give today's rule); `layers.png` saved and read back; a UI test switches the view on by its name on a made scan and reads the words; the histogram the plan did not draw, drawn for the saved scans and put in the pull request; docs/rig/scan-details.md; an ADR for `layers.png`; CHANGELOG.md.
+
+**Split when taken:** 1. `layers.rs`: gain, bounced share and the limit from the histogram's dip, replacing "under 10 levels" in unreached.rs. 2. "Changes by itself" and its trouble line. 3. Tint (needs the black photo kept in colour). 4. The view in the result.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -93,6 +110,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-light-layers.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

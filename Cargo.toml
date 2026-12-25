@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.16.0"
+version = "0.16.1"
 edition = "2021"
 rust-version = "1.95"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -30,7 +30,10 @@ toml = "0.9"
 # Errors and logging
 thiserror = "2.0"
 anyhow = "1.0"
-log = "0.4"
+# `kv_std`: an event is a log line with an `event` key (see docs/adr/0014-flight-recorder.md).
+log = { version = "0.4", features = ["kv_std"] }
+# This process's and the whole machine's processor and memory, for the heartbeat in the logs.
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 # Graphics
 wgpu = "30.0"
@@ -121,3 +124,24 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 # Keep dependency code fast in debug builds so image/golden tests do not crawl.
 opt-level = 2
+
+# lumap's own crates that draw and measure pictures, optimised for `cargo test` and nextest only
+# (`cargo build` stays quick to compile): the slowest tests are their pixel loops, and one
+# system's tests took CI two to three hours of processor time without it. Overflow checks and debug
+# assertions stay on: they belong to the profile, not to the level. lumap-app stays at 0: it is
+# the last and longest crate to build, and its tests wait on these. Level 2 where the arithmetic
+# is; 1 for the big crates, where 2 costs more building than it saves running.
+[profile.test.package.lumap-vision]
+opt-level = 2
+
+[profile.test.package.lumap-render]
+opt-level = 2
+
+[profile.test.package.lumap-core]
+opt-level = 1
+
+[profile.test.package.lumap-sources]
+opt-level = 1
+
+[profile.test.package.lumap-session]
+opt-level = 1

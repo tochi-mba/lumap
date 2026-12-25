@@ -23,7 +23,8 @@ These parts are other people's work and keep their own licences:
   [models/LICENSE-APACHE.txt](models/LICENSE-APACHE.txt).
 - The Inter typeface (SIL Open Font License 1.1): [assets/fonts/LICENSE-Inter.txt](assets/fonts/LICENSE-Inter.txt).
 - Spout2, built into lumap by `spout2-rs` (BSD-2-Clause).
-- Python, as a separate program that runs the assistant (PSF License), with its licence beside it.
+- Python, as a separate program that runs the assistant (PSF License). Python's own licence text
+  lies beside it as `python\LICENSE.txt`, and where it was downloaded from is in `python\VERSION.txt`.
 - The Rust crates named in `Cargo.lock`, under the permissive licences listed in `deny.toml`:
   their copyright notices and licence texts are in
   [THIRD-PARTY-LICENCES.txt](THIRD-PARTY-LICENCES.txt).

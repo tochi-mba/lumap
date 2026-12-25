@@ -1,6 +1,7 @@
 //! Modal prompts.
 
 use super::super::{Editor, Pending};
+use super::missing::{self, Step, Want};
 use super::{Actions, LiveCloseAnswer, PanelState, PendingChoice, SHORTCUTS};
 use eframe::egui::{self, RichText};
 
@@ -26,10 +27,16 @@ pub fn dialogs(
     help_topics::sheet(ctx);
     super::steps::game_kit::dialog(ctx, editor, state, actions);
     super::delete_room::sheet(ctx, &mut state.ask_delete_room, actions);
+    super::unused_scans::sheet(ctx, &mut state.unused_scans, actions);
+    super::versions::sheet(ctx, editor, &mut state.versions, actions);
+    super::newer_file::sheet(ctx, &mut state.newer_file, actions);
+    super::steps::smart_home_calls::ask(ctx, editor, state.golive || state.settings_open);
     if state.live_close_open && editor.pending.is_none() {
         live_close_modal(ctx, state, actions);
     }
-    if let Some(auto) = editor.recovery.clone() {
+    // The earlier versions, opened from this question, stand in its place until they are closed.
+    let asks = state.versions.is_none();
+    if let Some(auto) = editor.recovery.clone().filter(|_| asks) {
         #[derive(Clone)]
         struct CachedAge {
             path: std::path::PathBuf,
@@ -78,7 +85,26 @@ pub fn dialogs(
                 ui.set_max_width(max_w);
                 ui.heading("Recover autosave?");
                 ui.add_space(4.0);
+                let replaced = editor
+                    .path
+                    .as_deref()
+                    .is_some_and(|p| crate::autosave::is_replaced(p, &auto));
+                let other = editor
+                    .path
+                    .as_deref()
+                    .is_some_and(|p| crate::autosave::is_other(p, &auto));
                 ui.label(match editor.path.as_deref().and_then(|p| p.file_name()) {
+                    Some(name) if replaced => format!(
+                        "Another show was saved over {}. This is the unsaved work of the show \
+                         that file held before. {modified_note}",
+                        name.to_string_lossy()
+                    ),
+                    Some(name) if other => format!(
+                        "{} was open in another lumap window that had not saved its changes \
+                         when this show was saved. This is that window's unsaved work. \
+                         {modified_note}",
+                        name.to_string_lossy()
+                    ),
                     Some(name) => format!(
                         "lumap closed before the last changes to {} were saved. {modified_note}",
                         name.to_string_lossy()
@@ -86,24 +112,32 @@ pub fn dialogs(
                     None => format!("lumap closed before a new show was saved. {modified_note}"),
                 });
                 ui.add_space(4.0);
-                ui.label(
+                ui.label(if replaced {
+                    "Recover puts that older show in place of the one open now, for you to save \
+                     under another name. Discard deletes it for good."
+                } else {
                     "Recover brings the unsaved work back, for you to save. Discard deletes it \
-                     for good.",
-                );
+                     for good."
+                });
                 ui.add_space(4.0);
                 ui.label(RichText::new(auto.display().to_string()).weak().small());
                 ui.add_space(10.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if crate::theme::primary_button(ui, "Recover").clicked() {
                         editor.recover();
                     }
                     if crate::theme::danger_button(ui, "Discard").clicked() {
                         editor.discard_recovery();
                     }
+                    if editor.path.is_some() {
+                        super::versions::way_in(ui, actions);
+                    }
                 });
             });
     }
-    if let Some(pending) = editor.pending.clone() {
+    // The question about a newer file came from this one's Save: one window at a time.
+    let pending = editor.pending.clone();
+    if let Some(pending) = pending.filter(|_| state.newer_file.is_none()) {
         let (description, save_label, discard_label) = match &pending {
             Pending::Close => (
                 "Save your show before quitting? Unsaved changes will be lost.",
@@ -120,7 +154,7 @@ pub fn dialogs(
                 "Save and create",
                 "Create without saving",
             ),
-            Pending::Open(_) => (
+            Pending::Open(_) | Pending::ContinueLastNight(_) => (
                 "Save your current show before opening another?",
                 "Save and open",
                 "Open without saving",
@@ -134,6 +168,11 @@ pub fn dialogs(
                 "Save your current show before opening the demo?",
                 "Save and open",
                 "Open without saving",
+            ),
+            Pending::FirstLight => (
+                "Save your current show before starting a new one?",
+                "Save and start",
+                "Start without saving",
             ),
             Pending::Playlist(_) => (
                 "Save your current show before the playlist opens its own?",
@@ -274,6 +313,16 @@ pub fn dialogs(
                             ),
                         )
                         .on_disabled_hover_text(NO_SCAN_TO_INCLUDE);
+                        if !has_scan {
+                            let step = Step::for_scan(editor, None);
+                            let wants = vec![Want::SaveSpot];
+                            // The scan needs the window, and the dialog is offered again after
+                            // it. A projector is added behind the dialog, which then asks for
+                            // the scan.
+                            let scans = step != Step::AddProjector;
+                            let pressed = missing::row(ui, editor, step, "save it too", wants);
+                            close |= pressed && scans;
+                        }
                         submit_mapping = (name_resp.has_focus() || note_resp.has_focus())
                             && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     });

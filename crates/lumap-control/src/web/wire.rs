@@ -20,7 +20,7 @@ pub use super::types::{
 };
 
 /// The keys of the companion's snapshot the page draws.
-const COMPANION_KEYS: [&str; 11] = [
+const COMPANION_KEYS: [&str; 12] = [
     "enabled",
     "mood",
     "placement",
@@ -32,6 +32,7 @@ const COMPANION_KEYS: [&str; 11] = [
     "quiet",
     "ambient_showing",
     "active_undo_count",
+    "question",
 ];
 
 /// The state as `role` sees it (with no seat cookie resolved). Every key is always there
@@ -93,6 +94,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "params": params,
         "cues": cues,
         "current": if show { json!(state.current) } else { Value::Null },
+        "go": if show { json!(state.go) } else { Value::Null },
         "recording": show && state.recording,
         "wall": if show || room { state.wall.as_str() } else { "" },
         "transport": state
@@ -117,12 +119,13 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
             .map_or(Value::Null, wire_assistant),
         "style_packs": if room { style_packs() } else { Value::Null },
         "room_edges": if room { json!(state.room_edges) } else { Value::Null },
+        "moments": if show || room { json!(state.moments) } else { Value::Null },
         "memory_pins": state.memory_pins.as_ref().filter(|_| room).map_or(Value::Null, Clone::clone),
         "room_surfaces": if room { wire_room_surfaces(&state.room_surfaces) } else { Value::Null },
         "wall_items": if room { json!(state.wall_items) } else { Value::Null },
         "phone_pointers": if room || role.plays() { wire_phone_pointers(&state.phone_pointers) } else { Value::Null },
         "dock": state.dock.as_ref().filter(|_| room).map_or(Value::Null, |d| serde_json::to_value(d).unwrap_or(Value::Null)),
-        "sketch": if room || role == RemoteRole::Guest { state.sketch.clone().unwrap_or(Value::Null) } else { Value::Null },
+        "sketch": wire_sketch(state, role),
         "soundboard": if room { serde_json::to_value(&state.soundboard).unwrap_or(Value::Null) } else { Value::Null },
         "shortcuts": if room { json!(state.shortcuts.iter().map(super::soundboard::public_shortcut_view).collect::<Vec<_>>()) } else { Value::Null },
         "private_inbox": super::second_screen::wire_private_inbox(
@@ -131,11 +134,24 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
             role,
         ),
         "screens": state.screens,
+        "window": state.window.wire(role),
         "allow_phone_pointer": role == RemoteRole::Full && state.couch_policy.allow_phone_pointer,
         "allow_remote_keyboard": room && state.couch_policy.allow_remote_keyboard,
         "auto_locked": role == RemoteRole::Full && state.auto_locked,
         "secure_port": state.secure_port,
     })
+}
+
+/// The sketchpad as `role` sees it: the owner's view, scoped per role
+/// ([`super::sketchpad::sketch_view_for_role`]), so a guest's page is never sent the labels
+/// of the wall items or the strokes of walls it may not draw on.
+fn wire_sketch(state: &RemoteState, role: RemoteRole) -> Value {
+    let Some(owners) = state.sketch.as_ref() else {
+        return Value::Null;
+    };
+    let none = lumap_core::sketchpad::SketchConfig::default();
+    let cfg = state.sketch_config.as_ref().unwrap_or(&none);
+    super::sketchpad::sketch_view_for_role(owners, cfg, role)
 }
 
 fn round3(v: f64) -> f64 {
@@ -215,6 +231,7 @@ fn wire_ambient(a: &RemoteAmbient) -> Value {
         "grab_enabled": a.grab_enabled,
         "grab_status": a.grab_status,
         "focus_active": a.focus_active,
+        "friends": a.friends,
         "custom_atmospheres": a.custom_atmospheres,
     })
 }
@@ -469,6 +486,22 @@ mod tests {
             .starts_with("Manual override"));
         let show = wire_state(&state, RemoteRole::Show);
         assert_eq!(show["transport"]["paused"], true);
+        // The page names the cue GO and Back fade to: lumap says which, to the links that run it.
+        state.go = Some(super::super::RemoteGo {
+            next: Some(2),
+            back: None,
+            running: true,
+            countdown: Some(5),
+        });
+        let show = wire_state(&state, RemoteRole::Show);
+        assert_eq!(
+            show["go"],
+            json!({ "next": 2, "back": null, "running": true, "countdown": 5 })
+        );
+        for role in [RemoteRole::Room, RemoteRole::Guest, RemoteRole::Game] {
+            assert_eq!(wire_state(&state, role)["go"], Value::Null, "{role:?}");
+        }
+        let show = wire_state(&state, RemoteRole::Show);
         assert_eq!(show["ambient"], Value::Null);
         let room = wire_state(&state, RemoteRole::Room);
         assert_eq!(
@@ -518,8 +551,10 @@ mod tests {
                 "current",
                 "dock",
                 "game",
+                "go",
                 "has_lamp",
                 "memory_pins",
+                "moments",
                 "name",
                 "output_names",
                 "params",
@@ -538,7 +573,8 @@ mod tests {
                 "surface_names",
                 "transport",
                 "wall",
-                "wall_items"
+                "wall_items",
+                "window"
             ],
             "no companion_zones, no companion_events"
         );
@@ -555,7 +591,12 @@ mod tests {
         assert_eq!(wire["ambient"]["showing"], true);
         // The companion: what the page draws, rounded, and nothing else.
         let companion = wire["companion"].as_object().unwrap();
-        assert_eq!(companion.len(), 12);
+        assert_eq!(companion.len(), 13);
+        assert_eq!(
+            wire["companion"]["question"],
+            Value::Null,
+            "none waits, and it says so"
+        );
         assert_eq!(wire["companion"]["position"], json!([0.123, 0.5]));
         assert_eq!(wire["companion"]["target"], Value::Null);
         assert_eq!(
@@ -616,6 +657,14 @@ mod tests {
         );
         assert_eq!(room["game"], Value::Null);
         assert_eq!(room["assistant"], Value::Null);
+        // Whoever may ask for a big moment is told which there are.
+        assert_eq!(
+            (&show["moments"], &room["moments"]),
+            (&json!([]), &json!([]))
+        );
+        for role in [RemoteRole::Guest, RemoteRole::Game] {
+            assert_eq!(wire_state(&state, role)["moments"], Value::Null);
+        }
         assert!(room["params"].get("/show/master").is_none());
         assert!(room["params"].get("/show/blackout").is_some());
 
@@ -649,7 +698,11 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 31);
+        // The very keys of a busy one: nothing is left out for being empty.
+        let keys =
+            |wire: &Value| -> Vec<String> { wire.as_object().unwrap().keys().cloned().collect() };
+        assert_eq!(keys(&wire), keys(&wire_state(&busy(), RemoteRole::Full)));
+        assert_eq!(wire.as_object().unwrap().len(), 34);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);

@@ -3,6 +3,7 @@
 //! surfaces can be renamed from their row, and a side of the projector's picture the camera
 //! missed is marked on the picture where it is.
 
+use super::super::super::scan::map_room::{Doubt, Place};
 use super::super::super::scan::ScanData;
 use super::inked;
 use crate::theme::{LIVE, SIGNAL, TEXT, WARNING};
@@ -99,6 +100,15 @@ pub(super) enum Spot {
     Sort(Sort),
 }
 
+/// What a person did to the found surfaces' rows.
+#[derive(Debug, Default)]
+pub(super) struct Did {
+    /// One was renamed: its place in the list and the new name.
+    pub(super) renamed: Option<(usize, String)>,
+    /// One was switched on or off: its place in the list.
+    pub(super) switched: Option<usize>,
+}
+
 /// What is pointed at in the results, and a found surface's name while it is being typed.
 #[derive(Debug, Default)]
 pub(super) struct Pointing {
@@ -162,36 +172,28 @@ pub(super) fn summary(tally: &[(Sort, usize)]) -> String {
         .join(", ")
 }
 
-/// The found surfaces' rows: hover one to ring it on the picture, click to keep it ringed,
-/// double-click (or right-click, Rename) to rename it; the rest of a row's right-click menu
-/// is `menu`. Returns a rename to apply (index and new name) and what is hovered.
+/// The found surfaces' rows: point at one to ring it on the picture, press it to switch it off
+/// or on, double-click (or right-click, Rename) to rename it; the rest of a row's right-click
+/// menu is `menu`. One that is in the show already has nothing to switch. Returns what was done
+/// and sets what is pointed at.
 pub(super) fn found_rows(
     ui: &mut egui::Ui,
-    labels: &[String],
+    places: &[Place],
     pointing: &mut Pointing,
     hovered: &mut Option<Spot>,
     menu: &mut dyn FnMut(&mut egui::Ui),
-) -> Option<(usize, String)> {
-    let mut renamed = None;
-    for (i, label) in labels.iter().enumerate() {
+) -> Did {
+    let mut did = Did::default();
+    for (i, place) in places.iter().enumerate() {
         if pointing.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
             if let Some(name) = rename_field(ui, i, pointing) {
-                renamed = Some((i, name));
+                did.renamed = Some((i, name));
             }
             continue;
         }
-        let spot = Spot::Found(i);
-        let row = crate::theme::choice(
-            ui,
-            pointing.pinned == Some(spot),
-            format!("{}. {label}", i + 1),
-        )
-        .on_hover_text(
-            "Ringed on the picture while you point here. Click to keep it ringed, \
-                 double-click to rename it.",
-        );
-        if row.hovered() {
-            *hovered = Some(spot);
+        let row = ui.horizontal(|ui| found_row(ui, place)).inner;
+        if row.contains_pointer() || row.has_focus() {
+            *hovered = Some(Spot::Found(i));
         }
         let mut rename = false;
         row.context_menu(|ui| {
@@ -202,14 +204,39 @@ pub(super) fn found_rows(
             ui.separator();
             menu(ui);
         });
+        // The first press of a double-click switched it and the second switches it back.
+        if row.clicked() {
+            did.switched = Some(i);
+        }
         if rename || row.double_clicked() {
-            pointing.renaming = Some((i, label.clone()));
-            pointing.pinned = Some(spot);
-        } else if row.clicked() {
-            pointing.toggle(spot);
+            pointing.renaming = Some((i, place.name.clone()));
         }
     }
-    renamed
+    did
+}
+
+/// One found surface's row: its switch, and in small words why it is out or that it is in.
+fn found_row(ui: &mut egui::Ui, place: &Place) -> egui::Response {
+    let on = place.on() || place.in_show();
+    let switch = crate::theme::Switch::toggle(on, &place.name);
+    let row = ui
+        .add_enabled(!place.in_show(), switch)
+        .on_disabled_hover_text("Your show has a surface on this one already.")
+        .on_hover_text(place.doubt.map_or(
+            "Press to leave it out or to use it. It is ringed on the picture while you point \
+             here; double-click to rename it.",
+            Doubt::why,
+        ));
+    let row = crate::theme::named(row, &place.spoken());
+    let note = if place.in_show() {
+        Some("in your show")
+    } else {
+        place.doubt.map(Doubt::words)
+    };
+    if let Some(note) = note {
+        ui.label(egui::RichText::new(note).weak().small());
+    }
+    row
 }
 
 /// The text field a found surface's name is typed in. Enter or clicking away keeps the name,

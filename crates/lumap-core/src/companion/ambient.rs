@@ -178,13 +178,9 @@ pub struct ListedPiece {
 /// What `kind` shows, in plain words.
 #[must_use]
 pub fn kind_in_words(kind: &SourceKind) -> String {
-    if let Some(look) = crate::looks::LOOKS
-        .iter()
-        .find(|l| l.source_kind() == *kind)
-    {
-        return look.name.to_string();
-    }
     match kind {
+        // By what it draws, not by its colour or speed: a look somebody tinted is still it.
+        SourceKind::Generator { pattern, .. } => pattern.label().into(),
         SourceKind::Clock { face, .. } => match face {
             ClockFace::Digital => "clock".into(),
             _ => "hands clock".into(),
@@ -508,6 +504,29 @@ impl AmbientListing {
         }
     }
 
+    /// Why nothing called `name` can be put up. An occasion or a mood ("christmas") names no
+    /// look, so the looks that suit it are offered instead.
+    fn nothing_called(&self, name: &str, kind: Option<ChoiceKind>) -> Unclear {
+        let candidates: Vec<String> = crate::looks::occasions::suited(name)
+            .iter()
+            .filter(|_| kind.is_none_or(|k| k == ChoiceKind::Look))
+            .filter(|l| self.can_put.iter().any(|c| c.name == l.name))
+            .map(|l| l.name.to_string())
+            .collect();
+        let message = if candidates.is_empty() {
+            format!("Nothing called \"{name}\" can be put up.")
+        } else {
+            format!(
+                "Nothing is called \"{name}\", but these looks suit it: {}. Which one?",
+                candidates.join(", ")
+            )
+        };
+        Unclear {
+            message,
+            candidates,
+        }
+    }
+
     /// The thing to put up that `what` names.
     pub fn choice(&self, what: &PieceWhat) -> Result<PutChoice, Unclear> {
         let given: Vec<(&str, Option<ChoiceKind>)> = [
@@ -551,10 +570,7 @@ impl AmbientListing {
         };
         match found.as_slice() {
             [one] => Ok((*one).clone()),
-            [] => Err(Unclear {
-                message: format!("Nothing called \"{name}\" can be put up."),
-                candidates: Vec::new(),
-            }),
+            [] => Err(self.nothing_called(name, *kind)),
             many => Err(Unclear {
                 message: format!(
                     "\"{name}\" could be {}. Which one?",

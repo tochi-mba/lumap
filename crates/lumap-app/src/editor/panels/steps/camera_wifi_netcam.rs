@@ -1,9 +1,12 @@
 //! Tab 2 of `Wi-Fi cameras`: "Network camera / URL" - ONVIF LAN discovery,
-//! manual RTSP/HTTP/MJPEG URL entry, session-only credentials, optional Wi-Fi adapter bind,
+//! manual RTSP/HTTP/MJPEG URL entry, a username and password, optional Wi-Fi adapter bind,
 //! IP auto-probe, 1-frame stream test preview, and Add camera.
 
+use super::super::smart_home_calls::is_a_person;
 use super::{render_probe_preview, ProbeOrigin, WifiUi};
+use crate::editor::panels::steps::camera_password::{self, REMEMBER};
 use crate::editor::panels::steps::camera_slots;
+use crate::editor::panels::steps::camera_slots::parse_inline_creds;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
 use eframe::egui::{self, Color32, RichText, Stroke};
@@ -11,7 +14,8 @@ use lumap_core::project::{
     redact_url, strip_url_credentials, CameraKind, CameraRole, WifiCamProtocol, ACTIONCAM_ADDRESS,
 };
 use lumap_sources::live_input::camera::{
-    set_stream_credentials, CameraCredentials, DiscoveredLanCamera, PortState, ProbeReport,
+    place_of, set_stream_credentials, CameraCredentials, DiscoveredLanCamera, PortState,
+    ProbeReport,
 };
 
 fn net_protocol_label(protocol: WifiCamProtocol) -> &'static str {
@@ -126,7 +130,18 @@ fn discovered_row(ui: &mut egui::Ui, w: &mut WifiUi, cam: &DiscoveredLanCamera) 
 }
 
 fn apply_discovered_camera(w: &mut WifiUi, cam: &DiscoveredLanCamera) {
-    w.net_url = cam.stream_url.clone().unwrap_or_else(|| cam.host.clone());
+    let url = cam.stream_url.clone().unwrap_or_else(|| cam.host.clone());
+    let before = w.net_url.trim();
+    let place = place_of(&url);
+    let same =
+        before == url || before == cam.host || (place.is_some() && place_of(before) == place);
+    if !before.is_empty() && !same {
+        // What was typed for another camera is not for one that made itself known just now.
+        w.net_password.clear();
+        w.show_net_password = false;
+        w.net_remember = false;
+    }
+    w.net_url = url;
     w.net_name.clone_from(&cam.name);
     w.net_protocol = if cam.stream_url.is_some() {
         WifiCamProtocol::Rtsp
@@ -167,31 +182,37 @@ fn render_url_form(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
                 .hint_text("Optional"),
         )
         .labelled_by(ulbl.id);
-        let plbl = ui.label("Password");
-        ui.add(
-            egui::TextEdit::singleline(&mut w.net_password)
-                .password(!w.show_net_password)
-                .desired_width(110.0)
-                .hint_text("Session only"),
-        )
-        .labelled_by(plbl.id);
-        let eye_text = if w.show_net_password { "Hide" } else { "Show" };
-        let eye_name = if w.show_net_password {
-            "Hide camera password"
-        } else {
-            "Show camera password"
-        };
-        let eye = ui.add(egui::Button::new(eye_text).min_size(egui::vec2(0.0, theme::TARGET)));
-        eye.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, eye_name));
-        if eye.clicked() {
-            w.show_net_password = !w.show_net_password;
-        }
+        camera_password::password_box(
+            ui,
+            &mut w.net_password,
+            &mut w.show_net_password,
+            ("Password", "Optional", "camera password"),
+        );
     });
-    ui.label(
-        RichText::new("Passwords stay in memory for this session only and are never saved.")
+    let known = editor.camera_password(w.net_url.trim()).remembered;
+    if known {
+        ui.label(
+            RichText::new(
+                "This computer remembers the password for this address. Type another only if it \
+                 has changed.",
+            )
             .weak()
             .small(),
-    );
+        );
+    } else {
+        let typed = !w.net_password.is_empty()
+            || parse_inline_creds(&w.net_url).is_some_and(|c| !c.password.is_empty());
+        // A tick is for the password it was set beside, not for the next one.
+        w.net_remember &= typed;
+        camera_password::remember_tick(ui, &mut w.net_remember, typed, REMEMBER);
+        ui.label(
+            RichText::new(
+                "A password is never in the show. Unticked, lumap forgets it when it closes.",
+            )
+            .weak()
+            .small(),
+        );
+    }
 
     if let Some(adapters) = w.adapters_snapshot.as_ref().filter(|a| !a.is_empty()) {
         let selected_label = w
@@ -270,19 +291,20 @@ fn render_url_form(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
             .on_disabled_hover_text("Enter a stream URL first")
             .clicked()
         {
-            add_network_camera(editor, w);
+            add_network_camera(ui.ctx(), editor, w);
         }
     });
 }
 
-fn add_network_camera(editor: &mut Editor, w: &mut WifiUi) {
+fn add_network_camera(ctx: &egui::Context, editor: &mut Editor, w: &mut WifiUi) {
     let raw = w.net_url.trim();
     if raw.is_empty() && w.net_protocol != WifiCamProtocol::Generalplus {
         w.net_error = Some("Enter a stream URL or IP address first.".into());
         return;
     }
 
-    let creds = current_creds(w);
+    // What was typed in the address itself counts where the two boxes were left empty.
+    let creds = current_creds(w).or_else(|| parse_inline_creds(raw));
     let (kind, fallback_name) =
         if w.net_protocol == WifiCamProtocol::Generalplus && !raw.contains("://") {
             let addr = if raw.is_empty() {
@@ -322,20 +344,29 @@ fn add_network_camera(editor: &mut Editor, w: &mut WifiUi) {
             )
         };
 
-    let hub_key = kind.stream_key();
-    if let Some(c) = creds {
-        set_stream_credentials(&hub_key, c.clone());
-        set_stream_credentials(kind.device_name(), c);
-    }
-
     let name = if w.net_name.trim().is_empty() {
         fallback_name
     } else {
         w.net_name.trim().to_string()
     };
+    crate::editor::panels::steps::smart_home_calls::camera_typed(ctx, editor, &kind);
+    if let Some(creds) = creds {
+        let key = kind.stream_key();
+        let takes_one = matches!(&kind, CameraKind::WifiCam { protocol, .. }
+            if *protocol != WifiCamProtocol::Generalplus);
+        // A second camera at an address goes on with what is remembered for it.
+        let remember = w.net_remember || editor.camera_password(&key).remembered;
+        if is_a_person(ctx) && takes_one && !creds.password.is_empty() {
+            editor.type_camera_password(&key, &name, creds, remember);
+        } else {
+            set_stream_credentials(&key, creds.clone());
+            set_stream_credentials(kind.device_name(), creds);
+        }
+    }
     camera_slots::add_slot_for_role(editor, &name, kind, w.net_role);
     w.net_password.clear();
     w.show_net_password = false;
+    w.net_remember = false;
     w.net_error = None;
     w.probe_report = None;
     w.probe_preview_tex = None;

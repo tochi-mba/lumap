@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,46 +174,128 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#which-view-am-i-in">Which view am I in?</a></li>
+          <li class="level-2"><a href="#mouse-and-keys">Mouse and keys</a></li>
+          <li class="level-2"><a href="#what-is-drawn-over-the-picture">What is drawn over the picture</a></li>
+          <li class="level-2"><a href="#edit-on-the-wall">Edit on the wall</a></li>
+          <li class="level-2"><a href="#right-click-menus">Right-click menus</a></li>
+          <li class="level-3"><a href="#in-design">In Design</a></li>
+          <li class="level-3"><a href="#in-the-stage-view-and-rig">In the stage view and Rig</a></li>
+          <li class="level-2"><a href="#why-a-picture-is-back-to-front">Why a picture is back to front</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">The canvas</li></ol></nav>
 <h1 id="the-canvas">The canvas</h1>
 <p>Zoom, move around, and edit on the wall itself.</p>
-<p><strong>Canvas</strong>: scroll to zoom, middle-drag or Ctrl-drag to pan, <code>0</code> fits. <kbd>G</kbd> toggles a grid in
-output space, <kbd>S</kbd> snapping to edges, centre and grid lines.</p>
-<p>The grid on the canvas is <em>Show grid</em> when you right-click (<em>Alignment grid on the canvas
-(G)</em>). With <em><a class="term" data-term="wall-photo" href="whole-room.html#map-with-the-wall">Wall photo</a></em> on, <em>Photo opacity</em> says how strongly the photo of your wall shows. A small
-label in the corner names what is drawn over the picture. <em>AI zones</em> there are the places the <a href="../interactive/companion.html">AI
-Companion</a> keeps out of; <em>Toggle AI dead zones overlay</em> in the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command
-palette</a> shows and hides them.</p>
-<p><strong>Edit on the wall</strong>: while not in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, output windows draw the same handles as the
-canvas and accept the same drags and keys, so you can <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibrate</a> while looking at the
-surface. <em>Edit on the wall</em> in Design's toolbar turns it off. The cursor hides after two seconds
-of stillness on an output.</p>
-<p><strong>Right-click on the canvas</strong>: on a surface (it becomes the selection; one already in a
-multi-selection keeps the others) the tree's menu plus <em>Zoom to this surface</em>, <em>Bend into a
-curve</em> / <em>Back to four corners</em>, <em>Match source aspect</em>, <em>Look closer with the camera</em>,
-<em>Check alignment on the wall</em> and <em>Copy surface</em>; on a corner <em>Reset this corner</em>, <em>Snap to
-the room edge</em> and <em>Pin this corner</em>; on a <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a> point <em>Delete this cut-out point</em> and
-turning the cut-out inside out; on a pin <em>Remove this pin</em>; on empty canvas <em>+ Add surface
-here</em>, <em>+ Pick surface here (Magic Wand)</em>, <em>Paste surface here</em>, the grid, snap and scan
-overlays, the views and <em>Fit the view</em>. On the stage, a projector offers its window,
-<em>Identify this projector</em>, <em>Put on a display</em>, <em>Scan it with the camera</em>, blends and <em>Lights
-up in show mode</em>; empty stage offers <em>+ Add a projector</em>, <em>Make one projector per display</em>
-and blends for every projector. In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> a projector's card has the same menu plus a name
-field, <em>Test pattern on it</em>, the wall checks and <em>Delete this projector</em>; the Camera card's
-menu turns, mirrors, shows and holds the camera and opens the <a class="term" data-term="calibration-studio" href="../rig/calibration-studio.html">Calibration Studio</a>; an extra
-camera's row sets what it is for, renames and removes it. A finished scan's picture and its
-found surfaces offer <em>Review them in Design</em>, the reveal, an effect, <a class="term" data-term="close-up" href="../rig/scan-details.html#how-the-scan-checks-itself">close-ups</a>, Claude and the
-picture's layers.</p>
+<p>The canvas is the large picture in the middle of Design. It shows what a projector shows, with an
+outline round each surface.</p>
+<h2 id="which-view-am-i-in">Which view am I in? <a class="heading-link" href="#which-view-am-i-in" aria-label="Link to: Which view am I in?"><span aria-hidden="true">#</span></a></h2>
+<p><em>View</em> above the canvas says what you are looking at, and changes it:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Which view am I in?"><table class="api-table">
+<thead><tr><th scope="col">View</th><th scope="col">What it draws</th><th scope="col">When it is there</th><th scope="col">What you can drag</th></tr></thead>
+<tbody>
+<tr><td><em>Projector</em></td><td>One projector's own picture</td><td>Always</td><td>Corners, sides, curve points and <a class="term" data-term="mask" href="masks-and-pins.html">masks</a></td></tr>
+<tr><td><em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em></td><td>The room's photo, lit by every scanned projector</td><td>After a <a href="../rig/scan.html">scan</a></td><td>Corners and curve points</td></tr>
+<tr><td>An extra camera</td><td>The room as that camera sees it</td><td>After a scan</td><td>Corners and curve points</td></tr>
+<tr><td>An <a class="term" data-term="audience-seat" href="../rig/several-cameras.html#what-each-camera-is-for">audience seat</a></td><td>The room <a href="../interactive/audience-view.html">from a seat</a></td><td>After a scan</td><td>Corners and curve points</td></tr>
+</tbody></table></div>
+<p>With more than one projector, the tabs above the canvas choose which one <em>Projector</em> shows.
+<a href="../rig/stage-view.html"><em>Stage view</em></a> (<kbd>T</kbd>) shows all the projectors side by side.</p>
+<h2 id="mouse-and-keys">Mouse and keys <a class="heading-link" href="#mouse-and-keys" aria-label="Link to: Mouse and keys"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Mouse and keys"><table class="api-table">
+<thead><tr><th scope="col">Do this</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>Drag a corner, a side or a point</td><td>Moves it. With <kbd>Alt</kbd> it catches on nothing.</td></tr>
+<tr><td>Drag inside a surface</td><td>Moves all of it</td></tr>
+<tr><td>Hold <kbd>Shift</kbd> and click</td><td>Adds a surface to the ones you chose</td></tr>
+<tr><td>Drag a box on empty canvas</td><td>Chooses every surface it touches</td></tr>
+<tr><td>Hold <kbd>Alt</kbd> and click</td><td>Goes through surfaces that lie on each other</td></tr>
+<tr><td>Arrow keys</td><td>Move by one projector pixel; with <kbd>Shift</kbd> ten, with <kbd>Alt</kbd> a tenth</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>Goes to the next corner, then the sides</td></tr>
+<tr><td>Scroll</td><td>Zooms</td></tr>
+<tr><td>Drag with the middle button, or hold <kbd>Space</kbd> or <kbd>Ctrl</kbd> and drag</td><td>Moves the picture about</td></tr>
+<tr><td><code>0</code></td><td>Shows all of the picture again</td></tr>
+<tr><td><kbd>Shift+2</kbd></td><td>Zooms to the selected surface</td></tr>
+<tr><td><kbd>G</kbd></td><td>Shows or hides the grid</td></tr>
+<tr><td><kbd>S</kbd></td><td>Turns <em>Snap</em> on or off</td></tr>
+<tr><td><kbd>L</kbd></td><td>Locks or unlocks the surface</td></tr>
+<tr><td><kbd>Ctrl+D</kbd></td><td>Makes a copy of the surface</td></tr>
+</tbody></table></div>
+<p><a href="../reference/shortcuts.html">Keyboard shortcuts</a> has every key.</p>
+<h2 id="what-is-drawn-over-the-picture">What is drawn over the picture <a class="heading-link" href="#what-is-drawn-over-the-picture" aria-label="Link to: What is drawn over the picture"><span aria-hidden="true">#</span></a></h2>
+<p><em>Overlays</em> above the canvas switches layers on and off. They are for you only: a projector never
+shows them.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What is drawn over the picture"><table class="api-table">
+<thead><tr><th scope="col">Overlay</th><th scope="col">What it shows</th></tr></thead>
+<tbody>
+<tr><td><em><a class="term" data-term="wall-photo" href="whole-room.html#map-with-the-wall">Wall photo</a></em></td><td>What the projector sees, from its scan. <em>Photo opacity</em> says how strongly.</td></tr>
+<tr><td><em><a class="term" data-term="how-sharp-it-will-look" href="focus-map.html#focus-optics-and-room-edges">Simulate room optics</a></em></td><td>The picture as the room will really show it: see <a class="term" data-term="focus-map" href="focus-map.html">Focus map</a></td></tr>
+<tr><td><em>Focus map</em></td><td>Where the picture is sharp</td></tr>
+<tr><td><em><a class="term" data-term="unreached-shadow" href="focus-map.html#where-the-light-cannot-reach">Unreached shadows</a></em></td><td>Where the projector's light cannot get to</td></tr>
+<tr><td><em>Room edges</em></td><td>The edges the scan found</td></tr>
+<tr><td><em><a class="term" data-term="find-surfaces" href="picking-surfaces.html">Found surfaces</a></em></td><td>The flat places the scan found</td></tr>
+<tr><td><em>AI dead zones</em></td><td>The places the <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> keeps out of</td></tr>
+<tr><td><em>Grid</em></td><td>A grid over the projector's picture</td></tr>
+</tbody></table></div>
+<p>A small label in the corner names what is on. All but the grid need a scan or the companion.</p>
+<h2 id="edit-on-the-wall">Edit on the wall <a class="heading-link" href="#edit-on-the-wall" aria-label="Link to: Edit on the wall"><span aria-hidden="true">#</span></a></h2>
+<p>With <em>Edit on the wall</em> on, the projector windows draw the same handles as the canvas and take the same
+drags and keys. So you can stand at the wall and fit a surface while you look at it. In <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> the
+handles are never drawn. The pointer hides after two seconds of stillness on a projector.</p>
+<h2 id="right-click-menus">Right-click menus <a class="heading-link" href="#right-click-menus" aria-label="Link to: Right-click menus"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Right-click on the canvas</strong>, on a row of the <em>Layers</em> list or on a card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, and a menu opens.
+The menus do not open in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> or while a game runs. An item that needs a scan is grey until there
+is one, with a button under it that starts the scan.</p>
+<h3 id="in-design">In Design <a class="heading-link" href="#in-design" aria-label="Link to: In Design"><span aria-hidden="true">#</span></a></h3>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: In Design"><table class="api-table">
+<thead><tr><th scope="col">What you right-click</th><th scope="col">What the menu offers</th></tr></thead>
+<tbody>
+<tr><td>A surface: its view and shape</td><td><em>Zoom to this surface</em>, <em>Bend into a curve</em> or <em>Back to four corners</em>, <em>Match source aspect</em>, <em><a class="term" data-term="fit-to-scan" href="whole-room.html#map-with-the-wall">Snap to edges</a></em>, <em>Look closer with the camera</em>, <em>Check alignment on the wall</em>, <em>Copy surface</em></td></tr>
+<tr><td>A surface, after a scan</td><td>With four corners: <em>Square to the object</em>, <em>Square, with a checkerboard</em>, <em>Square as I see it</em>. With any shape: <em>Across the room</em>, and <em>Share one picture</em> when several are chosen</td></tr>
+<tr><td>A surface: its place in the list</td><td><em>Duplicate</em>, <em>Lock</em> or <em>Unlock</em>, <em>Bring to front</em>, <em>Send to back</em>, <em>New group from selection</em>, <em>Add to group</em>, <em>Fill the whole picture</em>, <em>Delete this surface</em></td></tr>
+<tr><td>A corner or a curve point</td><td><em>Reset this corner</em>, <em>Snap to the room edge</em>, <em>Pin this corner</em> (on a curve they say &quot;this point&quot;)</td></tr>
+<tr><td>A point of a mask, or a pin</td><td>See <a href="masks-and-pins.html#what-the-right-click-menus-offer">Masks and pins</a></td></tr>
+<tr><td>Empty canvas</td><td><em>+ Add surface here</em>, <em>+ Pick surface here (Magic Wand)</em>, <em>Paste surface here</em>, <em>Show grid</em>, <em>Snap corners</em>, the views, <em>Fit the view</em></td></tr>
+<tr><td>Empty canvas, after a scan</td><td><em>Show found surfaces</em> and <em>Show unreached shadows</em> as well</td></tr>
+</tbody></table></div>
+<p>A right-click selects the surface. When it is one of several you chose, the others stay chosen. In
+<em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em>, empty canvas offers only <em>Snap corners</em> and the views.</p>
+<h3 id="in-the-stage-view-and-rig">In the stage view and Rig <a class="heading-link" href="#in-the-stage-view-and-rig" aria-label="Link to: In the stage view and Rig"><span aria-hidden="true">#</span></a></h3>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: In the stage view and Rig"><table class="api-table">
+<thead><tr><th scope="col">What you right-click</th><th scope="col">What the menu offers</th></tr></thead>
+<tbody>
+<tr><td>A projector in the stage view</td><td><em>Open its window</em>, <em>Identify this projector</em>, <em>Put on a display</em>, <em>Scan it with the camera</em>, <em>Suggest blends from overlaps</em>, <em>Lights up in show mode</em></td></tr>
+<tr><td>Empty stage</td><td><em>+ Add a projector</em>, <em>Make one projector per display</em>, <em>Suggest blends for every projector</em></td></tr>
+<tr><td>A projector's card in Rig</td><td>The same as in the stage view, and <em>Rename it</em>, <em>Test pattern on it</em>, <em>Did it move?</em>, <em>Check it for glare</em>, <em>Delete this projector</em></td></tr>
+<tr><td>The camera's card in Rig</td><td><em>Look through the camera</em>, <em>Turn the picture left</em>, <em>Turn the picture right</em>, <em>Mirror the picture</em>, <em>Hold it open</em>, <em>Mark it busy for another app</em>, <em>Refresh the camera list</em>, <em>Open the Calibration Studio</em></td></tr>
+<tr><td>The row of an extra camera</td><td><em>Use it for</em>, <em>Rename this camera</em>, <em>Remove this camera</em></td></tr>
+<tr><td>The picture of a finished scan</td><td><em>Review them in Design</em>, <em>Play the room on the wall</em>, <em>Try an effect on the wall</em>, <em>Sharpen the unsure spots</em>, <em>Fix the scan with Claude</em>, and the picture's layers</td></tr>
+</tbody></table></div>
+<h2 id="why-a-picture-is-back-to-front">Why a picture is back to front <a class="heading-link" href="#why-a-picture-is-back-to-front" aria-label="Link to: Why a picture is back to front"><span aria-hidden="true">#</span></a></h2>
+<p>A surface whose corners are dragged past each other (its left corners to the right of its right ones)
+shows its picture back to front. So does the part of a curved surface that is folded over itself. The
+projectors draw it as the canvas does. That is how you make a picture that is seen from behind a
+screen.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -213,7 +306,7 @@ picture's layers.</p>
             <a class="prev" rel="prev" href="align-lock-order.html"><span>Previous</span>Align, lock and order</a>
             <a class="next" rel="next" href="whole-room.html"><span>Next</span>The whole room</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/canvas.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20canvas&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcanvas.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/canvas.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20canvas&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcanvas.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

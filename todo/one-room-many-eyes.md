@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-vision/src/gestures.rs, crates/lumap-session/src/vision.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/state/game_input.rs]
-depends: [one-clock-for-all-cameras]
+depends: []
 added: 2026-12-15
 ---
-
 The owner's words: if one camera can see my hand and one cannot, the one that sees it must still
 track it; the same with a person. Three steps, each a change of its own: the world with one
 camera; the second camera; the readers, one at a time. Split it when you start.
@@ -118,7 +117,7 @@ let go when you turn.
    *moved on*, *left*.
 **Files:** the new ones; `session/vision.rs`, `session/room.rs`, `app/editor/live.rs`,
 `live_camera.rs`, `session/state/companion_runtime.rs`, `state/game_input.rs`.
-**Needs:** `every-camera-earns-its-say` and `one-clock-for-all-cameras`; audit-people
+**Needs:** `every-camera-earns-its-say` (not on the list: done or renamed) and `one-clock-for-all-cameras`; audit-people (not on the list: done or renamed)
 `look-before-you-move-the-scene` (hands that point at the right place) and
 `one-clock-for-all-cameras` (finding people).
 **Risk and fallback:** With one camera the world has one eye and must behave as today, only
@@ -135,6 +134,57 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+## Added 2026-12-22 (todo review: as the code stands, UI/UX, safety, split; read from the code, not run)
+
+As the code stands. There is no `crates/lumap-vision/src/world/`. The clock half of it
+exists in `crates/lumap-session/src/vision_clock.rs` (`Sight`, `Track`, `WorldClock`), and
+`RoomClock` in `vision_room_clock.rs` feeds it: `take(&seen, &scan)` for each camera's
+`Vision::seen()`, then `lights(now)` and `hands(now)`. The echo test runs through it. The app
+does not call it yet: `watching.rs` gives each job to one camera, so step 2 is a second
+worker on the wall and a `RoomClock` for each projector, and step 3 moves the readers. Do not
+write a second `Sight` and `Track` in `lumap-vision` without deciding which is kept. `crates/lumap-session/src/eyes/`
+is a folder (`mod.rs`, `trust.rs`) and `crates/lumap-session/src/scan/eyes.rs` says which
+camera may place things on the wall. `map_hand_to_projector` is called from
+`crates/lumap-app/src/editor/live_hands.rs`. `ScanData::merged` is in
+`crates/lumap-session/src/scan/data.rs`, `room3d` in `scan/room3d.rs`. No `/people/...`
+address exists. `every-camera-earns-its-say`, `one-camera-desk` and
+`look-before-you-move-the-scene` are no longer on the list.
+
+UI/UX.
+- What a person notices: a hand is followed wherever any camera sees it, the line goes on
+  when one camera is covered, and the companion no longer says "somebody came" for a hand
+  or "left" when one picture is missed.
+- When two cameras disagree for more than a second, one sentence where cameras are listed in
+  Rig and on the status line: "Two cameras disagree by 12 cm near the door. Check them."
+  with a button that opens the camera check. Never on the projector.
+- A newcomer lumap is not sure of triggers nothing for half a second; nothing is shown for
+  that.
+- Nothing about a person is kept: a track is a number for this visit, with no face and no
+  picture. Say so on the page that explains cameras.
+- The expert's part: `/people/count`, `/people/<n>/x`, `/y`, `/off_wall_cm` and the events
+  came, moved on and left, each in `docs/reference/osc.md` and each with a test.
+- During a show the tracks feed whatever the show allows (games, paint); they never put
+  editor UI on the projector, and blackout is untouched.
+- Words to update: `docs/rig/several-cameras.md`, `docs/rig/camera.md`,
+  `docs/interactive/hands.md`, `docs/interactive/companion.md`,
+  `docs/interactive/game-mode.md`, `docs/plans/people-and-cameras.md`, `CHANGELOG.md`.
+
+Safety. Dimming the light where a person stands reads these tracks. A track that is
+"guessed" or "gone" must never switch dimming off early: when unsure, stay dim.
+
+Done looks like: the drawn-room tests named above through the session with two fake cameras;
+for each reader moved, its own UI or route test still passes with one camera, which is the
+proof that one eye behaves as today.
+
+Split when taken (the to-do says three steps; the third is several changes).
+1. The world with one camera: sights, tracks, the states seen, guessed and gone, behind
+   `Editor::people()` and `Editor::hands()`, with nothing else changed.
+2. The second camera: the five joining rules, the echo test, which camera to believe, what
+   to do when they disagree, and its sentence.
+3. The readers, one per change: paint, the hand cursor, the companion, games, zones,
+   presence.
+4. The `/people/...` addresses.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -148,6 +198,8 @@ and the sums behind this are in docs/plans/people-and-cameras.md.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-one-room-many-eyes.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a9a3b3e4a40d7892b): From one-clock-for-all-cameras, measured on the walk in vision_clock_tests.rs (0.12 s and 0.95 s cameras, 8 % of sights missing, a turn where only the slow camera sees, looked at 10 times a second): middle error 4 cm (limit 7), but worst twentieth 122 cm (limit 65), biggest sharp jump 80 cm (33) and biggest drawn jump 39 cm (13). So the handover limits of the plan are NOT met yet; the walk is not the plan's own, so repeat it in the drawn room before tuning. Only the middle error is held by a test.

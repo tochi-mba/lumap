@@ -317,6 +317,7 @@ impl ScanSession {
             can_restart,
             max_pair_repeats,
         });
+        self.story.retake = outcome.reason();
         match outcome {
             verify::Outcome::Accept => {
                 self.pair_contrast[usize::from(axis == Axis::Y)] = Some(contrast);
@@ -346,6 +347,7 @@ impl ScanSession {
 
     /// Compares the closing white and black photos against the first white and black photos.
     pub(super) fn check_closing_wb(&mut self, id: &str, closing_white: &Gray) {
+        self.compare_whites(closing_white);
         if let Some(closing_black) = self.story.verify.closing_black.clone() {
             self.story
                 .verify

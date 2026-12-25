@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [.claude/skills/lumap-show/references/fitting.md, crates/lumap-vision/src/unreached.rs, crates/lumap-session/src/scan/surface/mod.rs]
-depends: [direct-light-decides, one-line-for-each-side]
+depends: [one-line-for-each-side]
 added: 2026-12-15
 ---
 
@@ -54,6 +54,29 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done; read from the code, not run)
+
+As the code stands. `crates/lumap-vision/src/unreached.rs` holds the fixed limit the plan
+replaces; `crates/lumap-session/src/scan/surface/mod.rs` is where a surface's sides are set;
+`crates/lumap-vision/src/shadow.rs` reads shadows for the live effects and is a different
+thing; there is no `crates/lumap-vision/src/side/`. The direct-light picture exists already
+(`direct.png`, `crates/lumap-session/src/scan/light.rs`).
+
+UI/UX. No new control.
+- What a person notices: a dark, shiny or round thing (a black speaker, a bowl) gets an
+  outline that fits on the side its shadow falls, with no light landing on the wall behind
+  it there.
+- Where the shadow could not be used (it falls on another thing or into a corner), nothing
+  is said and the side is found the old way; where the two ways disagree on a flat thing,
+  the surface is marked "Not sure of this side" in words.
+- The expert's hover on a side says how it was found: "From its shadow".
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Words to update: `docs/rig/scan.md`, `docs/plans/one-scan.md`,
+  `.claude/skills/lumap-show/references/fitting.md` (the bowl's lip no longer by hand),
+  `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -63,6 +86,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-outline-from-the-shadow.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

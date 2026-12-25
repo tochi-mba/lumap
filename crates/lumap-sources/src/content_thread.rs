@@ -6,13 +6,14 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::source_set::{camera_shown, SourceCore};
-
 #[path = "content_thread_meta.rs"]
 mod meta;
 use crate::{
-    ambient_post, room_light, AudioPulse, Frame, FrameSource, SongPlace, SourceError, Standby,
+    ambient_post, room_light, solid_soft, AudioPulse, Frame, FrameSource, ShowHour, SongPlace,
+    SourceError, Standby,
 };
 use lumap_core::illusion::IllusionViewpoint;
+use lumap_core::last_light::LastLightConfig;
 use lumap_core::project::{Output, Project, Source, SourceKind, Surface};
 use lumap_core::sun::SunLocation;
 use meta::SourceMeta;
@@ -45,19 +46,35 @@ pub(crate) struct SyncStamp {
     outputs: Vec<Output>,
     viewpoints: Vec<IllusionViewpoint>,
     location: Option<SunLocation>,
+    /// Which sources are a Last Light, and its settings: both kept beside the show's own fields.
+    last_light: Option<(Vec<bool>, LastLightConfig)>,
+    borrow: [Option<serde_json::Value>; 2],
+    extra: lumap_core::lamps::ExtraTable,
+    night: Option<f32>,
 }
 
 impl SyncStamp {
     pub(crate) fn of(project: &Project) -> Self {
         Self {
-            camera_device: project.camera.device.clone(),
+            camera_device: project.camera.main_camera(),
             sources: project.sources.clone(),
             surfaces: project.surfaces.clone(),
             outputs: project.outputs.clone(),
             viewpoints: project.viewpoints.clone(),
             location: project.ambient.location,
+            last_light: last_light_of(project),
+            borrow: crate::borrow_colour_src::stamp(project),
+            extra: crate::light_shapes::drawn_from_extra(project),
+            night: crate::light_shapes::project_night(project),
         }
     }
+}
+
+fn last_light_of(project: &Project) -> Option<(Vec<bool>, LastLightConfig)> {
+    let is = |s: &Source| crate::last_light_src::is_last_light_source(project, &s.id);
+    let which: Vec<bool> = project.sources.iter().map(is).collect();
+    let config = || LastLightConfig::from_project_extra(project);
+    which.contains(&true).then(|| (which, config()))
 }
 
 #[derive(Clone)]
@@ -66,10 +83,14 @@ pub(crate) struct TickRequest {
     pub shown: Option<HashSet<String>>,
     pub pulse: AudioPulse,
     pub song_place: Option<SongPlace>,
+    pub hour: Option<ShowHour>,
+    pub last_light_room: Arc<crate::last_light_src::LastLightRoom>,
+    pub light_room: crate::light_shapes::LightRoom,
     pub bands: Option<crate::bands::Bands>,
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
     pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    pub look_epoch: u64, // of this light and style: no picture drawn before them is shown
 }
 
 #[derive(Default)]
@@ -280,7 +301,7 @@ impl ContentMirror {
         for s in &project.sources {
             self.state.known_ids.insert(s.id.clone());
             let changed = if let SourceKind::Camera { device } = &s.kind {
-                let dev = camera_shown(project, device);
+                let dev: &str = &camera_shown(project, device);
                 let diff = core.opened_kinds.get(&s.id) != Some(&s.kind)
                     || core.cameras.get(&s.id).map(String::as_str) != Some(dev);
                 if diff {
@@ -298,7 +319,11 @@ impl ContentMirror {
             if changed {
                 self.min_source_epoch.insert(s.id.clone(), epoch);
                 core.opened_kinds.insert(s.id.clone(), s.kind.clone());
-                cache.remove(&s.id);
+                // A film or a picture opens on a thread: until it arrives, and if it never
+                // does, its surface keeps what it showed.
+                if !crate::source_set_late::opens_late(&s.kind) {
+                    cache.remove(&s.id);
+                }
                 core.source_ms.remove(&s.id);
             }
         }
@@ -315,7 +340,7 @@ impl ContentMirror {
         let epoch = self.bump_epoch();
         for s in &project.sources {
             if let SourceKind::Camera { device } = &s.kind {
-                let dev = camera_shown(project, device);
+                let dev: &str = &camera_shown(project, device);
                 if core.cameras.get(&s.id).is_some_and(|shown| shown != dev) {
                     core.cameras.insert(s.id.clone(), dev.to_string());
                     self.min_source_epoch.insert(s.id.clone(), epoch);
@@ -329,7 +354,7 @@ impl ContentMirror {
                     self.min_source_epoch.insert(s.id.clone(), epoch);
                 }
                 match &s.kind {
-                    SourceKind::Solid { color } => {
+                    SourceKind::Solid { color } if solid_soft::is_flat(project, &s.id) => {
                         let col = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
                         cache.insert(s.id.clone(), Arc::new(Frame::solid(16, 16, col)));
                         self.min_source_epoch.insert(s.id.clone(), epoch);
@@ -536,6 +561,9 @@ impl WorkerState {
             src.set_room_light(self.core.room_light);
             src.set_audio_pulse(self.core.pulse);
             src.set_song_place(self.core.song_place);
+            src.set_hour(self.core.hour);
+            src.set_last_light_room(&self.core.last_light_room);
+            src.set_light_room(self.core.light_room);
             src.set_audio_bands(self.core.bands);
             if let Some(secs) = meta.as_ref().and_then(|m| m.pending_seek) {
                 src.seek(secs);
@@ -568,21 +596,39 @@ impl WorkerState {
 
     fn apply_tick_settings(&mut self, req: &TickRequest) {
         self.core.time = req.time;
+        self.applied_epoch = self.applied_epoch.max(req.look_epoch);
+        if !Arc::ptr_eq(&self.core.last_light_room, &req.last_light_room) {
+            self.core.last_light_room = Arc::clone(&req.last_light_room);
+            for src in self.core.sources.values_mut() {
+                src.set_last_light_room(&req.last_light_room);
+            }
+        }
+        if self.core.light_room != req.light_room {
+            self.core.light_room = req.light_room;
+            for src in self.core.sources.values_mut() {
+                src.set_light_room(req.light_room);
+            }
+        }
         let pulse_changed = self.core.pulse != req.pulse;
         let song_changed = self.core.song_place != req.song_place;
+        let hour_changed = self.core.hour != req.hour;
         let bands_changed = self.core.bands != req.bands;
         let light_changed = self.core.room_light != req.room_light;
         self.core.pulse = req.pulse;
         self.core.song_place = req.song_place;
+        self.core.hour = req.hour;
         self.core.bands = req.bands;
         self.core.room_light = req.room_light;
-        if pulse_changed || song_changed || bands_changed || light_changed {
+        if pulse_changed || song_changed || hour_changed || bands_changed || light_changed {
             for src in self.core.sources.values_mut() {
                 if pulse_changed {
                     src.set_audio_pulse(req.pulse);
                 }
                 if song_changed {
                     src.set_song_place(req.song_place);
+                }
+                if hour_changed {
+                    src.set_hour(req.hour);
                 }
                 if bands_changed {
                     src.set_audio_bands(req.bands);
@@ -592,7 +638,7 @@ impl WorkerState {
                 }
             }
             if light_changed {
-                self.cache.clear();
+                self.core.forget_pictures(&mut self.cache);
             }
         }
         if self.core.style_pack != req.style_pack
@@ -659,6 +705,9 @@ impl WorkerState {
                 source.set_room_light(self.core.room_light);
                 source.set_audio_pulse(self.core.pulse);
                 source.set_song_place(self.core.song_place);
+                source.set_hour(self.core.hour);
+                source.set_last_light_room(&self.core.last_light_room);
+                source.set_light_room(self.core.light_room);
                 source.set_audio_bands(self.core.bands);
                 self.core.sources.insert(id, source);
                 ControlFlow::Dirty
@@ -683,7 +732,7 @@ impl WorkerState {
                         .filter(|m| m.id == s.id && !m.pending_remove)
                     {
                         if let SourceKind::Camera { device } = &s.kind {
-                            let dev = camera_shown(&project, device);
+                            let dev: &str = &camera_shown(&project, device);
                             if self
                                 .core
                                 .cameras
@@ -720,7 +769,7 @@ impl WorkerState {
                     let s = project.sources.iter().find(|s| s.id == meta.id);
                     let changed = s.is_none_or(|s| {
                         self.core.opened_kinds.get(&meta.id) != Some(&s.kind)
-                            || matches!(&s.kind, SourceKind::Camera { device } if self.core.cameras.get(&meta.id).map(String::as_str) != Some(camera_shown(&project, device)))
+                            || matches!(&s.kind, SourceKind::Camera { device } if self.core.cameras.get(&meta.id).map(String::as_str) != Some(camera_shown(&project, device).as_str()))
                     });
                     if changed {
                         meta.pending_remove = true;
@@ -924,39 +973,6 @@ impl WorkerState {
     }
 }
 
-enum ControlFlow {
-    Continue,
-    Dirty,
-    Shutdown,
-}
-
-fn run_worker(shared: &Arc<Shared>, core: SourceCore, cache: HashMap<String, Arc<Frame>>) {
-    let mut state = WorkerState::new(core, cache);
-    loop {
-        let (done, cmds, tick) = {
-            let mut inbox = lock_unpoison(&shared.inbox);
-            while inbox.done_q.is_empty() && inbox.cmds.is_empty() && inbox.pending_tick.is_none() {
-                inbox = wait_unpoison(&shared.wake, inbox);
-            }
-            (
-                std::mem::take(&mut inbox.done_q),
-                std::mem::take(&mut inbox.cmds),
-                inbox.pending_tick.take(),
-            )
-        };
-
-        let mut dirty = state.drain_done(done, shared);
-        for cmd in cmds {
-            match state.apply_cmd(cmd, shared) {
-                ControlFlow::Continue => {}
-                ControlFlow::Dirty => dirty = true,
-                ControlFlow::Shutdown => return,
-            }
-        }
-        if let Some(req) = tick {
-            state.dispatch_tick(&req, shared);
-        } else if dirty {
-            state.publish(shared);
-        }
-    }
-}
+#[path = "content_thread_worker.rs"]
+mod worker;
+use worker::{run_worker, ControlFlow};

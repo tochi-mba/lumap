@@ -54,8 +54,10 @@ pub struct SmartHomeTarget {
     /// Base URL (e.g. `"http://homeassistant.local:8123"`).
     #[serde(default)]
     pub url: String,
-    /// Optional bearer token (masked in `Debug` and diagnostics).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// Bearer token. Read from an older show's file, never written by any serialiser: it is kept
+    /// on this computer (see [`crate::private_parts`]) and put on only for the call itself.
+    /// Masked in `Debug` and diagnostics.
+    #[serde(default, skip_serializing)]
     pub bearer_token: String,
     /// True when talking to Home Assistant REST `/api/services/...`.
     #[serde(default)]
@@ -172,11 +174,12 @@ impl InboundHookConfig {
 
     /// Constant-time check for an incoming secret or `Authorization: Bearer <secret>` header.
     ///
-    /// Returns `true` when no secret is configured on this hook.
+    /// A hook with no secret matches nothing: it is off until one is set, so a device on the
+    /// network or a web page cannot fire it.
     #[must_use]
     pub fn matches_secret(&self, provided_or_header: Option<&str>) -> bool {
-        if self.secret.is_empty() {
-            return true;
+        if !self.has_secret() {
+            return false;
         }
         let Some(raw) = provided_or_header else {
             return false;
@@ -286,7 +289,7 @@ mod tests {
             !diag.contains("doorbell-secret-999"),
             "Diagnostics leaked secret: {diag}"
         );
-        assert!(diag.contains(REDACTED));
+        assert!(!diag.contains("bearer_token"));
         assert!(diag.contains("http://homeassistant.local:8123"));
     }
 
@@ -297,8 +300,10 @@ mod tests {
             name: "Open".into(),
             secret: String::new(),
         };
-        assert!(open.matches_secret(None));
-        assert!(open.matches_secret(Some("anything")));
+        assert!(!open.matches_secret(None));
+        assert!(!open.matches_secret(Some("anything")));
+        assert!(!open.matches_secret(Some("")));
+        assert!(!open.matches_secret(Some("Bearer ")));
 
         let guarded = InboundHookConfig {
             id: "door".into(),
@@ -332,7 +337,10 @@ mod tests {
         };
         let toml_text = toml::to_string(&cfg).unwrap();
         let back: SmartHomeConfig = toml::from_str(&toml_text).unwrap();
-        assert_eq!(back, cfg);
+        assert!(!toml_text.contains("tok"), "{toml_text}");
+        let mut without = cfg.clone();
+        without.targets[0].bearer_token.clear();
+        assert_eq!(back, without);
         assert_eq!(back.target("ha").unwrap().display_name(), "Home Assistant");
         assert_eq!(
             back.inbound_hook("bell").unwrap().display_name(),

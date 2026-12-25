@@ -3,12 +3,15 @@
 //! Every [`Command`] belongs to exactly one [`CompanionRight`] group (enforced by an exhaustive
 //! `match` with no wildcard arm so adding a command fails compilation until classified):
 //! - [`CompanionRight::DoesIt`]: ambient pieces, brightness, itself (move, mood, look, quiet,
-//!   card, page), timers, sound level down.
+//!   card, page), timers, a sound level that goes down or stays where it is.
 //! - [`CompanionRight::AsksFirst`]: says it and waits for a yes (typed, spoken, or tapped) --
-//!   saving, deleting, starting or stopping a show, moving a surface, sound much louder, a light on
-//!   a person, anything that costs over a cent.
-//! - [`CompanionRight::Never`]: the scan and camera settings, sharing or network settings, files,
-//!   keys, its own rights.
+//!   deleting, running or stopping cues and games, storing a cue, adding, renaming or restyling
+//!   a surface, opening a projector window, any sound level louder than it is now, a light on a
+//!   person, anything that costs over a cent. Every command here really runs after the yes; one
+//!   of lumap's own controls (`AuthScope::LocalUi`) only after a yes given at the computer.
+//! - [`CompanionRight::Never`]: the scan and camera settings, sharing or network settings, files
+//!   (saving the show too), keys, its own rights, going live or leaving show mode, the owner's
+//!   undo history, the editor's selection, and what only lumap's own window can do.
 
 use super::understand::LocalIntent;
 use super::CompanionCommand;
@@ -21,8 +24,8 @@ use std::collections::BTreeMap;
 /// How many seconds a guest's phone must wait between companion room changes.
 pub const GUEST_CHANGE_COOLDOWN_SECS: f64 = 20.0;
 
-/// Sound-level upward step above which a companion change counts as "much louder" and asks first.
-const LOUDER_ASK_THRESHOLD: f64 = 0.15;
+/// An action whose estimated cost is above this many US cents asks first ("over a cent").
+pub const COST_ASK_ABOVE_CENTS: u32 = 1;
 
 /// The three permission groups used by every entry road into lumap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -131,8 +134,10 @@ impl CompanionAsker {
 /// Contextual room signals that can escalate a `DoesIt` action to `AsksFirst`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RightContext {
-    /// Current normalized ambient/room sound level (`0.0..=1.0`), when known.
-    pub current_sound_level: Option<f64>,
+    /// The value the command's own sound address holds now (`/music/volume` is judged against
+    /// the music's volume, `/ambient/sound_level` against the ambient sound), when known. Unknown
+    /// means any rise asks first.
+    pub level_now: Option<f64>,
     /// True when the light or cue explicitly aims onto a person in the room.
     pub target_is_person: bool,
     /// Estimated external API / action cost in US cents (`> 1` escalates to `AsksFirst`).
@@ -141,7 +146,7 @@ pub struct RightContext {
 
 /// Exhaustive single-table classification of every [`Command`] into one [`CompanionRight`].
 ///
-/// Uses default [`RightContext`] (`current_sound_level: None`, `target_is_person: false`,
+/// Uses default [`RightContext`] (`level_now: None`, `target_is_person: false`,
 /// `estimated_cost_cents: 0`).
 #[must_use]
 pub fn command_right(cmd: &Command) -> CompanionRight {
@@ -183,39 +188,73 @@ pub fn command_right_with(cmd: &Command, ctx: &RightContext) -> CompanionRight {
         | Command::Identify
         | Command::SetWallHeld { .. }
         | Command::PushToWall
-        | Command::GoLive
-        | Command::LeaveLive
         | Command::PlayRoomBreaker
         | Command::StopRoomBreaker
         | Command::PlayRoomGame { .. }
         | Command::ToggleGameMode { .. }
-        | Command::ApplyRoomEffect { .. }
         | Command::SetCompanionEnabled { .. }
         | Command::DispatchNotification { .. }
-        | Command::SelectSurface { .. }
         | Command::AddSurface { .. }
+        | Command::MapRoom { .. }
         | Command::RenameSurface { .. }
         | Command::SetSurfaceNicknames { .. }
         | Command::ApplyLook { .. }
         | Command::SetOverlay { .. }
         | Command::OpenWindow { .. }
-        | Command::CloseWindow { .. }
-        | Command::ToggleProjectors
-        | Command::Undo
-        | Command::Redo
-        | Command::Save => CompanionRight::AsksFirst,
+        | Command::CloseWindow { .. } => CompanionRight::AsksFirst,
 
         // Never: scan and camera settings, hardware/display configuration.
-        Command::RescanDisplays | Command::ScanAll | Command::AlignCheck => CompanionRight::Never,
+        Command::RescanDisplays
+        | Command::ScanAll
+        | Command::AlignCheck
+        // Starting and leaving show mode, and the owner's own undo history: show mode is the
+        // owner's alone, and undo or redo would take back the owner's own work (what the
+        // companion did itself is taken back with *Undo what it did tonight* instead).
+        | Command::GoLive
+        | Command::LeaveLive
+        | Command::Undo
+        | Command::Redo
+        // Saving writes the show's file (files are never the companion's). Showing or hiding
+        // the projector windows and a room effect are done by lumap's own window, not by the
+        // command (`deferred-to-shell`), so a yes would run nothing.
+        | Command::Save
+        | Command::ToggleProjectors
+        | Command::ApplyRoomEffect { .. }
+        // The editor's selection is the owner's: moving it would put the owner's next edit on a
+        // surface they did not pick, and nothing the companion does needs it.
+        | Command::SelectSurface { .. } => CompanionRight::Never,
     };
 
     if base == CompanionRight::Never {
         return CompanionRight::Never;
     }
-    if ctx.estimated_cost_cents > 1 || ctx.target_is_person {
+    if spend_right(ctx.estimated_cost_cents) == CompanionRight::AsksFirst || ctx.target_is_person {
         return CompanionRight::AsksFirst;
     }
     base
+}
+
+/// The group of spending `estimated_cost_cents` US cents (rounded up) on the companion's behalf,
+/// such as a Claude run: over [`COST_ASK_ABOVE_CENTS`] asks first, anything less it just does.
+#[must_use]
+pub const fn spend_right(estimated_cost_cents: u32) -> CompanionRight {
+    if estimated_cost_cents > COST_ASK_ABOVE_CENTS {
+        CompanionRight::AsksFirst
+    } else {
+        CompanionRight::DoesIt
+    }
+}
+
+/// Rounds a cost in US dollars up to whole cents, the unit [`RightContext::estimated_cost_cents`]
+/// and [`spend_right`] use, so 1.2 cents counts as 2 ("over a cent") and exactly 1 stays 1.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn cents_rounded_up(usd: f64) -> u32 {
+    if !usd.is_finite() || usd <= 0.0 {
+        return 0;
+    }
+    // Non-negative and clamped below u32::MAX, so the cast is exact.
+    (usd * 100.0 - 1e-9).ceil().clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
 fn address_matches_prefix(address: &str, prefix: &str) -> bool {
@@ -267,7 +306,9 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
         return CompanionRight::AsksFirst;
     }
 
-    // Sound level down -> DoesIt; sound much louder (or unknown increase) -> AsksFirst.
+    // Sound level down or unchanged -> DoesIt. Any rise above the address's own value now (or a
+    // value we cannot compare) -> AsksFirst: small steps repeat, so a "small rise runs" rule
+    // would let the companion turn a room up step by step without anyone saying yes.
     if matches!(
         addr.as_str(),
         "/ambient/sound" | "/ambient/sound_level" | "/audio/volume" | "/show/volume"
@@ -277,8 +318,8 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
         if value.as_bool() == Some(false) || value.as_f64() == Some(0.0) {
             return CompanionRight::DoesIt;
         }
-        if let (Some(cur), Some(next)) = (ctx.current_sound_level, value.as_f64()) {
-            if next.is_finite() && next <= cur + LOUDER_ASK_THRESHOLD {
+        if let (Some(now), Some(next)) = (ctx.level_now, value.as_f64()) {
+            if now.is_finite() && next.is_finite() && next <= now {
                 return CompanionRight::DoesIt;
             }
         }
@@ -303,6 +344,7 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
         "/ambient/style_pack",
         "/ambient/piece",
         "/ambient/night",
+        "/ambient/quiet",
         "/lightbar",
         "/timer",
         "/pins",
@@ -319,15 +361,17 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
 #[must_use]
 pub const fn companion_command_right(cmd: &CompanionCommand) -> CompanionRight {
     match cmd {
+        // Itself: where it goes, what it says and shows, its face, and a place it keeps clear of.
         CompanionCommand::Move { .. }
         | CompanionCommand::Say { .. }
         | CompanionCommand::Card { .. }
-        | CompanionCommand::SetMood(_) => CompanionRight::DoesIt,
+        | CompanionCommand::SetMood(_)
+        | CompanionCommand::AddDeadZone { .. } => CompanionRight::DoesIt,
 
+        // Turning it off or on, changing what it looks like, and deleting keep-out places.
         CompanionCommand::SetEnabled(_)
         | CompanionCommand::SetAvatar(_)
         | CompanionCommand::SetAvatarRig(_)
-        | CompanionCommand::AddDeadZone { .. }
         | CompanionCommand::RemoveDeadZone(_)
         | CompanionCommand::ClearDeadZones => CompanionRight::AsksFirst,
 
@@ -352,16 +396,38 @@ pub const fn local_intent_right(intent: &LocalIntent) -> CompanionRight {
         | LocalIntent::Focus { .. }
         | LocalIntent::Evening { .. }
         | LocalIntent::CompanionMove(_)
+        | LocalIntent::PinHere { .. }
+        | LocalIntent::AvoidPin { .. }
         | LocalIntent::LookAtMe { .. }
         | LocalIntent::SayLiteral { .. }
         | LocalIntent::WhatTimeIsIt
         | LocalIntent::WhatCanYouDo
         | LocalIntent::Stop => CompanionRight::DoesIt,
 
-        LocalIntent::AvoidPin { .. } | LocalIntent::PinHere { .. } | LocalIntent::Undo { .. } => {
-            CompanionRight::AsksFirst
-        }
+        // Undo takes back history, which can hold the owner's own work too.
+        LocalIntent::Undo { .. } => CompanionRight::AsksFirst,
     }
+}
+
+/// True when `intent` changes nothing in the room (a question, or "stop"), so it does not use up
+/// a guest's one change in 20 seconds.
+#[must_use]
+pub const fn local_intent_changes_room(intent: &LocalIntent) -> bool {
+    !matches!(
+        intent,
+        LocalIntent::WhatTimeIsIt | LocalIntent::WhatCanYouDo | LocalIntent::Stop
+    )
+}
+
+/// Whether `asker` may say yes to something the companion asked first. Only people in charge of
+/// the room may: the owner in lumap, an owner or room phone, or a voice in the room. A guest's
+/// phone, an outside AI and the Co-Pilot may not approve anything.
+#[must_use]
+pub const fn may_say_yes(asker: CompanionAsker) -> bool {
+    matches!(
+        asker,
+        CompanionAsker::Owner | CompanionAsker::Phone | CompanionAsker::Voice
+    )
 }
 
 /// Checks whether a natural-language phone message from a guest asks for restricted controls
@@ -422,10 +488,19 @@ impl GuestCooldown {
         }
     }
 
-    /// Records a completed change for `guest_id` at `now_secs`.
+    /// Records a completed change for `guest_id` at `now_secs`. Guests whose 20 seconds are
+    /// over are forgotten first, so the list only ever holds the guests still waiting.
     pub fn record(&mut self, guest_id: &str, now_secs: f64) {
         self.last_change_by_guest
+            .retain(|_, prev| now_secs - *prev < GUEST_CHANGE_COOLDOWN_SECS);
+        self.last_change_by_guest
             .insert(guest_id.to_string(), now_secs);
+    }
+
+    /// How many guests are still inside their 20 seconds (or were, at the last change).
+    #[must_use]
+    pub fn waiting_guests(&self) -> usize {
+        self.last_change_by_guest.len()
     }
 
     /// Atomically checks the 20 s cooldown for `guest_id` and records `now_secs` if allowed.
@@ -517,27 +592,44 @@ mod tests {
             CompanionRight::DoesIt
         );
 
-        // Sound level down vs much louder.
+        // Sound level down or unchanged runs; any rise, however small, asks first.
         let sound_cmd = |v: f64| Command::SetParam {
             address: "/ambient/sound_level".into(),
             value: ParamValue::Number(v),
         };
         let ctx_mid = RightContext {
-            current_sound_level: Some(0.5),
+            level_now: Some(0.5),
             ..RightContext::default()
         };
+        for (to, right) in [
+            (0.25, CompanionRight::DoesIt),
+            (0.5, CompanionRight::DoesIt),
+            (0.0, CompanionRight::DoesIt),
+            (0.55, CompanionRight::AsksFirst),
+            (0.65, CompanionRight::AsksFirst),
+            (0.95, CompanionRight::AsksFirst),
+            (f64::NAN, CompanionRight::AsksFirst),
+        ] {
+            assert_eq!(command_right_with(&sound_cmd(to), &ctx_mid), right, "{to}");
+        }
+        // A level we cannot read only allows going silent.
         assert_eq!(
-            command_right_with(&sound_cmd(0.25), &ctx_mid),
-            CompanionRight::DoesIt
+            command_right_with(&sound_cmd(0.1), &RightContext::default()),
+            CompanionRight::AsksFirst
         );
         assert_eq!(
-            command_right_with(&sound_cmd(0.95), &ctx_mid),
+            command_right_with(
+                &sound_cmd(0.1),
+                &RightContext {
+                    level_now: Some(f64::NAN),
+                    ..RightContext::default()
+                }
+            ),
             CompanionRight::AsksFirst
         );
 
-        // Says it, waits for a yes: saving, deleting, show start/stop, moving surface, light on person, >1 cent.
+        // Says it, waits for a yes: cues, stopping a show, surfaces, light on person, >1 cent.
         for cmd in [
-            Command::Save,
             Command::GoCue { id: None },
             Command::StopShow,
             Command::StoreCue {
@@ -581,11 +673,22 @@ mod tests {
             CompanionRight::AsksFirst
         );
 
-        // Never: scan/camera, sharing/network, files, keys, its own rights.
+        // Never: scan/camera, sharing/network, files (saving too), keys, its own rights, show
+        // mode, the owner's undo history, and what only lumap's own window does.
         for cmd in [
             Command::ScanAll,
             Command::AlignCheck,
             Command::RescanDisplays,
+            Command::GoLive,
+            Command::LeaveLive,
+            Command::Undo,
+            Command::Redo,
+            Command::Save,
+            Command::ToggleProjectors,
+            Command::ApplyRoomEffect {
+                effect: crate::project::RoomEffect::Trace,
+            },
+            Command::SelectSurface { id: "logo".into() },
             Command::SetParam {
                 address: "/cam/exposure".into(),
                 value: ParamValue::Number(0.5),
@@ -616,6 +719,119 @@ mod tests {
     }
 
     #[test]
+    fn spending_over_a_cent_asks_first_and_cents_round_up() {
+        assert_eq!(spend_right(0), CompanionRight::DoesIt);
+        assert_eq!(spend_right(1), CompanionRight::DoesIt);
+        assert_eq!(spend_right(2), CompanionRight::AsksFirst);
+        assert_eq!(cents_rounded_up(0.0), 0);
+        assert_eq!(cents_rounded_up(-1.0), 0);
+        assert_eq!(cents_rounded_up(f64::NAN), 0);
+        assert_eq!(cents_rounded_up(0.0013), 1);
+        assert_eq!(
+            cents_rounded_up(0.01),
+            1,
+            "exactly a cent is not over a cent"
+        );
+        assert_eq!(cents_rounded_up(0.012), 2);
+        assert_eq!(cents_rounded_up(1e30), u32::MAX);
+        let ctx = |cents| RightContext {
+            estimated_cost_cents: cents,
+            ..RightContext::default()
+        };
+        let mood = Command::CompanionMood {
+            mood: crate::companion::CompanionMood::Happy,
+        };
+        assert_eq!(command_right_with(&mood, &ctx(1)), CompanionRight::DoesIt);
+        assert_eq!(
+            command_right_with(&mood, &ctx(2)),
+            CompanionRight::AsksFirst
+        );
+        assert_eq!(
+            command_right_with(&Command::ScanAll, &ctx(9)),
+            CompanionRight::Never
+        );
+    }
+
+    #[test]
+    fn offline_phrases_and_the_http_api_use_the_same_groups() {
+        use crate::companion::understand::{BrightnessChange, CompanionMoveTarget};
+        use crate::companion::DeadZoneReason;
+        for intent in [
+            LocalIntent::Brightness(BrightnessChange::Dimmer),
+            LocalIntent::Quiet { minutes: Some(5) },
+            LocalIntent::CompanionMove(CompanionMoveTarget::Home),
+            LocalIntent::PinHere {
+                pinned: true,
+                surface: None,
+            },
+            LocalIntent::AvoidPin {
+                pin_phrase: "light switch".into(),
+            },
+            LocalIntent::LookAtMe { target: None },
+            LocalIntent::WhatTimeIsIt,
+        ] {
+            assert_eq!(
+                local_intent_right(&intent),
+                CompanionRight::DoesIt,
+                "{intent:?}"
+            );
+        }
+        assert_eq!(
+            local_intent_right(&LocalIntent::Undo { all: true }),
+            CompanionRight::AsksFirst
+        );
+        assert!(local_intent_changes_room(&LocalIntent::WakeUp));
+        assert!(!local_intent_changes_room(&LocalIntent::WhatTimeIsIt));
+        assert!(!local_intent_changes_room(&LocalIntent::WhatCanYouDo));
+        assert!(!local_intent_changes_room(&LocalIntent::Stop));
+
+        assert_eq!(
+            companion_command_right(&CompanionCommand::SetMood(
+                crate::companion::CompanionMood::Happy
+            )),
+            CompanionRight::DoesIt
+        );
+        assert_eq!(
+            companion_command_right(&CompanionCommand::AddDeadZone {
+                label: "Window".into(),
+                rect: [0.1, 0.1, 0.2, 0.2],
+                reason: DeadZoneReason::Window,
+            }),
+            CompanionRight::DoesIt
+        );
+        for cmd in [
+            CompanionCommand::SetEnabled(false),
+            CompanionCommand::SetAvatar(String::new()),
+            CompanionCommand::RemoveDeadZone("dz".into()),
+            CompanionCommand::ClearDeadZones,
+        ] {
+            assert_eq!(
+                companion_command_right(&cmd),
+                CompanionRight::AsksFirst,
+                "{cmd:?}"
+            );
+        }
+        assert_eq!(
+            companion_command_right(&CompanionCommand::SetSurfacePolicy {
+                allow: None,
+                block: None,
+                clear: true,
+            }),
+            CompanionRight::Never
+        );
+    }
+
+    #[test]
+    fn only_people_in_charge_of_the_room_may_say_yes() {
+        assert!(may_say_yes(CompanionAsker::Owner));
+        assert!(may_say_yes(CompanionAsker::Phone));
+        assert!(may_say_yes(CompanionAsker::Voice));
+        assert!(!may_say_yes(CompanionAsker::GuestPhone));
+        assert!(!may_say_yes(CompanionAsker::OutsideAi));
+        assert!(!may_say_yes(CompanionAsker::CoPilot));
+    }
+
+    #[test]
     fn guest_cooldown_enforces_twenty_seconds_per_guest() {
         let mut cd = GuestCooldown::default();
         assert!(cd.check_and_record("guest-1", 10.0).is_ok());
@@ -623,5 +839,21 @@ mod tests {
         let wait = cd.check_and_record("guest-1", 25.0).unwrap_err();
         assert!((wait - 5.0).abs() < 1e-6);
         assert!(cd.check_and_record("guest-1", 30.0).is_ok());
+    }
+
+    #[test]
+    fn guest_cooldown_forgets_guests_whose_twenty_seconds_are_over() {
+        let mut cd = GuestCooldown::default();
+        for i in 0..500 {
+            assert!(cd.check_and_record(&format!("seat-{i}"), 1.0).is_ok());
+        }
+        assert_eq!(cd.waiting_guests(), 500);
+        assert!(cd.check_and_record("guest", 21.0).is_ok());
+        assert_eq!(
+            cd.waiting_guests(),
+            1,
+            "only the guest still waiting is kept"
+        );
+        assert!(cd.check("guest", 30.0).is_err());
     }
 }

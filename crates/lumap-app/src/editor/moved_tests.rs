@@ -421,6 +421,20 @@ mod multicam_tests {
     }
 
     #[test]
+    fn a_measured_move_is_forgotten_when_the_picture_is_turned() {
+        let mut t = two_cameras("Main cam, turned", "Side cam, beside a turned one");
+        t.see((5, 2), (0, 0));
+        t.two_checks();
+        assert!(t.app.live.moved.moved.is_some());
+        // Five to the right would be five down in the turned picture: it is measured again.
+        let turned = lumap_core::camview::CameraView::default().turned(90);
+        t.app.editor.set_camera_view(turned, None);
+        t.app.watch_camera(Instant::now());
+        assert_eq!(t.app.live.moved.moved, None);
+        assert_eq!(t.app.live.moved.notice(), None);
+    }
+
+    #[test]
     fn every_cause_has_a_plain_sentence_and_daylight_alone_says_nothing() {
         assert_eq!(diagnosis(&MoveCause::Steady), None);
         assert!(diagnosis(&MoveCause::MultipleCamerasMoved(vec![
@@ -481,6 +495,8 @@ mod multicam_tests {
             landmarks: [lumap_core::geom::Vec2::new(80.0, 45.0); 21],
             handedness: 1.0,
             score: 1.0,
+            track: 1,
+            carried: false,
         };
         let seen_of = |cam: &str| crate::editor::vision::Seen {
             camera: cam.into(),

@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/follow.rs, cr
 depends: []
 added: 2026-12-15
 ---
-
 The plan: A position check nobody sees.
 
 **What:** Notice that the projector moved by looking at the scene already on the wall, not by a
@@ -24,7 +23,7 @@ moments only: on going live, when the person presses *Check now*, or after three
 always through the gate (2). While the camera is busy, presence pauses.
 **Files:** `session/follow.rs`; `app/editor/follow_run.rs`; `vision/follow.rs`;
 `session/state/ambient_presence.rs`; `core/presence.rs` (a paused state).
-**Needs:** `night-gate-and-quiet-hours`. Work with `todo/camera-expectation-off-frame-loop.md`,
+**Needs:** `night-gate-and-quiet-hours` (not on the list: done or renamed). Work with `todo/camera-expectation-off-frame-loop.md`,
 which moves the expected picture off the frame loop.
 **Risk and fallback:** A plain glowing scene has no edges to match: then do nothing and say "not
 checked since 18:20". Do the small half first (gate, switch, pause) and ship it alone.
@@ -57,7 +56,7 @@ blackout or pause if allowed. Never a visible pattern during a show, never a cor
 evidence alone.
 Files: new `crates/lumap-vision/src/watch.rs`; `crates/lumap-session/src/room/shadows.rs`;
 `crates/lumap-app/src/editor/moved.rs`.
-Needs: `bumped-put-it-back`; the open task `camera-expectation-off-frame-loop`.
+Needs: `bumped-put-it-back` (not on the list: done or renamed); the open task `camera-expectation-off-frame-loop`.
 Risk and fallback: dark or soft content: "cannot tell". Phone lag changes: use slow or still
 content only. Read the patents named above first.
 Done when: on the bench with moving content, 0.3 to 3 s lag and a person-sized blob crossing, a 2
@@ -73,6 +72,46 @@ on it. Found on 2026-12-15.
 
 Note (2026-12-15, room-safe): The small half is done (2026-12-15): the white check is a switch that is off until asked for, has a gate (Editor::check_waits) and pauses presence (PresenceFlow::pause). The rule that tells a person from a move is pure and ready to use: lumap_vision::sides (Side, Sides, answer), each side on its own, believed only when opposite sides agree. What is left is the watch from the scene's own edges.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the switch is the checkbox "Check that the projector
+has not moved" in `crates/lumap-app/src/editor/panels/steps/ambient_sections.rs` (179), tested
+by `ui_tests/room_safe_tests.rs`; the gate is `Editor::check_waits` (used in
+`editor/follow_run.rs` 57); the pause is `PresenceFlow::pause` in
+`crates/lumap-core/src/presence.rs` (324); the rule that tells a person from a move is
+`answer` in `crates/lumap-vision/src/sides.rs` (154); the expected picture is `expectation` in
+`crates/lumap-session/src/room/shadows.rs` (112); what the person is told is in
+`crates/lumap-app/src/editor/moved.rs` and `put_back.rs` ("The projector was bumped. Put the
+picture back?"). `crates/lumap-vision/src/watch.rs` is new.
+
+What is left (the note of 2026-12-15 says the small half is done): the silent watch from the
+scene's own edges, in both plans' words.
+
+UI/UX:
+- Where: Ambient, beside the existing switch. The person sets nothing new. Under the switch one
+  line says what lumap knows: "Checked 4 minutes ago: the projector has not moved", or "Not
+  checked since 18:20: the picture is too plain to tell", or "The projector may have moved."
+- When it is sure (the evidence rule: 99 % twice running), it does what the white check does
+  today: the existing question "The projector was bumped. Put the picture back?" at a dark
+  moment, never a white flash, never a repair by itself on this evidence.
+- For an expert: the measured shift in px on hover, and the answer in `/lab/projector_check`.
+- During a live show: no visible pattern, no dialog on the wall, no change to the picture; a
+  quiet note in the editor only, and the proper check waits for a blackout or a pause. Blackout
+  works as ever.
+- Camera busy (a recording, a game): the line says "Not checking while the camera is in use".
+- The line is text with its time, not a coloured dot; it has an accessible name.
+- Guide: `docs/rig/alignment.md`, `docs/ambient/presence.md`; CHANGELOG line "lumap notices a
+  knocked projector without flashing the wall white".
+
+Done looks like, by the real way in: the tests in the task (drawn pictures shifted 0, 5, 30 px;
+presence reaches Dark with checks going on; the bench with a person-sized blob), plus a session
+test that runs an ambient scene through the fake camera, shifts the projector 5 px and sees the
+question raised with no white frame ever sent to the output, plus a UI test that reads the line
+under the switch.
+
+Split when taken: 1. the watch (`watch.rs`) and its bench, raising only the note; 2. the guard
+check at the next blackout or pause, and the line under the switch; 3. the try on the rig.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -83,6 +122,8 @@ Note (2026-12-15, room-safe): The small half is done (2026-12-15): the white che
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-projector-moved-seen-without-white.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C24: this to-do holds two plans and two rules for 'it moved' ('three results in a row beyond a few pixels' and '1 camera px with 99 % certainty twice running'). Split it when taken and keep one rule; not split by the lead (no new to-dos were written in this pass). Audit U11: camera-checked-from-the-show needs the same 'what was projected when' memory: build it once, here. Its Needs line names bumped-put-it-back and night-gate-and-quiet-hours, which are not on the list.

@@ -290,9 +290,11 @@ pub fn append_sketch_overlays_with_sizes<S: std::hash::BuildHasher>(
             source_id: format!("sketch:{}:{hash:016x}", surface.id),
             opacity: surface.opacity.clamp(0.0, 1.0),
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask,
         };
         let at = scene

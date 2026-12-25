@@ -18,7 +18,8 @@ impl Editor {
     /// nothing.
     pub fn pause_builtin_game(&mut self, paused: bool) {
         let waited = paused && self.stop_waiting();
-        if !self.builtin_game_active() || (self.game.paused == paused && !waited) {
+        let took_over = paused && self.builtin_game_active() && self.owner_takes_phone_pause();
+        if !self.builtin_game_active() || (self.game.paused == paused && !waited && !took_over) {
             return;
         }
         self.game.paused = paused;

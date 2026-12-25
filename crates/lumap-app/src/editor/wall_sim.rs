@@ -636,7 +636,7 @@ fn render_and_interact(
         let u = ((pos.x - view_rect.min.x) / view_rect.width().max(1.0)).clamp(0.0, 1.0);
         let v = ((pos.y - view_rect.min.y) / view_rect.height().max(1.0)).clamp(0.0, 1.0);
 
-        if let Some(id) = editor.game.pads.placing.clone() {
+        if let Some(id) = super::lamp_marks::placing(editor) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             if resp.clicked() {
                 pin_virtual_controller(editor, &eff, [u, v], &id);
@@ -738,6 +738,7 @@ pub(super) fn pin_virtual_controller(
                     stage_pos: [pt.x, pt.y],
                     surface_id: None,
                     confidence: 1.0,
+                    by_hand: true,
                 },
                 |(output, p)| super::lamp_marks::place_on(editor, &output, p),
             )
@@ -745,12 +746,7 @@ pub(super) fn pin_virtual_controller(
         WallSimView::SingleProjector(output) => super::lamp_marks::place_on(editor, output, pt),
         WallSimView::FollowCanvas => return,
     };
-    let name = if id.is_empty() {
-        "The controller".into()
-    } else {
-        editor.pad_name(id)
-    };
-    super::lamp_marks::put(editor, id, &name, loc);
+    super::lamp_marks::put(editor, id, loc);
 }
 
 fn sim_person_strip(ui: &mut egui::Ui, person: &mut SimPerson) {

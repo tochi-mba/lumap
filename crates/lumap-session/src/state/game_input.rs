@@ -609,3 +609,7 @@ mod tests {
         assert!(pad_only.player2.is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "game_input_race_tests.rs"]
+mod race_tests;

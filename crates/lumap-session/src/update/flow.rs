@@ -138,15 +138,50 @@ pub struct Moment {
     pub outputs_open: bool,
     /// Seconds since launch.
     pub since_launch: Duration,
+    /// The room only idles: its ambient scene has been on the wall, untouched, long enough
+    /// that nobody is performing, and nothing is being recorded. Looking for an update and
+    /// fetching it may go on then; installing never does, because it closes lumap.
+    pub room_idle: bool,
 }
 
 impl Moment {
-    /// Whether the updater may do anything at all right now: never during a show, never on a
-    /// projector, never in the first moments after launch.
+    /// A show is on or a projector window is open.
+    pub fn live(self) -> bool {
+        self.show_mode || self.outputs_open
+    }
+
+    /// Whether looking and fetching may run now, whatever the startup delay says: never during
+    /// a show or on a projector, unless the room has only been idling.
+    pub fn allows_fetching(self) -> bool {
+        !self.live() || self.room_idle
+    }
+
+    /// Whether the updater may do anything by itself right now: never during a show, never on
+    /// a projector (unless the room only idles), never in the first moments after launch.
     pub fn allows_update_work(self) -> bool {
-        !self.show_mode && !self.outputs_open && self.since_launch >= STARTUP_DELAY
+        self.allows_fetching() && self.since_launch >= STARTUP_DELAY
     }
 }
+
+/// Why installing is refused right now, or `None` when it may go ahead. Installing closes
+/// lumap, so it never happens during a show, while recording, or with a projector window
+/// open, even when the room only idles and even when a person asks for it.
+pub fn install_refusal(moment: Moment) -> Option<&'static str> {
+    if moment.show_mode {
+        Some(INSTALL_WAITS_FOR_SHOW)
+    } else if moment.outputs_open {
+        Some(INSTALL_WAITS_FOR_OUTPUTS)
+    } else {
+        None
+    }
+}
+
+/// What installing says while a show is on or a recording runs.
+pub const INSTALL_WAITS_FOR_SHOW: &str =
+    "Installing restarts lumap, so it waits until show mode is off and nothing is being recorded.";
+/// What installing says while a projector window is open.
+pub const INSTALL_WAITS_FOR_OUTPUTS: &str =
+    "Installing restarts lumap, so it waits until every projector window is closed.";
 
 /// Whether to ask GitHub now.
 pub fn should_check(settings: &UpdateSettings, moment: Moment, due: bool, dev_build: bool) -> bool {
@@ -305,9 +340,11 @@ pub enum Banner {
     Ready(String),
 }
 
-/// The banner for the state, quiet during a show, on a projector, or while "Later" holds.
+/// The banner for the state, quiet during a show, on a projector, or while "Later" holds. A
+/// ready update is not offered while installing is refused (the idle room's projector stays
+/// open), so the banner never shows a button that cannot work.
 pub fn banner(settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banner {
-    if moment.show_mode || moment.outputs_open {
+    if !moment.allows_fetching() {
         return Banner::None;
     }
     if settings.quiet_until.is_some_and(|until| now_unix < until) {
@@ -330,6 +367,7 @@ pub fn banner(settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banne
                 Stage::Downloading => {
                     Banner::Downloading(format!("Downloading lumap {}{size}", p.version))
                 }
+                Stage::Ready if install_refusal(moment).is_some() => Banner::None,
                 Stage::Ready => Banner::Ready(format!("lumap {} is ready", p.version)),
                 Stage::Installing => Banner::None,
             }
@@ -359,7 +397,68 @@ mod tests {
             show_mode: false,
             outputs_open: false,
             since_launch: STARTUP_DELAY,
+            room_idle: false,
         }
+    }
+
+    #[test]
+    fn installing_is_refused_during_a_show_or_with_a_projector_open_even_in_an_idle_room() {
+        assert_eq!(install_refusal(calm()), None);
+        // The startup delay holds back only what the app does by itself, not a person's click.
+        assert_eq!(
+            install_refusal(Moment {
+                since_launch: Duration::ZERO,
+                ..calm()
+            }),
+            None
+        );
+        let show = Moment {
+            show_mode: true,
+            ..calm()
+        };
+        let projector = Moment {
+            outputs_open: true,
+            ..calm()
+        };
+        assert_eq!(install_refusal(show), Some(INSTALL_WAITS_FOR_SHOW));
+        assert_eq!(install_refusal(projector), Some(INSTALL_WAITS_FOR_OUTPUTS));
+        assert_eq!(
+            install_refusal(Moment {
+                outputs_open: true,
+                ..show
+            }),
+            Some(INSTALL_WAITS_FOR_SHOW)
+        );
+        // An idle room may look and fetch, but never install while its projector is open.
+        let idle = Moment {
+            room_idle: true,
+            ..projector
+        };
+        assert!(idle.allows_update_work());
+        assert!(!projector.allows_update_work());
+        assert_eq!(install_refusal(idle), Some(INSTALL_WAITS_FOR_OUTPUTS));
+        assert_eq!(
+            install_refusal(Moment {
+                room_idle: true,
+                ..show
+            }),
+            Some(INSTALL_WAITS_FOR_SHOW)
+        );
+
+        // A ready update is not offered in the banner while installing is refused.
+        let mut s = UpdateSettings::default();
+        after_check(&mut s, Some(&offer("0.4.0")));
+        assert_eq!(
+            banner(&s, idle, 0),
+            Banner::Downloading("Downloading lumap 0.4.0 (52 MB)".into())
+        );
+        download_succeeded(&mut s);
+        assert_eq!(banner(&s, idle, 0), Banner::None);
+        assert_eq!(banner(&s, show, 0), Banner::None);
+        assert_eq!(
+            banner(&s, calm(), 0),
+            Banner::Ready("lumap 0.4.0 is ready".into())
+        );
     }
 
     #[test]

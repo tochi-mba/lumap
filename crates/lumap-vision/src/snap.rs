@@ -72,11 +72,16 @@ pub struct SnapIndex {
     edges: SpatialGrid,
 }
 impl SnapIndex {
-    /// Builds a feature index.
-    pub fn build(photo: &Rgba) -> Self {
+    /// Builds a feature index of the projector's photo. With its `reach`, nothing on the border
+    /// of the light is a corner or an edge to snap to.
+    pub fn build(photo: &Rgba, reach: Option<&crate::reach::Reach>) -> Self {
         let g = Gray::from_rgba(photo);
-        let corner_pts = features::corners(&g, 512, 0.02, 5.0);
-        let e = features::canny(&g, 25.0, 70.0);
+        let mut corner_pts = features::corners(&g, 512, 0.02, 5.0);
+        let mut e = features::canny(&g, 25.0, 70.0);
+        if let Some(r) = reach {
+            corner_pts.retain(|p| !r.is_unknown(p.x.max(0.0) as u32, p.y.max(0.0) as u32));
+            e = r.keep_room_edges(&e);
+        }
         let mut edge_pts = Vec::new();
         for y in 0..e.height {
             for x in 0..e.width {

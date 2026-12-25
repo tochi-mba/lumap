@@ -706,7 +706,9 @@ fn collect_lyric_markers(project: &Project, base_dir: Option<&Path>) -> Vec<Film
             parse_lrc_line_into(line, &mut out);
         }
         let path_str = cfg.path.trim();
-        if !path_str.is_empty() {
+        // A lyric file a show names on a network share is never opened (see
+        // `lumap_sources::local_path`): the lyrics written in the show still play.
+        if !path_str.is_empty() && lumap_sources::local_path::is_local(path_str) {
             let p = Path::new(path_str);
             let resolved = if p.is_absolute() {
                 p.to_path_buf()

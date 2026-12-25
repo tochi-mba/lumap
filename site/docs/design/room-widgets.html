@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html" aria-current="page">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -183,17 +200,17 @@ from the internet. Every widget has a <em>Widget brightness cap</em> (<a class="
 </ol>
 <ul>
 <li><strong>Audio scope</strong> moves with the music lumap hears (the beat bus): a <em>Vinyl platter</em> turning
-with the track's title on its label, a <em>Radial spectrum</em>, an <em>Oscilloscope ribbon</em> or a pair of
+with the track's title beside it, a <em>Radial spectrum</em>, an <em>Oscilloscope ribbon</em> or a pair of
 <em>VU meters</em>: two needles that jump with how loud the sound is, each with a dot that stays a
-moment at the loudest point. It draws 24 times a second. Both lumap's own player and live
+moment at the loudest point. It draws 30 times a second. Both lumap's own player and live
 system audio from other apps (on Windows) drive the spectrum and trace with sixteen frequency
 bands from 40 Hz to 12 kHz; when only a level meter is available, they follow loudness instead.</li>
-<li><strong>Habit grid</strong> keeps twelve weeks of check-ins with the current and best streak. <em>Check in
+<li><strong>Habit grid</strong> keeps twelve weeks of check-ins with the days in a row. <em>Check in
 today</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>, OSC <code>/source/&lt;id&gt;/checkin</code> (<code>YYYY-MM-DD</code>; a leading <code>-</code> takes a day
 back), or <code>POST /api/widget/habit</code> with <code>{}</code> (today where the show is), <code>{&quot;date&quot;: ...}</code>,
 <code>{&quot;undo&quot;: true}</code> or <code>{&quot;source&quot;: id}</code>.</li>
-<li><strong>Day agenda</strong> shows today's events on a timeline with a glowing needle at now and <em>NEXT
-UP</em>. Type <code>09:00-10:00 Title</code> lines, or choose a <code>.ics</code> file (repeats, all-day events and
+<li><strong>Day agenda</strong> shows today's events on a timeline with a glowing needle at now, and what
+is on now or next. Type <code>09:00-10:00 Title</code> lines, or choose a <code>.ics</code> file (repeats, all-day events and
 times in UTC or with a <code>TZID</code> are read, a named zone through the file's own <code>VTIMEZONE</code>
 block, winter or summer time as on that date; <code>EXDATE</code> removes a cancelled repeat).</li>
 <li><strong>System HUD</strong> shows this computer's CPU, memory, graphics (or the output's frame rate) and
@@ -201,7 +218,8 @@ disk (or temperature) as four arcs with half a minute of history. lumap asks Win
 Linux for the numbers every two seconds. Some computers give no temperature, and macOS never does.
 The readings stay on the computer, and lumap stops asking 20 seconds after the widget was last
 shown.</li>
-<li><strong>Status tiles</strong> are six badges (<code>Label: Value</code>, 3 x 2 or 2 x 3); a value like <em>Open</em>,
+<li><strong>Status tiles</strong> are up to six badges (<code>Label: Value</code>, 3 x 2 or 2 x 3 on a usual wall, in a row
+on a strip, one under another on a door); a value like <em>Open</em>,
 <em>Offline</em> or <em>Low</em> makes its badge's dot glow. Set one with OSC <code>/source/&lt;id&gt;/tile/&lt;0-5&gt;</code> or
 <code>POST /api/widget/tile</code> <code>{&quot;tile&quot;: 0, &quot;text&quot;: &quot;Door: Open&quot;}</code> (or <code>&quot;label&quot;</code> and <code>&quot;value&quot;</code>;
 <code>&quot;source&quot;</code> for a widget other than the first), from Home Assistant or a shortcut.</li>
@@ -214,15 +232,17 @@ shown.</li>
 by name. They go in time with the song the computer is playing, or round by themselves when nothing plays. Untimed lines take four seconds each.</li>
 </ul>
 <h2 id="moon-and-sun-message-board-and-weather">Moon and sun, message board and weather <a class="heading-link" href="#moon-and-sun-message-board-and-weather" aria-label="Link to: Moon and sun, message board and weather"><span aria-hidden="true">#</span></a></h2>
-<p>Wall <a class="term" data-term="widget" href="widgets.html">widgets</a>: <em>Moon &amp; sun</em> works out sunrise and sunset for the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s location (the
+<p>Wall widgets: <em>Moon &amp; sun</em> works out sunrise and sunset for the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s location (the
 time zone's guess only when none is set). A <em>Message board</em> can be rewritten from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
 remote</a>'s Show tab, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/source/&lt;id&gt;/text</code> or <code>POST /api/widget/message</code> with <code>{&quot;text&quot;: ...}</code>
 (and <code>&quot;source&quot;: id</code> when there are several). The <em>Weather forecast</em> card shows what was typed until <em>Allow internet
 fetch (opt-in)</em> is on and a <em>Weather place</em> is typed: then it fetches the forecast for that place
-from the free Open-Meteo service every half hour, and says so plainly when it cannot. Two
-requests leave the computer: the place's name, as typed, goes to <code>geocoding-api.open-meteo.com</code>,
+from the free Open-Meteo service every half hour. When it cannot, the last forecast stays and
+says how old it is (<a href="widgets.html#when-a-widget-has-nothing-to-show">when a widget has nothing to
+show</a>). Two requests leave the computer: the place's name, as typed, goes to <code>geocoding-api.open-meteo.com</code>,
 which answers with its latitude and longitude; those, rounded to three decimals (about 100 m),
-go to <code>api.open-meteo.com</code> for the forecast. Nothing else is sent.</p>
+go to <code>api.open-meteo.com</code> for the forecast. The name is sent once, not every half hour. Nothing
+else is sent.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -233,7 +253,7 @@ go to <code>api.open-meteo.com</code> for the forecast. Nothing else is sent.</p
             <a class="prev" rel="prev" href="widgets.html"><span>Previous</span>Widgets</a>
             <a class="next" rel="next" href="clocks.html"><span>Next</span>Clocks</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

@@ -3,11 +3,16 @@
 //! All `cfg(target_os = "windows")` code for pointer/keyboard injection lives exclusively inside
 //! this module under `lumap-sources::live_input` so `xtask check-platforms-isolation` holds. Uses
 //! zero `unsafe` Rust code by delegating `SendInput` and desktop-security P/Invoke calls to a
-//! persistent hidden `PowerShell` helper process on Windows, and exposes [`FakeInputInjector`]
+//! persistent hidden `PowerShell` helper process on Windows, which lives on a thread of its own
+//! (`input_helper.rs`) so the frame loop never waits for it, and exposes [`FakeInputInjector`]
 //! for deterministic unit testing across all platforms.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
+
+#[path = "input_helper.rs"]
+mod helper;
+pub use helper::{Ender, HelperStarter, LineHelper, BUSY, SILENT, STOPPED};
 
 /// Exact user-facing message shown when Windows UIPI blocks `SendInput` for an elevated window.
 pub const BLOCKED_BY_WINDOWS_MSG: &str = "Windows does not allow it here";
@@ -395,10 +400,18 @@ pub fn parse_desktop_reply(line: &str) -> DesktopSecurityState {
     }
 }
 
+/// A hidden `PowerShell` that runs `script` and answers one line with one line. It ends with
+/// what is returned, and with lumap.
+#[cfg(target_os = "windows")]
+pub(super) fn line_helper(script: &str) -> Result<Box<dyn LineHelper>, String> {
+    Ok(Box::new(win_helper::Worker::spawn_script(script)?))
+}
+
 #[cfg(target_os = "windows")]
 mod win_helper {
     use std::io::{BufRead, BufReader, Write};
     use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+    use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
     const CS_TYPES: &str = r#"
 using System;
@@ -413,6 +426,7 @@ public static class LumapInput {
     [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
     [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
     [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr h);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool GetUserObjectInformationW(IntPtr h, int idx, byte[] buf, int len, out int need);
@@ -450,11 +464,23 @@ public static class LumapInput {
     }
 "#;
 
+    /// `PX` reads the pointer in the pixels of the displays. Without the awareness Windows
+    /// would give a scaled place on a scaled display, and lumap's own windows count in pixels.
+    const CS_PIXEL: &str = r#"
+    static string Pixel() {
+        IntPtr old = IntPtr.Zero;
+        try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+        try { POINT pt; return GetCursorPos(out pt) ? ("POS " + pt.X + " " + pt.Y) : "NONE"; }
+        finally { if (old != IntPtr.Zero) SetThreadDpiAwarenessContext(old); }
+    }
+"#;
+
     const CS_DISPATCH: &str = r#"
     public static string Handle(string line) {
         if (DeskState() != "DESK USER" && !line.StartsWith("Q") && !line.StartsWith("P")) return "SECURE";
         string[] p = line.Split(new[]{' '}, 3);
         if (p[0] == "Q") return DeskState();
+        if (p[0] == "PX") return Pixel();
         if (p[0] == "P") { POINT pt; return GetCursorPos(out pt) ? ("POS " + pt.X + " " + pt.Y) : "POS 0 0"; }
         if (p[0] == "M") {
             int dx = int.Parse(p[1]), dy = int.Parse(p[2]);
@@ -493,36 +519,45 @@ public static class LumapInput {
 
     pub(super) fn build_ps_script() -> String {
         format!(
-            "$ErrorActionPreference = 'Stop';\nAdd-Type -TypeDefinition @'\n{CS_TYPES}{CS_METHODS}{CS_DISPATCH}\n'@;\nwhile ($null -ne ($l = [Console]::In.ReadLine())) {{ [Console]::Out.WriteLine([LumapInput]::Handle($l)); [Console]::Out.Flush(); }}"
+            "$ErrorActionPreference = 'Stop';\nAdd-Type -TypeDefinition @'\n{CS_TYPES}{CS_METHODS}{CS_PIXEL}{CS_DISPATCH}\n'@;\nwhile ($null -ne ($l = [Console]::In.ReadLine())) {{ [Console]::Out.WriteLine([LumapInput]::Handle($l)); [Console]::Out.Flush(); }}"
         )
     }
 
     pub(super) struct Worker {
-        pub(super) child: Child,
+        /// Shared, so that a helper stuck on a line can be killed from another thread while
+        /// `exchange` is blocked reading its answer (see `input_helper.rs`).
+        pub(super) child: Arc<Mutex<Child>>,
         pub(super) stdin: ChildStdin,
         pub(super) stdout: BufReader<ChildStdout>,
     }
 
     impl Worker {
+        /// Starts the helper. Called on the helper's own thread (see `input_helper.rs`).
         pub(super) fn spawn() -> Result<Self, String> {
-            let script = build_ps_script();
+            Self::spawn_script(&build_ps_script())
+        }
+
+        /// Starts a hidden `PowerShell` that runs `script`, which answers line by line.
+        pub(super) fn spawn_script(script: &str) -> Result<Self, String> {
             let mut child = super::super::background("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
-                .map_err(|e| format!("Could not start Windows input helper: {e}"))?;
+                .map_err(|e| format!("Could not start a Windows helper: {e}"))?;
             let stdin = child.stdin.take().ok_or("No helper stdin")?;
             let stdout = BufReader::new(child.stdout.take().ok_or("No helper stdout")?);
             Ok(Self {
-                child,
+                child: Arc::new(Mutex::new(child)),
                 stdin,
                 stdout,
             })
         }
+    }
 
-        pub(super) fn exchange(&mut self, line: &str) -> Result<String, String> {
+    impl super::LineHelper for Worker {
+        fn exchange(&mut self, line: &str) -> Result<String, String> {
             writeln!(self.stdin, "{line}").map_err(|e| e.to_string())?;
             self.stdin.flush().map_err(|e| e.to_string())?;
             let mut reply = String::new();
@@ -535,21 +570,53 @@ public static class LumapInput {
             }
             Ok(reply)
         }
+
+        fn ender(&self) -> Option<super::helper::Ender> {
+            let child = Arc::clone(&self.child);
+            // Killing never waits: the stuck read then ends, and the helper's own thread drops
+            // the worker, which waits for the process there. A lock held means that drop is
+            // already ending it, so this never waits on the lock either.
+            Some(Arc::new(move || match child.try_lock() {
+                Ok(mut child) => {
+                    let _ = child.kill();
+                }
+                Err(TryLockError::Poisoned(held)) => {
+                    let _ = held.into_inner().kill();
+                }
+                Err(TryLockError::WouldBlock) => {}
+            }))
+        }
     }
 
     impl Drop for Worker {
         fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            let mut child = self.child.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
 
+/// Starts a helper of the same kind that runs `script` (the window hand's, `web_page/win.rs`).
+#[cfg(target_os = "windows")]
+pub(super) fn start_line_helper(script: &str) -> Result<Box<dyn LineHelper>, String> {
+    win_helper::Worker::spawn_script(script).map(|w| Box::new(w) as Box<dyn LineHelper>)
+}
+
 /// Live OS [`InputInjector`] backed by Windows `SendInput` and desktop security APIs.
-#[derive(Default)]
+///
+/// None of its calls waits for the helper: moves and keys are queued for the helper's own
+/// thread, a move the helper could not make is reported by the next call, and the desktop's
+/// state and the cursor are what the helper said last (asked afresh with each call).
 pub struct OsInputInjector {
-    #[cfg(target_os = "windows")]
-    worker: Mutex<Option<win_helper::Worker>>,
+    /// The helper's thread; `None` where this platform has no helper.
+    link: Option<helper::HelperLink>,
+}
+
+impl Default for OsInputInjector {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl std::fmt::Debug for OsInputInjector {
@@ -559,86 +626,80 @@ impl std::fmt::Debug for OsInputInjector {
 }
 
 impl OsInputInjector {
-    /// Creates an OS input injector (spawns its helper lazily on Windows).
+    /// Creates an OS input injector (its helper and the helper's thread start the first time
+    /// they are needed, on Windows).
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        #[cfg(target_os = "windows")]
+        let link = Some(helper::HelperLink::new(std::sync::Arc::new(|| {
+            win_helper::Worker::spawn().map(|w| Box::new(w) as Box<dyn LineHelper>)
+        })));
+        #[cfg(not(target_os = "windows"))]
+        let link = None;
+        Self { link }
     }
 
-    #[cfg(target_os = "windows")]
-    fn send_line(&self, line: &str) -> Result<String, String> {
-        let mut slot = self
-            .worker
-            .lock()
-            .map_err(|_| "Input injector lock poisoned".to_string())?;
-        if slot.is_none() {
-            *slot = Some(win_helper::Worker::spawn()?);
+    /// An injector whose helper is started by `start` (on the helper's own thread), whatever
+    /// the platform: tests give it a helper of their own.
+    #[must_use]
+    pub fn with_helper(start: HelperStarter) -> Self {
+        Self {
+            link: Some(helper::HelperLink::new(start)),
         }
-        let worker = slot.as_mut().ok_or("Missing input worker")?;
-        match worker.exchange(line) {
-            Ok(rep) => Ok(rep),
-            Err(e) => {
-                *slot = None;
-                Err(e)
-            }
-        }
+    }
+
+    /// How many moves and keys are still to be done, and how many are over since the start,
+    /// whatever came of them. They are done on the helper's thread, which can be seconds after
+    /// they were asked for: whoever wants to know whose a click is has to look here.
+    #[must_use]
+    pub fn injections(&self) -> (usize, u64) {
+        self.link
+            .as_ref()
+            .map_or((0, 0), helper::HelperLink::injections)
+    }
+
+    /// Where the pointer is, in the pixels of the displays (as windows count them, however
+    /// Windows scales the displays), and a moment no later than it was read there. It is what
+    /// the helper said last, asked afresh with each call. It knows the pointer's place also
+    /// where a window does not hear of it: while a file is dragged from another program.
+    #[must_use]
+    pub fn pointer_pixel(&self) -> Option<((i32, i32), std::time::Instant)> {
+        self.link
+            .as_ref()
+            .and_then(helper::HelperLink::pointer_pixel)
     }
 }
 
 impl InputInjector for OsInputInjector {
     fn inject_pointer(&self, op: PointerInjectOp) -> InjectOutcome {
-        #[cfg(target_os = "windows")]
-        {
-            match self.send_line(&format_pointer_line(op)) {
-                Ok(rep) => parse_helper_reply(&rep),
-                Err(e) => InjectOutcome::Unavailable(e),
-            }
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = op;
-            InjectOutcome::Unavailable("OS pointer injection is only supported on Windows.".into())
+        match &self.link {
+            Some(link) => link.inject(format_pointer_line(op)),
+            None => InjectOutcome::Unavailable(
+                "OS pointer injection is only supported on Windows.".into(),
+            ),
         }
     }
 
     fn inject_key(&self, op: KeyInjectOp) -> InjectOutcome {
-        #[cfg(target_os = "windows")]
-        {
-            match self.send_line(&format_key_line(&op)) {
-                Ok(rep) => parse_helper_reply(&rep),
-                Err(e) => InjectOutcome::Unavailable(e),
-            }
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = op;
-            InjectOutcome::Unavailable("OS keyboard injection is only supported on Windows.".into())
+        match &self.link {
+            Some(link) => link.inject(format_key_line(&op)),
+            None => InjectOutcome::Unavailable(
+                "OS keyboard injection is only supported on Windows.".into(),
+            ),
         }
     }
 
     fn desktop_state(&self) -> DesktopSecurityState {
-        #[cfg(target_os = "windows")]
-        {
-            self.send_line("Q")
-                .map_or(DesktopSecurityState::Unknown, |r| parse_desktop_reply(&r))
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            DesktopSecurityState::UserDesktop
-        }
+        self.link.as_ref().map_or(
+            DesktopSecurityState::UserDesktop,
+            helper::HelperLink::desktop_state,
+        )
     }
 
     fn cursor_position(&self) -> Option<(i32, i32)> {
-        #[cfg(target_os = "windows")]
-        {
-            self.send_line("P")
-                .ok()
-                .and_then(|r| parse_cursor_reply(&r))
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            None
-        }
+        self.link
+            .as_ref()
+            .and_then(helper::HelperLink::cursor_position)
     }
 }
 

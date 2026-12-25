@@ -1,6 +1,7 @@
 //! Parameter addresses and values in the words a person uses. `/surface/logo/opacity` is for
 //! OSC; the screen says "logo opacity".
 
+use crate::state::big_moment::is_moment;
 use crate::Editor;
 use lumap_core::cues::capture;
 use lumap_core::params::ParamValue;
@@ -18,6 +19,8 @@ pub fn address(address: &str) -> String {
     match parts.as_slice() {
         ["show", "master"] => "Master".into(),
         ["show", "blackout"] => "Blackout".into(),
+        ["show", "moment"] => "Big moment now".into(),
+        ["source", id, "moment"] => format!("{id} big moment"),
         ["show", rest @ ..] if !rest.is_empty() => plain(rest),
         ["cue", "go"] => "GO the next cue".into(),
         ["cue", "stop"] => "Stop the show".into(),
@@ -73,7 +76,7 @@ pub fn cue_changes(editor: &Editor, index: usize) -> Vec<String> {
     out.extend(
         cue.values
             .keys()
-            .filter(|at| !now.contains_key(*at))
+            .filter(|at| !now.contains_key(*at) && !is_moment(at))
             .map(|at| format!("{}: no longer in the show", address(at))),
     );
     out

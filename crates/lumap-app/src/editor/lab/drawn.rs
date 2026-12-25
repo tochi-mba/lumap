@@ -3,11 +3,83 @@
 //! nothing, so the answer is drawn instead by the reference renderer (the same maths the
 //! graphics card is tested against), off the frame. What it leaves out are the editor's own
 //! marks on the wall: handles, the hand cursor, identify numbers.
+//!
+//! A shared screen's pixels never leave this computer in a lab picture (docs/design/screens.md):
+//! while the show has a screen source, a projector's picture is always drawn here, each screen
+//! a dark card with its name, and the editor's own picture (`GET /lab/ui.png`) is withheld while
+//! a screen is uncovered or the screen picker is open. There is no switch that lets them out.
 
 use super::images;
 use crate::editor::helpers::scene_for;
 use crate::editor::LumapApp;
 use lumap_control::lab::{Pending, Reply};
+
+/// Stands for the title of a window in what the lab is told of the editor.
+const TITLE_KEPT: &str = "(the title of a window)";
+
+/// True when the show has a shared screen (covered or not): a projector's lab picture is then
+/// drawn with each screen replaced, never photographed from its window.
+#[must_use]
+pub fn has_screen(editor: &crate::editor::Editor) -> bool {
+    editor
+        .project
+        .sources
+        .iter()
+        .any(|s| matches!(s.kind, lumap_core::project::SourceKind::Screen(_)))
+}
+
+/// Why the editor's own picture may not leave this computer now, or `None` when it may: the
+/// editor's previews show an uncovered screen's pixels, and the picker shows other windows.
+#[must_use]
+pub fn ui_picture_withheld(editor: &crate::editor::Editor) -> Option<String> {
+    if editor.screens.picker.open {
+        return Some(
+            "The screen picker is open and shows this computer's windows, so the editor's \
+             picture is not sent. Close the picker and ask again."
+                .into(),
+        );
+    }
+    if editor.screens.back.titles().next().is_some() {
+        return Some(
+            "The editor names windows open on this computer, so its picture is not sent. Show \
+             them again or leave them off, and ask again."
+                .into(),
+        );
+    }
+    let uncovered = editor.project.sources.iter().find_map(|s| match &s.kind {
+        lumap_core::project::SourceKind::Screen(sc) if !editor.cover_screens.is_covered(&s.id) => {
+            Some(sc.called.clone())
+        }
+        _ => None,
+    })?;
+    Some(format!(
+        "The shared screen {uncovered} would show in the editor's picture, so it is not sent. \
+         Cover the screens (Cover all) and ask again."
+    ))
+}
+
+/// `tree` without the titles of windows the editor offers to show again: they are for the person
+/// at this computer only.
+#[must_use]
+pub fn without_titles(
+    editor: &crate::editor::Editor,
+    mut tree: Vec<super::plugin::Widget>,
+) -> Vec<super::plugin::Widget> {
+    let titles: Vec<&str> = editor.screens.back.titles().collect();
+    for widget in &mut tree {
+        if titles.contains(&widget.label.as_str()) {
+            widget.label = TITLE_KEPT.into();
+        }
+        if let Some(value) = widget
+            .value
+            .as_mut()
+            .filter(|v| titles.contains(&v.as_str()))
+        {
+            *value = TITLE_KEPT.into();
+        }
+    }
+    tree
+}
 
 /// Answers `pending` with projector `id`'s picture, drawn off the frame.
 pub fn answer(app: &mut LumapApp, id: &str, pending: Pending) {
@@ -131,6 +203,8 @@ mod tests {
                 color: [0.0, 0.9, 1.0, 1.0],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         proj.surfaces[0].source = "priv".into();
@@ -191,6 +265,26 @@ mod tests {
         }
     }
 
+    /// Takes `request` through the lab the way `--lab` does: submitted, then one frame.
+    fn through_the_lab(
+        app: &mut LumapApp,
+        request: LabRequest,
+    ) -> std::sync::mpsc::Receiver<Reply> {
+        let rx = app.lab.submit(request);
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(app, &egui::Context::default(), std::time::Instant::now());
+        let shot_asked = lab
+            .waits
+            .iter()
+            .any(|w| matches!(w, super::super::Wait::Shot { .. }));
+        app.lab = lab;
+        assert!(
+            !shot_asked,
+            "a screenshot was asked for: its pixels would carry the shared screen"
+        );
+        rx
+    }
+
     #[test]
     fn lab_and_wall_pictures_redact_screens_and_cover_them_black() {
         let mut proj = demo_project();
@@ -199,13 +293,10 @@ mod tests {
         (proj.outputs[0].blend, proj.surfaces[0].crop) = Default::default();
         proj.sources.push(Source {
             id: "film-screen".into(),
-            kind: SourceKind::Generator {
-                pattern: GeneratorKind::Caustics,
-                speed: 1.0,
-                color: [1.0, 0.0, 0.0, 1.0],
-                audio_reactive: false,
-                beats_per_cycle: None,
-            },
+            kind: SourceKind::Screen(lumap_core::project::ScreenShare {
+                called: "Film".into(),
+                ..Default::default()
+            }),
         });
         proj.surfaces[0].source = "film-screen".into();
         let mut editor = Editor::new(proj, None);
@@ -213,7 +304,12 @@ mod tests {
         let out_id = editor.project.outputs[0].id.clone();
 
         let mut app = crate::editor::ui_tests::app(editor);
+        // Media shared with assistants and the projector's window open: the old way photographed
+        // the window, shared screen and all.
         app.editor.share_assistant_media = true;
+        if !app.editor.open_outputs.contains(&out_id) {
+            app.editor.open_outputs.push(out_id.clone());
+        }
         app.editor.sources.insert(
             "film-screen".into(),
             Box::new(lumap_sources::StaticSource(std::sync::Arc::new(
@@ -222,21 +318,35 @@ mod tests {
         );
         app.editor.sources.poll_one("film-screen");
 
-        // Leaving-computer lab picture redacts an uncovered screen as a dark card (zero red pixels).
-        let (pending, rx) = Pending::new(LabRequest::Projector { id: out_id.clone() });
-        answer_with_screens(
-            &mut app,
-            &out_id,
-            pending,
-            |id| id == "film-screen",
-            |_| false,
-            |_| "Film".to_string(),
-        );
-        let Reply::Png(bytes) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else {
+        // GET /lab/projector/<id>.png: drawn here, the screen a dark card (zero red pixels).
+        let rx = through_the_lab(&mut app, LabRequest::Projector { id: out_id.clone() });
+        let Reply::Png(bytes) = rx.recv_timeout(Duration::from_secs(10)).unwrap() else {
             panic!("expected PNG reply");
         };
         let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
         assert!(!decoded.pixels().any(|p| p[0] > 180 && p[1] < 60));
+
+        // GET /lab/ui.png: the editor's previews would show the uncovered screen, so it is not sent.
+        let rx = through_the_lab(&mut app, LabRequest::Ui);
+        match rx.recv_timeout(Duration::from_secs(3)).unwrap() {
+            Reply::Error(409, why) => assert!(why.contains("Film"), "{why}"),
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+        // Covered, the editor draws it black: its picture may be taken.
+        app.editor.cover_screens.cover_all = true;
+        let _ui = app.lab.submit(LabRequest::Ui);
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(
+            &mut app,
+            &egui::Context::default(),
+            std::time::Instant::now(),
+        );
+        assert!(lab
+            .waits
+            .iter()
+            .any(|w| matches!(w, super::super::Wait::Shot { .. })));
+        app.lab = lab;
+        app.editor.cover_screens.cover_all = false;
 
         // On the wall output, covering a screen turns its draw plain black (zero red pixels).
         let mut wall_scene = (*scene_for(&mut app.editor, &out_id).unwrap()).clone();

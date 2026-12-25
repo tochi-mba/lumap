@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html" aria-current="page">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,15 +174,30 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#put-a-clock-on-a-surface">Put a clock on a surface</a></li>
+          <li class="level-2"><a href="#settings">Settings</a></li>
+          <li class="level-2"><a href="#more-on-each-face">More on each face</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Clocks</li></ol></nav>
 <h1 id="clocks">Clocks</h1>
@@ -189,43 +215,54 @@
 <tr><td><em><a class="term" data-term="sun-horizon" href="#more-on-each-face">Sun horizon</a></em></td><td>Today's arc of daylight, the sun (or the moon) on it where it is now, the time under</td><td>no</td><td>yes</td><td>yes</td></tr>
 <tr><td><em>Bauhaus</em></td><td>An oversized hour, a hairline cross, a wedge that turns with the hour, a bar for the minute, a sweep for the seconds</td><td>yes</td><td>yes</td><td>yes</td></tr>
 </tbody></table></div>
-<p>Settings: <em>Clock face</em>, <em>Show seconds</em>, <em>24 hours</em>, <em>Wide digits</em> (each greyed out where the table
-says no), <em>Clock glow</em> and <em>Clock colour</em>. Addresses: <code>/source/&lt;id&gt;/face</code> (a name such as
-<code>split_flip</code>, the menu label, or the place in the menu from 0), <code>seconds</code>, <code>hours24</code>, <code>wide</code>,
-<code>glow</code> (0 to 1) and <code>color/r</code>, <code>color/g</code>, <code>color/b</code>, <code>color/a</code>. <em>Sun horizon</em> uses the place set
-under the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s <a class="term" data-term="day-part" href="../ambient/day-parts.html">day parts</a>. More on each face is below.</p>
+<h2 id="put-a-clock-on-a-surface">Put a clock on a surface <a class="heading-link" href="#put-a-clock-on-a-surface" aria-label="Link to: Put a clock on a surface"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Before you start:</strong> a <a href="surfaces.html">surface</a> that is in focus, flat and dark. That is where a clock can
+be read: see <a href="focus-map.html#put-text-where-it-can-be-read">Put text where it can be read</a>.</p>
+<ol>
+<li>Select the surface in Design.</li>
+<li>In the <strong>Library</strong>, press <em>Widgets</em> above the tiles and click the clock you like. Each face
+has a tile.</li>
+<li>Change the <em>Clock face</em> and the rest in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>.</li>
+</ol>
+<p><strong>You should see:</strong> the time on the surface.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>It is hard to read: choose <em>Digits</em> or <em>Pulse</em>, and look at <em>Where this text reads well</em>.</li>
+<li>The time is wrong: lumap shows the computer's clock. Set it there.</li>
+</ul>
+<h2 id="settings">Settings <a class="heading-link" href="#settings" aria-label="Link to: Settings"><span aria-hidden="true">#</span></a></h2>
+<p>A setting is grey where the table says no.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Settings"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">Address</th></tr></thead>
+<tbody>
+<tr><td><em>Clock face</em></td><td>Which face</td><td><code>/source/&lt;id&gt;/face</code>: a name such as <code>split_flip</code>, or the place in the menu from 0</td></tr>
+<tr><td><em>Show seconds</em></td><td>Seconds, on the faces that have them</td><td><code>/source/&lt;id&gt;/seconds</code></td></tr>
+<tr><td><em>24 hours</em></td><td>24 hours or 12</td><td><code>/source/&lt;id&gt;/hours24</code></td></tr>
+<tr><td><em>Wide digits</em></td><td>Digits three times as wide as tall, to fill a shelf or the dark space under a counter</td><td><code>/source/&lt;id&gt;/wide</code></td></tr>
+<tr><td><em>Clock glow</em></td><td>A soft halo round the strokes, like a lit sign</td><td><code>/source/&lt;id&gt;/glow</code> (0 to 1)</td></tr>
+<tr><td><em>Clock colour</em></td><td>The colour</td><td><code>/source/&lt;id&gt;/color/r</code>, <code>color/g</code>, <code>color/b</code>, <code>color/a</code></td></tr>
+</tbody></table></div>
+<p><a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, MIDI and cues can change every one of them live.</p>
 <h2 id="more-on-each-face">More on each face <a class="heading-link" href="#more-on-each-face" aria-label="Link to: More on each face"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>The clock.</strong> Its settings are in the content <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>: hands or digits, seconds, 12 or
-24 hours, its colour, a <em>Clock glow</em> (a soft halo round the strokes, like a lit sign) and
-<em>Wide digits</em>, which draws the digits three times as wide as tall so they fill a shelf or
-the dark space under a counter instead of sitting small in a square (the Digits, Pulse,
-Split flap and Bauhaus faces; a 12-hour 9:41 sits in the middle). In a bright room every face drops its faint
-marks (minor ticks and dots, the seconds digits) and thickens the rest. Put a clock where the
-projector is in focus and the surface is dark: that is where it can be read.</li>
-<li><strong>Two modern faces.</strong> <em>Orbit</em> is a dial of hour dots and two hands, with the minute counting
-down round the rim as a ring of dots that a bright one eats, one a second; the whole ring
-comes back when the minute turns. <em>Pulse</em> is hours and minutes in large digits with a colon
-that ticks and tocks (both dots swell every ten seconds) and a row of twelve dots under it
-that goes out five seconds at a time. Neither shows seconds as numbers, so they read from
-across the room. They are square: give them a square place.</li>
-<li><strong>Four art faces.</strong> <em>Words</em> is a word clock: eleven letters by ten with the words of the time
-lit (IT IS TEN PAST NINE) to the five minutes, the other letters faint, and a dot in a corner
-for each minute past; it reads to the minute, so it has no seconds. <em>Split flap</em> puts the
-hours and minutes (and the seconds, on a third tile) on big dim tiles with a hinge across
-each, and a tile flips over in under a fifth of a second when its number changes. <em>Sun
-horizon</em> lays the day along a horizon: today's arc of daylight from sunrise to sunset (worked
-out offline for the place under <em><a class="term" data-term="day-part" href="../ambient/day-parts.html">Day parts</a></em>, or guessed from the time zone), taller and wider
-in summer, the sun riding it by day and the moon a ring on the faint dip below by night, with
-sunrise, sunset and the time written. <em>Bauhaus</em> is a Swiss poster: an oversized hour, a
-hairline cross through a dial, a quarter-circle wedge that turns with the hour, a bar for the
-minute and a thin sweep for the seconds. Split flap and Bauhaus can go wide; Words and Sun
-horizon stay square. In a bright room the word clock's faint letters, the night dip and the
-twilight ticks, the tiles' dim card (only its edge stays) and the seconds sweep are left out.
-Every clock setting is live: <code>/source/&lt;id&gt;/face</code> (a name such as <code>split_flip</code>, or the place in
-the menu from 0), <code>seconds</code>, <code>hours24</code>, <code>wide</code>, <code>glow</code> and <code>color/r|g|b|a</code>, from <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> or a
-<a class="term" data-term="cue" href="../perform/cues.html">cue</a>. A clock held still with <code>LUMAP_CLOCK_TIME</code> also holds its date at the March equinox.</li>
+<li><em>Orbit</em>: a bright dot goes round the rim and eats one dot a second. The whole ring comes back when the
+minute turns.</li>
+<li><em>Pulse</em>: the row under the digits has twelve dots and goes out five seconds at a time. Both dots of the
+colon swell every ten seconds.</li>
+<li><em>Words</em>: the time stands in lit words, such as IT IS TEN PAST NINE, and the other letters are faint.</li>
+<li><em>Split flap</em>: the seconds have a third tile.</li>
+<li><em>Sun horizon</em>: today's arc of daylight is taller and wider in summer. Sunrise and sunset are written on
+it. They are worked out for the place set under <em>Day parts</em> in <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>, or guessed from the time zone.</li>
+<li><em>Bauhaus</em>: like a Swiss poster.</li>
 </ul>
+<p><em>Orbit</em> and <em>Pulse</em> have no seconds in figures, so they read from across the room.</p>
+<p>On a surface a clock always takes that surface's shape and is never stretched. A dial stays round in
+the middle, digits stand in a row on a wall or a shelf and one above another on a door, the word clock
+is one line on a strip, and the sun horizon runs along it with the time beside it. <em>Wide digits</em> only
+matters while no surface shows the clock. One clock on several surfaces is drawn for the largest.</p>
+<p>In a bright room every face drops its faint marks and draws the rest thicker. <em>Hands</em>, <em>Digits</em> and
+<em>Bauhaus</em> then drop their seconds too.</p>
+<p>A clock held still with <code>LUMAP_CLOCK_TIME</code> also holds its date at the March equinox.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -237,7 +274,7 @@ the menu from 0), <code>seconds</code>, <code>hours24</code>, <code>wide</code>,
             <a class="prev" rel="prev" href="room-widgets.html"><span>Previous</span>Room and studio widgets</a>
             <a class="next" rel="next" href="status-and-now-playing.html"><span>Next</span>Device status and now playing</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/clocks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Clocks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fclocks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/clocks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Clocks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fclocks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

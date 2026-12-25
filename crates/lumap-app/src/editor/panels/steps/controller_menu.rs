@@ -1,12 +1,13 @@
 //! The game controller card's right-click menu (Interactive): the role of the controller it was
-//! opened on, what its lamp does, finding it with the camera, and a short rumble or flash to
-//! check it answers. A right-click anywhere on the card opens it; opened on one controller's
-//! device card (or with only one controller) it offers that controller's role.
+//! opened on, what its lamp does, finding it with the camera or placing it by hand, and a short
+//! rumble or flash to check it answers. A right-click anywhere on the card opens it; opened on
+//! one controller's device card (or with only one controller) it offers that controller's role.
 
 use super::super::super::scan::beacon::BeaconView;
 use super::super::super::Editor;
-use super::super::Actions;
-use super::locate_ui::CONTROLLER_OFF;
+use super::super::{missing, Actions};
+use super::locate_ui::{projector_first, CONTROLLER_OFF, PLACE_HELP};
+use super::pad_card::{clear_place, show_runs, CLEAR_PLACE, PLACE_IT};
 use eframe::egui;
 use lumap_core::game::RumblePulse;
 use lumap_core::haptics::{ControllerRole, LampChoice, LampTile};
@@ -128,6 +129,48 @@ fn role_menu(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
     });
 }
 
+/// Placing the lamp the menu was opened on by hand, and clearing its place. With no lamps in
+/// the show, the one controller that does everything is meant.
+fn place_items(ui: &mut egui::Ui, editor: &mut Editor, pad: Option<&PadView>) {
+    let id = if editor.project.game.has_lamps() {
+        pad.filter(|p| p.role == ControllerRole::RoomLamp)
+            .map(|p| p.id.clone())
+    } else {
+        editor.lamps_to_locate().into_iter().next()
+    };
+    let Some(id) = id else {
+        return;
+    };
+    let blocked = editor.placing_blocked();
+    if ui
+        .add_enabled(blocked.is_none(), egui::Button::new(PLACE_IT))
+        .on_hover_text(PLACE_HELP)
+        .on_disabled_hover_text(blocked.unwrap_or_default())
+        .clicked()
+    {
+        editor.start_placing(&id);
+        ui.close();
+    }
+    if projector_first(ui, editor, "place this one on it") {
+        ui.close();
+    }
+    let clear_why = if editor.project.game.place_of(&id).is_none() {
+        Some("It has no place to clear.")
+    } else {
+        show_runs(editor)
+    };
+    if ui
+        .add_enabled(clear_why.is_none(), egui::Button::new(CLEAR_PLACE))
+        .on_hover_text("Nothing is drawn round it any more. Undo brings the place back.")
+        .on_disabled_hover_text(clear_why.unwrap_or_default())
+        .clicked()
+    {
+        let name = editor.pad_name(&id);
+        clear_place(editor, &id, &name);
+        ui.close();
+    }
+}
+
 fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let pad = menu_pad(ui.ctx(), &editor.game.pads.pads);
     if let Some(pad) = &pad {
@@ -175,6 +218,7 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         }
         ui.close();
     }
+    place_items(ui, editor, pad.as_ref());
     ui.separator();
     let rumble_why = rumble_blocked(editor.project.game.vibration, editor.project.blackout);
     if ui
@@ -210,6 +254,8 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         }
         ui.close();
     }
+    missing::vibration(ui, editor, "feel it from this menu");
+    missing::blackout(ui, editor, "test it from this menu");
 }
 
 #[cfg(test)]

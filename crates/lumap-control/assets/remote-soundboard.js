@@ -3,6 +3,11 @@
 (function (root) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const VOLUME_THROTTLE_MS = 60;
 
   const BANNERS = {
@@ -101,7 +106,7 @@
     card.className = 'card sb-card';
 
     const heading = doc.createElement('h2');
-    heading.textContent = 'Spatial soundboard';
+    heading.textContent = 'Sounds from a wall';
 
     const bannerEl = doc.createElement('div');
     bannerEl.className = 'notice sb-banner';
@@ -116,14 +121,14 @@
     loopModeBtn.type = 'button';
     loopModeBtn.id = 'sb-mode-loops';
     loopModeBtn.className = 'chip sb-touch-target lit';
-    loopModeBtn.textContent = 'Place loops';
+    loopModeBtn.textContent = 'Keep playing';
     loopModeBtn.setAttribute('aria-pressed', 'true');
 
     const sfxModeBtn = doc.createElement('button');
     sfxModeBtn.type = 'button';
     sfxModeBtn.id = 'sb-mode-sfx';
     sfxModeBtn.className = 'chip sb-touch-target';
-    sfxModeBtn.textContent = 'Tap to throw SFX';
+    sfxModeBtn.textContent = 'Play once';
     sfxModeBtn.setAttribute('aria-pressed', 'false');
     modeRow.append(loopModeBtn, sfxModeBtn);
 
@@ -134,7 +139,7 @@
     const depthRow = doc.createElement('div');
     depthRow.className = 'row sb-depth-row';
     const depthLbl = doc.createElement('label');
-    depthLbl.textContent = 'Wall depth';
+    depthLbl.textContent = 'How far away';
     const depthSlider = doc.createElement('input');
     depthSlider.type = 'range';
     depthSlider.id = 'sb-depth';
@@ -187,7 +192,7 @@
         : (Array.isArray(sb.sfx_palette) && sb.sfx_palette.length ? sb.sfx_palette : BUILT_IN_SFX);
       const selected = mode === 'loops' ? selectedLoop : selectedSfx;
 
-      paletteRow.replaceChildren(...items.map(item => {
+      redraw(paletteRow, JSON.stringify([mode, selected, items]), () => items.map(item => {
         const btn = doc.createElement('button');
         btn.type = 'button';
         const active = item.id === selected;
@@ -218,12 +223,13 @@
       if (!surfaces.length) {
         const empty = doc.createElement('div');
         empty.className = 'empty';
-        empty.textContent = 'Map a wall surface first to throw sound.';
-        mapHost.replaceChildren(empty);
+        empty.textContent = 'There is no wall yet. Map one in lumap on the computer.';
+        redraw(mapHost, 'none', () => [empty]);
         return;
       }
 
-      mapHost.replaceChildren(...surfaces.map(s => {
+      const looks = JSON.stringify([mode, selectedLoop, selectedSfx, readonly, surfaces, loops]);
+      redraw(mapHost, looks, () => surfaces.map(s => {
         const r = Array.isArray(s.rect) && s.rect.length >= 4 ? s.rect : [0, 0, 1, 1];
         const wallLoops = loops.filter(l => l.surface_id === s.id);
         const hasAudible = wallLoops.some(l => !l.muted);
@@ -290,12 +296,12 @@
       if (!loops.length) {
         const empty = doc.createElement('div');
         empty.className = 'empty';
-        empty.textContent = 'Tap a loop above, then tap a wall to place spatial audio.';
-        activeList.replaceChildren(empty);
+        empty.textContent = 'Choose a sound, then tap the wall it should come from.';
+        redraw(activeList, 'none', () => [empty]);
         return;
       }
 
-      activeList.replaceChildren(...loops.map(loop => {
+      redraw(activeList, JSON.stringify([readonly, loops]), () => loops.map(loop => {
         const row = doc.createElement('div');
         row.className = 'sb-loop-row';
         row.dataset.loopId = loop.id;

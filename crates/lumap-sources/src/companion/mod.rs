@@ -213,7 +213,7 @@ impl CompanionFrameSource {
         {
             return;
         }
-        let Ok(img) = image::open(trimmed) else {
+        let Ok(img) = crate::local_path::open_image(trimmed) else {
             self.failed_path = Some(trimmed.to_string());
             return;
         };

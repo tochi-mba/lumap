@@ -2,13 +2,15 @@
 //! when the user clicks "Put last night's show back on the wall" on the welcome screen.
 
 use super::Editor;
-use crate::displays::{placed_on, MonitorInfo};
+use crate::displays::{has_a_display, in_doubt, placed_on, MonitorInfo};
 use crate::recover::{LastNight, LastWindow, LastWorkspace};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Placement, Project};
 use lumap_core::words::count;
+use std::time::Instant;
 
 /// What was open when lumap stopped answering (see `crate::recover`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Resumed {
     /// Outputs that had a projector window open.
     pub windows: Vec<String>,
@@ -16,13 +18,18 @@ pub struct Resumed {
     pub show: bool,
     /// The cue that was on the wall.
     pub cue: Option<String>,
+    /// Blackout was on.
+    pub blackout: bool,
+    /// Where Master stood, when it was known.
+    pub master: Option<f64>,
     /// The part of a frame it was stuck in, when that is why.
     pub stuck: Option<String>,
 }
 
 impl Resumed {
-    /// Back into the live show it was: show mode, and the cue that was on the wall from its
-    /// start. Says what happened again, since going live says something of its own.
+    /// Back into the live show it was: show mode, Blackout and Master as they were (pressed
+    /// live, they are in no file), and the cue that was on the wall from its start. Says what
+    /// happened again, since going live says something of its own.
     pub fn go_live(&self, editor: &mut Editor) {
         if !self.show {
             return;
@@ -30,11 +37,52 @@ impl Resumed {
         let said = std::mem::take(&mut editor.status);
         editor.enter_show_mode();
         let clock = editor.sources.time();
+        // Before the cue, so the wall is never lit for a frame it was not lit before.
+        self.put_back_the_light(editor, clock);
         if let Some(cue) = &self.cue {
-            editor.cue_go_id(cue, clock);
+            let index = editor.project.cues.iter().position(|c| c.id == *cue);
+            match index {
+                // A cue from an older file may carry Blackout off: under Blackout it is only
+                // selected, so coming back never lifts it.
+                Some(i) if self.blackout && lifts_blackout(&editor.project.cues[i]) => {
+                    editor.selected_cue = Some(i);
+                    editor.cues.current = Some(i);
+                }
+                _ => {
+                    editor.cue_go_id(cue, clock);
+                }
+            }
         }
         editor.status = said;
     }
+
+    /// Blackout and Master as they were, live the way a controller sets them. Only a value that
+    /// differs from the show's is sent, and putting it back does not count as an edit: the
+    /// show is as unsaved as it was before.
+    fn put_back_the_light(&self, editor: &mut Editor, clock: f64) {
+        let mut patches = Vec::new();
+        if self.blackout != editor.project.blackout {
+            patches.push(("/show/blackout", ParamValue::Bool(self.blackout)));
+        }
+        if let Some(master) = self.master.filter(|m| m.is_finite()) {
+            let master = master.clamp(0.0, 1.0);
+            if (master - editor.project.master).abs() > 1e-12 {
+                patches.push(("/show/master", ParamValue::Number(master)));
+            }
+        }
+        let dirty = editor.dirty;
+        for (address, value) in patches {
+            if let Ok(address) = ParamAddress::parse(address) {
+                editor.handle_control(&ParamPatch { address, value }, clock);
+            }
+        }
+        editor.dirty = dirty;
+    }
+}
+
+/// True when running `cue` would switch Blackout off.
+fn lifts_blackout(cue: &lumap_core::cues::Cue) -> bool {
+    cue.values.get("/show/blackout") == Some(&ParamValue::Bool(false))
 }
 
 /// Puts back what was open: the edits from the autosave, the projector windows that still
@@ -79,6 +127,10 @@ pub struct WindowMatchReport {
 
 /// Plain-English message when last night's projector display is turned off or unplugged.
 pub const PROJECTOR_OFF_LINE: &str = "Turn on the projector. It starts by itself when it appears.";
+
+/// Said after what came back when last night's cue has music, which waits for a GO.
+pub const CUE_WITHOUT_MUSIC: &str =
+    "Last night's cue is back without its music. GO on the first cue starts the music.";
 
 impl WindowMatchReport {
     /// Returns `(info_lines, warning_notice)` describing which remembered windows are ready or off.
@@ -152,6 +204,17 @@ fn match_windows_core(
             {
                 continue;
             }
+        }
+        // Its own display is known not to be here, whatever now has its name or its size; or it
+        // is just being looked for, and its window opens on it by itself.
+        if let Some(o) = output.filter(|o| in_doubt(o)) {
+            if has_a_display(o, monitors) {
+                used_monitors.extend(placed_on(o, monitors).map(|m| m.name.clone()));
+                report.open_outputs.push(win.output_id.clone());
+            } else {
+                report.missing_outputs.push(win.output_id.clone());
+            }
+            continue;
         }
         let exact = output.and_then(|o| placed_on(o, monitors)).or_else(|| {
             win.display_name
@@ -228,6 +291,9 @@ pub struct LastNightOutcome {
     pub size_remapped: Vec<(String, String)>,
     /// Remembered projector outputs whose displays are off or ambiguous.
     pub missing_outputs: Vec<String>,
+    /// The missing projectors whose window waits for its own display: it opens there by
+    /// itself when that display is turned on, and never anywhere else.
+    pub waiting_outputs: Vec<String>,
     /// True when spare displays exist that could not be uniquely matched by name or size.
     pub needs_identify: bool,
     /// Workspace tab to reopen.
@@ -240,6 +306,13 @@ pub struct LastNightOutcome {
 
 /// Restores last night's windows (when their displays are connected), master level, cue
 /// selection, and ambient state onto `editor`, without ever entering live `show_mode`.
+///
+/// A projector whose display is off gets a window that waits for that display (by its
+/// name), so it starts by itself when it is turned on; when the displays changed so that
+/// lumap cannot tell which is which, nothing waits and the person is asked to identify them.
+/// Blackout is never lifted: under it the cue is selected, not run. The cue's look comes back
+/// without its music: nobody pressed GO.
+#[allow(clippy::too_many_lines)]
 pub fn resume_last_night(
     editor: &mut Editor,
     last: &LastNight,
@@ -248,9 +321,23 @@ pub fn resume_last_night(
 ) -> LastNightOutcome {
     // Never go live by itself: always stay out of live show_mode until the user presses Go live.
     editor.show_mode = false;
+    editor.settle_displays(monitors, Instant::now());
 
-    let report =
-        match_windows_to_monitors(&last.windows, &editor.project, monitors, editor_monitor);
+    // A display a program made up is no projector, unless a person put one there.
+    let real: Vec<MonitorInfo> = monitors
+        .iter()
+        .filter(|m| {
+            let chosen = |p: &Placement| same_monitor_name(&p.monitor, &m.name);
+            !editor.screens.displays.is_virtual(&m.name)
+                || editor
+                    .project
+                    .outputs
+                    .iter()
+                    .any(|o| o.placement.as_ref().is_some_and(chosen))
+        })
+        .cloned()
+        .collect();
+    let report = match_windows_to_monitors(&last.windows, &editor.project, &real, editor_monitor);
     for (output_id, mon_name) in &report.size_remapped {
         if let (Some(out), Some(mon)) = (
             editor.project.output_mut(output_id),
@@ -261,10 +348,37 @@ pub fn resume_last_night(
                 x: mon.x,
                 y: mon.y,
             });
+            out.display = None;
         }
     }
 
+    // A missing projector waits only for the display it was placed on, never the editor's.
+    let waiting_outputs: Vec<String> = if report.needs_identify {
+        Vec::new()
+    } else {
+        report
+            .missing_outputs
+            .iter()
+            .filter(|id| {
+                let Some(o) = editor.project.output(id) else {
+                    return false;
+                };
+                // The editor's display may only have the name of the one that is not here.
+                in_doubt(o)
+                    || o.placement.as_ref().is_some_and(|p| {
+                        !p.monitor.is_empty()
+                            && !editor_monitor.is_some_and(|ed| same_monitor_name(&p.monitor, ed))
+                    })
+            })
+            .cloned()
+            .collect()
+    };
     editor.open_outputs.clone_from(&report.open_outputs);
+    for id in &waiting_outputs {
+        if !editor.open_outputs.contains(id) {
+            editor.open_outputs.push(id.clone());
+        }
+    }
     if last.master.is_finite() {
         editor.project.master = last.master.clamp(0.0, 1.0);
     }
@@ -273,19 +387,25 @@ pub fn resume_last_night(
         .cue
         .as_deref()
         .and_then(|id| editor.project.cues.iter().position(|c| c.id == id));
+    let mut music_waits = false;
     if let Some(idx) = cue_idx {
         editor.selected_cue = Some(idx);
-        if last.ambient_enabled {
+        // A cue may carry a blackout value from an older file: under Blackout it is only
+        // selected, so a resume never lifts it.
+        if last.ambient_enabled || editor.project.blackout {
             editor.cues.current = Some(idx);
         } else {
             let clock = editor.sources.time();
             editor.cue_go(idx, clock);
+            // Before the next tick, which is what asks the player for a song.
+            music_waits = editor.jukebox.playing();
+            editor.jukebox.stop();
         }
     }
     editor.project.ambient.enabled = last.ambient_enabled;
     editor.ambient_show(last.ambient_enabled);
 
-    let status_line = if !last.windows.is_empty() && report.open_outputs.is_empty() {
+    let mut status_line = if !last.windows.is_empty() && report.open_outputs.is_empty() {
         if report.needs_identify {
             "Displays changed. Press Identify in Rig to flash each display and pick where each \
              projector goes."
@@ -310,6 +430,10 @@ pub fn resume_last_night(
             count(report.open_outputs.len(), "projector")
         )
     };
+    if music_waits {
+        status_line.push(' ');
+        status_line.push_str(CUE_WITHOUT_MUSIC);
+    }
     editor.status.clone_from(&status_line);
 
     let should_check_placed = !report.open_outputs.is_empty()
@@ -323,6 +447,7 @@ pub fn resume_last_night(
         open_outputs: report.open_outputs,
         size_remapped: report.size_remapped,
         missing_outputs: report.missing_outputs,
+        waiting_outputs,
         needs_identify: report.needs_identify,
         workspace: last.workspace,
         should_check_placed,
@@ -377,6 +502,34 @@ mod tests {
         assert!(editor.show_mode);
         assert_eq!(editor.cues.current, Some(last));
         assert_eq!(editor.cue_on_the_wall(), resumed.cue.as_deref());
+        // Blackout and Master as the show has them are not sent again, nor is a changed one an
+        // edit to save.
+        let mut light = Editor::new(demo_project(), None);
+        light.project.master = 1.0;
+        let clock = light.sources.time();
+        Resumed {
+            blackout: false,
+            master: Some(1.0),
+            ..Resumed::default()
+        }
+        .put_back_the_light(&mut light, clock);
+        assert!(light.last_patch.is_none(), "{:?}", light.last_patch);
+        assert!(!light.dirty);
+        Resumed {
+            blackout: true,
+            master: Some(0.3),
+            ..Resumed::default()
+        }
+        .put_back_the_light(&mut light, clock);
+        assert!(light.project.blackout);
+        assert!((light.project.master - 0.3).abs() < 1e-9);
+        assert!(!light.dirty, "putting the light back is not an edit");
+        light.dirty = true;
+        Resumed::default().put_back_the_light(&mut light, clock);
+        assert!(
+            !light.project.blackout && light.dirty,
+            "an unsaved show stays unsaved"
+        );
         assert_eq!(
             editor.status,
             crate::recover::said(Some("the panels"), true)
@@ -466,6 +619,94 @@ mod tests {
     }
 
     #[test]
+    fn last_nights_cue_comes_back_without_its_song_until_go() {
+        use crate::jukebox::Jukebox;
+        use lumap_core::cues::Cue;
+        use lumap_core::soundtrack::{Soundtrack, Track};
+        use lumap_sources::audio::player::FakeOut;
+
+        let dir = tempfile::tempdir().unwrap();
+        let show_path = dir.path().join("evening.lumap.toml");
+        let last_night_file = dir.path().join(crate::recover::LAST_NIGHT_FILE);
+        let cue = |id: &str, follow: Option<f64>, logo: f64| Cue {
+            role: None,
+            wait_for_go: false,
+            id: id.into(),
+            name: id.into(),
+            fade_seconds: 0.0,
+            follow_seconds: follow,
+            values: [(
+                "/surface/logo/opacity".to_string(),
+                ParamValue::Number(logo),
+            )]
+            .into(),
+        };
+        let mut proj = demo_project();
+        proj.soundtrack.tracks = vec![Track {
+            path: "a.flac".into(),
+            title: String::new(),
+            seconds: 60.0,
+        }];
+        proj.cues = vec![cue("one", Some(5.0), 0.25), cue("two", None, 0.75)];
+        proj.save(&show_path).unwrap();
+
+        let mut closing = Editor::open(&show_path).unwrap();
+        closing.cue_go(0, 1.0);
+        let snap = crate::recover::LastNightRecorder::capture(
+            &closing,
+            LastWorkspace::Perform,
+            1_700_000_123,
+        )
+        .unwrap();
+        crate::recover::LastNightRecorder::default()
+            .record_on_close(&snap, &last_night_file)
+            .unwrap();
+
+        let (loaded, trouble) = crate::recover::load_last_night_or_set_aside(&last_night_file);
+        assert_eq!(trouble, None);
+        let loaded = loaded.unwrap();
+        assert_eq!(loaded.cue.as_deref(), Some("one"));
+        assert!(!loaded.ambient_enabled);
+
+        let out = FakeOut::new(0.0);
+        let mut e = Editor::open(&show_path).unwrap();
+        e.jukebox = Jukebox::new(std::sync::Arc::new(out.clone()));
+        let outcome = resume_last_night(&mut e, &loaded, &[], None);
+        assert!(outcome.status_line.ends_with(CUE_WITHOUT_MUSIC));
+        assert_eq!(e.status, outcome.status_line);
+        let start = e.sources.time();
+        let frame = |e: &mut Editor, now: f64| {
+            out.set_now(now);
+            e.tick_cues(now);
+        };
+        for i in 0..3 {
+            frame(&mut e, start + f64::from(i));
+        }
+        assert!(out.started().is_empty(), "nobody pressed GO");
+        assert_eq!((e.selected_cue, e.cues.current), (Some(0), Some(0)));
+        let logo = e.project.surface("logo").unwrap().opacity;
+        assert!((logo - 0.25).abs() < 1e-9, "its look is on: {logo}");
+
+        // GO runs the next cue, with the song at that cue's place.
+        assert_eq!(e.cue_go_next(start + 3.0), Some(1));
+        frame(&mut e, start + 3.0);
+        assert_eq!(out.started().len(), 1);
+        assert!((out.started()[0].play.from - 5.0).abs() < 1e-9);
+        // GO on the first cue starts it from its beginning.
+        e.cue_stop();
+        assert!(e.cue_go(0, start + 4.0));
+        frame(&mut e, start + 4.0);
+        assert_eq!(out.started().len(), 2);
+        assert!(out.started()[1].play.from.abs() < 1e-9);
+
+        // A show with no music does not speak of it.
+        e.cue_stop();
+        e.project.soundtrack = Soundtrack::default();
+        let quiet = resume_last_night(&mut e, &loaded, &[], None);
+        assert!(!quiet.status_line.contains(CUE_WITHOUT_MUSIC));
+    }
+
+    #[test]
     fn renamed_display_matches_by_size_and_unplugged_projector_waits_safely() {
         let mut proj = demo_project();
         proj.outputs[0].placement = Some(Placement {
@@ -537,5 +778,70 @@ mod tests {
             outcome3.status_line,
             "Turn on the projector. It starts by itself when it appears."
         );
+    }
+
+    #[test]
+    fn a_resume_keeps_blackout_and_a_missing_projector_waits_for_its_own_display() {
+        let mut proj = demo_project();
+        let left = proj.outputs[0].id.clone();
+        proj.outputs[0].placement = Some(Placement {
+            monitor: r"\\.\DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        });
+        proj.outputs[0].width = 1280;
+        proj.outputs[0].height = 720;
+        proj.blackout = true;
+        let mut editor = Editor::new(proj, None);
+        editor.store_cue("Bright", 0.0);
+        // A cue from an older file that would lift Blackout if it ran.
+        editor.project.cues[0]
+            .values
+            .insert("/show/blackout".into(), ParamValue::Bool(false));
+        let last = LastNight {
+            path: None,
+            show_name: "Garden".into(),
+            windows: vec![LastWindow {
+                output_id: left.clone(),
+                display_name: Some(r"\\.\DISPLAY2".into()),
+                width: 1280,
+                height: 720,
+            }],
+            show_mode: true,
+            ambient_enabled: false,
+            master: 0.6,
+            cue: Some(editor.project.cues[0].id.clone()),
+            cue_name: Some("Bright".into()),
+            workspace: LastWorkspace::Perform,
+            saved_at_unix: 1_700_000_000,
+        };
+        let laptop_only = vec![fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080)];
+        let outcome = resume_last_night(&mut editor, &last, &laptop_only, Some(r"\\.\DISPLAY1"));
+
+        assert!(!editor.show_mode, "must never go live by itself");
+        assert!(editor.project.blackout, "a resume never lifts Blackout");
+        assert_eq!(editor.selected_cue, Some(0));
+        assert_eq!(editor.cues.since, None, "under Blackout the cue is not run");
+        assert!(outcome.open_outputs.is_empty());
+        assert_eq!(outcome.waiting_outputs, vec![left.clone()]);
+        // Its window waits for DISPLAY2: nothing opens on the laptop's screen.
+        assert_eq!(editor.open_outputs, vec![left.clone()]);
+        assert_eq!(
+            crate::displays::missing(&editor.project, &editor.open_outputs, &laptop_only),
+            vec![left]
+        );
+        assert_eq!(outcome.status_line, PROJECTOR_OFF_LINE);
+        assert!(!outcome.should_check_placed);
+
+        // Two spare displays of its size: lumap cannot tell which, so nothing waits.
+        let mut unsure = Editor::new(editor.project.clone(), None);
+        let two = vec![
+            fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080),
+            fake_monitor(r"\\.\DISPLAY4", 2000, 1280, 720),
+            fake_monitor(r"\\.\DISPLAY5", 3280, 1280, 720),
+        ];
+        let asked = resume_last_night(&mut unsure, &last, &two, Some(r"\\.\DISPLAY1"));
+        assert!(asked.needs_identify);
+        assert!(asked.waiting_outputs.is_empty() && unsure.open_outputs.is_empty());
     }
 }

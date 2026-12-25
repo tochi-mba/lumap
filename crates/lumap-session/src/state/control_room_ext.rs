@@ -8,7 +8,6 @@
 use super::companion_runtime::PhonePrivateKind;
 use super::palette_sampler::RoomPaletteApply;
 use super::player_seats::PhoneGamePacket;
-use super::tool_stage::ToolButton;
 use super::Editor;
 use lumap_control::web::dock::{DockAction, DockState};
 use lumap_control::web::roles::RemoteRole;
@@ -20,7 +19,7 @@ use lumap_control::web::soundboard::{
     RemoteSoundLoop, RemoteSoundPaletteItem, RemoteSoundboardState, RemoteSpeakerCapability,
     ShortcutRouteAction, SoundboardCommand,
 };
-use lumap_control::web::{RemoteCommand, RemoteState};
+use lumap_control::web::{RemoteCommand, RemoteGo, RemoteState};
 use lumap_core::bedside_dock::PathLightConfig;
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::ParamValue;
@@ -42,6 +41,7 @@ impl Editor {
         now: f64,
     ) -> Option<bool> {
         match segs {
+            ["game", "enabled"] => Some(self.game_enabled_control(value, false)),
             ["ambient", "path_light"] => {
                 if value.as_bool() == Some(false) {
                     self.cancel_path_light(now);
@@ -62,19 +62,11 @@ impl Editor {
                 }
             }
             ["tool_stage", "button"] => {
-                let btn = match value {
-                    ParamValue::Text(s) => match s.trim().to_ascii_lowercase().as_str() {
-                        "up" => Some(ToolButton::Up),
-                        "down" => Some(ToolButton::Down),
-                        "left" => Some(ToolButton::Left),
-                        "right" => Some(ToolButton::Right),
-                        "select" => Some(ToolButton::Select),
-                        "back" => Some(ToolButton::Back),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                Some(btn.is_some_and(|b| self.tool_stage_button(b)))
+                let back = matches!(
+                    value,
+                    ParamValue::Text(s) if s.trim().eq_ignore_ascii_case("back")
+                );
+                Some(back && self.exit_tool_stage())
             }
             _ => None,
         }
@@ -87,6 +79,11 @@ impl Editor {
         now: f64,
     ) -> Result<bool, String> {
         let res = match command {
+            RemoteCommand::CueExpect {
+                back,
+                expect,
+                skips,
+            } => self.run_expected_cue(back, &expect, skips, now),
             RemoteCommand::Dock(act) => Ok(self.run_dock_command(act, now)),
             RemoteCommand::RoomPalette(pal) => {
                 let outcome = self.apply_room_palette(&RoomPaletteApply {
@@ -257,6 +254,8 @@ impl Editor {
             oled_dimmer: dock.oled_dimmer,
             accidental_tap_guard: dock.accidental_tap_guard,
             wind_down: dock.wind_down,
+            wind_down_waiting: dock.wind_down_waiting,
+            live_show: dock.live_show,
             muted: dock.muted,
             path_light_active: dock.path_light_active,
             path_light_remaining_secs: dock.path_light_remaining_secs,
@@ -287,6 +286,14 @@ impl Editor {
                 at_secs: n.at_secs,
             })
             .collect();
+        state.go = Some(RemoteGo {
+            next: self.next_go(),
+            back: self.cues.back_stop(&self.project.cues, now),
+            running: state.transport.is_some()
+                || self.cues.fade.is_some()
+                || self.countdown.is_some(),
+            countdown: self.countdown_seconds(now),
+        });
         state.seat_map = self.phone_seat_map();
         if let Some(g) = state.game.as_mut() {
             g.pad_kind = self.active_pad_kind();
@@ -408,14 +415,18 @@ impl Editor {
                 Ok(())
             }
             RuleAction::LightbarFlash { rgb, blink, .. } => {
-                let (on, off) = if *blink { (22, 22) } else { (0, 0) };
-                self.set_lightbar(*rgb, on, off);
+                let (rgb, blink) = self.lamp_flash_allowed(*rgb, *blink, false);
+                let (on, off) = if blink { (22, 22) } else { (0, 0) };
+                self.set_lightbar(rgb, on, off);
                 Ok(())
             }
-            RuleAction::LampMode { mode } => {
-                self.game_settings(|g| g.lightbar.lamp_mode = *mode);
-                Ok(())
-            }
+            RuleAction::LampMode { mode } => self.dispatch_person(
+                Command::SetParam {
+                    address: "/lightbar/mode".into(),
+                    value: ParamValue::Text(mode.slug().to_string()),
+                },
+                now_s,
+            ),
             RuleAction::CueGo { cue } => self.dispatch_person(
                 Command::GoCue {
                     id: (!cue.trim().is_empty()).then(|| cue.trim().to_string()),
@@ -457,13 +468,8 @@ impl Editor {
                 service,
                 payload_json,
             } => {
-                let tid = target_id.trim();
-                let target = self
-                    .project
-                    .smart_home
-                    .target(tid)
-                    .cloned()
-                    .ok_or_else(|| format!("Unknown smart home target \"{tid}\""))?;
+                let target =
+                    self.target_for_call("A wall button", target_id, service, payload_json)?;
                 let lan = self.project.smart_home.allow_non_lan;
                 super::spatial_menu::enqueue_wall_webhook(
                     self.session_id,
@@ -481,6 +487,11 @@ impl Editor {
                 };
                 Ok(())
             }
+            RuleAction::EffectMoment { effect } => self.dispatch_menu_param(
+                super::big_moment::address_of(effect),
+                ParamValue::Bool(true),
+                now_s,
+            ),
             RuleAction::FlashSurface { .. } | RuleAction::CreatureAct { .. } => Ok(()),
             RuleAction::PathLight { .. } => {
                 self.trigger_path_light_from_rule(action, now_s);

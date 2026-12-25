@@ -5,6 +5,7 @@ use super::super::super::canvas::{CanvasState, CanvasView, Tool};
 use super::super::super::focus_view::{SIMULATE, SIMULATE_HINT};
 use super::super::super::scan::ScanData;
 use super::super::super::{Editor, Selection};
+use super::super::missing::{self, Step, Want};
 use super::super::shell::Workspace;
 use super::super::{Actions, PanelState};
 pub use super::map_actions::action_bar;
@@ -12,6 +13,7 @@ pub(super) use super::map_actions::pins_section;
 pub use super::map_inspector::surface_panel;
 use eframe::egui::{self, RichText};
 use lumap_core::project::BlendMode;
+use lumap_session::hand_sight::HandSight;
 use std::sync::Arc;
 
 /// The accessible name of the toolbar's "+ Add" menu. The Library has a "+ Add" of its own
@@ -24,7 +26,7 @@ pub const TOOLS_MENU: &str = "Tools";
 
 /// Why a tool that works on the wall photo is greyed out.
 pub const NEEDS_SCAN: &str =
-    "Scan this projector in Rig first: this works on the wall photo from the scan.";
+    "Scan this projector first: this works on the wall photo from the scan.";
 
 /// Why "Add cut-out" is greyed out.
 pub const CUT_OUT_NEEDS_SURFACE: &str = "Select a surface first: a cut-out belongs to one surface.";
@@ -69,8 +71,8 @@ pub fn tools_title(tool: Tool) -> &'static str {
 }
 
 /// The toolbar above the canvas, in groups: the projector tabs and the one view switcher;
-/// on Design, in the projector's own view, "+ Add" and "Tools"; then Overlays, Snap, Edit on
-/// the wall (with Hands under it) and Fit view.
+/// on Design, in the projector's own view, "+ Add" and "Tools"; then Overlays, Snap,
+/// Magnifier, Edit on the wall (with Hands under it) and Fit view.
 pub fn toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -94,8 +96,12 @@ pub fn toolbar(
             ui.separator();
             overlays_menu(ui, editor, canvas, scan.as_ref(), current.as_deref());
             crate::theme::toggle(ui, &mut canvas.handles.snap, "Snap")
-                .on_hover_text("Snap corners to the grid, edges and centre (S)");
-            edit_on_wall_group(ui, editor, canvas, designing && scan.is_some());
+                .on_hover_text(crate::editor::handles::SNAP_HINT);
+            crate::theme::toggle(ui, &mut canvas.magnifier, "Magnifier").on_hover_text(
+                "While you drag a corner or a side on the canvas, a round glass beside the \
+                 pointer shows the place about 6 times larger.",
+            );
+            edit_on_wall_group(ui, editor, canvas, state, designing && scan.is_some());
             if canvas.view == CanvasView::Projector
                 && ui
                     .button("Show all of it")
@@ -221,16 +227,24 @@ fn view_group(
 /// "+ Add": a surface, a cut-out on the selected surface, or a straight screen from the scan.
 fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_scan: bool) {
     let menu = ui.menu_button("+ Add", |ui| {
-        if ui
-            .add_enabled(current.is_some(), egui::Button::new("Add surface"))
-            .on_hover_text(
-                "A new surface on this projector. Drag its corners onto what you want to light.",
-            )
-            .on_disabled_hover_text("Add a projector in Rig first: a surface belongs to one.")
-            .clicked()
-        {
+        let add = missing::waiting(
+            ui,
+            current.is_some(),
+            egui::Button::new("Add surface"),
+            "Add a projector first: a surface belongs to one.",
+        )
+        .on_hover_text(
+            "A new surface on this projector. Drag its corners onto what you want to light.",
+        );
+        if add.clicked() {
             if let Some(out) = current {
                 editor.add_surface(out);
+            }
+        }
+        if current.is_none() {
+            let wants = vec![Want::AddSurface];
+            if missing::row(ui, editor, Step::AddProjector, "add a surface to it", wants) {
+                ui.close();
             }
         }
         let selected = match &editor.selection {
@@ -247,19 +261,48 @@ fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_s
                 editor.add_mask(&id);
             }
         }
+        if let Some(id) = only_surface(editor, current) {
+            let wants = vec![Want::CutOut(id.clone())];
+            let step = Step::SelectSurface(id);
+            if missing::row(ui, editor, step, "cut a shape out of it", wants) {
+                ui.close();
+            }
+        }
         ui.add_enabled_ui(has_scan, |ui| {
             ui.menu_button("Straight screen", |ui| {
                 straight_screen_items(ui, editor, current);
             })
             .response
             .on_disabled_hover_text(
-                "Scan this projector in Rig first: a straight screen is squared up from the scan.",
+                "Scan this projector first: a straight screen is squared up from the scan.",
             );
         });
+        if let Some(out) = current.filter(|_| !has_scan) {
+            let wants = [false, true].map(|clear| Want::StraightScreen {
+                output: out.to_string(),
+                clear,
+            });
+            let step = Step::Scan(out.to_string());
+            if missing::row(ui, editor, step, "add a straight screen", wants.into()) {
+                ui.close();
+            }
+        }
     });
     crate::editor::ghost_overlay::Destination::New.point(&menu.response);
     menu.response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD_MENU));
+}
+
+/// With no surface selected, the one on projector `output` when there is only one: with more,
+/// which one is meant is the person's to say.
+fn only_surface(editor: &Editor, output: Option<&str>) -> Option<String> {
+    if matches!(editor.selection, Selection::Surface { .. }) {
+        return None;
+    }
+    let all = editor.project.surfaces.iter();
+    let mut here = all.filter(|s| Some(s.output.as_str()) == output);
+    let only = here.next()?;
+    here.next().is_none().then(|| only.id.clone())
 }
 
 /// The two straight screens the scan can square up.
@@ -272,14 +315,35 @@ fn straight_screen_items(ui: &mut egui::Ui, editor: &mut Editor, current: Option
     for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
         if ui.button(label).clicked() {
             if let Some(o) = current {
-                let add = super::super::super::wall::add_straight_screen;
-                editor.status = match add(editor, o, clear) {
-                    Ok(_) => "Added a straight screen. Drag its corners to fine-tune.".into(),
-                    Err(e) => e,
-                };
+                straight_screen(editor, o, clear);
             }
             ui.close();
         }
+    }
+}
+
+/// Adds a straight screen on `output`, only on `clear` wall if asked, and says how it went.
+pub fn straight_screen(editor: &mut Editor, output: &str, clear: bool) {
+    let add = super::super::super::wall::add_straight_screen;
+    editor.status = match add(editor, output, clear) {
+        Ok(_) => "Added a straight screen. Drag its corners to fine-tune.".into(),
+        Err(e) => e,
+    };
+}
+
+/// Under the Tools that work on the wall photo of projector `output`, while it has none: the
+/// way to a scan.
+fn tools_need_scan(ui: &mut egui::Ui, editor: &Editor, output: Option<&str>) {
+    let mut wants = vec![Want::FindSurfaces, Want::PickTool];
+    if matches!(editor.selection, Selection::Surface { .. }) {
+        wants.push(Want::PinPoint);
+    }
+    if !editor.project.surfaces.is_empty() {
+        wants.push(Want::EvenOut);
+    }
+    let step = output.map_or(Step::AddProjector, |o| Step::Scan(o.to_string()));
+    if missing::row(ui, editor, step, "use these tools", wants) {
+        ui.close();
     }
 }
 
@@ -300,6 +364,10 @@ fn tools_menu(
         })
         .response
         .on_disabled_hover_text(NEEDS_SCAN);
+        if scan.is_none() {
+            let current = current_projector(editor, canvas);
+            tools_need_scan(ui, editor, current.as_deref());
+        }
         ui.separator();
         ui.menu_button("Mappings", |ui| {
             super::super::shell::room_spots_menu_items(
@@ -314,6 +382,8 @@ fn tools_menu(
         .on_hover_text(
             "Save where the projector sits and every surface's shape, or bring one back",
         );
+        ui.separator();
+        super::super::unused_scans::menu_item(ui, actions);
     });
     menu.response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, TOOLS_MENU));
@@ -385,6 +455,7 @@ fn edit_on_wall_group(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &mut CanvasState,
+    state: &mut PanelState,
     hands_offered: bool,
 ) {
     crate::theme::toggle(ui, &mut editor.edit_on_wall, "Edit on the wall")
@@ -392,10 +463,17 @@ fn edit_on_wall_group(
     if !editor.edit_on_wall {
         canvas.hands_map = false;
     } else if hands_offered {
-        crate::theme::toggle(ui, &mut canvas.hands_map, "Hands").on_hover_text(
+        let hands = crate::theme::toggle(ui, &mut canvas.hands_map, "Hands").on_hover_text(
             "With Edit on the wall on: pinch near a corner on the real wall to grab and \
                  move it",
         );
+        if canvas.hands_map {
+            super::try_hand::door(ui, state);
+            let why = state.try_hand.missing(std::time::Instant::now());
+            if let Some(why) = why.filter(|_| hands.changed()) {
+                editor.problem(HandSight::Missing(why).words());
+            }
+        }
     }
 }
 
@@ -464,6 +542,12 @@ fn overlays_menu(
         }
         if has_scan {
             scan_overlays(ui, canvas, has_focus, has_unreached, has_features);
+            if let Some(out) = current_output.filter(|_| !has_focus) {
+                let step = Step::ScanAgain(out.to_string());
+                if missing::row(ui, editor, step, "see the focus map", vec![Want::FocusMap]) {
+                    ui.close();
+                }
+            }
             ui.separator();
         }
         if comp_on {
@@ -504,7 +588,7 @@ fn scan_overlays(
         ui.checkbox(&mut canvas.focus.map, "Focus map")
             .on_hover_text("How sharp this projector's picture is across the room")
             .on_disabled_hover_text(
-                "This scan has no sharpness measurement. Scan this projector again in Rig.",
+                "This scan has no sharpness measurement. Scan this projector again.",
             );
     });
     ui.add_enabled_ui(has_unreached, |ui| {

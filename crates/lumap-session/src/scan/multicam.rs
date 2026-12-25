@@ -238,7 +238,6 @@ impl MultiCamCapture {
             corr.median_filter();
             let map = corr.invert();
             let dev = entry.slot.kind.device_name().to_string();
-            let key = entry.slot.hub_key();
             let info = ScanInfo {
                 camera: dev.clone(),
                 projector_size: (corr.proj_w, corr.proj_h),
@@ -252,12 +251,17 @@ impl MultiCamCapture {
                 troubles: Vec::new(),
                 careful: self.careful,
                 merged: false,
-                view: lumap_sources::live_input::camera::view_of(&key),
+                // As its pictures were set upright from the first one (`extra_cams`), whatever
+                // the show has done with it since.
+                view: entry.slot.view,
+                raw_size: None,
                 closeups: Vec::new(),
-                lens: lumap_vision::lens::fit_from_scan(&corr)
+                lens: lumap_vision::lens::fit_from_scan_with_photo(&corr, Some(&scan.white))
                     .filter(|f| !f.lens.is_identity())
                     .map(super::data::LensInfo::from),
                 gains: scan.exposure.gains,
+                // An extra camera's view keeps no guard spots: the wall camera's do the check.
+                guards: Vec::new(),
             };
             out.insert(
                 entry.slot.id.clone(),
@@ -352,7 +356,10 @@ pub fn load_aux_views(projector_folder: &Path) -> HashMap<String, AuxScanView> {
         else {
             continue;
         };
-        let (pw, ph) = meta.stats.projector_size;
+        let Ok((pw, ph)) = super::store::sane_projector(meta.stats.projector_size) else {
+            log::warn!("{camera_id}'s view of a scan is left out: its projector size is wrong");
+            continue;
+        };
         let Some(corr) = Correspondence::from_rgba16(
             map_img.width(),
             map_img.height(),
@@ -372,6 +379,13 @@ pub fn load_aux_views(projector_folder: &Path) -> HashMap<String, AuxScanView> {
         else {
             continue;
         };
+        let size = (corr.cam_w, corr.cam_h);
+        let sized = super::store::same_size("white.png", white_luma.dimensions(), size)
+            .and_then(|()| super::store::same_size("black.png", black_luma.dimensions(), size));
+        if let Err(e) = sized {
+            log::warn!("{camera_id}'s view of a scan is left out: {e}");
+            continue;
+        }
         let map = corr.invert();
         out.insert(
             camera_id.clone(),
@@ -444,7 +458,9 @@ pub fn merge_views(scan: &super::ScanData) -> Option<lumap_vision::merge::Merged
 mod tests {
     use super::*;
     use crate::scan::ScanData;
+    use lumap_core::geom::Vec2;
     use lumap_core::project::CameraKind;
+    use lumap_vision::lens::{fit_from_scan, LensDistortion, LensSource};
 
     fn fake_camera_from_patterns(
         code: &GrayCode,
@@ -467,13 +483,8 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn two_camera_single_projection_decodes_saves_and_reloads_aux_views() {
-        let code = GrayCode::new(16, 16);
-        let main_frames = fake_camera_from_patterns(&code, 16, 16, 0, 0);
-        let aux_frames = fake_camera_from_patterns(&code, 16, 16, 1, 0);
-
-        let slot = CameraSlot {
+    fn side_slot() -> CameraSlot {
+        CameraSlot {
             id: "side".into(),
             name: "Side View".into(),
             kind: CameraKind::Device {
@@ -483,7 +494,60 @@ mod tests {
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+        }
+    }
+
+    /// A side camera whose lens bends by k1 = 0.03 sees a flat wall with a big dark board on it.
+    /// The projector lights only a small square in the middle of the picture, where that bend
+    /// moves nothing by half a pixel: the stripes alone cannot tell of it, the board's edges can.
+    #[test]
+    fn an_extra_cameras_lens_is_found_from_the_straight_edges_in_its_white_photo() {
+        const BEND: f64 = 0.03;
+        let (cw, ch) = (640, 360);
+        let truth = LensDistortion {
+            k1: BEND,
+            ..LensDistortion::identity(cw, ch)
         };
+        let code = GrayCode::new(128, 128);
+        let slot = side_slot();
+        let mut multi = MultiCamCapture::new(code.clone(), &[(slot.clone(), 0)]);
+        for (i, pattern) in code.frames().iter().enumerate() {
+            let shown = code.render(pattern);
+            let photo = Gray::from_fn(cw, ch, |x, y| {
+                let p = truth.undistort(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
+                let board = p.x > 60.0 && p.x < 580.0 && p.y > 40.0 && p.y < 320.0;
+                let lit = (256.0..384.0).contains(&p.x)
+                    && (116.0..244.0).contains(&p.y)
+                    && shown.get((p.x - 256.0) as u32, (p.y - 116.0) as u32) > 0;
+                if lit || !board {
+                    200
+                } else {
+                    40
+                }
+            });
+            multi.add_frame(&slot.id, i, &photo);
+        }
+
+        let views = multi.finish();
+        let side = views.get("side").unwrap();
+        let light_only = fit_from_scan(&side.corr).unwrap().lens.k1;
+        let kept = side.stats.lens.unwrap();
+        assert_eq!(kept.from, LensSource::Edges);
+        assert!((kept.k1 - BEND).abs() <= 0.005, "{}", kept.k1);
+        assert!(
+            (kept.k1 - BEND).abs() < (light_only - BEND).abs(),
+            "{} with the photo, {light_only} without",
+            kept.k1
+        );
+    }
+
+    #[test]
+    fn two_camera_single_projection_decodes_saves_and_reloads_aux_views() {
+        let code = GrayCode::new(16, 16);
+        let main_frames = fake_camera_from_patterns(&code, 16, 16, 0, 0);
+        let aux_frames = fake_camera_from_patterns(&code, 16, 16, 1, 0);
+
+        let slot = side_slot();
         let lag = measure_lag_ms(&[(0, 20.0), (150, 22.0), (420, 210.0)], 150);
         assert_eq!(lag, 270);
 

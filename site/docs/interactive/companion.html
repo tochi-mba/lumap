@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -179,6 +196,8 @@
           <li class="level-2"><a href="#set-it-up">Set it up</a></li>
           <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
           <li class="level-3"><a href="#room-attention-mood--quiet-restraint">Room attention, mood &amp; quiet restraint</a></li>
+          <li class="level-2"><a href="#what-it-does-by-itself-and-undo-tonight">What it does by itself, and Undo tonight</a></li>
+          <li class="level-2"><a href="#what-it-remembers">What it remembers</a></li>
           <li class="level-2"><a href="#what-your-ai-may-see">What your AI may see</a></li>
           <li class="level-2"><a href="#room-knowledge--wall-notes-memory-pins">Room knowledge &amp; Wall notes (Memory Pins)</a></li>
         </ul>
@@ -188,7 +207,7 @@
 <h1 id="ai-companion">AI Companion</h1>
 <p>Put a talking character on the wall.</p>
 <p>Two words on the card: <strong>TTS</strong> is text to speech, the computer reading words out loud.
-<strong>Speech-to-text</strong> is the other way round, a program that writes down what you say.</p>
+Speech-to-text is the other way round, a program that writes down what you say.</p>
 <p><strong>AI Companion (<code>lumap.companion.v1</code>).</strong> The Interactive workspace's <em>AI Companion</em> card plugs any
 assistant (<a class="term" data-term="http" href="../developers/lab.html">HTTP</a>/<a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>/Lab or Python/Node <a class="term" data-term="companion-sdk" href="../developers/companion-clients.html">SDK</a>) into mapped room surfaces with an uploaded face or
 expressive avatar, speech bubbles + TTS, camera user tracking, automatic blurry/shadowed/cluttered/user
@@ -230,8 +249,74 @@ On the canvas, <em>Best AI spot</em> marks the place lumap would choose for it.<
 to the projector and wall blur (or hides crowded bubbles on tiny surfaces while speaking aloud).
 The persistent speech helper starts when AI Companion turns on, says curly apostrophes and quotes
 cleanly without popping a window, ducks songs and <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sounds</a> underneath it, and stops the
-moment you mute, clear speech, switch AI Companion off, or <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> the room. If the speech helper
-cannot run, the card warns <em>Voice is not working</em> and keeps speaking via bubbles.</p>
+moment you mute, clear speech, switch AI Companion off, or <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> the room. The helper works in
+the background, and each spoken line is read and started there too, so the picture never waits
+for speech: the mouth stays shut until the line's sound is ready. A line that is late (the helper
+is behind, or its sound is not ready to play after 10 seconds) or cannot be read is skipped, and
+the next one plays. If the speech helper cannot run, the card warns <em>Voice is not working</em> and
+keeps speaking via bubbles. On Windows, a helper that stops answering in the middle of a line is
+ended and started again by itself: the card says <em>The voice stopped answering and is being started
+again</em> for a moment, that line is skipped, and the next one is heard. A long line is given longer
+before the helper counts as stuck, so a long reply that is still being read out is never cut.</p>
+<h2 id="what-it-does-by-itself-and-undo-tonight">What it does by itself, and Undo tonight <a class="heading-link" href="#what-it-does-by-itself-and-undo-tonight" aria-label="Link to: What it does by itself, and Undo tonight"><span aria-hidden="true">#</span></a></h2>
+<p>Whoever asks, and however they ask (typing in lumap, speaking, a phone, an outside AI or Claude
+answering for it), the companion follows one set of rights:</p>
+<ul>
+<li><strong>It just does it:</strong> the ambient pieces and brightness, the companion itself (where it stands,
+its mood, where it looks, being quiet, its card, a place it keeps clear of), timers, wall notes
+and turning the sound or the music down. An ambient change also needs <em>Let the AI change the
+ambient scene</em> and no show holding the room.</li>
+<li><strong>It asks first:</strong> deleting, running a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or stopping a show, storing a cue, adding, renaming
+or restyling a surface, putting up a <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibration</a> pattern, opening or closing a projector window,
+turning the sound or the music up at all (even a little, since small steps add up), a light on a person,
+turning itself off, changing its face, undoing what it did, and anything that costs over a cent (a Claude answer on the full model costs a few cents; on the small
+companion model it costs under a cent and just runs). It says what it would do, such as &quot;Shall I
+turn the companion off (asked by an outside AI)?&quot;, and waits. Say or type &quot;yes&quot;, or tap
+<strong>Yes, do it</strong> under the talk box; &quot;no&quot;, or <strong>No, leave it</strong>, leaves things as they are. When
+Claude is answering, the step waits on its approval card instead. A question nobody answers
+within a minute lapses: the companion says nothing was done, and a late &quot;yes&quot; changes nothing.
+It waits on one question at a time: an outside AI or Claude cannot ask another while one waits,
+and when you or a phone ask something new instead, it says which question it is now asking.
+Starting or stopping <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, or opening another show, drops a waiting question.</li>
+<li><strong>It never does it,</strong> and says so in a sentence (&quot;The companion is never allowed to scan every
+projector.&quot;): the scan and camera settings, what the camera lets it see, sharing and network
+settings, files (saving the show too), keys, its own rights, going live or leaving show mode,
+undo and redo of your own work, which surface is selected in the editor, and showing or hiding every projector window or a <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>,
+which only lumap's own window does. After your yes, what it asked about really runs, but only
+that one thing, once, and a show that is live still refuses what it refuses for you. Storing a
+cue, adding, renaming or restyling a surface, a calibration <a class="term" data-term="overlay" href="../design/canvas.html">overlay</a>, and opening or closing a
+projector window are lumap's own controls: only a yes at the computer counts for them (the
+<strong>Approve</strong> button, <strong>Yes, do it</strong>, or &quot;yes&quot; typed in lumap). A yes from a phone or a voice is
+told &quot;That needs a yes at the computer: answer it in lumap, where the question is still
+waiting.&quot; and the question stays up for you to answer at the computer.</li>
+</ul>
+<p>Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
+you paired (with an invite link or a <a class="term" data-term="pin-1" href="phone-remote.html">PIN</a>). A guest's phone and an outside AI cannot. A program or
+script that uses the full or room link without a paired phone counts as an outside AI. A guest's
+phone may ask for the first group only, at most one change every 20 seconds for each paired phone
+(guests on a link with no paired phone share one 20 seconds); your own phone is never held back.
+A guest never starts a Claude answer, which would be paid for on your key: what the companion
+cannot do by itself, it tells a guest it cannot do. A guest's &quot;stop&quot; only stops it talking; it
+does not stop what Claude is doing for you.</p>
+<p>Everything it changed this evening is listed under <em>What it did tonight</em> on the card, newest
+first, each line in words with the time and who asked (&quot;Put the globe on the shelf, 21:14, asked
+from a phone&quot;), with a tick box beside it. That includes what it did for a guest's phone, an
+outside AI or Claude. <strong>Undo what it did tonight</strong> takes back every ticked line, newest first. It
+never rolls back your own work: a piece or setting you changed yourself afterwards is left alone,
+and its line says so (<em>kept your edit to ...</em>). An evening runs until 6 in the morning, and the
+list starts again with the next one. Only the newest 200 lines can be undone; an older line says
+<em>too old to undo</em> and is left as it is, and after 1,000 lines the oldest drop off the list.</p>
+<p>A message from a guest's phone with words such as &quot;save&quot;, &quot;delete&quot;, &quot;scan&quot;, &quot;camera&quot;, &quot;<a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>&quot;,
+&quot;go live&quot; or &quot;undo&quot; in it is refused before the companion sees it.</p>
+<h2 id="what-it-remembers">What it remembers <a class="heading-link" href="#what-it-remembers" aria-label="Link to: What it remembers"><span aria-hidden="true">#</span></a></h2>
+<p>Open &quot;What it remembers&quot; under the talk box to read every name the companion knows from this show,
+with how many there are beside it: what people call a surface (&quot;the shelf&quot; means logo) and the
+named spots on it (&quot;keyhole&quot; is a spot on logo). These are the words you can use when you tell it
+where to put something. They are kept in the show file, so they go with the show if you send it to
+someone, and an AI that answers for the companion can read them too.</p>
+<p>The list is for reading. To change a name, select the surface in <strong>Design</strong> and edit
+<a href="../design/surfaces.html"><strong>Also called</strong></a>. What the Co-Pilot wrote down about a show is a list of its
+own, <em>Show notes</em>, in the <a class="term" data-term="co-pilot" href="co-pilot.html">Co-Pilot</a>'s drawer; the companion does not use it.</p>
 <h2 id="what-your-ai-may-see">What your AI may see <a class="heading-link" href="#what-your-ai-may-see" aria-label="Link to: What your AI may see"><span aria-hidden="true">#</span></a></h2>
 <p>Nothing reaches your assistant from the wall unless <em>Enable AI vision feed</em> is ticked. These shape
 the picture it gets:</p>
@@ -255,9 +340,10 @@ keeps them in <code>ambient-room.toml</code> across shows.</li>
 <li><strong>One-Box conversation &amp; Companion manners.</strong> Instead of juggling separate buttons, type natural
 requests in the Companion card or Phone Remote (<code>put a clock on the wall</code>, <code>quiet for an hour</code>,
 <code>show only clock and companion</code>, <code>undo all that</code>) using <code>POST /api/companion/tell</code>. Hold an open
-palm in front of a camera (or tap <em>Quiet for an hour</em> / <em>Never speaks</em>) to hush spoken replies;
-tap <em>Hide the ambient room pieces</em> / <em>Wake up</em> / <em>Only when I talk to it</em> anytime (always-on
-wake word capture waits on future built-in speech recognition). Speaker output pans
+palm in front of a camera (or tap <em>Quiet for an hour</em>) to hush spoken replies; tap <em>Hide the
+ambient room pieces</em> or <em>Wake up</em> anytime. It speaks only when you talk to it; choosing that
+yourself is planned, and so is always-on wake word capture, which waits on built-in speech
+recognition. Speaker output pans
 horizontally to match the companion's position on the wall across stereo or surround outputs.</li>
 <li><strong>Fast small-talk mind, memory, queue &amp; daily budget.</strong> When no outside AI is listening and
 Claude is set up under <em>Settings... &gt; Companion / AI</em> (<em><a class="term" data-term="api-key" href="co-pilot.html">Claude key</a></em>), small talk runs a light,
@@ -267,7 +353,11 @@ paths). It carries up to the last 6 exchanges while the newest is under 10 minut
 follow-ups like &quot;the left one&quot; work naturally, asks to hand over to the full <a class="term" data-term="co-pilot" href="co-pilot.html">Co-Pilot</a> for real
 show edits, queues messages visibly while another answer is running, falls back after 15 seconds
 if a connected outside AI stops replying, stops with a plain sentence if <em>Companion day limit</em> is
-reached, and shows today's Claude cost on the Companion card.</li>
+reached, and shows today's Claude cost on the Companion card. The limit is checked before a
+message goes to Claude: an answer already paid for is always said, and the next message is the
+one refused. The day starts again at this computer's local midnight. With <em><a class="term" data-term="private-second-screen" href="phone-remote.html#match-object-sketchpad-pocket--shortcuts">Keep personal
+messages here</a></em> on, an answer that streams in is one note in the phone's private inbox, filled in as it
+arrives, not one note for every moment of it.</li>
 </ul>
 <p><em>Developer plug-in (lumap.companion.v1)</em>, at the end of the card, saves the files a programmer needs
 to connect an assistant.</p>
@@ -281,7 +371,7 @@ to connect an assistant.</p>
             <a class="prev" rel="prev" href="own-game.html"><span>Previous</span>Make your own game</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

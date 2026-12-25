@@ -7,6 +7,7 @@
 //! live: an always-on room is live all day, and adding a clock to the lamp must not need it to
 //! leave show mode. They touch the ambient scene and the sources made for it, nothing else.
 
+#![allow(clippy::too_many_lines)]
 use super::ambient_presets::clean;
 use super::Editor;
 
@@ -21,7 +22,7 @@ pub use ambient_follower::FollowerRemoteStatus;
 pub use ambient_night::{NightPhase, NightStatus};
 use lumap_core::ambient::{Look, Moment, Phase};
 use lumap_core::params::{ParamPatch, ParamValue};
-use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
+use lumap_core::project::{BlendMode, Fit, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
 use lumap_core::words::count;
 pub use spatial_grab::{GrabHapticCue, GrabPreview, GrabSummary};
 
@@ -34,6 +35,8 @@ pub enum Content {
     Look(String),
     /// Something made for this piece (a clock).
     Kind(SourceKind),
+    /// A new light of its own, as the Library makes it.
+    Light(lumap_core::lamps::LightShape),
 }
 
 /// A piece to put on a surface.
@@ -84,6 +87,20 @@ struct SetAmbient {
     /// The room lamp an Atmosphere sets goes with the scene, in the same undo step.
     before_lamp: lumap_core::haptics::LightbarConfig,
     after_lamp: lumap_core::haptics::LightbarConfig,
+    before_lights: Option<toml::Value>,
+    after_lights: Option<toml::Value>,
+}
+
+fn replace_lights_extra(p: &mut Project, val: Option<&toml::Value>) {
+    match val {
+        Some(v) => {
+            p.extra
+                .insert(lumap_core::lamps::LIGHTS_EXTRA_KEY.into(), v.clone());
+        }
+        None => {
+            p.extra.remove(lumap_core::lamps::LIGHTS_EXTRA_KEY);
+        }
+    }
 }
 
 fn replace_own_sources(sources: &mut Vec<Source>, own: &[Source]) {
@@ -96,11 +113,13 @@ impl Command<Project> for SetAmbient {
         p.ambient = self.after_ambient.clone();
         replace_own_sources(&mut p.sources, &self.after_own);
         p.game.lightbar = self.after_lamp;
+        replace_lights_extra(p, self.after_lights.as_ref());
     }
     fn revert(&self, p: &mut Project) {
         p.ambient = self.before_ambient.clone();
         replace_own_sources(&mut p.sources, &self.before_own);
         p.game.lightbar = self.before_lamp;
+        replace_lights_extra(p, self.before_lights.as_ref());
     }
     fn coalesce_key(&self) -> Option<String> {
         Some("ambient-scene".into())
@@ -111,6 +130,7 @@ impl Command<Project> for SetAmbient {
                 self.after_ambient.clone_from(&l.after_ambient);
                 self.after_own.clone_from(&l.after_own);
                 self.after_lamp = l.after_lamp;
+                self.after_lights.clone_from(&l.after_lights);
                 true
             }
             _ => false,
@@ -118,6 +138,28 @@ impl Command<Project> for SetAmbient {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+/// Refuses a name a piece cannot have.
+fn valid_piece_id(id: &str) -> Result<(), String> {
+    if lumap_core::project::is_valid_id(id) {
+        return Ok(());
+    }
+    Err(format!(
+        "a piece id is letters, digits, - and _ only, not {id:?}"
+    ))
+}
+
+/// How a piece put with `source` sits: the same content put again keeps how it sat, and new
+/// content comes as suits it. `made` is content that is not in the show yet.
+fn fit_of_put(p: &Project, old: Option<&Piece>, source: &str, made: Option<&SourceKind>) -> Fit {
+    match (old, made) {
+        (Some(o), None) if o.source == source => o.fit,
+        (_, Some(kind)) => Fit::for_content(kind),
+        (_, None) => p
+            .source(source)
+            .map_or_else(Fit::default, |s| Fit::for_content(&s.kind)),
     }
 }
 
@@ -157,13 +199,45 @@ impl Editor {
         if self.held_hour.is_none() {
             if let Some(t) = &self.presence.takeover {
                 if let super::ambient_presence::TakeoverKind::Scene { pinned_hour, .. } = &t.kind {
-                    return pinned_hour.or(self.ambient_time);
+                    return self.pinned_drawn_hour(t, *pinned_hour);
                 }
             }
         }
         self.ambient_last_drawn
             .filter(|_| self.ambient.showing() && self.ambient.look().light > 0.0)
             .or(self.ambient_time)
+    }
+
+    /// The hour drawn while a change by hand holds the scene as it was at `pinned`: its pieces
+    /// in full, never stopped half way through a crossfade. A hold that ends at the very change
+    /// the clock is crossing to crosses with it, so its end is not a cut.
+    fn pinned_drawn_hour(
+        &self,
+        hold: &super::ambient_presence::Takeover,
+        pinned: Option<f64>,
+    ) -> Option<f64> {
+        let Some(pinned) = pinned else {
+            return self.ambient_time;
+        };
+        let (p, sun) = (&self.project, self.today_sun());
+        if let (Some(now), Some(until)) = (self.ambient_time, hold.until_unix_secs) {
+            let left = until - self.wall_utc_secs();
+            let ends_there = p.day_part_crossing(now, sun).is_some_and(|(_, to, _)| {
+                // Within a second: the two are worked out from two readings of the clock.
+                ((to - now).rem_euclid(24.0) * 3600.0 - left).abs() < 1.0
+            });
+            let ids = |hour| -> Vec<&str> {
+                let pieces = p.ambient_pieces_at_with_sun(Some(hour), sun);
+                pieces.into_iter().map(|(p, _)| p.id.as_str()).collect()
+            };
+            if ends_there && ids(now) == ids(pinned) {
+                return Some(now);
+            }
+        }
+        Some(
+            p.day_part_crossing(pinned, sun)
+                .map_or(pinned, |(from, ..)| from),
+        )
     }
 
     /// Why the wall is dark while it is the scene's, in words for the card; `None` while there
@@ -226,9 +300,9 @@ impl Editor {
     }
 
     /// True while something covers the wall and gives it back: a scan's stripes, a check's
-    /// white, a pattern, the reveal after a scan.
+    /// white, a pattern, the reveal after a scan, the ring of Borrow a Colour.
     pub(super) fn wall_is_borrowed(&self) -> bool {
-        self.scan_pattern.is_some() || self.reveal.is_some()
+        self.scan_pattern.is_some() || self.reveal.is_some() || self.borrow.up()
     }
 
     /// The cues, the music, any background-loaded scans, and then the ambient scene, moved to `now`.
@@ -413,9 +487,13 @@ impl Editor {
         let _ = self.tick_followers(now);
         let night_hour = hour.or_else(|| self.scene_hour());
         let _ = self.tick_night_mode(now, night_hour);
+        self.tell_last_light();
         let _ = self.tick_spatial_grab(now);
         let _ = self.tick_spatial_menu_frame(now);
         let _ = self.tick_gyro_audio_frame(now);
+        // The wall loops follow the show's loops and the room's audio (going live, the show's
+        // end, sleep, undo, a show taken in by the playlist): set again only when one changed.
+        self.keep_wall_loops_in_step();
         let _ = self.step_snapshot_crossfade(now);
         let _ = self.tick_cast_overlays(now);
         mix
@@ -480,6 +558,7 @@ impl Editor {
             self.ambient.toggle(now)
         } else {
             self.ambient_show(true);
+            self.scene_asked_for_by_hand();
             self.ambient.asked_for()
         }
     }
@@ -507,6 +586,15 @@ impl Editor {
         staged.tidy_ambient();
         let after_lamp = staged.game.lightbar;
         let before_lamp = self.project.game.lightbar;
+        let after_lights = staged
+            .extra
+            .get(lumap_core::lamps::LIGHTS_EXTRA_KEY)
+            .cloned();
+        let before_lights = self
+            .project
+            .extra
+            .get(lumap_core::lamps::LIGHTS_EXTRA_KEY)
+            .cloned();
         let after_ambient = staged.ambient;
         let after_own: Vec<Source> = staged
             .sources
@@ -523,6 +611,7 @@ impl Editor {
         if after_ambient == self.project.ambient
             && after_own == before_own
             && after_lamp == before_lamp
+            && after_lights == before_lights
         {
             if commit {
                 self.history.commit();
@@ -531,15 +620,19 @@ impl Editor {
         }
         let before_level = self.project.ambient.level;
         let dimmed = (after_ambient.level - before_level).abs() > 1e-9;
-        let only_level_changed = after_own == before_own && after_lamp == before_lamp && {
-            let mut cmp = after_ambient.clone();
-            cmp.level = before_level;
-            cmp == self.project.ambient
-        };
+        let only_level_changed = after_own == before_own
+            && after_lamp == before_lamp
+            && after_lights == before_lights
+            && {
+                let mut cmp = after_ambient.clone();
+                cmp.level = before_level;
+                cmp == self.project.ambient
+            };
         let before_sources = self.project.sources.clone();
         let before_ambient = std::mem::replace(&mut self.project.ambient, after_ambient.clone());
         replace_own_sources(&mut self.project.sources, &after_own);
         self.project.game.lightbar = after_lamp;
+        replace_lights_extra(&mut self.project, after_lights.as_ref());
         self.history.push_applied(
             Some(label.into()),
             Box::new(SetAmbient {
@@ -549,6 +642,8 @@ impl Editor {
                 after_own,
                 before_lamp,
                 after_lamp,
+                before_lights,
+                after_lights,
             }),
         );
         if commit {
@@ -558,7 +653,7 @@ impl Editor {
         self.invalidate_frame_scenes();
         self.ambient_on_since = None;
         self.sync_ambient_sources(&before_sources);
-        self.sources.sync(&self.project);
+        self.sync_live_sources();
         if self.show_mode {
             if commit {
                 self.autosave_now();
@@ -579,6 +674,7 @@ impl Editor {
     /// Opens only new sources or `OWN_SOURCE`s whose kind changed relative to `previous`, leaving
     /// unchanged running ambient sources (media decoders, shaders) open.
     fn sync_ambient_sources(&mut self, previous: &[Source]) {
+        self.only_ticks_turn_on();
         let base = self.base_dir();
         let mut opened = false;
         for source in &self.project.sources {
@@ -610,6 +706,7 @@ impl Editor {
     /// Opens the sources the project has and the running set does not, and nothing else: the
     /// films and cameras already playing are not touched.
     pub fn open_new_sources(&mut self) {
+        self.only_ticks_turn_on();
         let base = self.base_dir();
         let mut opened = false;
         for source in &self.project.sources {
@@ -636,10 +733,14 @@ impl Editor {
     pub(super) fn autosave_now(&mut self) {
         let Some(path) = &self.path else { return };
         let auto = crate::autosave::autosave_path(path);
-        if self.recovery.as_ref() == Some(&auto) {
+        if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
             return;
         }
-        match self.project.save(&auto) {
+        if !self.settle_private().safe {
+            self.status = format!("autosave failed: {}", super::private_here::NOT_SAFE_YET);
+            return;
+        }
+        match crate::autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id) {
             Ok(()) => {
                 self.autosaved = Some(auto);
                 self.autosave.mark_saved(std::time::Instant::now());
@@ -671,16 +772,16 @@ impl Editor {
         } else {
             put.id.trim().to_string()
         };
-        if !lumap_core::project::is_valid_id(&id) {
-            return Err(format!(
-                "a piece id is letters, digits, - and _ only, not {id:?}"
-            ));
-        }
+        valid_piece_id(&id)?;
         let own = format!("{OWN_SOURCE}{id}");
         let zone = zone.or_else(|| p.ambient.piece(&id).and_then(|o| o.zone));
         // The shape of the place it is put: its surface's, or its zone's part of it.
         let shape =
             || shape_of(p, &put.surface).map(|a| zone.map_or(a, |z| a * z.w / z.h.max(1e-9)));
+        let light = match put.content {
+            Content::Light(shape) => Some(shape),
+            _ => None,
+        };
         let (source, made) = match put.content {
             Content::Source(s) => {
                 if p.source(&s).is_none() {
@@ -691,7 +792,9 @@ impl Editor {
             Content::Look(name) => {
                 let look = lumap_core::looks::find(&name)
                     .ok_or_else(|| format!("no look called {name:?}"))?;
-                (own, Some(look.source_kind()))
+                // The same look on the same piece keeps the colour and speed it was given.
+                let kind = look.in_place_of(p.source(&own).map(|s| &s.kind));
+                (own, Some(kind))
             }
             Content::Kind(SourceKind::DeviceStatus(mut d)) => {
                 // A status panel keeps its icons' shape on the place it is put.
@@ -707,6 +810,7 @@ impl Editor {
                 (own, Some(SourceKind::NowPlaying(np)))
             }
             Content::Kind(kind) => (own, Some(kind)),
+            Content::Light(_) => (own, Some(SourceKind::Solid { color: [1.0; 4] })),
         };
         let old = p.ambient.piece(&id);
         let piece = Piece {
@@ -733,6 +837,7 @@ impl Editor {
             style_pack: old.and_then(|o| o.style_pack),
             layers: old.map(|o| o.layers.clone()).unwrap_or_default(),
             zone,
+            fit: fit_of_put(p, old, &source, made.as_ref()),
             ..Piece::new(&id, &put.surface, &source)
         };
         self.check_ambient_piece_travel(
@@ -746,6 +851,11 @@ impl Editor {
                     id: source.clone(),
                     kind,
                 });
+                // What was here before may have been a light; what is here now says what it is.
+                lumap_core::lamps::forget_light(p, &source);
+                if let Some(shape) = light {
+                    lumap_core::lamps::LightSettings::new(shape).write(p, &source);
+                }
             }
             p.ambient.put(piece);
         });
@@ -802,6 +912,7 @@ impl Editor {
             .map(|s| Piece {
                 opacity: s.opacity.clamp(0.0, 1.0),
                 blend_mode: s.blend_mode,
+                fit: s.fit,
                 ..Piece::new(&s.id, &s.id, &s.source)
             })
             .collect();
@@ -852,6 +963,21 @@ impl Editor {
             .map(|(piece, _)| piece.source.as_str())
             .collect()
     }
+
+    /// The sources of the pieces on their way in while one part of the day crosses into the
+    /// next, on the wall or in a previewed hour: run before their hour strikes, or
+    /// what fades in is a picture that has stood still since they were last shown.
+    pub(super) fn ambient_arriving_sources(&self) -> Vec<String> {
+        let sun = self.today_sun();
+        let on_wall = self.ambient_drawn_hour().filter(|_| self.ambient.showing());
+        [on_wall, self.preview_hour]
+            .into_iter()
+            .flatten()
+            .filter_map(|hour| self.project.day_part_crossing(hour, sun))
+            .flat_map(|(_, to, _)| self.project.ambient_pieces_at_with_sun(Some(to), sun))
+            .map(|(piece, _)| piece.source.clone())
+            .collect()
+    }
 }
 
 pub use super::ambient_atmosphere::{AmbientPreset, Season, When};
@@ -859,103 +985,5 @@ pub use super::ambient_presets::shape_of;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod takeover_persistence_tests {
-    use super::*;
-    use crate::state::ambient_presence::TakeoverEnd;
-    use crate::state::ambient_studio::RoomMode;
-    use lumap_core::project::{day_part, demo_project};
-
-    #[test]
-    fn manual_override_survives_restart_and_expires_at_evening_or_on_relaunch() {
-        let dir = tempfile::tempdir().unwrap();
-        let room_file = dir.path().join("ambient-room.toml");
-
-        let mut p1 = demo_project();
-        let surf = p1.surfaces[0].id.clone();
-        let src = p1.sources[0].id.clone();
-        p1.ambient.pieces.clear();
-        let mut e1 = Editor::new(p1, None);
-        e1.use_room_file(room_file.clone());
-        e1.ambient_put(Put {
-            id: "evening".into(),
-            hours: Some(Some(day_part("evening").unwrap().hours)),
-            ..Put {
-                id: String::new(),
-                surface: surf,
-                content: Content::Source(src),
-                opacity: None,
-                blend: None,
-                hours: None,
-                sound: None,
-            }
-        })
-        .unwrap();
-        e1.ambient_settings(|a| a.enabled = true);
-        e1.fixed_clock_secs = Some(12.0 * 3600.0);
-        e1.tick_show(0.0);
-        assert!(e1.ambient_settings(|a| a.level = 0.35));
-        assert_eq!(e1.takeover_view().unwrap().yours, "Yours until Evening");
-
-        // Relaunch at 15:00: override is kept, level is still 0.35.
-        let mut p2 = demo_project();
-        p2.ambient.pieces.clear();
-        let mut e2 = Editor::new(p2, None);
-        e2.fixed_clock_secs = Some(15.0 * 3600.0);
-        e2.use_room_file(room_file.clone());
-        e2.tick_show(0.0);
-        assert!(e2.presence.takeover.is_some());
-        assert_eq!(e2.project.ambient.level, 0.35);
-        assert_eq!(e2.takeover_view().unwrap().yours, "Yours until Evening");
-
-        // Relaunch at 20:30 (past Evening): override expired while closed, restores level and Evening.
-        let mut p3 = demo_project();
-        p3.ambient.pieces.clear();
-        let mut e3 = Editor::new(p3, None);
-        e3.fixed_clock_secs = Some(20.5 * 3600.0);
-        e3.use_room_file(room_file);
-        e3.tick_show(0.0);
-        assert!(e3.presence.takeover.is_none());
-        assert_eq!(e3.project.ambient.level, 1.0);
-        assert_eq!(e3.current_ambient_pieces()[0].0.id, "evening");
-    }
-
-    #[test]
-    fn off_override_returns_to_auto_at_next_part_and_atmosphere_respects_end_choice() {
-        let mut e = Editor::new(demo_project(), None);
-        let surf = e.project.surfaces[0].id.clone();
-        let src = e.project.sources[0].id.clone();
-        e.ambient_put(Put {
-            id: "evening".into(),
-            hours: Some(Some(day_part("evening").unwrap().hours)),
-            ..Put {
-                id: String::new(),
-                surface: surf,
-                content: Content::Source(src),
-                opacity: None,
-                blend: None,
-                hours: None,
-                sound: None,
-            }
-        })
-        .unwrap();
-        e.ambient_settings(|a| a.enabled = true);
-        e.fixed_clock_secs = Some(12.0 * 3600.0);
-        e.tick_show(0.0);
-        assert!(e.set_room_mode(RoomMode::Off));
-        assert!(!e.project.ambient.enabled);
-        assert_eq!(e.takeover_view().unwrap().yours, "Yours until Evening");
-
-        e.fixed_clock_secs = Some(20.0 * 3600.0);
-        e.tick_show(1.0);
-        assert!(e.presence.takeover.is_none());
-        assert!(e.project.ambient.enabled);
-        assert_eq!(e.room_mode(), RoomMode::Auto);
-
-        // Picking Sunlit loft (Day + Night) pins day pieces until Dusk without freezing clock.
-        e.fixed_clock_secs = Some(12.0 * 3600.0);
-        assert!(e.apply_ambient_preset(AmbientPreset::LivingLoft));
-        assert_eq!(e.takeover_view().unwrap().end, TakeoverEnd::UntilNextPart);
-        e.tick_show(2.0);
-        assert_eq!(e.ambient_time, Some(12.0));
-    }
-}
+#[path = "ambient_takeover_tests.rs"]
+mod takeover_persistence_tests;

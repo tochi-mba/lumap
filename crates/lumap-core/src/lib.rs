@@ -14,11 +14,15 @@
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
 //! - [`beatmap`]: what was heard in the songs, kept so the show can be made again.
+//! - [`made`]: the one saved form of a look, effect, mask, game or Wall app somebody made.
+//! - [`camlearn`]: teaching the camera which zone or sign of the hand drives a parameter.
 //! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
+//! - [`library`]: what is on the Library's shelves, and which kind each thing is.
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
 //! - [`project`]: the versioned, plain-text project file.
 //! - [`room_clock`]: what time it is in the room, and every minute that has passed, once.
+//! - [`terms`]: the one list of named things (`docs/terms.json`) every screen explains from.
 //! - [`undo`]: command history with drag coalescing.
 
 #![forbid(unsafe_code)]
@@ -29,8 +33,10 @@ pub mod arcade;
 pub mod autoshow;
 pub mod beatmap;
 pub mod bedside_dock;
+pub mod behind_door;
 pub mod blend;
 pub mod borrow_colour;
+pub mod camlearn;
 pub mod cammap;
 pub mod camview;
 pub mod cast_rules;
@@ -40,6 +46,7 @@ pub mod couch_input;
 pub mod cues;
 pub mod cut_plan;
 pub mod feed;
+pub mod flight;
 pub mod focus;
 pub mod follower;
 pub mod game;
@@ -48,15 +55,19 @@ pub mod geom;
 pub mod haptics;
 pub mod illusion;
 pub mod inset;
+pub mod lamps;
 pub mod last_light;
 pub mod levels;
+pub mod library;
 pub mod light_bridge;
 pub mod looks;
+pub mod made;
 pub mod mapping;
 pub mod mask;
 pub mod memory_pins;
 pub mod midimap;
 pub mod night;
+pub mod notice_manners;
 pub mod optics;
 pub mod pad_pointer;
 pub mod params;
@@ -64,23 +75,30 @@ pub mod pet;
 pub mod piece_audio;
 pub mod playlist;
 pub mod presence;
+pub mod private_parts;
 pub mod project;
+pub mod quiet;
 pub mod room_clock;
 pub mod room_sound;
 pub mod rules;
 pub mod screens_privacy;
 pub mod shortcuts;
+pub mod show_clock;
 pub mod sketchpad;
 pub mod smart_home;
 pub mod snow_dome;
+pub mod song_parts;
 pub mod soundtrack;
 pub mod spatial_grab;
 pub mod spatial_menu;
+pub mod stand_in;
 pub mod style_pack;
 pub mod sun;
+pub mod terms;
 pub mod timeline;
 pub mod undo;
 pub mod warp;
+pub mod web_page;
 pub mod widget_controls;
 pub mod words;
 

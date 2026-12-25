@@ -931,3 +931,49 @@ fn background_open_returns_immediately_and_reports_standby() {
         let _ = v.standby();
     }
 }
+
+/// The first HDR film asks ffmpeg whether it can tone-map on its probe thread, so the frame
+/// loop that polls it never waits for `ffmpeg -filters`, however slow that is.
+#[cfg(unix)]
+#[test]
+fn an_hdr_film_asks_about_tone_mapping_off_the_frame_loop() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let ffprobe = dir.path().join("ffprobe");
+    std::fs::write(
+        &ffprobe,
+        "#!/bin/sh\necho '{\"streams\":[{\"width\":4,\"height\":2,\"avg_frame_rate\":\"10/1\",\"duration\":\"0.3\",\"color_transfer\":\"smpte2084\"}]}'\n",
+    )
+    .unwrap();
+    // `-filters` takes two seconds and lists no tone-mapping; decoding writes one 4x2 picture.
+    let ffmpeg = dir.path().join("ffmpeg");
+    std::fs::write(
+        &ffmpeg,
+        "#!/bin/sh\nif [ \"$2\" = \"-filters\" ]; then sleep 2; exit 0; fi\nhead -c 32 /dev/zero\n",
+    )
+    .unwrap();
+    for p in [&ffprobe, &ffmpeg] {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let film = dir.path().join("hdr.mp4");
+    std::fs::write(&film, b"not really a film").unwrap();
+    let tools = Tools { ffmpeg, ffprobe };
+    let mut v = VideoSource::open_background(tools, &film, Playback::default());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut slowest = Duration::ZERO;
+    while v.warning().is_none() && Instant::now() < deadline {
+        let started = Instant::now();
+        v.frame(0.0);
+        slowest = slowest.max(started.elapsed());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(v.warning(), Some("HDR film: colours may look pale"));
+    assert!(
+        slowest < Duration::from_secs(1),
+        "a poll waited {slowest:?} for ffmpeg -filters"
+    );
+}
+
+#[path = "stopped_tests.rs"]
+mod stopped;

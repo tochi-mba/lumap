@@ -11,7 +11,7 @@ impl Editor {
     pub fn rebuild_song_blocked(&self, track: usize) -> Option<&'static str> {
         if self.show_mode {
             Some("The show is locked live: unlock it to change the cues.")
-        } else if self.maker.busy() {
+        } else if self.maker.making() {
             Some("Listening to the music and building cues...")
         } else if !self.has_made_show() {
             Some("Make the show first: this rebuilds the made cues of one song.")

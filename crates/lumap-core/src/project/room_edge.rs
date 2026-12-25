@@ -5,7 +5,10 @@
 //! the show itself which are lit. Lighting an edge and taking the light off again leaves the
 //! project exactly as it was.
 
-use super::{BlendMode, Crop, GeneratorKind, Project, Source, SourceKind, Surface};
+use super::{
+    BlendMode, Crop, Fit, GeneratorKind, GuessedShape, MadeFrom, Project, Source, SourceKind,
+    Surface,
+};
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::warp::{Quad, WarpKind};
@@ -74,6 +77,8 @@ impl EdgeLook {
                 color: [1.0; 4],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         }
     }
@@ -147,7 +152,42 @@ impl Surface {
                 edge.quad = now.corners;
             }
         }
+        let left = self.is_left_behind();
+        let guess = self.shape_guess();
         self.warp = warp;
+        if let Some(why) = guess {
+            let corners = self.warp.outer_corners();
+            self.guessed = Some(GuessedShape { why, corners });
+        }
+        if left {
+            self.leave_behind();
+        }
+    }
+
+    /// Marks the surface as standing where the scan before last had it: the last scan was taken
+    /// in without it, so where it lies in that scan's picture says nothing about what it is on.
+    /// Nothing that is drawn changes.
+    pub fn leave_behind(&mut self) {
+        let face_id = self.made_from.take().map(|m| m.face_id);
+        self.made_from = Some(MadeFrom {
+            face_id: face_id.unwrap_or_default(),
+            corners: self.warp.outer_corners(),
+            not_seen: true,
+        });
+    }
+
+    /// Whether a scan left it behind ([`Surface::leave_behind`]) and nobody has moved it by
+    /// hand since. Moved by hand it is where somebody wants it, and counts as placed again.
+    #[must_use]
+    pub fn is_left_behind(&self) -> bool {
+        let now = self.warp.outer_corners();
+        self.made_from.as_ref().is_some_and(|m| {
+            m.not_seen
+                && m.corners
+                    .iter()
+                    .zip(&now)
+                    .all(|(a, b)| a.distance(*b) < 1e-9)
+        })
     }
 }
 
@@ -289,6 +329,7 @@ impl Project {
             s.source.clone_from(&source);
             s.masks = look.masks();
             s.crop = look.crop();
+            s.fit = Fit::default();
             s.source_quad = None;
         }
         if had_added && source != old {
@@ -312,6 +353,7 @@ fn edge_surface(id: &str, output: &str, source: &str, z: i32, edge: RoomEdge) ->
         pins: Vec::new(),
         blend_mode: BlendMode::Normal,
         crop: edge.look.crop(),
+        fit: Fit::default(),
         warp: WarpKind::Quad(Quad { corners: edge.quad }),
         masks: edge.look.masks(),
         locked: false,
@@ -319,6 +361,7 @@ fn edge_surface(id: &str, output: &str, source: &str, z: i32, edge: RoomEdge) ->
         nicknames: Vec::new(),
         room_edge: Some(edge),
         made_from: None,
+        guessed: None,
     }
 }
 
@@ -419,6 +462,25 @@ mod tests {
         s.warp = s.warp.map_points(|p| p + Vec2::new(0.02, 0.0));
         s.follow(s.warp.map_points(|p| p + Vec2::new(0.02, 0.0)));
         assert!(!p.edge_light_is_untouched("shelf"));
+    }
+
+    #[test]
+    fn one_a_scan_left_behind_stays_so_until_it_is_moved_by_hand() {
+        let mut p = demo_project();
+        let s = &mut p.surfaces[0];
+        assert!(!s.is_left_behind());
+        let drawn = s.warp.clone();
+        s.leave_behind();
+        assert!(s.is_left_behind());
+        assert_eq!(s.warp, drawn);
+        // The whole picture put back after a bump carries it along, still left behind.
+        s.follow(s.warp.map_points(|p| p + Vec2::new(0.02, 0.01)));
+        assert!(s.is_left_behind());
+        let mut back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+        assert!(back.surfaces[0].is_left_behind(), "kept in the file");
+        let s = &mut back.surfaces[0];
+        s.warp = s.warp.map_points(|p| p + Vec2::new(0.02, 0.0));
+        assert!(!s.is_left_behind());
     }
 
     #[test]

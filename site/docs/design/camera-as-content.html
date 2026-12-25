@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -176,16 +193,27 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">The camera as content</li></ol></nav>
 <h1 id="the-camera-as-content">The camera as content</h1>
 <p>Put the live camera picture on a surface.</p>
-<p><strong>The camera as content.</strong> The <em>Camera</em> tile puts the live picture on a surface: the picture
-of the show's camera, the one chosen on <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s <strong>Camera</strong> card (the first camera when none is chosen),
-and it follows when you choose another. A show that
-uses it opens at once, however long the camera takes to answer: the surface is black until the
-first picture arrives, never the magenta of content that is missing. If the camera will not
-start, or drops out during the show (a phone that locks, a cable pulled, the Wi-Fi gone), the
-surface keeps the last picture it had and lumap tries the camera again in the background, after
-2, 4 and then every 8 seconds: the picture is back by itself within about eight seconds of the
-camera's return, with nothing to click. The content panel says when the camera is starting and
-why it is away. Adding or changing other content does not restart a camera that is running.</p>
+<p><strong>Before you start:</strong> a camera chosen on <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s <strong>Camera</strong> card, and a <a href="surfaces.html">surface</a> in Design.</p>
+<ol>
+<li>Select the surface.</li>
+<li>Click the <em>Camera</em> tile in the <strong>Library</strong>, under <em>Live input</em>.</li>
+</ol>
+<p><strong>You should see:</strong> the live picture on the surface. It is the show's camera: when you choose another one
+in Rig, the surface follows.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>The surface is black: the camera has not sent its first picture yet. The content panel says when it is
+starting.</li>
+<li>The picture stands still: the camera went away (a phone that locked, a cable pulled, the Wi-Fi gone).
+Bring the camera back. The picture returns by itself in about eight seconds, with nothing to click.</li>
+<li>It never starts: see
+<a href="../reference/troubleshooting.html#starting-the-camera-never-ends">&quot;Starting the camera&quot; never ends</a>.</li>
+</ul>
+<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
+<p>A show that uses the camera opens at once, however long the camera takes to answer. When a camera will
+not start, or drops out, the surface keeps the last picture it had. lumap tries the camera again in the
+background, after 2, 4 and then every 8 seconds, and the content panel says why it is away. Adding or
+changing other content does not restart a camera that is running.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -196,7 +224,7 @@ why it is away. Adding or changing other content does not restart a camera that 
             <a class="prev" rel="prev" href="design-on-the-room.html"><span>Previous</span>Design on the room</a>
             <a class="next" rel="next" href="screens.html"><span>Next</span>Screens and windows</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/camera-as-content.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera%20as%20content&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcamera-as-content.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/camera-as-content.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera%20as%20content&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcamera-as-content.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

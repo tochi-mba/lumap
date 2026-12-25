@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details open><summary>Developers</summary><ul>
+            <li><a href="build-on-lumap.html">Build on lumap</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
             <li><a href="unity.html" aria-current="page">Unity, step by step</a></li>
+            <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="companion.html">The companion API</a></li>
             <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="mcp.html">MCP</a></li>
             <li><a href="lab.html">The lab</a></li>
+            <li><a href="logs.html">The logs</a></li>
+            <li><a href="shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -193,8 +210,8 @@ door, so you never put projector corners or angles into Unity. The picture goes 
 <h2 id="try-the-built-in-game-first">Try the built-in game first <a class="heading-link" href="#try-the-built-in-game-first" aria-label="Link to: Try the built-in game first"><span aria-hidden="true">#</span></a></h2>
 <p>Press <strong>Play Room Breaker</strong> on the <em><a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a></em> card in Interactive, or open
 <a href="https://github.com/tochi-mba/lumap/blob/main/examples/atelier-room-game.lumap.toml">examples/atelier-room-game.lumap.toml</a>. Every mapped
-surface becomes part of the game: walls are banks of bricks, surfaces named <code>*_portal</code> are linked
-portals, and a surface named <code>*_door</code> is the locked door at the end. A surface that fills the
+surface becomes part of the game: a surface with <code>portal</code> in its name is a linked portal, one with
+<code>door</code> in it is the locked door at the end, and all the others are banks of bricks. A surface that fills the
 projector (0.92 of its width and height or more) is left out.</p>
 <h2 id="export-the-room">Export the room <a class="heading-link" href="#export-the-room" aria-label="Link to: Export the room"><span aria-hidden="true">#</span></a></h2>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage examples/atelier-room-game.lumap.toml --out Assets/StreamingAssets">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage examples/atelier-room-game.lumap.toml --out Assets/StreamingAssets</code></pre></div>
@@ -208,14 +225,17 @@ surface in <code>stage.json</code> looks like this (<a href="game-kit.html#stage
   &quot;corners&quot;: [[0.336, 0.513], [0.454, 0.531], [0.451, 0.751], [0.335, 0.756]],
   &quot;aspect_ratio&quot;: 0.896
 }</code></pre></div>
-<p>The role comes from the surface's name:</p>
+<p>The role comes from a word in the surface's name, unless you chose one for it when you exported
+<a href="game-kit.html#export-complete-game-kit">the game kit</a>. The first of these words that the name holds
+counts, from the top down:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Export the room"><table class="api-table">
-<thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">What a game can do with it</th></tr></thead>
+<thead><tr><th scope="col">Word in the name</th><th scope="col">Role</th><th scope="col">What a game can do with it</th></tr></thead>
 <tbody>
-<tr><td><code>*_portal</code></td><td><code>portal</code></td><td>Pairs to jump between, also from one projector to another</td></tr>
-<tr><td><code>*_door</code></td><td><code>door</code></td><td>A locked way out that opens when every target is gone</td></tr>
-<tr><td><code>*_wall</code>, <code>*_floor</code>, <code>*_ceiling</code>, <code>*_window</code>, <code>*_pillar</code>, <code>*_table</code>, <code>*_screen</code></td><td>the same word</td><td>Places for bricks, scores and things that appear; use <code>aspect_ratio</code> so pictures are not stretched</td></tr>
-<tr><td>anything that fills the projector</td><td><code>surface</code></td><td>A background; <a class="term" data-term="room-breaker" href="../interactive/each-game.html#room-breaker">Room Breaker</a> puts no targets on it</td></tr>
+<tr><td><code>portal</code></td><td><code>portal</code></td><td>Pairs to jump between, also from one projector to another</td></tr>
+<tr><td><code>floor</code>, <code>ceiling</code></td><td>the same word</td><td>Places for bricks, scores and things that appear; use <code>aspect_ratio</code> so pictures are not stretched</td></tr>
+<tr><td><code>door</code></td><td><code>door</code></td><td>A locked way out that opens when every target is gone</td></tr>
+<tr><td><code>window</code>, <code>pillar</code> (or <code>column</code>), <code>table</code> (or <code>desk</code>), <code>screen</code>, <code>wall</code></td><td><code>window</code>, <code>pillar</code>, <code>table</code>, <code>screen</code>, <code>wall</code></td><td>As for <code>floor</code></td></tr>
+<tr><td>none of these</td><td><code>surface</code></td><td>As for <code>floor</code>. One that fills the projector is a background</td></tr>
 </tbody></table></div>
 <h2 id="set-up-unity">Set up Unity <a class="heading-link" href="#set-up-unity" aria-label="Link to: Set up Unity"><span aria-hidden="true">#</span></a></h2>
 <ol>
@@ -233,7 +253,7 @@ for.</li>
 <li><code>LumapStage</code> also sets <code>Application.runInBackground</code> and 60 frames a second. Leave both as they
 are.</li>
 <li>In lumap, leave <strong>Keep game window focused</strong> ticked, so a click on a projector does not take the
-keyboard from Unity. Leave <strong>Fallback to Ambient</strong> ticked, so the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> comes back when
+keyboard from Unity. Leave <strong>Fallback to Ambient when game closes</strong> ticked, so the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> comes back when
 you stop the game.</li>
 </ol>
 <div class="code-block"><button class="copy-button" type="button" data-copy="// The room, the camera and the controller, from Unity.&#10;var door = stage.FindSurface(&quot;status_door&quot;);&#10;Rect doorWorldRect = stage.SurfaceWorldRect(door);&#10;&#10;visionOsc.onHandMoved.AddListener((pos, pinching) =&gt; {&#10;    if (pinching &gt; 0.5f) {&#10;        LumapHaptics.Portal();              // a rumble and a flash of the light bar&#10;        LumapHaptics.SetLightbar(Color.cyan);&#10;    }&#10;});">Copy</button><pre tabindex="0"><code class="language-csharp">// The room, the camera and the controller, from Unity.
@@ -257,8 +277,8 @@ and <code>/game/lightbar</code> take is in <a href="../reference/osc.html#game">
 lamp's own colour (<code>/lightbar/r</code>, <code>g</code>, <code>b</code> and <code>brightness</code>), so <a class="term" data-term="go" href="../perform/cues.html">GO</a> fades the controller with the
 walls.</p>
 <h2 id="other-engines">Other engines <a class="heading-link" href="#other-engines" aria-label="Link to: Other engines"><span aria-hidden="true">#</span></a></h2>
-<p>Godot, Unreal, TouchDesigner or your own program work the same way, if it can publish a <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender
-on Windows and read JSON:</p>
+<p><a class="term" data-term="touchdesigner" href="touchdesigner.html">TouchDesigner</a> has <a href="touchdesigner.html">a page and a script of its own</a>. Godot, Unreal or your own
+program work the same way, if it can publish a Spout sender on Windows and read JSON:</p>
 <ul>
 <li>read the canvas size and each surface's <code>bounds</code> and <code>aspect_ratio</code> from <code>stage.json</code>, or line
 things up on <code>stage_template.png</code>;</li>
@@ -275,9 +295,9 @@ things up on <code>stage_template.png</code>;</li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="game-kit.html"><span>Previous</span>The game kit</a>
-            <a class="next" rel="next" href="companion.html"><span>Next</span>The companion API</a>
+            <a class="next" rel="next" href="touchdesigner.html"><span>Next</span>TouchDesigner, step by step</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/unity.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Unity%2C%20step%20by%20step&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Funity.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/unity.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Unity%2C%20step%20by%20step&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Funity.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

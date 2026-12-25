@@ -8,7 +8,7 @@
 //! projector), so a phone's exposure, which moves between photos, cancels out; white over black
 //! would not (in daylight the exposure shifts between them).
 
-use crate::correspondence::ProjectorMap;
+use crate::correspondence::{pixel_at, pixel_near, ProjectorMap};
 use crate::{Gray, Rgba};
 
 /// The stripe widths measured, projector pixels, finest first: one channel each.
@@ -221,7 +221,7 @@ pub fn field(sharp: &Rgba, map: &ProjectorMap, cells: u32) -> BlurField {
                     let (x, y) = ((x as u32).min(pw - 1), (y as u32).min(ph - 1));
                     // A guess (the camera never saw where it lands) says nothing of focus.
                     let c = map.get(x, y).filter(|_| !map.is_guessed(x, y))?;
-                    Some((c.x.round().max(0.0) as u32, c.y.round().max(0.0) as u32))
+                    pixel_at(c, sharp.width, sharp.height)
                 });
             px.push(blur_px(of(sharp, at).kept).map(|b| b as f32));
         }
@@ -267,8 +267,7 @@ fn reference_contrast_f32(
             let Some(c) = map.get(x, y) else {
                 continue;
             };
-            let cx = (c.x.round().max(0.0) as u32).min(ww - 1).min(bw - 1);
-            let cy = (c.y.round().max(0.0) as u32).min(wh - 1).min(bh - 1);
+            let (cx, cy) = pixel_near(c, ww.min(bw), wh.min(bh));
             let wi = (cy * ww + cx) as usize;
             let bi = (cy * bw + cx) as usize;
             diffs.push((white_f[wi] - black_f[bi]).max(0.0));
@@ -354,12 +353,11 @@ pub fn room_optics_with_gains(
                         l_sum += if map.is_guessed(px, py) { 0.45 } else { 1.0 };
                         continue;
                     }
-                    let cx = (c.x.round().max(0.0) as u32)
-                        .min(white.width - 1)
-                        .min(black.width - 1);
-                    let cy = (c.y.round().max(0.0) as u32)
-                        .min(white.height - 1)
-                        .min(black.height - 1);
+                    let (cx, cy) = pixel_near(
+                        c,
+                        white.width.min(black.width),
+                        white.height.min(black.height),
+                    );
                     let blk = black_f[(cy * black.width + cx) as usize];
                     let wht = white_f[(cy * white.width + cx) as usize];
                     let diff = (wht - blk).max(0.0);
@@ -383,9 +381,29 @@ pub fn room_optics_with_gains(
 /// Side length in camera pixels of each tile used for per-axis blur estimation.
 pub const BLUR_TILE: u32 = 32;
 
-/// Discrete Gaussian blur levels (standard deviation in projector pixels) used when reading
-/// sub-pixel coordinates from stripe grey values.
-pub const BLUR_SIGMAS: [f32; 8] = [0.25, 0.75, 1.25, 2.0, 3.0, 4.5, 7.0, 11.0];
+/// The eight blurs (standard deviation in projector pixels) [`BLUR_SIGMAS`] runs through.
+const BLUR_ANCHORS: [f32; 8] = [0.25, 0.75, 1.25, 2.0, 3.0, 4.5, 7.0, 11.0];
+/// Even steps from one of [`BLUR_ANCHORS`] to the next: enough that a blur up to 4.5 px lies
+/// within 0.1 px of a level. With the eight alone, 2.5 px was read as 3.
+const BLUR_STEPS: usize = 8;
+/// How many [`BLUR_SIGMAS`] there are.
+pub const BLUR_LEVELS: usize = (BLUR_ANCHORS.len() - 1) * BLUR_STEPS + 1;
+
+/// Discrete Gaussian blur levels (standard deviation in projector pixels), softest last, used
+/// when reading sub-pixel coordinates from stripe grey values.
+pub const BLUR_SIGMAS: [f32; BLUR_LEVELS] = blur_sigmas();
+
+const fn blur_sigmas() -> [f32; BLUR_LEVELS] {
+    let mut out = [BLUR_ANCHORS[BLUR_ANCHORS.len() - 1]; BLUR_LEVELS];
+    let mut i = 0;
+    while i < BLUR_LEVELS - 1 {
+        let lo = BLUR_ANCHORS[i / BLUR_STEPS];
+        let hi = BLUR_ANCHORS[i / BLUR_STEPS + 1];
+        out[i] = lo + (hi - lo) * ((i % BLUR_STEPS) as f32 / BLUR_STEPS as f32);
+        i += 1;
+    }
+    out
+}
 
 /// Minimum samples required for a tile's width bucket before trusting its 80th percentile.
 const TILE_MIN_SAMPLES: usize = 6;
@@ -495,12 +513,13 @@ impl TileContrast {
         })
     }
 
-    /// Picks the [`BLUR_SIGMAS`] index whose expected 80th-percentile contrasts best match
-    /// `observed` (filling missing widths from `fallback`).
+    /// Picks the index into `expected_p80` (one entry per blur level, as [`BLUR_SIGMAS`] lists
+    /// them) whose 80th-percentile contrasts best match `observed` (filling missing widths from
+    /// `fallback`).
     pub fn best_sigma_index(
         observed: [Option<f32>; 4],
         fallback: [Option<f32>; 4],
-        expected_p80: &[[f32; 4]; 8],
+        expected_p80: &[[f32; 4]],
     ) -> usize {
         let mut best_idx = 0usize;
         let mut best_err = f32::INFINITY;

@@ -46,7 +46,7 @@ pub struct ActionCamNetwork {
 /// Any visible Wi-Fi access point parsed from `netsh wlan show networks mode=bssid`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WifiNetwork {
-    /// Broadcast SSID (for example `"ZC_M11_10651999fd36"` or `"ActionCam_4F1A"`).
+    /// Broadcast SSID (for example `"ZC_M11_0123456789ab"` or `"ActionCam_4F1A"`).
     pub ssid: String,
     /// Strongest reported signal percentage across visible BSSIDs (`0..=100`).
     pub signal_percent: u8,
@@ -669,10 +669,18 @@ fn same_address(one: &str, other: &str, address: Ipv4Addr) -> String {
 fn list_interface_addresses() -> Result<Vec<(String, AdapterAddress)>, String> {
     #[cfg(target_os = "windows")]
     {
-        let out = super::background("netsh")
+        // Stopped after a few seconds: a netsh that hangs never holds up a camera's re-test.
+        let mut command = super::background("netsh");
+        command
             .args(["interface", "ipv4", "show", "addresses"])
-            .output()
-            .map_err(|e| format!("running netsh interface ipv4 show addresses: {e}"))?;
+            .stdin(std::process::Stdio::null());
+        let out = crate::audio::run_limited(
+            &mut command,
+            crate::video::PROBE_TIMEOUT,
+            std::path::Path::new(""),
+            std::path::Path::new("netsh"),
+        )
+        .map_err(|e| format!("running netsh interface ipv4 show addresses: {e}"))?;
         Ok(parse_netsh_interface_addresses(&String::from_utf8_lossy(
             &out.stdout,
         )))

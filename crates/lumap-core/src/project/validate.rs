@@ -145,6 +145,23 @@ impl Project {
                     Some(_) => {}
                 }
             }
+            if let SourceKind::Turns(turns) = &s.kind {
+                for of in &turns.of {
+                    match self.source(of).map(|c| &c.kind) {
+                        None => issues.push(Issue::err(format!(
+                            "{:?} takes turns with unknown source {of:?}",
+                            s.id
+                        ))),
+                        Some(SourceKind::Turns(_) | SourceKind::RoomView { .. }) => {
+                            issues.push(Issue::err(format!(
+                                "{:?} takes turns with {of:?}, which has content of its own",
+                                s.id
+                            )));
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
             if let SourceKind::Room { projector, .. }
             | SourceKind::Paint { projector, .. }
             | SourceKind::RoomEdges { projector, .. } = &s.kind

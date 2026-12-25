@@ -501,6 +501,12 @@ pub enum RuleAction {
         #[serde(default = "default_pose")]
         pose: String,
     },
+    /// Ask a room effect for its big moment (`/source/<id>/moment`).
+    EffectMoment {
+        /// The effect's source id (`""` = every room effect on the wall, `/show/moment`).
+        #[serde(default)]
+        effect: String,
+    },
     /// Call a configured Home Assistant service or local JSON webhook target.
     CallWebhook {
         /// Id of the smart home target.
@@ -606,6 +612,10 @@ impl RuleAction {
                 format!("Pet {pose}")
             }
             Self::CreatureAct { creature, pose } => format!("Pet {creature} {pose}"),
+            Self::EffectMoment { effect } if effect.trim().is_empty() => {
+                "Big moment now".to_string()
+            }
+            Self::EffectMoment { effect } => format!("Big moment of {effect}"),
             Self::CallWebhook {
                 target_id, service, ..
             } => {
@@ -800,6 +810,17 @@ impl RuleEngine {
     /// Notes that a scheduled rule was skipped because the clock jumped past it by `late_min`.
     pub fn note_skipped_late(&mut self, rule_id: &str, at: f64, late_min: u32) {
         self.note(rule_id, at, Outcome::SkippedLate(late_min));
+    }
+
+    /// The show clock did not count `seconds` (see [`crate::show_clock`]): how long ago each rule
+    /// ran, and its pause before it may run again, still go by the clock on the wall.
+    pub fn missed(&mut self, seconds: f64) {
+        for at in self.last_fired.values_mut() {
+            *at -= seconds;
+        }
+        for trace in self.traces.values_mut() {
+            trace.at -= seconds;
+        }
     }
 
     fn note(&mut self, rule_id: &str, at: f64, outcome: Outcome) {

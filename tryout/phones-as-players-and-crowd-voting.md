@@ -1,36 +1,82 @@
 ---
 id: phones-as-players-and-crowd-voting
-title: Phones as players (up to 8 seats), Crowd voting, Cheer pulses, and Game Kit audio
+title: Phones as players (up to 8 seats), the crowd's vote and cheer, and the game kit's sound
 status: untested
 priority: 1
 area: games
 gear: [phone, projector, stereo-or-surround]
 session: party-multiplayer
-todos: [phones-as-players, game-the-crowd-has-a-say, adaptive-room-game-kit, game-kit-spatial-audio]
+todos: [game-a-card-only-you-can-see, a-full-crowd-cannot-be-faked, sketch-and-votes-end-with-the-party, game-kit-carries-depth-and-photo]
 added: 2026-12-18
 last_tested: ""
 ---
 
+Takes about 25 minutes, with two or more people and their phones. Games flash surfaces in
+colour, and a cheer pulses the wall's edges about once a second: warn anybody who minds
+flashing light.
+
 ## Setup
 
-- Connect the projector and speakers, open **Interactive -> Game Mode**, and have 2+ smartphones ready (plus extra browser tabs/phones to test seats-full spectator overflow).
-- Optionally open an external Unity/Godot Game Kit sample or run lumap's room simulator / `Check my game` validator.
+- The projector's window open on a room with fitted surfaces; speakers on.
+- Two or more phones on the same Wi-Fi. In **Perform**, tab *Control*, card *Phone remote*,
+  press *Start remote* and choose *Game pad* (or *Guest remote*) under *Who is this link for?*.
+- Open **Interactive**: the **Game Mode** card is in the left rail.
 
 ## Steps to try
 
-1. Start a built-in room game (e.g. *Light Chase*, *Cool Wall*, *Paint the Room*, or *Beat Catch*) and join from Phone 1 and Phone 2 (`POST /api/game/join`); verify assigned seats, player colors, and tailored game pads.
-2. Verify only the host (Seat 1 / Full phone) can change difficulty or restart rounds, while non-host players see those controls locked during active play.
-3. Open **Crowd** mode or fill seats so an extra phone lands in Watch / spectator mode; start a 10-second live Crowd vote and tap **Cheer** to watch 1-Hz edge-glow pulses on the projected wall.
-4. Listen to **Game Kit spatial audio** cues (player voices, start notes, winner tune, end-of-round pulse) and inspect `stage.json` v2 `layout_profile` / `/lumap/stage/audio/*` OSC output.
+1. On the **Game Mode** card start **Light Chase**. Scan the code with Phone 1 and Phone 2.
+   *See on each phone:* the game, and a **Play** button. Opening the page only watches.
+2. Press **Play** on both. *See on each phone:* a band such as *You are Player 2* and *Your
+   colour is blue*, and a pad to drag on. *See on the wall:* a ring in each phone's colour.
+3. Drag on each pad. *See:* that phone's ring moves at once.
+4. On Phone 1 (the first seat, the host) change *Difficulty* and press *Restart game*. Try the
+   same on Phone 2. *See:* only the host's phone can.
+5. On a third phone press **Watch**. *See:* *Watch and vote in the Crowd*. During the game a
+   vote opens: two big buttons and the seconds left. Vote. *See on the wall:* a bar at the
+   bottom that shows how the vote stands.
+6. Press **Cheer** on the watching phone. *See:* a warm glow pulses round the wall's edges.
+7. Press **Leave game** on Phone 2. *See:* its seat is free at once.
 
 ## What good looks like
 
-- Each phone immediately gets a distinct player color matching its ring/score on the wall, with zero input lag.
-- Crowd votes aggregate smoothly at 10 Hz, resolve cleanly on ties or zero votes without stalling the round, and Cheer edge-glows stay visible without obscuring scores.
-- Game Kit spatial cues pan cleanly toward the active surface/player and dip background music on big moments.
+- Each phone gets its own colour, the same on the phone and on the wall, and its ring moves
+  with no lag you can feel.
+- A vote with a tie, or with no votes at all, ends without stopping the game (*No votes yet --
+  game decides*).
+- The cheer's glow is easy to see and never covers the scores.
+- Game sounds come from the side of the wall where things happen, and the music dips for the
+  big moments.
+
+## What a fail looks like, and what to note
+
+- Two phones with one colour. A ring that lags or jumps. A guest who can restart the round.
+- A vote that never closes.
+- Note: how many phones, which browsers, a film of the wall with the phones in shot, and the
+  newest log in `%LOCALAPPDATA%\lumap\logs`.
 
 ## Edge cases to poke
 
-- Have a player's phone sleep or drop off Wi-Fi mid-round and verify seat preservation / graceful pause or continuation.
-- Try sending a difficulty/restart command from a non-host Guest phone mid-round and verify server rejection (`403`).
-- Start a Crowd round where nobody votes before the 10-second timer ends and confirm the safe tie/zero-vote fallback runs cleanly.
+- Let a player's phone sleep in the middle of a round: after three seconds the game waits for
+  it; after twenty its seat goes to whoever has waited longest.
+- Fill every seat (eight), then join with one more phone: *Player seats are full -- you are in
+  the Crowd*.
+- Open the watch page in many tabs on one phone and vote in each (the open to-do
+  `a-full-crowd-cannot-be-faked`).
+- Pause the game on the computer for a few minutes: no phone loses its seat meanwhile.
+- **Party's over** during a vote: the vote ends uncounted.
+
+## Back to normal
+
+- Press **Stop game** on the card. Press **Party's over** and **End the party** to send the
+  phones home, and *Stop remote* if the remote was off before.
+
+## Where this stands
+
+- Not for this sheet: a game of your own made with the Unity or Godot kit, its `stage.json`
+  and the sound messages on `/lumap/stage/audio/*`. That needs a game engine, not a sofa. See
+  the guide, Developers, The game kit. Open to-do: `game-kit-carries-depth-and-photo`.
+- Not built yet: a card dealt to one player's phone only (the guide says *planned*). To-do:
+  `game-a-card-only-you-can-see`.
+- The to-dos this sheet named when it was written (`phones-as-players`,
+  `game-the-crowd-has-a-say`, `adaptive-room-game-kit`, `game-kit-spatial-audio`) are not in
+  `todo/` now.

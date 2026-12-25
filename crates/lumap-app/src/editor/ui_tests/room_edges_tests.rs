@@ -190,39 +190,54 @@ fn pointing_at_a_row_or_at_the_photo_shows_the_place_everywhere() {
 /// One way the glow on the wall has to end.
 type End = fn(&mut Harness<'static, LumapApp>);
 
+/// Points at an edge's row, so that its glow is on the wall, then lets `end` happen.
+fn the_glow_goes_when(what: &str, end: End) {
+    let mut h = on_edges();
+    h.state_mut().editor.open_outputs.push("left".into());
+    settle(&mut h);
+    let label = switch(&first(&h));
+    let at = into_view(&mut h, &label).center();
+    h.hover_at(at);
+    h.run_steps(10);
+    assert!(
+        !h.state().editor.edge_glow_on("left").is_empty(),
+        "{what}: pointer {at:?}, row {:?}, preview {:?}, glow rule {:?}",
+        h.get_by_label(&label).rect(),
+        h.state().canvas.preview.is_some(),
+        h.state().editor.edge_glow_rule()
+    );
+    end(&mut h);
+    wait_for_glow_to_fade(&mut h);
+    assert!(h.state().editor.edge_glow_on("left").is_empty(), "{what}");
+}
+
+// Each of the four needs a scanned room and a window of its own: they run beside each other.
 #[test]
-fn the_glow_on_the_wall_goes_when_the_list_the_focus_or_editing_does() {
-    let ends: [(&str, End); 4] = [
-        ("the pointer left", |h| {
-            h.event(egui::Event::PointerGone);
-        }),
-        ("the window lost the focus", |h| {
-            h.input_mut().focused = false;
-        }),
-        ("the list closed", |h| {
-            h.state_mut().panels.workspace = crate::editor::panels::shell::Workspace::Rig;
-        }),
-        ("blackout", |h| h.state_mut().editor.project.blackout = true),
-    ];
-    for (what, end) in ends {
-        let mut h = on_edges();
-        h.state_mut().editor.open_outputs.push("left".into());
-        settle(&mut h);
-        let label = switch(&first(&h));
-        let at = into_view(&mut h, &label).center();
-        h.hover_at(at);
-        h.run_steps(10);
-        assert!(
-            !h.state().editor.edge_glow_on("left").is_empty(),
-            "{what}: pointer {at:?}, row {:?}, preview {:?}, glow rule {:?}",
-            h.get_by_label(&label).rect(),
-            h.state().canvas.preview.is_some(),
-            h.state().editor.edge_glow_rule()
-        );
-        end(&mut h);
-        wait_for_glow_to_fade(&mut h);
-        assert!(h.state().editor.edge_glow_on("left").is_empty(), "{what}");
-    }
+fn the_glow_on_the_wall_goes_when_the_pointer_leaves() {
+    the_glow_goes_when("the pointer left", |h| {
+        h.event(egui::Event::PointerGone);
+    });
+}
+
+#[test]
+fn the_glow_on_the_wall_goes_when_the_window_loses_the_focus() {
+    the_glow_goes_when("the window lost the focus", |h| {
+        h.input_mut().focused = false;
+    });
+}
+
+#[test]
+fn the_glow_on_the_wall_goes_when_the_list_closes() {
+    the_glow_goes_when("the list closed", |h| {
+        h.state_mut().panels.workspace = crate::editor::panels::shell::Workspace::Rig;
+    });
+}
+
+#[test]
+fn the_glow_on_the_wall_goes_under_blackout() {
+    the_glow_goes_when("blackout", |h| {
+        h.state_mut().editor.project.blackout = true;
+    });
 }
 
 #[test]
@@ -427,7 +442,7 @@ fn pictures_of_the_rooms_edges() {
 }
 
 #[test]
-fn add_as_separate_surfaces_adds_valid_and_skips_shallow_suggestions() {
+fn use_these_on_the_strip_adds_what_is_worth_mapping_and_says_what_is_left_out() {
     use lumap_vision::find::{Suggestion, SuggestionKind};
 
     let mut h = harness(Editor::new(show(), None));
@@ -463,10 +478,10 @@ fn add_as_separate_surfaces_adds_valid_and_skips_shallow_suggestions() {
     h.state_mut().canvas.show_found = true;
     settle(&mut h);
 
-    assert!(h.query_by_label("Add as separate surfaces").is_some());
+    assert!(h.query_by_label("Use this one").is_some());
     assert!(h.query_by_label("Combine into one surface").is_none());
     let before = h.state().editor.project.surfaces.len();
-    click(&mut h, "Add as separate surfaces");
+    click(&mut h, "Use this one");
 
     assert_eq!(h.state().editor.project.surfaces.len(), before + 1);
     assert!(h.state().editor.project.surface("panel-left").is_some());
@@ -476,9 +491,7 @@ fn add_as_separate_surfaces_adds_valid_and_skips_shallow_suggestions() {
         .project
         .surface("grazed-side-right")
         .is_none());
-    assert_eq!(
-        h.state().editor.status,
-        "Added 1, skipped 1 too shallow to map cleanly."
-    );
+    let said = &h.state().editor.status;
+    assert!(said.contains("Left out: 1 too shallow to map."), "{said}");
     assert!(!h.state().canvas.show_found);
 }

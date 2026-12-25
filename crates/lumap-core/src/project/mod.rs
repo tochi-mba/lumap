@@ -13,7 +13,11 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
 
-pub use generators::{GeneratorCategory, PHOTOSAFE_FLASHES_PER_SECOND, STROBE_FLASHES_PER_SECOND};
+pub use flashing::{
+    BARBER_STRIPES_PER_SECOND, DISCO_BEATS_PER_SECOND, PHOTOSAFE_FLASHES_PER_SECOND,
+    SHAFT_FRAMES_PER_SECOND, STROBE_FLASHES_PER_SECOND, WATERFALL_RADIANS_PER_SECOND,
+};
+pub use generators::{Dial, GeneratorCategory};
 
 /// The schema version written by this build.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -41,15 +45,25 @@ pub enum ProjectError {
     /// A parameter received a value of the wrong type.
     #[error("parameter {0} cannot take value {1:?}")]
     BadValue(String, ParamValue),
+    /// A live change to a widget setting that names a file, a folder or a place
+    /// ([`widget::owner_only`]): refused whoever sends it, the lab's `set_param` included.
+    #[error("{}", widget::owner_only_refusal(.0))]
+    OwnerOnly(String),
 }
 
 mod room_edge;
 pub use room_edge::{EdgeLook, RoomEdge, TakenOff};
+mod shape_guess;
+pub use shape_guess::{GuessedShape, ShapeGuess};
 
 mod source_def;
 pub use source_def::{ScreenShare, ScreenShows, Source, SourceKind};
 
+pub mod turns;
+pub use turns::Turns;
+
 mod output;
+pub use display_mark::{same_shape, DisplayIdentity, DisplayMark, Standing};
 pub use output::{ColorAdjust, Output, Overlay, Placement};
 
 fn default_true() -> bool {
@@ -69,30 +83,6 @@ pub enum BlendMode {
     Multiply,
     /// Screen.
     Screen,
-}
-
-/// A region of the source to sample, in normalised source coordinates.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Crop {
-    /// Left.
-    pub x: f64,
-    /// Top.
-    pub y: f64,
-    /// Width.
-    pub w: f64,
-    /// Height.
-    pub h: f64,
-}
-
-impl Default for Crop {
-    fn default() -> Self {
-        Self {
-            x: 0.0,
-            y: 0.0,
-            w: 1.0,
-            h: 1.0,
-        }
-    }
 }
 
 /// A source placed on an output through a warp.
@@ -130,6 +120,10 @@ pub struct Surface {
     /// Which part of the source to use.
     #[serde(default)]
     pub crop: Crop,
+    /// How a picture that is not this surface's shape sits on it. Stretched when a file does
+    /// not say, as every show was before there was a choice.
+    #[serde(default, skip_serializing_if = "Fit::is_default")]
+    pub fit: Fit,
     /// Geometry.
     #[serde(default)]
     pub warp: WarpKind,
@@ -157,6 +151,9 @@ pub struct Surface {
     /// untouched and hand-changed surfaces cleanly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_from: Option<MadeFrom>,
+    /// Set when lumap could only guess the shape of the outline the surface was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guessed: Option<GuessedShape>,
 }
 
 /// The room face a surface was made from and the corners it had when made (normalised projector
@@ -167,22 +164,9 @@ pub struct MadeFrom {
     pub face_id: String,
     /// Corners in normalised projector coordinates when made or last moved from a scan.
     pub corners: [Vec2; 4],
-    /// True when the last rescan did not see this face (`"not seen this time"`).
+    /// True when the last scan was taken in without placing it ([`Surface::leave_behind`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_seen: bool,
-}
-
-impl MadeFrom {
-    /// True when every corner in `current` is within half a pixel of [`Self::corners`] on a
-    /// `proj_w x proj_h` projector.
-    #[must_use]
-    pub fn is_untouched(&self, current: &[Vec2; 4], proj_w: u32, proj_h: u32) -> bool {
-        let (w, h) = (f64::from(proj_w.max(1)), f64::from(proj_h.max(1)));
-        self.corners
-            .iter()
-            .zip(current)
-            .all(|(a, b)| ((a.x - b.x) * w).hypot((a.y - b.y) * h) < 0.5)
-    }
 }
 
 /// Physical room face anchor captured in camera space when an ambient piece is placed.
@@ -248,6 +232,10 @@ pub struct Project {
     /// (`/show/go_guard`). 0 switches the guard off.
     #[serde(default, skip_serializing_if = "is_no_guard")]
     pub go_guard: f64,
+    /// Where the walkaround photos are when not in `<show>.scan/walkaround`, as scans are named
+    /// (from the show's folder): Save As puts its copy beside another show's photos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walkaround: Option<String>,
     /// Sources.
     #[serde(default)]
     pub sources: Vec<Source>,
@@ -339,6 +327,7 @@ impl Default for Project {
             music_volume: 1.0,
             outside_music: false,
             go_guard: 0.0,
+            walkaround: None,
             sources: Vec::new(),
             outputs: Vec::new(),
             surfaces: Vec::new(),
@@ -399,23 +388,17 @@ impl std::fmt::Display for Issue {
 }
 
 impl Project {
-    /// Parses TOML text, migrating older schemas.
+    /// Parses TOML text, migrating older schemas. Every number the app trusts is held to its range ([`Project::repair`]); use
+    /// [`Project::from_toml_repaired`] to hear what was put right.
     pub fn from_toml(text: &str) -> Result<Self, ProjectError> {
-        let text = widget::repair_widget_sources(text);
-        let mut doc: toml::Table =
-            toml::from_str(&text).map_err(|e| ProjectError::Parse(e.to_string()))?;
-        migrate(&mut doc)?;
-        let mut project: Self = doc
-            .try_into()
-            .map_err(|e: toml::de::Error| ProjectError::Parse(e.to_string()))?;
-        project.game.adopt_lamps();
-        Ok(project)
+        Self::from_toml_repaired(text).map(|(project, _)| project)
     }
 
     /// Serialises to TOML text with the current schema version, preserving any unknown fields in `extra`.
     pub fn to_toml(&self) -> Result<String, ProjectError> {
         let mut copy = self.clone();
         copy.schema_version = SCHEMA_VERSION;
+        copy.take_private();
         let extra = std::mem::take(&mut copy.extra);
         let base = toml::to_string_pretty(&copy).map_err(|e| ProjectError::Parse(e.to_string()))?;
         if extra.is_empty() {
@@ -492,14 +475,11 @@ impl Project {
         self.sources.iter().find(|s| s.id == id)
     }
 
-    /// True when a surface shows source `id`, or a room view shows it as its content: removing
-    /// it would leave them nothing to show.
+    /// True when a surface shows source `id`, or another source shows it as its content
+    /// ([`SourceKind::shows`]): removing it would leave them nothing to show.
     pub fn source_in_use(&self, id: &str) -> bool {
         self.surfaces.iter().any(|s| s.source == id)
-            || self
-                .sources
-                .iter()
-                .any(|s| matches!(&s.kind, SourceKind::RoomView { content } if content == id))
+            || self.sources.iter().any(|s| s.kind.shows(id))
     }
 
     /// Finds an output by id.
@@ -555,14 +535,18 @@ impl Project {
         } else {
             base
         };
-        if !self.id_in_use(&base) {
-            return base;
+        // Never the made show's prefix, on any candidate: Make the show and Clear would take
+        // it for theirs (a second `show` would otherwise be `show-2`).
+        let own = crate::autoshow::own_id;
+        let first = own(&base);
+        if !self.id_in_use(&first) {
+            return first;
         }
         let limit = self.sources.len() + self.outputs.len() + self.surfaces.len() + 3;
         (2..limit)
-            .map(|n| format!("{base}-{n}"))
+            .map(|n| own(&format!("{base}-{n}")))
             .find(|id| !self.id_in_use(id))
-            .unwrap_or(base)
+            .unwrap_or(first)
     }
 
     /// Copies a surface under a fresh id, placed just above the original in draw order with
@@ -713,6 +697,7 @@ impl Project {
         let (proj_w, proj_h) = self.output(output).map_or((16.0, 9.0), |o| {
             (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
         });
+        let size = size.map(|v| crate::companion::finite_or(v, 0.24));
         let mut w_norm = f64::from(size[0].clamp(0.06, 0.8));
         let mut h_norm = if (size[0] - size[1]).abs() > 1e-4 {
             f64::from(size[1].clamp(0.06, 0.8))
@@ -725,8 +710,8 @@ impl Project {
         }
         let hw = w_norm * 0.5;
         let hh = h_norm * 0.5;
-        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
-        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        let center = center.map(|v| f64::from(crate::companion::finite_or(v, 0.5)));
+        let (cx, cy) = (center[0].clamp(hw, 1.0 - hw), center[1].clamp(hh, 1.0 - hh));
         self.with_overlay_quad(
             output,
             crate::companion::COMPANION_SURFACE_ID,
@@ -755,7 +740,7 @@ impl Project {
         } else {
             1.0
         };
-        let mut w_norm = f64::from(width.clamp(0.06, 0.8));
+        let mut w_norm = f64::from(crate::companion::finite_or(width, 0.24).clamp(0.06, 0.8));
         let mut h_norm = w_norm * (proj_w / proj_h) * aspect;
         if h_norm > 0.8 {
             w_norm *= 0.8 / h_norm;
@@ -763,8 +748,8 @@ impl Project {
         }
         let hw = w_norm * 0.5;
         let hh = h_norm * 0.5;
-        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
-        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        let center = center.map(|v| f64::from(crate::companion::finite_or(v, 0.5)));
+        let (cx, cy) = (center[0].clamp(hw, 1.0 - hw), center[1].clamp(hh, 1.0 - hh));
         self.with_overlay_quad(
             output,
             crate::companion::COMPANION_SURFACE_ID,
@@ -777,6 +762,7 @@ impl Project {
     /// Returns a display copy with the wide companion speech-bubble overlay at normalised `[x, y, w, h]`.
     #[must_use]
     pub fn with_companion_bubble(&self, output: &str, rect: [f32; 4]) -> Self {
+        let rect = rect.map(|v| crate::companion::finite_or(v, 0.0));
         let x0 = f64::from(rect[0].clamp(0.0, 0.94));
         let y0 = f64::from(rect[1].clamp(0.0, 0.94));
         let x1 = (f64::from(rect[0]) + f64::from(rect[2].clamp(0.06, 1.0))).clamp(x0 + 0.06, 1.0);
@@ -818,6 +804,7 @@ impl Project {
             source_quad: None,
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
+            fit: Fit::default(),
             warp: WarpKind::Quad(crate::warp::Quad {
                 corners: [
                     Vec2::new(x0, y0),
@@ -833,6 +820,7 @@ impl Project {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         });
         Self {
             schema_version: self.schema_version,
@@ -842,6 +830,8 @@ impl Project {
             sources: self.sources.clone(),
             blackout: self.blackout,
             master: self.master,
+            // The scene reads Night mode's warm, dim filter from the project it is given.
+            night_mode: self.night_mode.clone(),
             ..Self::default()
         }
     }
@@ -880,19 +870,30 @@ pub mod ambient_sound;
 mod camera;
 mod camera_looks;
 mod camera_slot;
+mod christmas;
 mod clockface;
 mod colour_params;
 mod demo;
 mod device;
+pub(crate) mod display_mark;
+pub mod fit;
+mod flashing;
+mod forget;
 mod generators;
 mod groups;
 mod migrate;
 mod notice;
 mod now_playing;
 mod params;
+mod repair;
+mod repair_walk;
 mod rewrite;
+mod rewrite_extra;
+mod room_apart;
+mod room_moment;
 mod room_tuning;
 mod source_types;
+mod unknown;
 mod validate;
 pub mod widget;
 
@@ -905,10 +906,12 @@ pub use camera::{
     PaintInput, RoomEffect, ScanLayer, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 pub use camera_looks::LooksAt;
+pub use christmas::{ChristmasLook, ChristmasMood, CHRISTMAS_SNOW};
 pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
+pub use fit::{Crop, Fit, FitMode, PictureEdge};
 pub use groups::SurfaceGroup;
 pub use migrate::migrate;
 pub use notice::{
@@ -919,12 +922,21 @@ pub use now_playing::{
     NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
 };
 pub use rewrite::IdKind;
+pub use room_apart::{ApartTuning, APART_SECONDS};
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
+pub use unknown::parts_lost;
 pub use widget::{
-    is_date, mode_label, WidgetConfig, WidgetKind, WidgetStyle, MAX_CHECKINS, MAX_TILES,
+    is_date, mode_label, owner_only_address, owner_only_refusal, WidgetConfig, WidgetKind,
+    WidgetStyle, MAX_CHECKINS, MAX_TILES, NEW_YEAR,
 };
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::too_many_lines)]
+mod forget_extra_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::too_many_lines)]
+mod rewrite_extra_tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
 mod rewrite_tests;

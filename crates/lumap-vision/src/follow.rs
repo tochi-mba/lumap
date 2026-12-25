@@ -89,10 +89,42 @@ pub struct CandidateFace {
     pub proj_quad: [Vec2; 4],
     /// Relative normalised area `0..=1`.
     pub area: f64,
-    /// Scan sharpness quality `0..=1`.
-    pub sharpness: f64,
-    /// Wall flatness quality `0..=1`.
-    pub flatness: f64,
+    /// How sharp the scan measured the picture on it, `0..=1`; `None` when it did not.
+    pub sharpness: Option<f64>,
+    /// How flat and squarely lit the scan measured it, `0..=1`; `None` when it did not.
+    pub flatness: Option<f64>,
+}
+
+/// What a face nobody measured counts as: neither good nor bad.
+const NOT_MEASURED: f64 = 0.5;
+
+impl CandidateFace {
+    /// How it suits a piece that covers `desired_area` of the picture now, in words:
+    /// `"about the same size, sharp, flat"`. What was not measured is said to be so.
+    fn say(&self, desired_area: f64) -> String {
+        let size = if desired_area <= 1e-6 {
+            "any size"
+        } else if self.area > desired_area * 1.4 {
+            "bigger than now"
+        } else if self.area < desired_area * 0.7 {
+            "smaller than now"
+        } else {
+            "about the same size"
+        };
+        let sharp = match self.sharpness {
+            Some(s) if s >= 0.8 => "sharp",
+            Some(s) if s >= 0.5 => "a little soft",
+            Some(_) => "blurred",
+            None => "focus not measured",
+        };
+        let flat = match self.flatness {
+            Some(f) if f >= 0.8 => "flat",
+            Some(f) if f >= 0.5 => "mostly flat",
+            Some(_) => "uneven or lit from the side",
+            None => "flatness not measured",
+        };
+        [size, sharp, flat].join(", ")
+    }
 }
 
 /// Proposed placement for an ambient piece whose anchored surface left the moved projector view.
@@ -106,8 +138,10 @@ pub struct RedesignProposal {
     pub target_face: String,
     /// New normalised projector quad on `target_face`.
     pub target_quad: [Vec2; 4],
-    /// Goodness score in `0..=1+`.
+    /// Goodness score in `0..=1+`: a rank among the faces, never shown.
     pub score: f64,
+    /// How the face suits the piece, in words.
+    pub words: String,
 }
 
 /// Greedy best-match re-placement of `(piece_id, surface_id, desired_area)` onto unused
@@ -135,8 +169,8 @@ pub fn propose_redesign(
                 cand.area.clamp(0.0, 1.0)
             };
             let score = 0.45 * size_ratio
-                + 0.30 * cand.sharpness.clamp(0.0, 1.0)
-                + 0.25 * cand.flatness.clamp(0.0, 1.0);
+                + 0.30 * cand.sharpness.unwrap_or(NOT_MEASURED).clamp(0.0, 1.0)
+                + 0.25 * cand.flatness.unwrap_or(NOT_MEASURED).clamp(0.0, 1.0);
             if best.is_none_or(|b| score > b.1) {
                 best = Some((idx, score));
             }
@@ -150,6 +184,7 @@ pub fn propose_redesign(
                 target_face: cand.name.clone(),
                 target_quad: cand.proj_quad,
                 score,
+                words: cand.say(*desired_area),
             });
         }
     }
@@ -250,22 +285,22 @@ mod tests {
                 name: "wall-north".into(),
                 proj_quad: q,
                 area: 0.12,
-                sharpness: 0.9,
-                flatness: 0.9,
+                sharpness: Some(0.9),
+                flatness: Some(0.9),
             },
             CandidateFace {
                 name: "door-top".into(),
                 proj_quad: q,
                 area: 0.08,
-                sharpness: 0.85,
-                flatness: 0.95,
+                sharpness: Some(0.85),
+                flatness: Some(0.95),
             },
             CandidateFace {
                 name: "shelf-right".into(),
                 proj_quad: q,
                 area: 0.05,
-                sharpness: 0.8,
-                flatness: 0.88,
+                sharpness: Some(0.8),
+                flatness: Some(0.88),
             },
         ];
         let props = propose_redesign(&pieces, &candidates);
@@ -273,6 +308,39 @@ mod tests {
         let chosen: std::collections::HashSet<&str> =
             props.iter().map(|p| p.target_face.as_str()).collect();
         assert_eq!(chosen.len(), 3);
+        assert_eq!(props[0].target_face, "wall-north");
+        assert_eq!(props[0].words, "about the same size, sharp, flat");
+    }
+
+    #[test]
+    fn what_a_face_was_not_measured_for_is_said_and_never_wins_over_a_measured_one() {
+        let q = [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.4, 0.1),
+            Vec2::new(0.4, 0.4),
+            Vec2::new(0.1, 0.4),
+        ];
+        let face = |name: &str, sharpness, flatness| CandidateFace {
+            name: name.into(),
+            proj_quad: q,
+            area: 0.09,
+            sharpness,
+            flatness,
+        };
+        let piece = [(String::from("p1"), String::from("s1"), 0.09)];
+        let props = propose_redesign(
+            &piece,
+            &[
+                face("unknown", None, None),
+                face("known", Some(0.9), Some(0.9)),
+            ],
+        );
+        assert_eq!(props[0].target_face, "known");
+        let props = propose_redesign(&piece, &[face("unknown", None, None)]);
+        assert_eq!(
+            props[0].words,
+            "about the same size, focus not measured, flatness not measured"
+        );
     }
 }
 

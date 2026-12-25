@@ -15,7 +15,7 @@ use crate::notice_glow::{self, NoticeGlowSource};
 use crate::now_playing::NowPlayingSource;
 use crate::status::DeviceStatusSource;
 use crate::{timepiece, widget, Frame, FrameSource};
-use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
+use lumap_core::project::{SourceKind, WidgetConfig};
 use lumap_core::sun::SunTimes;
 use std::sync::Arc;
 
@@ -39,7 +39,7 @@ fn sample_reading() -> Reading {
         }),
         wifi: Some(Wifi {
             connected: true,
-            signal: 78,
+            signal: Some(78),
             mbps: Some(120.0),
             ssid: None,
         }),
@@ -83,13 +83,6 @@ const SAMPLE_SUN: SunTimes = SunTimes {
     sunset: 21.25,
 };
 
-/// The to-do list a to-do widget is shown with: four long items, one done.
-const SAMPLE_TODO: &str = "[x] Scan the living room wall\n[ ] Check the focus on every edge\n\
-                           [ ] Pick the songs for tonight\n[ ] Go live before the guests arrive";
-
-/// The note a message board with nothing on it is shown with.
-const SAMPLE_NOTE: &str = "Dinner at eight. Back soon!";
-
 /// A clock at [`SAMPLE_CLOCK_SECONDS`], at the size its source draws.
 fn clock_sample(kind: &SourceKind) -> Option<Frame> {
     let look = timepiece::Look::of(kind)?;
@@ -102,65 +95,13 @@ fn clock_sample(kind: &SourceKind) -> Option<Frame> {
     ))
 }
 
-/// A wall widget at its sample moment with its words; a to-do list with a full sample list,
-/// an empty message board with a note, and a photo frame with a sample photo in it, since no
-/// folder of the user's photos is read for a library tile.
+/// A wall widget at its sample moment with its words, or with sample words or a sample photo in
+/// it: no file or folder of the user's is read for a library tile.
 fn widget_sample(cfg: &WidgetConfig) -> Frame {
     let mut cfg = cfg.clone();
-    match cfg.kind {
-        WidgetKind::TodoList => {
-            cfg.path.clear();
-            cfg.text = SAMPLE_TODO.into();
-        }
-        WidgetKind::MessageBoard if cfg.text.trim().is_empty() => cfg.text = SAMPLE_NOTE.into(),
-        WidgetKind::PhotoFrame => {
-            cfg.path.clear();
-            cfg.text.clear();
-        }
-        _ => {}
-    }
+    cfg.path.clear();
     let (w, h) = widget::widget_size(&cfg);
-    let mut frame = widget::preview_frame(&cfg, w, h);
-    if cfg.kind == WidgetKind::PhotoFrame {
-        paint_sample_photo(&mut frame);
-    }
-    frame
-}
-
-/// Paints a sample photo, a sunset over hills, into the body of a widget frame (below the
-/// title, inside the margin, as the photo frame lays a photo out).
-fn paint_sample_photo(frame: &mut Frame) {
-    let (w, h) = (frame.width as f32, frame.height as f32);
-    let pad = (h * 0.08).max(4.0);
-    let title = (h * 0.075).clamp(9.0, 24.0);
-    let top = pad + title * 0.5 + title * 1.1;
-    let (x0, y0, x1, y1) = (pad, top, w - pad, h - pad);
-    let (pw, ph) = (x1 - x0, y1 - y0);
-    for y in 0..frame.height {
-        for x in 0..frame.width {
-            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            if fx < x0 || fx > x1 || fy < y0 || fy > y1 {
-                continue;
-            }
-            let (u, v) = ((fx - x0) / pw, (fy - y0) / ph);
-            let hill = 0.68 + 0.08 * (u * 7.0).sin() + 0.05 * (u * 17.0 + 1.0).sin();
-            let sun = ((u - 0.62).powi(2) + ((v - 0.5) * ph / pw).powi(2)).sqrt();
-            let rgb = if v > hill {
-                [70.0, 52.0, 88.0]
-            } else if sun < 0.07 {
-                [255.0, 236.0, 190.0]
-            } else {
-                // Warm at the horizon, deep blue overhead.
-                let t = (v / hill).clamp(0.0, 1.0);
-                [60.0 + 195.0 * t, 70.0 + 90.0 * t, 150.0 - 60.0 * t]
-            };
-            let i = ((y * frame.width + x) * 4) as usize;
-            for (c, value) in rgb.iter().enumerate() {
-                frame.rgba[i + c] = value.round().clamp(0.0, 255.0) as u8;
-            }
-            frame.rgba[i + 3] = 230;
-        }
-    }
+    widget::preview_frame(&cfg, w, h)
 }
 
 /// How many pixels of `frame` give off light: bright enough and opaque enough to see on a
@@ -232,7 +173,7 @@ pub fn sample(kind: &SourceKind) -> Option<Frame> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use lumap_core::project::{BannerLook, DeviceStatus, NowPlaying, PictureFrame};
+    use lumap_core::project::{BannerLook, DeviceStatus, NowPlaying, PictureFrame, WidgetKind};
 
     fn kinds() -> [SourceKind; 4] {
         [

@@ -171,7 +171,7 @@ pub(super) fn design_surfaces(h: &mut Harness<'static, LumapApp>) {
 }
 
 /// Switches to `Design` and activates the `Library` left-rail tab.
-/// Every look category is shown (the All view folds all but the first), so a test can reach
+/// Every look category is shown (the All view opens on the best twelve), so a test can reach
 /// any look tile by name; `content_tests` drives the fold itself.
 pub(super) fn design_library(h: &mut Harness<'static, LumapApp>) {
     click(h, "Design");
@@ -286,7 +286,10 @@ mod batch4_tests;
 mod batch5_tests;
 mod beam_tests;
 mod beat_cut_tests;
+mod borrow_ring_tests;
 mod bus_tests;
+mod camera_learn_tests;
+mod camera_password_tests;
 mod camera_tests;
 mod camera_use_tests;
 mod canvas_tests;
@@ -298,40 +301,61 @@ mod control_tests;
 mod core_tests;
 mod cue_pictures;
 mod disabled_reason_tests;
+mod drop_tests;
 pub(crate) mod every_control_tests;
+mod first_light_tests;
 mod game_pictures;
 mod game_tests;
 mod golive_tests;
+mod grey_depth_tests;
+mod hand_over_tests;
+mod hand_tests;
+mod handle_drag_tests;
 mod journey_tests;
 mod lab_batch3_tests;
 mod lab_guard_tests;
 mod lab_pill_tests;
+mod lamp_placing_tests;
 mod lamp_tests;
 mod layout_tests;
 mod library_menu_tests;
 mod live_safety_tests;
 mod looks_tests;
 mod looks_wrong_tests;
+mod map_room_tests;
 mod map_tests;
 mod map_toolbar_tests;
 mod mask_pin_menu_tests;
+mod media_fit_tests;
+mod missing_step_tests;
+mod missing_tick_tests;
 mod multicam_map_tests;
 mod multicam_setup_tests;
 mod music_tests;
+mod newer_file_tests;
+mod night_tests;
+mod notices_tests;
 mod now_playing_tests;
 mod pad_cards_tests;
 mod pad_pictures;
 mod pads_tests;
 mod param_menu_tests;
+mod party_tests;
 mod perform_menu_tests;
 mod picture_tests;
 mod preflight_tests;
+mod quiet_tests;
+mod record_show_tests;
 mod record_tests;
+mod report_tests;
 mod residents_tests;
 mod rig_menu_tests;
 mod room_edges_tests;
 mod room_fx_tests;
 mod room_safe_tests;
+mod room_wonders_tests;
+mod scan_again_tests;
+mod scan_first_tests;
 mod scroll_bar_tests;
 mod sees_tests;
 mod setlist_recent_tests;
@@ -339,19 +363,30 @@ mod setup_tests;
 mod shortcut_tests;
 mod show_tests;
 mod slider_tests;
+mod song_strip_tests;
 mod soundtrack_tests;
+mod spend_keep_tests;
 mod stage_tests;
 mod start_page_tests;
 mod startup_tests;
 mod status_tests;
 mod surface_inspector_tests;
 mod switch_tests;
+mod takes_scan_tests;
+mod tape_tests;
 mod terms_tests;
+mod test_shot_tests;
 mod text_size_tests;
+mod tool_tests;
+mod trouble_tests;
 mod turn_tests;
+mod unused_scans_tests;
 mod update_tests;
+mod versions_tests;
 mod wall_sim_tests;
+mod web_page_tests;
 mod wifi_camera_tests;
+mod windows_back_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through
 /// the same harness the UI tests use, so the README and the website show the real app. Ignored

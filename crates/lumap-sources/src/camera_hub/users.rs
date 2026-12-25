@@ -34,6 +34,8 @@ pub enum User {
     Zones,
     /// A hand moves corners on the wall.
     Corners,
+    /// Borrow a Colour looks at what is held in its ring.
+    Borrow,
     /// A game is played with it.
     Game,
     /// The companion follows somebody.
@@ -66,6 +68,7 @@ impl User {
             Self::Beam => "Keeping the projector's light out of people's eyes.",
             Self::Zones => "Watching your zones and gestures.",
             Self::Corners => "Following a hand, to move corners.",
+            Self::Borrow => "Looking at what you hold in the ring, for Borrow a Colour.",
             Self::Game => "Following a hand or a light, for the game.",
             Self::Companion => "Following you, for the companion.",
             Self::CompanionView => "Showing the room to the companion.",
@@ -122,6 +125,7 @@ impl CameraHub {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::camera_hub::fakes::{listed, Slow};
     use crate::camera_hub::Lent;
     use crate::live_input::camera::{open_source_with, CameraBackend, FakeCamera};
     use std::sync::Arc;
@@ -147,7 +151,9 @@ mod tests {
         let mut content = open_source_with(Arc::clone(&camera) as Arc<dyn CameraBackend>, NAME);
         let red = |f: Option<Arc<crate::Frame>>| f.is_some_and(|f| f.rgba[0] == 200);
         assert!(until(|| red(content.frame(0.0))));
-        assert!(hub.ensure(NAME, Instant::now()).is_some() || hub.starting(NAME));
+        // The hub starts its stream on a thread of its own: wait until that start is over, so
+        // no open the hub began before the camera is turned off can land after it.
+        assert!(until(|| hub.ensure(NAME, Instant::now()).is_some()));
         assert_eq!(hub.sending(), [NAME]);
 
         hub.set_users(vec![
@@ -178,5 +184,69 @@ mod tests {
         hub.lend(Lent::default());
         assert!(until(|| hub.ensure(NAME, Instant::now()).is_some()));
         assert_eq!(hub.sending(), [NAME]);
+    }
+
+    #[test]
+    fn an_open_under_way_when_the_camera_is_turned_off_is_closed_and_given_to_nobody() {
+        const HELD: &str = "Held camera (hub test)";
+        let (slow, gate) = Slow::scoped(FakeCamera::solid(HELD, 16, 9, [200, 10, 10, 255]));
+        let camera = &slow.inner;
+        let mut hub = listed(CameraHub::new(Arc::clone(&slow) as Arc<_>));
+        let mut content = open_source_with(Arc::clone(&slow) as Arc<dyn CameraBackend>, HELD);
+        let red = |f: Option<Arc<crate::Frame>>| f.is_some_and(|f| f.rgba[0] == 200);
+        let off = Lent {
+            all: true,
+            ..Lent::default()
+        };
+
+        // The hub starts opening the camera, and the camera takes its time to answer.
+        assert!(hub.ensure(HELD, Instant::now()).is_none());
+        assert!(until(|| slow.entered() == 1), "the hub began to open it");
+        hub.lend(off.clone());
+        gate.send(()).unwrap();
+        assert!(until(|| camera.opens() == 1), "the camera answered");
+        assert!(
+            until(|| camera.closes() == 1),
+            "its stream was closed at once"
+        );
+        for _ in 0..20 {
+            hub.lend(off.clone());
+            assert!(hub.sending().is_empty(), "nothing was registered");
+            assert!(hub.ensure(HELD, Instant::now()).is_none());
+            assert!(!red(content.frame(0.0)), "no user sees the camera");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(camera.opens(), 1, "nothing opens it meanwhile");
+        assert_eq!(slow.entered(), 1, "nothing even tries to open it meanwhile");
+
+        // Turned on, the content opens it again and is held in flight again; the camera is
+        // turned off and on before it answers. That stream was begun before the turn-off: it is
+        // closed and given to nobody, even though the camera is on by the time it comes.
+        hub.lend(Lent::default());
+        assert!(
+            until(|| {
+                content.frame(0.0);
+                slow.entered() == 2
+            }),
+            "the content began to open it again"
+        );
+        hub.lend(off);
+        hub.lend(Lent::default());
+        gate.send(()).unwrap();
+        assert!(until(|| camera.opens() == 2), "the camera answered");
+        assert!(
+            until(|| camera.closes() == 2),
+            "a stream begun before a turn-off is closed even when the camera is on again"
+        );
+        assert!(hub.sending().is_empty(), "and it was never registered");
+        assert!(!red(content.frame(0.0)), "nor given to the content");
+
+        // Every later attempt answers at once: the camera opens once more, fresh, for both.
+        drop(gate);
+        assert!(until(|| red(content.frame(0.0))));
+        assert!(until(|| hub.ensure(HELD, Instant::now()).is_some()));
+        assert_eq!(hub.sending(), [HELD]);
+        assert_eq!(camera.opens(), 3, "it opens once, fresh");
+        assert_eq!(camera.closes(), 2);
     }
 }

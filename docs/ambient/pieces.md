@@ -1,58 +1,82 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [day-parts.md, sound.md, ../design/clocks.md]
 ---
 # Pieces and the room canvas
 
 Put a clock, a look or a picture on one surface of the scene.
 
-**Pieces sit on mapped surfaces.** *Add to ambient* puts one piece (a clock with hands or
-digits, a look, any content of the show) on a surface. The piece borrows that surface's
-shape, cut-outs and level, so re-mapping the surface moves its piece with it. Adding or
-removing a piece never touches the others. *Use what is on the wall* makes a piece of
-every surface that is lit now. *Clear ambient* takes every piece out; undo brings them back.
+A **piece** is one thing on one mapped surface: a clock, a look, or anything in your show. It takes the
+surface's shape, so if you map the surface again its piece moves with it.
+
+**Before you start:** you need at least one [mapped surface](../design/surfaces.md).
+
+## Add a piece
+
+1. In the **Ambient** workspace, find **Pieces on your wall**.
+2. Choose the wall in *Ambient surface* and what goes on it in *Ambient content*.
+3. Press *Add to ambient*.
+
+You should see a card for the new piece, and the piece in the room picture above. The other pieces stay as
+they were.
+
+Two quicker ways: **Use what is on the wall** makes a piece of every surface that is lit now, and
+**Clear ambient** takes every piece out. Undo brings them back.
+
+Each card has the piece's brightness, the part of the day it shows in (*All day* at first), and three
+buttons. **Customize** opens its style, backdrop and sound. **Settings** opens what it shows, in the right
+panel. **Remove** takes it out.
 
 ## The room canvas
 
-Under the switch is the room as one projector sees it, its surfaces
-outlined and the pieces on them. A click picks the piece under it, never the show's surface
-beneath (on the main canvas too, while the Ambient workspace is open). Drag a picked piece
-that keeps to a part of its surface to move it. Drag a chip onto the room: a clock or a bar
-becomes a new piece in a free, sharp part of the surface it lands on; a look replaces what
-the piece there shows; a sound is given to the piece there. A click on a chip drops it in
-the middle of the picked piece's surface. Right-click a piece, on the canvas or on its card
-under *Pieces on your wall*, for *Preview piece now* (the scene on the wall, the piece
-picked), *Edit piece...* (it opens in the inspector), *Duplicate piece*, *Turn piece off* (or
-on) and *Remove from ambient*, one undo step each. Right-click a Controller Lamp tile of the
-Room Lamp for shade presets (*Warm 2700K*, *Cool Daylight*, *Neon Cyan*), *Sync with scene*
-(Follow Show again), *Test rumble + flash* and *Turn the lamp off*.
+**Your room**, above the cards, is the room as one projector sees it, with your surfaces outlined.
+
+- **To pick a piece:** click it.
+- **To move it:** drag it, if it takes up only part of its surface.
+- **To add one:** drag a chip from under the picture onto a wall. A clock or a bar becomes a new piece. A
+  look replaces what the piece there shows. A sound is given to the piece there.
+- **For more:** right-click the piece. You get *Preview piece now*, *Edit piece...*, *Duplicate piece*, *Turn piece off*
+  and *Remove from ambient*.
 
 ## The piece inspector
 
-The picked piece opens under the canvas: *Piece visible*, *Piece
-backdrop*, *Piece blend*, *Bring forward* and *Send back* (its place in the stack), *Whole
-surface* for a piece in a part of one, *Piece sound* (silent, a built-in sound, or its own
-file), a strip of the 24 hours where several parts of the day are picked at once (*All day*
-clears them), and its *Layers*: looks over it, each shown or hidden, with its own strength,
-blend and place. *Add layer* lays one more look over the piece.
+The piece you picked opens under the room picture.
 
-With the sound of a piece chosen, *Level* is how loud it is and *Near to far* how far away it seems:
-bright and close at one end, quiet and muffled, as from down a hallway, at the other. *Preview* plays
-it once. *Hear the ambient sounds* (`M`) turns the sound of every piece on or off.
+| Control | What it does |
+|---|---|
+| *Piece visible* | Shows or hides it |
+| *Piece backdrop* | Puts it behind the others: it dims behind clocks and panels |
+| *Piece blend* and *Piece picture shape* | How it mixes with what is under it, and how its picture fits |
+| *Bring forward*, *Send back* | Its place in the stack |
+| *Whole surface* | Makes a small piece fill its surface |
+| *Piece sound* | Silent, a built-in sound or its own file |
+| *From here...* | Where along the wall [the sound comes from](sound.md#put-a-sound-somewhere-by-hand), and how far away |
+| The strip of 24 hours | The parts of the day it shows in. *All day* clears them |
+| *Layers* | More looks over it. *Add layer* lays one on |
+
+Press *Done* to close it. For a clock's tick and bells, see
+[Clocks that tick and chime](room-behaviors.md#clocks-that-tick-and-chime).
 
 ## Easy to see, by day and by night
 
-Three things on the Ambient card:
+Two things under **Timing, style & daylight**:
 
-- *Adapt to room light* makes the pieces bolder in a bright room, and dimmer and warmer in a dark
-  one. lumap knows how bright the room is from the camera, while the projectors are black, or from
-  the light sensor of a phone on the [phone remote](../interactive/phone-remote.md). It is off until
-  you tick it.
-- *Check legibility* looks for pieces that spill past their surface, words too small or too blurred
-  to read, and light smeared over a ledge.
-- *Hold it off* keeps the ambient scene off the wall, even when the room is quiet.
+- *Adapt to room light* makes the pieces bolder in a bright room, and dimmer and warmer in a dark one. lumap
+  measures the room with the camera while the projectors are black, or with the light sensor of a phone on
+  the [phone remote](../interactive/phone-remote.md). It is off until you tick it or put up an
+  [atmosphere](atmospheres.md).
+- *Check legibility* looks for pieces that spill past their surface, words too small or too blurred to
+  read, and light smeared over a ledge.
 
-## Time and deleted things
+## If it goes wrong
 
-A clock shows the computer's local time and follows summer time. A piece whose surface or
-content was deleted goes with it, in the same undo step.
+- **The piece is not on the wall:** check *Piece visible*, its part of the day, and the
+  [room's switch](room-switch.md#the-switch).
+- **A piece disappeared:** its surface or its content was deleted, and it went with it. Undo brings both back.
+- **A clock is wrong:** it shows this computer's local time. Set the time in Windows.
+
+## Related
+
+- [Atmospheres](atmospheres.md)
+- [Clock faces](../design/clocks.md)
+- [Parts of the day](day-parts.md)

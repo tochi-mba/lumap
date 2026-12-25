@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details open><summary>Get started</summary><ul>
+            <li><a href="first-light.html">Light up your wall</a></li>
             <li><a href="window.html">The window</a></li>
             <li><a href="top-bar.html">The top bar and the command palette</a></li>
             <li><a href="wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -177,55 +194,162 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#show-files">Show files</a></li>
+          <li class="level-2"><a href="#earlier-versions">Earlier versions</a></li>
+          <li class="level-3"><a href="#when-a-copy-is-made">When a copy is made</a></li>
+          <li class="level-3"><a href="#where-the-copies-are">Where the copies are</a></li>
+          <li class="level-3"><a href="#a-show-from-a-newer-lumap">A show from a newer lumap</a></li>
           <li class="level-2"><a href="#settings">Settings</a></li>
           <li class="level-2"><a href="#larger-text-and-screen-readers">Larger text and screen readers</a></li>
           <li class="level-2"><a href="#where-ffmpeg-comes-from">Where ffmpeg comes from</a></li>
           <li class="level-2"><a href="#updates">Updates</a></li>
+          <li class="level-2"><a href="#one-lumap-at-a-time">One lumap at a time</a></li>
+          <li class="level-2"><a href="#the-settings-file">The settings file</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#quickstart">Get started</a></li><li aria-current="page">Files, settings and updates</li></ol></nav>
 <h1 id="files-settings-and-updates">Files, settings and updates</h1>
-<p>Where lumap keeps your shows and your settings, and how it keeps itself current.</p>
+<p>Where your show is kept, how to get an older one back, and what lumap keeps about itself.</p>
 <h2 id="show-files">Show files <a class="heading-link" href="#show-files" aria-label="Link to: Show files"><span aria-hidden="true">#</span></a></h2>
-<p>A show is one file whose name ends in <code>.lumap.toml</code>. It is plain text you can read: see
-<a href="../reference/project-file.html">The show file</a>. Films and pictures stay beside it, and the show file
-only says where they are. A show made with an older lumap is brought up to date when you open it;
-<code>lumap migrate</code> writes the new form back to the file. <code>lumap validate</code> reports every broken reference or degenerate <a class="term" data-term="warp" href="../design/surfaces.html">warp</a>.</p>
+<p>Your show is one file, in the folder you choose when you save it. Its name ends in <code>.lumap.toml</code>.
+To open it again, choose <strong>Menu &gt; Open…</strong> or pick it under <em>Recent shows</em>, or double-click the file.</p>
+<p>The show file remembers your projectors, your surfaces and what plays on them. It does not hold
+your films and pictures: those stay where they are on your disk, and the show file only says
+where. So to take a show to another computer, copy the films and pictures as well.</p>
+<p>A show appears at once when you open it. Its films and pictures come a moment later, and a surface
+stays empty until its own is ready. If one cannot be opened, the status bar at the bottom says
+which.</p>
+<p>A show made with an older lumap is brought up to date when you open it. You can read what is inside
+the file, or change it by hand: see <a href="../reference/project-file.html">The show file</a>.</p>
+<h2 id="earlier-versions">Earlier versions <a class="heading-link" href="#earlier-versions" aria-label="Link to: Earlier versions"><span aria-hidden="true">#</span></a></h2>
+<p>lumap keeps older copies of your show by itself, so a show you broke is not lost. To go back:</p>
+<ol>
+<li>Choose <strong>Menu &gt; Earlier versions…</strong>. The newest is at the top. Each has a picture, the day and
+time it is from, and what putting it back changes. <em>Played live</em> marks the ones that were on the
+wall. The same button stands beside <em>Recover</em> when lumap asks about unsaved work.</li>
+<li>Press <em>Put this one back</em>.</li>
+</ol>
+<p>What was open a moment before is kept as a version first. If that cannot be done, nothing is put
+back and the window says why. <em>Undo putting it back</em>, or Undo later, brings it back too. The show's
+file changes only when you save. During a show, and while a scan runs, nothing is put back.</p>
+<p>If a show file no longer opens at all, copy the newest file from the <code>.history</code> folder beside it to
+the folder the show is in, and open that copy.</p>
+<h3 id="when-a-copy-is-made">When a copy is made <a class="heading-link" href="#when-a-copy-is-made" aria-label="Link to: When a copy is made"><span aria-hidden="true">#</span></a></h3>
+<p>lumap makes a copy each time you save over the show, of what the file held before, and each time you
+go live, of the show as it is played. Saving the same thing twice makes one copy. It keeps the last
+20, and after those one a day for 60 days. Older ones are deleted, but never one you have renamed.</p>
+<p>If a copy cannot be made (the disk is full, say), your save still goes through and the status bar
+says there may be nothing to go back to. <code>lumap migrate</code>, <code>lumap import-mapping</code> and
+<code>lumap new --force</code> keep a copy too before they write over a show.</p>
+<h3 id="where-the-copies-are">Where the copies are <a class="heading-link" href="#where-the-copies-are" aria-label="Link to: Where the copies are"><span aria-hidden="true">#</span></a></h3>
+<p>They are ordinary show files in <code>&lt;show file&gt;.history</code>, a folder beside the show. If you rename or
+move a show by hand, rename or move that folder with it, or the list is empty.</p>
+<ul>
+<li>Films, pictures and room scans are not copied. A version uses the ones on your disk and says so
+when its room scan is gone. <em>Remove unused scans...</em> leaves alone every scan an earlier version
+names.</li>
+<li><em>Save as…</em> starts a new list for the new file. When you save over another show's file, that show is
+kept first, and stays in the list under <em>Of the show this file held before</em>.</li>
+<li>A permission that is off now (the camera for the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>, say) stays off until you turn it on
+yourself.</li>
+</ul>
+<p>Before you give the show's folder to somebody, delete the <code>.history</code> folder from what you give
+them. The copies hold web addresses, a password written into an address, the places and names in
+your <a class="term" data-term="widget" href="../design/widgets.html">widgets</a>, and things you have taken out of the show since. They never hold a smart home access
+<a class="term" data-term="token" href="../developers/lab.html">token</a>, an address that says which home it is, or where safety alerts come from.</p>
+<h3 id="a-show-from-a-newer-lumap">A show from a newer lumap <a class="heading-link" href="#a-show-from-a-newer-lumap" aria-label="Link to: A show from a newer lumap"><span aria-hidden="true">#</span></a></h3>
+<p>A newer lumap can write settings that an older one does not know. Such a show opens, and the status
+bar names what this lumap does not know. Nothing is lost by opening it, only by saving over it, so
+<em>Save</em> asks first:</p>
+<ul>
+<li><strong>Save as a copy…</strong> puts your work in a new file and goes on there. The first file stays as it is,
+and a newer lumap opens it with everything in it.</li>
+<li><strong>Save and drop them</strong> saves over the file without the parts it named.</li>
+</ul>
+<p>During a show nothing asks: <em>Save</em> puts a copy beside the show and says where. <code>lumap migrate</code> wants
+a file of its own to write to (<code>--out</code>). Updating lumap is the other way out.</p>
 <h2 id="settings">Settings <a class="heading-link" href="#settings" aria-label="Link to: Settings"><span aria-hidden="true">#</span></a></h2>
-<p>Preferences live in <code>settings.toml</code> in the OS config directory (<code>%APPDATA%\lumap</code> on
-Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> port, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> port, OSC feedback
-target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
-skip the welcome screen. <em>Start with Windows</em> is not kept there but in Windows' own list of
-start-up apps (see <a class="term" data-term="keep-the-room-running" href="../ambient/after-a-restart.html">Keep the room running</a>).</p>
-<p><em>Show the start page when lumap opens</em> decides whether you see the welcome screen first or go straight
-to the editor.</p>
+<p><strong>Menu &gt; Settings…</strong> holds what is yours and not the show's:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Settings"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Show the start page when lumap opens</em></td><td>Whether you see the welcome screen first or go straight to the editor</td></tr>
+<tr><td><em>Allow closing while a show is running</em></td><td>Whether lumap asks before it closes during a show</td></tr>
+<tr><td><em>Text size</em>, <em>Row spacing</em>, <em>Reduce motion</em></td><td>How easy lumap is to read, see <a href="#larger-text-and-screen-readers">Larger text</a></td></tr>
+<tr><td><em>ffmpeg path</em></td><td>Which copy of ffmpeg plays your films, see <a href="#where-ffmpeg-comes-from">Where ffmpeg comes from</a></td></tr>
+<tr><td><em>Updates</em></td><td>Whether lumap fetches new versions, see <a href="#updates">Updates</a></td></tr>
+</tbody></table></div>
+<p>lumap can also start by itself with the computer: see
+<a class="term" data-term="keep-the-room-running" href="../ambient/after-a-restart.html">Keep the room running</a>.</p>
 <h2 id="larger-text-and-screen-readers">Larger text and screen readers <a class="heading-link" href="#larger-text-and-screen-readers" aria-label="Link to: Larger text and screen readers"><span aria-hidden="true">#</span></a></h2>
-<p><em>Text size</em> in <em>Menu ▸ Settings…</em>, also at the bottom of the welcome page, is <em>Normal</em>, <em>Large</em> or
+<p><em>Text size</em> in <strong>Menu &gt; Settings…</strong>, also at the bottom of the welcome screen, is <em>Normal</em>, <em>Large</em> or
 <em>Larger</em>. It changes lumap's own windows; the picture on the wall stays as it is. Every control has
 a name that a screen reader (Narrator on Windows) can read.</p>
-<p>In Settings, choose Compact or Comfortable under Row spacing. Comfortable gives controls more
-room without changing the size of the projected image. Turn on Reduce motion to keep the
-library previews still and stop interface transitions. The show keeps playing.</p>
+<p>Under <em>Row spacing</em>, <em>Comfortable</em> gives controls more room than <em>Compact</em>. Tick <em>Reduce motion</em> to
+keep the library previews still and stop the panels from sliding. The show keeps playing.</p>
 <h2 id="where-ffmpeg-comes-from">Where ffmpeg comes from <a class="heading-link" href="#where-ffmpeg-comes-from" aria-label="Link to: Where ffmpeg comes from"><span aria-hidden="true">#</span></a></h2>
-<p>Video needs <code>ffmpeg</code> and <code>ffprobe</code>. lumap looks, in order, at the ffmpeg path in the settings
-(the <code>LUMAP_FFMPEG</code> environment variable; <code>LUMAP_FFPROBE</code> names ffprobe separately), then at
-<code>ffmpeg\ffmpeg.exe</code> or <code>ffmpeg.exe</code> beside its own executable (the copy the Windows installer
-ships), then at the PATH. The show <a class="term" data-term="inspector" href="window.html#design">inspector</a> says which one is in use. The bundled copy is an
-LGPL build; its licence and origin are in <code>ffmpeg\LICENSE.txt</code> and <code>ffmpeg\VERSION.txt</code> next
-to it.</p>
-<p>To use a copy of your own, open <em>Menu ▸ Settings…</em> and type its place in <em>ffmpeg path</em>, or press <em>Browse…</em>
-beside it (a screen reader says <em>Browse ffmpeg path</em>).</p>
+<p>ffmpeg is the free program lumap uses to play films. Songs, cameras and recording need it too. The
+Windows installer puts a copy beside lumap, so there is nothing to do.</p>
+<p><strong>Settings &gt; Video</strong> says whether lumap found it and which copy is in use: <em>ffmpeg found (bundled with
+lumap): video plays.</em> or <em>ffmpeg not found: video cannot play.</em> To use a copy of your own, type its
+place in <em>ffmpeg path</em>, or press <em>Browse…</em> beside it.</p>
+<p>lumap looks in this order:</p>
+<ol>
+<li>the <em>ffmpeg path</em> setting, or the <code>LUMAP_FFMPEG</code> environment variable (<code>LUMAP_FFPROBE</code> names
+ffprobe, the part that reads a film's length and size);</li>
+<li><code>ffmpeg\ffmpeg.exe</code>, then <code>ffmpeg.exe</code>, beside lumap;</li>
+<li>the PATH, the list of folders where Windows looks for programs.</li>
+</ol>
+<p>The licence of the copy that comes with lumap is in <code>ffmpeg\LICENSE.txt</code>, and where it is from is in
+<code>ffmpeg\VERSION.txt</code>.</p>
 <h2 id="updates">Updates <a class="heading-link" href="#updates" aria-label="Link to: Updates"><span aria-hidden="true">#</span></a></h2>
-<p>Once a day, and never while <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> is on or an output window is open, lumap asks GitHub
-whether a newer release exists. <em>Updates</em> under <em>Menu ▸ Settings… ▸ Keeping lumap current</em>
-decides what happens next: <em>Download automatically</em> (the default) fetches the installer in the
-background and offers <em>Install and restart</em> once lumap has checked that the download is complete and
-is ours; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
-(manual only)</em> never looks by itself. <em>Check for updates</em> asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
-again. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
-builds (any version that is not <code>x.y.z</code>) do not update. Downloads live in
-<code>%LOCALAPPDATA%\lumap\updates</code>.</p>
+<p>Once a day lumap asks GitHub, where it is published, whether a newer version exists. It does not ask
+while a show runs or a projector window is open, unless the wall has only shown its <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a>
+for a while. <em>Updates</em>, under <strong>Settings &gt; Keeping lumap current</strong>, decides what happens next:</p>
+<ul>
+<li><em>Download automatically</em> (the default) fetches the installer in the background, and then offers
+<em>Install and restart</em>.</li>
+<li><em>Notify only</em> shows a line in the status bar and downloads only when you press <em>Download</em>.</li>
+<li><em>Off (manual only)</em> never looks by itself.</li>
+</ul>
+<p><em>Check for updates</em>, there and in <strong>Menu</strong>, asks at once. <em>Later</em> keeps the offer quiet for a day.
+<em>Skip</em> leaves that version out until you press <em>Check for updates</em>.</p>
+<p>Installing always asks. lumap saves, closes, the installer replaces it and lumap opens again. That is
+why <em>Install and restart</em> is greyed out during a show, while a recording runs and while a projector
+window is open; rest the pointer on it to see which.</p>
+<p>lumap downloads only from its own releases on GitHub, over https, into
+<code>%LOCALAPPDATA%\lumap\updates</code>. It checks each installer against the SHA-256 file that comes with the
+release, which proves that the download arrived whole. It does not prove who made it: the installer
+is not signed, so your trust rests on GitHub and on the lumap repository. A version somebody built
+from the source with a number that is not <code>x.y.z</code> does not update.</p>
+<h2 id="one-lumap-at-a-time">One lumap at a time <a class="heading-link" href="#one-lumap-at-a-time" aria-label="Link to: One lumap at a time"><span aria-hidden="true">#</span></a></h2>
+<p>Only one lumap runs on a computer at a time, so two never fight over the projectors. If you start a
+second one, it says <em>lumap is open already on this computer, so this second one has closed</em>. Use the
+window that is open.</p>
+<p>Double-click a show file while lumap is open and the open lumap comes forward and opens it. You are
+asked first about unsaved changes. While a show runs or a projector window is open, or while lumap
+waits for your answer to a question, the show is not opened and a message says why. A show given as a
+network path, such as <code>\\server\share</code>, is never opened this way: use <strong>Menu &gt; Open…</strong>.</p>
+<p>The commands that open no window (<code>lumap render</code>, <code>validate</code>, <code>migrate</code>, <code>new</code>) run beside an open
+lumap. A lumap started with another <code>LUMAP_CONFIG_DIR</code> counts as one of its own, and on Windows takes
+no show from a double-click when that folder is outside your user folder.</p>
+<h2 id="the-settings-file">The settings file <a class="heading-link" href="#the-settings-file" aria-label="Link to: The settings file"><span aria-hidden="true">#</span></a></h2>
+<p>You never need this file, but it is there: <code>settings.toml</code> in <code>%APPDATA%\lumap</code> on Windows
+(<code>LUMAP_CONFIG_DIR</code> names another folder).</p>
+<ul>
+<li>A value that cannot be read goes back alone. The other settings keep theirs, and the status bar
+names the ones that went back. The old file is kept beside it first, as <code>settings.bad.toml</code>, then
+<code>settings.bad.2.toml</code> and so on, the newest five.</li>
+<li>Where a wrong guess could cost you something, lumap takes the careful choice: updates are only
+offered, recording is off, the camera dot shows, the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> is off, the phone remote is off, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>
+listens on this computer only, and closing during a show asks first. When the day's Claude spending
+cannot be read, nothing more is spent before midnight.</li>
+<li>A file that makes no sense at all is kept aside whole the same way, and lumap starts on the
+careful side.</li>
+<li>A file another program is holding (a virus scanner or a backup, say) is tried again for about a
+second. If it still cannot be opened, lumap uses the careful settings for that run and writes
+nothing over the file, so the next start reads it again.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -236,7 +360,7 @@ builds (any version that is not <code>x.y.z</code>) do not update. Downloads liv
             <a class="prev" rel="prev" href="wall-sim.html"><span>Previous</span>Wall Sim</a>
             <a class="next" rel="next" href="../rig/projectors.html"><span>Next</span>Projectors and displays</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

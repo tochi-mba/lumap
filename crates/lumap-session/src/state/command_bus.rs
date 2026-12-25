@@ -2,16 +2,16 @@
 //! policy, hardware busy guards, dry-run validation, camera-privacy audit trail, and event stream.
 
 use super::{Editor, Selection};
-use lumap_control::lab::Action;
+use lumap_control::lab::{Action, Pattern};
 use lumap_core::command::{
     Actor, Command, CommandEnvelope, CommandEvent, CommandMeta, CommandOutcome, LivePolicy, Risk,
 };
 use lumap_core::companion::{CompanionCommand, CompanionMood};
 use lumap_core::looks;
 use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::project::Overlay;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
-use std::sync::Arc;
 use std::time::Instant;
 
 #[path = "command_bus_tonight.rs"]
@@ -55,8 +55,18 @@ pub struct CommandBus {
     pub guest_cooldown: lumap_core::companion::rights::GuestCooldown,
     /// Optional local Unix seconds override for deterministic tests.
     pub clock_override_local_secs: Option<i64>,
-    pub(super) approved_once: Option<String>,
+    /// What the companion asked first and is waiting for a yes on (see `companion_rights`).
+    pub companion_ask: Option<super::companion_rights::CompanionAsk>,
+    /// The id the last question was given (`CompanionAsk::id`).
+    pub(super) next_ask_id: u64,
+    /// Who sent each message waiting in `companion.tell.for_copilot`, oldest first.
+    pub(super) copilot_askers: VecDeque<super::companion_rights::CopilotAsk>,
+    pub(super) approved_once: Option<(String, super::copilot_card::YesFrom)>,
     pub(super) synced_tell_turns: HashSet<u64>,
+    /// OSC messages received and not yet run: a frame runs at most `OSC_PER_FRAME` of them.
+    pub(super) osc_waiting: VecDeque<ParamPatch>,
+    /// How many times a command copied the whole show to undo it later (companion only).
+    show_copies: u64,
     next_tonight_id: u64,
     next_seq: u64,
 }
@@ -66,6 +76,19 @@ impl CommandBus {
     #[must_use]
     pub fn recent_audit(&self) -> &VecDeque<AuditEntry> {
         &self.audit
+    }
+
+    /// How many times a command has copied the whole show so the companion's change can be
+    /// undone tonight. Only a command the companion sends makes a copy.
+    #[must_use]
+    pub fn show_copies(&self) -> u64 {
+        self.show_copies
+    }
+
+    /// OSC messages received and waiting for a later frame.
+    #[must_use]
+    pub fn osc_waiting(&self) -> usize {
+        self.osc_waiting.len()
     }
 
     /// Drains pending command broadcast events.
@@ -163,6 +186,19 @@ impl LiveRule {
     }
 }
 
+/// The rule of putting a pattern up on `projector`, or of taking it down (`clear`): which pattern
+/// makes no difference to when one may go up, and taking one down is always allowed (the rule
+/// of `SetOverlay` with none).
+fn pattern_rule(projector: &str, clear: bool) -> LiveRule {
+    LiveRule::of(
+        &Command::SetOverlay {
+            output: projector.to_string(),
+            overlay: (!clear).then_some(Overlay::Grid),
+        }
+        .meta(),
+    )
+}
+
 /// The rule of each action (`lumap --lab`). Exhaustive over every `Action` variant with no
 /// catch-all, so a new action has to say which rule it keeps. One that a [`Command`] also does
 /// keeps that command's, and never has a rule of its own here.
@@ -184,6 +220,10 @@ fn lab_rule(action: &Action) -> LiveRule {
         Action::AddSurface { projector, .. } => like(Command::AddSurface {
             output: projector.clone(),
         }),
+        Action::MapRoom { projector, .. } => like(Command::MapRoom {
+            projector: projector.clone(),
+            leave_out: Vec::new(),
+        }),
         Action::RenameSurface { surface, name } => like(Command::RenameSurface {
             old: surface.clone(),
             new: name.clone(),
@@ -192,12 +232,11 @@ fn lab_rule(action: &Action) -> LiveRule {
             look: look.clone(),
             surface: surface.clone(),
         }),
-        // Which pattern makes no difference to when one may go up.
-        Action::Overlay { projector, .. } | Action::ShowPattern { projector, .. } => {
-            like(Command::SetOverlay {
-                output: projector.clone(),
-                overlay: None,
-            })
+        Action::Overlay { projector, overlay } => {
+            pattern_rule(projector, matches!(overlay.as_deref(), None | Some("off" | "")))
+        }
+        Action::ShowPattern { projector, pattern } => {
+            pattern_rule(projector, matches!(pattern, Pattern::Clear))
         }
         Action::OpenWindow { projector } => like(Command::OpenWindow {
             output: projector.clone(),
@@ -290,7 +329,7 @@ impl Editor {
     #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch(&mut self, env: CommandEnvelope, now: f64) -> Result<CommandOutcome, String> {
         let meta = env.command.meta();
-        if !env.actor.allows_scope(meta.auth_scope) {
+        if !self.scope_allows(&env, &meta) {
             let msg = format!(
                 "{} is not authorized to invoke {}",
                 env.actor.label(),
@@ -307,7 +346,9 @@ impl Editor {
                 return Err(msg);
             }
         }
-        if meta.risk == Risk::HardwareOptical && self.scan_pattern.is_some() {
+        // A Set up tool is no scan: what starts takes it off.
+        let scanning = self.scan_pattern.is_some() && !self.tool_stage_active();
+        if meta.risk == Risk::HardwareOptical && scanning {
             let msg = "a room scan is already running".to_string();
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
@@ -340,22 +381,27 @@ impl Editor {
             });
         }
 
-        let before_proj = Arc::new(self.project.clone());
-        let before_undo_len = self.history.undo_len();
-        let runtime_snap = self.capture_runtime_snap();
+        // Only the companion's changes are kept to undo tonight, so only its commands pay for a
+        // copy of the whole show: OSC, MIDI and the rest run many times a second.
+        let before = matches!(env.actor, Actor::Companion(_)).then(|| self.companion_before());
+        let was = self.value_sent(&env);
         let outcome = self.execute_command(&env, &meta, now);
         match &outcome {
             Ok(out) => {
-                self.record_companion_dispatch_tonight(
-                    &env,
-                    &meta.says,
-                    out.message.as_deref(),
-                    before_proj,
-                    before_undo_len,
-                    runtime_snap,
-                );
+                if let Some(before) = before {
+                    self.record_companion_dispatch_tonight(
+                        &env,
+                        &meta.says,
+                        out.message.as_deref(),
+                        before,
+                    );
+                }
                 self.bus.record(&env, &meta, true, out.message.clone());
                 if env.actor != Actor::Rule {
+                    if meta.risk != Risk::ReadOnly {
+                        self.note_live_touch();
+                        self.note_person(&env, was.as_ref());
+                    }
                     self.invalidate_rule_holds_for_command(&env.command);
                     if by_hand {
                         self.take_over(&format!("{} by {}", meta.id, env.actor.label()));
@@ -395,14 +441,7 @@ impl Editor {
                         | Actor::Mcp
                         | Actor::Assistant
                 ) || self.show_mode
-                    || address.starts_with("/cue/")
-                    || address.starts_with("/ambient/")
-                    || address.starts_with("/game/")
-                    || address.starts_with("/lightbar/")
-                    || address.starts_with("/companion/")
-                    || address.starts_with("/notify")
-                    || address.starts_with("/record/")
-                    || address.starts_with("/paint/");
+                    || super::control::is_never_an_edit(&address);
                 if by_controller && !edits {
                     changed = self.handle_control(
                         &ParamPatch {
@@ -412,11 +451,11 @@ impl Editor {
                         now,
                     );
                     if !changed {
-                        return Err(format!("Refused {address}"));
+                        return Err(self.refusal_for(&address, "Refused"));
                     }
                 } else {
                     if !self.set_param(&address, value) {
-                        return Err(format!("Unknown parameter {address}"));
+                        return Err(self.refusal_for(&address, "Unknown parameter"));
                     }
                     self.commit();
                 }
@@ -443,21 +482,14 @@ impl Editor {
             }
             Command::StopShow => self.cue_stop(),
             Command::StoreCue { name, fade_seconds } => {
-                let id = self.store_cue(&name, fade_seconds);
-                message = Some(id);
+                message = Some(self.store_cue(&name, fade_seconds));
             }
-            Command::ToggleBlackout => {
-                changed = self.toggle_blackout(now);
-            }
+            Command::ToggleBlackout => changed = self.toggle_blackout(now),
             Command::Identify => {
                 self.identify(Instant::now());
             }
-            Command::SetWallHeld { held } => {
-                self.set_wall_held(held);
-            }
-            Command::PushToWall => {
-                self.push_to_wall();
-            }
+            Command::SetWallHeld { held } => self.set_wall_held(held),
+            Command::PushToWall => self.push_to_wall(),
             Command::GoLive => {
                 self.enter_show_mode();
             }
@@ -495,7 +527,7 @@ impl Editor {
                 }
             }
             Command::ToggleGameMode { enabled } => {
-                changed = self.toggle_game_mode(enabled);
+                (changed, message) = self.game_mode_command(enabled, env.actor);
             }
             Command::SetCompanionEnabled { enabled } => {
                 changed = self.apply_companion_command(CompanionCommand::SetEnabled(enabled));
@@ -617,12 +649,14 @@ impl Editor {
                 changed = false;
             }
             Command::AddSurface { output } => {
-                let id = self.add_surface_named(&output, None, None, true)?;
-                message = Some(id);
+                message = Some(self.add_surface_named(&output, None, None, true)?);
             }
+            Command::MapRoom {
+                projector: only,
+                leave_out: out,
+            } => message = Some(crate::scan::map_room::command(self, only.as_deref(), &out)?),
             Command::RenameSurface { old, new } => {
-                let renamed = self.rename_surface_live(&old, &new, true)?;
-                message = Some(renamed);
+                message = Some(self.rename_surface_live(&old, &new, true)?);
             }
             Command::SetSurfaceNicknames { surface, nicknames } => {
                 self.set_surface_nicknames(&surface, &nicknames)?;
@@ -659,8 +693,16 @@ impl Editor {
                 self.reload_sources();
             }
             Command::SetOverlay { output, overlay } => {
-                if !self.set_overlay(&output, overlay) {
+                let Some(now) = self.project.output(&output).map(|o| o.overlay) else {
                     return Err(format!("Could not set overlay on {output}"));
+                };
+                if now != overlay && !self.set_overlay(&output, overlay) {
+                    // A show locks edits. Taking a pattern down is not an edit of the show: it
+                    // gives the wall back to it, so it is done all the same, with no undo step.
+                    match (overlay, self.project.output_mut(&output)) {
+                        (None, Some(o)) => o.overlay = None,
+                        _ => return Err(format!("Could not set overlay on {output}")),
+                    }
                 }
             }
             Command::OpenWindow { output } => {
@@ -717,6 +759,7 @@ impl Editor {
 mod tests {
     use super::*;
     use lumap_core::project::demo_project;
+    use std::sync::Arc;
 
     #[test]
     fn command_bus_parity_across_actors_and_dry_run_audit() {

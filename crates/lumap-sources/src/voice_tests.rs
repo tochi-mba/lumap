@@ -77,16 +77,66 @@ fn empty_say_stops_playback_and_windows_cancel_cleans_up_wav() {
 
     let wav = dir.path().join("voice-99.wav");
     write_test_wav(&wav, 16_000, &vec![1000; 800]).unwrap();
-    let pending = Arc::new(Mutex::new(HashMap::new()));
+    let pending = Arc::new(Mutex::new(std::collections::HashMap::new()));
     pending.lock().unwrap().insert(
         99,
-        PendingWav {
+        windows::PendingWav {
             path: wav.clone(),
             cancelled: true,
         },
     );
-    let (tx, rx) = channel();
-    read_windows_stdout(std::io::Cursor::new(b"99\n"), &pending, &tx);
+    let (tx, rx) = std::sync::mpsc::channel();
+    windows::settle(99, Ok("99\n".into()), &pending, &tx);
     assert!(!wav.exists(), "cancelled wav must be removed");
     assert!(rx.try_recv().is_err(), "cancelled id must not emit error");
+}
+
+#[test]
+fn companion_speech_plays_through_the_mixer_decoded_in_process() {
+    // The decoder `VoicePlayer::system` gives its mixer: no `ffmpeg`, so no child to wait for.
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+    let mixer = Arc::new(MixedAudioOut::headless(Arc::new(decode_wav_file)));
+    let mut player = VoicePlayer::new(
+        Box::new(FakeSpeaker::new(dir.path().to_path_buf(), Arc::clone(&log))),
+        mixer.clone(),
+        dir.path().to_path_buf(),
+    );
+    player.say("Hello from the wall.");
+    let tick = player.tick();
+    assert!(tick.speaking);
+    assert_eq!(
+        player.status_warning(),
+        None,
+        "the fake speaker's WAV decodes"
+    );
+    assert!(player.ducking(), "songs duck under the voice as before");
+    assert_eq!(mixer.active_channels(), 1);
+    let heard = mixer.render_block(4_800);
+    assert!(
+        heard.iter().any(|&s| s.unsigned_abs() > 1_000),
+        "the voice is heard"
+    );
+    player.say("");
+    assert!(!player.is_speaking(), "hush still stops it at once");
+}
+
+#[test]
+fn a_pcm_wav_decodes_to_48k_stereo_and_anything_else_is_refused_without_ffmpeg() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("line.wav");
+    write_test_wav(&wav, 16_000, &vec![4_000; 1_600]).unwrap();
+    let clip = decode_wav_file(&wav).unwrap();
+    assert_eq!(clip.frames(), 4_800, "0.1 s at 16 kHz is 0.1 s at 48 kHz");
+    let want = 4_000.0 / 32_768.0;
+    assert!(clip.samples.iter().all(|&s| (s - want).abs() < 1e-4));
+
+    let not_wav = dir.path().join("line.mp3");
+    std::fs::write(
+        &not_wav,
+        b"ID3\x04\0\0\0\0\0\0 not a wave at all, padded out",
+    )
+    .unwrap();
+    assert!(decode_wav_file(&not_wav).is_err());
+    assert!(decode_wav_file(&dir.path().join("missing.wav")).is_err());
 }

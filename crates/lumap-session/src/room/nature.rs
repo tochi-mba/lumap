@@ -1,5 +1,5 @@
 //! The physics and nature room effects (Cascade and pool, Bioluminescent overgrowth, Room wave
-//! tank, Perching fireflies) on a room source's render thread: each keeps its simulation and
+//! tank, Perching fireflies, Snow that settles) on a room source's render thread: each keeps its simulation and
 //! the scan's [`RoomFields`] it was made from, and is fed the room's live signals every frame.
 //!
 //! The simulations themselves are in `lumap_vision::room_fx`. They run from the scan alone; the
@@ -10,7 +10,9 @@
 use super::{fields, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
-use lumap_vision::room_fx::{self, AcousticRipples, Drive, Fireflies, ShadowVines, Waterfall};
+use lumap_vision::room_fx::{
+    self, AcousticRipples, Drive, Fireflies, ShadowVines, Snowfall, Waterfall,
+};
 use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
 
@@ -20,6 +22,7 @@ enum Sim {
     Vines(ShadowVines),
     Ripples(AcousticRipples),
     Fireflies(Fireflies),
+    Snow(Snowfall),
 }
 
 /// A running physics and nature effect.
@@ -45,6 +48,7 @@ pub(super) fn owns(effect: RoomEffect) -> bool {
             | RoomEffect::ShadowVines
             | RoomEffect::AcousticRipples
             | RoomEffect::Fireflies
+            | RoomEffect::Snow
     )
 }
 
@@ -61,6 +65,7 @@ fn blank(size: (u32, u32)) -> RoomFields {
         photo: &Rgba::new(0, 0),
         blur: None,
         projector_per_px: 1.0,
+        reach: None,
     })
 }
 
@@ -70,6 +75,7 @@ impl Nature {
             RoomEffect::Waterfall => Sim::Waterfall(Waterfall::new(&fields, 0x5eed_0001)),
             RoomEffect::ShadowVines => Sim::Vines(ShadowVines::new(&fields, 0x5eed_0002)),
             RoomEffect::AcousticRipples => Sim::Ripples(AcousticRipples::new(&fields, 0x5eed_0003)),
+            RoomEffect::Snow => Sim::Snow(Snowfall::new(&fields, 0x5eed_0005)),
             _ => Sim::Fireflies(Fireflies::new(&fields, 0x5eed_0004)),
         };
         Self {
@@ -85,15 +91,28 @@ impl Nature {
             Sim::Vines(s) => s.step(drive, dt),
             Sim::Ripples(s) => s.step(drive, dt),
             Sim::Fireflies(s) => s.step(drive, dt),
+            Sim::Snow(s) => s.step(drive, dt),
         }
     }
 
-    fn render(&self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
-        match &self.sim {
+    /// The lamps something happened to since the last frame, a bit each.
+    fn touches(&mut self) -> u32 {
+        match &mut self.sim {
+            Sim::Waterfall(s) => s.take_touches(),
+            Sim::Vines(s) => s.take_touches(),
+            Sim::Ripples(s) => s.take_touches(),
+            Sim::Snow(s) => s.take_touches(),
+            Sim::Fireflies(_) => 0,
+        }
+    }
+
+    fn render(&mut self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
+        match &mut self.sim {
             Sim::Waterfall(s) => s.render(out, color, drive),
             Sim::Vines(s) => s.render(out, color, drive),
             Sim::Ripples(s) => s.render(out, color, drive),
             Sim::Fireflies(s) => s.render(out, color, drive),
+            Sim::Snow(s) => s.render(out, color, drive),
         }
     }
 }
@@ -139,9 +158,17 @@ pub(super) fn render(
         lamps: lamps.collect(),
         trigger: signals.trigger_pulse.max(signals.trigger_held),
         audio: signals.audio_drive(react),
-        beat: signals.beat_pulse * react,
+        // The wave tank's drop is as big as the beat that brings it. A press brings one as big
+        // as the biggest, in silence too.
+        beat: if signals.called && look.effect == RoomEffect::AcousticRipples {
+            1.0
+        } else {
+            signals.beat_pulse * react
+        },
+        raw_beat: signals.raw_beat(react),
         intensity: look.tuning.intensity,
         respect_clutter: look.tuning.respect_clutter,
+        real_dt: Some(dt as f32),
     };
     let pace = if look.speed.is_finite() {
         f64::from(look.speed.max(0.0))
@@ -149,6 +176,8 @@ pub(super) fn render(
         0.0
     };
     nature.step(&drive, (dt * pace) as f32);
+    // A splash or a gust from a lamp taps that lamp, as a Tesla arc does.
+    super::light_fx::strike(nature.touches());
     nature.render(out, look.color, &drive);
     room_fx::apply_clutter_mask(out, &fields, look.tuning.respect_clutter);
 }
@@ -162,11 +191,12 @@ mod tests {
     use lumap_core::project::SourceKind;
     use lumap_vision::room_features::{FeatureKind, RoomFeature};
 
-    const NATURE: [RoomEffect; 4] = [
+    const NATURE: [RoomEffect; 5] = [
         RoomEffect::Waterfall,
         RoomEffect::ShadowVines,
         RoomEffect::AcousticRipples,
         RoomEffect::Fireflies,
+        RoomEffect::Snow,
     ];
 
     fn kind(effect: RoomEffect, tuning: RoomTuning) -> SourceKind {
@@ -211,7 +241,7 @@ mod tests {
             );
             assert!(state.nature.as_ref().is_some_and(|n| n.effect == effect));
         }
-        assert!(!owns(RoomEffect::Snow) && !owns(RoomEffect::Trace));
+        assert!(!owns(RoomEffect::Bounce) && !owns(RoomEffect::Trace));
     }
 
     #[test]

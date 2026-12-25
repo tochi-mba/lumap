@@ -237,6 +237,7 @@ pub fn learn_presets(project: &Project) -> Vec<LearnPreset> {
         LearnPreset::new("Ambient sound level", "/ambient/sound_level", Fader),
         LearnPreset::new("Ambient on or away", "/ambient/toggle", Button),
         LearnPreset::new("Record on or off", "/record/toggle", Button),
+        LearnPreset::new("Big moment now", "/show/moment", Button),
     ];
     for cue in &project.cues {
         let title = if cue.name.is_empty() {

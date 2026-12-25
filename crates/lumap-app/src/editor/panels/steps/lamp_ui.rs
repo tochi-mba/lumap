@@ -4,7 +4,7 @@
 //! the motor, pulse-rate and flash lab.
 
 use super::super::super::Editor;
-use super::super::Actions;
+use super::super::{missing, Actions};
 use eframe::egui::{self, RichText};
 use lumap_core::game::{
     day_cycle_rgb, eval_light_bridge, BridgeReadiness, LampEffect, RumblePulse, MAX_RATE_HZ,
@@ -269,7 +269,7 @@ pub fn linked_lamps(editor: &Editor) -> Option<String> {
         return None;
     }
     let lamps = editor.room_lamps();
-    let reached = |l: &&RoomLamp| l.here && BridgeReadiness::of(true, l.place.as_ref()).is_ready();
+    let reached = |l: &&RoomLamp| l.here && BridgeReadiness::of(true, l.at.as_ref()).is_ready();
     let (linked, others): (Vec<&RoomLamp>, Vec<&RoomLamp>) = lamps.iter().partition(reached);
     let names = |lamps: &[&RoomLamp]| -> String {
         listed(&lamps.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())
@@ -318,8 +318,8 @@ fn bridge_rows(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
              steady ambient shade."
             .to_string(),
         BridgeReadiness::NotLocated | BridgeReadiness::ControllerOff => "Locate the controller \
-             with the camera so projector light can enter and leave it. Until then the lamp \
-             glows the steady ambient shade."
+             with the camera, or place it yourself, so projector light can enter and leave it. \
+             Until then the lamp glows the steady ambient shade."
             .to_string(),
     });
     ui.label(RichText::new(note).weak().small());
@@ -562,6 +562,11 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                     }
                 }
             });
+            if editor.project.game.vibration {
+                missing::blackout(ui, editor, "feel these");
+            } else {
+                missing::vibration(ui, editor, "feel these");
+            }
 
             ui.separator();
             let mut flash_on = editor.project.game.lightbar.flash_on;

@@ -15,6 +15,7 @@ use super::sync::{self, thumbnail, Watch};
 use crate::camera::{self, CameraHub};
 use crate::state::Editor;
 use careful::Care;
+use lumap_core::camview::CameraView;
 use lumap_sources::Frame;
 use lumap_vision::graycode::{Decoder, GrayCode, PatternFrame};
 use lumap_vision::{Gray, Rgba};
@@ -162,7 +163,8 @@ type WorkerResult = Result<Finished, String>;
 
 /// A worker's answer.
 enum Finished {
-    Scan(Box<ScanData>),
+    /// A new scan, and whether too little was read to say where the projector's light ends.
+    Scan(Box<ScanData>, bool),
     /// A drift check, with what the extra cameras read of the projector (its coarse stripes).
     Drift(DriftReport, super::multicam::AuxViews),
 }
@@ -173,6 +175,10 @@ pub struct ScanSession {
     /// What it is for.
     pub kind: Kind,
     camera: String,
+    /// How the camera's picture was set upright when the projector being photographed began,
+    /// and the size of the picture the camera itself sends: every photo of it is taken so, also
+    /// when the show turns the camera meanwhile. The scan is turned once it is taken.
+    upright: (CameraView, Option<(u32, u32)>),
     projectors: Vec<(String, u32, u32)>,
     current: usize,
     code: Option<GrayCode>,
@@ -257,17 +263,30 @@ pub struct ScanSession {
     preview: Option<super::preview::Preview>,
     /// What the sheet tells of this projector's scan.
     story: story::Story,
+    /// The projector's light, turned down when it burns the camera's picture.
+    dimming: dimming::Dimming,
+    /// The camera's focus and exposure, held for the scan.
+    camera_set: camera_set::CameraSet,
+    /// The photos, when they are kept.
+    taping: taping::Taping,
     workers: Vec<Receiver<WorkerResult>>,
     purpose: Purpose,
     scans: Vec<ScanData>,
     rematches: Option<Vec<super::rematch::RematchPlan>>,
+    /// Whether the new scans are being compared with the show's (see `compare`).
+    comparing: compare::Comparing,
     reviewed: bool,
+    /// What taking the scans in did to the surfaces, in words.
+    told: String,
     drifts: Vec<DriftReport>,
     /// Projectors that could not be scanned, and why.
     problems: Vec<String>,
     restore_open: Vec<String>,
     phase: Phase,
     root: PathBuf,
+    /// The folders beside the projectors' own where this scan's new scans are written until
+    /// they are taken into the show (`adopt`). Whatever is left of them goes with the session.
+    staged: Vec<PathBuf>,
     /// The extra cameras watching with the main one (none on a one-camera rig).
     extras: super::extra_cams::ExtraCams,
     /// What the extra cameras have photographed of the projector being scanned.
@@ -304,6 +323,7 @@ impl ScanSession {
         Self {
             kind,
             camera: camera.to_string(),
+            upright: (lumap_sources::live_input::camera::view_of(camera), None),
             projectors,
             current: 0,
             code: None,
@@ -352,16 +372,22 @@ impl ScanSession {
             last_pattern: None,
             preview: None,
             story: story::Story::default(),
+            dimming: dimming::Dimming::default(),
+            camera_set: camera_set::CameraSet::default(),
+            taping: taping::Taping::default(),
             workers: Vec::new(),
             purpose: Purpose::Room,
             scans: Vec::new(),
             rematches: None,
+            comparing: compare::Comparing::No,
             reviewed: false,
+            told: String::new(),
             drifts: Vec::new(),
             problems: Vec::new(),
             restore_open: editor.open_outputs.clone(),
             phase,
             root,
+            staged: Vec::new(),
             extras: super::extra_cams::ExtraCams::new(
                 editor
                     .project
@@ -437,6 +463,8 @@ impl ScanSession {
             self.shown = false;
             self.framing = None;
             self.preview = None;
+            self.dimming.again();
+            self.set_camera_again();
         }
     }
 
@@ -465,6 +493,18 @@ impl ScanSession {
     #[doc(hidden)]
     pub fn set_done_for_test(&mut self) {
         self.phase = Phase::Done;
+    }
+
+    /// Lands `scan` as this session's finished new scan, written beside the show's own as a
+    /// real one is and not taken in yet, for headless tests of what taking it in does.
+    #[doc(hidden)]
+    pub fn land_for_test(&mut self, mut scan: ScanData) -> Result<(), String> {
+        scan.folder = super::folders::staging(&self.root.join(&scan.projector));
+        scan.save(&scan.camera_photo())?;
+        self.staged.push(scan.folder.clone());
+        self.scans.push(scan);
+        self.phase = Phase::Done;
+        Ok(())
     }
 
     /// Scans with the camera as it is, problems and all.
@@ -530,10 +570,46 @@ impl ScanSession {
 
     /// Stops it, putting the projectors back the way they were.
     pub fn cancel(&mut self, editor: &mut Editor) {
+        if self.comparing() {
+            self.reject();
+            return;
+        }
         if !self.finished() {
             self.phase = Phase::Cancelled;
         }
+        if self.phase == Phase::Cancelled {
+            self.discard_staged();
+        }
         self.restore(editor);
+    }
+
+    /// Puts the new scan away without taking it into the show: every projector keeps the scan
+    /// it had, on disk and in the show. Only a finished room scan not taken in yet.
+    pub fn reject(&mut self) {
+        let nothing = self.scans.is_empty() && !self.comparing();
+        if self.phase != Phase::Done || self.purpose != Purpose::Room || nothing {
+            return;
+        }
+        self.scans.clear();
+        self.comparing = compare::Comparing::No;
+        self.rematches = None;
+        self.discard_staged();
+        self.phase = Phase::Cancelled;
+    }
+
+    /// Removes the folders this scan's new scans were written in that were not put in place
+    /// of a projector's own (a scan put in place is no longer there), and the photos being
+    /// kept.
+    fn discard_staged(&mut self) {
+        self.tape_gone();
+        for staged in &self.staged {
+            if let Err(e) = super::folders::remove_inside(staged, &self.root) {
+                log::warn!(
+                    "a scan that was not kept stays at {}: {e}",
+                    staged.display()
+                );
+            }
+        }
     }
 
     fn code_for(&self, w: u32, h: u32) -> GrayCode {
@@ -546,30 +622,62 @@ impl ScanSession {
 
     fn fail(&mut self, editor: &mut Editor, why: &str) {
         self.phase = Phase::Failed(why.to_string());
+        self.discard_staged();
         self.restore(editor);
     }
 
     fn restore(&mut self, editor: &mut Editor) {
+        self.camera_set.give_back();
+        if self.rereading() {
+            // It lit no wall and opened no window: whatever is up is somebody else's.
+            return;
+        }
         editor.scan_pattern = None;
         editor.open_outputs.clone_from(&self.restore_open);
     }
 }
 
+impl Drop for ScanSession {
+    /// A scan put away, or replaced by the next, takes the new scans nobody took in with it.
+    fn drop(&mut self) {
+        self.discard_staged();
+    }
+}
+
 #[path = "adopt.rs"]
 mod adopt;
+pub use adopt::viewpoints_left;
+#[path = "camera_set.rs"]
+mod camera_set;
+pub use camera_set::longest_to_set_camera;
 #[path = "careful.rs"]
 pub mod careful;
 #[path = "checks.rs"]
 mod checks;
+#[path = "compare.rs"]
+mod compare;
+#[path = "dimming.rs"]
+mod dimming;
+#[path = "how_long.rs"]
+pub mod how_long;
 #[path = "session_tick.rs"]
 mod session_tick;
 #[path = "story.rs"]
 pub mod story;
+#[path = "taping.rs"]
+mod taping;
+pub use taping::{Keeping, SHOW_RUNNING as REREAD_IN_SHOW};
 #[path = "verify.rs"]
 mod verify;
 #[path = "workers.rs"]
 mod workers;
 
+#[cfg(test)]
+#[path = "again_tests.rs"]
+mod again_tests;
+#[cfg(test)]
+#[path = "keep_tests.rs"]
+mod keep_tests;
 #[cfg(test)]
 #[path = "session_more_tests.rs"]
 mod more_tests;
@@ -577,5 +685,20 @@ mod more_tests;
 #[path = "session_multicam_tests.rs"]
 mod multicam_tests;
 #[cfg(test)]
+#[path = "save_as_tests.rs"]
+mod save_as_tests;
+#[cfg(test)]
+#[path = "takes_tests.rs"]
+mod takes_tests;
+#[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "turn_run_tests.rs"]
+mod turn_run_tests;
+#[cfg(test)]
+#[path = "unused_back_tests.rs"]
+mod unused_back_tests;
+#[cfg(test)]
+#[path = "unused_tests.rs"]
+pub(crate) mod unused_tests;

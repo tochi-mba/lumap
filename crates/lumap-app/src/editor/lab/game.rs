@@ -256,6 +256,7 @@ pub(super) fn lamps_json(e: &Editor) -> Value {
             "here": l.here,
             "rgb": l.rgb,
             "location": l.place,
+            "stands": l.stands.words(),
         })
     });
     Value::Array(lamps.collect())

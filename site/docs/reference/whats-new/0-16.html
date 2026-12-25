@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../../get-started/window.html">The window</a></li>
             <li><a href="../../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../../design/library.html">The content library</a></li>
             <li><a href="../../design/media.html">Images, video and other content</a></li>
             <li><a href="../../design/looks.html">Looks</a></li>
+            <li><a href="../../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../../design/widgets.html">Widgets</a></li>
             <li><a href="../../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../../ambient/automations.html">Automations</a></li>
+            <li><a href="../../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../../perform/show-maker.html">The show maker</a></li>
             <li><a href="../../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../../perform/go-live.html">Go live</a></li>
+            <li><a href="../../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../../perform/party.html">A party right now</a></li>
             <li><a href="../../perform/setlists.html">Setlists</a></li>
             <li><a href="../../perform/recording.html">Record the show</a></li>
             <li><a href="../../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../osc.html">OSC addresses</a></li>
             <li><a href="../cli.html">Command line</a></li>
             <li><a href="../project-file.html">The project file</a></li>
-            <li><a href="../platforms.html">Platforms</a></li>
             <li><a href="../glossary.html">Glossary</a></li>
             <li><a href="../requirements.html">System requirements</a></li>
             <li><a href="../troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../../developers/game-kit.html">The game kit</a></li>
             <li><a href="../../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../../developers/film-kit.html">The film kit</a></li>
             <li><a href="../../developers/companion.html">The companion API</a></li>
             <li><a href="../../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../../developers/mcp.html">MCP</a></li>
             <li><a href="../../developers/lab.html">The lab</a></li>
+            <li><a href="../../developers/logs.html">The logs</a></li>
+            <li><a href="../../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -176,6 +193,7 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#from-nothing-to-a-glowing-wall-in-six-clicks">From nothing to a glowing wall in six clicks</a></li>
           <li class="level-2"><a href="#unified-studio-controls-across-all-five-workspaces">Unified Studio controls across all five workspaces</a></li>
           <li class="level-2"><a href="#a-clearer-safer-phone-remote">A clearer, safer phone remote</a></li>
           <li class="level-2"><a href="#cleaner-room-scans-walkaround-safety-and-private-companion-views">Cleaner room scans, walkaround safety, and private companion views</a></li>
@@ -185,6 +203,14 @@
           <li class="level-2"><a href="#light--set-up-last-light-borrow-a-colour--phones-as-players">Light &amp; Set up, Last Light, Borrow a Colour &amp; Phones as Players</a></li>
           <li class="level-2"><a href="#screen-sharing-phone-trackpad-known-phones--crowd-voting">Screen sharing, Phone Trackpad, Known Phones &amp; Crowd Voting</a></li>
           <li class="level-2"><a href="#hidden-strip-lights-unified-top-bar--snappier-companion">Hidden Strip Lights, unified top bar &amp; snappier Companion</a></li>
+          <li class="level-2"><a href="#make-a-film-for-the-room-and-bring-it-back">Make a film for the room, and bring it back</a></li>
+          <li class="level-2"><a href="#find-out-what-is-wrong-with-the-wall">Find out what is wrong with the wall</a></li>
+          <li class="level-2"><a href="#a-companion-you-can-lend-to-friends">A companion you can lend to friends</a></li>
+          <li class="level-2"><a href="#changes-by-hand-that-end-by-themselves">Changes by hand that end by themselves</a></li>
+          <li class="level-2"><a href="#quiet-hours-at-night">Quiet hours at night</a></li>
+          <li class="level-2"><a href="#also-new">Also new</a></li>
+          <li class="level-2"><a href="#no-private-message-on-the-wall-when-friends-are-round">No private message on the wall when friends are round</a></li>
+          <li class="level-2"><a href="#0161-seven-new-looks">0.16.1: seven new looks</a></li>
           <li class="level-2"><a href="#everything-else">Everything else</a></li>
         </ul>
       </nav>
@@ -192,6 +218,9 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../../docs.html">Docs</a></li><li><a href="../../../docs.html#reference">Reference</a></li><li aria-current="page">What's new in lumap 0.16</li></ol></nav>
 <h1 id="whats-new-in-lumap-016">What's new in lumap 0.16</h1>
 <p>A unified dark Studio visual refresh across every <a class="term" data-term="workspace" href="../../get-started/window.html#the-workspaces">workspace</a>, clearer phone remote controls, and instant reachability help when a phone cannot open the remote page.</p>
+<h2 id="from-nothing-to-a-glowing-wall-in-six-clicks">From nothing to a glowing wall in six clicks <a class="heading-link" href="#from-nothing-to-a-glowing-wall-in-six-clicks" aria-label="Link to: From nothing to a glowing wall in six clicks"><span aria-hidden="true">#</span></a></h2>
+<p>Open lumap for the first time and press <strong><a class="term" data-term="light-up-my-wall" href="../../get-started/first-light.html">Light up my wall</a></strong>. It lights your projector, looks at the wall through your camera, and lets you pick something beautiful that plays the moment you press it. The show is saved by itself. No camera, or no projector: it works without.
+<a href="../../get-started/first-light.html">Light up your wall</a></p>
 <h2 id="unified-studio-controls-across-all-five-workspaces">Unified Studio controls across all five workspaces <a class="heading-link" href="#unified-studio-controls-across-all-five-workspaces" aria-label="Link to: Unified Studio controls across all five workspaces"><span aria-hidden="true">#</span></a></h2>
 <p>Welcome, <a class="term" data-term="rig" href="../../get-started/window.html#rig">Rig</a>, Design, Ambient, Interactive, Perform, Show mode, and all sheets and dialogs now share one set of dark Studio surfaces, accent switches, hover and focus outlines, and compact-width panel toggles.
 <a href="../../get-started/window.html">The window</a></p>
@@ -205,20 +234,83 @@
 <p>Under <strong>Controllers</strong>, <strong>My phone can't open it</strong> explains in plain words whether Windows <a class="term" data-term="firewall" href="../../interactive/phone-remote.html">Firewall</a>, a Public Wi-Fi profile, a virtual network, or guest isolation is blocking your phone, and offers a one-click Private-network firewall fix.
 <a href="../troubleshooting.html">Troubleshooting</a></p>
 <h2 id="smarter-presence-room-mode-smart-home--spatial-pointers">Smarter presence, Room Mode, Smart Home &amp; spatial pointers <a class="heading-link" href="#smarter-presence-room-mode-smart-home--spatial-pointers" aria-label="Link to: Smarter presence, Room Mode, Smart Home &amp; spatial pointers"><span aria-hidden="true">#</span></a></h2>
-<p><a class="term" data-term="ambient" href="../../ambient/room-switch.html">Ambient Mode</a> now brings pieces, <strong>Follower screens</strong>, <strong>Evening wind-down</strong>, <strong><a class="term" data-term="focus--do-not-disturb" href="../../ambient/room-switch.html#room-behaviors">Focus / Do Not Disturb</a></strong>, <strong>Grab &amp; move in the room</strong>, <strong><a class="term" data-term="saved-room-atmospheres" href="../../ambient/room-switch.html#room-behaviors">Saved room Atmospheres</a></strong> (<code>400 ms</code> <a class="term" data-term="crossfade" href="../../perform/music.html">crossfade</a>), <strong>Spatial contextual menus &amp; Wall Buttons</strong>, and <strong>Memory Pins</strong> together as one calm Room Mode persisted in <code>ambient-room.toml</code> across shows, Perform, <a class="term" data-term="live-lock" href="../../perform/go-live.html">LIVE LOCK</a>, and the phone remote. Presence subtracts projected light per frame, warns <em>Presence: Cannot see</em> in total darkness, shows <em>I see someone</em>, and offers sensitivity presets. The AI Companion adds a natural-language <strong>One-Box</strong> (<code>POST /api/companion/tell</code>), open-palm hush &amp; quiet manners, spatialized speech on stereo/surround speakers, obstacle-free wall notes with due chimes, and <a class="term" data-term="companion-sdk" href="../../developers/companion-clients.html">SDK</a> view separation. All ambient soundscapes, clock chimes, interaction sound packs, and velocity-reactive <strong><a class="term" data-term="gyro-pointer-audio" href="../../ambient/room-switch.html#room-behaviors">Gyro pointer audio</a></strong> route from each item's physical wall position across outputs (falling back to centered output on mono hardware). Local <strong>Smart home &amp; webhooks</strong> connect Home Assistant servers cleanly on your LAN, PlayStation controllers gain gyro laser pointing + radial wall menus + spatial audio without a camera, and an optional Kinect v1/v2 bridge streams depth and skeletons in the dark.
+<p><a class="term" data-term="ambient" href="../../ambient/room-switch.html">Ambient Mode</a> now brings pieces, <strong>Follower screens</strong>, <strong>Evening wind-down</strong>, <strong><a class="term" data-term="focus--do-not-disturb" href="../../ambient/room-switch.html#room-behaviors">Focus / Do Not Disturb</a></strong>, <strong>Grab &amp; move in the room</strong>, <strong><a class="term" data-term="saved-room-atmospheres" href="../../ambient/room-switch.html#room-behaviors">Saved room Atmospheres</a></strong> (<code>400 ms</code> crossfade), menus and buttons on the wall, and <strong>Memory Pins</strong> together as one calm Room Mode persisted in <code>ambient-room.toml</code> across shows, Perform, <a class="term" data-term="live-lock" href="../../perform/go-live.html">LIVE LOCK</a>, and the phone remote. Presence subtracts projected light per frame, warns <em>Presence: Cannot see</em> in total darkness, shows <em>I see someone</em>, and offers sensitivity presets. The AI Companion adds a natural-language <strong>One-Box</strong> (<code>POST /api/companion/tell</code>), open-palm hush &amp; quiet manners, spatialized speech on stereo/surround speakers, obstacle-free wall notes with due chimes, and <a class="term" data-term="companion-sdk" href="../../developers/companion-clients.html">SDK</a> view separation. All ambient soundscapes, clock chimes, interaction sound packs, and velocity-reactive <strong><a class="term" data-term="gyro-pointer-audio" href="../../ambient/room-switch.html#room-behaviors">Gyro pointer audio</a></strong> route from each item's physical wall position across outputs (falling back to centered output on mono hardware). Local <strong>Smart home &amp; webhooks</strong> connect Home Assistant servers cleanly on your LAN, PlayStation controllers gain gyro laser pointing + radial wall menus + spatial audio without a camera.
 <a href="../../ambient/room-switch.html">The ambient scene</a></p>
 <h2 id="phone-pointer-wall-inventory-cast-to-wall-day-strip--surround-calibration">Phone pointer, Wall Inventory, Cast-to-wall, Day Strip &amp; Surround calibration <a class="heading-link" href="#phone-pointer-wall-inventory-cast-to-wall-day-strip--surround-calibration" aria-label="Link to: Phone pointer, Wall Inventory, Cast-to-wall, Day Strip &amp; Surround calibration"><span aria-hidden="true">#</span></a></h2>
-<p>Control your walls smoothly from the sofa or bedside: the Phone Remote gains <strong><a class="term" data-term="gyro-aim--dark-room-touchpad" href="../../interactive/phone-remote.html">Enable Gyro Aim</a></strong> and <strong>Touchpad</strong> multi-phone pointing, a grouped <strong>On the Wall</strong> spatial map &amp; contextual bottom sheet with tailored <strong>Widget Control Decks</strong>, and <strong>Cast / Flick-to-wall</strong> for links, notes, photos (<code>25 MB</code>), and videos (<code>250 MB</code>) governed by surface drop conflict rules with 5-second Undo. <em><a class="term" data-term="find-my-speakers" href="../../ambient/sound.html">Settings -&gt; Speakers</a></em> adds a guided <strong>&quot;Find my speakers&quot;</strong> three-knock wizard for Mono, Stereo, 4.0, 5.1, and 7.1 surround setups with honest hardware capability callouts and optional <strong><a class="term" data-term="spread-stereo-songs-to-surround" href="../../ambient/sound.html">Spread stereo songs to surround</a></strong>. <a class="term" data-term="ambient" href="../../ambient/room-switch.html">Ambient</a> adds the interactive 24-hour <strong><a class="term" data-term="day-strip" href="../../ambient/day-parts.html#the-day-on-one-strip">Day strip</a></strong> timeline and automation <strong>end policies, hold stacking, and startup catch-up</strong>, while the Game Kit exports <code>stage.json</code> v2 adaptive room profiles (<code>adapt_game_viewports</code>, room simulator fixtures, Unity/Godot/Unreal spatial helpers) and a calibrated <code>/lumap/stage/audio/*</code> spatial OSC audio bus.
+<p>Control your walls smoothly from the sofa or bedside: the Phone Remote gains <strong>Aim by moving the phone</strong> and <strong><a class="term" data-term="gyro-aim--dark-room-touchpad" href="../../interactive/phone-remote.html">Touchpad</a></strong> multi-phone pointing, a grouped <strong>On the Wall</strong> spatial map &amp; contextual bottom sheet with tailored controls for each widget, and casting to the wall for links, notes, photos (<code>25 MB</code>), and videos (<code>250 MB</code>) governed by surface drop conflict rules with 5-second Undo. <em><a class="term" data-term="find-my-speakers" href="../../ambient/sound.html">Settings -&gt; Speakers</a></em> adds a guided <strong>&quot;Find my speakers&quot;</strong> three-knock wizard for Mono, Stereo, 4.0, 5.1, and 7.1 surround setups with honest hardware capability callouts and optional <strong><a class="term" data-term="spread-stereo-songs-to-surround" href="../../ambient/sound.html">Songs all round</a></strong>. <a class="term" data-term="ambient" href="../../ambient/room-switch.html">Ambient</a> adds the interactive 24-hour <strong><a class="term" data-term="day-strip" href="../../ambient/day-parts.html#the-day-on-one-strip">Day strip</a></strong> timeline and automation <strong>end policies, hold stacking, and startup catch-up</strong>, while the Game Kit exports <code>stage.json</code> v2 adaptive room profiles (<code>adapt_game_viewports</code>, room simulator fixtures, Unity/Godot/Unreal spatial helpers) and a calibrated <code>/lumap/stage/audio/*</code> spatial OSC audio bus.
 <a href="../../interactive/phone-remote.html">The phone remote</a></p>
 <h2 id="light--set-up-last-light-borrow-a-colour--phones-as-players">Light &amp; Set up, Last Light, Borrow a Colour &amp; Phones as Players <a class="heading-link" href="#light--set-up-last-light-borrow-a-colour--phones-as-players" aria-label="Link to: Light &amp; Set up, Last Light, Borrow a Colour &amp; Phones as Players"><span aria-hidden="true">#</span></a></h2>
-<p>Design's solid patterns split cleanly into <strong>Light</strong> (default soft edges and <code>1800-6500 K</code> Warmth, <strong><a class="term" data-term="last-light" href="../../ambient/day-parts.html#last-light-and-bedside-path-light">Last Light</a></strong> climbing sunset &amp; reversed sunrise wake, <strong><a class="term" data-term="borrow-a-colour" href="../../design/library.html#light-and-set-up">Borrow a Colour</a></strong> object colour-spilling fill) and <strong>Set up</strong> alignment tools on a non-destructive <strong><a class="term" data-term="tool-stage" href="../../design/library.html#light-and-set-up">Tool stage</a></strong> overlay. The Phone Remote expands with an ultra-dim pure-black OLED <strong><a class="term" data-term="bedside-nightstand-dock" href="../../interactive/phone-remote.html#bedside-nightstand-dock">Bedside Nightstand Dock</a></strong> (<code>/dock</code> with 60-second <strong>Path Light</strong> and automatic stand-up rule preset), <strong><a class="term" data-term="match-object" href="../../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></strong> camera palette sampling (HTTPS viewfinder + seamless LAN HTTP photo fallback), up to 8 <strong>Phones as players</strong> (<code>POST /api/game/join</code>), <strong>Phone Pocket</strong> (<em>Take with me</em>) + seat/role-isolated <strong>Private Second Screen</strong>, <strong>Live Wall Sketchpad</strong> with 4-second <strong>Laser Ink</strong> and <strong>Keep Sketch</strong>, the <strong>Spatial Soundboard</strong> mini-map (honestly adapting to Mono / Stereo / Surround rigs), and <strong>NFC Stickers &amp; Home-Screen Shortcuts</strong> (<code>/go/&lt;slug&gt;?t=&lt;secret&gt;</code>).
+<p>Design's solid patterns split cleanly into <strong>Light</strong> (default soft edges and <code>1800-6500 K</code> Warmth, <strong><a class="term" data-term="last-light" href="../../ambient/day-parts.html#last-light-and-bedside-path-light">Last Light</a></strong> climbing sunset &amp; reversed sunrise wake, <strong><a class="term" data-term="borrow-a-colour" href="../../design/library.html#light-and-set-up">Borrow a Colour</a></strong> object colour-spilling fill) and <strong>Set up</strong> alignment tools on a non-destructive <strong><a class="term" data-term="tool-stage" href="../../design/library.html#light-and-set-up">Tool stage</a></strong> overlay. The Phone Remote expands with an ultra-dim pure-black OLED <strong><a class="term" data-term="bedside-nightstand-dock" href="../../interactive/phone-remote.html#bedside-nightstand-dock">Bedside screen</a></strong> (<code>/dock</code> with 60-second <strong>Path Light</strong> and automatic stand-up rule preset), <strong>Match object</strong> camera palette sampling (HTTPS viewfinder + seamless LAN HTTP photo fallback), up to 8 phones as players (<code>POST /api/game/join</code>), <strong>Phone Pocket</strong> (<em>Take with me</em>) + seat/role-isolated <strong>Private Second Screen</strong>, <strong>Live Wall Sketchpad</strong> with 4-second <strong>Laser Ink</strong> and <strong>Keep Sketch</strong>, the <strong>Spatial Soundboard</strong> mini-map (honestly adapting to Mono / Stereo / Surround rigs), and NFC stickers and home-screen shortcuts (<code>/go/&lt;slug&gt;?k=&lt;secret&gt;</code>).
 <a href="../../design/library.html">The content library</a></p>
 <h2 id="screen-sharing-phone-trackpad-known-phones--crowd-voting">Screen sharing, Phone Trackpad, Known Phones &amp; Crowd Voting <a class="heading-link" href="#screen-sharing-phone-trackpad-known-phones--crowd-voting" aria-label="Link to: Screen sharing, Phone Trackpad, Known Phones &amp; Crowd Voting"><span aria-hidden="true">#</span></a></h2>
-<p>Windows shows add <strong>Screen or window</strong> live window/display capture (<code>gfxcapture</code>) with projector self-loop protection, <strong>Cover all</strong> / <strong>Uncover</strong> privacy + automatic OS-lock/sleep covering and leaving-computer redaction, <strong>Phone Trackpad</strong>, and <strong>Couch Keyboard &amp; Clipboard Drop</strong> with one-tap URL casting. <strong><a class="term" data-term="known-phones" href="../../interactive/phone-remote.html#known-phones">Known phones</a></strong> replaces anonymous links with remembered 180-day device cookies, 12-hour Guest expiry, 2-digit <strong>Allow</strong> confirmation, single-use 10-minute <a class="term" data-term="pin-1" href="../../interactive/phone-remote.html">PINs</a>, and instant <strong>Remove</strong> / <strong>Party's over</strong> kicks, paired with the guided 3-step <strong>Walk the Room</strong> calibration wizard on the Phone Remote. In <a class="term" data-term="game-mode" href="../../interactive/game-mode.html">Game Mode</a>, live crowd voting adds 10-second audience polls and 1-Hz <strong><a class="term" data-term="the-crowd-has-a-say" href="../../interactive/players.html#the-crowd-has-a-say">Cheer</a></strong> wall glows, <strong>Rig -&gt; Camera</strong> adds the <strong>Use my phone</strong> webcam guide with live arrival detection, and pressing <kbd>F1</kbd> / <kbd>?</kbd> opens projector-safe local/online help across every workspace.
+<p>Windows shows add <strong>Screen or window</strong> live window/display capture (<code>gfxcapture</code>) with projector self-loop protection, <strong>Cover all</strong> / <strong>Uncover</strong> privacy + automatic OS-lock/sleep covering and leaving-computer redaction, a phone trackpad, and a couch keyboard with clipboard drop with one-tap URL casting. <strong><a class="term" data-term="known-phones" href="../../interactive/phone-remote.html#known-phones">Known phones</a></strong> replaces anonymous links with remembered 180-day device cookies, 12-hour Guest expiry, 2-digit <strong>Allow</strong> confirmation, single-use 10-minute <a class="term" data-term="pin-1" href="../../interactive/phone-remote.html">PINs</a>, and instant <strong>Remove</strong> / <strong>Party's over</strong> kicks, paired with the guided 3-step <strong>Walk the Room</strong> calibration wizard on the Phone Remote. In <a class="term" data-term="game-mode" href="../../interactive/game-mode.html">Game Mode</a>, live crowd voting adds 10-second audience polls and 1-Hz <strong><a class="term" data-term="the-crowd-has-a-say" href="../../interactive/players.html#the-crowd-has-a-say">Cheer</a></strong> wall glows, <strong>Rig -&gt; Camera</strong> adds the <strong>Use my phone</strong> webcam guide with live arrival detection, and pressing <kbd>F1</kbd> / <kbd>?</kbd> opens projector-safe local/online help across every workspace.
 <a class="term" data-term="screen-or-window" href="../../design/screens.html">Screens and windows</a></p>
 <h2 id="hidden-strip-lights-unified-top-bar--snappier-companion">Hidden Strip Lights, unified top bar &amp; snappier Companion <a class="heading-link" href="#hidden-strip-lights-unified-top-bar--snappier-companion" aria-label="Link to: Hidden Strip Lights, unified top bar &amp; snappier Companion"><span aria-hidden="true">#</span></a></h2>
 <p><strong><a class="term" data-term="hidden-strip-lights" href="../../design/room-effects.html#hidden-strip-lights">Hidden Strip Lights</a></strong> casts a soft wall glow around any mapped shelf or picture (<em>Where</em>, <em>Reach</em>, <em>Colour</em>, <em>Gap</em>, <em>Swell with music</em>, and unreached-shadow balancing). Every top-bar, <a class="term" data-term="practice-wall" href="../../get-started/wall-sim.html">Practice wall</a>, command palette, and library control now shares live hover/focus canvas press previews, unified <em><a class="term" data-term="hold-the-wall" href="../../get-started/top-bar.html#hold-wall">Hold the wall</a></em> / <em><a class="term" data-term="let-it-follow-again" href="../../get-started/top-bar.html#hold-wall">Let it follow again</a></em> / <em>Send to the wall</em> / <em>Blackout</em> / <em>End blackout</em> wording, non-destructive scan try-outs (<em>Keep it in my show</em>), and one-press tile toggles. The AI Companion adds instant wall turn cues, offline room commands, and an interruptible OS voice helper, while the Phone Remote stays responsive even if a phone drops mid-request.
 <a class="term" data-term="room-effect" href="../../design/room-effects.html#hidden-strip-lights">Room effects</a></p>
+<h2 id="make-a-film-for-the-room-and-bring-it-back">Make a film for the room, and bring it back <a class="heading-link" href="#make-a-film-for-the-room-and-bring-it-back" aria-label="Link to: Make a film for the room, and bring it back"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Export Film &amp; Story Kit...</strong> writes a folder for Blender, After Effects, DaVinci Resolve or
+Premiere: every surface with its corners and flat size, a matte for each, a numbered corner guide,
+a darkened picture of the room, the songs' beats and <a class="term" data-term="cue" href="../../perform/cues.html">cues</a>, and a script that sets the scene up in
+Blender. <strong>Import Creator Film / Folder...</strong> puts the renders back on their surfaces in one undo
+step.
+<a href="../../developers/film-kit.html">The film kit</a></p>
+<h2 id="find-out-what-is-wrong-with-the-wall">Find out what is wrong with the wall <a class="heading-link" href="#find-out-what-is-wrong-with-the-wall" aria-label="Link to: Find out what is wrong with the wall"><span aria-hidden="true">#</span></a></h2>
+<p><strong><a class="term" data-term="it-looks-wrong" href="../../rig/scan.html#it-looks-wrong">It looks wrong</a></strong> names the cause it can find without the camera, such as Master at 0 or a missing
+film, with one button to fix it; otherwise you pick what you see from six small drawings and it
+walks through the likely causes. In Perform, <strong><a class="term" data-term="proof-sheet" href="../../developers/lab.html#post-labproof-proof-sheet">Show me how it looks</a></strong> photographs each cue and
+lists the surfaces worst first, each with a fix.
+<a href="../../rig/scan.html#it-looks-wrong">Scan</a></p>
+<h2 id="a-companion-you-can-lend-to-friends">A companion you can lend to friends <a class="heading-link" href="#a-companion-you-can-lend-to-friends" aria-label="Link to: A companion you can lend to friends"><span aria-hidden="true">#</span></a></h2>
+<p>When Claude answers the companion it is quicker and cheaper, remembers the last few minutes of
+talk, and does everyday things (the <a class="term" data-term="ambient-scene" href="../../ambient/room-switch.html">ambient scene</a>, its own place and mood, timers) without an
+approval card. <strong>Undo what it did tonight</strong> lists everything it changed this evening, in words, and
+takes back what you tick without touching your own edits.
+<a class="term" data-term="companion" href="../../interactive/companion.html">AI Companion</a></p>
+<h2 id="changes-by-hand-that-end-by-themselves">Changes by hand that end by themselves <a class="heading-link" href="#changes-by-hand-that-end-by-themselves" aria-label="Link to: Changes by hand that end by themselves"><span aria-hidden="true">#</span></a></h2>
+<p>Dimming the room or picking a scene by hand now lasts <em>Until Evening</em>, <em>For 2 hours</em> or <em>Until I
+say</em>, and the room's day keeps moving underneath. <a class="term" data-term="automation" href="../../ambient/automations.html">Automations</a> start from plain sentences you can
+<strong>Try it</strong> for 10 seconds before you <strong>Keep it</strong>.
+<a href="../../ambient/presence.html#the-manual-override">Presence and the manual override</a></p>
+<h2 id="quiet-hours-at-night">Quiet hours at night <a class="heading-link" href="#quiet-hours-at-night" aria-label="Link to: Quiet hours at night"><span aria-hidden="true">#</span></a></h2>
+<p>Between 23:00 and 7:00 a flash, a notification or a photo sent to the wall is held to a faint glow, and
+sounds and the <a class="term" data-term="companion" href="../../interactive/companion.html">companion</a>'s voice are off, so nothing white or loud wakes anybody. Safety alerts
+are never held. The <a class="term" data-term="ambient" href="../../ambient/room-switch.html">Ambient</a> workspace says until when it is quiet, with <strong>Lift it for tonight</strong> beside it.
+<a href="../../ambient/room-switch.html#quiet-hours">The ambient scene</a></p>
+<h2 id="also-new">Also new <a class="heading-link" href="#also-new" aria-label="Link to: Also new"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Dome over Your Mug</strong>: a glass snow dome round a real object on the shelf; shake the controller and
+the snow flies up.</li>
+<li><strong><a class="term" data-term="fit-to-scan" href="../../design/whole-room.html#map-with-the-wall">Square to the object</a></strong> squares a surface on the wall itself, from the room's own edges.</li>
+<li><em>Wi-Fi cameras</em> in <a class="term" data-term="rig" href="../../get-started/window.html#rig">Rig</a> join any camera's own Wi-Fi or a camera on your network, with a guided setup.</li>
+<li>Closing lumap during a live show asks first, unless <strong>Allow closing while a show is running</strong> is on.</li>
+<li>Changing the song list while the show plays keeps the music going.</li>
+<li>A room can run all week: helpers that stop are started again, an old forecast says from when it is,
+a damaged room file no longer loses the room, and <strong><a class="term" data-term="room-health" href="../../ambient/after-a-restart.html#a-room-that-runs-all-week">Room health</a></strong> in Ambient says what needs a look.</li>
+</ul>
+<h2 id="no-private-message-on-the-wall-when-friends-are-round">No private message on the wall when friends are round <a class="heading-link" href="#no-private-message-on-the-wall-when-friends-are-round" aria-label="Link to: No private message on the wall when friends are round"><span aria-hidden="true">#</span></a></h2>
+<p>Each app that sends notifications now shows only its name until you pick <strong>Words</strong>, <strong><a class="term" data-term="what-each-app-may-show" href="../../ambient/notifications.html#what-each-app-may-show">Just the name</a></strong> or <strong>Not on the wall</strong> for it, and a login code is never shown. <strong><a class="term" data-term="friends-are-here" href="../../ambient/notifications.html#friends-are-here">Friends are here</a></strong> keeps every app to its name until the next morning, from the computer or the phone, and a line tells you how many notifications you missed during a show, a blackout or the night.
+<a href="../../ambient/notifications.html">Notifications on the wall</a></p>
+<h2 id="0161-seven-new-looks">0.16.1: seven new looks <a class="heading-link" href="#0161-seven-new-looks" aria-label="Link to: 0.16.1: seven new looks"><span aria-hidden="true">#</span></a></h2>
+<p>They are in Design's <strong><a class="term" data-term="library" href="../../design/library.html">Library</a></strong>, with the other looks.</p>
+<ul>
+<li><strong>Wheels that turn</strong>: a panel of still wheels that seem to turn slowly at the edge of your sight and
+stop when you look straight at them. Film it, and nothing in the film moves.</li>
+<li><strong>Colours you made up</strong>: stare at the dot for twenty seconds, and a grey picture turns to colour
+that is not there. For a plain pale wall. <strong>Staring time (12 to 30 s)</strong> sets how long.</li>
+<li><strong>The lift</strong>: a lift whose doors part on somewhere else every time, and now and then on somebody
+already standing there, which may startle. For a door or a tall panel.</li>
+<li><strong>Two birds on a wire</strong>: two small birds, far apart at dusk, shuffle together over half an hour until
+one falls asleep on the other. You can set how long it takes.</li>
+<li><strong>Mirror ball spots</strong>: soft spots of warm light that sweep slowly over a wall or a door, as if a
+mirror ball were turning in front of it.</li>
+<li><strong>The door is a loudspeaker</strong>: the door turns into a stack of speakers whose cones move in and out
+with the bass. <strong>How far the cones move</strong> sets how much.</li>
+<li><strong>Written in the steam</strong>: a finger nobody has draws a heart, a smile and a flower on fogged glass,
+drops run down from the lines, and after a few minutes the mist has covered them.
+<strong>Mist comes back after, in minutes</strong> sets how many.</li>
+</ul>
+<p><a href="../../design/looks.html">Looks</a></p>
 <h2 id="everything-else">Everything else <a class="heading-link" href="#everything-else" aria-label="Link to: Everything else"><span aria-hidden="true">#</span></a></h2>
 <p>The full list, with every fix, is in the
 <a href="https://github.com/tochi-mba/lumap/blob/main/CHANGELOG.md#0160---2026-12-17">changelog</a>.</p>
@@ -233,7 +325,7 @@
             <a class="prev" rel="prev" href="../troubleshooting.html"><span>Previous</span>Troubleshooting</a>
             <a class="next" rel="next" href="0-15.html"><span>Next</span>What's new in lumap 0.15</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-17">17 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/whats-new/0-16.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20What%27s%20new%20in%20lumap%200.16&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fwhats-new%2F0-16.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/whats-new/0-16.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20What%27s%20new%20in%20lumap%200.16&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fwhats-new%2F0-16.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

@@ -249,6 +249,8 @@ pub fn sound_args(film: &Path, clips: &[Clip], seconds: f64, out: &Path) -> Opti
     let mut placed: Vec<&Placed<'_>> = lanes.iter().flatten().collect();
     placed.sort_by_key(|p| p.input);
     for p in placed {
+        // A song the show names is read as a local file only.
+        args.extend(crate::local_path::ONLY_FILES.map(OsString::from));
         // Only as much of a song is read as was heard.
         if samples(p.clip.from) > 0 {
             args.extend(["-ss".into(), format!("{:.6}", p.clip.from).into()]);
@@ -316,6 +318,12 @@ mod tests {
             .collect()
     }
 
+    /// The arguments in one line, the options that keep ffmpeg on files shortened.
+    fn line_of(args: &[String]) -> String {
+        let only = crate::local_path::ONLY_FILES.join(" ");
+        args.join(" ").replace(&only, "ONLY_FILES")
+    }
+
     fn graph_of(args: &[String]) -> Vec<String> {
         let at = args.iter().position(|a| a == "-filter_complex").unwrap();
         args[at + 1].split(';').map(str::to_string).collect()
@@ -327,11 +335,11 @@ mod tests {
         let out = Path::new("takes/a - take 01.sound.tmp");
         let args =
             words(&sound_args(film, &[clip("songs/one.flac", 0.0, 0.0, 12.5)], 0.0, out).unwrap());
-        let line = args.join(" ");
+        let line = line_of(&args);
         assert!(
             line.starts_with(
                 "-hide_banner -loglevel error -nostats -i takes/a - take 01.recording.mp4 \
-                 -t 12.500000 -vn -i songs/one.flac -filter_complex "
+                 ONLY_FILES -t 12.500000 -vn -i songs/one.flac -filter_complex "
             ),
             "{line}"
         );
@@ -400,9 +408,13 @@ mod tests {
         // Given out of order: the film's order is what counts.
         let args =
             words(&sound_args(Path::new("f"), &[two.clone(), one], 0.0, Path::new("o")).unwrap());
-        let line = args.join(" ");
+        let line = line_of(&args);
         assert!(
-            line.contains("-ss 90.000000 -t 10.000000 -vn -i one.flac -t 20.000000 -vn -i two.mp3")
+            line.contains(
+                "-ss 90.000000 -t 10.000000 -vn -i one.flac ONLY_FILES \
+                 -t 20.000000 -vn -i two.mp3"
+            ),
+            "{line}"
         );
         let graph = graph_of(&args);
         assert_eq!(graph.len(), 7, "{graph:#?}");

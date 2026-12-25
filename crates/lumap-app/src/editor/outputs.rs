@@ -4,6 +4,7 @@ use super::handles::{self, HandleState, Mapping};
 use super::scan::reveal;
 use super::{monitor_at, physical_to_points, Editor, MonitorInfo};
 use eframe::egui::{self, Sense};
+use lumap_session::displays::shape_kept;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,8 +12,8 @@ use std::time::{Duration, Instant};
 pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
-    draw_countdown, draw_hand_cursor, draw_wall_calm_dot, draw_wall_toast, paint_edge_glow,
-    paint_pattern, paint_reveal,
+    draw_countdown, draw_hand_cursor, draw_pad_cursor, draw_wall_calm_dot, draw_wall_toast,
+    held_ring, paint_edge_glow, paint_pattern, paint_reveal,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -147,6 +148,8 @@ pub struct OutputUiState {
     pub embedded: bool,
     /// The window of its own it was last drawn in; `None` before that and while embedded.
     pub window: Option<egui::ViewportId>,
+    /// Files dragged over it.
+    pub files: super::file_drop::WindowFiles,
 }
 
 impl Default for OutputUiState {
@@ -167,6 +170,7 @@ impl Default for OutputUiState {
             focus_restored: false,
             embedded: false,
             window: None,
+            files: super::file_drop::WindowFiles::default(),
         }
     }
 }
@@ -232,6 +236,21 @@ pub fn waiting_for_monitor(output: &lumap_core::project::Output, monitors: &[Mon
         && super::displays::placed_on_index(output, monitors).is_none()
 }
 
+/// The largest part of `rect` with the shape of a `width` by `height` display, in its middle:
+/// a display of another shape than the picture was made for shows it whole, with black around it.
+fn in_bars(rect: egui::Rect, (width, height): (u32, u32)) -> egui::Rect {
+    let size = egui::vec2(width.max(1) as f32, height.max(1) as f32);
+    let scale = (rect.width() / size.x).min(rect.height() / size.y);
+    egui::Rect::from_center_size(rect.center(), size * scale)
+}
+
+/// True when projector `id` is switched off (`/output/<id>/enabled` false, from a cue, a
+/// controller or the menu) during a show: its window stays open, as taking a full-screen
+/// window down and back up mid-show is not safe, and paints black with nothing over it.
+pub fn dark_in_show(editor: &Editor, id: &str) -> bool {
+    editor.show_mode && editor.project.output(id).is_some_and(|o| !o.enabled)
+}
+
 /// Shows every open output window.
 ///
 /// Outside show mode the windows carry the same handles as the canvas when
@@ -246,10 +265,11 @@ pub fn show_output_windows(
     snap: bool,
     grid: u32,
 ) {
+    let now = Instant::now();
+    editor.settle_displays(monitors, now);
     let ids = editor.open_outputs.clone();
     ui_state.retain(|k, _| ids.contains(k));
     editor.windows_not_fullscreen.retain(|k| ids.contains(k));
-    let now = Instant::now();
     let identify = editor.identify_active(now);
     // A recording's sync flash lights every projector, over everything, bit by bit.
     let flash = editor.sync_flash.and_then(|at| {
@@ -268,6 +288,7 @@ pub fn show_output_windows(
         }
         let spec = window_spec(&output, monitors, ctx.zoom_factor());
         let target_mon = super::displays::placed_on_index(&output, monitors);
+        let shape = target_mon.and_then(|(_, m)| shape_kept(&output, m));
         let root_ppp = ctx.pixels_per_point();
         let state_snapshot = ui_state.get(&id);
         let was_embedded = state_snapshot.is_some_and(|s| s.embedded);
@@ -345,7 +366,10 @@ pub fn show_output_windows(
             .scan_pattern
             .as_ref()
             .map(|(pid, f)| (*pid == id, Arc::clone(f)));
-        let scene = if scan.is_some() || beacon_running {
+        // Blackout, or this projector switched off during the show: the wall is black.
+        let off = dark_in_show(editor, &id);
+        let blackout = editor.project.blackout || off;
+        let scene = if scan.is_some() || beacon_running || off {
             None
         } else {
             editor.output_scene(&id)
@@ -354,7 +378,7 @@ pub fn show_output_windows(
         let revealed = editor
             .reveal
             .as_ref()
-            .filter(|r| !editor.project.blackout && scan.is_none() && r.covers(&id))
+            .filter(|r| !blackout && scan.is_none() && r.covers(&id))
             .and_then(|r| r.at(now))
             .zip(editor.scans.get(&id));
         let reveal_lamps: Vec<[f32; 2]> = if revealed.is_some() {
@@ -362,7 +386,8 @@ pub fn show_output_windows(
         } else {
             Vec::new()
         };
-        let hand = editor.hand_cursor.get(&id).copied();
+        let hand = editor.hand_ring(&id);
+        let held = held_ring(&editor.hands);
         let vp_tag = if spec.fullscreen && !was_embedded {
             "lumap-output-fs"
         } else {
@@ -381,10 +406,9 @@ pub fn show_output_windows(
         state.handles.snap = snap;
         state.handles.grid = grid;
         state.handles.wall = editor.scans.get(&id);
-        let editing = !editor.project.blackout
-            && editor.edit_on_wall_active()
-            && scan.is_none()
-            && revealed.is_none();
+        let editing =
+            !blackout && editor.edit_on_wall_active() && scan.is_none() && revealed.is_none();
+        let mut child_touched = false;
         let mut child_escape = false;
         let mut child_blackout = false;
         let mut child_go = false;
@@ -392,7 +416,10 @@ pub fn show_output_windows(
         let mut child_game_input: Option<lumap_core::arcade::ArcadeInput> = None;
         let mut child_ppp = 1.0f32;
         ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
-            let rect = ui.max_rect();
+            if ui.input(super::idle::somebody_used) {
+                editor.person_touched();
+            }
+            let rect = shape.map_or(ui.max_rect(), |shape| in_bars(ui.max_rect(), shape));
             // The whole window, not just the content area, so no light-grey strip shows on the
             // wall at an edge.
             ui.ctx()
@@ -406,18 +433,9 @@ pub fn show_output_windows(
             if let Some(scene) = &scene {
                 paint_scene(ui, rect, format!("output:{id}"), Arc::clone(scene), format);
             }
-            if let Some((true, frame)) = &scan {
+            // Under Blackout the pattern is not drawn either; the scan sees Blackout and stops.
+            if let Some((true, frame)) = scan.as_ref().filter(|_| !blackout) {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
-                let tool = editor.tool_stage_snapshot();
-                if tool.active && tool.projector.as_deref() == Some(id.as_str()) {
-                    let lbl = tool.kind.map_or("Tool", |k| k.label());
-                    super::outputs_paint::paint_tool_stage_cursor(
-                        ui.painter(),
-                        rect,
-                        tool.cursor,
-                        lbl,
-                    );
-                }
                 // Tell the scan this pattern is on the wall, once the window fills its display
                 // (a window still opening or going full screen shows it somewhere else).
                 let filled =
@@ -453,12 +471,38 @@ pub fn show_output_windows(
                 );
                 ui.ctx().request_repaint_after(Duration::from_millis(16));
             }
-            if !editor.project.blackout {
+            if !blackout {
                 if let Some(p) = hand {
-                    draw_hand_cursor(ui.painter(), rect, p);
+                    draw_hand_cursor(ui.painter(), rect, p, held);
                 }
             }
-            if !editor.project.blackout && scan.is_none() && !beacon_running && revealed.is_none() {
+            if !blackout && scan.is_none() && !beacon_running && revealed.is_none() {
+                super::lamp_marks::ring_on_wall(ui, editor, rect, &id, now);
+                if !editor.builtin_game_active() && super::lamp_marks::placing(editor).is_none() {
+                    let paint_by_pad = editor.project.surfaces.iter().any(|s| {
+                        s.output == id
+                            && s.visible
+                            && editor.project.source(&s.source).is_some_and(|src| {
+                                matches!(
+                                    src.kind,
+                                    lumap_core::project::SourceKind::Paint {
+                                        input: lumap_core::project::PaintInput::Controller,
+                                        ..
+                                    }
+                                )
+                            })
+                    });
+                    let mut drew_pad = false;
+                    for pad in editor.controller_pointers() {
+                        if paint_by_pad || editing || pad.trigger_down {
+                            draw_pad_cursor(ui.painter(), rect, pad.pos, pad.rgb, pad.trigger_down);
+                            drew_pad = true;
+                        }
+                    }
+                    if drew_pad {
+                        ui.ctx().request_repaint_after(Duration::from_millis(16));
+                    }
+                }
                 for (bridge, mix) in super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
@@ -466,12 +510,16 @@ pub fn show_output_windows(
                 if let Some((rem, total, msg)) = editor.wall_countdown(editor.sources.time()) {
                     draw_countdown(ui.painter(), rect, rem, total, msg);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
+                } else if let Some((side, dark)) = editor.party_code() {
+                    super::party::paint_code(ui.painter(), rect, side, dark);
+                    ui.ctx().request_repaint_after(Duration::from_millis(100));
                 } else {
                     match editor.active_wall_toast_or_dot(now) {
                         lumap_session::state::notify::WallToastDisplay::Banner {
                             text,
                             accent,
                             alpha_byte,
+                            light_byte,
                         } => {
                             draw_wall_toast(
                                 ui.painter(),
@@ -479,6 +527,7 @@ pub fn show_output_windows(
                                 &text,
                                 accent,
                                 f32::from(alpha_byte) / 255.0,
+                                f32::from(light_byte) / 255.0,
                             );
                             ui.ctx().request_repaint_after(Duration::from_millis(16));
                         }
@@ -505,10 +554,10 @@ pub fn show_output_windows(
                 state.handles.grid = grid;
                 handles::interact(ui, editor, &mut state.handles, &response, &map, &id);
             }
-            if identify && scan.is_none() && !editor.project.blackout {
+            if identify && scan.is_none() && !blackout {
                 handles::draw_identify(ui.painter(), rect, &id, output.width, output.height, index);
             }
-            if scan.is_none() {
+            if scan.is_none() && !off {
                 super::batch7_sync::paint_picker_surface_outline(
                     ui,
                     editor,
@@ -516,7 +565,7 @@ pub fn show_output_windows(
                     &Mapping { rect },
                 );
             }
-            if let Some(lit) = flash.filter(|_| scan.is_none()) {
+            if let Some(lit) = flash.filter(|_| scan.is_none() && !blackout) {
                 let colour = if lit {
                     egui::Color32::WHITE
                 } else {
@@ -524,6 +573,13 @@ pub fn show_output_windows(
                 };
                 ui.painter().rect_filled(rect, 0.0, colour);
                 ui.ctx().request_repaint();
+            }
+            // Drawn inside the editor's own window, its files are the editor's.
+            if class == egui::ViewportClass::Immediate {
+                state.files.read(ui, rect);
+                if scan.is_none() && !blackout {
+                    state.files.light(ui.painter(), editor, rect);
+                }
             }
             // Over everything the window draws on top of the scene (a reveal, a countdown, a
             // notice, a flash): none of it may light somebody in the beam either.
@@ -545,6 +601,7 @@ pub fn show_output_windows(
                 ui.ctx().pixels_per_point()
             };
             ui.input_mut(|i| {
+                child_touched = super::tool::by_hand(&i.raw.events);
                 let shift_cmd = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
@@ -594,11 +651,15 @@ pub fn show_output_windows(
             ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
         }
         if child_close_all {
-            editor.open_outputs.clear();
-            editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
+            close_all_projector_windows(editor);
+        }
+        if child_touched {
+            editor.tool_touched(now);
         }
         if child_escape {
-            if !editor.show_mode && editor.builtin_game_active() {
+            // A Set up tool covers the game: it goes first.
+            let game = editor.builtin_game_active() && !editor.tool_stage_active();
+            if !editor.show_mode && game {
                 editor.stop_builtin_game();
             } else {
                 editor.press_escape(now, Duration::from_secs(2));
@@ -670,6 +731,23 @@ pub fn show_output_windows(
         }
     }
 }
+
+/// Ctrl+Shift+D in a projector window: closes every projector window, as the editor's own key
+/// does, but never in show mode, where the audience is looking at them (the window's own close
+/// is refused there too). Returns true when it closed them.
+pub(super) fn close_all_projector_windows(editor: &mut Editor) -> bool {
+    if editor.show_mode {
+        editor.status = SHOW_KEEPS_WINDOWS.into();
+        return false;
+    }
+    editor.open_outputs.clear();
+    editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
+    true
+}
+
+/// What Ctrl+Shift+D in a projector window says in show mode.
+pub(super) const SHOW_KEEPS_WINDOWS: &str =
+    "The show is live, so the projector windows stay open. Leave show mode to close them.";
 
 #[cfg(test)]
 #[path = "outputs_tests.rs"]

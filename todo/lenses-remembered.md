@@ -34,8 +34,8 @@ How:
    pose only: moved.
 Files: new `crates/lumap-session/src/scan/rig.rs`; `crates/lumap-vision/src/calib/pool.rs`;
 `placed.rs`.
-Needs: `depth-from-one-scan`, `depth-for-every-reading`, `the-phones-focal-length`. Gives:
-`know-what-kind-of-room-it-is`'s rungs `depth-for-every-reading` and
+Needs: `depth-from-one-scan`, `depth-for-every-reading` (done), `the-phones-focal-length`. Gives:
+`know-what-kind-of-room-it-is`'s rungs `depth-for-every-reading` (done) and
 `know-what-kind-of-room-it-is`; a reason for "it moved".
 Risk and fallback: wrong numbers would spread to later scans: only rung 1 scans may write, and
 every entry is tested anew each time. Delete the file and all works as before.
@@ -77,6 +77,31 @@ from the code of 0.14.0 and 11 saved scans of one room on 2026-12-15. Proved: th
 that. Measured: a script over saved scans. Worked out: a made-up room, best case. Stages 1 to 8,
 their order and who owns what are in docs/plans/one-scan.md.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**In plain words:** every scan works out the phone's lens and the projector's lens from nothing. Keep what a good scan learned, start the next scan from it, and notice when somebody turned the zoom or pressed keystone. Then a bare flat wall, where nothing can be measured, still comes out right, and later a single look gives depth.
+
+**Two plans in one file.** "Remember the rig" (one `rig.toml` in the settings folder) and "Walk once, remembered" (camera in settings, projector in the show) disagree about where the projector's numbers are kept. The first line of the file says "One file for both". Take that: `rig.toml`. If the owner wants the projector's lens to travel with the show file instead, that is a decision to make before starting.
+
+**Where it lives:** `files:` is empty. Found by grep: crates/lumap-vision/src/stereo_pose.rs, crates/lumap-session/src/scan/room3d.rs, crates/lumap-vision/src/placed.rs, crates/lumap-session/src/settings.rs (the text's `lumap-app/src/settings.rs` moved there). `scan/rig.rs` and `calib/pool.rs` do not exist. `depth-for-every-reading` is no longer on the list. It waits for depth-from-one-scan and the-phones-focal-length.
+
+**UI/UX:**
+- Nothing to set up. It works by itself after the first good scan.
+- When it helps, the scan's result says so in one line: "Used what lumap learned about this camera and projector last time."
+- When something changed, a notice in plain words that names what: "The projector's zoom changed, so lumap is learning it again." / "The picture's shape changed (keystone or aspect)." / "The projector or the camera moved." Each with what follows: nothing to do, or **Scan from a second place** when depth is now missing.
+- Never the camera's name or a serial in the file or in a message: a fingerprint only (the first line of this file). Check with `cargo xtask check-secrets` in mind: no real hardware address in a test.
+- A way to forget: Settings, beside the other things lumap keeps: "Forget what lumap learned about lenses" with a confirm ("lumap will learn them again at the next scan"). Deleting `rig.toml` by hand does the same and breaks nothing.
+- The file is in the settings folder, so it is on this computer only and is not part of a show somebody shares.
+- Nothing changes in a live show.
+
+**Done looks like, besides the tests above:** a scan-session test with made scans: three rooms, then a bare wall at 35 degrees comes out within 3 degrees; the same with a 5 % zoom change is refused and the notice's words are read by a UI test; **Forget** is pressed in a UI test and the file is gone; a file from an older lumap or a broken one is ignored with one log line, never a crash; docs/rig/scan-details.md and docs/get-started/files.md (it is a new file lumap keeps); an ADR for the file's format; CHANGELOG.md. A reviewer who did not write it (it writes a file about a person's devices).
+
+**Split when taken:**
+1. `scan/rig.rs`: read, write, the last three entries, the fingerprint (no solver change).
+2. Use them as loose guesses, with the test before joining, and say what changed.
+3. The notice, the line in the result, Forget.
+4. Later, its own task: the one-view solve of "Walk once, remembered".
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -86,6 +111,6 @@ their order and who owns what are in docs/plans/one-scan.md.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

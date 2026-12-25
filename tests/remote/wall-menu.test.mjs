@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { descendants, fire, load, parse, select, settle, showState } from './harness.mjs';
+import { descendants, fire, load, parse, select, settle, showState, shown } from './harness.mjs';
 
 const asset = name => fs.readFileSync(
   fileURLToPath(new URL(`../../crates/lumap-control/assets/${name}`, import.meta.url)),
@@ -96,7 +96,15 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
     select(root, 'script').map(el => el.attrs.src),
     [
       '/remote.js',
+      '/remote-live.js',
+      '/remote-link.js',
+      '/remote-invite.js',
+      '/remote-show.js',
       '/remote-companion.js',
+      '/remote-play.js',
+      '/remote-window.js',
+      '/remote-photo.js',
+      '/remote-home.js',
       '/remote-pointer.js',
       '/remote-wall.js',
       '/remote-cast.js',
@@ -108,6 +116,7 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
       '/remote-trackpad.js',
       '/remote-room-walk.js',
       '/remote-crowd.js',
+      '/remote-terms.js',
       '/remote-ask.js',
     ],
   );
@@ -293,7 +302,7 @@ test('save room atmosphere inline control and guest / offline guards', async () 
   // Guest guard
   const guest = loadWall({ search: '?role=guest' });
   await guest.push('state', sampleRoomState({ role: 'guest' }));
-  assert.equal(guest.$('wall-guest-note').hidden, false);
+  assert.equal(shown(guest.$('wall-inventory-card')), false, 'a guest is not shown what a guest cannot use');
 
   // Offline guard dims inventory
   h.stream.fail();
@@ -332,4 +341,101 @@ test('widget_deck inside bottom sheet sends widget_action slug and preset/volume
     '/api/wall/item/action',
     { kind: 'piece', id: 'clock', action: 'widget_action', widget_action: 'toggle_24h' },
   ]);
+});
+
+const wallItems = change => sampleRoomState().wall_items.map(i => (i.id === 'pin-keys' ? { ...i, ...change } : i));
+
+test('an open note keeps the words being typed when lumap says something else, and when the note is gone', async () => {
+  const h = loadWall();
+  await h.push('state', sampleRoomState());
+  h.page("window.lumapWallMenu.openById('pin-keys')");
+  const box = h.$('sheet-pin-text');
+  box.value = 'Grab keys and br';
+  fire(box, 'input');
+  await h.push('patch', { params: { '/show/master': 0.2 } });
+  assert.equal(box.value, 'Grab keys and br');
+  await h.push('patch', { set: { wall_items: wallItems({ pin_text: 'Grab the bag', label: 'Grab the bag' }) } });
+  assert.equal(box.value, 'Grab keys and br');
+  assert.match(h.$('sheet-pin-section').textContent, /changed somewhere else and now says "Grab the bag"/);
+
+  await h.push('patch', { set: { wall_items: wallItems({}).filter(i => i.id !== 'pin-keys') } });
+  assert.equal(h.$('item-sheet').hidden, false, 'the sheet does not shut on what was typed');
+  assert.equal(box.value, 'Grab keys and br');
+  assert.match(h.$('sheet-gone').textContent, /"Grab the bag" was removed somewhere else/);
+  h.tap(h.$('sheet-pin-save'));
+  await settle();
+  assert.equal(h.posts().at(-1)[0], '/api/pins');
+  assert.equal(h.posts().at(-1)[1].text, 'Grab keys and br');
+  assert.equal(h.posts().at(-1)[1].surface, 'wall');
+  assert.equal(h.$('item-sheet').hidden, true);
+
+  // Another note starts clean, with none of the first one's words.
+  await h.push('state', sampleRoomState());
+  h.page("window.lumapWallMenu.openById('pin-keys')");
+  assert.equal(box.value, 'Grab keys');
+  assert.equal(h.$('sheet-gone').hidden, true);
+});
+
+test('the volume in the sheet stays under the finger', async () => {
+  const h = loadWall();
+  await h.push('state', sampleRoomState());
+  h.page("window.lumapWallMenu.openById('clock')");
+  const vol = h.$('sheet-audio-vol');
+  vol.value = '0.2';
+  fire(vol, 'input');
+  await h.push('patch', { params: { '/show/master': 0.2 } });
+  assert.equal(vol.value, '0.2');
+  fire(vol, 'change');
+  await h.clock.advance(400);
+  assert.equal(vol.value, '0.7', 'let go, it shows what lumap says');
+});
+
+test('focus goes into the sheet, stays in it with Tab, and returns to the row', async () => {
+  const h = loadWall();
+  await h.push('state', sampleRoomState());
+  h.tap(h.tab('room'));
+  const row = h.$('wall-items-list').children[0].children[1];
+  row.focus();
+  await h.push('patch', { params: { '/show/master': 0.2 } });
+  assert.equal(h.document.activeElement, row, 'an update does not take the row away');
+  h.tap(row);
+  assert.equal(h.document.activeElement, h.$('item-sheet-title'));
+  assert.equal(h.all('main')[0].inert, true, 'the page behind is out of reach');
+  for (let i = 0; i < 40; i += 1) {
+    h.emitDocument('keydown', { key: 'Tab', shiftKey: i > 20 });
+    const at = h.document.activeElement;
+    assert.ok(h.$('item-sheet').contains(at) || at === h.$('blackout'), `Tab reached ${at.tagName}#${at.id}`);
+  }
+  const chip = h.$('sheet-move-chips').children[1];
+  chip.focus();
+  await h.push('patch', { params: { '/show/master': 0.3 } });
+  assert.equal(h.document.activeElement, chip);
+  h.tap(h.$('item-sheet-close'));
+  assert.equal(h.document.activeElement, row);
+  assert.equal(h.all('main')[0].inert, false);
+});
+
+test('a shared window is a row of its surface, and an empty surface takes a web page', async () => {
+  const h = loadWall();
+  const screen = {
+    id: 'screen', name: 'youtube.com', surfaces: ['desk'], page: true, buttons: ['play'], trouble: null, note: null,
+  };
+  const state = sampleRoomState({ window: { can_open: true, opening: null, screens: [screen], n: 0 } });
+  state.wall_items = state.wall_items.filter(it => it.surface_id === 'wall');
+  await h.push('state', state);
+  h.tap(h.tab('room'));
+  await settle();
+  const desk = () => h.$('wall-items-list').children[1];
+  assert.equal(desk().children.length, 2, 'its name and the window');
+  assert.equal(desk().children[1].getAttribute('aria-label'), 'Use youtube.com on Desk');
+  h.tap(desk().children[1]);
+  assert.equal(h.$('window-sheet').hidden, false);
+  assert.equal(h.$('window-title').textContent, 'youtube.com');
+  h.tap(h.$('window-close'));
+
+  await h.push('patch', { set: { window: { can_open: true, opening: null, screens: [], n: 0 } } });
+  const web = desk().children[1].children.find(b => b.textContent === '+ Web page');
+  h.tap(web);
+  assert.equal(h.$('page-surface').value, 'desk');
+  assert.equal(h.document.activeElement, h.$('page-link'));
 });

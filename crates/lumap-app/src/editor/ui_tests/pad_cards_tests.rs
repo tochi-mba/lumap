@@ -9,7 +9,7 @@ use crate::editor::panels::steps::arcade_banner::{
 use crate::editor::panels::steps::locate_ui::{LOCATE_ALL, LOCATE_LAMP};
 use crate::editor::panels::steps::pad_card::{
     away_words, give_away_label, identify_label, lamp_label, locate_label, more_label, place_label,
-    play_label, LOW_LAMP, MOVED, NOT_LOCATED, NO_LIGHT, PRESSED,
+    play_label, LOW_LAMP, NOT_PLACED, NO_LIGHT, PRESSED,
 };
 use crate::editor::panels::steps::pad_more::{buzz_label, follow_label, name_label};
 use crate::editor::panels::steps::pads_ui::{
@@ -19,6 +19,7 @@ use egui_kittest::kittest::NodeT;
 use lumap_core::arcade::{most_players, GameKind};
 use lumap_core::game::ControllerLocation;
 use lumap_core::haptics::ControllerRole;
+use lumap_session::state::lamp_placing::Stands;
 use lumap_sources::live_input::gamepad::{
     ControllerDevice, ControllerKey, GamepadButtons, GamepadSource, GamepadState,
 };
@@ -62,6 +63,7 @@ pub(super) fn place(x: f64) -> ControllerLocation {
         stage_pos: [x * 0.5, 0.5],
         surface_id: None,
         confidence: 1.0,
+        by_hand: false,
     }
 }
 
@@ -240,8 +242,8 @@ fn a_lamp_is_picked_up_to_play_with_and_put_back_where_it_was() {
     click(&mut h, &lamp_label("Pad 2"));
     h.state_mut().editor.place_lamp(&lamp, place(0.4));
     show(&mut h, &pads);
-    assert!(says(&h, "Located, in projector left's light"));
-    assert!(!says(&h, NOT_LOCATED));
+    assert!(says(&h, "Found by the camera, in projector left's light"));
+    assert!(!says(&h, NOT_PLACED));
 
     click(&mut h, &play_label("Pad 2"));
     show(&mut h, &pads);
@@ -250,7 +252,7 @@ fn a_lamp_is_picked_up_to_play_with_and_put_back_where_it_was() {
     show(&mut h, &pads);
     assert_eq!(role(&h, 1), ControllerRole::RoomLamp);
     assert!(
-        says(&h, "Located, in projector left's light"),
+        says(&h, "Found by the camera, in projector left's light"),
         "its place was kept"
     );
     assert!(h.state().editor.status.contains("where it stood before"));
@@ -390,12 +392,23 @@ fn a_moved_lamp_says_so_on_its_card() {
     let mut h = with(&pads);
     click(&mut h, &lamp_label("Pad 2"));
     h.state_mut().editor.place_lamp(&lamp, place(0.4));
-    show(&mut h, &pads);
-    assert!(!says(&h, MOVED));
+    // It lies still, and later on its side, for a few seconds each: one reading can be a jolt
+    // of the shelf, so one no longer decides.
+    let start = std::time::Instant::now();
+    let hold = |h: &mut Harness<'static, LumapApp>, pads: &[ControllerDevice], from: u64| {
+        for ms in (from..from + 5000).step_by(20) {
+            let at = start + std::time::Duration::from_millis(ms);
+            h.state_mut().editor.set_pads_at(pads, at);
+        }
+        settle(h);
+    };
+    hold(&mut h, &pads, 0);
+    assert!(!says(&h, Stands::Moved.words()));
     pads[1].state.accel = [1.0, 0.0, 0.0];
-    show(&mut h, &pads);
-    assert!(says(&h, MOVED));
+    hold(&mut h, &pads, 5000);
+    assert!(says(&h, Stands::Moved.words()));
     assert!(h.query_by_label(&locate_label("Pad 2")).is_some());
+    assert!(h.query_by_label(&place_label("Pad 2")).is_some());
 }
 
 #[test]

@@ -21,6 +21,26 @@ built on it. Each part is a task in `todo/`; this page holds what they share.
 8 Proof        eight photos of coded light -> keep or undo -> spill -> "96 % proven"
 ```
 
+Status, 2026-12-20: the first step of stage three is built (`depth-for-every-reading`, ADR 0010). One two-view rule and
+one lens bend are fitted for the whole room in `lens::fit_from_scan_with_photo` and kept in `scan.toml`; every reading gets
+a relief `k` with its error, readings that cannot be right are flagged (`ReliefMap::misread`), and the results show the
+relief as **Grey by depth**. Nothing reads the flags yet: stage two's second pass (`one-second-pass`) is where they go.
+
+Scanning again is built (`scan/rematch.rs`, `scan/rematch_surfaces.rs`): faces of the two scans are paired, a surface goes
+with the face it lies on by the map from the face's old outline to its new one, a doubtful pair is asked, and what cannot be
+matched stays and is named. Not built: carrying by the readings themselves when the camera stood still, which would be finer
+than four corners, and the measured 95 % on the bench.
+
+Written, not yet built or called by the app: how much a scan can know (`calib/trust.rs`, `judge`). It answers with one
+enum, `Knows`: all of it, depth but not the tilt, single faces only, faces that nothing checks, one flat wall, nothing,
+or "does not agree with itself". It also solves for where infinity is (step 3 of `depth-from-one-scan`). A flat wall or
+a wrong focal length fits as well as the truth, so the misfit alone never decides: a flat wall is asked for first, and
+a known depth must be sure, agree with each face's own photo edges, lie in front of the camera and survive the focal
+length's own error. Two walls alone never give a known depth: level edges read wrongly on one of them fit just as well.
+It takes a third face that turns another way, so that each face's edges are checked by faces of another direction. The
+halves of one wall (a door in it is its own face) do not check each other. Level edges read wrongly in two of the three
+directions at once, in a way that agrees, are still not seen.
+
 Stages three and four lean on each other: planes first, depth second. The second pass (`one-second-pass`) comes after
 stage two: it is the only place where extra photos are taken.
 
@@ -34,8 +54,8 @@ Several studies found the same thing from different sides. Each is built once:
 | Where the middle of a pixel is | `scan-planes-fitted-properly` | everything |
 | Direct and bounced light | `direct-light-decides` | `light-layers`, `outline-from-the-shadow` |
 | Sub-pixel stripe reading | `read-the-greys` (`graycode_softread.rs`, `focus.rs`) | planes, edges, lens fit, close-ups |
-| Error of a reading | `honest-error-on-every-reading` | planes, edges, sizes, proof |
-| The room's two-view rule and the lens bend | `depth-for-every-reading` | stages three to eight |
+| Error of a reading | built: `reading_error.rs`, ADR 0013; first used by `wall-fit-gets-the-scans-own-errors` | planes, edges, sizes, proof |
+| The room's two-view rule and the lens bend | `depth-for-every-reading` (built: `lens::fit_from_scan_with_photo`, `TwoViewRule`, `ReliefMap`) | stages three to eight |
 | Room `up` and per-face `level` rays | `straight-on-by-the-rooms-own-edges` (`calib/directions.rs`) | planes, squaring on the wall, focal estimation |
 | Camera and projector in 3D | `depth-from-one-scan`; from two scans `stereo_pose.rs` | planes, sizes, touch |
 | Flat against curved | `flat-or-curved-the-readings-decide` | planes, proof |
@@ -49,13 +69,80 @@ Several studies found the same thing from different sides. Each is built once:
 | Is it right on the wall? | `the-proof-pass` | score, spill, margins |
 | A test room with known answers | `scan-bench`, the same room as `drawn-room-with-people` | every task here |
 
+## What is built
+
+- **Direct light decides** (`graycode_direct.rs`): a pixel counts as reached when the 8 to 64 px stripes switch it
+  by over 4 times the noise on both axes and 3 of the 5 widest pairs swing alike; each bit is judged against the
+  pixel's own direct and bounced light, and wide stripes flipped by bounced light are flagged as glow and left unread.
+  The scan's trouble list names glowing areas (*lit by bounced light*). On the bench of a white wall lighting a side
+  wall, the brightness rule read the whole side wall 128 px out and this rule reads none of it wrong, while the white
+  wall reads as before. The direct light and the glow are saved with the scan (`direct.png`, `glow.png`,
+  `scan/light.rs`), so after a reload too "not reached" means no direct light (a shadow that only glows from a
+  bright wall is not reached, dark wood the projector lights is) and the close-up chooser sees the glow. A scan saved
+  before them keeps the brightness rule. The bounced rest is not saved: nothing reads it.
+- **Read the greys** (`graycode_softread.rs`, `focus.rs`): the rough bits place a pixel inside its band, then the
+  grey of every pair, matched against the stripes smoothed by the tile's blur and slope, places it to a fraction of a
+  projector pixel; a band's middle no longer carries an extra half pixel. Close-ups and careful scans use the same
+  reader. On a synthetic wall with blur 2 px, exposure 1 % off and fresh noise per photo, at least 68 % of readings lie
+  within 0.15 px with a mean shift under 0.05 px. Still to check: saved `room.scan` photos (under 0.8 px from their
+  smooth patch) and a fine grid on a real wall, which need the rig.
+
+- **An error on every reading, first part** (`reading_error.rs`, `graycode_error.rs`): every reading the
+  decoder makes gets two errors (across and down, projector px) and a chance of being plain wrong, saved as
+  `cam2proj-error.png` beside `cam2proj.png` (`scan/light.rs` carries it through reload, shift, turn and
+  close-ups). A reading the greys placed gets its fit's error, `sigma^2 = s / (A^2 * sum(w m'^2))`, with each
+  pair's noise widened where the sum rule misses by over three of its sigmas, `s` the fit's remainder when
+  clearly over one, and a floor per 32 px tile for how far readings stray from a plane through their
+  neighbours; a band reading gets `sqrt((W^2 + S^2) / 12)`, an edge `max(1, S / sqrt(12))`, per axis. The
+  chance wrong combines the bits whose flip would move the reading far (flipping Gray bit `b` mirrors it about
+  that bit's edge), the fit's own chance of a place over 2 px away and "no neighbour agrees". A reading the median filter, an earlier
+  scan or a close-up replaced falls back to its band, as does a scan saved before. *Snap to edges*
+  weighs by it. `screen::wall_with_errors` can fit the main wall by it, but the app does not use that yet
+  (`wall-fit-gets-the-scans-own-errors`); everything else in stages three to five still reads `band`. Still to build: noise per pixel from the spread of the frames
+  (`camera.rs` drops it), the field's error from `hold-the-picture-still`, the 2 % line-rule check, frames
+  finer than one level, and the "unsure" picture.
+- **Check each pair and shoot it again** (`scan/verify.rs`, `verify_math.rs`): after every stripe pair the sum rule
+  `e = (P/g + Q/h) / S - 1` is checked on a thumbnail; at 15 % over at least 2 % of the lit view the shape of `e` names a
+  late photo (repeat, wait longer), a nudged camera (under 1 px carry on, up to 4 px correct the later photos, more start
+  the stripes over), a change in the room's light (black and white again, nearest in time kept) or something in the light
+  (repeat). Two repeats a pair, eight a scan; over a third failing turns the check off for the scan. The closing white
+  and black are compared with the first. Pairs still off are handed on as `suspect_pairs`, and the scan sheet tells the
+  person why it is taking photos again and what to do. In the studio a blob, a 2 px nudge at pair 12 and a late photo are
+  each found and named, with no alarm in 20 clean runs. Still to check: walking through the light on the wall leaves no
+  hole (try-out card `a-person-walks-through-a-scan`).
+
+- **The scan bench, first third** (`lumap-vision/src/scan_bench/`): random rooms with depth, each drawn from one
+  number, photographed with new noise in every frame, scanned by the real decoder and finder and scored against the
+  known sides. `cargo xtask scan-bench` prints the table; run it before and after a change with the same numbers
+  (`--help` lists the options, `--clean` leaves the camera's faults out). The test run scans three tiny rooms and
+  guards only the easy one. Still to build: the faults a video stream adds, bounced light and gloss, more kinds of
+  things, the saved baseline CI compares with, and the full-size nightly run. What it does not draw is listed at the
+  top of `scan_bench/mod.rs`: a change to one of those cannot be judged by it.
+- **The bench's real cameras** (`scan_bench/real.rs`, `film.rs`): `cargo xtask scan-bench --cameras all` photographs the
+  same rooms at full size as a good webcam, a phone on its side, a phone upright, an action camera, a burnt wall and a
+  dim projector in a lit room. It draws an exposure that follows the picture late, burnt light, a phone's tone curve,
+  JPEG, noise that grows in the dark, a soft lens, black bars, glow, one bounce of light, a date stamp and uneven
+  paint. For each
+  camera the table gives the share of lit places read, the share of those that is fine (a band of 8 projector px or
+  less), the share of readings wrong beyond their band, the faces found and the extras among the first six offers and
+  among all twelve, and the corner error. A face half behind another thing is held against its part in sight. The last line
+  holds the whole table, to lay two runs side by side. `--without jpeg,glow` leaves faults out to see what they cost,
+  and `--photos FOLDER` writes what each camera saw. Judge a change to the scan by this table, not by the simple camera
+  alone. The bench takes every photo once: it does not set the camera, wait, dim the light or repeat a photo.
+
+- **A scan can be read again** (`scan/tape.rs`, `tape_writer.rs`, `taping.rs`): with *Keep this scan's photos* ticked,
+  every photo goes on the disk on a thread of its own with its pattern, round, projector light, camera shift and
+  camera settings; `ScanSession::read_again` puts them through the same `workers::read` as a scan, so the same lumap
+  gives the same readings bit for bit and a changed one can be compared on a real room. Not kept: the frames a
+  photo is the median of, and what extra cameras saw.
+
 ## Build order
 
 1. **Repairs that need no new method:** `scan-planes-fitted-properly`, `scan-finder-first-aid`, `scan-check-first-aid`,
    `cut-outs-sharp-as-the-projector`, `walkaround-stops-the-harm`.
-2. **Yardsticks:** `scan-tape`, the first third of `scan-bench`.
+2. **Yardsticks:** `scan-tape` (built), the first third of `scan-bench`.
 3. **Better readings:** `one-exposure-for-all-photos`, `direct-light-decides`, `read-the-greys`, `hold-the-picture-still`,
-   `honest-error-on-every-reading`, `check-each-pair-and-shoot-again`, `scan-shot-list`.
+   `honest-error-on-every-reading` (built; what uses it is `wall-fit-gets-the-scans-own-errors` and after), `check-each-pair-and-shoot-again`, `scan-shot-list`.
 4. **Faces:** `depth-for-every-reading`, `planes-that-count-themselves`, `planes-with-three-numbers`,
    `creases-and-steps-meet-exactly`, `straight-on-by-the-rooms-own-edges`, `surfaces-in-true-perspective`.
 5. **Sides:** `one-clean-photo-in-true-light`, `one-line-for-each-side`, `sides-carried-by-their-owner`,
@@ -63,7 +150,8 @@ Several studies found the same thing from different sides. Each is built once:
 6. **The room:** `one-model-of-the-room` (its form first, with step 4), `one-solve-for-the-whole-room`, `object-tree`,
    `a-wall-minus-what-hangs-on-it`, `ten-surfaces-worth-having`, `the-room-appears-already-mapped`,
    `scan-again-and-keep-everything`.
-7. **Proof:** `proof-light-with-a-code`, `the-proof-pass`, `proven-score`, `bumped-put-it-back`, `rim-light`,
+7. **Proof:** `proof-light-with-a-code`, `the-proof-pass`, `proven-score`, `bumped-put-it-back` (built: guard
+   spots kept with the scan, two dot photos, *Put it back*; see `docs/adr/0009-bumped-put-it-back.md`), `rim-light`,
    `margins-that-know-why`.
 8. **True depth and size:** `know-what-kind-of-room-it-is`, `depth-from-one-scan`, `the-phones-focal-length`,
    `lenses-remembered`, `sizes-in-centimetres`, `one-more-look-only-when-it-helps`, `a-second-full-look`.

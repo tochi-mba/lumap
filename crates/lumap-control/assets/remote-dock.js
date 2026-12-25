@@ -1,15 +1,17 @@
-// lumap Phone Remote: Ultra-dim pure #000000 OLED Bedside Nightstand Dock.
-// Zero blue light (#8b261d crimson / #a35424 amber glyphs), 4 edge-to-edge thumb quadrants,
-// dimmer slider, large dim clock, Sunrise Wake control wired to last_light, and Blackout
-// accidental-tap guard (hold or double-tap). Standalone UMD module without HTML string sinks.
+// lumap phone remote: the bedside screen. Black, with amber words and almost no blue light: a
+// clock, four large buttons, and the sliders for this screen and the Sunrise Wake. It dims itself
+// when nobody touches it, never below what can be read, and the touch that wakes it presses
+// nothing but Blackout. Blackout asks for a hold or two taps. No HTML string sinks.
 (function (root) {
   'use strict';
 
   const OLED_BG = '#000000';
-  const GLYPH_CRIMSON = '#8b261d';
-  const GLYPH_AMBER = '#a35424';
-  const BORDER_DIM = '#260b08';
-  const ACTIVE_SURFACE = '#140504';
+  const GLYPH_AMBER = '#ff9040';
+  const BORDER_DIM = '#7a3018';
+  const ACTIVE_SURFACE = '#2a1006';
+  const REST_AFTER_MS = 20000; // untouched this long, the page dims itself
+  const POST_LIMIT_MS = 5000;
+  const SAID_MS = 6000;
   const HOLD_BLACKOUT_MS = 450;
   const DOUBLE_TAP_WINDOW_MS = 1800;
 
@@ -163,486 +165,391 @@
     };
   }
 
-  function applyOledStyle(el, styles) {
-    Object.assign(el.style, styles);
+  function el(doc, tag, id, className, text) {
+    const node = doc.createElement(tag);
+    if (id) node.id = id;
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
 
-  function styleQuadrantButton(btn, active) {
-    applyOledStyle(btn, {
-      backgroundColor: active ? ACTIVE_SURFACE : OLED_BG,
-      color: active ? GLYPH_AMBER : GLYPH_CRIMSON,
-      border: `1px solid ${active ? GLYPH_AMBER : BORDER_DIM}`,
-      borderRadius: '14px',
-      minWidth: '44px',
-      minHeight: '112px',
-      width: '100%',
-      padding: '16px 12px',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: '6px',
-      fontSize: '18px',
-      fontWeight: '700',
-      letterSpacing: '0.02em',
-      touchAction: 'manipulation',
-      cursor: 'pointer',
-    });
-  }
-
-  function makeQuadrant(doc, opts) {
-    const btn = doc.createElement('button');
-    btn.id = opts.id;
+  function button(doc, id, className, text, ariaLabel) {
+    const btn = el(doc, 'button', id, className, text);
     btn.type = 'button';
-    btn.className = 'dock-quad';
-    btn.setAttribute('aria-label', opts.ariaLabel);
+    if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+    Object.assign(btn.style, { minWidth: '44px', minHeight: '44px', backgroundColor: OLED_BG, color: GLYPH_AMBER });
+    return btn;
+  }
+
+  function makeQuadrant(doc, id, label) {
+    const btn = button(doc, id, 'dock-quad', undefined, label);
     btn.setAttribute('aria-pressed', 'false');
-    btn.dataset.dockAction = opts.action;
+    btn.style.minHeight = '88px';
+    const sub = el(doc, 'span', `${id}-says`, 'dock-quad-sub', '');
+    btn.setAttribute('aria-describedby', sub.id);
+    btn.append(el(doc, 'span', null, 'dock-quad-title', label), sub);
+    return { btn, sub };
+  }
 
-    const title = doc.createElement('span');
-    title.className = 'dock-quad-title';
-    title.textContent = opts.label;
+  function makeSlider(doc, id, min, max, step, ariaLabel) {
+    const slider = el(doc, 'input', id, 'dock-slider');
+    Object.entries({ type: 'range', min, max, step, 'aria-label': ariaLabel }).forEach(([k, v]) => slider.setAttribute(k, v));
+    slider.style.minHeight = '44px';
+    return slider;
+  }
 
-    const sub = doc.createElement('span');
-    sub.className = 'dock-quad-sub';
-    sub.textContent = opts.sublabel || '';
-    applyOledStyle(sub, {
-      fontSize: '12px',
-      fontWeight: '500',
-      color: GLYPH_AMBER,
+  function buildDock(doc) {
+    const shell = el(doc, 'section', 'nightstand-dock', 'nightstand-dock');
+    shell.setAttribute('aria-label', 'Bedside screen');
+    Object.assign(shell.style, { backgroundColor: OLED_BG, color: GLYPH_AMBER });
+
+    const header = el(doc, 'header', null, 'dock-head');
+    const clock = el(doc, 'div', 'dock-clock', 'dock-clock');
+    clock.setAttribute('role', 'timer');
+    clock.setAttribute('aria-label', 'Current time');
+    const back = el(doc, 'a', 'dock-back', 'dock-back', 'Back to the remote');
+    back.setAttribute('href', '/');
+    Object.assign(back.style, { color: GLYPH_AMBER, minHeight: '44px' });
+    header.append(clock, back);
+    const status = el(doc, 'p', 'dock-status', 'dock-status', '');
+    status.setAttribute('role', 'status');
+
+    const grid = el(doc, 'div', 'dock-quad-grid', 'dock-quad-grid');
+    const wind = makeQuadrant(doc, 'dock-btn-wind-down', 'Good night');
+    const mute = makeQuadrant(doc, 'dock-btn-mute-room', 'Mute the room');
+    const path = makeQuadrant(doc, 'dock-btn-path-light', 'Path Light');
+    const blackout = makeQuadrant(doc, 'dock-btn-blackout', 'Blackout');
+    grid.append(wind.btn, mute.btn, path.btn, blackout.btn);
+
+    const footer = el(doc, 'div', null, 'dock-controls');
+    const dimRow = el(doc, 'div', null, 'dock-row');
+    const dimLabel = el(doc, 'label', null, 'dock-label', 'This screen');
+    dimLabel.setAttribute('for', 'dock-dimmer');
+    const dimmer = makeSlider(doc, 'dock-dimmer', '0.10', '1.0', '0.05', 'Brightness of this screen');
+    const dimPct = el(doc, 'span', 'dock-dimmer-pct', 'dock-value');
+    dimRow.append(dimLabel, dimmer, dimPct);
+    const wakeRow = el(doc, 'div', null, 'dock-row');
+    const wakeToggle = button(doc, 'dock-wake-toggle', 'dock-label dock-small', 'Sunrise Wake');
+    const wakeSlider = makeSlider(doc, 'dock-wake-slider', '300', '600', '15', 'Sunrise Wake time');
+    const wakeTime = el(doc, 'span', 'dock-wake-time', 'dock-value');
+    wakeRow.append(wakeToggle, wakeSlider, wakeTime);
+    const guard = button(doc, 'dock-guard-toggle', 'dock-small dock-wide', '');
+    // remote.js writes here whether the phone keeps its screen on (keepAwake).
+    const awake = el(doc, 'small', 'awake', 'dock-awake', '');
+    footer.append(dimRow, wakeRow, guard, awake);
+
+    shell.append(header, status, grid, footer);
+    return {
+      shell, clock, status, wind, mute, path, blackout, footer, dimmer, dimPct, wakeToggle, wakeSlider, wakeTime, guard,
+    };
+  }
+
+  // How bright the page is drawn, 0 to 1. The slider never takes it below what can be read: in
+  // use every word keeps a contrast of 4.5 to 1 on black, at rest the large words keep 3 to 1.
+  function litness(dimmer, resting) {
+    const share = (clamp(dimmer, 0.10, 1.0) - 0.10) / 0.90;
+    return Math.round((resting ? 0.55 + 0.13 * share : 0.68 + 0.32 * share) * 1000) / 1000;
+  }
+
+  function lightQuad(quad, on, says) {
+    quad.btn.setAttribute('aria-pressed', String(Boolean(on)));
+    quad.btn.style.backgroundColor = on ? ACTIVE_SURFACE : OLED_BG;
+    quad.btn.style.borderColor = on ? GLYPH_AMBER : BORDER_DIM;
+    if (quad.sub.textContent !== says) quad.sub.textContent = says;
+  }
+
+  // Sends one press. Given up after 5 seconds or when the page goes out of sight, so nothing
+  // lands on a wall later, when nobody expects it.
+  function postInTime(url, body) {
+    const stop = typeof AbortController === 'function' ? new AbortController() : null;
+    const end = () => { if (stop) stop.abort(); };
+    const onHide = () => { if (document.hidden) end(); };
+    const timer = setTimeout(end, POST_LIMIT_MS);
+    document.addEventListener('visibilitychange', onHide);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      ...(stop ? { signal: stop.signal } : {}),
+    }).finally(() => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onHide);
     });
+  }
 
-    btn.append(title, sub);
-    styleQuadrantButton(btn, false);
-    return { btn, title, sub };
+  // Sends a dragged slider at most every 80 ms, and always where it stopped.
+  function createSliderPosts(nowFn, setTimer, clearTimer, send) {
+    const kinds = {};
+    const of = kind => {
+      if (!kinds[kind]) kinds[kind] = { at: 0, timer: null, next: null };
+      return kinds[kind];
+    };
+    function flush(kind) {
+      const k = of(kind);
+      if (k.timer !== null) clearTimer(k.timer);
+      k.timer = null;
+      const { next } = k;
+      k.next = null;
+      if (!next) return;
+      k.at = nowFn();
+      send(next.url, next.body);
+    }
+    return {
+      flush,
+      queue(kind, url, body) {
+        const k = of(kind);
+        const elapsed = nowFn() - k.at;
+        k.next = { url, body };
+        if (elapsed >= 80 && k.timer === null) flush(kind);
+        else if (k.timer === null) k.timer = setTimer(() => flush(kind), Math.max(0, 80 - elapsed));
+      },
+      stop: () => Object.values(kinds).forEach(k => { if (k.timer !== null) clearTimer(k.timer); }),
+    };
+  }
+
+  function drawDock(ui, state, resting, armed, nowMs) {
+    ui.clock.textContent = formatClock(nowMs);
+    ui.shell.style.opacity = String(litness(state.oled_dimmer, resting));
+    ui.shell.className = resting ? 'nightstand-dock resting' : 'nightstand-dock';
+    ui.dimmer.value = String(state.oled_dimmer);
+    ui.dimPct.textContent = `${Math.round(state.oled_dimmer * 100)}%`;
+
+    const windOn = state.wind_down_waiting ? 'On, waiting for the show to end' : 'On. Press again to end it';
+    lightQuad(ui.wind, state.wind_down, state.wind_down ? windOn : 'The walls go warm and dim');
+    lightQuad(ui.mute, state.muted, state.muted ? 'Muted. Press for sound' : 'Music and voice');
+    const rem = Math.ceil(Number(state.path_light_remaining_secs || 0));
+    const glow = state.path_light_active && rem > 0 ? `${rem} s left` : 'A glow on the floor for 60 s';
+    lightQuad(ui.path, state.path_light_active, state.live_show ? 'Not during a show' : glow);
+    const twice = state.accidental_tap_guard ? 'Hold it, or tap twice' : 'One tap';
+    const lit = state.blackout ? `The walls are black. ${twice} for light` : twice;
+    lightQuad(ui.blackout, state.blackout, armed ? 'Tap once more' : lit);
+
+    ui.wakeToggle.setAttribute('aria-pressed', String(Boolean(state.sunrise_wake_enabled)));
+    ui.wakeToggle.style.borderColor = state.sunrise_wake_enabled ? GLYPH_AMBER : BORDER_DIM;
+    ui.wakeToggle.textContent = state.sunrise_wake_enabled ? 'Sunrise Wake: on' : 'Sunrise Wake: off';
+    ui.wakeTime.textContent = formatWakeTime(state.sunrise_wake_hour, state.sunrise_wake_minute);
+    ui.wakeSlider.value = String(state.sunrise_wake_hour * 60 + state.sunrise_wake_minute);
+    ui.guard.setAttribute('aria-pressed', String(Boolean(state.accidental_tap_guard)));
+    ui.guard.textContent = state.accidental_tap_guard
+      ? 'Blackout asks for a hold or two taps' : 'Blackout works with one tap';
   }
 
   function renderNightstandDock(doc, host, options = {}) {
     const nav = options.navigator || (typeof navigator !== 'undefined' ? navigator : null);
-    const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
-    const postFn = typeof options.post === 'function'
-      ? options.post
-      : (url, body) => fetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        });
+    const pick = (name, fallback) => (typeof options[name] === 'function' ? options[name] : fallback);
+    const nowFn = pick('now', () => Date.now());
+    const postFn = pick('post', postInTime);
+    const setTimer = pick('setTimeout', setTimeout);
+    const clearTimer = pick('clearTimeout', clearTimeout);
+    const setEvery = pick('setInterval', setInterval);
+    const clearEvery = pick('clearInterval', clearInterval);
 
     let dockState = normalizeDockState({
-      oled_dimmer: 0.35,
-      accidental_tap_guard: true,
-      wind_down: false,
-      muted: false,
-      path_light_active: false,
-      path_light_remaining_secs: 0,
-      blackout: false,
-      sunrise_wake_enabled: false,
-      ...(options.initialState || {}),
+      oled_dimmer: 0.35, accidental_tap_guard: true, wind_down: false, muted: false, path_light_active: false,
+      path_light_remaining_secs: 0, blackout: false, sunrise_wake_enabled: false, ...(options.initialState || {}),
     });
+    let resting = false;
+    let restTimer = null;
+    let wakingTouch = false; // the touch that woke the page presses nothing, but for Blackout
+    let saidUntil = 0; // a press that failed is read before lumap being back wipes it away
+    let guard = null;
 
-    const shell = doc.createElement('section');
-    shell.id = 'nightstand-dock';
-    shell.className = 'nightstand-dock';
-    shell.setAttribute('aria-label', 'Nightstand Dock');
-    shell.dataset.oledBg = OLED_BG;
-    shell.dataset.crimson = GLYPH_CRIMSON;
-    shell.dataset.amber = GLYPH_AMBER;
-    applyOledStyle(shell, {
-      backgroundColor: OLED_BG,
-      color: GLYPH_CRIMSON,
-      minHeight: '100vh',
-      width: '100%',
-      padding: '12px',
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'space-between',
-      gap: '12px',
-      opacity: String(clamp(dockState.oled_dimmer, 0.10, 1.0)),
-    });
+    const ui = buildDock(doc);
+    host.replaceChildren(ui.shell);
+    const draw = () => drawDock(ui, dockState, resting, Boolean(guard && guard.isArmed()), nowFn());
+    const say = text => { if (ui.status.textContent !== text) ui.status.textContent = text; };
 
-    // Header: subtle dim large clock + mode hint
-    const header = doc.createElement('header');
-    applyOledStyle(header, {
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'baseline',
-      padding: '4px 4px 0',
-    });
+    function wake() {
+      resting = false;
+      if (restTimer !== null) clearTimer(restTimer);
+      restTimer = setTimer(() => {
+        restTimer = null;
+        resting = true;
+        draw();
+      }, REST_AFTER_MS);
+      draw();
+    }
 
-    const clockEl = doc.createElement('div');
-    clockEl.id = 'dock-clock';
-    clockEl.className = 'dock-clock';
-    clockEl.setAttribute('aria-label', 'Current time');
-    clockEl.textContent = formatClock(nowFn());
-    applyOledStyle(clockEl, {
-      fontSize: '44px',
-      fontWeight: '700',
-      fontVariantNumeric: 'tabular-nums',
-      color: GLYPH_AMBER,
-      lineHeight: '1',
-    });
+    // Shows the press at once, and takes it back when lumap did not get it.
+    async function send(url, body, back) {
+      let went = true;
+      try {
+        const res = await postFn(url, body);
+        went = !res || res.ok !== false;
+      } catch (_err) {
+        went = false;
+      }
+      if (went) {
+        say('');
+        return;
+      }
+      if (back) Object.assign(dockState, back);
+      say('That did not reach lumap. Look at the wall before you press it again.');
+      saidUntil = nowFn() + SAID_MS;
+      draw();
+    }
 
-    const statusEl = doc.createElement('div');
-    statusEl.id = 'dock-status';
-    statusEl.setAttribute('role', 'status');
-    statusEl.textContent = 'OLED Zero-Blue Dock';
-    applyOledStyle(statusEl, {
-      fontSize: '12px',
-      color: GLYPH_CRIMSON,
-    });
-    header.append(clockEl, statusEl);
+    function change(patch, url, body) {
+      const back = {};
+      Object.keys(patch).forEach(key => { back[key] = dockState[key]; });
+      Object.assign(dockState, patch);
+      draw();
+      send(url, body, back);
+    }
 
-    // 4 giant edge-to-edge thumb quadrants
-    const grid = doc.createElement('div');
-    grid.id = 'dock-quad-grid';
-    grid.className = 'dock-quad-grid';
-    applyOledStyle(grid, {
-      display: 'grid',
-      gridTemplateColumns: '1fr 1fr',
-      gap: '10px',
-      flex: '1',
-      alignItems: 'stretch',
-    });
+    function onPress(btn, buzz, act) {
+      btn.addEventListener('click', () => {
+        if (wakingTouch) {
+          wakingTouch = false;
+          return;
+        }
+        wake();
+        triggerHaptic(nav, buzz);
+        act();
+      });
+    }
 
-    const qWind = makeQuadrant(doc, {
-      id: 'dock-btn-wind-down',
-      action: 'wind_down',
-      label: 'Wind-Down',
-      sublabel: 'Warm room',
-      ariaLabel: 'Wind-Down',
-    });
-    const qMute = makeQuadrant(doc, {
-      id: 'dock-btn-mute-room',
-      action: 'mute_room',
-      label: 'Mute Room',
-      sublabel: 'Audio & voice',
-      ariaLabel: 'Mute Room',
-    });
-    const qPath = makeQuadrant(doc, {
-      id: 'dock-btn-path-light',
-      action: 'path_light',
-      label: 'Path Light (60 s)',
-      sublabel: 'Floor amber glow',
-      ariaLabel: 'Path Light (60 s)',
-    });
-    const qBlackout = makeQuadrant(doc, {
-      id: 'dock-btn-blackout',
-      action: 'blackout',
-      label: 'Blackout',
-      sublabel: 'Hold or double-tap',
-      ariaLabel: 'Blackout',
-    });
-    grid.append(qWind.btn, qMute.btn, qPath.btn, qBlackout.btn);
-
-    // Bottom bedside sliders: OLED dimmer + Sunrise Wake (wired to last_light) + Tap Guard toggle
-    const footer = doc.createElement('div');
-    footer.className = 'dock-controls';
-    applyOledStyle(footer, {
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '10px',
-      borderTop: `1px solid ${BORDER_DIM}`,
-      paddingTop: '10px',
-    });
-
-    const dimRow = doc.createElement('div');
-    applyOledStyle(dimRow, { display: 'flex', alignItems: 'center', gap: '10px' });
-    const dimLabel = doc.createElement('label');
-    dimLabel.setAttribute('for', 'dock-dimmer');
-    dimLabel.textContent = 'Dock dimmer';
-    applyOledStyle(dimLabel, { color: GLYPH_CRIMSON, fontSize: '13px', minWidth: '98px' });
-    const dimSlider = doc.createElement('input');
-    dimSlider.id = 'dock-dimmer';
-    dimSlider.setAttribute('type', 'range');
-    dimSlider.setAttribute('min', '0.10');
-    dimSlider.setAttribute('max', '1.0');
-    dimSlider.setAttribute('step', '0.05');
-    dimSlider.value = String(dockState.oled_dimmer);
-    dimSlider.setAttribute('aria-label', 'Dock dimmer brightness');
-    applyOledStyle(dimSlider, { flex: '1', minHeight: '44px', accentColor: GLYPH_AMBER });
-    const dimPct = doc.createElement('span');
-    dimPct.id = 'dock-dimmer-pct';
-    dimPct.textContent = `${Math.round(dockState.oled_dimmer * 100)}%`;
-    applyOledStyle(dimPct, { color: GLYPH_AMBER, fontSize: '12px', minWidth: '38px', textAlign: 'right' });
-    dimRow.append(dimLabel, dimSlider, dimPct);
-
-    const wakeRow = doc.createElement('div');
-    applyOledStyle(wakeRow, { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' });
-    const wakeToggle = doc.createElement('button');
-    wakeToggle.id = 'dock-wake-toggle';
-    wakeToggle.type = 'button';
-    wakeToggle.textContent = 'Sunrise Wake';
-    wakeToggle.setAttribute('aria-label', 'Toggle Sunrise Wake');
-    wakeToggle.setAttribute('aria-pressed', String(dockState.sunrise_wake_enabled));
-    applyOledStyle(wakeToggle, {
-      minHeight: '44px',
-      minWidth: '44px',
-      backgroundColor: OLED_BG,
-      color: GLYPH_CRIMSON,
-      border: `1px solid ${BORDER_DIM}`,
-      borderRadius: '8px',
-      padding: '8px 10px',
-    });
-    const wakeSlider = doc.createElement('input');
-    wakeSlider.id = 'dock-wake-slider';
-    wakeSlider.setAttribute('type', 'range');
-    wakeSlider.setAttribute('min', '300');
-    wakeSlider.setAttribute('max', '600');
-    wakeSlider.setAttribute('step', '15');
-    wakeSlider.value = String(dockState.sunrise_wake_hour * 60 + dockState.sunrise_wake_minute);
-    wakeSlider.setAttribute('aria-label', 'Sunrise Wake time');
-    applyOledStyle(wakeSlider, { flex: '1', minHeight: '44px', accentColor: GLYPH_AMBER });
-    const wakeTime = doc.createElement('span');
-    wakeTime.id = 'dock-wake-time';
-    wakeTime.textContent = formatWakeTime(dockState.sunrise_wake_hour, dockState.sunrise_wake_minute);
-    applyOledStyle(wakeTime, { color: GLYPH_AMBER, fontSize: '13px', minWidth: '46px', textAlign: 'right' });
-    wakeRow.append(wakeToggle, wakeSlider, wakeTime);
-
-    const guardRow = doc.createElement('div');
-    applyOledStyle(guardRow, { display: 'flex', justifyContent: 'space-between', alignItems: 'center' });
-    const guardBtn = doc.createElement('button');
-    guardBtn.id = 'dock-guard-toggle';
-    guardBtn.type = 'button';
-    guardBtn.setAttribute('aria-label', 'Toggle Blackout accidental-tap guard');
-    guardBtn.setAttribute('aria-pressed', String(dockState.accidental_tap_guard));
-    guardBtn.textContent = dockState.accidental_tap_guard
-      ? 'Blackout guard: Hold or double-tap'
-      : 'Blackout guard: Instant 1-tap';
-    applyOledStyle(guardBtn, {
-      minHeight: '44px',
-      minWidth: '44px',
-      width: '100%',
-      backgroundColor: OLED_BG,
-      color: GLYPH_CRIMSON,
-      border: `1px solid ${BORDER_DIM}`,
-      borderRadius: '8px',
-      padding: '8px 10px',
-      fontSize: '12px',
-    });
-    guardRow.append(guardBtn);
-
-    footer.append(dimRow, wakeRow, guardRow);
-    shell.append(header, grid, footer);
-    host.replaceChildren(shell);
-
-    const blackoutGuard = createBlackoutGuard({
+    guard = createBlackoutGuard({
       enabled: dockState.accidental_tap_guard,
       now: nowFn,
       setTimeout: options.setTimeout,
       clearTimeout: options.clearTimeout,
       onArm() {
         triggerHaptic(nav, [14]);
-        qBlackout.sub.textContent = 'Tap again or hold';
-        statusEl.textContent = 'Tap Blackout again to confirm';
+        draw();
       },
-      onDisarm() {
-        qBlackout.sub.textContent = blackoutGuard.isEnabled() ? 'Hold or double-tap' : 'Instant 1-tap';
-      },
+      onDisarm: () => { if (guard) draw(); },
       onTrigger() {
         triggerHaptic(nav, [32, 36, 32]);
-        dockState.blackout = !dockState.blackout;
-        syncUI();
-        postFn('/api/dock/blackout', { enabled: dockState.blackout });
+        const next = !dockState.blackout;
+        change({ blackout: next }, '/api/dock/blackout', { enabled: next });
       },
     });
 
-    function syncUI() {
-      clockEl.textContent = formatClock(nowFn());
-      shell.style.opacity = String(clamp(dockState.oled_dimmer, 0.10, 1.0));
-      dimSlider.value = String(dockState.oled_dimmer);
-      dimPct.textContent = `${Math.round(dockState.oled_dimmer * 100)}%`;
+    ui.shell.addEventListener('pointerdown', () => {
+      wakingTouch = resting;
+      wake();
+    });
+    ui.shell.addEventListener('keydown', wake);
 
-      qWind.btn.setAttribute('aria-pressed', String(Boolean(dockState.wind_down)));
-      styleQuadrantButton(qWind.btn, Boolean(dockState.wind_down));
-      qWind.sub.textContent = dockState.wind_down ? 'Active' : 'Warm room';
-
-      qMute.btn.setAttribute('aria-pressed', String(Boolean(dockState.muted)));
-      styleQuadrantButton(qMute.btn, Boolean(dockState.muted));
-      qMute.sub.textContent = dockState.muted ? 'Room muted' : 'Audio & voice';
-
-      qPath.btn.setAttribute('aria-pressed', String(Boolean(dockState.path_light_active)));
-      styleQuadrantButton(qPath.btn, Boolean(dockState.path_light_active));
-      const rem = Math.ceil(Number(dockState.path_light_remaining_secs || 0));
-      qPath.sub.textContent = dockState.path_light_active && rem > 0 ? `${rem} s left` : 'Floor amber glow';
-
-      qBlackout.btn.setAttribute('aria-pressed', String(Boolean(dockState.blackout)));
-      styleQuadrantButton(qBlackout.btn, Boolean(dockState.blackout));
-      if (!blackoutGuard.isArmed()) {
-        qBlackout.sub.textContent = dockState.accidental_tap_guard ? 'Hold or double-tap' : 'Instant 1-tap';
-      }
-
-      wakeToggle.setAttribute('aria-pressed', String(Boolean(dockState.sunrise_wake_enabled)));
-      wakeToggle.style.borderColor = dockState.sunrise_wake_enabled ? GLYPH_AMBER : BORDER_DIM;
-      wakeToggle.style.color = dockState.sunrise_wake_enabled ? GLYPH_AMBER : GLYPH_CRIMSON;
-      wakeTime.textContent = formatWakeTime(dockState.sunrise_wake_hour, dockState.sunrise_wake_minute);
-      wakeSlider.value = String(dockState.sunrise_wake_hour * 60 + dockState.sunrise_wake_minute);
-
-      guardBtn.setAttribute('aria-pressed', String(Boolean(dockState.accidental_tap_guard)));
-      guardBtn.textContent = dockState.accidental_tap_guard
-        ? 'Blackout guard: Hold or double-tap'
-        : 'Blackout guard: Instant 1-tap';
-    }
-
-    qWind.btn.addEventListener('click', () => {
-      triggerHaptic(nav, 24);
-      dockState.wind_down = !dockState.wind_down;
-      syncUI();
-      postFn('/api/dock/wind_down', { enabled: dockState.wind_down });
+    onPress(ui.wind.btn, 24, () => {
+      const next = !dockState.wind_down;
+      change({ wind_down: next }, '/api/dock/wind_down', { enabled: next });
+    });
+    onPress(ui.mute.btn, 24, () => {
+      const next = !dockState.muted;
+      change({ muted: next }, '/api/dock/mute_room', { enabled: next });
+    });
+    onPress(ui.path.btn, [22, 24, 22], () => {
+      // The button says why; a glow nobody would see is not started.
+      if (dockState.live_show) return;
+      change({ path_light_active: true, path_light_remaining_secs: 60 }, '/api/dock/path_light', { duration_secs: 60 });
+    });
+    // Blackout never waits for the page to wake: the first touch counts.
+    ui.blackout.btn.addEventListener('pointerdown', () => guard.pointerDown());
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(name => {
+      ui.blackout.btn.addEventListener(name, () => guard.pointerUp());
+    });
+    ui.blackout.btn.addEventListener('contextmenu', event => event.preventDefault());
+    ui.blackout.btn.addEventListener('click', () => {
+      wakingTouch = false;
+      guard.tap();
     });
 
-    qMute.btn.addEventListener('click', () => {
-      triggerHaptic(nav, 24);
-      dockState.muted = !dockState.muted;
-      syncUI();
-      postFn('/api/dock/mute_room', { enabled: dockState.muted });
+    const sliders = createSliderPosts(nowFn, setTimer, clearTimer, (url, body) => { send(url, body); });
+    const sunrise = () => ({
+      enabled: dockState.sunrise_wake_enabled, hour: dockState.sunrise_wake_hour, minute: dockState.sunrise_wake_minute,
+    });
+    ui.dimmer.addEventListener('input', () => {
+      dockState.oled_dimmer = clamp(ui.dimmer.value, 0.10, 1.0);
+      wake();
+      sliders.queue('dim', '/api/dock/dimmer', { oled_dimmer: dockState.oled_dimmer });
+    });
+    ui.dimmer.addEventListener('change', () => sliders.flush('dim'));
+    ui.wakeSlider.addEventListener('input', () => {
+      const hm = wakeHourMinuteFromSlider(ui.wakeSlider.value);
+      Object.assign(dockState, { sunrise_wake_hour: hm.hour, sunrise_wake_minute: hm.minute, sunrise_wake_enabled: true });
+      wake();
+      sliders.queue('wake', '/api/dock/sunrise', sunrise());
+    });
+    ui.wakeSlider.addEventListener('change', () => sliders.flush('wake'));
+    onPress(ui.wakeToggle, 18, () => {
+      const next = !dockState.sunrise_wake_enabled;
+      change({ sunrise_wake_enabled: next }, '/api/dock/sunrise', { ...sunrise(), enabled: next });
+    });
+    onPress(ui.guard, 16, () => {
+      const next = !dockState.accidental_tap_guard;
+      guard.setEnabled(next);
+      change({ accidental_tap_guard: next }, '/api/dock/tap_guard', { enabled: next });
     });
 
-    qPath.btn.addEventListener('click', () => {
-      triggerHaptic(nav, [22, 24, 22]);
-      dockState.path_light_active = true;
-      dockState.path_light_remaining_secs = 60;
-      syncUI();
-      postFn('/api/dock/path_light', { duration_secs: 60 });
-    });
-
-    qBlackout.btn.addEventListener('pointerdown', () => blackoutGuard.pointerDown());
-    qBlackout.btn.addEventListener('pointerup', () => blackoutGuard.pointerUp());
-    qBlackout.btn.addEventListener('pointercancel', () => blackoutGuard.pointerUp());
-    qBlackout.btn.addEventListener('click', () => blackoutGuard.tap());
-
-    const lastPostAt = { dim: 0, wake: 0 };
-    const postTimers = { dim: null, wake: null };
-    const pendingPosts = { dim: null, wake: null };
-    const setIntFn = typeof options.setInterval === 'function' ? options.setInterval : setInterval;
-    const clearIntFn = typeof options.clearInterval === 'function' ? options.clearInterval : clearInterval;
-    const setTimeoutFn = typeof options.setTimeout === 'function' ? options.setTimeout : setTimeout;
-    const clearTimeoutFn = typeof options.clearTimeout === 'function' ? options.clearTimeout : clearTimeout;
-
-    function flushPost(kind) {
-      if (postTimers[kind] !== null) {
-        clearTimeoutFn(postTimers[kind]);
-        postTimers[kind] = null;
-      }
-      const next = pendingPosts[kind];
-      pendingPosts[kind] = null;
-      if (next) {
-        lastPostAt[kind] = nowFn();
-        postFn(next.url, next.body);
-      }
-    }
-
-    function queuePost(kind, url, body) {
-      const elapsed = nowFn() - lastPostAt[kind];
-      if (elapsed >= 80 && postTimers[kind] === null) {
-        lastPostAt[kind] = nowFn();
-        postFn(url, body);
-        return;
-      }
-      pendingPosts[kind] = { url, body };
-      if (postTimers[kind] === null) {
-        postTimers[kind] = setTimeoutFn(() => {
-          postTimers[kind] = null;
-          flushPost(kind);
-        }, Math.max(0, 80 - elapsed));
-      }
-    }
-
-    dimSlider.addEventListener('input', () => {
-      dockState.oled_dimmer = clamp(dimSlider.value, 0.10, 1.0);
-      syncUI();
-      queuePost('dim', '/api/dock/dimmer', { oled_dimmer: dockState.oled_dimmer });
-    });
-    dimSlider.addEventListener('change', () => flushPost('dim'));
-
-    wakeToggle.addEventListener('click', () => {
-      triggerHaptic(nav, 18);
-      dockState.sunrise_wake_enabled = !dockState.sunrise_wake_enabled;
-      syncUI();
-      postFn('/api/dock/sunrise', {
-        enabled: dockState.sunrise_wake_enabled,
-        hour: dockState.sunrise_wake_hour,
-        minute: dockState.sunrise_wake_minute,
-      });
-    });
-
-    wakeSlider.addEventListener('input', () => {
-      const hm = wakeHourMinuteFromSlider(wakeSlider.value);
-      dockState.sunrise_wake_hour = hm.hour;
-      dockState.sunrise_wake_minute = hm.minute;
-      dockState.sunrise_wake_enabled = true;
-      syncUI();
-      queuePost('wake', '/api/dock/sunrise', {
-        enabled: dockState.sunrise_wake_enabled,
-        hour: dockState.sunrise_wake_hour,
-        minute: dockState.sunrise_wake_minute,
-      });
-    });
-    wakeSlider.addEventListener('change', () => flushPost('wake'));
-
-    guardBtn.addEventListener('click', () => {
-      triggerHaptic(nav, 16);
-      dockState.accidental_tap_guard = !dockState.accidental_tap_guard;
-      blackoutGuard.setEnabled(dockState.accidental_tap_guard);
-      syncUI();
-      postFn('/api/dock/tap_guard', { enabled: dockState.accidental_tap_guard });
-    });
-
-    const tickTimer = setIntFn(() => {
+    const tickTimer = setEvery(() => {
       if (dockState.path_light_active && dockState.path_light_remaining_secs > 0) {
         dockState.path_light_remaining_secs = Math.max(0, dockState.path_light_remaining_secs - 1);
         if (dockState.path_light_remaining_secs <= 0) dockState.path_light_active = false;
       }
-      syncUI();
+      draw();
     }, 1000);
     if (tickTimer && typeof tickTimer.unref === 'function') tickTimer.unref();
-
-    syncUI();
+    wake();
 
     return {
       update(next) {
-        if (next && typeof next === 'object') {
-          const merged = { ...dockState, ...next };
-          if (next.sunrise_wake_hour !== undefined && next.sunrise_wake_minute === undefined && next.sunrise_wake_time === undefined) {
-            delete merged.sunrise_wake_minute;
-            delete merged.sunrise_wake_time;
-          }
-          dockState = normalizeDockState(merged);
-          blackoutGuard.setEnabled(dockState.accidental_tap_guard);
-          syncUI();
+        if (!next || typeof next !== 'object') return;
+        const merged = { ...dockState, ...next };
+        if (next.sunrise_wake_hour !== undefined && next.sunrise_wake_minute === undefined && next.sunrise_wake_time === undefined) {
+          delete merged.sunrise_wake_minute;
+          delete merged.sunrise_wake_time;
         }
+        dockState = normalizeDockState(merged);
+        guard.setEnabled(dockState.accidental_tap_guard);
+        draw();
       },
+      say: text => { if (text || nowFn() >= saidUntil) say(text); },
+      resting: () => resting,
       state: () => ({ ...dockState }),
       destroy: () => {
-        blackoutGuard.destroy();
-        clearIntFn(tickTimer);
-        if (postTimers.dim !== null) clearTimeoutFn(postTimers.dim);
-        if (postTimers.wake !== null) clearTimeoutFn(postTimers.wake);
+        guard.destroy();
+        clearEvery(tickTimer);
+        if (restTimer !== null) clearTimer(restTimer);
+        sliders.stop();
       },
     };
   }
 
-  // Auto-mount when loaded on /dock in a browser, syncing GET /api/dock cleanly.
+  // Mounts itself on /dock in a browser and reads how things stand every two seconds.
   if (typeof document !== 'undefined' && document.getElementById('nightstand-dock-root')) {
-    const dockHandle = renderNightstandDock(document, document.getElementById('nightstand-dock-root'));
-    if (typeof fetch === 'function') {
-      const pullDock = () => {
-        if (document.hidden) return;
-        fetch('/api/dock', { cache: 'no-store' })
-          .then(r => (r.ok ? r.json() : null))
-          .then(d => { if (d && dockHandle) dockHandle.update(d); })
-          .catch(() => {});
-      };
-      pullDock();
-      const pollTimer = setInterval(pullDock, 2000);
-      if (pollTimer && typeof pollTimer.unref === 'function') pollTimer.unref();
+    const dock = renderNightstandDock(document, document.getElementById('nightstand-dock-root'));
+    const pullDock = async () => {
+      if (document.hidden) return;
+      let res = null;
+      try { res = await fetch('/api/dock', { cache: 'no-store' }); } catch (_err) { /* said below */ }
+      if (res && res.ok) {
+        dock.update(await res.json().catch(() => null));
+        dock.say('');
+      } else if (res && (res.status === 401 || res.status === 403)) {
+        dock.say('lumap does not let this phone in any more. Go back to the remote.');
+      } else {
+        dock.say('lumap cannot be reached. What you press may not arrive.');
+      }
+    };
+    pullDock();
+    const pollTimer = setInterval(pullDock, 2000);
+    if (pollTimer && typeof pollTimer.unref === 'function') pollTimer.unref();
+    // A clock beside the bed is no use on a dark screen (remote.js).
+    if (typeof keepAwake === 'function') {
+      keepAwake();
+      document.addEventListener('pointerdown', keepAwake);
+      document.addEventListener('visibilitychange', () => (document.hidden ? letSleep() : keepAwake()));
     }
   }
 
   const api = {
     OLED_BG,
-    GLYPH_CRIMSON,
     GLYPH_AMBER,
     BORDER_DIM,
+    REST_AFTER_MS,
+    litness,
     HOLD_BLACKOUT_MS,
     DOUBLE_TAP_WINDOW_MS,
     formatClock,

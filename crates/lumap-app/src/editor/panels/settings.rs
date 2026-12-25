@@ -1,6 +1,7 @@
 //! The Settings window (Menu ▸ Settings): how lumap itself behaves, kept apart from the show.
 
 use super::{Actions, PanelState};
+use crate::editor::scan::{how_long, session::longest_to_set_camera};
 use crate::settings::Settings;
 use crate::update::flow::{Mode, Stage};
 use crate::update::offer::Version;
@@ -11,11 +12,15 @@ use eframe::egui::{self, RichText};
 pub mod settings_claude;
 #[path = "speakers_card.rs"]
 pub mod speakers_card;
+#[path = "speakers_start.rs"]
+pub mod speakers_start;
 
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
 /// The checkbox that has the camera checked before a scan.
 pub const PROVE_CAMERA: &str = "Check that the camera sees the wall before a scan";
+/// The checkbox that has a webcam's focus and exposure held during a scan.
+pub const SET_CAMERA: &str = "Let lumap set the camera for a scan";
 
 /// Why "Keep the room running" is greyed out for a show with no file.
 pub const START_UP_NEEDS_A_FILE: &str =
@@ -234,6 +239,21 @@ fn settings_body(
         actions.prove_camera = Some(prove);
     }
 
+    let mut set = settings.set_camera_for_scan;
+    if ui
+        .checkbox(&mut set, SET_CAMERA)
+        .on_hover_text(format!(
+            "Before the stripes, lumap finds the focus and exposure that suit the wall and holds \
+             them, which takes up to {} with each projector. The camera gets its own settings \
+             back when the scan ends. This works with webcams on Windows; other cameras choose \
+             for themselves.",
+            how_long::words(longest_to_set_camera())
+        ))
+        .changed()
+    {
+        actions.set_camera_for_scan = Some(set);
+    }
+
     crate::theme::section_header(ui, "Keeping lumap current");
     let ctx = ui.ctx().clone();
     let show_mode = state.live_show_active || super::dialogs::help_topics::is_show_mode(&ctx);
@@ -324,7 +344,15 @@ fn settings_body(
                 }
                 Stage::Ready => {
                     ui.label("Downloaded and verified. Install when you are ready.");
-                    if crate::theme::primary_button(ui, "Install and restart").clicked() {
+                    // Installing closes lumap: greyed out during a show or with a projector
+                    // open, saying why. The updater refuses it then as well.
+                    let install = match check.install_refused.as_deref() {
+                        None => crate::theme::primary_button(ui, "Install and restart"),
+                        Some(why) => ui
+                            .add_enabled(false, egui::Button::new("Install and restart"))
+                            .on_disabled_hover_text(why),
+                    };
+                    if install.clicked() {
                         actions.update = Some(Request::Install);
                     }
                     if ui.button("Later").clicked() {

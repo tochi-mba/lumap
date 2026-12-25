@@ -14,6 +14,7 @@
 //! `{"do": "scan_closer"}`) reads one surface, or one box, the same way. Never during a show.
 
 mod run;
+pub(crate) use run::TURNED;
 pub mod sheet;
 
 #[cfg(test)]
@@ -324,7 +325,8 @@ fn input<'a>(scan: &'a ScanData, surfaces: &'a [(String, Vec<Vec2>)]) -> Input<'
         white: &scan.white,
         black: &scan.black,
         steps: Some(&scan.steps),
-        glow: None,
+        // Where bounced light switched stripes, as the scan saved it (none for older scans).
+        glow: scan.light.glow_for((scan.corr.cam_w, scan.corr.cam_h)),
         surfaces,
     }
 }
@@ -460,6 +462,7 @@ impl LumapApp {
         if planned.is_empty() {
             return Err("There is no place to read close up.".into());
         }
+        self.editor.exit_tool_stage();
         let c = &mut self.live.closer;
         let limits = Limits {
             seconds: planned
@@ -619,7 +622,7 @@ impl LumapApp {
             let outcome = match rx.try_recv() {
                 Err(TryRecvError::Empty) => return,
                 Ok(Ok((data, note))) => {
-                    self.editor.scans.put(data);
+                    self.editor.scans.put_again(data);
                     Ok(note)
                 }
                 Ok(Err(e)) => Err(e),
@@ -631,10 +634,19 @@ impl LumapApp {
         if self.live.closer.stopping.is_some()
             || self.live.closer.at >= self.live.closer.queue.len()
         {
+            if self.editor.scans.any_loading() && !self.editor.show_mode {
+                // The last one is being turned as the camera's picture is: a moment.
+                return;
+            }
             self.end_closeups(now);
             return;
         }
         if self.live.closer.run.is_none() {
+            let next = &self.live.closer.queue[self.live.closer.at];
+            if self.editor.scans.loading(&next.projector) {
+                // The scan is being turned as the camera's picture was: a moment.
+                return;
+            }
             match self.make_run() {
                 Ok(run) => self.live.closer.run = Some(run),
                 Err(e) => {
@@ -679,7 +691,10 @@ impl LumapApp {
 
     /// Merges what a place read into its projector's scan, on a thread of its own.
     fn merge(&mut self, run: &Run, read: run::Read) {
-        let Some(scan) = self.editor.scans.get(&run.projector) else {
+        // Into the scan as it was taken: what is written is the whole of it, however the
+        // camera's picture was turned and cut for these photos.
+        let into = self.editor.scans.to_add_to(&run.projector, run.view());
+        let Some((scan, way)) = into else {
             self.live
                 .closer
                 .record(Err(format!("{}'s scan went away.", run.projector)));
@@ -711,7 +726,8 @@ impl LumapApp {
         };
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let _ = tx.send(scan.with_closeup(&read.readings, &read.sharp, note));
+            let (readings, sharp) = (way.readings(&read.readings), way.pixels(&read.sharp));
+            let _ = tx.send(scan.with_closeup(&readings, &sharp, note));
         });
         self.live.closer.merging = Some(rx);
     }

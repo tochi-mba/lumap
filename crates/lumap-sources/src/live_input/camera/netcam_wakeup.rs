@@ -5,6 +5,14 @@
 //! RTSP server starts accepting connections. All TCP connects go through
 //! `super::actioncam_connect::connect` so multi-adapter hotspot binding is respected.
 
+#[path = "netcam_scope.rs"]
+mod scope;
+
+pub use scope::{
+    is_followable_camera_addr, is_followable_camera_target, is_followable_camera_url,
+    parse_camera_url, split_url, CameraOrigin, CameraUrl, UrlParts,
+};
+
 use super::actioncam_connect;
 use lumap_core::project::{redact_url, WifiCamProtocol};
 use std::fmt::Write as _;
@@ -34,36 +42,9 @@ pub struct WakeupOutcome {
     pub note: String,
 }
 
-/// Parsed components of an `http://` or `https://` URL.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParsedHttpUrl {
-    /// Lowercase URL scheme (`"http"` or `"https"`).
-    pub scheme: String,
-    /// Hostname or IPv4 literal.
-    pub host: String,
-    /// Target TCP port.
-    pub port: u16,
-    /// Request path and optional query string (starts with `'/'`).
-    pub path_and_query: String,
-    /// Optional embedded username.
-    pub username: Option<String>,
-    /// Optional embedded password (never logged).
-    pub password: Option<String>,
-}
-
-impl ParsedHttpUrl {
-    /// `Host` header value (`host` for default port, else `host:port`).
-    #[must_use]
-    pub fn host_header(&self) -> String {
-        let is_default = (self.scheme == "http" && self.port == 80)
-            || (self.scheme == "https" && self.port == 443);
-        if is_default {
-            self.host.clone()
-        } else {
-            format!("{}:{}", self.host, self.port)
-        }
-    }
-}
+/// Parsed components of an `http://` or `https://` URL: the target a connection uses, read by
+/// the one camera URL parser ([`parse_camera_url`]).
+pub type ParsedHttpUrl = CameraUrl;
 
 /// Parsed HTTP response status line and relevant headers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,90 +57,21 @@ pub(super) struct HttpResponseHead {
     pub connection_close: bool,
 }
 
-/// Parses `http://` or `https://` URL into host, port, path/query, and optional userinfo.
+/// Parses an `http://` or `https://` URL into host, port, path/query, and optional userinfo,
+/// through the one camera URL parser ([`parse_camera_url`]), so the host connected to is the host
+/// the password check read.
+///
+/// # Errors
+/// A refused URL (see [`split_url`]) or any scheme but `http` and `https`.
 pub fn parse_http_url(url: &str) -> Result<ParsedHttpUrl, String> {
-    let trimmed = url.trim();
-    let (scheme, rest) = if let Some(r) = trimmed
-        .strip_prefix("http://")
-        .or_else(|| trimmed.strip_prefix("HTTP://"))
-    {
-        ("http".to_string(), r)
-    } else if let Some(r) = trimmed
-        .strip_prefix("https://")
-        .or_else(|| trimmed.strip_prefix("HTTPS://"))
-    {
-        ("https".to_string(), r)
-    } else {
+    let parsed = parse_camera_url(url).map_err(|e| format!("{e}: {}", redact_url(url.trim())))?;
+    if !matches!(parsed.scheme.as_str(), "http" | "https") {
         return Err(format!(
             "expected http:// or https:// URL, got {}",
-            redact_url(trimmed)
+            redact_url(url.trim())
         ));
-    };
-
-    let (authority, path_and_query) = match rest.find(['/', '?']) {
-        Some(idx) => {
-            let (auth, tail) = rest.split_at(idx);
-            let pq = if tail.starts_with('?') {
-                format!("/{tail}")
-            } else {
-                tail.to_string()
-            };
-            (auth, pq)
-        }
-        None => (rest, "/".to_string()),
-    };
-
-    let (userinfo, host_port) = match authority.rfind('@') {
-        Some(idx) => (Some(&authority[..idx]), &authority[idx + 1..]),
-        None => (None, authority),
-    };
-
-    let (username, password) = match userinfo {
-        Some(info) => match info.split_once(':') {
-            Some((u, p)) => (Some(u.to_string()), Some(p.to_string())),
-            None => (Some(info.to_string()), None),
-        },
-        None => (None, None),
-    };
-
-    let default_port = if scheme == "https" { 443 } else { 80 };
-    let (host, port) = parse_host_port(host_port, default_port)?;
-    if host.is_empty() {
-        return Err(format!("missing host in URL {}", redact_url(trimmed)));
     }
-
-    Ok(ParsedHttpUrl {
-        scheme,
-        host,
-        port,
-        path_and_query,
-        username,
-        password,
-    })
-}
-
-fn parse_host_port(host_port: &str, default_port: u16) -> Result<(String, u16), String> {
-    if let Some(bracketed) = host_port.strip_prefix('[') {
-        let Some((host, tail)) = bracketed.split_once(']') else {
-            return Err("unclosed IPv6 host bracket".to_string());
-        };
-        let port = if let Some(p) = tail.strip_prefix(':') {
-            p.parse::<u16>()
-                .map_err(|_| format!("invalid port {p:?}"))?
-        } else {
-            default_port
-        };
-        return Ok((host.to_string(), port));
-    }
-
-    if let Some((host, port_str)) = host_port.rsplit_once(':') {
-        let port = port_str
-            .parse::<u16>()
-            .map_err(|_| format!("invalid port {port_str:?}"))?;
-        Ok((host.to_string(), port))
-    } else {
-        Ok((host_port.to_string(), default_port))
-    }
+    Ok(parsed)
 }
 
 /// Resolves `host:port` to a [`SocketAddr`], preferring IPv4 when `prefer_ipv4` is set
@@ -224,25 +136,20 @@ pub fn basic_auth_header(username: &str, password: &str) -> String {
     format!("Basic {}", base64_encode(raw.as_bytes()))
 }
 
-/// Extracts the host portion of an `rtsp://` or `http(s)://` URL without credentials.
+/// Extracts the host portion of an `rtsp://` or `http(s)://` URL without credentials, through
+/// the one camera URL parser ([`split_url`]); a URL it refuses has no host.
 #[must_use]
 pub fn extract_url_host(url: &str) -> Option<String> {
-    let trimmed = url.trim();
-    let (_, rest) = trimmed.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host_port = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
-    if let Some(bracketed) = host_port.strip_prefix('[') {
-        let (host, _) = bracketed.split_once(']')?;
-        return (!host.is_empty()).then(|| host.to_string());
-    }
-    let host = host_port.split_once(':').map_or(host_port, |(h, _)| h);
-    (!host.is_empty()).then(|| host.to_string())
+    split_url(url).ok().map(|p| p.host)
 }
 
 /// Returns the default CGI wakeup URL for protocols that need one (`ViidureRtsp` / `NovatekRtsp`).
 #[must_use]
 pub fn default_wakeup_url(stream_url: &str, protocol: WifiCamProtocol) -> Option<String> {
-    let host = extract_url_host(stream_url)?;
+    let mut host = extract_url_host(stream_url)?;
+    if host.contains(':') {
+        host = format!("[{host}]");
+    }
     match protocol {
         WifiCamProtocol::ViidureRtsp => Some(format!("http://{host}{VIIDURE_MEDIAINFO_PATH}")),
         WifiCamProtocol::NovatekRtsp => Some(format!("http://{host}{NOVATEK_RTSP_ENABLE_PATH}")),
@@ -640,6 +547,24 @@ pub fn run_wakeup(
     timeout: Duration,
 ) -> Result<WakeupOutcome, String> {
     let parsed = parse_http_url(wakeup_url)?;
+    run_wakeup_target(&parsed, bind_addr, auth, timeout)
+}
+
+/// [`run_wakeup`] on a target already parsed: the request goes to `parsed.host` and
+/// `parsed.port`, the very target the caller checked before handing it `auth`.
+fn run_wakeup_target(
+    parsed: &ParsedHttpUrl,
+    bind_addr: Option<Ipv4Addr>,
+    auth: Option<(&str, &str)>,
+    timeout: Duration,
+) -> Result<WakeupOutcome, String> {
+    let wakeup_url = format!(
+        "{}://{}{}",
+        parsed.scheme,
+        parsed.host_header(),
+        parsed.path_and_query
+    );
+    let wakeup_url = wakeup_url.as_str();
     if parsed.scheme == "https" {
         return Err("HTTPS wakeup URLs are not supported over plain TCP".to_string());
     }
@@ -674,7 +599,13 @@ pub fn run_wakeup(
     let body_bytes = read_http_body(&mut stream, &head, initial, MAX_WAKEUP_BODY_BYTES, deadline)
         .unwrap_or_default();
     let body_text = String::from_utf8_lossy(&body_bytes);
-    let discovered_rtsp_url = extract_rtsp_url_from_cgi(&parsed.host, &body_text);
+    // As it is written in an address: one with colons in it stands in brackets.
+    let host = if parsed.host.contains(':') {
+        format!("[{}]", parsed.host)
+    } else {
+        parsed.host.clone()
+    };
+    let discovered_rtsp_url = extract_rtsp_url_from_cgi(&host, &body_text);
     let note = if let Some(status) = parse_novatek_status(&body_text) {
         format!("HTTP {} (CGI status {status})", head.status)
     } else {
@@ -691,6 +622,11 @@ pub fn run_wakeup(
 }
 
 /// Runs an explicit or protocol-implied CGI wakeup non-fatally before opening the stream.
+///
+/// `auth` is the password typed for the camera at `stream_url`. It goes with the wake-up only
+/// when the wake-up URL is that camera ([`CameraOrigin::allows`]); a wake-up a show file points
+/// at any other host is still sent, because waking the camera is what it is for, but without the
+/// password. An RTSP address the reply announces on another host is dropped.
 pub fn maybe_wakeup(
     explicit_wakeup_url: Option<&str>,
     stream_url: &str,
@@ -703,8 +639,36 @@ pub fn maybe_wakeup(
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .or_else(|| default_wakeup_url(stream_url, protocol))?;
-    match run_wakeup(&url, bind_addr, auth, DEFAULT_WAKEUP_TIMEOUT) {
-        Ok(outcome) => {
+    // Parsed once: the password decision and the connection use this one target.
+    let target = match parse_http_url(&url) {
+        Ok(t) => t,
+        Err(err) => {
+            log::info!("netcam wakeup refused: {err}");
+            return None;
+        }
+    };
+    let camera = CameraOrigin::of(stream_url);
+    let to_camera = camera.as_ref().is_some_and(|c| c.allows_target(&target));
+    if auth.is_some() && !to_camera {
+        log::info!(
+            "netcam wakeup {} is not the camera's own address; sent without the camera password",
+            redact_url(&url)
+        );
+    }
+    let auth = auth.filter(|_| to_camera);
+    match run_wakeup_target(&target, bind_addr, auth, DEFAULT_WAKEUP_TIMEOUT) {
+        Ok(mut outcome) => {
+            let elsewhere = outcome
+                .discovered_rtsp_url
+                .as_deref()
+                .is_some_and(|u| !camera.as_ref().is_some_and(|c| c.same_host(u)));
+            if elsewhere {
+                log::info!(
+                    "netcam wakeup {} named a stream on another host; ignored",
+                    redact_url(&url)
+                );
+                outcome.discovered_rtsp_url = None;
+            }
             log::debug!("netcam wakeup {}: {}", redact_url(&url), outcome.note);
             Some(outcome)
         }
@@ -782,6 +746,11 @@ mod tests {
                 .as_deref(),
             Some("http://192.168.1.254/?custom=1&cmd=3001&par=1")
         );
+        let six = default_wakeup_url("rtsp://[fd00::7]:5000/", WifiCamProtocol::ViidureRtsp);
+        let six = six.unwrap();
+        assert_eq!(six, "http://[fd00::7]/app/getmediainfo");
+        let read = parse_http_url(&six).unwrap();
+        assert_eq!((read.host.as_str(), read.port), ("fd00::7", 80));
         assert_eq!(
             default_wakeup_url("rtsp://192.168.1.50:554/stream1", WifiCamProtocol::Rtsp),
             None

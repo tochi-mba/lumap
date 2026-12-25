@@ -12,7 +12,7 @@ use super::room::whole::{
 };
 use super::scan::ScanData;
 use super::Editor;
-use lumap_core::project::{BlendMode, CameraRole, Crop, Project, Source, SourceKind, Surface};
+use lumap_core::project::{BlendMode, CameraRole, Crop, Fit, Project, Source, SourceKind, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_sources::room_edges::RoomEdgesSource;
 use lumap_sources::{AudioPulse, Frame, FrameSource, StaticSource};
@@ -128,6 +128,12 @@ impl FrameSource for Held {
     }
     fn set_audio_pulse(&mut self, pulse: AudioPulse) {
         self.inner.set_audio_pulse(pulse);
+    }
+    fn set_hour(&mut self, hour: Option<lumap_sources::ShowHour>) {
+        self.inner.set_hour(hour);
+    }
+    fn set_light_room(&mut self, room: lumap_sources::light_shapes::LightRoom) {
+        self.inner.set_light_room(room);
     }
     fn configure(&mut self, kind: &SourceKind) {
         self.inner.configure(kind);
@@ -563,6 +569,11 @@ impl RoomViews {
             .retain(|id, _| strip_ids.iter().any(|(sid, _)| sid == id));
         for (id, settings) in strip_ids {
             let Some(target) = editor.project.surface(&settings.target_surface) else {
+                // Nothing to glow behind: the lights go out rather than stay where it was.
+                if self.strips.remove(&id).is_some() {
+                    let dark = Arc::new(Frame::solid(16, 16, [0; 4]));
+                    editor.sources.insert(id, Box::new(StaticSource(dark)));
+                }
                 continue;
             };
             let output_id = target.output.clone();
@@ -748,6 +759,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
                 pins: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp: WarpKind::default(),
                 masks: Vec::new(),
                 locked: false,
@@ -755,6 +767,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
     });

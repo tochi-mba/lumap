@@ -88,18 +88,7 @@ impl PresenceConfig {
         if what == "enabled" {
             return Some(value.as_bool().map(|v| self.enabled = v).is_some());
         }
-        let (field, lo, hi) = match what {
-            "motion_threshold" => (&mut self.motion_threshold, 0.005, 0.5),
-            "stay_threshold" => (&mut self.stay_threshold, 0.0, 0.5),
-            "wake_secs" => (&mut self.wake_secs, 0.0, 10.0),
-            "rest_after_secs" => (&mut self.rest_after_secs, 1.0, 86_400.0),
-            "dark_after_secs" => (&mut self.dark_after_secs, 2.0, 86_400.0),
-            "rest_level" => (&mut self.rest_level, 0.05, 0.9),
-            "fade_secs" => (&mut self.fade_secs, 0.05, 120.0),
-            "greet_secs" => (&mut self.greet_secs, 0.5, 15.0),
-            "override_expiry_secs" => (&mut self.override_expiry_secs, 0.0, 86_400.0),
-            _ => return None,
-        };
+        let (_, field, lo, hi) = self.numbers_mut().into_iter().find(|n| n.0 == what)?;
         Some(
             value
                 .as_f64()
@@ -107,6 +96,27 @@ impl PresenceConfig {
                 .map(|v| *field = v.clamp(lo, hi))
                 .is_some(),
         )
+    }
+
+    /// Every number of the settings as `(name, value, lowest, highest)`: the one list a live
+    /// change and opening a show file both hold these numbers to.
+    pub fn numbers_mut(&mut self) -> [(&'static str, &mut f64, f64, f64); 9] {
+        [
+            ("motion_threshold", &mut self.motion_threshold, 0.005, 0.5),
+            ("stay_threshold", &mut self.stay_threshold, 0.0, 0.5),
+            ("wake_secs", &mut self.wake_secs, 0.0, 10.0),
+            ("rest_after_secs", &mut self.rest_after_secs, 1.0, 86_400.0),
+            ("dark_after_secs", &mut self.dark_after_secs, 2.0, 86_400.0),
+            ("rest_level", &mut self.rest_level, 0.05, 0.9),
+            ("fade_secs", &mut self.fade_secs, 0.05, 120.0),
+            ("greet_secs", &mut self.greet_secs, 0.5, 15.0),
+            (
+                "override_expiry_secs",
+                &mut self.override_expiry_secs,
+                0.0,
+                86_400.0,
+            ),
+        ]
     }
 }
 
@@ -235,7 +245,12 @@ impl PresenceFlow {
             .last_tick
             .map_or(0.0, |prev| (now - prev).clamp(0.0, 60.0));
         self.last_tick = Some(now);
-        let thresh = cfg.motion_threshold.clamp(0.005, 0.5);
+        // A NaN threshold from a file would make the bound of `stay_threshold` NaN.
+        let thresh = if cfg.motion_threshold.is_finite() {
+            cfg.motion_threshold.clamp(0.005, 0.5)
+        } else {
+            PresenceConfig::default().motion_threshold
+        };
         let rest_lvl = cfg.rest_level.clamp(0.05, 0.9);
         let rest_after = cfg.rest_after_secs.max(1.0);
         let dark_after = cfg.dark_after_secs.max(rest_after + 1.0);

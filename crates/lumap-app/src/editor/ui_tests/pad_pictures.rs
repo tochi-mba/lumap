@@ -202,7 +202,7 @@ fn what_can_go_wrong(four: &[ControllerDevice]) {
     weak[1].state.battery = Some("Dying");
     s.pads(&weak);
     let why = "The camera did not see Pad 3's light. Turn its light bar toward the camera and \
-               locate it again, or place it by hand. If it stays blue, set DS4Windows' Lightbar \
+               locate it again, or press Place it. If it stays blue, set DS4Windows' Lightbar \
                Mode to Passthru.";
     let e = s.editor();
     let live = e.game.pads.live.get_mut(&four[2].id()).unwrap();

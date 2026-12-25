@@ -4,17 +4,79 @@ use crate::clock::Transport;
 use crate::{Frame, FrameSource, SourceError};
 use image::{AnimationDecoder, ImageDecoder};
 use lumap_core::project::Playback;
-use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
+
+mod colour;
+pub mod deep_blacks;
+mod files;
+mod folder;
+mod shrink;
+
+use folder::FolderStream;
 
 /// Most frames loaded eagerly for a GIF or [`Clip::load_folder`].
 pub const MAX_FRAMES: usize = 2000;
-/// Frames wider than this are scaled down on load.
+/// Frames of a sequence with a side longer than this are scaled down on load.
 pub const MAX_WIDTH: u32 = 1920;
+/// A photo's longest side is shrunk to this on load (see [`load_photo`]): sharp on any
+/// projector, a quarter of a 48 megapixel phone photo's memory, and a texture every card takes.
+pub const PHOTO_LONG_SIDE: u32 = 4096;
 /// Pixel memory kept ahead of the playhead for folder sequences (64 MB).
 pub const CACHE_BUDGET_BYTES: usize = 64 * 1024 * 1024;
+/// The most pixels a GIF or one frame of a sequence may have to be opened at all: 100
+/// megapixels, 400 MB once decoded, which is already more than any projector shows, and many
+/// frames multiply it. A bigger file is refused, read from its header before any of it is
+/// decoded, with a sentence that says so, instead of taking the computer's memory.
+pub const MAX_PICTURE_PIXELS: u64 = 100_000_000;
+/// The most pixels a single still photo may have to be opened: 256 megapixels, so the 108 and
+/// 200 megapixel photos of today's phones open. A photo is decoded once and shrunk straight
+/// to [`PHOTO_LONG_SIDE`] before it is turned upright, so the most it holds at once is the
+/// decoded file (a 200 megapixel JPEG is 600 MB; 256 megapixels with transparency, 1 GB) and
+/// a 50 MB copy, and only for the moment it opens. Bigger is refused with a sentence.
+pub const MAX_PHOTO_PIXELS: u64 = 256_000_000;
+/// The decoder's memory allowance for a still photo: [`MAX_PHOTO_PIXELS`] at four bytes a
+/// pixel, rounded up to 1 GiB. (The image crate's own default, 512 MiB, would refuse a
+/// 200 megapixel PNG.)
+const PHOTO_DECODE_BYTES: u64 = 1 << 30;
+/// The most pixel memory a GIF or a folder of frames loaded whole may take (1 GB, about 290
+/// frames of 720p): frames after that are left out, and the log says so.
+pub const MAX_CLIP_BYTES: usize = 1024 * 1024 * 1024;
+
+/// The sentence a frame of a GIF or a sequence of `w` by `h` pixels is refused with, or
+/// `None` when it may open (up to [`MAX_PICTURE_PIXELS`]).
+#[must_use]
+pub fn too_many_pixels(w: u32, h: u32) -> Option<String> {
+    pixels_over(w, h, MAX_PICTURE_PIXELS)
+}
+
+/// The sentence a still photo of `w` by `h` pixels is refused with, or `None` when it may
+/// open (up to [`MAX_PHOTO_PIXELS`]).
+#[must_use]
+pub fn photo_too_big(w: u32, h: u32) -> Option<String> {
+    pixels_over(w, h, MAX_PHOTO_PIXELS)
+}
+
+fn pixels_over(w: u32, h: u32, most: u64) -> Option<String> {
+    (u64::from(w) * u64::from(h) > most).then(|| {
+        format!(
+            "This picture is {w} by {h} pixels, too big to open: lumap opens pictures of up to \
+             {} megapixels. Save a smaller copy and choose that.",
+            most / 1_000_000
+        )
+    })
+}
+
+/// The width and height of the PNG or JPEG at `path`, read from its start: nothing is decoded.
+pub fn photo_dimensions(path: &Path) -> Result<(u32, u32), SourceError> {
+    let fail = |e: String| SourceError::Image(path.to_path_buf(), e);
+    image::ImageReader::open(path)
+        .map_err(|e| fail(e.to_string()))?
+        .with_guessed_format()
+        .map_err(|e| fail(e.to_string()))?
+        .into_dimensions()
+        .map_err(|e| fail(e.to_string()))
+}
 
 /// Frames plus the time each one starts at.
 #[derive(Debug, Clone)]
@@ -75,7 +137,7 @@ impl Clip {
     pub fn load_gif(path: &Path) -> Result<Self, SourceError> {
         let file = std::fs::File::open(path)
             .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-        Self::read_gif(std::io::BufReader::new(file), MAX_FRAMES, fit_width)
+        Self::read_gif(std::io::BufReader::new(file), MAX_FRAMES, fit_frame)
             .map_err(|e| SourceError::Image(path.to_path_buf(), e))
     }
 
@@ -84,24 +146,49 @@ impl Clip {
     pub fn read_gif<R: std::io::BufRead + std::io::Seek>(
         reader: R,
         most: usize,
+        fit: impl FnMut(Frame) -> Frame,
+    ) -> Result<Self, String> {
+        Self::read_gif_within(reader, most, MAX_CLIP_BYTES, fit)
+    }
+
+    /// [`Clip::read_gif`], keeping frames only until they take `budget` bytes. A GIF whose
+    /// screen is over [`MAX_PICTURE_PIXELS`] is refused before any frame is decoded.
+    pub fn read_gif_within<R: std::io::BufRead + std::io::Seek>(
+        reader: R,
+        most: usize,
+        budget: usize,
         mut fit: impl FnMut(Frame) -> Frame,
     ) -> Result<Self, String> {
         let decoder = image::codecs::gif::GifDecoder::new(reader).map_err(|e| e.to_string())?;
+        let (w, h) = decoder.dimensions();
+        if let Some(why) = too_many_pixels(w, h) {
+            return Err(why);
+        }
         let mut frames = Vec::new();
         let mut delays = Vec::new();
+        let mut bytes = 0usize;
         for f in decoder.into_frames() {
             if frames.len() >= most {
+                break;
+            }
+            if bytes >= budget {
+                log::warn!(
+                    "a GIF is too long to keep whole: only its first {} frames are used",
+                    frames.len()
+                );
                 break;
             }
             let f = f.map_err(|e| e.to_string())?;
             let (num, den) = f.delay().numer_denom_ms();
             delays.push(f64::from(num) / f64::from(den.max(1)) / 1000.0);
             let buf = f.into_buffer();
-            frames.push(Arc::new(fit(Frame {
+            let frame = fit(Frame {
                 width: buf.width(),
                 height: buf.height(),
                 rgba: buf.into_raw(),
-            })));
+            });
+            bytes = bytes.saturating_add(frame.rgba.len());
+            frames.push(Arc::new(frame));
         }
         if frames.is_empty() {
             return Err("GIF has no frames".into());
@@ -109,7 +196,7 @@ impl Clip {
         Ok(Self::with_delays(frames, &delays))
     }
 
-    /// Loads every PNG/JPEG in a folder, sorted by name, at a constant rate (up to [`MAX_FRAMES`]).
+    /// Loads every PNG/JPEG in a folder, in the order of the numbers in their names, at a constant rate (up to [`MAX_FRAMES`]).
     pub fn load_folder(dir: &Path, fps: f64) -> Result<Self, SourceError> {
         let mut files = scan_folder(dir)?;
         if files.len() > MAX_FRAMES {
@@ -119,6 +206,19 @@ impl Clip {
                 files.len()
             );
             files.truncate(MAX_FRAMES);
+        }
+        // Frames of a sequence are alike: the first one's header says what each will take.
+        if let Ok((w, h)) = image::image_dimensions(&files[0]) {
+            let each = fitted_bytes(w, h).max(1);
+            let most = (MAX_CLIP_BYTES / each).max(1);
+            if files.len() > most {
+                log::warn!(
+                    "{}: only the first {most} of {} frames fit in memory",
+                    dir.display(),
+                    files.len()
+                );
+                files.truncate(most);
+            }
         }
         let frames = decode_folder_frames(&files)?;
         Ok(Self::constant_rate(frames, fps))
@@ -133,6 +233,38 @@ fn sanitize_fps(fps: f64) -> f64 {
     }
 }
 
+/// How two files of one folder come after each other: by name, letter by letter, with the numbers
+/// in the names compared as numbers, so `frame_9.png` is before `frame_10.png`. Names that differ
+/// only in leading zeros (`1.png` and `01.png`) keep the plain order of their letters.
+pub(crate) fn numbered_order(a: &Path, b: &Path) -> std::cmp::Ordering {
+    let mut x = a.as_os_str().as_encoded_bytes();
+    let mut y = b.as_os_str().as_encoded_bytes();
+    while let (Some(p), Some(q)) = (x.first(), y.first()) {
+        let order = if p.is_ascii_digit() && q.is_ascii_digit() {
+            let (m, after_m) = leading_number(x);
+            let (n, after_n) = leading_number(y);
+            (x, y) = (after_m, after_n);
+            // Without leading zeros the longer number is the bigger one, however long it is.
+            m.len().cmp(&n.len()).then_with(|| m.cmp(n))
+        } else {
+            (x, y) = (&x[1..], &y[1..]);
+            p.cmp(q)
+        };
+        if order.is_ne() {
+            return order;
+        }
+    }
+    x.len().cmp(&y.len()).then_with(|| a.cmp(b))
+}
+
+/// The digits `name` starts with, without their leading zeros, and what comes after them.
+fn leading_number(name: &[u8]) -> (&[u8], &[u8]) {
+    let end = name.iter().take_while(|c| c.is_ascii_digit()).count();
+    let zeros = name[..end].iter().take_while(|c| **c == b'0').count();
+    (&name[zeros..end], &name[end..])
+}
+
+/// The PNG and JPEG files of `dir` in the order they play ([`numbered_order`]).
 fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| SourceError::Image(dir.to_path_buf(), e.to_string()))?
@@ -147,37 +279,172 @@ fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
             })
         })
         .collect();
-    files.sort();
+    files.sort_by(|a, b| numbered_order(a, b));
     if files.is_empty() {
+        let other = std::fs::read_dir(dir)
+            .ok()
+            .and_then(|all| {
+                all.filter_map(Result::ok)
+                    .find_map(|e| files::format_of_name(&e.path()))
+            })
+            .map_or_else(String::new, |name| {
+                format!(" It has {name} pictures, which lumap cannot open yet: save them as JPEG or PNG.")
+            });
         return Err(SourceError::Image(
             dir.to_path_buf(),
-            "folder has no PNG or JPEG frames".into(),
+            format!("This folder has no PNG or JPEG frames.{other}"),
         ));
     }
     Ok(files)
 }
 
-/// Loads one PNG or JPEG, applying its EXIF orientation and scaling down to [`MAX_WIDTH`].
+/// Loads one PNG or JPEG in sRGB, applying its EXIF orientation and scaling down to
+/// [`MAX_WIDTH`] on its longest side.
 pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
-    let reader = image::ImageReader::open(path)
-        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?
-        .with_guessed_format()
-        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-    let mut decoder = reader
-        .into_decoder()
-        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-    let orientation = decoder
-        .orientation()
-        .unwrap_or(image::metadata::Orientation::NoTransforms);
-    let mut img = image::DynamicImage::from_decoder(decoder)
-        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+    let mut read = decode(path, Decoding::Frame)?;
+    read.img.apply_orientation(read.orientation);
+    let mut frame = fit_frame(into_frame(read.img));
+    if let Some(colours) = read.colours {
+        colours.apply(&mut frame.rgba);
+    }
+    Ok(frame)
+}
+
+/// Loads one photo (PNG or JPEG, up to [`MAX_PHOTO_PIXELS`]) in sRGB, turned upright by its EXIF
+/// orientation and, when its longest side is over [`PHOTO_LONG_SIDE`], shrunk (with
+/// averaging, so it does not sparkle) until that side is exactly that long, keeping its shape.
+/// It is shrunk before it is turned, so a big photo is never copied whole.
+pub fn load_photo(path: &Path) -> Result<Frame, SourceError> {
+    let Decoded {
+        img,
+        orientation,
+        colours,
+    } = decode(path, Decoding::Photo)?;
+    let mut img = match photo_size(img.width(), img.height()) {
+        None => img,
+        // Far bigger than it is shown: a box average straight to the size, which needs no
+        // working copy of the whole photo (the 108 and 200 megapixel phone photos).
+        Some((w, h)) if img.width().max(img.height()) > 2 * PHOTO_LONG_SIDE => {
+            img.thumbnail_exact(w, h)
+        }
+        Some((w, h)) => img.resize_exact(w, h, image::imageops::FilterType::Triangle),
+    };
     img.apply_orientation(orientation);
+    let mut frame = into_frame(img);
+    if let Some(colours) = colours {
+        colours.apply(&mut frame.rgba);
+    }
+    Ok(frame)
+}
+
+/// The size a `w` by `h` photo is shrunk to, or `None` when its longest side already fits
+/// within [`PHOTO_LONG_SIDE`].
+#[must_use]
+pub fn photo_size(w: u32, h: u32) -> Option<(u32, u32)> {
+    let long = w.max(h);
+    if long <= PHOTO_LONG_SIDE {
+        return None;
+    }
+    let short = |side: u32| {
+        ((u64::from(side) * u64::from(PHOTO_LONG_SIDE) + u64::from(long) / 2) / u64::from(long))
+            .max(1) as u32
+    };
+    Some(if w >= h {
+        (PHOTO_LONG_SIDE, short(h))
+    } else {
+        (short(w), PHOTO_LONG_SIDE)
+    })
+}
+
+fn into_frame(img: image::DynamicImage) -> Frame {
     let rgba = img.into_rgba8();
-    Ok(fit_width(Frame {
+    Frame {
         width: rgba.width(),
         height: rgba.height(),
         rgba: rgba.into_raw(),
-    }))
+    }
+}
+
+/// What a picture is decoded as, which sets how big it may be.
+#[derive(Clone, Copy)]
+enum Decoding {
+    /// One frame of a sequence: up to [`MAX_PICTURE_PIXELS`], with the decoder's own limits.
+    Frame,
+    /// A single still photo: up to [`MAX_PHOTO_PIXELS`].
+    Photo,
+}
+
+/// A picture as its file has it, and what is still to be done to it.
+struct Decoded {
+    img: image::DynamicImage,
+    /// How it is turned upright.
+    orientation: image::metadata::Orientation,
+    /// How its colours are brought to sRGB, when they are not sRGB already.
+    colours: Option<colour::Correction>,
+}
+
+/// Decodes a PNG or JPEG, refusing one too big for `what` from its header, one that is only
+/// partly there, and one in a format lumap cannot open, which it names.
+fn decode(path: &Path, what: Decoding) -> Result<Decoded, SourceError> {
+    let fail = |e: image::ImageError| {
+        let why = files::unopened_format(path).map_or_else(|| e.to_string(), files::cannot_open);
+        SourceError::Image(path.to_path_buf(), why)
+    };
+    let half = || SourceError::Image(path.to_path_buf(), files::HALF_COPIED.into());
+    let mut reader = image::ImageReader::open(path)
+        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?
+        .with_guessed_format()
+        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+    let end = if reader.format() == Some(image::ImageFormat::Jpeg) {
+        files::jpeg_end(path).unwrap_or(files::JpegEnd::Reached)
+    } else {
+        files::JpegEnd::Reached
+    };
+    if end == files::JpegEnd::Missing {
+        return Err(half());
+    }
+    if matches!(what, Decoding::Photo) {
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(PHOTO_DECODE_BYTES);
+        reader.limits(limits);
+    }
+    let mut decoder = reader.into_decoder().map_err(fail)?;
+    let (w, h) = decoder.dimensions();
+    let refused = match what {
+        Decoding::Frame => too_many_pixels(w, h),
+        Decoding::Photo => photo_too_big(w, h),
+    };
+    if let Some(why) = refused {
+        return Err(SourceError::Image(path.to_path_buf(), why));
+    }
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let colours = match decoder.icc_profile() {
+        Ok(Some(icc)) => colour::Correction::from_icc(&icc),
+        _ => None,
+    };
+    let img = image::DynamicImage::from_decoder(decoder).map_err(|e| match e {
+        // Within the pixels but not the memory (a 16-bit picture, say): the same plain words.
+        image::ImageError::Limits(_) => SourceError::Image(
+            path.to_path_buf(),
+            format!(
+                "This picture is {w} by {h} pixels and needs more memory than lumap gives one \
+                 picture. Save a smaller copy and choose that."
+            ),
+        ),
+        // A photo cut off in its header or its first rows does not decode at all.
+        _ if end == files::JpegEnd::NoMark => half(),
+        other => fail(other),
+    })?;
+    if end == files::JpegEnd::NoMark && files::corner_is_blank(&img) {
+        return Err(half());
+    }
+    Ok(Decoded {
+        img,
+        orientation,
+        colours,
+    })
 }
 
 fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceError> {
@@ -224,179 +491,33 @@ fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceErro
     Ok(frames)
 }
 
-/// Scales a frame down to at most [`MAX_WIDTH`] wide (nearest neighbour; frames this large
-/// are already far above projector resolution).
-pub fn fit_width(frame: Frame) -> Frame {
-    if frame.width <= MAX_WIDTH {
+/// The size a `w` by `h` frame is shown at: its longest side at most [`MAX_WIDTH`], keeping
+/// its shape.
+fn fitted_size(w: u32, h: u32) -> (u32, u32) {
+    let long = w.max(h);
+    if long <= MAX_WIDTH {
+        return (w, h);
+    }
+    let scaled =
+        |side: u32| (u64::from(side) * u64::from(MAX_WIDTH) / u64::from(long)).max(1) as u32;
+    (scaled(w), scaled(h))
+}
+
+/// The bytes a `w` by `h` frame takes once [`fit_frame`] has scaled it.
+fn fitted_bytes(w: u32, h: u32) -> usize {
+    let (w, h) = fitted_size(w, h);
+    (w as usize).saturating_mul(h as usize).saturating_mul(4)
+}
+
+/// Scales a frame down until its longest side is at most [`MAX_WIDTH`], averaging, so fine
+/// lines do not turn into a jagged pattern.
+#[must_use]
+pub fn fit_frame(frame: Frame) -> Frame {
+    let (w, h) = fitted_size(frame.width, frame.height);
+    if (w, h) == (frame.width, frame.height) || !frame.is_consistent() {
         return frame;
     }
-    let w = MAX_WIDTH;
-    let h = (u64::from(frame.height) * u64::from(w) / u64::from(frame.width)).max(1) as u32;
-    Frame::from_fn(w, h, |x, y| {
-        let sx = i64::from(x) * i64::from(frame.width) / i64::from(w);
-        let sy = i64::from(y) * i64::from(frame.height) / i64::from(h);
-        frame.pixel(sx, sy)
-    })
-}
-
-struct FolderStream {
-    files: Vec<PathBuf>,
-    fps: f64,
-    duration: f64,
-    cache: BTreeMap<usize, Arc<Frame>>,
-    cache_bytes: usize,
-    budget_bytes: usize,
-    last_frame: Option<Arc<Frame>>,
-    req_tx: Sender<(usize, PathBuf)>,
-    res_rx: Receiver<(usize, Result<Arc<Frame>, SourceError>)>,
-    in_flight: VecDeque<usize>,
-}
-
-impl FolderStream {
-    fn open(dir: &Path, fps: f64, budget_bytes: usize) -> Result<Self, SourceError> {
-        let files = scan_folder(dir)?;
-        let fps = sanitize_fps(fps);
-        let duration = files.len() as f64 / fps;
-        let budget_bytes = budget_bytes.max(1);
-        let first = Arc::new(load_oriented_frame(&files[0])?);
-        let frame_bytes = first.rgba.len().max(1);
-        let initial_count = (budget_bytes / frame_bytes).clamp(1, files.len());
-        let mut cache = BTreeMap::new();
-        let mut cache_bytes = first.rgba.len();
-        cache.insert(0, Arc::clone(&first));
-        if initial_count > 1 {
-            let rest = decode_folder_frames(&files[1..initial_count])?;
-            for (offset, frame) in rest.into_iter().enumerate() {
-                cache_bytes += frame.rgba.len();
-                cache.insert(offset + 1, frame);
-            }
-        }
-        let (req_tx, req_rx) = mpsc::channel::<(usize, PathBuf)>();
-        let (res_tx, res_rx) = mpsc::channel();
-        let _ = std::thread::Builder::new()
-            .name("lumap-seq-prefetch".into())
-            .spawn(move || {
-                while let Ok((idx, path)) = req_rx.recv() {
-                    let res = load_oriented_frame(&path).map(Arc::new);
-                    if res_tx.send((idx, res)).is_err() {
-                        break;
-                    }
-                }
-            });
-        Ok(Self {
-            files,
-            fps,
-            duration,
-            cache,
-            cache_bytes,
-            budget_bytes,
-            last_frame: Some(first),
-            req_tx,
-            res_rx,
-            in_flight: VecDeque::new(),
-        })
-    }
-
-    fn drain_prefetched(&mut self) {
-        while let Ok((idx, res)) = self.res_rx.try_recv() {
-            self.in_flight.retain(|&i| i != idx);
-            if let Ok(frame) = res {
-                let bytes = frame.rgba.len();
-                if let Some(old) = self.cache.insert(idx, frame) {
-                    self.cache_bytes = self.cache_bytes.saturating_sub(old.rgba.len());
-                }
-                self.cache_bytes += bytes;
-            }
-        }
-    }
-
-    fn evict_behind(&mut self, idx: usize, looping: bool) {
-        if self.cache.len() <= 1 {
-            return;
-        }
-        let keep_window = self.files.len().min(
-            (self.budget_bytes
-                / self
-                    .cache
-                    .values()
-                    .next()
-                    .map_or(1, |f| f.rgba.len().max(1)))
-            .max(1),
-        );
-        let in_window = |k: usize| {
-            let dist = if k >= idx {
-                k - idx
-            } else if looping {
-                self.files.len() - idx + k
-            } else {
-                usize::MAX
-            };
-            dist < keep_window
-        };
-        let drop_keys: Vec<usize> = self
-            .cache
-            .keys()
-            .copied()
-            .filter(|&k| !in_window(k))
-            .collect();
-        for k in drop_keys {
-            if let Some(old) = self.cache.remove(&k) {
-                self.cache_bytes = self.cache_bytes.saturating_sub(old.rgba.len());
-            }
-        }
-    }
-
-    fn queue_ahead(&mut self, idx: usize, looping: bool) {
-        let avg_bytes = self
-            .cache
-            .values()
-            .next()
-            .map_or(1, |f| f.rgba.len().max(1));
-        let mut projected = self.cache_bytes + self.in_flight.len() * avg_bytes;
-        let max_ahead = self.files.len();
-        for step in 1..max_ahead {
-            if projected + avg_bytes > self.budget_bytes {
-                break;
-            }
-            let next = if looping {
-                (idx + step) % self.files.len()
-            } else if idx + step < self.files.len() {
-                idx + step
-            } else {
-                break;
-            };
-            if self.cache.contains_key(&next) || self.in_flight.contains(&next) {
-                continue;
-            }
-            if self.req_tx.send((next, self.files[next].clone())).is_ok() {
-                self.in_flight.push_back(next);
-                projected += avg_bytes;
-            }
-        }
-    }
-
-    fn frame_at(&mut self, position: f64, looping: bool) -> Option<Arc<Frame>> {
-        self.drain_prefetched();
-        let idx = ((position * self.fps).floor() as usize).min(self.files.len() - 1);
-        self.evict_behind(idx, looping);
-        if !self.cache.contains_key(&idx) {
-            if let Ok(frame) = load_oriented_frame(&self.files[idx]) {
-                let arc = Arc::new(frame);
-                self.cache_bytes += arc.rgba.len();
-                self.cache.insert(idx, arc);
-            }
-        }
-        self.queue_ahead(idx, looping);
-        if let Some(f) = self.cache.get(&idx) {
-            self.last_frame = Some(Arc::clone(f));
-        }
-        self.last_frame.clone()
-    }
-
-    fn set_fps(&mut self, fps: f64) {
-        self.fps = sanitize_fps(fps);
-        self.duration = self.files.len() as f64 / self.fps;
-    }
+    shrink::shrink(&frame, w, h)
 }
 
 enum Backing {
@@ -526,6 +647,14 @@ impl FrameSource for SequenceSource {
     fn playhead(&self) -> Option<(f64, Option<f64>)> {
         Some((self.transport.position, Some(self.duration())))
     }
+    /// A folder whose pictures have stopped opening: a drive that went away while it played.
+    /// The last picture that did stays up.
+    fn buffer_error(&self) -> Option<&str> {
+        match &self.backing {
+            Backing::Folder(f) if f.lost.1 >= folder::LOST_PICTURES => Some(&f.lost.2),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -534,210 +663,10 @@ impl FrameSource for SequenceSource {
     clippy::float_cmp,
     clippy::field_reassign_with_default
 )]
-mod tests {
-    use super::*;
+#[path = "sequence_tests.rs"]
+mod tests;
 
-    fn frame(v: u8) -> Arc<Frame> {
-        Arc::new(Frame::solid(2, 2, [v, v, v, 255]))
-    }
-
-    /// Minimal JPEG with an EXIF APP1 orientation tag (`1..=8`) around a `4 x 2` asymmetric
-    /// pixel pattern (top-left `[255, 0, 0]`, bottom-right `[0, 0, 255]`).
-    fn jpeg_with_orientation(orientation: u16) -> Vec<u8> {
-        let mut img = image::RgbImage::from_pixel(4, 2, image::Rgb([10, 200, 10]));
-        img.put_pixel(0, 0, image::Rgb([255, 0, 0]));
-        img.put_pixel(3, 1, image::Rgb([0, 0, 255]));
-        let mut buf = Vec::new();
-        let mut enc = image::codecs::jpeg::JpegEncoder::new(&mut buf);
-        enc.encode_image(&image::DynamicImage::ImageRgb8(img))
-            .unwrap();
-        // Build EXIF APP1 segment (little-endian TIFF header + 1 IFD0 entry: tag 0x0112 Orientation).
-        let mut exif = Vec::new();
-        exif.extend_from_slice(b"Exif\0\0");
-        exif.extend_from_slice(b"II"); // little-endian
-        exif.extend_from_slice(&42u16.to_le_bytes());
-        exif.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
-        exif.extend_from_slice(&1u16.to_le_bytes()); // 1 entry
-        exif.extend_from_slice(&0x0112u16.to_le_bytes()); // Orientation tag
-        exif.extend_from_slice(&3u16.to_le_bytes()); // SHORT
-        exif.extend_from_slice(&1u32.to_le_bytes()); // count
-        exif.extend_from_slice(&orientation.to_le_bytes());
-        exif.extend_from_slice(&0u16.to_le_bytes()); // padding
-        exif.extend_from_slice(&0u32.to_le_bytes()); // next IFD
-        let seg_len = (exif.len() + 2) as u16;
-        let mut out = Vec::with_capacity(buf.len() + exif.len() + 4);
-        out.extend_from_slice(&buf[..2]); // SOI 0xFF 0xD8
-        out.extend_from_slice(&[0xFF, 0xE1]);
-        out.extend_from_slice(&seg_len.to_be_bytes());
-        out.extend_from_slice(&exif);
-        out.extend_from_slice(&buf[2..]);
-        out
-    }
-
-    #[test]
-    fn clip_timing() {
-        let c = Clip::constant_rate(vec![frame(0), frame(1), frame(2)], 10.0);
-        assert_eq!(c.duration, 0.3);
-        assert_eq!(c.index_at(0.0), Some(0));
-        assert_eq!(c.index_at(0.15), Some(1));
-        assert_eq!(c.index_at(0.29), Some(2));
-        assert_eq!(c.index_at(5.0), Some(2));
-        assert_eq!(
-            Clip::constant_rate(vec![frame(0)], 0.0).duration,
-            1.0 / 25.0,
-            "bad fps falls back"
-        );
-        assert_eq!(Clip::constant_rate(vec![], 10.0).index_at(0.0), None);
-        let d = Clip::with_delays(vec![frame(0), frame(1)], &[0.5]);
-        assert_eq!(d.starts, [0.0, 0.5]);
-        assert!(
-            (d.duration - 0.6).abs() < 1e-9,
-            "missing delays default to 0.1 s"
-        );
-        assert_eq!(d.index_at(0.49), Some(0));
-        assert_eq!(d.index_at(0.5), Some(1));
-    }
-
-    #[test]
-    fn folder_and_gif_sources() {
-        let dir = tempfile::tempdir().unwrap();
-        let seq = dir.path().join("seq");
-        std::fs::create_dir(&seq).unwrap();
-        for i in 0..3 {
-            image::RgbaImage::from_pixel(4, 2, image::Rgba([i * 50, 0, 0, 255]))
-                .save(seq.join(format!("frame_{i:03}.png")))
-                .unwrap();
-        }
-        std::fs::write(seq.join("notes.txt"), "ignored").unwrap();
-        let mut s = SequenceSource::open(&seq, 10.0, Playback::default()).unwrap();
-        assert!(s.is_live());
-        assert_eq!(s.frame(0.0).unwrap().pixel(0, 0)[0], 0);
-        assert_eq!(s.frame(0.15).unwrap().pixel(0, 0)[0], 50);
-        assert_eq!(s.frame(0.35).unwrap().pixel(0, 0)[0], 0, "looped");
-        let mut once = Playback::default();
-        once.looping = false;
-        s.set_playback(&once);
-        assert_eq!(
-            s.frame(5.0).unwrap().pixel(0, 0)[0],
-            100,
-            "holds the last frame"
-        );
-        once.restart_token = 1;
-        s.set_playback(&once);
-        assert_eq!(s.position(), 0.0);
-
-        // GIF with two frames.
-        let gif = dir.path().join("anim.gif");
-        {
-            let file = std::fs::File::create(&gif).unwrap();
-            let mut enc = image::codecs::gif::GifEncoder::new(file);
-            enc.set_repeat(image::codecs::gif::Repeat::Infinite)
-                .unwrap();
-            for v in [10u8, 200u8] {
-                let img = image::RgbaImage::from_pixel(3, 3, image::Rgba([v, v, v, 255]));
-                let f =
-                    image::Frame::from_parts(img, 0, 0, image::Delay::from_numer_denom_ms(200, 1));
-                enc.encode_frame(f).unwrap();
-            }
-        }
-        let mut g = SequenceSource::open(&gif, 25.0, Playback::default()).unwrap();
-        assert_eq!(g.frame(0.0).unwrap().pixel(0, 0)[0], 10);
-        assert_eq!(g.frame(0.25).unwrap().pixel(0, 0)[0], 200);
-
-        let empty = dir.path().join("empty");
-        std::fs::create_dir(&empty).unwrap();
-        assert!(SequenceSource::open(&empty, 25.0, Playback::default()).is_err());
-        assert!(
-            SequenceSource::open(&dir.path().join("missing"), 25.0, Playback::default()).is_err()
-        );
-        std::fs::write(dir.path().join("bad.gif"), b"GIF89a junk").unwrap();
-        assert!(
-            SequenceSource::open(&dir.path().join("bad.gif"), 25.0, Playback::default()).is_err()
-        );
-        let single = SequenceSource::new(
-            Clip::constant_rate(vec![frame(1)], 1.0),
-            Playback::default(),
-        );
-        assert!(!single.is_live());
-    }
-
-    #[test]
-    fn oversized_frames_are_scaled_down() {
-        let big = Frame::from_fn(4000, 1000, |x, _| [(x % 256) as u8, 0, 0, 255]);
-        let small = fit_width(big);
-        assert_eq!((small.width, small.height), (1920, 480));
-        assert_eq!(fit_width(Frame::solid(10, 10, [0; 4])).width, 10);
-    }
-
-    #[test]
-    fn parallel_folder_load_preserves_frame_order_and_errors() {
-        let dir = tempfile::tempdir().unwrap();
-        let seq = dir.path().join("many");
-        std::fs::create_dir(&seq).unwrap();
-        for i in 0..8u8 {
-            image::RgbaImage::from_pixel(2, 2, image::Rgba([i * 20, i, 0, 255]))
-                .save(seq.join(format!("frame_{i:03}.png")))
-                .unwrap();
-        }
-        let mut s = SequenceSource::open(&seq, 10.0, Playback::default()).unwrap();
-        for i in 0..8u8 {
-            let f = s.frame(f64::from(i) * 0.1 + 0.01).unwrap();
-            assert_eq!(f.pixel(0, 0), [i * 20, i, 0, 255]);
-        }
-        // Corrupt file in the middle reports error cleanly.
-        std::fs::write(seq.join("frame_005.png"), b"not a png").unwrap();
-        assert!(SequenceSource::open(&seq, 10.0, Playback::default()).is_err());
-    }
-
-    #[test]
-    fn folder_sequence_applies_all_eight_exif_orientations() {
-        let dir = tempfile::tempdir().unwrap();
-        for orientation in 1u16..=8 {
-            let p = dir.path().join(format!("o{orientation}.jpg"));
-            std::fs::write(&p, jpeg_with_orientation(orientation)).unwrap();
-            let f = load_oriented_frame(&p).unwrap();
-            let expected_size = if orientation >= 5 { (2, 4) } else { (4, 2) };
-            assert_eq!(
-                (f.width, f.height),
-                expected_size,
-                "EXIF orientation {orientation} dimensions"
-            );
-        }
-        // Orientation 6 (Rotate 90 CW) turns 4x2 (red at (0,0)) into 2x4 (red at top-right (1,0)).
-        let p6 = dir.path().join("o6.jpg");
-        let f6 = load_oriented_frame(&p6).unwrap();
-        assert!(f6.pixel(1, 0)[0] > 180 && f6.pixel(0, 0)[1] > 120);
-    }
-
-    #[test]
-    fn folder_sequence_keeps_budget_ahead_of_playhead_without_2000_cap() {
-        let dir = tempfile::tempdir().unwrap();
-        let seq = dir.path().join("streamed");
-        std::fs::create_dir(&seq).unwrap();
-        // Each 8x8 frame is 256 bytes; a 768-byte budget holds 3 frames ahead of the playhead.
-        for i in 0..10u8 {
-            image::RgbaImage::from_pixel(8, 8, image::Rgba([i * 25, 0, 0, 255]))
-                .save(seq.join(format!("f_{i:03}.png")))
-                .unwrap();
-        }
-        let mut s = SequenceSource::open_with_budget(&seq, 10.0, Playback::default(), 768).unwrap();
-        if let Backing::Folder(ref f) = s.backing {
-            assert!(
-                f.cache_bytes <= 768,
-                "initial cache {} <= 768",
-                f.cache_bytes
-            );
-        }
-        for i in 0..10u8 {
-            let f = s.frame(f64::from(i) * 0.1 + 0.01).unwrap();
-            assert_eq!(f.pixel(0, 0)[0], i * 25);
-        }
-        if let Backing::Folder(ref f) = s.backing {
-            assert!(
-                f.cache_bytes <= 768 + 256,
-                "streaming cache {} stays bounded near budget",
-                f.cache_bytes
-            );
-        }
-    }
-}
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "sequence/media_tests.rs"]
+mod media_tests;

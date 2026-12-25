@@ -180,7 +180,8 @@ impl Editor {
         {
             return;
         }
-        self.rules.notice_lightbar = Some((TILE_ALERT_RGB, true, at + TILE_ALERT_FLASH));
+        let (rgb, blink) = self.lamp_flash_allowed(TILE_ALERT_RGB, true, false);
+        self.rules.notice_lightbar = Some((rgb, blink, at + TILE_ALERT_FLASH));
     }
 }
 

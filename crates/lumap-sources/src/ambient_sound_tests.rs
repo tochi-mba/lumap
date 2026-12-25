@@ -135,6 +135,25 @@ fn live_level_changes_without_restart_and_go_fades_out_smoothly() {
 }
 
 #[test]
+fn a_leave_fade_that_is_not_a_number_still_fades_the_sounds_out() {
+    let out = Arc::new(crate::audio::player::FakeOut::default());
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("loop.wav");
+    std::fs::write(&wav, b"RIFF").unwrap();
+    let mut mgr = dummy_mgr(out.clone(), dir.path().join("cache"));
+    let mut p = demo_project();
+    put_sound(&mut p, "bird", &wav, 1.0);
+    start_sounding(&mut mgr, &out, &p, dir.path());
+    assert_eq!(mgr.sounding(), vec!["bird"]);
+    // Blackout with a leave time that is not a number: the sounds go, lumap keeps running.
+    mgr.tick_mix(&p, dir.path(), 1.0, true, f64::NAN, None, None);
+    assert!(mgr.sounding().is_empty());
+    start_sounding(&mut mgr, &out, &p, dir.path());
+    mgr.fade_out_all(f64::INFINITY);
+    assert!(mgr.sounding().is_empty());
+}
+
+#[test]
 fn a_built_in_soundscape_is_computed_into_the_cache_then_placed_and_played() {
     let out = Arc::new(crate::audio::player::FakeOut::default());
     let dir = tempfile::tempdir().unwrap();
@@ -289,4 +308,41 @@ fn part_cross_minutes_scales_day_part_fade_duration() {
     p.ambient.pieces.clear();
     mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
     assert_eq!(mgr.sounding().len(), 0);
+}
+
+#[test]
+fn a_sound_that_cannot_be_decoded_is_said_on_the_status_line_once() {
+    // The system mixer decodes a sound on a thread of its own, after `start` has returned.
+    let out = Arc::new(
+        MixedAudioOut::headless(Arc::new(|_| {
+            Err("ffmpeg decode failed: Invalid data found when processing input".to_string())
+        }))
+        .decoding_aside(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("hum.wav");
+    std::fs::write(&wav, b"RIFF").unwrap();
+    let mut mgr = dummy_mgr(out, dir.path().join("cache"));
+    let mut p = demo_project();
+    p.ambient.sound_level = 1.0;
+    put_sound(&mut p, "hum", &wav, 1.0);
+
+    // What the status line is given, frame after frame, as the editor takes it.
+    let mut said = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while mgr.died.get("hum").copied().unwrap_or(0) < TRIES {
+        assert!(Instant::now() < deadline, "the sound was never given up");
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        said.extend(mgr.trouble.take());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..20 {
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        said.extend(mgr.trouble.take());
+    }
+    assert_eq!(
+        said,
+        vec!["ffmpeg decode failed: Invalid data found when processing input".to_string()],
+        "said once, in the decoder's words, though the sound was tried {TRIES} times"
+    );
 }

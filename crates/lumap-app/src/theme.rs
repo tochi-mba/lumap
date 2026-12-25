@@ -18,10 +18,12 @@ mod tests;
 pub use primitives::{
     card_frame, danger_button, empty_state, interactive_pill, interactive_pill_solid, keycap,
     modal_frame, notice, pill, pill_tone, primary_button, primary_button_enabled,
-    primary_button_wide, section_header, toast_frame, workspace_tab, PillTone,
-    SectionCollapsingHeader,
+    primary_button_large, primary_button_wide, section_header, toast_frame, workspace_tab,
+    PillTone, SectionCollapsingHeader,
 };
-pub use switches::{choice, expands, more, named, says_on, section_line, toggle, Switch, TARGET};
+pub use switches::{
+    choice, expands, more, named, says_on, secret, section_line, toggle, Switch, TARGET,
+};
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke,

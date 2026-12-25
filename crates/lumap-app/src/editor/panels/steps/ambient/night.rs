@@ -31,7 +31,7 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
 
             let tone = match status.phase {
                 NightPhase::Off => PillTone::Neutral,
-                NightPhase::Scheduled => PillTone::Info,
+                NightPhase::Scheduled | NightPhase::WaitingForShow => PillTone::Info,
                 NightPhase::Manual => PillTone::Warning,
                 NightPhase::Asleep => PillTone::Live,
             };
@@ -106,6 +106,8 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             .show(ui, |ui| {
                 schedule_section(ui, editor);
             });
+
+        super::quiet::settings(ui, editor);
     });
 }
 

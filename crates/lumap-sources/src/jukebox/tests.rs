@@ -131,6 +131,27 @@ fn a_player_that_will_not_start_is_reported_once_and_the_show_goes_on() {
 }
 
 #[test]
+fn sound_that_stopped_reaching_the_speakers_is_said_once_and_the_music_runs_on() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = two_songs();
+    j.play(0.0, 0.0);
+    tick(&mut j, &out, &s, 0.0);
+    assert_eq!(j.trouble, None);
+    // The mixer found its sink lost, after the song had started.
+    out.tell_trouble(crate::audio::sink::SOUND_LOST);
+    tick(&mut j, &out, &s, 0.5);
+    assert_eq!(
+        j.trouble.take().as_deref(),
+        Some(crate::audio::sink::SOUND_LOST)
+    );
+    tick(&mut j, &out, &s, 1.0);
+    assert_eq!(j.trouble, None, "said once");
+    assert!(j.playing(), "the show's clock runs on");
+    assert_eq!(out.stopped(), 0, "the song was not stopped for it");
+}
+
+#[test]
 fn a_song_that_ends_without_being_heard_is_named() {
     let out = FakeOut::mute();
     let mut j = Jukebox::new(Arc::new(out.clone()));
@@ -736,4 +757,156 @@ fn replan_seeks_shifted_voice_and_stops_when_list_ends_before_position() {
     tick(&mut j, &fixed, &after, 107.0);
     assert_eq!(fixed.started().len(), 2);
     assert!(near(fixed.started()[1].play.from, 7.0));
+}
+
+#[test]
+fn a_song_the_show_names_by_web_address_or_share_is_refused_and_never_played() {
+    for path in [
+        "http://example.invalid/song.mp3",
+        r"\\host\share\song.mp3",
+        "//host/share/song.mp3",
+        r"\\.\pipe\song",
+    ] {
+        let out = FakeOut::new(0.0);
+        let mut j = Jukebox::new(Arc::new(out.clone()));
+        let s = Soundtrack {
+            crossfade: 0.0,
+            length: None,
+            tracks: vec![Track {
+                path: path.into(),
+                title: String::new(),
+                seconds: 10.0,
+            }],
+        };
+        j.play(0.0, 100.0);
+        tick(&mut j, &out, &s, 100.0);
+        assert!(out.started().is_empty(), "{path} must not reach the player");
+        let why = j.trouble.clone().unwrap();
+        assert!(why.contains(path), "{why}");
+        assert!(why.contains("not a file on this computer"), "{why}");
+        assert!(why.ends_with("so lumap did not play it."), "{why}");
+    }
+}
+
+#[test]
+fn a_late_speaker_makes_the_cues_wait_and_the_next_song_is_asked_for_that_much_earlier() {
+    for late in [0.0, 0.034, 0.19, 0.4] {
+        let out = FakeOut::new(0.1);
+        let mut j = Jukebox::new(Arc::new(out.clone()));
+        let s = two_songs();
+        j.set_delay(late);
+        j.play(0.0, 100.0);
+        let (mut now, mut waited) = (100.0, 0.0);
+        for ms in 0..9000 {
+            now = 100.0 + f64::from(ms) / 1000.0;
+            waited += tick(&mut j, &out, &s, now).unwrap_or(0.0);
+            if out.started().len() == 2 {
+                break;
+            }
+        }
+        // The player's tenth and what the speaker adds, told to the cues.
+        assert!((waited - 0.1 - late).abs() < 1e-6, "{late}: {waited}");
+        let asked = j.position(now).unwrap();
+        assert!((asked - (7.9 - late)).abs() < 0.002, "{late}: {asked}");
+        // So the room hears it when the cues are at its place, 8 s in.
+        let heard = j.position(now + 0.1 + late).unwrap();
+        assert!((heard - 8.0).abs() < 0.002, "{late}: {heard}");
+    }
+}
+
+#[test]
+fn every_place_told_is_what_the_room_hears() {
+    let out = FakeOut::new(0.1);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = two_songs();
+    j.set_delay(0.2);
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &s, 100.0);
+    // Played for a tenth, still on its way to the room: the cues wait, no song is heard.
+    assert!(near(tick(&mut j, &out, &s, 100.2).unwrap(), 0.3));
+    assert_eq!(j.position(100.2), Some(0.0));
+    assert_eq!(j.heard_place(), None);
+    assert_eq!(tick(&mut j, &out, &s, 102.0), None, "told once");
+    // The player is at 1.9 s; the room hears what it played 0.2 s ago.
+    assert!(near(j.position(102.0).unwrap(), 1.7));
+    assert!(near(j.last_position().unwrap(), 1.7));
+    assert!(near(j.heard_place().unwrap().1, 1.7));
+    assert!(near(j.authoritative_position().unwrap(), 1.7));
+    assert!(near(j.heard_past_last_tick().unwrap(), 0.0));
+    // A scrub is heard there as late as a new song is.
+    out.set_now(103.0);
+    assert!(j.seek(5.0, 103.0));
+    assert_eq!(out.seeks(), [5.0], "none of the song is skipped");
+    assert!(near(tick(&mut j, &out, &s, 103.5).unwrap(), 0.3));
+}
+
+#[test]
+fn a_projector_slower_than_the_sound_makes_the_cues_run_ahead() {
+    let out = FakeOut::new(0.05);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = two_songs();
+    j.set_delay(-0.1);
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &s, 100.0);
+    assert_eq!(out.started()[0].play.from, 0.0);
+    // The player is at 0.15 s; the picture made now is seen when it is at 0.25 s.
+    assert!(near(tick(&mut j, &out, &s, 100.2).unwrap(), -0.05));
+    assert!(near(j.position(100.2).unwrap(), 0.25));
+    // Joined midway, the song starts from what the picture seen now belongs to.
+    j.play(5.0, 200.0);
+    tick(&mut j, &out, &s, 200.0);
+    assert!(near(out.started()[1].play.from, 4.9));
+}
+
+#[test]
+fn a_delay_changed_while_a_song_plays_is_taken_up_whole_and_once() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = one_song();
+    j.play(0.0, 0.0);
+    tick(&mut j, &out, &s, 0.0);
+    assert_eq!(tick(&mut j, &out, &s, 2.0), None);
+    // Far less than the drift that is followed, and still heard to the letter.
+    j.set_delay(0.01);
+    assert!(near(tick(&mut j, &out, &s, 2.1).unwrap(), 0.01));
+    assert_eq!(tick(&mut j, &out, &s, 2.2), None);
+    assert!(near(j.position(2.2).unwrap(), 2.19));
+    // Changed while the music is held: taken up when it plays on.
+    out.set_now(3.0);
+    assert!(j.pause(3.0));
+    j.set_delay(0.31);
+    assert_eq!(tick(&mut j, &out, &s, 4.0), None);
+    out.set_now(5.0);
+    assert!(j.resume(5.0));
+    assert!(near(tick(&mut j, &out, &s, 5.1).unwrap(), 0.3));
+    // Not-a-number is no delay, and more than half a second is half a second.
+    j.set_delay(f64::NAN);
+    assert_eq!(j.delay(), 0.0);
+    j.set_delay(9.0);
+    assert_eq!(j.delay(), 0.5);
+}
+
+#[test]
+fn the_song_coming_in_is_not_the_one_heard_until_the_room_hears_it() {
+    let out = FakeOut::new(0.1);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = two_songs();
+    j.set_delay(0.2);
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &s, 100.0);
+    assert!(near(tick(&mut j, &out, &s, 100.2).unwrap(), 0.3));
+    assert_eq!(
+        j.authoritative_position(),
+        None,
+        "played, but still on its way to the room"
+    );
+    // The second song, due at 8 s, is played 0.2 s before the room hears it.
+    tick(&mut j, &out, &s, 108.01);
+    assert_eq!(out.started().len(), 2);
+    tick(&mut j, &out, &s, 108.2);
+    let (track, into) = j.heard_place().unwrap();
+    assert!(track == 0 && near(into, 7.9), "{track}: {into}");
+    tick(&mut j, &out, &s, 108.4);
+    let (track, into) = j.heard_place().unwrap();
+    assert!(track == 1 && near(into, 0.1), "{track}: {into}");
 }

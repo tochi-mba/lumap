@@ -54,6 +54,40 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `fit_side` is in
+`crates/lumap-vision/src/features/shapes.rs` (about line 212) and, as the fault says, only
+compiled for tests; `crates/lumap-vision/src/square.rs`;
+`crates/lumap-session/src/outline_surface.rs`. There is no
+`crates/lumap-vision/src/side/` yet. `creases-and-steps-meet-exactly` is named for step 5
+and is not in `depends`: build steps 1 to 4 and 6 here, and leave the three-face corner to
+that task.
+
+Done looks like, added: the synthetic-box numbers are a test anybody can run. One test
+runs a saved bench scan through the session's own surface-making path and checks that a
+surface's corners equal the crossings of its fitted sides. A round-cornered box gets its
+four crossings as the warp's corners and a rounded mask; rendering it with the software
+renderer lights no pixel outside the round. A show saved with a rounded mask opens the
+same in this version (an optional field; if the mask format must change, bump the schema
+with a migration and a literal old file).
+
+UI/UX:
+- Nothing to press in the normal case: after a scan, light on a rounded tray or phone
+  follows the round, and square things have crisp corners.
+- Where a person can see and change it: the surface's **Masks & Pins** tab shows "Rounded
+  corners: 12 px (measured)" with a slider named *Corner rounding*, and *Make them square*.
+  Changing it is one undo. An expert can type the radius.
+- A corner lumap is unsure of (something sits on it, or the sides meet at under 15
+  degrees) is marked on the canvas with a small mark and the words "Corner guessed" in the
+  surface's row, not by colour alone, with the next step: "Drag it to the real corner."
+- Dragging a corner by hand still works exactly as today and wins over the measurement.
+- Nothing changes in a show.
+- Docs: `docs/rig/scan.md`, `docs/design/masks-and-pins.md`; CHANGELOG.
+
+Size: small, one change once `one-line-for-each-side` is in. Rendering a rounded mask, if
+it needs renderer work, changes oracle and shader together.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -64,6 +98,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-corners-from-crossings.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

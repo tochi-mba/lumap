@@ -4,18 +4,26 @@
 //! card, and only while the person lets the companion change the ambient scene and no show has
 //! the room (the gate `state::ambient_ask` uses for the companion's own AI). Anything else it
 //! proposes still asks. When the run ends the companion says what it did in a bubble.
+//!
+//! Every step of such a run goes through the command bus as `Actor::Companion(asker)`, the
+//! person who typed or said the message: what the rights table says it never does is refused
+//! with a plain sentence, what it asks first gets an approval card, and a guest's phone gets its
+//! one change in 20 seconds. A run that would cost over a cent asks first before it starts
+//! ([`AssistantState::companion_run_estimate_cents`]).
 
 use super::assistant::AssistantState;
 use super::assistant_anthropic::{COMPANION_MAX_TOKENS, COMPANION_MODEL};
 use super::assistant_bus::parse_command;
-use super::assistant_loop::{ToolCall, ToolResult};
-use super::state::command_bus::TonightUndoReport;
+use super::assistant_loop::estimate_cost_usd;
+use super::assistant_loop::ToolCall;
 use super::Editor;
 use crate::settings::AssistantSettings;
+use crate::state::copilot_card::YesFrom;
 use lumap_core::command::Command;
 use lumap_core::companion::rights::{
-    command_right_with, CompanionAsker, CompanionRight, RightContext,
+    cents_rounded_up, command_right_with, CompanionAsker, CompanionRight,
 };
+use std::collections::BTreeMap;
 
 /// Maximum turns allowed for one lightweight companion small-talk run.
 pub const COMPANION_MAX_TURNS: usize = 4;
@@ -47,8 +55,33 @@ pub struct CompanionRun {
     pub spoken_bytes: usize,
     /// Index into `AssistantState::steps` already forwarded into the turn state.
     pub step_cursor: usize,
-    /// Index into `AssistantState::ledger` already mirrored into `Editor::bus.tonight`.
-    pub recorded_ledger: usize,
+    /// Tool calls (by id) whose preview showed the owner an approval card, and whether the card
+    /// needs a yes at the computer (one of lumap's own controls).
+    pub carded: BTreeMap<String, bool>,
+    /// Carded tool calls the owner said yes to, and where: only these run with the owner's
+    /// approval.
+    pub approved: BTreeMap<String, YesFrom>,
+    /// Who sent the message this run answers; its steps run as `Actor::Companion(asker)`.
+    pub asker: CompanionAsker,
+    /// Which phone sent it, for a guest's one change in 20 seconds.
+    pub who: Option<String>,
+}
+
+/// Rough characters per token for the estimate (English text and JSON).
+const CHARS_PER_TOKEN: usize = 4;
+
+/// Estimated cost in US cents (rounded up) of one companion run on `model`: every turn sends the
+/// system prompt, the tool definitions, the earlier exchanges and the message (`input_chars` in
+/// all) and may write `COMPANION_MAX_TOKENS`, for at most `COMPANION_MAX_TURNS` turns, priced with
+/// `assistant_loop::price_per_million`; never more than the run's budget `cap_usd`, where the run
+/// stops.
+#[must_use]
+pub fn companion_run_cost_cents(model: &str, input_chars: usize, cap_usd: f64) -> u32 {
+    let turns = COMPANION_MAX_TURNS as u64;
+    let input = (input_chars.div_ceil(CHARS_PER_TOKEN)) as u64 * turns;
+    let output = u64::from(COMPANION_MAX_TOKENS) * turns;
+    let usd = estimate_cost_usd(model, input, output);
+    cents_rounded_up(if cap_usd > 0.0 { usd.min(cap_usd) } else { usd })
 }
 
 /// Companion-formatted reply returned by [`AssistantState::take_companion_reply_full`].
@@ -69,11 +102,10 @@ impl CompanionRun {
     #[must_use]
     pub fn call_right(&self, editor: &Editor, call: &ToolCall) -> Option<CompanionRight> {
         let cmd = parse_command(call).ok()?;
-        let ctx = RightContext {
-            current_sound_level: Some(editor.project.ambient.sound_level),
-            ..RightContext::default()
-        };
-        Some(command_right_with(&cmd, &ctx))
+        Some(command_right_with(
+            &cmd,
+            &editor.companion_right_context(&cmd),
+        ))
     }
 
     /// True when `call` may run without an approval card under [`lumap_core::companion::rights`]:
@@ -87,11 +119,10 @@ impl CompanionRun {
         let Ok(cmd) = parse_command(call) else {
             return false;
         };
-        let ctx = RightContext {
-            current_sound_level: Some(editor.project.ambient.sound_level),
-            ..RightContext::default()
-        };
-        if command_right_with(&cmd, &ctx) != CompanionRight::DoesIt {
+        // The same room signals the bus weighs (a light on a person, the sound level), so a
+        // step the gate would hold for a yes never loses its card here.
+        if command_right_with(&cmd, &editor.companion_right_context(&cmd)) != CompanionRight::DoesIt
+        {
             return false;
         }
         let touches_ambient_scene = cmd.ambient_request().is_some()
@@ -108,6 +139,33 @@ impl CompanionRun {
         } else {
             true
         }
+    }
+
+    /// Notes that the preview of the call `id` showed the owner a card; `at_computer` is whether
+    /// only a yes at the computer may answer it.
+    pub(crate) fn note_card(&mut self, id: &str, at_computer: bool) {
+        self.carded.insert(id.to_string(), at_computer);
+    }
+
+    /// Whether the card for the call `id` waits for a yes at the computer.
+    #[must_use]
+    pub fn card_needs_computer(&self, id: &str) -> bool {
+        self.carded.get(id).copied().unwrap_or(false)
+    }
+
+    /// The owner answered the card for the call `id` `from` the computer or elsewhere: a yes is
+    /// kept for that call only, with where it was given.
+    pub(crate) fn note_answer(&mut self, id: &str, allow: bool, from: YesFrom) {
+        if self.carded.remove(id).is_some() && allow {
+            self.approved.insert(id.to_string(), from);
+        }
+    }
+
+    /// Where the owner's yes for the call `id` was given (taken once), or `None`: only a call
+    /// whose card the owner approved runs with a yes; any other runs through the gate as it is.
+    pub(crate) fn take_approval(&mut self, id: &str) -> Option<YesFrom> {
+        self.carded.remove(id);
+        self.approved.remove(id)
     }
 }
 
@@ -203,7 +261,8 @@ impl AssistantState {
     /// Starts a lightweight companion small-talk run for `text` (Haiku-tier, low effort, max 4
     /// turns, ~400 tokens, ambient & companion tools only, carrying up to 6 recent exchanges
     /// under 10 minutes old). Returns false (and starts nothing) when busy, disabled, empty,
-    /// or missing an API key on the real transport.
+    /// or missing an API key on the real transport. Its steps run as the owner typing in lumap;
+    /// a message from anyone else starts with [`Self::start_companion_run_as`].
     pub fn start_companion_run(
         &mut self,
         editor: &Editor,
@@ -237,7 +296,7 @@ impl AssistantState {
         if !self.has_custom_sidecar && !has_key {
             return false;
         }
-        self.rollover_day(super::assistant::current_epoch_day());
+        self.roll_to_today();
         if settings.companion_day_limit_usd > 0.0
             && self.today_cost_usd >= settings.companion_day_limit_usd
         {
@@ -261,21 +320,7 @@ impl AssistantState {
         if history.is_empty() && !self.companion_history.is_empty() {
             self.companion_history.clear();
         }
-        let model = if settings.companion_use_full_model {
-            settings.model.clone()
-        } else {
-            COMPANION_MODEL.to_string()
-        };
-        let msg_cap = if settings.companion_use_full_model {
-            0.05
-        } else {
-            COMPANION_MSG_BUDGET_USD
-        };
-        let max_budget_usd = if settings.companion_day_limit_usd > 0.0 {
-            msg_cap.min((settings.companion_day_limit_usd - self.today_cost_usd).max(0.0001))
-        } else {
-            msg_cap
-        };
+        let (model, max_budget_usd) = self.companion_model_and_budget(settings);
         let system_prompt = companion_system_prompt(
             &editor.project.companion.name,
             editor.project.companion.allow_ambient_edits,
@@ -319,6 +364,104 @@ impl AssistantState {
         // Even a run that failed to start is told back, so the companion can say why.
         self.companion.active = true;
         true
+    }
+
+    /// The model a companion run uses and the most it may spend (its per-message cap, and never
+    /// more than what is left of today's limit).
+    fn companion_model_and_budget(&self, settings: &AssistantSettings) -> (String, f64) {
+        let model = if settings.companion_use_full_model {
+            settings.model.clone()
+        } else {
+            COMPANION_MODEL.to_string()
+        };
+        let msg_cap = if settings.companion_use_full_model {
+            0.05
+        } else {
+            COMPANION_MSG_BUDGET_USD
+        };
+        let max_budget_usd = if settings.companion_day_limit_usd > 0.0 {
+            msg_cap.min((settings.companion_day_limit_usd - self.today_cost_usd).max(0.0001))
+        } else {
+            msg_cap
+        };
+        (model, max_budget_usd)
+    }
+
+    /// What a companion run answering `text` is estimated to cost, in US cents rounded up
+    /// ([`companion_run_cost_cents`]): with the small companion model about a tenth of a cent
+    /// (1), with the full model a few cents, which asks first.
+    #[must_use]
+    pub fn companion_run_estimate_cents(
+        &self,
+        editor: &Editor,
+        settings: &AssistantSettings,
+        text: &str,
+    ) -> u32 {
+        let (model, cap) = self.companion_model_and_budget(settings);
+        let system = companion_system_prompt(
+            &editor.project.companion.name,
+            editor.project.companion.allow_ambient_edits,
+        );
+        let tools = serde_json::to_string(&super::assistant_bus::companion_tool_definitions())
+            .map_or(0, |t| t.len());
+        let history =
+            serde_json::to_string(&self.recent_companion_history_at(std::time::Instant::now()))
+                .map_or(0, |h| h.len());
+        companion_run_cost_cents(&model, system.len() + tools + history + text.len(), cap)
+    }
+
+    /// [`Self::start_companion_run`] for a message from `asker` (and the phone `who`): the run's
+    /// steps go through the bus as `Actor::Companion(asker)`.
+    pub fn start_companion_run_as(
+        &mut self,
+        editor: &Editor,
+        settings: &AssistantSettings,
+        text: &str,
+        asker: CompanionAsker,
+        who: Option<String>,
+    ) -> bool {
+        let started = self.start_companion_run(editor, settings, text);
+        if started {
+            self.companion.asker = asker;
+            self.companion.who = who;
+        }
+        started
+    }
+
+    /// Starts the full Co-Pilot run a companion run handed over to (`prompt` is
+    /// [`CompanionReply::hand_over_prompt`]) under the same day limit: refused with the plain
+    /// day-limit sentence, sending nothing, once what is left of it cannot pay for a short
+    /// answer, and never allowed to spend more than what is left of it (each request's
+    /// `max_tokens` is lowered so its worst case fits).
+    pub fn start_hand_over_run(
+        &mut self,
+        editor: &Editor,
+        settings: &AssistantSettings,
+        prompt: &str,
+    ) -> Result<(), String> {
+        self.roll_to_today();
+        let limit = settings.companion_day_limit_usd;
+        if limit <= 0.0 {
+            self.start_capped(editor, settings, prompt, false, None);
+            return Ok(());
+        }
+        let left = limit - self.today_cost_usd;
+        // Refused too when what is left cannot pay for even a short answer to the prompt alone
+        // on the full model: every request of the run is sized to what is left, so it would
+        // stop before asking anyway.
+        let smallest = crate::assistant_request_size::sized_max_tokens(
+            &settings.model,
+            super::assistant_anthropic::MAX_TOKENS,
+            crate::assistant_request_size::tokens_of_chars(prompt.len()),
+            left,
+        );
+        if left <= 0.0 || smallest.is_none() {
+            let why = day_limit_sentence(limit);
+            self.last_error = Some(why.clone());
+            return Err(why);
+        }
+        self.start_capped(editor, settings, prompt, false, Some(left));
+        Ok(())
     }
 
     /// Aborts an active companion run without emitting a follow-up error bubble.
@@ -444,51 +587,6 @@ impl AssistantState {
     /// OK, then how the run ended (its answer, or why it stopped).
     pub fn take_companion_reply(&mut self) -> Option<String> {
         self.take_companion_reply_full().map(|r| r.text)
-    }
-
-    /// Mirrors any new edits from `self.ledger` into `editor.bus.tonight` so they persist across
-    /// subsequent companion runs even when `self.ledger` is cleared for a new message.
-    pub fn sync_companion_tonight(&mut self, editor: &mut Editor, asker: CompanionAsker) -> usize {
-        if self.companion.recorded_ledger > self.ledger.len() {
-            self.companion.recorded_ledger = 0;
-        }
-        let mut added = 0usize;
-        for edit in self.ledger.iter().skip(self.companion.recorded_ledger) {
-            let mark_id = editor.history.top_mark().map(|m| m.id);
-            editor.record_tonight_project_edit(
-                edit.label.clone(),
-                asker,
-                std::sync::Arc::clone(&edit.before),
-                std::sync::Arc::clone(&edit.after),
-                mark_id,
-            );
-            added += 1;
-        }
-        self.companion.recorded_ledger = self.ledger.len();
-        added
-    }
-
-    /// Executes a companion tool call and immediately persists any edit into `editor.bus.tonight`.
-    pub fn execute_companion_tool(
-        &mut self,
-        editor: &mut Editor,
-        settings: &AssistantSettings,
-        call: &ToolCall,
-        asker: CompanionAsker,
-        now: f64,
-    ) -> ToolResult {
-        let res = self.execute_tool(editor, settings, call, now);
-        self.sync_companion_tonight(editor, asker);
-        res
-    }
-
-    /// Syncs any active companion ledger edits and reverses everything ticked from tonight,
-    /// newest first, preserving any owner edits made in between.
-    pub fn undo_companion_tonight(&mut self, editor: &mut Editor) -> TonightUndoReport {
-        if self.companion.active {
-            self.sync_companion_tonight(editor, CompanionAsker::CoPilot);
-        }
-        editor.undo_what_companion_did_tonight()
     }
 }
 

@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html" aria-current="page">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,45 +174,164 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#light-and-set-up">Light and Set up</a></li>
+          <li class="level-3"><a href="#borrow-a-colour">Borrow a Colour</a></li>
+          <li class="level-2"><a href="#a-lights-settings">A light's settings</a></li>
+          <li class="level-2"><a href="#a-looks-own-settings">A look's own settings</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">The content library</li></ol></nav>
 <h1 id="the-content-library">The content library</h1>
 <p>Find something to show and put it on a surface.</p>
 <p>A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
 The tile that is on has a bright edge. After any other change, a press puts it on again.</p>
+<p>In a show without a projector, <strong>Add a projector</strong> stands at the top. A tile you pressed before
+that is offered again afterwards, as <strong>Put it on the wall</strong>.</p>
+<p>The <em>All</em> view opens on the best dozen looks; <em>Show every look</em> unfolds the rest. The search box
+takes a name, or what the evening is for: <em>party</em>, <em>calm</em>, <em>christmas</em>, <em>kids</em>
+(<a href="looks.html#find-a-look-for-an-occasion">Find a look for an occasion</a>).</p>
 <h2 id="light-and-set-up">Light and Set up <a class="heading-link" href="#light-and-set-up" aria-label="Link to: Light and Set up"><span aria-hidden="true">#</span></a></h2>
 <p>Solid light tiles and alignment patterns live in two clear sections, with a <code>one surface</code> or
 <code>whole projector</code> tag on each tile:</p>
 <ul>
-<li><strong>Light:</strong> <em>White</em> and solid colours default to soft edges (<code>Soft edge</code>, <code>0</code> to <code>40 %</code> of the
-shorter side, default <code>15 %</code>) and Kelvin <strong>Warmth</strong> (<code>1800</code> to <code>6500</code> K, default <code>3000</code> K) so
-projected light <a class="term" data-term="feather" href="masks-and-pins.html">feathers</a> smoothly to black instead of drawing a sharp rectangle edge. <strong><a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last
-Light</a></strong> sets an evening wind-down sunset that climbs softly and runs in reverse to wake you
+<li><strong>Light:</strong> light with no lamp in sight. <strong>Lamplight</strong> is a lamp close to the wall, <strong>Table
+lamp</strong> throws light up and down from a shade, <strong>Candle glow</strong> flickers from a candle just out of
+sight, <strong>Picture light</strong> falls from above, and <strong>Soft wash</strong> fills the whole surface evenly.
+Each is bright where the lamp would be, redder as it fades, and black before the surface's edge.
+Press a tile to put it on the selected surface and press it again to take it off; a light keeps
+its settings (<a href="#a-lights-settings">A light's settings</a>). <strong><a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last
+Light</a></strong> is a sunset to fall asleep by, which stays dark until morning or until the time you ask
 (<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>), and <strong>Borrow a
-Colour</strong> samples colours from a real object or photo into a spilled-paint room flood (also
-drivable from the phone remote's <em><a class="term" data-term="match-object" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></em> camera sampler).</li>
-<li><strong>Set up:</strong> <em>Grid</em>, <em>Colour bars</em>, <em>Checker</em>, and <em>Grey ramp</em> open on the non-destructive <strong>Tool
-stage</strong> <a class="term" data-term="overlay" href="canvas.html">overlay</a> above your running show, leaving what they aligned or measured intact when you
-click away or press <kbd>Esc</kbd>.</li>
+Colour</strong> takes the colour of a thing you hold up to the wall (see below).
+<strong><a class="term" data-term="hidden-strip-lights" href="room-effects.html#hidden-strip-lights">Hidden Strip Lights</a></strong> spills a soft glow out from behind one mapped shelf or picture while
+the object itself stays dark (<a class="term" data-term="room-effect" href="room-effects.html#hidden-strip-lights">Room effects</a>).
+The look <em>Window light</em> (in <em>Looks</em>, <em>Facade</em>, and in <em>Light</em>) lays light from a window that is not there
+on a plain wall: a soft, slanted patch of four panes with leaf shadows stirring in it, as the
+sun would throw it at that hour. It is low, pink and stretched in the morning, short and
+white at midday, long and orange before sunset; after dark it is faint street light through
+branches, and about once a minute a car passes outside. Its edges are soft and it stops well
+inside the surface, so it reads as light from every seat. <em>Animation speed</em> is how windy it
+is, and with <em>Move with the music</em> the branches sway with the bass. Spread over a wall and a
+door with <em>Share one picture</em>, the patch falls across both as one.
+The look <em><a class="term" data-term="somebodys-in-there" href="somebodys-in-there.html">Somebody's in there</a></em> (in <em>Looks</em>, <em>Edges</em>) goes on a door's surface: the door turns
+black and warm light leaks out all round it onto the wall, with feet going past under it and a
+party when music plays. It adds a surface behind the door for the light
+(<a href="somebodys-in-there.html">Light round a closed door</a>).</li>
+<li><strong>Set up:</strong> <em>Grid</em>, <em>Colour bars</em>, <em>Checker</em>, and <em>Grey ramp</em> go up on one projector, pixel for
+pixel, over your show (the <strong>Tool stage</strong>). Nothing in the show changes and there is nothing to
+undo. If the projector's window was closed it opens for the pattern and closes again after.</li>
+</ul>
+<h3 id="borrow-a-colour">Borrow a Colour <a class="heading-link" href="#borrow-a-colour" aria-label="Link to: Borrow a Colour"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>Press the tile. It goes on the selected surface, or on the largest one, and a ring of white
+light comes up on it. Keep the ring empty for a few seconds: lumap looks at the bare wall in it.</li>
+<li>Hold something with a colour in the ring, flat against the wall and still: a scarf, an apple,
+a book. The rim fills in its colour.</li>
+<li>When the rim is full, the colour runs out of the ring over the surface and settles into a soft
+pool of light. On a scanned wall it runs along the real edges; without a scan it spreads evenly.</li>
+</ol>
+<p>The card in the library says what the ring sees, and what to do:</p>
+<ul>
+<li>A hand, and things that are grey, white or in shadow, are not taken by themselves. <em>Take it as it
+is</em> takes them. Black is never taken, as no light can show it.</li>
+<li><em>Borrow again</em> puts another colour in place of a wrong one. <em>Undo</em> takes the last one back.</li>
+<li><em>Boost (%)</em> is how strong the colour is, and <em>Keeps</em> is how many colours the wall holds: it drifts
+through them, one at a time. <em>Colour seam</em> is where the two newest meet.</li>
+<li><em>Where the ring waits</em> is the side of the wall, or a surface. On a scanned wall the ring moves a
+little, to a bare spot.</li>
+</ul>
+<p>Without a camera the ring does not stay up. Use <em><a class="term" data-term="match-object" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></em> on the phone, or choose a colour
+beside <em>Pick a colour</em> and press <em>Use this colour</em>. While a show runs nothing is borrowed, and the
+colours on the wall stay as they are. The ring goes away by itself when nobody uses it for a minute
+and a half, and when a scan or a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> needs the wall.</p>
+<p>The colour is measured against the bare wall in the same white light, which takes out most of the
+room's light and of the camera's own tint. In a very bright room, or with a camera that changes its
+colours by itself, it can still be a little off.</p>
+<ul>
+<li><strong>Take it off:</strong> press <kbd>Esc</kbd> in lumap or in the projector's window, press the tile again, or
+press <em>Take it off</em> beside the line about the wall (<em>On the wall: Grid, on projector left.</em>).
+That line is above the canvas in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, and on the start page while a pattern is up.</li>
+<li>It comes off by itself when something else needs the projector: a scan, a check with the
+camera, a test pattern chosen in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, or going live. A pattern cannot be put up while a scan
+or a check runs, or during a live show.</li>
+<li>It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
+the keys, a controller and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody; the camera and other programs
+do not.</li>
+<li>With <strong>Blackout</strong> on, the wall stays black: press <em>End blackout</em> beside the line to see it.</li>
 <li><strong>Creatures &amp; 3D:</strong> <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em>, <em>Dome over Your Mug</em> (a glass snow dome around one mapped
 surface that swirls when you shake the controller), and perspective-warped 3D illusions (<em>3D
 Globe</em>, <em>Recessed Box Hole</em>, <em>Floating 3D Sprite</em>).</li>
 </ul>
-<p><strong>A tile's menu</strong> (the <em>...</em> on the tile under the pointer or the keyboard, or a right-click): every tile (a look, a <a class="term" data-term="widget" href="widgets.html">widget</a>, a <a class="term" data-term="room-effect" href="room-effects.html">room effect</a>, a <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> or <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D
+<p><strong>A tile's menu</strong> (the <em>...</em> on the tile under the pointer or the keyboard, or a right-click): every tile (a look, a <a class="term" data-term="widget" href="widgets.html">widget</a>, a room effect, a <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> or <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D
 illusion</a>, a pattern, the camera, content in the show) offers <em>Apply to selected surfaces</em>,
 <em>Apply to all on this projector</em>, <em>Add to Ambient scene</em> (room effects and paint: <em>Apply
 across the whole room</em>) and <em>Inspect settings...</em>; content from a file adds <em>Make unique</em> (a
 copy with its own settings for the selected surfaces), <em>Relink file...</em> and <em>Open containing
 folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.</p>
+<h2 id="a-lights-settings">A light's settings <a class="heading-link" href="#a-lights-settings" aria-label="Link to: A light's settings"><span aria-hidden="true">#</span></a></h2>
+<p>Select a surface with a light on it. The panel on the right has its settings, and each drag is one
+Undo step. With several surfaces selected, all their lights change together.</p>
+<ul>
+<li><strong>Brightness</strong>: how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.</li>
+<li><strong><a class="term" data-term="warmth" href="#light-and-set-up">Warmth</a></strong>: lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.</li>
+<li><strong>Softness</strong>: how gently it fades.</li>
+<li><strong>Controllers match this light</strong>: a controller in the hand glows in the light's colour and at its
+brightness, and flickers with the candle. It goes back to its own light when the light leaves the
+wall, and when a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or a person sets the lamp to something else. <em>Match this light again</em> gives
+it back. One light at a time has the controllers.</li>
+</ul>
+<p>Cues store the first three, and OSC and <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> set all four: right-click a slider, or see
+<a href="../reference/osc.html#source">OSC addresses</a>.</p>
+<p>During the <em>Evening wind-down</em> a light warms itself and stays clear, where the rest of the picture
+is tinted amber. With <em>Reduce motion</em> on, every light holds still.</p>
+<p>A show saved with the older flat lights (<em>White</em>, <em>Warm amber</em>, <em>Candlelight</em>, <em>Daylight</em>) opens
+and looks as it did. They have these settings too.</p>
+<h2 id="a-looks-own-settings">A look's own settings <a class="heading-link" href="#a-looks-own-settings" aria-label="Link to: A look's own settings"><span aria-hidden="true">#</span></a></h2>
+<p>Pick a look on a surface and its settings show <em>Animation speed</em>, <em>Tint</em> and <em>Move with the
+music</em>. They stay as you set them when you choose the look again or put it on another surface;
+<em>Reset this look</em> gives back the look's own. A speed that would make a look flash more than three
+times a second is held below that, and a line under it says so
+(<a href="looks.html#no-look-flashes-too-fast">No look flashes too fast</a>). Some looks have a little more,
+and only those show it:</p>
+<ul>
+<li>One setting of its own, under its own name: <em>Starfield</em> has <em>How many stars</em>, from none to
+twice the usual sky. It starts where the look always was, so a show made before it looks the
+same. <em><a class="term" data-term="window-light" href="#light-and-set-up">Window light</a></em> has <em>Time of day, 0 follows the clock</em>: at 0 it follows the hour of the
+show, and anywhere from 0 to 24 it holds that hour (13.5 is half past one). <em><a class="term" data-term="somebodys-in-there" href="somebodys-in-there.html">Somebody's in
+there</a></em> has <em>How far the light spills, in % of the door's width</em>, from 2 to 25. Its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> is <code>/source/&lt;id&gt;/dial</code>, a number from 0 to 1 over the whole range, and
+right-clicking it offers a reset, MIDI learn and its <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> path like any other setting.</li>
+<li><em>Start again</em>, on a look with a beginning: <em>Tetris</em> builds its stack from the first few
+blocks. A look like that starts wherever the show's clock happens to be, so <em>Start again</em> runs
+it from its beginning, on the wall too. From another app it is <code>/source/&lt;id&gt;/restart</code>, the same
+message that starts a film again.</li>
+<li>The hour of the show: a look that knows the hour draws for it by itself, with nothing to
+set. <em><a class="term" data-term="sun-shafts" href="looks.html#edges-walls-nature-and-the-rest">Sun shafts</a></em> and <em>Window light</em> lean the way the real sun does: low on the left in the
+morning, high at noon, low and redder on the right in the evening, from the sunrise and sunset of the place
+the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a> is set to (guessed from the time zone until one
+is set). An hour held on the wall for a photograph is the hour it draws for. A render or a
+preview has no hour, and shows the look as it always was (<em>Window light</em> at ten in the
+morning, unless its <em>Time of day</em> holds another hour).</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -213,7 +343,7 @@ folder</em>, and content nothing shows can be taken out with <em>Remove from sho
             <a class="prev" rel="prev" href="focus-map.html"><span>Previous</span>Focus map and room realism</a>
             <a class="next" rel="next" href="media.html"><span>Next</span>Images, video and other content</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

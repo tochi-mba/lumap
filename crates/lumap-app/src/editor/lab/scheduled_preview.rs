@@ -1,73 +1,60 @@
-//! Queue of dark-hour scheduled wall previews (`POST /lab/preview/schedule`).
+//! `POST /lab/preview/schedule`: a dark-hour wall preview for later. Not run yet.
 //!
-//! Clients can schedule a preview for a target local hour (defaulting to dark hours `21:00`) with
-//! exposure locking and settle duration. Items stay listed in `/lab/state.scheduled_previews` and
-//! become due when the current local hour enters the dark-hour window for the requested hour.
+//! The route still parses and checks its body, so a malformed request is told what is wrong, but
+//! the editor answers `501`: nothing would take a scheduled item and run it, and saying ok would
+//! promise a picture that is never taken. Until it is wired, call `POST /lab/preview` once the
+//! room is dark.
 
-use super::LumapApp;
 use lumap_control::lab::{Pending, Reply};
-pub use lumap_session::lab::scheduled_preview::ScheduledPreviewQueue;
-use serde_json::json;
 
-/// Validates and enqueues a `POST /lab/preview/schedule` request.
-pub(crate) fn handle_request(
-    queue: &mut ScheduledPreviewQueue,
-    app: &LumapApp,
-    pending: Pending,
-    projector: &str,
-    hour: u8,
-    lock_exposure: bool,
-    seconds: f64,
-) {
-    if app.editor.project.output(projector).is_none() {
-        pending.reply(Reply::Error(404, format!("No projector {projector}.")));
-        return;
-    }
-    let entry = queue.enqueue(projector.to_string(), hour, lock_exposure, seconds);
-    pending.reply(Reply::Json(json!({
-        "ok": true,
-        "scheduled": {
-            "id": entry.id,
-            "projector": entry.projector,
-            "hour": entry.hour,
-            "lock_exposure": entry.lock_exposure,
-            "seconds": entry.seconds,
-        },
-        "queued": queue.list_json().len(),
-    })));
+/// What the editor answers a scheduled preview.
+pub(crate) const NOT_RUN_YET: &str =
+    "Scheduled previews are not run yet: call POST /lab/preview once the room is dark.";
+
+/// Refuses a `POST /lab/preview/schedule` request with `501`.
+pub(crate) fn refuse(pending: Pending) {
+    pending.reply(Reply::Error(501, NOT_RUN_YET.into()));
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::editor::Editor;
+    use eframe::egui;
+    use lumap_core::project::demo_project;
+    use std::time::Instant;
 
     #[test]
-    fn dark_hour_due_check_handles_midnight_wrap() {
-        assert!(ScheduledPreviewQueue::due_now(22, 22));
-        assert!(ScheduledPreviewQueue::due_now(21, 23));
-        assert!(ScheduledPreviewQueue::due_now(21, 1));
-        assert!(!ScheduledPreviewQueue::due_now(22, 14));
-        assert!(!ScheduledPreviewQueue::due_now(21, 8));
-        assert!(ScheduledPreviewQueue::due_now(2, 4));
-        assert!(!ScheduledPreviewQueue::due_now(2, 23));
-    }
+    fn a_scheduled_preview_is_answered_501_through_the_route_and_the_frame_step() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        let ctx = egui::Context::default();
+        let request = lumap_control::lab::route(
+            "POST",
+            "/lab/preview/schedule",
+            br#"{"projector":"left","hour":21,"lock_exposure":true,"seconds":1.2}"#,
+        )
+        .unwrap();
+        let rx = app.lab.submit(request);
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, Instant::now());
+        app.lab = lab;
+        match rx.try_recv().unwrap() {
+            Reply::Error(status, why) => {
+                assert_eq!(status, 501);
+                assert_eq!(why, NOT_RUN_YET);
+            }
+            other => panic!("expected 501, got {other:?}"),
+        }
 
-    #[test]
-    fn enqueue_list_and_take_due() {
-        let mut q = ScheduledPreviewQueue::default();
-        let a = q.enqueue("left".into(), 22, true, 1.2);
-        assert_eq!(a.id, 1);
-        q.enqueue("right".into(), 10, false, 1.5);
-        assert_eq!(q.list_json().len(), 2);
-
-        let due_night = q.take_due(23);
-        assert_eq!(due_night.len(), 1);
-        assert_eq!(due_night[0].projector, "left");
-        assert_eq!(q.list_json().len(), 1);
-
-        let due_morning = q.take_due(11);
-        assert_eq!(due_morning.len(), 1);
-        assert_eq!(due_morning[0].projector, "right");
-        assert!(q.list_json().is_empty());
+        // And nothing claims a queued one.
+        let rx = app.lab.submit(lumap_control::lab::LabRequest::State);
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, Instant::now());
+        app.lab = lab;
+        let Reply::Json(state) = rx.try_recv().unwrap() else {
+            panic!("expected the state as JSON");
+        };
+        assert!(state.get("scheduled_previews").is_none(), "{state}");
     }
 }

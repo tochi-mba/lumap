@@ -215,160 +215,6 @@ pub(super) fn paint_pattern(
     }
 }
 
-/// Draws a subtle pixel-for-pixel tool stage reticle and hint over `paint_pattern`.
-pub(super) fn paint_tool_stage_cursor(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    cursor: [f32; 2],
-    label: &str,
-) {
-    let cx = rect.min.x + cursor[0].clamp(0.0, 1.0) * rect.width();
-    let cy = rect.min.y + cursor[1].clamp(0.0, 1.0) * rect.height();
-    let pos = egui::pos2(cx, cy);
-    let r = (rect.height() * 0.022).clamp(10.0, 22.0);
-    painter.circle_stroke(pos, r, egui::Stroke::new(2.0, crate::theme::SIGNAL));
-    painter.line_segment(
-        [
-            pos - egui::vec2(r * 1.4, 0.0),
-            pos + egui::vec2(r * 1.4, 0.0),
-        ],
-        egui::Stroke::new(1.5, crate::theme::SIGNAL),
-    );
-    painter.line_segment(
-        [
-            pos - egui::vec2(0.0, r * 1.4),
-            pos + egui::vec2(0.0, r * 1.4),
-        ],
-        egui::Stroke::new(1.5, crate::theme::SIGNAL),
-    );
-    let pill = egui::Rect::from_min_size(
-        rect.min + egui::vec2(14.0, 14.0),
-        egui::vec2((rect.width() - 28.0).clamp(120.0, 440.0), 26.0),
-    );
-    painter.rect_filled(
-        pill,
-        egui::CornerRadius::same(8),
-        egui::Color32::from_black_alpha(200),
-    );
-    painter.text(
-        pill.left_center() + egui::vec2(10.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        format!("{label} -- Tool stage (Arrows/Pad move, Enter saves, click tile exits)"),
-        egui::FontId::proportional(12.0),
-        crate::theme::SIGNAL,
-    );
-}
-
-/// Active Set up calibration session shown pixel-for-pixel over a running show.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ActiveToolStage {
-    /// Projector showing the tool pattern.
-    pub projector: String,
-    /// Calibration test pattern on the Tool stage.
-    pub pattern: lumap_core::project::TestPattern,
-    /// Normalized cursor (`0..=1`) steered by keyboard, controller, or phone remote.
-    pub cursor: [f32; 2],
-}
-
-/// Renders the Library panel's active Tool stage bar and processes keyboard navigation.
-pub(super) fn render_tool_stage_bar(
-    ui: &mut egui::Ui,
-    editor: &mut super::Editor,
-    active_tool: &mut Option<ActiveToolStage>,
-) {
-    use lumap_session::state::tool_stage::{ToolButton, ToolKind};
-    if !editor.tool_stage_active() {
-        *active_tool = None;
-        return;
-    }
-    let snap = editor.tool_stage_snapshot();
-    if let (Some(ToolKind::Pattern(pattern)), Some(projector)) = (snap.kind, snap.projector.clone())
-    {
-        *active_tool = Some(ActiveToolStage {
-            projector,
-            pattern,
-            cursor: snap.cursor,
-        });
-    }
-    let Some(tool) = active_tool.clone() else {
-        return;
-    };
-    let mut step = |key, btn| {
-        if ui.input(|i| i.key_pressed(key)) {
-            let _ = editor.tool_stage_button(btn);
-        }
-    };
-    step(egui::Key::ArrowLeft, ToolButton::Left);
-    step(egui::Key::ArrowRight, ToolButton::Right);
-    step(egui::Key::ArrowUp, ToolButton::Up);
-    step(egui::Key::ArrowDown, ToolButton::Down);
-    let mut save = ui.input(|i| i.key_pressed(egui::Key::Enter));
-    let mut exit = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.label(
-            egui::RichText::new(format!("Tool stage active on {}", tool.projector))
-                .color(crate::theme::SIGNAL)
-                .small(),
-        );
-        ui.horizontal_wrapped(|ui| {
-            save |= ui.small_button("Save point").clicked();
-            exit |= ui.small_button("Exit tool").clicked();
-        });
-    });
-    ui.add_space(4.0);
-    if save {
-        save_tool_stage_result(editor, active_tool);
-    } else if exit {
-        exit_set_up_tool(editor, active_tool);
-    }
-}
-
-/// Persists the current Tool stage result as a single undo step and exits the Tool stage.
-pub(super) fn save_tool_stage_result(
-    editor: &mut super::Editor,
-    active_tool: &mut Option<ActiveToolStage>,
-) {
-    if editor.tool_stage_button(lumap_session::state::tool_stage::ToolButton::Select) {
-        *active_tool = None;
-    }
-}
-
-/// Removes the Set up Tool stage without modifying the running show.
-pub(super) fn exit_set_up_tool(
-    editor: &mut super::Editor,
-    active_tool: &mut Option<ActiveToolStage>,
-) {
-    let _ = editor.exit_tool_stage();
-    *active_tool = None;
-}
-
-/// Toggles a Set up pattern tile pixel-for-pixel on the Tool stage without overwriting the show.
-pub(super) fn toggle_set_up_tool(
-    editor: &mut super::Editor,
-    projector: Option<String>,
-    active_tool: &mut Option<ActiveToolStage>,
-    pattern: lumap_core::project::TestPattern,
-) -> bool {
-    let Some(projector) = projector else {
-        editor.problem("Add a projector in Rig first.");
-        return false;
-    };
-    let on = editor.toggle_tool_stage(
-        &projector,
-        lumap_session::state::tool_stage::ToolKind::Pattern(pattern),
-    );
-    *active_tool = if on {
-        Some(ActiveToolStage {
-            projector,
-            pattern,
-            cursor: editor.tool_stage_snapshot().cursor,
-        })
-    } else {
-        None
-    };
-    on
-}
-
 /// Draws one moment of the reveal over the whole window: what this projector's scan found, on
 /// the real wall it was found on.
 pub(super) fn paint_reveal(
@@ -414,22 +260,105 @@ pub(super) fn paint_reveal(
 }
 
 /// A ring where a tracked hand points, in normalised projector coordinates, with a filled
-/// centre while it pinches.
+/// centre while it pinches. A second ring closes round it as far as `held` says (see
+/// [`held_ring`]).
 pub(super) fn draw_hand_cursor(
     painter: &egui::Painter,
     rect: egui::Rect,
     cursor: (lumap_core::geom::Vec2, bool),
+    held: Option<(f64, egui::Color32)>,
 ) {
     let (p, pinching) = cursor;
     let at = egui::pos2(
         rect.min.x + p.x as f32 * rect.width(),
         rect.min.y + p.y as f32 * rect.height(),
     );
-    let r = rect.height() * 0.018;
-    painter.circle_stroke(at, r, egui::Stroke::new(3.0, crate::theme::SIGNAL));
-    if pinching {
-        painter.circle_filled(at, r * 0.45, crate::theme::SIGNAL);
+    let r = (rect.height() * 0.018).max(10.0);
+    // Dark contrast halo so the ring stays clearly visible on both dark and bright walls.
+    painter.circle_stroke(
+        at,
+        r,
+        egui::Stroke::new(6.0, crate::theme::INK.gamma_multiply(0.85)),
+    );
+    painter.circle_stroke(at, r, egui::Stroke::new(3.5, crate::theme::SIGNAL));
+    let dot_r = if pinching {
+        r * 0.48
+    } else {
+        (r * 0.2).max(2.5)
+    };
+    painter.circle_filled(at, dot_r + 1.5, crate::theme::INK.gamma_multiply(0.85));
+    painter.circle_filled(at, dot_r, crate::theme::SIGNAL);
+    if let Some(ring) = held {
+        closing_ring(painter, at, r * 1.9, ring);
     }
+}
+
+/// A reticle where a gyro controller aims on a projector, in its player lightbar colour, with a
+/// dark halo and crosshair ticks so it is easy to spot before pulling the trigger.
+pub(super) fn draw_pad_cursor(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    pos: [f64; 2],
+    rgb: [u8; 3],
+    trigger_down: bool,
+) {
+    let at = egui::pos2(
+        rect.min.x + (pos[0] as f32).clamp(0.0, 1.0) * rect.width(),
+        rect.min.y + (pos[1] as f32).clamp(0.0, 1.0) * rect.height(),
+    );
+    let r = (rect.height() * 0.018).max(10.0);
+    let accent = if rgb == [0, 0, 0] {
+        crate::theme::SIGNAL
+    } else {
+        egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2])
+    };
+    let halo = crate::theme::INK.gamma_multiply(0.85);
+    painter.circle_stroke(at, r, egui::Stroke::new(5.5, halo));
+    painter.circle_stroke(at, r, egui::Stroke::new(3.0, accent));
+    // Short crosshair ticks outside the ring so aim position reads at a glance.
+    let inner = r * 1.15;
+    let outer = r * 1.55;
+    for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        let a = at + egui::vec2(dx * inner, dy * inner);
+        let b = at + egui::vec2(dx * outer, dy * outer);
+        painter.line_segment([a, b], egui::Stroke::new(4.5, halo));
+        painter.line_segment([a, b], egui::Stroke::new(2.2, accent));
+    }
+    let dot_r = if trigger_down {
+        r * 0.45
+    } else {
+        (r * 0.2).max(2.5)
+    };
+    painter.circle_filled(at, dot_r + 1.5, halo);
+    painter.circle_filled(at, dot_r, accent);
+}
+
+/// How far the ring round the hand has closed, `0..=1`, and its colour: while a sign is held
+/// until it counts, and then, in the colour of what takes something away, while a fist is held
+/// until it wipes the paint.
+pub(super) fn held_ring(
+    hands: &lumap_session::state::hands::Hands,
+) -> Option<(f64, egui::Color32)> {
+    let wiping = hands.wiping.map(|share| (share, crate::theme::LIVE));
+    wiping.or(hands.signing.map(|share| (share, crate::theme::SIGNAL)))
+}
+
+/// The part `share` (`0..=1`) of a ring, from the top round to the right.
+pub(super) fn closing_ring(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    radius: f32,
+    (share, colour): (f64, egui::Color32),
+) {
+    const STEPS: usize = 48;
+    let share = share.clamp(0.0, 1.0) as f32;
+    let points = (0..=STEPS)
+        .map(|i| {
+            let turn = share * i as f32 / STEPS as f32 * std::f32::consts::TAU;
+            at + radius * egui::vec2(turn.sin(), -turn.cos())
+        })
+        .collect();
+    painter.add(egui::Shape::line(points, egui::Stroke::new(5.0, colour)));
 }
 
 /// Renders a dark-glass notification banner along the top edge of an active projector window.
@@ -440,8 +369,15 @@ pub(super) fn draw_wall_toast(
     text: &str,
     accent: [u8; 3],
     alpha: f32,
+    light: f32,
 ) {
     let a = (alpha.clamp(0.0, 1.0) * 235.0).round() as u8;
+    // In quiet hours the words and the edge are dimmed; the pill stays black behind them.
+    let lit = |[r, g, b]: [u8; 3]| {
+        let [r, g, b] = [r, g, b].map(|c| (f32::from(c) * light.clamp(0.0, 1.0)).round() as u8);
+        egui::Color32::from_rgba_unmultiplied(r, g, b, a)
+    };
+    let words = lit([245, 245, 248]);
     if a == 0 || rect.width() < 80.0 {
         return;
     }
@@ -452,12 +388,7 @@ pub(super) fn draw_wall_toast(
     let max_text_w = (rect.width() * 0.72 - pad.x * 2.0)
         .min(max_w - pad.x * 2.0)
         .max(40.0);
-    let galley = painter.layout(
-        text.to_string(),
-        font,
-        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
-        max_text_w,
-    );
+    let galley = painter.layout(text.to_string(), font, words, max_text_w);
     let box_size = galley.size() + pad * 2.0;
     let pill = egui::Rect::from_center_size(
         egui::pos2(
@@ -474,17 +405,10 @@ pub(super) fn draw_wall_toast(
     painter.rect_stroke(
         pill,
         egui::CornerRadius::same(12),
-        egui::Stroke::new(
-            2.0,
-            egui::Color32::from_rgba_unmultiplied(accent[0], accent[1], accent[2], a),
-        ),
+        egui::Stroke::new(2.0, lit(accent)),
         egui::StrokeKind::Inside,
     );
-    painter.galley(
-        pill.min + pad,
-        galley,
-        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
-    );
+    painter.galley(pill.min + pad, galley, words);
 }
 
 /// Renders a low-contrast calm indicator dot in the top-right corner during Focus Mode.

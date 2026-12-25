@@ -1,19 +1,36 @@
 //! [`WidgetSource`]: a widget as a live source of the show, redrawn when its picture changes,
 //! taking in the timer, the weather it may fetch, the music, the track and the readings.
 
+use super::age::LocalTime;
+use super::forecasts::Shown;
+use super::motion::{drift, Motion};
+use super::stage::Stage;
 use super::{
-    redraw_key, render_widget_frame_live, weather, widget_size, FpsMeter, TrackInfo, WidgetLive,
+    compose, peak_of, redraw_rate, weather, widget_size, Around, FpsMeter, TrackInfo, WidgetLive,
     WidgetTime,
 };
 use crate::live_input::now_playing::{MediaFeed, SystemMediaFeed};
 use crate::live_input::telemetry::{Reading, SystemTelemetry, TelemetryFeed};
 use crate::room_light::LightAdaptation;
 use crate::timepiece::{SystemClock, WallClock};
-use crate::{AudioPulse, Frame, FrameSource};
+use crate::{AudioPulse, Frame, FrameSource, ShownPlace};
 use ab_glyph::FontRef;
 use lumap_core::project::{Project, SourceKind, WidgetConfig, WidgetKind};
 use lumap_core::sun::SunLocation;
 use std::sync::Arc;
+
+/// How bright a forecast that is no longer new is drawn, of what the widget is.
+const FAINT: f32 = 0.55;
+
+/// `config` with `text` for its words, fainter when they are old.
+pub(super) fn with_words(config: &WidgetConfig, text: &str, old: bool) -> WidgetConfig {
+    let mut cfg = config.clone();
+    cfg.text = text.to_string();
+    if old {
+        cfg.peak = (cfg.peak * FAINT).max(0.05);
+    }
+    cfg
+}
 
 /// Live [`FrameSource`] rendering [`WidgetConfig`].
 pub struct WidgetSource {
@@ -26,12 +43,19 @@ pub struct WidgetSource {
     /// needed), and the words last drawn from it.
     weather: Option<weather::WeatherFeed>,
     pub(super) weather_shown: Option<String>,
+    /// Those words are old: they are drawn fainter.
+    weather_old: bool,
     /// Seconds the timer has run since its last reset.
     timer: f64,
     /// The frame-clock time last seen, to advance the timer by.
     last_t: Option<f64>,
-    last_key: Option<i64>,
+    last_key: Option<[i64; 3]>,
     cached: Option<Arc<Frame>>,
+    /// Where the widget is shown; `None` while no surface shows it.
+    shown: Option<ShownPlace>,
+    /// What is changing, and the picture it is painted on.
+    motion: Motion,
+    stage: Stage,
     /// The file loader's count of what it had brought when the picture was drawn: when it
     /// moves on, a photo or a file arrived and the widget draws again at once.
     files_seen: u64,
@@ -53,7 +77,7 @@ pub struct WidgetSource {
 }
 
 impl WidgetSource {
-    /// Creates a new widget source rendered at [`widget_size`].
+    /// Creates a new widget source, drawn at [`widget_size`] until a surface shows it.
     #[must_use]
     pub fn new(config: WidgetConfig) -> Self {
         Self {
@@ -63,10 +87,14 @@ impl WidgetSource {
             place: None,
             weather: None,
             weather_shown: None,
+            weather_old: false,
             timer: 0.0,
             last_t: None,
             last_key: None,
             cached: None,
+            shown: None,
+            motion: Motion::default(),
+            stage: Stage::default(),
             files_seen: 0,
             live: WidgetLive::default(),
             audio_tick: None,
@@ -173,24 +201,22 @@ impl WidgetSource {
         }
     }
 
-    /// The words a `WeatherLocal` widget allowed the internet shows: the fetched forecast, a
-    /// sentence while it comes or when it failed. `None` for every other widget, which draws
-    /// its own text.
-    fn weather_text(&mut self) -> Option<String> {
+    /// What a `WeatherLocal` widget allowed the internet shows: the fetched forecast (with its
+    /// age once it is old), a sentence while the first comes, or `--`. `None` for every other
+    /// widget, which draws its own text.
+    fn weather_text(&mut self) -> Option<Shown> {
         let cfg = &self.config;
         if cfg.kind != WidgetKind::WeatherLocal || !cfg.allow_internet {
             return None;
         }
-        let place = cfg.place.clone();
+        let now = LocalTime {
+            unix: self.clock.unix_secs(),
+            offset: self.clock.utc_offset(),
+        };
         let feed = self
             .weather
             .get_or_insert_with(weather::WeatherFeed::default);
-        let answer = if place.trim().is_empty() {
-            None
-        } else {
-            feed.poll(&place)
-        };
-        Some(weather::shown_text(&place, answer))
+        Some(feed.poll(&cfg.place, now))
     }
 
     /// Waits for a weather fetch under way (for tests).
@@ -198,6 +224,34 @@ impl WidgetSource {
         if let Some(feed) = self.weather.as_mut() {
             feed.wait();
         }
+    }
+
+    /// The size it is drawn at now.
+    fn size(&self) -> (u32, u32) {
+        self.shown
+            .map_or_else(|| widget_size(&self.config), ShownPlace::picture)
+    }
+
+    /// The widget as it is at `time`: the same picture as the last when nothing is different.
+    fn draw(&mut self, time: &WidgetTime) -> Arc<Frame> {
+        let size = self.size();
+        let around = Around {
+            time,
+            light: self.light,
+            font: self.font.as_ref(),
+            live: &self.live,
+        };
+        // The weather's words, fainter when they are old.
+        let worded = self
+            .weather_shown
+            .as_ref()
+            .map(|text| with_words(&self.config, text, self.weather_old));
+        let cfg = worded.as_ref().unwrap_or(&self.config);
+        let scene = compose(cfg, size, &around, &mut self.motion);
+        let shift = drift(time.elapsed, f64::from(size.0.min(size.1)));
+        let peak = peak_of(cfg);
+        self.stage
+            .paint(scene, size, self.font.as_ref(), peak, shift)
     }
 
     /// Seconds the timer has run since its last reset.
@@ -234,8 +288,11 @@ impl FrameSource for WidgetSource {
             return None;
         }
         self.fps.tick(t);
-        let fetched = self.weather_text();
-        if fetched != self.weather_shown {
+        let (fetched, old) = self
+            .weather_text()
+            .map_or((None, false), |s| (Some(s.text), s.old));
+        if fetched != self.weather_shown || old != self.weather_old {
+            self.weather_old = old;
             self.weather_shown = fetched;
             self.cached = None;
         }
@@ -252,26 +309,23 @@ impl FrameSource for WidgetSource {
             self.last_offset = Some(offset);
             self.cached = None;
         }
-        let key = redraw_key(&self.config, t);
-        if self.last_key != Some(key) || self.cached.is_none() {
+        let unix = self.clock.unix_secs();
+        // The seconds of the show, of the wall clock and of the timer do not turn together.
+        let key = [
+            (t * redraw_rate(&self.config)).floor() as i64,
+            unix,
+            self.timer.floor() as i64,
+        ];
+        if self.last_key != Some(key) || self.cached.is_none() || self.motion.due(t) {
             self.last_key = Some(key);
-            let (w, h) = widget_size(&self.config);
             let time = WidgetTime {
                 elapsed: t,
                 timer: self.timer,
-                unix: self.clock.unix_secs(),
+                unix,
                 utc_offset: offset,
                 place: self.place,
             };
-            let font = self.font.as_ref();
-            let frame = if let Some(text) = &self.weather_shown {
-                let mut cfg = self.config.clone();
-                cfg.text.clone_from(text);
-                render_widget_frame_live(&cfg, w, h, &time, self.light, font, &self.live)
-            } else {
-                render_widget_frame_live(&self.config, w, h, &time, self.light, font, &self.live)
-            };
-            self.cached = Some(Arc::new(frame));
+            self.cached = Some(self.draw(&time));
         }
         self.cached.clone()
     }
@@ -294,6 +348,10 @@ impl FrameSource for WidgetSource {
                 if cfg.reset != self.config.reset {
                     self.timer = 0.0;
                 }
+                if cfg.kind != self.config.kind {
+                    // Another widget: nothing of the last one gives way to it.
+                    self.motion = Motion::default();
+                }
                 self.config = cfg.clone();
                 self.cached = None;
             }
@@ -313,6 +371,16 @@ impl FrameSource for WidgetSource {
             self.light = adapt;
             self.cached = None;
         }
+    }
+
+    fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
+        let before = self.size();
+        self.shown = place;
+        let changed = self.size() != before;
+        if changed {
+            self.cached = None;
+        }
+        changed
     }
 
     fn rests(&self) -> bool {

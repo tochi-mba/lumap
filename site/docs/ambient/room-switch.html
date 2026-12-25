@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="room-switch.html" aria-current="page">The ambient scene</a></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="atmospheres.html">Atmospheres</a></li>
             <li><a href="pieces.html">Pieces and the room canvas</a></li>
             <li><a href="day-parts.html">Parts of the day</a></li>
+            <li><a href="last-light.html">Last Light and the night</a></li>
             <li><a href="sound.html">Ambient sound</a></li>
             <li><a href="notifications.html">Notifications on the wall</a></li>
+            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="room-lamp.html">The room lamp</a></li>
             <li><a href="controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="automations.html">Automations</a></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="smart-home.html">Connect your smart home</a></li>
             <li><a href="presence.html">Presence and the manual override</a></li>
+            <li><a href="position-check.html">If the projector is knocked</a></li>
             <li><a href="after-a-restart.html">Keep the room running</a></li>
             <li><a href="power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -179,120 +196,143 @@
           <li class="level-2"><a href="#the-switch">The switch</a></li>
           <li class="level-2"><a href="#when-it-plays">When it plays</a></li>
           <li class="level-3"><a href="#black-not-the-last-show">Black, not the last show</a></li>
+          <li class="level-3"><a href="#its-own-brightness">Its own brightness</a></li>
+          <li class="level-2"><a href="#quiet-hours">Quiet hours</a></li>
           <li class="level-2"><a href="#if-the-projector-is-knocked">If the projector is knocked</a></li>
-          <li class="level-2"><a href="#by-hand-and-while-live">By hand, and while live</a></li>
-          <li class="level-2"><a href="#who-is-in-the-room">Who is in the room</a></li>
-          <li class="level-2"><a href="#kept-in-the-room">Kept in the room</a></li>
           <li class="level-2"><a href="#room-behaviors">Room behaviors</a></li>
+          <li class="level-2"><a href="#kept-in-the-room">Kept in the room</a></li>
+          <li class="level-2"><a href="#addresses">Addresses</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">The ambient scene</li></ol></nav>
 <h1 id="the-ambient-scene">The ambient scene</h1>
 <p>Leave something good on the wall when no show runs, and say when it plays.</p>
-<p>A room that is always on needs something on the wall when no show runs. That is the ambient
-scene: a clock on the round lamp, a slow look on the doors. Its card, <strong>Ambient scene</strong>, is in
-the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>'s left rail (<em>Between shows</em>); Perform keeps a folded <strong>Room ambient</strong>
-section above the controllers.</p>
+<p>The ambient scene is what the room shows between shows: a clock on the round lamp, a slow look on the
+doors. Its card is at the top of the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>'s left panel. Perform has the same switch in
+a folded section named <strong>Room ambient</strong>. If you have no scene yet, start with
+<a href="first-evening.html">Make the room look good when nothing is on</a>.</p>
 <h2 id="the-switch">The switch <a class="heading-link" href="#the-switch" aria-label="Link to: The switch"><span aria-hidden="true">#</span></a></h2>
-<p><strong>One switch.</strong> The top of the Ambient <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> has the room's one switch: <em>On Now</em> (on the
-wall now, until switched or a <a class="term" data-term="go" href="../perform/cues.html">GO</a>), <em>Auto Between Shows</em> (it comes by itself whenever the
-room is quiet while live) and <em>Off</em> (it stays away until asked for, and the wall shows the
-show's picture). Plain-sentence <a class="term" data-term="automation" href="automations.html">Automations</a> sit beside the scene so you can
-try and keep rules such as turning on the evening scene at sunset.</p>
+<p>One switch at the top of the card decides who has the wall.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The switch"><table class="api-table">
+<thead><tr><th scope="col">Choice</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>On Now</em></td><td>The scene is on the wall now, until you switch it or press <a class="term" data-term="go" href="../perform/cues.html">GO</a>. The <kbd>A</kbd> key does the same</td></tr>
+<tr><td><em>Auto Between Shows</em></td><td>While you are live, the scene comes by itself whenever the room is quiet</td></tr>
+<tr><td><em>Off</em></td><td>The scene stays away until you ask for it. The wall shows the show's picture</td></tr>
+</tbody></table></div>
+<p><em>On Now</em> works while you edit too. It is grey while the scene has nothing to show.</p>
+<p><em>Keep the scene off</em>, under <strong>Timing, style &amp; daylight</strong>, holds the scene away even when the room is
+quiet, until you untick it.</p>
 <h2 id="when-it-plays">When it plays <a class="heading-link" href="#when-it-plays" aria-label="Link to: When it plays"><span aria-hidden="true">#</span></a></h2>
-<p>With the switch on <em><a class="term" data-term="auto-between-shows" href="#the-switch">Auto Between Shows</a></em> and lumap live, the scene fades in
-once the room has been quiet for <em>Comes back after</em> seconds (20 at first). <a class="term" data-term="go" href="../perform/cues.html">GO</a> takes it away
-within a second and the show plays; when the <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list has run out, or was stopped, the wait
-starts again. A list stepped by hand keeps the room until its last cue. Going live with
-the scene switched on brings it up at once. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> is black, always. A scan, a check or a
-test pattern borrows the wall and gives it back as it was: the scene is there again at once. A
-calibration overlay, which only shows while you edit, sends the scene away while it is up.</p>
+<p>With <em><a class="term" data-term="auto-between-shows" href="#the-switch">Auto Between Shows</a></em> on and lumap live:</p>
+<ul>
+<li><strong>It comes by itself.</strong> The room has to be quiet for <em>Comes back after</em> (20 seconds at first). It fades
+in over <em>Fades in over</em> (3 seconds at first).</li>
+<li><strong>It goes away.</strong> Within a second of <a class="term" data-term="go" href="../perform/cues.html">GO</a> the show plays.</li>
+<li><strong>It comes back.</strong> It waits for the <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list to run out or be stopped. A list you step by hand keeps the room
+until its last cue.</li>
+<li><strong>When you go live:</strong> it comes up at once.</li>
+<li><strong>Blackout is black.</strong> Always.</li>
+</ul>
+<p>A scan, a check or a <a class="term" data-term="test-pattern" href="../rig/test-patterns.html">test pattern</a> borrows the wall and gives it back. A calibration overlay sends the
+scene away while it is up.</p>
 <h3 id="black-not-the-last-show">Black, not the last show <a class="heading-link" href="#black-not-the-last-show" aria-label="Link to: Black, not the last show"><span aria-hidden="true">#</span></a></h3>
-<p>While the room is the scene's, the show's last picture never comes back by itself. With no piece
-for this hour, every piece hidden or <em>Ambient brightness</em> at 0, the wall is dark, and the card
-says why. <em>Off</em> brings the show's picture back; to keep that picture as a background, add it to
-the scene with <strong>Use what is on the wall</strong>.</p>
+<p>While the scene has the room, the show's last picture does not come back by itself. If the scene has
+nothing to draw, the wall is dark, and the line under the switch says why:</p>
+<ul>
+<li>nothing is set for this hour,</li>
+<li>every piece is hidden, or</li>
+<li>the scene's brightness is at 0.</li>
+</ul>
+<p><em>Off</em> brings the show's picture back. To keep that picture as a background, press
+<strong>Use what is on the wall</strong>: it becomes part of the scene.</p>
+<h3 id="its-own-brightness">Its own brightness <a class="heading-link" href="#its-own-brightness" aria-label="Link to: Its own brightness"><span aria-hidden="true">#</span></a></h3>
+<p><em>Scene brightness</em> is the scene's level. Perform and the phone call the same thing
+<em>Ambient brightness</em>. The show's master and its cues do not touch it, so a show that ends dark still
+hands over to a lit room.</p>
+<h2 id="quiet-hours">Quiet hours <a class="heading-link" href="#quiet-hours" aria-label="Link to: Quiet hours"><span aria-hidden="true">#</span></a></h2>
+<p>Between 23:00 and 7:00 nothing bright and nothing loud comes by itself, so a doorbell rule or a photo
+sent from a phone does not light a dark bedroom white. This is on in every show until you turn it off.</p>
+<p>To change it, open <strong>Evening wind-down</strong> under <strong>Room behaviors</strong>. <em>Quiet hours</em> turns it on or off, and
+<em>Quiet from</em> and <em>Quiet to</em> set the times.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Quiet hours"><table class="api-table">
+<thead><tr><th scope="col">What comes</th><th scope="col">In the quiet hours</th></tr></thead>
+<tbody>
+<tr><td>A rule's flash, a notification, the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s card, something cast to the wall</td><td>Held to about the brightness the wall already has. On a black wall it is a faint glow</td></tr>
+<tr><td>A controller's or a lamp's flash</td><td>Dim, and steady instead of blinking</td></tr>
+<tr><td>Sounds, a controller's buzz, the companion's voice</td><td>Off. The companion answers in writing</td></tr>
+<tr><td>The check that lights the wall white</td><td>Waits until the hours are over</td></tr>
+<tr><td>A safety alert</td><td>As it is, unless you blacked the wall out</td></tr>
+</tbody></table></div>
+<ul>
+<li><strong>It says so.</strong> The line under the switch says until when it is quiet and what was held last. In the
+morning a line gives the number, and <strong>Got it</strong> clears it. See
+<a href="notifications.html#what-you-missed">What you missed</a>.</li>
+<li><strong>For one night.</strong> <strong>Lift it for tonight</strong> lets everything through until the hours end. <strong>Quiet again</strong>
+takes that back.</li>
+<li><strong>Let one thing through.</strong> <em>Let through</em> offers the doorbell and whatever else your rules listen for.</li>
+<li><strong>Safety alerts are never held.</strong> They are the sources you list yourself, and nothing is one until
+you list it: see
+<a href="notifications.html#safety-alerts-and-private-notifications">Safety alerts</a>.</li>
+<li><strong>A show has the room.</strong> Nothing is held while a show runs, while a game is played, or after you press
+<em><a class="term" data-term="on-now" href="#the-switch">On Now</a></em> during the hours. A scene left on since the evening does not count.</li>
+<li><strong>A sleeping room is quiet.</strong> That is at any hour, also at noon. A safety alert, or the one thing
+you let through, wakes it.</li>
+<li><strong>In the morning:</strong> the light comes back over a minute. A countdown you set still rings, and a sound
+that already plays, such as rain, plays on.</li>
+</ul>
+<p>The times go by the clock of this computer. While lumap does not know the local time no hours are kept,
+and the line says so.</p>
 <h2 id="if-the-projector-is-knocked">If the projector is knocked <a class="heading-link" href="#if-the-projector-is-knocked" aria-label="Link to: If the projector is knocked"><span aria-hidden="true">#</span></a></h2>
-<p>lumap never lights your room white by itself unless you ask for it. Tick <em>Check that the
-projector has not moved</em> under <strong>Timing, style &amp; daylight</strong> (<code>/ambient/check_position</code>) and,
-about every ten minutes, it lights the whole wall white and then black for a few seconds while
-the camera looks whether the picture still lands where it was scanned.</p>
-<p>It waits while the wall is blacked out, while the room rests or is dark, between 23:00 and 5:00,
-and while the scene draws nothing. The line under the tick says why, and when the next check
-comes if the hour is what it waits for. A slide of up to 20 pixels is put right by itself; a bigger one
-asks you to <strong><a class="term" data-term="re-fit" href="../rig/alignment.html#when-the-projector-moves-later">Re-fit</a></strong>, <strong><a class="term" data-term="redesign" href="../rig/alignment.html#when-the-projector-moves-later">Redesign</a></strong> or <strong>Ignore</strong>.</p>
-<p>Somebody sitting in the light, or a cat, moves nothing. When something is in the light three
-checks in a row, lumap asks: <strong>Scan again</strong> fits your pieces to the room as it is now, <strong>It stays
-there</strong> leaves them and stops the checks of that projector until its next scan.</p>
-<h2 id="by-hand-and-while-live">By hand, and while live <a class="heading-link" href="#by-hand-and-while-live" aria-label="Link to: By hand, and while live"><span aria-hidden="true">#</span></a></h2>
-<ul>
-<li><strong>By hand.</strong> <em><a class="term" data-term="on-now" href="#the-switch">On Now</a></em> (the <kbd>A</kbd> key, the phone remote's Ambient button, <code>/ambient/on</code>)
-shows it, while editing too, to see it on the wall; <em>Auto Between Shows</em> or <em>Off</em> sends it
-away.
-<code>/ambient/hold 1</code> keeps it off until <code>/ambient/hold 0</code>.</li>
-<li><strong>Its own brightness.</strong> <em>Ambient brightness</em> is the scene's level; the show's master and
-the <a class="term" data-term="cue" href="../perform/cues.html">cues</a> do not touch it, so a show that ends dark still hands over to a lit room.</li>
-<li><strong>While live.</strong> Everything on the card works in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, and is written into the show
-file a couple of seconds after the last change: the room does not have to stop to get a
-clock, and a restart brings the scene back as it was left.</li>
-</ul>
-<h2 id="who-is-in-the-room">Who is in the room <a class="heading-link" href="#who-is-in-the-room" aria-label="Link to: Who is in the room"><span aria-hidden="true">#</span></a></h2>
-<p><em>Presence</em> (<em>Wake on camera motion</em>) rests the scene to a dim clock,
-darkens an empty room and greets whoever walks in; a change by hand is a <em>Manual override</em>
-until <em>Resume Auto</em>. See <a href="presence.html">Presence and the manual override</a>.</p>
-<h2 id="kept-in-the-room">Kept in the room <a class="heading-link" href="#kept-in-the-room" aria-label="Link to: Kept in the room"><span aria-hidden="true">#</span></a></h2>
-<p>The scene is the room's, not only the show's: it is kept beside the
-settings (<code>ambient-room.toml</code>) whenever it changes - along with your <strong>Follower screens</strong>,
-<strong>Evening wind-down</strong> settings, <strong>Grab &amp; move in the room</strong> preferences, and <strong>Memory Pins</strong> - so
-a new show, a show opened without a scene of its own, and the next start of lumap all take them
-back with the projector they live on.</p>
+<p>lumap can check about every ten minutes whether the picture still lands where it was scanned. It is off at first,
+because it lights the wall white for a moment. See <a href="position-check.html">If the projector is knocked</a>.</p>
 <h2 id="room-behaviors">Room behaviors <a class="heading-link" href="#room-behaviors" aria-label="Link to: Room behaviors"><span aria-hidden="true">#</span></a></h2>
-<p>Under <strong><a class="term" data-term="pieces-on-your-wall" href="pieces.html#the-room-canvas">Pieces on your wall</a></strong>, the <strong>Room behaviors</strong> cards stay one compact line while turned off
-and expand when active:</p>
+<p>Under <strong><a class="term" data-term="pieces-on-your-wall" href="pieces.html#the-room-canvas">Pieces on your wall</a></strong> is a list of things the room can do by itself. Each is one line while it is
+off, and opens when you turn it on. Most are off until you want them.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Room behaviors"><table class="api-table">
+<thead><tr><th scope="col">Card</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Wake on camera motion</em></td><td>Dims an empty room and greets whoever walks in: <a href="presence.html">Presence</a></td></tr>
+<tr><td><em>Follower screens</em></td><td>A screen that moves to the wall you are near</td></tr>
+<tr><td><em>Grab &amp; move in the room</em></td><td>Pick a piece up with your hand or a controller and put it on another wall</td></tr>
+<tr><td><em>Evening wind-down</em></td><td>Warm and dim in the evening, asleep when nobody moves. <a class="term" data-term="quiet-hours" href="#quiet-hours">Quiet hours</a> are here too</td></tr>
+<tr><td><em>Focus / Do Not Disturb</em></td><td>Alerts become a small dot in the corner</td></tr>
+<tr><td><em>Notifications</em></td><td>What each app may put on the wall: <a href="notifications.html">Notifications</a></td></tr>
+<tr><td><em>Wall controls &amp; menus</em></td><td>Spatial menus on your pieces, and Wall Buttons you can press on the wall</td></tr>
+</tbody></table></div>
+<p><a href="room-behaviors.html">What the room can do by itself</a> has the steps for each. It also covers
+Saved room Atmospheres, Piece audio &amp; chimes, Interaction sound packs and Gyro pointer audio.</p>
+<h2 id="kept-in-the-room">Kept in the room <a class="heading-link" href="#kept-in-the-room" aria-label="Link to: Kept in the room"><span aria-hidden="true">#</span></a></h2>
+<p>The scene belongs to the room as well as to the show. lumap keeps it on this computer whenever it changes,
+with your follower screens, wind-down and grab settings. A new show, a show opened without a scene
+of its own, and the next start of lumap all take it back. There is one such scene for each computer.</p>
+<p>What you change on the card while live is written into the show file a couple of seconds later, so you do
+not have to stop the room to give it a clock.</p>
+<h2 id="addresses">Addresses <a class="heading-link" href="#addresses" aria-label="Link to: Addresses"><span aria-hidden="true">#</span></a></h2>
+<p>For a controller or another program: <code>/ambient/on</code> (1 shows the scene, 0 sends it away),
+<code>/ambient/hold</code> (1 keeps it off), <code>/ambient/level</code> and <code>/ambient/quiet</code> (0 lifts the quiet hours, 1 keeps
+them). All are in <a href="../reference/osc.html#ambient">OSC addresses</a>.</p>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>Wake on camera motion (Presence).</strong> Rests, darkens, and greets as people come and go.</li>
-<li><strong>Follower screens (<code>Add Follower</code>).</strong> Named logical slots (primary screen, <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>) that
-glide between walls over a <code>300-500 ms</code> crossfade as you move, snap to <em>Desk</em>, <em>Kitchen</em>, or
-<em>Bed</em> zone layouts under <em>Follower fine tuning</em>, and lock in place with <strong>Pinned here</strong>
-(<code>/ambient/follower/pin</code>).</li>
-<li><strong>Grab &amp; move in the room (<code>/ambient/grab</code>).</strong> Opt-in spatial rearrange mode: hold a <strong>Hand
-pinch</strong> (<code>180 ms</code> dwell), point and hold trigger with a <strong>Controller gyro pointer</strong>, or cycle
-items with <code>L1</code>/<code>R1</code> and hop walls with the left stick / D-pad (<strong>Cross / A</strong> drops, <strong>Circle / B</strong>
-cancels). Magnetic edge hysteresis prevents boundary flicker, triggers light haptic ticks and
-optional sound feedback, and pauses automatically during live <a class="term" data-term="cue" href="../perform/cues.html">Cue</a> shows and wall games.</li>
-<li><strong>Evening wind-down (<code>/ambient/night</code>).</strong> Shifts every wall to warm amber and caps peak
-white <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a> (<em>Max brightness ceiling</em>) immediately or on a schedule, settling into sleep blackout
-(with an optional soft floor sliver) after sustained stillness.</li>
-<li><strong>Focus / Do Not Disturb (<code>/ambient/focus</code>).</strong> Freezes non-pinned follower screens, softens
-casual wall notifications into a quiet corner dot (<em>Calm corner alert</em> -- dismiss with <strong>Clear quiet alert</strong>),
-and mutes automatic companion <a class="term" data-term="tts" href="../interactive/companion.html">TTS</a> or piece chimes while letting critical safety alerts through.</li>
-<li><strong>Saved room Atmospheres &amp; spatial sound (<code>ambient-room.toml</code>).</strong> Capture any room layout via
-<em>Save room as Atmosphere</em> (for example, <em>Work mode</em> or <em>Movie night</em>) and recall it over a
-<code>400 ms</code> <a class="term" data-term="crossfade" href="../perform/music.html">crossfade</a>, paired with surface-anchored <strong>Piece audio &amp; chimes</strong> (tick/tock clocks, minute
-detents, 1-12 counting hour strikes or quarter bells with subtle visual chime pulses, quiet hours,
-and timer/memory-pin completion tones), <strong>Interaction sound packs</strong> for grab/drop/snap/menus, and
-velocity-reactive <strong>Gyro pointer audio</strong> (<em>Play test sweep (L -&gt; R)</em>). Spatial wall placement
-requires stereo speakers (left &lt;-&gt; right) or surround speakers (around the room); on a single mono
-speaker all cues still play centered.</li>
-<li><strong>Wall controls &amp; menus.</strong> Open radial/list <strong>Spatial menus</strong> on pins, clocks, followers, and walls
-via controller stick/buttons, gyro beam, or hand dwell/pinch, and place interactive <strong>Wall Buttons</strong>
-(for bedroom/doorway lights, wind-down, cues, or follower pins) with anti-bounce <a class="term" data-term="cooldown" href="automations.html#the-card">cooldowns</a>.</li>
+<li><a href="presence.html">Presence and the manual override</a></li>
+<li><a class="term" data-term="automation" href="automations.html">Automations</a></li>
+<li><a class="term" data-term="keep-the-room-running" href="after-a-restart.html">Keep the room running</a></li>
 </ul>
-<p>Live toggles for <strong>Evening wind-down</strong>, <strong>Focus / Do Not Disturb</strong>, <strong>Grab &amp; move in the room</strong>, and
-<strong>Following / Pinned here</strong> also appear in Perform's <strong>Room ambient</strong> card and the <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong> console.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a><span>A clock, a slow picture and a sound on your wall in five minutes, that come by themselves.</span></li>
             <li><a href="atmospheres.html">Atmospheres</a><span>Whole scenes in one click: a look, a clock, a lamp and a sound.</span></li>
-            <li><a href="pieces.html">Pieces and the room canvas</a><span>Put a clock, a look or a picture on one surface of the scene.</span></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a><span>Screens that follow you, pieces you move by hand, a calmer evening: turn on one at a time.</span></li>
             <li><a href="presence.html">Presence and the manual override</a><span>The room notices when somebody is there, and you can overrule it.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="../design/screens.html"><span>Previous</span>Screens and windows</a>
-            <a class="next" rel="next" href="atmospheres.html"><span>Next</span>Atmospheres</a>
+            <a class="prev" rel="prev" href="first-evening.html"><span>Previous</span>Make the room look good when nothing is on</a>
+            <a class="next" rel="next" href="room-behaviors.html"><span>Next</span>What the room can do by itself</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/room-switch.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20ambient%20scene&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Froom-switch.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/room-switch.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20ambient%20scene&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Froom-switch.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

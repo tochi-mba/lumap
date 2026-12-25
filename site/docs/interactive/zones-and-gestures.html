@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -186,9 +203,9 @@
 <p>Start something when a person moves or makes a sign with a hand.</p>
 <p><strong>Zones and gestures</strong> (Perform, <em>Control</em> tab, <em>Camera</em> card). Drag across the camera picture to draw a zone;
 its meter shows motion or presence. Under <em>Do something when somebody moves here</em> pick <em>What it
-does</em> (or type an address such as <code>/cue/go</code> under <em>Details: any camera address</em>), press <em>Learn as button</em> (or fader, or switch) and move in the zone or make a
-gesture (pinch, open hand, fist, swipe left or right, thumbs up, point). Forget a mapping from
-the list. The card's picture and meters run the camera only while they are in view: scrolled
+does</em> (or type an address such as <code>/cue/go</code> under <em>Details: any camera address</em>), press <em>Learn as button</em> (or fader, or switch), move in the zone or make a
+gesture (pinch, open hand, fist, swipe left or right, thumbs up, point) three times, and say yes when
+lumap asks whether that was it. Forget a mapping from the list. The card's picture and meters run the camera only while they are in view: scrolled
 away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
 watched all the time, in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> too.</p>
 <h2 id="in-detail">In detail <a class="heading-link" href="#in-detail" aria-label="Link to: In detail"><span aria-hidden="true">#</span></a></h2>
@@ -196,11 +213,40 @@ watched all the time, in <a class="term" data-term="show-mode" href="../perform/
 <p><strong>Where.</strong> Perform, the <strong>Control</strong> tab, the <em>Camera</em> card. <em>Add a zone</em>, or drag across the camera picture.
 Each zone has a meter and a <em>Sensitivity</em> value; <em>Delete zone</em> removes it. While a hand is seen,
 <em>Gestures</em> lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
-Point.</p>
+Point. On the card's picture each hand has its points, its number and the sign it makes, with a line
+that fills while you hold it. <em>Try your hands</em> lets you practise the signs without starting
+anything, and says <a href="hands.html#try-your-hands">what to do</a> when a hand is not seen.</p>
+<p><strong>Holding a sign.</strong> Hold your hand up, open it to the camera for a moment, make the sign and hold it
+still. A hand that hangs, swings past, carries something, rests in a lap or at a head starts nothing. Once a sign counts, your
+hand may move. It ends about 0.15 seconds after you let go, so one picture that misses your hand ends
+nothing.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Zones and gestures"><table class="api-table">
+<thead><tr><th scope="col">Sign</th><th scope="col">When it counts</th></tr></thead>
+<tbody>
+<tr><td>Fist, thumbs up, point</td><td>Held for a quarter of a second, after an open hand</td></tr>
+<tr><td>Pinch</td><td>The same. <a href="hands.html#hands">Paint</a> starts the moment your fingers meet</td></tr>
+<tr><td>Open hand</td><td>Raise your hand closed, open it, and hold it for half a second. A hand that was open all along is no sign, because hands are open most of the time</td></tr>
+<tr><td>Swipe</td><td>The moment your hand stops. Rest your open hand first, move it sideways quickly, about the length of your hand or more, and stop. For 0.8 seconds after it no other swipe counts, so you can take your hand back</td></tr>
+</tbody></table></div>
+<p><strong>Whose left.</strong> <em>Swipe left</em> is your own left. The camera that looks at the wall is behind you, and
+its left is yours. One that faces you sees it the other way round, and lumap turns the swipes for
+it: set <em>Looks at</em> to <em>People in the room</em> for that camera, in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>.</p>
 <p><strong>Tie one to something.</strong> Under <em>Do something when somebody moves here</em>, pick <em>What it does</em>, or type
-an address such as <code>/cue/go</code> under <em>Details: any camera address</em>. Press <em>Learn as fader</em>, <em>Learn as button</em> or <em>Learn as switch</em>, then move in a zone or
-make a gesture. <em>Cancel camera learn</em> stops waiting. Any parameter's right-click menu has <em>Camera
-Learn (zone / gesture)</em> for the same thing. Each mapping is listed with <em>Forget</em>.</p>
+an address such as <code>/cue/go</code> under <em>Details: any camera address</em>. Press <em>Learn as fader</em>, <em>Learn as button</em> or <em>Learn as switch</em>, and:</p>
+<ol>
+<li>Say what you will do: <em>A hand sign</em> or <em>Moving in a zone</em>. A show with no zones skips this. While
+you teach a sign, nothing that moves in a zone is taken for it.</li>
+<li>Get ready. Nothing counts for three seconds, so you can let go of the mouse and step in front of
+the camera.</li>
+<li>Do it three times. Let go of the sign in between; walk out of a zone before you walk in again.</li>
+<li>lumap says what it saw: <em>I saw Open hand 3 times. Is that it?</em> Press the button that says yes, or
+the one that names another sign it saw, or <em>Do it again</em>. Nothing is tied to anything before you
+say so, and Undo takes it back.</li>
+</ol>
+<p>Nothing in the show answers a zone or a sign meanwhile. <em>Cancel camera learn</em> ends it, and so does
+going live. It also waits for your hands while <em>Try your hands</em> is open. The camera cannot be taught
+to start a recording: use R or the Recording card. Any parameter's right-click menu has <em>Camera
+Learn (zone / gesture)</em> for the same thing; you teach it on the <em>Camera</em> card. Each mapping is listed with <em>Forget</em>.</p>
 <p><strong>What can go wrong.</strong> Zones need only the camera; gestures need the <a class="term" data-term="hand-model" href="hands.html">hand models</a> above. A zone
 that fires too easily wants a lower <em>Sensitivity</em>, one that never fires a higher one. A zone or
 gesture that is mapped, or that an <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> waits for, keeps the
@@ -218,7 +264,7 @@ its low end, a brush lifts and a grabbed corner is dropped.</p>
             <a class="prev" rel="prev" href="co-pilot.html"><span>Previous</span>Co-Pilot</a>
             <a class="next" rel="next" href="hands.html"><span>Next</span>Paint and grab with your hand</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/zones-and-gestures.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Zones%20and%20gestures&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fzones-and-gestures.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/zones-and-gestures.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Zones%20and%20gestures&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fzones-and-gestures.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

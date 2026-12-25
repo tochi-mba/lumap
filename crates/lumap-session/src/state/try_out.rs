@@ -6,7 +6,7 @@
 
 use super::Editor;
 use crate::room::whole;
-use lumap_core::project::{BlendMode, Crop, Source, SourceKind, Surface};
+use lumap_core::project::{BlendMode, Crop, Fit, Source, SourceKind, Surface};
 use lumap_core::warp::{Quad, WarpKind};
 
 /// Why nothing can be tried while the show runs.
@@ -75,6 +75,7 @@ impl Editor {
                 pins: Vec::new(),
                 blend_mode: BlendMode::Add,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp: WarpKind::Quad(Quad::full_frame()),
                 masks: Vec::new(),
                 locked: true,
@@ -82,6 +83,7 @@ impl Editor {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
             on.sources.push(source);
             on.surfaces.push(surface);

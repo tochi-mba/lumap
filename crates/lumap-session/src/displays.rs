@@ -1,6 +1,12 @@
 //! Display metadata and pure placement matching helpers shared between session state and UI.
 
-use lumap_core::project::{Output, Project};
+mod book;
+mod settle;
+
+pub use book::{DisplayAsk, DisplayBook, Doubt};
+pub use settle::{has_a_display, in_doubt, shape_kept};
+
+use lumap_core::project::{Output, Placement, Project, Standing};
 use std::time::Duration;
 
 /// How often the displays are listed again while one is missing.
@@ -28,37 +34,87 @@ fn strip_leading_backslashes(name: &str) -> &str {
     name.trim_start_matches('\\')
 }
 
-/// Returns `(index, monitor)` for the display `output` was placed on: first matching by monitor
-/// name (ignoring leading backslashes), then matching desktop origin `(x, y)` + resolution, and
-/// finally `(x, y)` alone (for OS renumbering).
+/// True when two display names are the same display's.
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
+    strip_leading_backslashes(a) == strip_leading_backslashes(b)
+}
+
+/// How a display fits what a projector's placement says of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Fits {
+    /// It has the name.
+    pub(crate) name: bool,
+    /// It starts where the display started.
+    pub(crate) place: bool,
+    /// It is as large as the projector's picture.
+    pub(crate) size: bool,
+}
+
+impl Fits {
+    pub(crate) fn of(output: &Output, placed: &Placement, m: &MonitorInfo) -> Self {
+        Self {
+            name: same_name(&m.name, &placed.monitor),
+            place: (m.x, m.y) == (placed.x, placed.y),
+            size: (m.width, m.height) == (output.width, output.height),
+        }
+    }
+
+    /// How well it fits, 0 the best; `None` when it is not the display at all.
+    fn rank(self) -> Option<u8> {
+        match (self.name, self.place, self.size) {
+            (true, true, true) => Some(0),
+            (true, false, true) => Some(1),
+            (true, true, false) => Some(2),
+            (false, true, true) => Some(3),
+            (true, false, false) => Some(4),
+            (false, ..) => None,
+        }
+    }
+}
+
+/// The named display a projector is placed on, as its placement has it.
+pub(crate) fn placement(output: &Output) -> Option<&Placement> {
+    output.placement.as_ref().filter(|p| !p.monitor.is_empty())
+}
+
+/// The display that fits the placement best: its name and its size, its name and its place, its
+/// place and its size (the system numbered the displays afresh), or its name alone. A display
+/// that only starts at the same place may be another screen altogether, so it is not taken.
+pub(crate) fn best_fit<'m>(
+    output: &Output,
+    monitors: impl Iterator<Item = (usize, &'m MonitorInfo)>,
+) -> Option<(usize, &'m MonitorInfo)> {
+    let placed = placement(output)?;
+    monitors
+        .filter_map(|(i, m)| Some((Fits::of(output, placed, m).rank()?, i, m)))
+        .min_by_key(|(rank, ..)| *rank)
+        .map(|(_, i, m)| (i, m))
+}
+
+/// Returns `(index, monitor)` for the display `output` was placed on: the best fit by name, place
+/// and size. While lumap is reading which display is which, only one that fits by its place counts, and none
+/// does once lumap knows that the projector's own is not there (see
+/// [`crate::state::Editor::settle_displays`]).
 pub fn placed_on_index<'m>(
     output: &Output,
     monitors: &'m [MonitorInfo],
 ) -> Option<(usize, &'m MonitorInfo)> {
-    let p = output
-        .placement
-        .as_ref()
-        .filter(|p| !p.monitor.is_empty())?;
-    let target = strip_leading_backslashes(&p.monitor);
-    monitors
-        .iter()
-        .enumerate()
-        .find(|(_, m)| strip_leading_backslashes(&m.name) == target)
-        .or_else(|| {
-            monitors.iter().enumerate().find(|(_, m)| {
-                (m.x, m.y) == (p.x, p.y) && (m.width, m.height) == (output.width, output.height)
-            })
-        })
-        .or_else(|| {
+    let found = best_fit(output, monitors.iter().enumerate())?;
+    match output.display_mark().map(|m| m.standing) {
+        Some(Standing::Away) => None,
+        Some(Standing::Looking) => {
+            let placed = placement(output)?;
+            let held = |f: Fits| f.place && (f.size || f.name);
             monitors
                 .iter()
                 .enumerate()
-                .find(|(_, m)| (m.x, m.y) == (p.x, p.y))
-        })
+                .find(|(_, m)| held(Fits::of(output, placed, m)))
+        }
+        Some(Standing::Placed) | None => Some(found),
+    }
 }
 
-/// The display an output was placed on: the one with its name, else (Windows numbers its
-/// displays afresh now and then) the one that starts where the placed display started.
+/// The display an output was placed on (see [`placed_on_index`]).
 pub fn placed_on<'m>(output: &Output, monitors: &'m [MonitorInfo]) -> Option<&'m MonitorInfo> {
     placed_on_index(output, monitors).map(|(_, m)| m)
 }
@@ -80,7 +136,7 @@ pub fn missing(project: &Project, open: &[String], monitors: &[MonitorInfo]) -> 
 mod tests {
     use super::*;
     use crate::state::Editor;
-    use lumap_core::project::{demo_project, Placement};
+    use lumap_core::project::demo_project;
 
     fn monitor(name: &str, x: i32) -> MonitorInfo {
         MonitorInfo {
@@ -140,5 +196,34 @@ mod tests {
 
         let e = Editor::new(p, None);
         assert!(e.unplaced_projectors(&monitors).is_empty());
+    }
+
+    /// Another screen plugged in where the projector was is not the projector.
+    #[test]
+    fn a_display_of_another_size_at_the_projectors_place_is_not_taken_for_it() {
+        let mut p = demo_project();
+        placed(&mut p, "left", r"\\.\DISPLAY2", 1920);
+        let mut desk = monitor(r"\\.\DISPLAY3", 1920);
+        (desk.width, desk.height) = (2560, 1440);
+        let left = p.output("left").unwrap();
+        let monitors = vec![monitor(r"\\.\DISPLAY1", 0), desk];
+        assert!(placed_on(left, &monitors).is_none());
+    }
+
+    /// An old show, with nothing but the name and the place to go by.
+    #[test]
+    fn a_name_that_moved_to_another_display_loses_to_the_place_and_the_size() {
+        let mut p = demo_project();
+        placed(&mut p, "left", r"\\.\DISPLAY2", 1920);
+        let mut laptop = monitor(r"\\.\DISPLAY2", 0);
+        (laptop.width, laptop.height) = (1366, 768);
+        let monitors = vec![laptop, monitor(r"\\.\DISPLAY3", 1920)];
+        let left = p.output("left").unwrap();
+        assert_eq!(placed_on(left, &monitors).unwrap().name, r"\\.\DISPLAY3");
+        assert_eq!(
+            placed_on(left, &monitors[..1]).unwrap().name,
+            r"\\.\DISPLAY2",
+            "the name alone still counts when nothing else fits, as it always did"
+        );
     }
 }

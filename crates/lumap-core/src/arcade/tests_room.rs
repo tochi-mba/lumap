@@ -449,6 +449,7 @@ fn the_game_is_laid_out_in_front_of_where_the_controller_was_found() {
             stage_pos: [x, 0.8],
             surface_id: None,
             confidence,
+            by_hand: false,
         });
         RoomBreaker::from_stage_kit(&room)
     };

@@ -139,9 +139,7 @@ fn add(editor: &mut Editor, kind: SourceKind) {
 fn put_on(editor: &mut Editor, id: &str, sid: &str) {
     let (id, sid) = (id.to_string(), sid.to_string());
     editor.edit_named(format!("Show {id} on {sid}"), |p| {
-        if let Some(s) = p.surface_mut(&sid) {
-            s.source = id;
-        }
+        p.put_on(&sid, &id);
     });
 }
 

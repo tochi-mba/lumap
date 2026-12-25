@@ -21,11 +21,12 @@ use lumap_core::params::{ParamPatch, ParamValue};
 
 mod types;
 pub use types::{
-    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame,
-    RemoteScreenSummary, RemoteState, RemoteTransport,
+    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame, RemoteGo,
+    RemoteMoment, RemoteScreenSummary, RemoteState, RemoteTransport,
 };
 use types::{
-    CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody, StylePackBody,
+    BackBody, CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody,
+    StylePackBody,
 };
 
 /// The page served at `/`.
@@ -84,6 +85,7 @@ mod stream;
 pub mod tls;
 pub mod trackpad_keyboard;
 mod widget_routes;
+pub mod window_remote;
 pub mod wire;
 pub use auth::RemoteAuth;
 use companion::companion_view_response;
@@ -411,7 +413,7 @@ fn handle_early_static_or_upload(
     meta: &RequestMeta,
     fixed_empty_body: bool,
     peer_addr: Option<SocketAddr>,
-    phone: std::net::IpAddr,
+    _phone: std::net::IpAddr,
 ) -> Option<tiny_http::Request> {
     let (method, path) = (meta.method.as_str(), meta.path());
     if method == "GET" {
@@ -442,7 +444,6 @@ fn handle_early_static_or_upload(
         batch7_routes::serve_public_shortcut(request, served, meta, fixed_empty_body);
         return None;
     }
-    let _ = phone;
     Some(request)
 }
 
@@ -481,7 +482,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let (method, path) = (meta.method.as_str(), meta.path());
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
-    let (role, caller_phone) = batch7_routes::resolve_caller(
+    let (role, caller_phone, party) = batch7_routes::resolve_caller_at(
         served.auth,
         served.phones,
         &meta.headers,
@@ -546,10 +547,18 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
             .store(unix_secs().max(1), Ordering::Relaxed);
     }
     if method == "GET" && (path == "/api/v1/events" || path == "/api/companion/view.png") {
-        serve_special_get(request, served, &meta, role, caller_phone.as_ref(), path);
+        serve_special_get(request, served, &meta, role, caller_phone.as_ref(), party);
         return;
     }
-    dispatch(request, served, &meta, role, caller_phone.as_ref(), &body);
+    dispatch(
+        request,
+        served,
+        &meta,
+        role,
+        caller_phone.as_ref(),
+        &body,
+        party,
+    );
 }
 
 fn serve_special_get(
@@ -558,9 +567,9 @@ fn serve_special_get(
     meta: &RequestMeta,
     role: RemoteRole,
     caller_phone: Option<&phones::KnownPhoneSummary>,
-    path: &str,
+    party: u64,
 ) {
-    if path == "/api/v1/events" {
+    if meta.path() == "/api/v1/events" {
         let ask_seq = auth::query_value(&meta.url, "ask_since")
             .and_then(|n| n.parse().ok())
             .unwrap_or(0);
@@ -569,7 +578,7 @@ fn serve_special_get(
             .auth
             .seat_code_from_headers(&meta.headers)
             .and_then(|c| snap.seat_map.get(&c).copied());
-        let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone);
+        let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone, party);
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
         served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
@@ -607,15 +616,16 @@ fn dispatch(
     role: RemoteRole,
     caller_phone: Option<&phones::KnownPhoneSummary>,
     body: &str,
+    party: u64,
 ) {
     let method = meta.method.as_str();
     let snapshot = served.hub.snapshot();
     if method == "POST" && meta.path() == "/api/companion/mcp" {
-        batch7_routes::dispatch_companion_mcp(request, served, meta, role, body, &snapshot);
+        batch7_routes::dispatch_companion_mcp(request, served, meta, body, &snapshot);
         return;
     }
-    if method == "POST" && meta.path() == "/api/game/join" {
-        batch7_routes::dispatch_game_join(request, served, meta, role);
+    if method == "POST" && matches!(meta.path(), "/api/game/join" | "/api/game/crowd/watch") {
+        batch7_routes::dispatch_game_seat(request, served, meta, role, caller_phone, body, party);
         return;
     }
     let seat_code = served.auth.seat_code_from_headers(&meta.headers);
@@ -632,7 +642,7 @@ fn dispatch(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    let parsed = routes::parse_request_with_context(
+    let mut parsed = routes::parse_request_with_context(
         role,
         seat_code.as_deref(),
         caller_seat,
@@ -643,6 +653,7 @@ fn dispatch(
         body,
         &snapshot,
     );
+    batch7_routes::stamp_party(&mut parsed.commands, role, body, party);
     let (status, mime, text) =
         finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());
     send_http_text(request, status, mime, text, None);
@@ -703,7 +714,7 @@ impl RemoteServer {
         let reachability = gate.clone();
         let (addr, tls_relay_port, gate_thread) =
             gate.listen(port, upstream.port(), Arc::clone(&stop))?;
-        let auth = Arc::new(RemoteAuth::new());
+        let auth = Arc::new(RemoteAuth::following(phones.party_count()));
         let key_limiter = Arc::new(Mutex::new(
             lumap_core::couch_input::KeyRateLimiter::default(),
         ));
@@ -747,19 +758,7 @@ impl RemoteServer {
                     tx: &tx,
                     previews: &previews_t,
                 };
-                std::thread::scope(|scope| {
-                    for _ in 0..4 {
-                        scope.spawn(|| {
-                            while !stop_t.load(Ordering::Relaxed) {
-                                if let Ok(Some(request)) =
-                                    server.recv_timeout(Duration::from_millis(50))
-                                {
-                                    handle_remote_request(request, &served);
-                                }
-                            }
-                        });
-                    }
-                });
+                intake::serve_in_lanes(&server, &served, handle_remote_request);
             })
             .map_err(|e| {
                 stop.store(true, Ordering::Relaxed);
@@ -886,7 +885,7 @@ impl RemoteServer {
     }
 
     /// The token a link for `role` carries. A request that shows it is held to that role.
-    pub fn role_token(&self, role: RemoteRole) -> &str {
+    pub fn role_token(&self, role: RemoteRole) -> String {
         self.auth.token_for(role)
     }
 

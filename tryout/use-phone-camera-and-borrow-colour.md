@@ -1,36 +1,85 @@
 ---
 id: use-phone-camera-and-borrow-colour
-title: Use my phone as a camera, multi-camera trust/handoff, and Borrow a Colour
+title: Use my phone as a camera, a second camera with a role, and Borrow a Colour
 status: untested
 priority: 1
 area: camera
 gear: [webcam, phone, projector]
 session: camera-and-scan
-todos: [use-my-phone-as-a-camera, light-borrow-a-colour, every-camera-earns-its-say]
+todos: [camera-a-second-camera-takes-over-softly]
 added: 2026-12-18
 last_tested: ""
 ---
 
+Takes about 30 minutes. Borrow a Colour puts a ring of white light on the wall, and you hold
+something in it: keep your back to the projector and do not look into its lens.
+
 ## Setup
 
-- Connect the projector aimed at the room wall, plus a primary USB webcam and a smartphone (Android or iPhone) ready to join as a camera.
-- Have a bright physical object or room accent light visible to the camera.
+- The projector on the room's wall, a USB webcam, and a phone (Android or iPhone) that can
+  work as a webcam. A dim room.
+- A saved show with at least one surface, the projector's window open.
+- Something flat with a strong colour: a scarf, an apple, a book.
 
 ## Steps to try
 
-1. In **Rig / Cameras**, select **Use my phone** and follow the Android or iPhone setup steps while the live arrival watcher waits for the phone stream.
-2. Assign **Main** to the primary camera and **Backup** to the second camera; verify **Check now** / pre-scan camera visibility reports *Sees all of it*, *Sees part of it*, or *Does not see it*.
-3. In Show mode, cover or unplug the Main camera and confirm the 1-second backup camera handoff takes over cleanly; then slightly nudge the Main camera and verify **Re-align** appears only for main-camera shifts.
-4. In **Design / Light**, select **Borrow a Colour** to flood the room from a live camera sample (and test **Match object** from the phone camera) onto the projected surfaces.
+1. Open **Rig**. On the *Camera* card open **Use my phone**, press *Android* or *iPhone*, and
+   follow the steps it lists on the phone. *See:* *Waiting for a camera...*, then *Found a new
+   camera:* with the phone's name. Press *Use this phone camera*.
+2. Press *Look through it*. *See:* the room through the phone, a moment late.
+3. On the same card press *+ Add camera*. Pick the USB webcam as *Device*, pick a *Purpose*
+   (*Second view*), give it a name and press *Save camera*. *See:* it is listed under
+   *Additional & role cameras* with its state.
+4. Press **Check now** on each camera. *See:* one of *Sees all of it*, *Sees part of it* or
+   *Does not see it*, for each.
+5. Press **Scan the room**. *See:* the scan sheet lists both cameras under *Participating
+   cameras:*.
+6. Open **Design**, tab **Library**, filter *Light*, and press **Borrow a Colour**. *See:* a
+   ring of white light on the selected surface (or the largest). Keep the ring empty for a few
+   seconds.
+7. Hold the coloured thing in the ring, flat against the wall and still. *See:* the ring's rim
+   fills in its colour; when it is full, the colour runs out over the surface along the room's
+   real edges and settles into a soft pool. The computer says *Borrowed* and the colour's name.
 
 ## What good looks like
 
-- Phone camera arrives automatically in the live arrival watcher without manual IP guesswork.
-- A bumped backup camera does not falsely trigger **Re-align** for the main projector alignment, and unplugging the main camera hands off smoothly in ~1 second.
-- **Borrow a Colour** spills rich, stable room hues without flickering wildly on camera auto-exposure noise.
+- The phone turns up by itself in step 1: no addresses to type.
+- Each camera says truly what it sees of the projector's light.
+- The borrowed colour is the thing's colour, steady, with no flicker as the camera adjusts.
+- A hand, and things that are grey, white or in shadow, are not taken by themselves (*Take it
+  as it is* takes them). Black is never taken.
+
+## What a fail looks like, and what to note
+
+- A phone that is plugged in and never found. A camera that says *Sees all of it* with its
+  lens covered.
+- A colour that flickers, or a white flash when the colour runs out.
+- Note: which phone and which webcam app, the card's words, a short film of the ring, and the
+  newest log in `%LOCALAPPDATA%\lumap\logs`.
 
 ## Edge cases to poke
 
-- Stop the phone camera stream mid-show and check the frozen-webcam age overlay and clean fallback.
-- Mark a second camera as *Looks at* people (presence only) and verify scans exclude it from projector-wall calibration.
-- Test **Presence fine tuning** presets (*Less sensitive*, *Normal*, *More sensitive*) and watch the *I see someone* indicator.
+- Lock the phone while lumap looks through it: the card says why there is no picture, and the
+  picture is back about eight seconds after you unlock it.
+- For the second camera set *Looks at* to *People in the room*: a scan should leave it out.
+- In **Ambient**, *Presence fine tuning*, and *Less sensitive*, *Normal*, *More sensitive*:
+  watch **I see someone**.
+- On the phone remote: *More*, **Set up the room**, **Match object**. It should give the same
+  *Borrowed* message on the computer.
+- Unplug the main camera during a live show.
+
+## Back to normal
+
+- In the *Additional & role cameras* list press *Remove* on the second camera (undo brings it
+  back). Choose your usual camera at the top of the card. `Ctrl+Z` takes Borrow a Colour off.
+
+## Where this stands
+
+- Not built yet: a role called *Backup*, and a one-second handover from a covered main camera
+  to a second one. The roles are *Main*, *Second view*, *Audience view*, *Drawing* and *Film
+  only*. The guide says a scanned second camera can take over hand tracking when the main one
+  is nudged in a live show; nothing in the app shows that it did. To-do:
+  `camera-a-second-camera-takes-over-softly` (the handover, and the cameras' trust table that
+  has no caller today).
+- The to-dos this sheet named when it was written (`use-my-phone-as-a-camera`,
+  `light-borrow-a-colour`, `every-camera-earns-its-say`) are not in `todo/` now.

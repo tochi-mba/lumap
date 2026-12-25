@@ -4,6 +4,7 @@ use crate::audio::feed::Fed;
 use lumap_core::project::ambient_sound::hearing;
 use lumap_core::room_sound::place_on_wall;
 use std::f64::consts::TAU;
+use std::sync::atomic::AtomicUsize;
 
 fn dc_clip(frames: usize, value: f32) -> PcmClip {
     PcmClip {
@@ -218,4 +219,215 @@ fn live_placed_feed_updates_spatial_place_frame_by_frame() {
     let b_right = out.render_block(1200);
     let last = &b_right[b_right.len() - 2..];
     assert!(last[1] > 10_000 && last[0].abs() < 200);
+}
+
+/// What a [`Deaf`] sink went through.
+struct DeafState {
+    /// Blocks it takes before it stops reading.
+    takes: usize,
+    taken: AtomicUsize,
+    /// A write is held.
+    holding: AtomicBool,
+    /// Its player was stopped (see [`super::super::sink::Stopper`]).
+    stopped: Mutex<bool>,
+    wake: std::sync::Condvar,
+    /// It was let go of.
+    dropped: AtomicBool,
+}
+
+impl DeafState {
+    fn new(takes: usize) -> Arc<Self> {
+        Arc::new(Self {
+            takes,
+            taken: AtomicUsize::new(0),
+            holding: AtomicBool::new(false),
+            stopped: Mutex::new(false),
+            wake: std::sync::Condvar::new(),
+            dropped: AtomicBool::new(false),
+        })
+    }
+
+    fn stopped(&self) -> bool {
+        *self.stopped.lock().unwrap()
+    }
+}
+
+/// A sink that takes a few blocks and then stops reading without ending, as `ffplay` can when
+/// its sound device goes away: a write then waits until its player is stopped.
+struct Deaf(Arc<DeafState>);
+
+impl PcmSink for Deaf {
+    fn write_s16(&mut self, _bytes: &[u8]) -> Result<(), String> {
+        let state = &self.0;
+        if state.taken.fetch_add(1, Ordering::SeqCst) < state.takes {
+            return Ok(());
+        }
+        state.holding.store(true, Ordering::SeqCst);
+        let mut stopped = state.stopped.lock().unwrap();
+        // Held until stopped (a minute at most, so a broken test cannot hang the run).
+        let deadline = std::time::Instant::now() + std::time::Duration::from_mins(1);
+        while !*stopped && std::time::Instant::now() < deadline {
+            let wait = std::time::Duration::from_millis(50);
+            stopped = state.wake.wait_timeout(stopped, wait).unwrap().0;
+        }
+        Err("the pipe was closed".to_string())
+    }
+}
+
+impl super::super::sink::OutSink for Deaf {
+    fn close(self: Box<Self>, _unheard: usize) {}
+
+    fn stopper(&self) -> Option<super::super::sink::Stopper> {
+        let state = Arc::clone(&self.0);
+        Some(Arc::new(move || {
+            *state.stopped.lock().unwrap() = true;
+            state.wake.notify_all();
+        }))
+    }
+}
+
+impl Drop for Deaf {
+    fn drop(&mut self) {
+        self.0.dropped.store(true, Ordering::SeqCst);
+    }
+}
+
+/// A sink that takes everything, and counts the blocks that were not silent.
+struct Hears(Arc<AtomicUsize>);
+
+impl PcmSink for Hears {
+    fn write_s16(&mut self, bytes: &[u8]) -> Result<(), String> {
+        if bytes.iter().any(|&b| b != 0) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+impl super::super::sink::OutSink for Hears {
+    fn close(self: Box<Self>, _unheard: usize) {}
+}
+
+/// A mixer whose thread plays through the sinks `opener` makes (given how many were opened
+/// before), with a looping sound playing so it always has samples to give.
+fn pumping(
+    opener: impl Fn(usize) -> Box<dyn super::super::sink::OutSink> + Send + 'static,
+) -> MixedAudioOut {
+    pumping_if_opened(move |opened| Ok(opener(opened)))
+}
+
+/// [`pumping`] through sinks that may not open.
+fn pumping_if_opened(
+    opener: impl Fn(usize) -> Result<Box<dyn super::super::sink::OutSink>, String> + Send + 'static,
+) -> MixedAudioOut {
+    let mut out = MixedAudioOut::headless(Arc::new(|_| Err("no files here".to_string())));
+    let _ = out.engine().add_clip(dc_clip(4800, 0.5), true, 1.0, 0.0);
+    let (engine, stop) = (Arc::clone(&out.engine), Arc::clone(&out.stop));
+    let opened = AtomicUsize::new(0);
+    out.worker = Some(std::thread::spawn(move || {
+        super::super::sink::pump_with(&engine, &stop, &|_, _| {
+            opener(opened.fetch_add(1, Ordering::SeqCst))
+        });
+    }));
+    out
+}
+
+/// Asks `look` until it is true, for up to `within`.
+fn until(what: &str, within: std::time::Duration, look: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + within;
+    while !look() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{what} never happened"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_sink_that_stops_reading_is_stopped_said_once_and_another_plays_the_sound() {
+    let deaf = DeafState::new(4);
+    let heard = Arc::new(AtomicUsize::new(0));
+    let (first, later) = (Arc::clone(&deaf), Arc::clone(&heard));
+    let out = pumping(move |opened| -> Box<dyn super::super::sink::OutSink> {
+        if opened == 0 {
+            Box::new(Deaf(Arc::clone(&first)))
+        } else {
+            Box::new(Hears(Arc::clone(&later)))
+        }
+    });
+    // Lost after STALL, another opened a second later.
+    until(
+        "another sink playing the sound",
+        std::time::Duration::from_secs(30),
+        || heard.load(Ordering::SeqCst) > 0,
+    );
+    assert!(deaf.stopped(), "the sink that stopped reading was stopped");
+    assert!(deaf.dropped.load(Ordering::SeqCst), "and let go of");
+    assert_eq!(
+        out.take_trouble().as_deref(),
+        Some(super::super::sink::SOUND_LOST)
+    );
+    assert_eq!(out.take_trouble(), None, "said once");
+}
+
+#[test]
+fn speakers_that_will_not_open_are_said_once_and_the_sound_comes_when_they_do() {
+    let heard = Arc::new(AtomicUsize::new(0));
+    let later = Arc::clone(&heard);
+    let out = pumping_if_opened(
+        move |opened| -> Result<Box<dyn super::super::sink::OutSink>, String> {
+            if opened < 2 {
+                return Err("no sound output".to_string());
+            }
+            Ok(Box::new(Hears(Arc::clone(&later))))
+        },
+    );
+    let said: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+    until(
+        "the closed speakers being said",
+        std::time::Duration::from_secs(20),
+        || {
+            let why = out.take_trouble();
+            let found = why.is_some();
+            *said.borrow_mut() = why;
+            found
+        },
+    );
+    assert_eq!(
+        said.take().as_deref(),
+        Some(super::super::sink::NO_SPEAKERS)
+    );
+    // The second try fails too, a second later, and the third plays.
+    until(
+        "the sound once a sink opens",
+        std::time::Duration::from_secs(30),
+        || heard.load(Ordering::SeqCst) > 0,
+    );
+    assert_eq!(out.take_trouble(), None, "the second failure is not said");
+}
+
+#[test]
+fn letting_go_of_the_mixer_never_waits_for_a_sink_that_stopped_reading() {
+    let deaf = DeafState::new(0);
+    let held = Arc::clone(&deaf);
+    let out = pumping(move |_| Box::new(Deaf(Arc::clone(&held))));
+    until("a write held", std::time::Duration::from_secs(20), || {
+        deaf.holding.load(Ordering::SeqCst)
+    });
+    let since = std::time::Instant::now();
+    drop(out);
+    assert!(
+        since.elapsed() < std::time::Duration::from_secs(1),
+        "letting go took {:?}",
+        since.elapsed()
+    );
+    // The held write was ended by stopping its player, well before it would count as lost,
+    // and the mixer's thread let the sink go: nothing is left waiting on it.
+    until(
+        "the held sink being let go of",
+        super::super::sink::STALL,
+        || deaf.dropped.load(Ordering::SeqCst),
+    );
+    assert!(deaf.stopped());
 }

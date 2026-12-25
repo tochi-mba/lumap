@@ -18,6 +18,7 @@ fn stage_kit_v2_carries_flat_corners_chosen_roles_masks_and_the_controller() {
         stage_pos: [0.25, 0.6],
         surface_id: Some("wall-left".into()),
         confidence: 0.9,
+        by_hand: false,
     });
     let kit = build_stage_kit(&p);
     assert_eq!(kit.version, 2);

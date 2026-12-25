@@ -44,6 +44,25 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-sources/src/live_input/camera/` (`mod.rs`, `ffmpeg.rs`, `parse.rs`, `fake.rs`) and `crates/lumap-session/src/camera.rs` exist as named.
+
+## UI/UX
+
+- No new button. lumap tries the larger picture by itself when a camera is first used, before any scan, while the Camera card (Rig) shows the picture. It takes about 5 s. The card says "Trying this camera's sharper picture..." and then one of: "Using 1920 x 1080." or "Staying at 1280 x 720: the larger picture stalled." or "Staying at 1280 x 720: the larger one is not sharper."
+- The numbers are there for an expert (the size, frames a second) in the card's details; the plain line is enough for everybody else.
+- The picture may shift when the camera reopens. That is why it is settled before the first photo. If a scan exists at the other size, say so before changing: "Your scan was taken at 1280 x 720. lumap keeps that size for this show." and do not switch under a show that has a scan.
+- A way back for a camera that misbehaves later: the camera's menu gets *Use the smaller picture* (and *Try the sharper picture again*), with accessible names; the choice is remembered per camera.
+- Never during a live show, a scan or a recording: the camera is not reopened then. The recorder takes the hub's one stream, so check the film's size and frame rate still hold (`crates/lumap-sources/src/recorder/`).
+- Guide: `docs/rig/camera.md` and `docs/rig/scan.md`. CHANGELOG under Changed.
+
+## Test that drives the real way in
+
+Besides the fake-camera tests in the task: a UI test on the Camera card sees the "Using 1920 x 1080." line with a fake camera that offers both, and the "stalled" line with one that freezes.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -53,6 +72,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-scan-at-the-cameras-best-picture.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -113,6 +113,35 @@ fn it_looks_wrong_moved_projector_shows_six_drawings_and_steps_with_did_not_help
 }
 
 #[test]
+fn realign_in_it_looks_wrong_asks_for_the_two_photo_put_back_not_a_scan() {
+    let _settings = settings_guard();
+    let mut e = open_demo();
+    let scan = crate::editor::wall::tests::leaning_scan("left");
+    e.project.output_mut("left").unwrap().scan = Some(scan.folder.to_string_lossy().into_owned());
+    e.scans.put(scan);
+    let mut h = harness(e);
+    h.state_mut().live.placed_reports = vec![PlacedReport {
+        projector: "left".into(),
+        moved: Some(true),
+        say: "left has moved since its scan.".into(),
+    }];
+    workspace(&mut h, "Design");
+    click(&mut h, "It looks wrong");
+    click(&mut h, "Slid off");
+    click(&mut h, "Re-align");
+
+    let app = h.state();
+    assert!(app.panels.looks_wrong.open, "the answer comes in it");
+    assert!(app.scan.is_none(), "no scan before the two photos");
+    let said = app.live.put_back.said.clone().unwrap_or_default();
+    assert!(
+        app.live.put_back.busy() || said.contains("left"),
+        "{said:?} {}",
+        app.editor.status
+    );
+}
+
+#[test]
 #[ignore = "renders visual sheet into Downloads/lumap visuals/app-ui/it_looks_wrong.png on purpose"]
 fn render_it_looks_wrong_sheet() {
     let _settings = settings_guard();
@@ -138,7 +167,14 @@ fn render_it_looks_wrong_sheet() {
     h.run_steps(4);
 
     let out_dir = std::env::var_os("LUMAP_VISUAL_OUT").map_or_else(
-        || PathBuf::from(r"C:\Users\tochi\Downloads\lumap visuals\app-ui"),
+        || {
+            std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map_or_else(std::env::temp_dir, PathBuf::from)
+                .join("Downloads")
+                .join("lumap visuals")
+                .join("app-ui")
+        },
         PathBuf::from,
     );
     std::fs::create_dir_all(&out_dir).unwrap();

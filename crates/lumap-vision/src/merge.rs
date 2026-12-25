@@ -7,7 +7,7 @@
 //! - Flags `unsure` pixels where cameras disagree by more than [`DISAGREE_PX`] (e.g. bounced light
 //!   inside corners decoding differently from two angles).
 
-use crate::correspondence::Correspondence;
+use crate::correspondence::{pixel_near, Correspondence};
 use crate::{trouble, Gray};
 use std::collections::HashMap;
 
@@ -183,9 +183,8 @@ fn build_local_translation(
     for y in 0..cam0.corr.cam_h {
         for x in 0..cam0.corr.cam_w {
             if let Some(p) = cam0.corr.get(x, y) {
-                let px = p.x.round().clamp(0.0, f64::from(cam0.corr.proj_w - 1)) as u32;
-                let py = p.y.round().clamp(0.0, f64::from(cam0.corr.proj_h - 1)) as u32;
-                cam0_pos.entry((px, py)).or_insert((x, y));
+                let at = pixel_near(p, cam0.corr.proj_w, cam0.corr.proj_h);
+                cam0_pos.entry(at).or_insert((x, y));
             }
         }
     }
@@ -194,9 +193,8 @@ fn build_local_translation(
     for y in 0..camk.corr.cam_h {
         for x in 0..camk.corr.cam_w {
             if let Some(p) = camk.corr.get(x, y) {
-                let px = p.x.round().clamp(0.0, f64::from(camk.corr.proj_w - 1)) as u32;
-                let py = p.y.round().clamp(0.0, f64::from(camk.corr.proj_h - 1)) as u32;
-                if let Some(&(x0, y0)) = cam0_pos.get(&(px, py)) {
+                let at = pixel_near(p, camk.corr.proj_w, camk.corr.proj_h);
+                if let Some(&(x0, y0)) = cam0_pos.get(&at) {
                     dxs.push(f64::from(x0) - f64::from(x));
                     dys.push(f64::from(y0) - f64::from(y));
                 }
@@ -232,8 +230,7 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
                 if p.x < 0.0 || p.y < 0.0 || p.x >= f64::from(pw) || p.y >= f64::from(ph) {
                     continue;
                 }
-                let px = (p.x.round() as u32).min(pw - 1);
-                let py = (p.y.round() as u32).min(ph - 1);
+                let (px, py) = pixel_near(p, pw, ph);
                 let c_idx = (cy * v.corr.cam_w + cx) as usize;
                 let w = v.white.get(cx, cy);
                 let b = v.black.at(i64::from(cx), i64::from(cy));
@@ -301,8 +298,7 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
                         if let Some(p0) = cam0.corr.get(x0 as u32, y0 as u32) {
                             let dist = (pk.x - p0.x).hypot(pk.y - p0.y);
                             if dist > DISAGREE_PX {
-                                let px = (p0.x.round() as u32).min(pw - 1);
-                                let py = (p0.y.round() as u32).min(ph - 1);
+                                let (px, py) = pixel_near(p0, pw, ph);
                                 let pidx = (py * pw + px) as usize;
                                 if !unsure[pidx] {
                                     unsure[pidx] = true;
@@ -429,8 +425,7 @@ pub fn unreached_signal_pattern(main_corr: &Correspondence) -> crate::Rgba {
     for cy in 0..main_corr.cam_h {
         for cx in 0..main_corr.cam_w {
             if let Some(p) = main_corr.get(cx, cy) {
-                let px = p.x.round().clamp(0.0, f64::from(pw - 1)) as u32;
-                let py = p.y.round().clamp(0.0, f64::from(ph - 1)) as u32;
+                let (px, py) = pixel_near(p, pw, ph);
                 reached[(py * pw + px) as usize] = true;
             }
         }
@@ -466,8 +461,7 @@ pub fn evaluate_second_camera_addition(
     for cy in 0..main_corr.cam_h {
         for cx in 0..main_corr.cam_w {
             if let Some(p) = main_corr.get(cx, cy) {
-                let px = p.x.round().clamp(0.0, f64::from(pw - 1)) as u32;
-                let py = p.y.round().clamp(0.0, f64::from(ph - 1)) as u32;
+                let (px, py) = pixel_near(p, pw, ph);
                 main_reached[(py * pw + px) as usize] = true;
                 main_px_pos.entry((px, py)).or_insert([p.x, p.y]);
             }
@@ -480,8 +474,7 @@ pub fn evaluate_second_camera_addition(
     for cy in 0..aux_corr.cam_h {
         for cx in 0..aux_corr.cam_w {
             if let Some(p) = aux_corr.get(cx, cy) {
-                let px = p.x.round().clamp(0.0, f64::from(pw - 1)) as u32;
-                let py = p.y.round().clamp(0.0, f64::from(ph - 1)) as u32;
+                let (px, py) = pixel_near(p, pw, ph);
                 let idx = (py * pw + px) as usize;
                 if !aux_seen[idx] {
                     aux_seen[idx] = true;

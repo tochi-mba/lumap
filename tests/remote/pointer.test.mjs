@@ -76,7 +76,7 @@ test('HTTPS secure link pill over plain HTTP and iOS requestPermission gating on
   assert.equal(httpPage.$('pointer-secure-link').attrs.href, 'https://192.168.1.20:8443/');
   httpPage.tap(httpPage.$('pointer-mode-gyro'));
   await settle();
-  assert.match(httpPage.$('pointer-gyro-note').textContent, /Touchpad mode/);
+  assert.match(httpPage.$('pointer-gyro-note').textContent, /aim with a finger/);
   assert.equal(httpPage.page('window.lumapPointerMath.getState().mode'), 'touchpad');
 
   // Over HTTPS with iOS requestPermission: never prompts on load, only on user tap.
@@ -94,7 +94,7 @@ test('HTTPS secure link pill over plain HTTP and iOS requestPermission gating on
   ios.tap(ios.$('pointer-mode-gyro'));
   await settle();
   assert.equal(ios.page('window.__permCalls'), 1);
-  assert.match(ios.$('pointer-gyro-note').textContent, /Motion permission blocked/);
+  assert.match(ios.$('pointer-gyro-note').textContent, /may not use the motion sensor/);
   assert.equal(ios.page('window.lumapPointerMath.getState().mode'), 'touchpad');
 
   ios.page(`window.__permReply = 'granted';`);
@@ -102,7 +102,7 @@ test('HTTPS secure link pill over plain HTTP and iOS requestPermission gating on
   await settle();
   assert.equal(ios.page('window.__permCalls'), 2);
   assert.equal(ios.page('window.lumapPointerMath.getState().mode'), 'gyro');
-  assert.equal(ios.$('pointer-mode-pill').textContent, 'Gyro');
+  assert.equal(ios.$('pointer-mode-pill').textContent, 'Moving the phone');
 });
 
 test('touchpad drag coalesces at ~30 Hz with monotonic seq, flushes on release, and supports gestures', async () => {
@@ -157,7 +157,11 @@ test('auto-sleep on hidden, blur, face-down, or 10 s stillness parks beam and se
   assert.equal(h.page('window.lumapPointerMath.getState().grabbing'), true);
 
   // 10 s stillness parks and sends sleep: true, grab: false
-  await h.clock.advance(10500);
+  // while lumap keeps saying it is there, as it does every 3 s
+  for (let waited = 0; waited < 10500; waited += 2100) {
+    await h.clock.advance(2100);
+    await h.push('ping', 1);
+  }
   const sleepPost = h.posts()[h.posts().length - 1][1];
   assert.equal(sleepPost.sleep, true);
   assert.equal(sleepPost.active, false);

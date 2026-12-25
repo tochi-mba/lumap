@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,17 +152,18 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
-          <details open><summary>Reference</summary><ul>
+          <details><summary>Reference</summary><ul>
             <li><a href="shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="osc.html">OSC addresses</a></li>
             <li><a href="cli.html">Command line</a></li>
             <li><a href="project-file.html">The project file</a></li>
-            <li><a href="platforms.html" aria-current="page">Platforms</a></li>
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
@@ -162,21 +173,27 @@
             <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
             <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
-          <details><summary>Developers</summary><ul>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="platforms.html" aria-current="page">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
       <article class="docs-page">
-        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">Platforms</li></ol></nav>
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">Platforms</li></ol></nav>
 <h1 id="platforms">Platforms</h1>
 <p>What lumap does on each platform, generated from <code>docs/platforms.json</code> by <code>cargo xtask platforms</code>; CI fails when this file is stale. A <em>supported</em> cell names the test or file that proves it; <em>planned</em> is on the way; <em>n/a</em> does not apply there.</p>
-<p>Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.</p>
+<p>Totals: windows: 43 supported, macos: 27 supported, linux: 27 supported.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Platforms"><table class="api-table">
 <thead><tr><th scope="col">Capability</th><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Proof</th></tr></thead>
 <tbody>
@@ -192,6 +209,7 @@
 <tr><td>Live input from <a class="term" data-term="spout" href="../design/media.html">Spout</a> senders</td><td>supported</td><td>n/a</td><td>n/a</td><td><code>lifecycle</code></td></tr>
 <tr><td>Live input from <a class="term" data-term="syphon" href="requirements.html#not-supported-yet">Syphon</a> servers</td><td>n/a</td><td>planned</td><td>n/a</td><td>``</td></tr>
 <tr><td>Webcam capture and Camera live input</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/camera</code></td></tr>
+<tr><td>A webcam's focus and <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a> held during a scan and put back after it</td><td>supported</td><td>planned</td><td>planned</td><td><code>a_scan_sets_the_camera_and_hands_it_back_when_it_is_done</code></td></tr>
 <tr><td>Show a window or a display live on a surface (gfxcapture)</td><td>supported</td><td>planned</td><td>planned</td><td><code>crates/lumap-sources/src/live_input/screens</code></td></tr>
 <tr><td><a class="term" data-term="action-camera" href="../rig/action-camera.html">Action camera</a> Wi-Fi adapter advisor and netsh join without dropping the main camera</td><td>supported</td><td>planned</td><td>planned</td><td><code>advisor_picks_spare_adapter_and_refuses_main_camera_adapter</code></td></tr>
 <tr><td>Structured-light room scan and measured projector overlap</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-session/src/scan</code></td></tr>
@@ -204,6 +222,7 @@
 <tr><td><a class="term" data-term="cue" href="../perform/cues.html">Cues</a> with crossfades</td><td>supported</td><td>supported</td><td>supported</td><td><code>cue_cards_store_go_update_rename_reorder_and_delete</code></td></tr>
 <tr><td>Locked <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, autosave, crash recovery</td><td>supported</td><td>supported</td><td>supported</td><td><code>show_mode_locks_edits_and_double_escape_exits</code></td></tr>
 <tr><td>Render-loop <a class="term" data-term="watchdog" href="../ambient/after-a-restart.html">watchdog</a> that relaunches the show</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-session/src/watchdog.rs</code></td></tr>
+<tr><td>A projector found again as itself after a restart or on another connection, whatever number its display has</td><td>supported</td><td>planned</td><td>planned</td><td><code>a_projector_keeps_its_own_display_when_the_names_move</code></td></tr>
 <tr><td>Start with the computer, live: the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> up, projectors on their displays, never waiting for the camera (the Run key on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera</code></td></tr>
 <tr><td>Projector settings changed live (soft edges, colour) saved to the show by themselves</td><td>supported</td><td>supported</td><td>supported</td><td><code>a_soft_edge_set_live_is_in_the_show_file_once_it_settles</code></td></tr>
 <tr><td>Displays held on while a projector window is open</td><td>supported</td><td>supported</td><td>planned</td><td><code>holding_runs_the_helper_until_it_is_let_go</code></td></tr>
@@ -218,6 +237,7 @@
 <tr><td>Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>windows_media_reader_matches_os_capabilities</code></td></tr>
 <tr><td><a class="term" data-term="react-to-any-music-this-computer-plays" href="../perform/music.html">React to any music this computer plays</a>: live system audio in bands with its beat (WASAPI loopback on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start</code></td></tr>
 <tr><td><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a>: the computer's own notifications scroll across the wall as they arrive</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_has_a_reader_and_it_ends_with_lumap</code></td></tr>
+<tr><td>Paste a picture or files copied in another program onto a surface</td><td>supported</td><td>planned</td><td>planned</td><td><code>what_the_reader_prints_is_files_a_picture_or_nothing</code></td></tr>
 <tr><td><a class="term" data-term="system-hud" href="../design/room-widgets.html">System HUD</a> widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput)</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/telemetry.rs</code></td></tr>
 <tr><td>System HUD temperature: the warmest thermal zone, read without administrator rights</td><td>supported</td><td>n/a</td><td>supported</td><td><code>the_windows_line_reads_into_percentages_and_unknowns</code></td></tr>
 <tr><td>Built and tested on every push</td><td>supported</td><td>supported</td><td>supported</td><td><code>.github/workflows/ci.yml</code></td></tr>
@@ -228,10 +248,9 @@
             <li><a href="requirements.html">System requirements</a><span>The computer, graphics, camera and network lumap needs.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="project-file.html"><span>Previous</span>The project file</a>
-            <a class="next" rel="next" href="glossary.html"><span>Next</span>Glossary</a>
+            <a class="prev" rel="prev" href="../developers/shelf.html"><span>Previous</span>The Shelf</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/docs/platforms.json">Made from docs/platforms.json</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Platforms&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fplatforms.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/docs/platforms.json">Made from docs/platforms.json</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Platforms&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fplatforms.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

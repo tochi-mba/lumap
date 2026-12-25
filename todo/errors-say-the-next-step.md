@@ -21,13 +21,33 @@ surface -> the three nearest names). Unknown names list the nearest. A test fail
 code has no `fix`. Lab answers for surfaces use the names people see, and `/lab/state?brief=1`
 gives one screen instead of the whole show. Files: `crates/lumap-control/src/lab/{mod,server}.rs`,
 `lab/*.rs`, `mcp_tools.rs`, `state/command_bus.rs`, `docs/developers/lab.md`. Needs:
-`lab-never-locks-itself-out`. Risk and fallback: none worth naming; old clients still read
+`lab-never-locks-itself-out` (not on the list: done or renamed). Risk and fallback: none worth naming; old clients still read
 `error`. Done when: for each of the twenty, a test provokes the refusal, sends the `fix` and the
 first request then works. Size: medium. Value 4. Sure 5.
 
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+Added 2026-12-22 (to-do review).
+
+Checked: `Reply` is an enum in `crates/lumap-control/src/lab/mod.rs` (`Reply::Error(code,
+text)`); `lab-never-locks-itself-out`, named under Needs, is not on the list any more.
+
+UI/UX: the first reader is an assistant, the second is the person watching it. Each refusal
+is three short parts in plain words: what was refused, why, and the one request that puts it
+right, written so a person could do it by hand too ("The projector window is not open. Open
+it: POST /lab/open_window, or press F10 in lumap."). Where only a person can help, `fix`
+says who and what ("Ask the person to wake the phone") and never names a route. The phone
+remote shows the same `error` and `because` as a sentence, never the code
+(`crates/lumap-control/assets/remote.js`). Old clients still read `error`.
+
+Done looks like, added: the twenty are a table in `docs/developers/lab.md` made from the
+code or checked against it by a test; the MCP tools (`mcp_tools.rs`) pass `fix` through.
+
+Split when taken, if twenty is too many for one change: the reply's new fields and the first
+ten refusals with their tests; then the other ten, `/lab/state?brief=1` and the names people
+see.
 
 ## Docs & ADRs to update
 
@@ -39,6 +59,6 @@ the code on 2026-12-15, not run: line numbers may have moved.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-errors-say-the-next-step.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -472,7 +472,7 @@ impl LumapApp {
         if self.editor.camera_plays_game() && w > 0.0 {
             let cam = self.vision.as_ref().map(|v| v.camera().to_string());
             let when = seen.at.unwrap_or_else(Instant::now);
-            if let Some(hand) = seen.hands.first() {
+            if let Some(hand) = lumap_vision::pointer::main_hand(&seen.hands) {
                 let tip = lumap_vision::gestures::pinch_point(hand);
                 let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
                 self.editor.camera_points(at, when);

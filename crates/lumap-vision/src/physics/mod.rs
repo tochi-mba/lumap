@@ -7,7 +7,7 @@
 //! marbles roll along edges and fall off their ends. Time advances in fixed sub-steps of
 //! [`STEP`], so a run depends only on its seed and its inputs, never on the frame rate.
 
-mod balls;
+pub(crate) mod balls;
 pub(crate) mod rng;
 mod snow;
 pub mod snow_dome;
@@ -28,7 +28,7 @@ pub const MAX_SNOW: usize = 4000;
 /// Most balls of light.
 pub const MAX_BALLS: usize = 64;
 /// Most marbles.
-pub const MAX_MARBLES: usize = 24;
+pub const MAX_MARBLES: usize = 48;
 
 /// Grid bit: a room edge.
 const STATIC: u8 = 1;
@@ -159,6 +159,8 @@ pub struct World {
     buckets: balls::Buckets,
     /// Whether the balls of light are in the air yet.
     launched: bool,
+    /// What the show does to the balls and marbles, and what they struck.
+    play: balls::Play,
 }
 
 impl World {
@@ -187,8 +189,9 @@ impl World {
                 Kind::Bounce => MAX_BALLS,
                 Kind::Marble => MAX_MARBLES,
             }),
-            buckets: balls::Buckets::new(width, height, radius * 2.0, MAX_BALLS),
+            buckets: balls::Buckets::new(width, height, radius * 2.6, MAX_BALLS),
             launched: false,
+            play: balls::Play::default(),
         }
     }
 
@@ -228,14 +231,14 @@ impl World {
         self.pending = self.pending.clamp(0.0, STEP);
     }
 
-    /// Draws the particles into `out` (resized to the world and cleared, its buffer reused) as
-    /// soft glowing light tinted by `color` (straight RGBA in `0..=1`) at time `t`.
+    /// Draws the snow into `out` (resized to the world and cleared, its buffer reused) as soft
+    /// glowing light tinted by `color` (straight RGBA in `0..=1`) at time `t`. Balls and
+    /// marbles are drawn by `room_fx::Bounce` and `room_fx::MarbleRun`.
     pub fn render(&self, out: &mut Rgba, color: [f32; 4], t: f64) {
         light::begin(out, self.width, self.height);
         let (rgb, alpha) = light::split(color);
-        match self.kind {
-            Kind::Snow => self.render_snow(out, rgb, alpha, t),
-            Kind::Bounce | Kind::Marble => self.render_balls(out, rgb, alpha, t),
+        if self.kind == Kind::Snow {
+            self.render_snow(out, rgb, alpha, t);
         }
         light::finish(out);
     }

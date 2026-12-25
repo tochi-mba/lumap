@@ -257,15 +257,11 @@ fn the_bus_says_when_the_show_waits_for_go() {
 fn the_beat_strip_shows_what_was_heard_and_puts_the_tempo_right() {
     let (mut h, _out) = on_show();
     add_songs(&mut h, &["sunrise.flac"]);
-    assert!(h.query_by_label("Not heard yet").is_some());
-    assert!(
-        h.query_by_label("x2").is_none(),
-        "no tempo before listening"
-    );
-    click(&mut h, "Make the show");
-    wait_for_maker(&mut h);
+    // Heard by itself, before any show is made.
     assert!(h.query_by_label("1 of 1 heard").is_some());
     assert!(h.query_by_label("120 BPM").is_some());
+    click(&mut h, "Make the show");
+    wait_for_maker(&mut h);
     assert!(h.query_by_label("Beat and energy: 0:00 of 1:00").is_some());
     assert!(h.query_by_label("Rebuild show").is_none(), "in step");
     // Doubled: the made show is out of date until it is rebuilt.
@@ -380,4 +376,116 @@ fn the_music_card_switches_the_looks_to_music_from_other_apps() {
     click(&mut h, OUTSIDE_MUSIC);
     assert!(!h.state().editor.project.outside_music);
     assert!(!h.state().editor.sources.listens_outside());
+}
+
+#[test]
+fn the_music_card_chooses_how_the_show_waits_for_a_film_or_the_music() {
+    use crate::editor::panels::steps::sync_mode_ui::SYNC_MODE;
+    use lumap_session::state::ShowAvSyncMode;
+    let (mut h, _out) = on_show();
+    assert!(
+        h.query_by_label(SYNC_MODE).is_none(),
+        "no songs: nothing to keep in step"
+    );
+    add_songs(&mut h, &["sunrise.flac"]);
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::StrictLock,
+        "the strict lock is the default"
+    );
+    click(&mut h, SYNC_MODE);
+    click(&mut h, ShowAvSyncMode::NeverPauseAudio.label());
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::NeverPauseAudio
+    );
+    click(&mut h, SYNC_MODE);
+    click(&mut h, ShowAvSyncMode::StrictLock.label());
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::StrictLock
+    );
+    // Each pick is one undo step.
+    h.state_mut().editor.undo();
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::NeverPauseAudio
+    );
+}
+
+/// Where on the beat strip `at` seconds of a one-minute show is, with the strip in view.
+fn strip_point(h: &mut Harness<'static, LumapApp>, at: f64) -> egui::Pos2 {
+    use crate::editor::panels::steps::beat_strip::STRIP_LABEL;
+    h.query_all_by_label_contains(STRIP_LABEL)
+        .next()
+        .unwrap()
+        .scroll_to_me();
+    h.run_steps(20);
+    let rect = h
+        .query_all_by_label_contains(STRIP_LABEL)
+        .next()
+        .unwrap()
+        .rect();
+    #[allow(clippy::cast_possible_truncation)]
+    let x = rect.left() + rect.width() * (at / 60.0) as f32;
+    egui::pos2(x, rect.center().y)
+}
+
+#[test]
+fn the_song_strip_puts_the_storyboard_on_the_moment_it_is_put_at() {
+    use lumap_core::cues::{part_of, start_times};
+    let (mut h, out) = on_show();
+    add_songs(&mut h, &["sunrise.flac"]);
+    click(&mut h, "Make the show");
+    wait_for_maker(&mut h);
+    click(&mut h, "Storyboard");
+    assert!(!h.state().editor.show_running());
+    // The middle of the first and of the last moment: far from where one ends, so the show
+    // running on for a few frames never crosses into the next.
+    let cues = h.state().editor.project.cues.clone();
+    let times = start_times(&cues);
+    let scenes: Vec<usize> = (0..times.len()).filter(|&i| !cues[i].is_hit()).collect();
+    assert!(scenes.len() >= 2, "the made show has more than one moment");
+    let middle = |k: usize| {
+        let end = scenes.get(k + 1).map_or(60.0, |&next| times[next]);
+        f64::midpoint(times[scenes[k]], end.min(60.0))
+    };
+    let (first, last) = (scenes[0], scenes[scenes.len() - 1]);
+    let (early, late) = (middle(0), middle(scenes.len() - 1));
+    let playing = |h: &Harness<'static, LumapApp>| {
+        let e = &h.state().editor;
+        e.cues.current.and_then(|i| part_of(&e.project.cues, i))
+    };
+    let music = |h: &Harness<'static, LumapApp>| {
+        let e = &h.state().editor;
+        e.jukebox.position(e.sources.time()).unwrap()
+    };
+    // A stopped show starts at the moment the strip is clicked in, with its music.
+    let at = strip_point(&mut h, late);
+    click_at(&mut h, at);
+    assert!(h.state().editor.show_running());
+    assert_eq!(playing(&h), Some(last));
+    assert!(!out.started().is_empty(), "the music plays with it");
+    assert!((music(&h) - late).abs() < 2.0, "music at {}", music(&h));
+    settle(&mut h);
+    assert_eq!(
+        h.state().panels.cue_scrolled,
+        Some(last),
+        "its card is the current one and scrolled into view"
+    );
+    // Dragged back while it runs, the show and its music move there when it is let go.
+    let from = strip_point(&mut h, late);
+    let to = strip_point(&mut h, early);
+    drag(&mut h, from, to);
+    settle(&mut h);
+    assert_eq!(playing(&h), Some(first));
+    assert_eq!(
+        h.state()
+            .editor
+            .selected_cue
+            .and_then(|i| part_of(&cues, i)),
+        Some(first)
+    );
+    assert_eq!(h.state().panels.cue_scrolled, Some(first));
+    assert!((music(&h) - early).abs() < 2.0, "music at {}", music(&h));
 }

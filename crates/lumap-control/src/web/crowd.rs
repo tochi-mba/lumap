@@ -120,6 +120,9 @@ pub struct CrowdCheerBody {
 pub struct CrowdWatchBody {
     /// True to switch into Crowd Watch mode; false to return to player join flow.
     pub watch: bool,
+    /// The number a phone that leaves the game gives its leaving, one more than its last input:
+    /// input numbered before it is late and takes no seat back.
+    pub seq: Option<u64>,
 }
 
 /// Validated route command emitted by `/api/game/crowd/*` handlers.
@@ -145,6 +148,11 @@ pub enum CrowdRouteAction {
         phone_id: String,
         /// Whether this phone wants Crowd Watch mode.
         watching: bool,
+        /// The game seat code of the phone, when it has one: whoever watches gives their seat
+        /// (or their place in the line for one) back at once.
+        seat_id: Option<String>,
+        /// The leaving's place among the phone's numbered input.
+        seq: Option<u64>,
     },
 }
 
@@ -595,6 +603,8 @@ fn parse_watch(phone_id: Option<&str>, body: &str) -> (ParsedWebRequest, Option<
             Some(CrowdRouteAction::Watch {
                 phone_id: pid.to_string(),
                 watching: b.watch,
+                seat_id: None,
+                seq: b.seq,
             }),
         ),
         Err(e) => (
@@ -804,6 +814,8 @@ mod tests {
             Some(CrowdRouteAction::Watch {
                 phone_id: "p1".into(),
                 watching: true,
+                seat_id: None,
+                seq: None,
             })
         );
     }

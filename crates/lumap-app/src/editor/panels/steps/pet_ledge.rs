@@ -3,11 +3,12 @@
 
 use super::super::super::Editor;
 use super::super::midi_learn_button;
+use super::super::missing::{self, Step, Want};
 use eframe::egui::{self, RichText};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::midimap::MidiMode;
 use lumap_core::pet::{PetConfig, MAX_PATROL};
-use lumap_core::project::{Crop, Surface};
+use lumap_core::project::{Crop, SourceKind, Surface};
 use lumap_vision::room_features::FeatureKind;
 
 /// A scanned ledge Mote can walk: what to call it, and its path in the pet's own picture.
@@ -24,7 +25,17 @@ pub struct LedgePath {
 fn surface_showing<'a>(editor: &'a Editor, id: &str) -> Option<(&'a Surface, Crop)> {
     let project = &editor.project;
     if let Some(s) = project.surfaces.iter().find(|s| s.source == id) {
-        return Some((s, s.crop));
+        let output = project.output(&s.output);
+        let frame = editor.sources.frame(id);
+        let crop = match (output, frame) {
+            (Some(o), Some(f)) => {
+                project
+                    .placed(s, (o.width, o.height), (f.width, f.height))
+                    .crop
+            }
+            _ => s.crop,
+        };
+        return Some((s, crop));
     }
     let piece = project.ambient.pieces.iter().find(|p| p.source == id)?;
     Some((project.surface(&piece.surface)?, Crop::default()))
@@ -100,6 +111,9 @@ impl PetView {
     }
 }
 
+/// Why there is no ledge to walk while the projector has no scan.
+const LEDGES_NEED_SCAN: &str = "Scan this projector first, so lumap knows where the ledges are.";
+
 /// The scanned ledges under the surface that shows pet source `id`, longest walk first, or why
 /// there are none to offer.
 pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static str> {
@@ -107,7 +121,7 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
         return Err("Put Mote on a surface first: its path is drawn in that surface's picture.");
     };
     let Some(scan) = editor.scans.get(&surface.output) else {
-        return Err("Scan this projector in Rig first, so lumap knows where the ledges are.");
+        return Err(LEDGES_NEED_SCAN);
     };
     let mut found: Vec<(f64, LedgePath)> = scan
         .features
@@ -132,6 +146,26 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
     }
     found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
     Ok(found.into_iter().map(|(_, ledge)| ledge).collect())
+}
+
+/// Sends the pet of source `id` along the longest ledge the scan found under its surface, or
+/// says why it cannot.
+pub fn walk_longest(editor: &mut Editor, id: &str) {
+    match ledge_paths(editor, id) {
+        Ok(ledges) => {
+            let Some(ledge) = ledges.into_iter().next() else {
+                return;
+            };
+            editor.edit_source_live(id, true, |kind| {
+                if let SourceKind::Pet(cfg) = kind {
+                    cfg.path = ledge.path;
+                    cfg.gaps.clear();
+                }
+            });
+            editor.status = format!("Mote's path follows {}", ledge.label);
+        }
+        Err(why) => editor.problem(why),
+    }
 }
 
 /// The button that sends Mote over every scanned ledge.
@@ -189,7 +223,13 @@ pub fn controls(
         Err(why) => {
             ui.add_enabled(false, egui::Button::new("Snap path to scanned ledge"))
                 .on_disabled_hover_text(why);
-            ui.add(egui::Label::new(RichText::new(why).weak().small()).wrap());
+            let output = surface_showing(editor, id).map(|(s, _)| s.output.clone());
+            if let Some(output) = output.filter(|_| why == LEDGES_NEED_SCAN) {
+                let wants = vec![Want::SnapLedge(id.to_string())];
+                missing::row(ui, editor, Step::Scan(output), "find Mote a ledge", wants);
+            } else {
+                ui.add(egui::Label::new(RichText::new(why).weak().small()).wrap());
+            }
             return (false, patrol);
         }
     };

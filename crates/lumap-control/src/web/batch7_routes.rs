@@ -70,7 +70,24 @@ fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
     }
 }
 
+/// Every token a request presents, in the order they are tried: `?token=`, then the headers.
+pub(super) fn presented_tokens<'a>(
+    headers: &'a [(String, String)],
+    url: &'a str,
+) -> impl Iterator<Item = &'a str> {
+    auth::query_value(url, "token")
+        .into_iter()
+        .chain(headers.iter().flat_map(|(k, v)| token_from_header(k, v)))
+}
+
 /// Resolves caller role and optional remembered phone identity from query/headers/cookies.
+///
+/// An MCP key ([`RemoteAuth::mcp_token`]) proves no role, except on the MCP endpoint, where it
+/// lets the request in as a guest: [`dispatch_companion_mcp`] reads the key's profile again and
+/// a guest may read no page and run nothing else on that path.
+///
+/// The server itself calls [`resolve_caller_at`]; this is the same without the party count.
+#[cfg(test)]
 #[must_use]
 pub(super) fn resolve_caller(
     auth: &RemoteAuth,
@@ -79,25 +96,48 @@ pub(super) fn resolve_caller(
     url: &str,
     now: u64,
 ) -> (Option<RemoteRole>, Option<KnownPhoneSummary>) {
-    if let Some(tok) = auth::query_value(url, "token") {
+    let (role, phone, _) = resolve_caller_at(auth, phones, headers, url, now);
+    (role, phone)
+}
+
+/// [`resolve_caller`], with the count of **Party's over** read before any token was checked.
+/// A stream guarded from that count ends at a **Party's over** that comes while the request is
+/// still on its way to its stream: one counted after the check would miss it, and a guest
+/// whose token was just made dead would keep streaming.
+#[must_use]
+pub(super) fn resolve_caller_at(
+    auth: &RemoteAuth,
+    phones: &PhoneStore,
+    headers: &[(String, String)],
+    url: &str,
+    now: u64,
+) -> (Option<RemoteRole>, Option<KnownPhoneSummary>, u64) {
+    let party_at = phones.parties();
+    for tok in presented_tokens(headers, url) {
         if let Some(phone) = phones.verify_token(tok, now) {
-            return (Some(phone.role), Some(phone));
+            return (Some(phone.role), Some(phone), party_at);
         }
         if let Some(role) = auth.role_of_token(tok) {
-            return (Some(role), None);
+            return (Some(role), None, party_at);
         }
     }
-    for (k, v) in headers {
-        for tok in token_from_header(k, v) {
-            if let Some(phone) = phones.verify_token(tok, now) {
-                return (Some(phone.role), Some(phone));
-            }
-            if let Some(role) = auth.role_of_token(tok) {
-                return (Some(role), None);
-            }
-        }
+    let path = url.split_once('?').map_or(url, |(p, _)| p);
+    if path == MCP_PATH && mcp_key_profile(auth, headers, url).is_some() {
+        return (Some(RemoteRole::Guest), None, party_at);
     }
-    (None, None)
+    (None, None, party_at)
+}
+
+/// The MCP endpoint's path.
+const MCP_PATH: &str = "/api/companion/mcp";
+
+/// The profile of the first MCP key a request presents, if it presents one.
+fn mcp_key_profile(
+    auth: &RemoteAuth,
+    headers: &[(String, String)],
+    url: &str,
+) -> Option<crate::mcp_tools::McpProfile> {
+    presented_tokens(headers, url).find_map(|tok| auth.mcp_profile_of_token(tok))
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -119,16 +159,23 @@ pub(super) fn handle_pair_with_phones(
     if allowed {
         if let Ok(parsed) = serde_json::from_str::<PinNameBody>(body) {
             if let Some(pin) = parsed.pin.as_deref() {
-                if let Ok((phone, _tok, set_cookie)) =
-                    phones.redeem_pin(pin, parsed.name.as_deref(), now, secure_cookie)
-                {
-                    let reply = serde_json::json!({
-                        "ok": true,
-                        "role": phone.role.slug(),
-                        "phone": phone,
-                    })
-                    .to_string();
-                    return (200, "application/json", reply, Some(set_cookie));
+                match phones.redeem_pin(pin, parsed.name.as_deref(), now, secure_cookie) {
+                    Ok((phone, _tok, set_cookie)) => {
+                        let reply = serde_json::json!({
+                            "ok": true,
+                            "role": phone.role.slug(),
+                            "phone": phone,
+                        })
+                        .to_string();
+                        return (200, "application/json", reply, Some(set_cookie));
+                    }
+                    // A right PIN that would remember one phone too many: say so, rather
+                    // than the session PIN's "invalid pin" the page would show otherwise.
+                    Err(why) if why == super::phones::PHONES_FULL => {
+                        let reply = serde_json::json!({ "error": why }).to_string();
+                        return (503, "application/json", reply, None);
+                    }
+                    Err(_) => {}
                 }
             }
         }
@@ -272,6 +319,18 @@ pub(super) fn handle_cast_upload_http(
         );
         return;
     }
+    if !served.gate.begin_upload(peer_addr) {
+        served.gate.close_upload(peer_addr);
+        send_http_text_opt(
+            request,
+            503,
+            "application/json",
+            intake::UPLOADS_BUSY.into(),
+            None,
+            true,
+        );
+        return;
+    }
     let kind_hdr = meta.header("X-Lumap-Cast-Kind").unwrap_or("");
     let filename_hdr = meta.header("X-Lumap-Cast-Filename").unwrap_or("");
     let surface_hdr = meta.header("X-Lumap-Cast-Surface").unwrap_or("");
@@ -340,22 +399,24 @@ pub(super) fn dispatch_companion_mcp(
     request: tiny_http::Request,
     served: &Served<'_>,
     meta: &RequestMeta,
-    role: RemoteRole,
     body: &str,
     snapshot: &super::RemoteState,
 ) {
-    if role != RemoteRole::Full {
-        super::send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
-        return;
-    }
+    let keyed = mcp_key_profile(served.auth, &meta.headers, &meta.url);
+    let profile = match mcp_route::choose_profile(keyed, auth::query_value(&meta.url, "profile")) {
+        Ok(profile) => profile,
+        Err((status, why)) => {
+            let _ = request.respond(mcp_route::reply(status, "text/plain", why));
+            return;
+        }
+    };
     let answer = mcp_route::respond(
-        true,
         body,
         snapshot,
         served.view,
         served.view_req,
         served.tx,
-        auth::query_value(&meta.url, "profile"),
+        profile,
     );
     served.wake.notify();
     match answer {
@@ -368,32 +429,154 @@ pub(super) fn dispatch_companion_mcp(
     }
 }
 
-pub(super) fn dispatch_game_join(
+/// The **Party's over** count a guest's request belongs to: the count the page says it
+/// was given, but never newer than `party_at`, the count read before the request's link was
+/// checked ([`resolve_caller_at`]). A link is good for one party only, so a page that says no
+/// count (one loaded before lumap sent it) is of the party its link was checked under: a phone
+/// sent home is refused at the door, and one checked just before the **Party's over** is
+/// stamped with the old count and dropped by the session.
+#[must_use]
+pub(super) fn party_of(said: Option<u64>, party_at: u64) -> u64 {
+    said.map_or(party_at, |p| p.min(party_at))
+}
+
+/// The **Party's over** count a request's JSON `body` says its page was given, if it says one.
+fn said_party(body: &str) -> Option<u64> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("party").and_then(serde_json::Value::as_u64))
+}
+
+/// `command`, sent with `role`'s token, stamped with the party it belongs to ([`party_of`])
+/// in a [`super::RemoteCommand::OfParty`] when `role` is a party's link (a guest's or a
+/// player's, [`RemoteRole::ends_at_party`]); the owner's links are never stale, so theirs
+/// is passed on as it is.
+fn stamped(
+    role: RemoteRole,
+    said: Option<u64>,
+    party_at: u64,
+    command: super::RemoteCommand,
+) -> super::RemoteCommand {
+    if role.ends_at_party() {
+        super::RemoteCommand::OfParty {
+            party: party_of(said, party_at),
+            command: Box::new(command),
+        }
+    } else {
+        command
+    }
+}
+
+/// Stamps every command a request sent with `role`'s token asks for with the party it belongs
+/// to ([`stamped`]): the one place a request's commands are stamped before they are queued, so
+/// every kind a guest's link may send (a join, a move, a sketch stroke, a vote or cheer, the
+/// lamp's colour) is dropped alike when it comes from a party that has ended.
+pub(super) fn stamp_party(
+    commands: &mut Vec<super::RemoteCommand>,
+    role: RemoteRole,
+    body: &str,
+    party_at: u64,
+) {
+    if !role.ends_at_party() {
+        return;
+    }
+    let said = said_party(body);
+    *commands = std::mem::take(commands)
+        .into_iter()
+        .map(|c| stamped(role, said, party_at, c))
+        .collect();
+}
+
+/// `POST /api/game/join` and `POST /api/game/crowd/watch`: the two requests that give a phone its
+/// seat code, so one that never played can watch, vote and cheer without taking a seat first.
+pub(super) fn dispatch_game_seat(
     request: tiny_http::Request,
     served: &Served<'_>,
     meta: &RequestMeta,
     role: RemoteRole,
+    caller_phone: Option<&KnownPhoneSummary>,
+    body: &str,
+    party_at: u64,
 ) {
     if !role.plays() {
         super::send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
         return;
     }
-    let (seat_id, set_cookie) = served.auth.get_or_issue_seat_code(&meta.headers);
+    let (seat_id, set_cookie) = served
+        .auth
+        .get_or_issue_seat_code_for(&meta.headers, role == RemoteRole::Full);
+    if meta.path() == "/api/game/crowd/watch" {
+        dispatch_crowd_watch(
+            request,
+            served,
+            role,
+            caller_phone,
+            body,
+            party_at,
+            (seat_id, set_cookie),
+        );
+        return;
+    }
     let snap = served.hub.snapshot();
     let reply_body = super::batch6_routes::build_game_join_response(&snap, &seat_id, role);
-    let _ = served.tx.send(super::RemoteCommand::GameJoin {
+    let join = super::RemoteCommand::GameJoin {
         seat_id,
         is_full: role == RemoteRole::Full,
-    });
+    };
+    let _ = served
+        .tx
+        .send(stamped(role, said_party(body), party_at, join));
     served.wake.notify();
     super::send_http_text(request, 200, "application/json", reply_body, set_cookie);
 }
 
-/// Returns `Some(phone_id)` when `role` is linked to a remembered phone entry in [`PhoneStore`].
+/// `POST /api/game/crowd/watch` from the phone with `seat` (its code, and the cookie for a new
+/// one). It watches and votes as its remembered phone when it is one, as every crowd route does.
+fn dispatch_crowd_watch(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    role: RemoteRole,
+    caller_phone: Option<&KnownPhoneSummary>,
+    body: &str,
+    party_at: u64,
+    seat: (String, Option<String>),
+) {
+    let (code, set_cookie) = seat;
+    let voter = caller_phone.map_or(code.as_str(), |p| p.id.as_str());
+    let path = "/api/game/crowd/watch";
+    let Some((parsed, action)) = handle_crowd_route(role, Some(voter), "POST", path, body, None)
+    else {
+        return;
+    };
+    if let Some(CrowdRouteAction::Watch {
+        phone_id,
+        watching,
+        seq,
+        ..
+    }) = action
+    {
+        let watch = super::RemoteCommand::Crowd(CrowdRouteAction::Watch {
+            phone_id,
+            watching,
+            seat_id: Some(code),
+            seq,
+        });
+        let _ = served
+            .tx
+            .send(stamped(role, said_party(body), party_at, watch));
+        served.wake.notify();
+    }
+    super::send_http_text(request, parsed.status, parsed.mime, parsed.body, set_cookie);
+}
+
+/// What ends an event stream: its remembered `phone` removed, or a **Party's over** after the
+/// `party_at`th for a guest or game link (the count [`resolve_caller_at`] read before it
+/// checked the caller's token).
 #[must_use]
 pub(super) fn stream_phone_guard(
     phones: &Arc<PhoneStore>,
     phone: Option<&KnownPhoneSummary>,
-) -> Option<(Arc<PhoneStore>, String)> {
-    phone.map(|p| (Arc::clone(phones), p.id.clone()))
+    party_at: u64,
+) -> super::stream::StreamGuard {
+    super::stream::StreamGuard::new(phones, phone, party_at)
 }

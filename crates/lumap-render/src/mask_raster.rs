@@ -556,6 +556,7 @@ mod tests {
             placement: None,
             overlay: None,
             scan: None,
+            display: None,
         }
     }
 
@@ -578,6 +579,7 @@ mod tests {
             source_quad: None,
             blend_mode: lumap_core::project::BlendMode::Normal,
             crop: lumap_core::project::Crop::default(),
+            fit: lumap_core::project::Fit::default(),
             warp: lumap_core::warp::WarpKind::Quad(Quad::full_frame()),
             masks: vec![Mask::hole(vec![
                 Vec2::new(0.0, 0.0),
@@ -591,6 +593,7 @@ mod tests {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         });
         let (mut sources, _) = SourceSet::open(&project, Path::new("."));
         sources.poll();
@@ -723,6 +726,7 @@ mod tests {
                 source_quad: None,
                 blend_mode: lumap_core::project::BlendMode::Normal,
                 crop: lumap_core::project::Crop::default(),
+                fit: lumap_core::project::Fit::default(),
                 warp: lumap_core::warp::WarpKind::Quad(Quad::full_frame()),
                 masks: vec![mask.clone()],
                 locked: false,
@@ -731,6 +735,7 @@ mod tests {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
         for i in 0..10 {
@@ -745,6 +750,7 @@ mod tests {
                 source_quad: None,
                 blend_mode: lumap_core::project::BlendMode::Normal,
                 crop: lumap_core::project::Crop::default(),
+                fit: lumap_core::project::Fit::default(),
                 warp: lumap_core::warp::WarpKind::Quad(Quad {
                     corners: [
                         Vec2::new(0.0, 0.0),
@@ -760,6 +766,7 @@ mod tests {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
         let (mut sources, _) = SourceSet::open(&project, Path::new("."));

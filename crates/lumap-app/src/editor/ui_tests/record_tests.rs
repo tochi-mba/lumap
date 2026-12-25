@@ -19,7 +19,9 @@ use std::time::{Duration, Instant};
 /// The editor on Show with a camera that shows a lit room, a recorder that writes with fake
 /// encoders, and a folder of the test's own for the recordings. Running cameras are shared
 /// by name across the whole process, so each test names its own.
-fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfile::TempDir) {
+pub(super) fn show_step(
+    camera: &str,
+) -> (Harness<'static, LumapApp>, FakeEncoders, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let fake = FakeEncoders::default();
     let mut app = app(Editor::new(demo_project(), None));
@@ -43,7 +45,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
 
 /// Runs frames until the recorder is in `phase`, for up to ten seconds: its writer is a
 /// thread of its own on the real clock.
-fn until(h: &mut Harness<'static, LumapApp>, phase: Phase) {
+pub(super) fn until(h: &mut Harness<'static, LumapApp>, phase: Phase) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while h.state().panels.record.phase != phase {
         assert!(
@@ -644,6 +646,10 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
         beam_dimming: false,
         looks_at: None,
     });
+    // Its address came with the show, and this computer has said nothing of it.
+    let computer = dir.path().join("computer");
+    h.state_mut().editor.use_this_computer_in(&computer);
+    h.state_mut().editor.ask_here_later();
     settle(&mut h);
     // Nothing to pull beside until there is a take.
     assert!(h
@@ -660,6 +666,17 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
              been taken out and put back. Pull it when you are done filming."
         )
         .is_some());
+    // Its card is not read before somebody here says yes.
+    click(&mut h, "Pull 1080p SD card clip from Action");
+    let said = &h.state().editor.status;
+    assert!(said.starts_with("Action was not called"), "{said}");
+    assert!(h.state().panels.record.card.is_none());
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(camera.asked().is_empty(), "{:?}", camera.asked());
+    let asked = h.state().editor.show_addresses();
+    assert_eq!(asked.len(), 1);
+    assert!(h.state_mut().editor.allow_address(&asked[0]));
+
     click(&mut h, "Pull 1080p SD card clip from Action");
     assert!(
         h.state()

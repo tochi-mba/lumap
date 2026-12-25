@@ -1,11 +1,11 @@
-# Run long CPU-bound tests early so short tests can fill the remaining slots.
-# Measured on Windows, Linux and coverage in Actions run 49671148388.
+# Run the longest tests first, so that short ones fill the places left at the end of the run.
+# Measured on Windows, Linux and default features in Actions run 50972284599.
 [[profile.ci.overrides]]
-filter = 'test(a_camera_turned_away_is_never_told_that_it_sees_the_wall)'
+filter = 'test(cool_wall_shows_the_heat_under_player_one) | test(a_spare_pad_that_is_only_on) | test(the_scan_folder_is_written_only_with_the_show_file) | test(real_edges_are_found_with_both_ends) | test(the_play_banner_pauses_mutes) | test(live_every_lab_action_is_refused_or_let_through)'
 priority = 100
 
 [[profile.ci.overrides]]
-filter = 'test(cool_wall_shows_the_heat_under_player_one) | test(a_spare_pad_that_is_only_on) | test(the_play_banner_pauses_mutes) | test(live_the_show_changes_only_as_the_live_policy_allows) | test(the_glow_on_the_wall_goes) | test(the_ten_best_of_each_game)'
+filter = 'test(a_camera_turned_away_is_never_told_that_it_sees_the_wall) | test(between_rounds_quiet_phones_keep_their_seats) | test(a_repair_of_a_saved_show_saves_it) | test(realign_after_bump_refits_quad_and_bezier) | test(moving_look_over_expect_reaches_dark) | test(twenty_clean_studio_runs) | test(every_asks_first_command_runs_after_a_yes) | test(the_hash_keeps_work_small) | test(the_glow_on_the_wall_goes) | test(live_space_b_a_m_r)'
 priority = 50
 
 # These tests measure sub-millisecond polls or socket deadlines. Keep other

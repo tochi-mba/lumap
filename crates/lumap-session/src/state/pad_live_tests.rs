@@ -65,37 +65,50 @@ fn a_press_lights_the_card_and_something_leaning_on_a_button_does_not() {
 
 #[test]
 fn a_lamp_that_falls_or_is_carried_off_was_moved_and_one_that_buzzes_was_not() {
+    // It lies still for four seconds before anything happens, and lies tipped for a second: a
+    // single reading used to decide, so a jolt of the shelf counted as a move.
     let t = Instant::now();
     let mut live = PadLive::new(&lying(), t);
-    for i in 0..10 {
-        live.feel(&lying(), at(i * 16, t));
-    }
+    let mut ms = 0;
+    let mut feel = |live: &mut PadLive, state: &GamepadState, for_ms: u64| {
+        let until = ms + for_ms;
+        while ms < until {
+            ms += 10;
+            live.feel(state, at(ms, t));
+        }
+        at(ms, t)
+    };
+    let now = feel(&mut live, &lying(), 4000);
     assert!(!live.moved);
     // Its own buzz shakes it.
     live.buzz(RumblePulse::MAX);
-    assert!(live.take_buzz(at(200, t)).is_some() && live.take_buzz(at(200, t)).is_none());
+    assert!(live.take_buzz(now).is_some() && live.take_buzz(now).is_none());
     let shaking = GamepadState {
         gyro: [200.0, 0.0, 0.0],
         ..lying()
     };
-    for i in 0..30 {
-        live.feel(&shaking, at(210 + i * 16, t));
-    }
+    feel(&mut live, &shaking, 480);
     assert!(!live.moved);
+    feel(&mut live, &lying(), 1000);
     // It falls on its side.
     let fallen = GamepadState {
         accel: [1.0, 0.0, 0.0],
         ..lying()
     };
-    live.feel(&fallen, at(60_000, t));
+    feel(&mut live, &fallen, 2000);
     assert!(live.moved);
     live.settle();
-    live.feel(&fallen, at(60_100, t));
+    feel(&mut live, &fallen, 4000);
     assert!(!live.moved, "located again, lying on its side");
     // Picked up and carried, for longer than a knock.
-    live.feel(&shaking, at(61_000, t));
+    let swung = GamepadState {
+        gyro: [200.0, 0.0, 0.0],
+        ..fallen
+    };
+    feel(&mut live, &swung, 100);
+    feel(&mut live, &fallen, 1000);
     assert!(!live.moved, "a knock on the shelf");
-    live.feel(&shaking, at(61_400, t));
+    feel(&mut live, &swung, 1000);
     assert!(live.moved);
     // One with no motion sensors says nothing, and nor does nonsense.
     let mut plain = PadLive::new(&GamepadState::default(), t);

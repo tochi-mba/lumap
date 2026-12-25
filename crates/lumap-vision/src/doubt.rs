@@ -53,9 +53,9 @@ const AIM: f64 = 200.0;
 const GLARE_AIM: f64 = 160.0;
 /// The stripe level for a thing so bright the camera clips under white: the rig's white box
 /// and carton read at about this.
-const CLIPPED_LEVEL: u8 = 110;
+pub const CLIPPED_LEVEL: u8 = 110;
 /// ...and for one clipped over most of it.
-const CLIPPED_DIMMER: u8 = 80;
+pub const CLIPPED_DIMMER: u8 = 80;
 /// The dim grey round a box that holds a phone's exposure still.
 pub const DIM: u8 = crate::closeup::SURROUND;
 /// The time one camera frame takes, as a guess, for the estimate.

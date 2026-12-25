@@ -81,6 +81,7 @@ fn the_light_bridge_shows_its_readiness_until_the_controller_is_in_a_beam() {
         stage_pos: [0.3, 0.5],
         surface_id: None,
         confidence: 0.95,
+        by_hand: false,
     });
     settle(&mut h);
     assert!(h.state().editor.light_bridge_readiness().is_ready());

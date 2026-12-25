@@ -11,6 +11,8 @@
     search: '',
     openKey: null, // `${kind}:${id}`
     openLabel: '',
+    openSurface: '',
+    leaving: null, // what this phone is taking away itself, so it is not told so
     moveTargetSurface: '',
     undoTimer: null,
   };
@@ -87,38 +89,88 @@
       return;
     }
 
-    host.replaceChildren(...surfaces.map(s => {
-      const r = Array.isArray(s.rect) && s.rect.length >= 4 ? s.rect : [0, 0, 1, 1];
+    syncList(host, surfaces, s => s.id, now => {
       const tile = document.createElement('button');
+      const name = document.createElement('span');
+      name.className = 'wall-tile-name';
+      const badges = document.createElement('div');
+      badges.className = 'wall-tile-badges';
+      tile.append(name, badges);
+      onTap(tile, () => {
+        const { id } = now();
+        wall.selectedSurface = wall.selectedSurface === id ? '' : id;
+        renderWallInventory();
+      });
+      return tile;
+    }, (tile, s) => {
+      const r = Array.isArray(s.rect) && s.rect.length >= 4 ? s.rect : [0, 0, 1, 1];
       const active = wall.selectedSurface === s.id;
-      tile.className = active ? 'wall-tile lit' : 'wall-tile';
+      setClass(tile, active ? 'wall-tile lit' : 'wall-tile');
       tile.setAttribute('aria-pressed', String(active));
       tile.setAttribute('aria-label', `Filter wall ${s.name || s.id}`);
       tile.style.left = `${Math.max(0, Math.min(0.85, r[0])) * 100}%`;
       tile.style.top = `${Math.max(0, Math.min(0.82, r[1])) * 100}%`;
       tile.style.width = `${Math.max(0.14, Math.min(1, r[2])) * 100}%`;
       tile.style.height = `${Math.max(0.18, Math.min(1, r[3])) * 100}%`;
+      setText(tile.children[0], s.name || s.id);
+      syncList(tile.children[1], items.filter(it => it.surface_id === s.id), itemKey,
+        () => document.createElement('span'), (dot, it) => {
+          setClass(dot, `wall-badge ${it.kind}`);
+          dot.setAttribute('aria-label', it.label);
+        });
+    });
+  }
 
-      const name = document.createElement('span');
-      name.className = 'wall-tile-name';
-      name.textContent = s.name || s.id;
+  // A wall with nothing on it offers what could go there.
+  function makeEmptyWall(surfaceNow) {
+    const row = document.createElement('div');
+    row.className = 'chips';
+    const pinBtn = document.createElement('button');
+    pinBtn.className = 'chip';
+    pinBtn.textContent = '+ Quick Pin';
+    onTap(pinBtn, () => post('/api/pins', { surface: surfaceNow().id, text: 'Quick note' }, false, pinBtn));
+    const moveBtn = document.createElement('button');
+    moveBtn.className = 'chip';
+    moveBtn.textContent = '+ Move something here';
+    onTap(moveBtn, () => {
+      wall.moveTargetSurface = surfaceNow().id;
+      const first = wallItems()[0];
+      if (first) openItemSheet(first);
+    });
+    row.append(pinBtn, moveBtn);
+    return row;
+  }
 
-      const badges = document.createElement('div');
-      badges.className = 'wall-tile-badges';
-      items.filter(it => it.surface_id === s.id).forEach(it => {
-        const dot = document.createElement('span');
-        dot.className = `wall-badge ${it.kind}`;
-        dot.setAttribute('aria-label', it.label);
-        badges.appendChild(dot);
-      });
+  function makeWallRow(now) {
+    const row = document.createElement('button');
+    row.className = 'wall-row';
+    const main = document.createElement('div');
+    main.className = 'wall-row-main';
+    const label = document.createElement('span');
+    label.className = 'wall-row-label';
+    main.append(document.createElement('span'), label);
+    const pills = document.createElement('div');
+    pills.className = 'wall-row-pills';
+    const chev = document.createElement('span');
+    chev.className = 'muted';
+    chev.textContent = '>';
+    row.append(main, pills, chev);
+    onTap(row, () => openItemSheet(now()));
+    return row;
+  }
 
-      tile.append(name, badges);
-      onTap(tile, () => {
-        wall.selectedSurface = wall.selectedSurface === s.id ? '' : s.id;
-        renderWallInventory();
-      });
-      return tile;
-    }));
+  function drawWallRow(row, item) {
+    row.setAttribute('aria-label', `${item.label} on ${item.surface_name || item.surface_id}`);
+    row.disabled = !sync.online;
+    const [badge, label] = row.children[0].children;
+    setClass(badge, `wall-badge ${item.kind}`);
+    setText(label, item.label || item.id);
+    const pills = (Array.isArray(item.status_pills) ? item.status_pills : []).slice(0, 3);
+    syncList(row.children[1], pills, text => text, () => {
+      const pill = document.createElement('span');
+      pill.className = 'wall-pill';
+      return pill;
+    }, setText);
   }
 
   function renderWallGroups(surfaces, items) {
@@ -152,77 +204,46 @@
     if ($('wall-empty')) $('wall-empty').hidden = true;
 
     const guest = state.role === 'guest' || state.role === 'game';
-    const groupsDom = orderedGroups.map(surf => {
+    const windows = typeof sharedScreens === 'function' && mayUseWindows() ? sharedScreens() : null;
+    syncList(list, orderedGroups, surf => surf.id, () => {
       const group = document.createElement('div');
       group.className = 'wall-group';
-      const title = document.createElement('div');
-      title.className = 'wall-group-title';
-      title.textContent = surf.name || surf.id;
-      group.appendChild(title);
-
-      const groupItems = filtered.filter(it => it.surface_id === surf.id);
-      if (!groupItems.length) {
-        const emptyRow = document.createElement('div');
-        emptyRow.className = 'chips';
-        const pinBtn = document.createElement('button');
-        pinBtn.className = 'chip';
-        pinBtn.textContent = '+ Quick Pin';
-        pinBtn.disabled = guest || !sync.online;
-        onTap(pinBtn, () => post('/api/pins', { surface: surf.id, text: 'Quick note' }, false, pinBtn));
-        emptyRow.appendChild(pinBtn);
-
-        if (items.length) {
-          const moveBtn = document.createElement('button');
-          moveBtn.className = 'chip';
-          moveBtn.textContent = '+ Move something here';
-          moveBtn.disabled = guest || !sync.online;
-          onTap(moveBtn, () => {
-            wall.moveTargetSurface = surf.id;
-            const first = items[0];
-            if (first) openItemSheet(first);
-          });
-          emptyRow.appendChild(moveBtn);
-        }
-        group.appendChild(emptyRow);
-        return group;
-      }
-
-      groupItems.forEach(item => {
-        const row = document.createElement('button');
-        row.className = 'wall-row';
-        row.setAttribute('aria-label', `${item.label} on ${item.surface_name || item.surface_id}`);
-        row.disabled = !sync.online;
-
-        const main = document.createElement('div');
-        main.className = 'wall-row-main';
-        const badge = document.createElement('span');
-        badge.className = `wall-badge ${item.kind}`;
-        const label = document.createElement('span');
-        label.className = 'wall-row-label';
-        label.textContent = item.label || item.id;
-        main.append(badge, label);
-
-        const pills = document.createElement('div');
-        pills.className = 'wall-row-pills';
-        (Array.isArray(item.status_pills) ? item.status_pills : []).slice(0, 3).forEach(text => {
-          const pill = document.createElement('span');
-          pill.className = 'wall-pill';
-          pill.textContent = text;
-          pills.appendChild(pill);
-        });
-
-        const chev = document.createElement('span');
-        chev.className = 'muted';
-        chev.textContent = '>';
-
-        row.append(main, pills, chev);
-        onTap(row, () => openItemSheet(item));
-        group.appendChild(row);
-      });
       return group;
+    }, (group, surf) => {
+      const here = filtered.filter(it => it.surface_id === surf.id);
+      const shown = (windows || []).filter(s => (s.surfaces || []).includes(surf.id)
+        && (!query || (s.name || '').toLowerCase().includes(query)));
+      const on = [...here, ...shown.map(s => ({ ...s, window: true }))];
+      const rows = [{ title: surf.name || surf.id }, ...(on.length ? on : [{ empty: true, id: surf.id }])];
+      const keyOf = row => {
+        if (row.window) return `window:${row.id}`;
+        if (row.kind) return itemKey(row);
+        return row.empty ? 'empty' : 'title';
+      };
+      syncList(group, rows, keyOf, (now, row) => {
+        if (row.window) return makeWindowRow(now);
+        if (row.kind) return makeWallRow(now);
+        if (row.empty) return makeEmptyWall(now);
+        const title = document.createElement('div');
+        title.className = 'wall-group-title';
+        return title;
+      }, (el, row) => {
+        if (row.window) drawWindowRow(el, row);
+        else if (row.kind) drawWallRow(el, row);
+        else if (!row.empty) setText(el, row.title);
+        else {
+          el.children[1].hidden = !items.length;
+          if (windows && !el.children[2]) {
+            const pageBtn = document.createElement('button');
+            pageBtn.className = 'chip';
+            pageBtn.textContent = '+ Web page';
+            onTap(pageBtn, () => startPage({ surface: el.liveItem.id }));
+            el.appendChild(pageBtn);
+          }
+          Array.from(el.children).forEach(btn => { btn.disabled = guest || !sync.online; });
+        }
+      });
     });
-
-    list.replaceChildren(...groupsDom);
   }
 
   function renderWidgetSlot(item) {
@@ -233,12 +254,20 @@
       slot.hidden = true;
       slot.removeAttribute('data-widget-kind');
       slot.removeAttribute('data-item-id');
+      slot.liveLooks = undefined;
       slot.replaceChildren();
       return;
     }
     slot.hidden = false;
     slot.setAttribute('data-widget-kind', wk || 'generic');
     slot.setAttribute('data-item-id', item.id);
+    // Built again only when the widget says something new, and never under a finger.
+    const looks = JSON.stringify([item, isReadOnly()]);
+    if (slot.liveLooks === looks || (sheet.el && holdsNode(slot, press.on))) {
+      press.waiting = press.waiting || slot.liveLooks !== looks;
+      return;
+    }
+    slot.liveLooks = looks;
     const custom = widgetDecks.get(wk);
     if (typeof custom === 'function') {
       custom(slot, item, sendWallAction);
@@ -279,29 +308,138 @@
     if (row.children.length === 0) slot.hidden = true;
   }
 
+  // The buttons of a sheet, each `{name, text, act(item, button)}` with `cls`, `lit` and
+  // `offline` (works without lumap's leave). The item handed to `act` is the live one.
+  function syncActions(host, actions, readonly) {
+    syncList(host, actions, a => a.name, now => {
+      const btn = document.createElement('button');
+      onTap(btn, () => {
+        const item = currentOpenItem();
+        if (item) now().act(item, btn);
+      });
+      return btn;
+    }, (btn, a) => {
+      if (btn.dataset.tapId === undefined) setClass(btn, a.cls || 'chip');
+      if (a.lit !== undefined) setLit(btn, !!a.lit);
+      setButtonText(btn, a.text);
+      btn.disabled = readonly && !a.offline;
+    });
+  }
+
+  function togglePinned(item, btn) {
+    sendWallAction({ kind: 'follower', id: item.id, action: item.pinned ? 'unpin' : 'pin' }, btn);
+  }
+
+  function toggleVisible(item, btn) {
+    const nextVis = !item.visible;
+    const visibleFollowers = wallItems().filter(x => x.kind === 'follower' && x.visible);
+    const hidingLastFollower = item.kind === 'follower' && !nextVis && visibleFollowers.length <= 1;
+    sendWallAction({
+      kind: item.kind, id: item.id, action: nextVis ? 'show' : 'hide', visible: nextVis,
+    }, btn).then(ok => {
+      if (ok && hidingLastFollower) {
+        showUndoToast(`Hid ${item.label || item.id}`, () => {
+          sendWallAction({ kind: 'follower', id: item.id, action: 'show', visible: true });
+        });
+      }
+    });
+  }
+
+  async function takeWithMe(item) {
+    const pocketApi = globalThis.LumapPocket;
+    const widget = item.widget_kind;
+    const kind = item.kind !== 'piece'
+      ? item.kind
+      : ['checklist', 'cast_link', 'web_link'].includes(widget) ? widget : 'media';
+    await pocketApi.pullItem({ kind, id: item.id }, {
+      fetch: pageFetch,
+      onToast: toast,
+    });
+    renderPocketList();
+  }
+
+  function removeItem(item, btn) {
+    wall.leaving = itemKey(item);
+    sendWallAction({ kind: item.kind, id: item.id, action: 'remove' }, btn).then(ok => {
+      if (ok) closeItemSheet();
+      else wall.leaving = null;
+    });
+  }
+
+  const COMPANION_ACTIONS = [
+    ['Move beside me', 'move_beside_me'],
+    ['Look at me', 'look_at_me'],
+    ['Quiet 1h', 'quiet_1h'],
+    ['Open One-Box', 'open_one_box'],
+  ];
+
+  function specialActions(item) {
+    const actions = [];
+    const send = (kind, verb) => (it, btn) => sendWallAction({ kind, id: it.id, action: verb }, btn);
+    if (item.kind === 'wall_button') {
+      const enabled = item.button_enabled !== false;
+      actions.push({ name: 'press', text: 'Press button', cls: 'primary chip', act: send('wall_button', 'press') });
+      actions.push({ name: 'enable', text: enabled ? 'Disable' : 'Enable', act: send('wall_button', enabled ? 'disable' : 'enable') });
+    } else if (item.kind === 'companion') {
+      COMPANION_ACTIONS.forEach(([text, verb]) => actions.push({
+        name: verb,
+        text,
+        act: (_it, btn) => {
+          if (verb === 'open_one_box') {
+            closeItemSheet();
+            switchTab('companion');
+          }
+          sendWallAction({ kind: 'companion', id: 'companion', action: verb }, btn);
+        },
+      }));
+    }
+    const canTake = ['pin', 'piece', 'companion'].includes(item.kind);
+    if (canTake && typeof globalThis.LumapPocket?.pullItem === 'function') {
+      actions.push({ name: 'take', text: 'Take with me', offline: true, act: takeWithMe });
+    }
+    if (item.kind === 'piece' || item.kind === 'wall_button') {
+      actions.push({ name: 'remove', text: 'Remove', cls: 'chip live', act: removeItem });
+    }
+    return actions;
+  }
+
+  // Someone else took away the note being typed in: the words stay, to copy or to pin again.
+  function showGone(gone) {
+    const note = $('sheet-gone');
+    note.hidden = !gone;
+    ['sheet-move-section', 'sheet-pin-zone-row', 'sheet-pin-snooze', 'sheet-pin-dismiss'].forEach(id => { $(id).hidden = gone; });
+    setButtonText($('sheet-pin-save'), gone ? 'Pin it again' : 'Save');
+    if (!gone) return;
+    dropNote(fieldOf($('sheet-pin-text')));
+    setText(note, `"${wall.openLabel}" was removed somewhere else. Your words are still here.`);
+    ['sheet-pos-drawer', 'sheet-special-actions'].forEach(id => { $(id).hidden = true; });
+  }
+
   function populateItemSheet(item) {
     const surfaces = wallSurfaces();
     const readonly = isReadOnly();
-    $('item-sheet-title').textContent = item.label || item.id;
+    showGone(false);
+    setText($('item-sheet-title'), item.label || item.id);
     $('item-sheet-sub').textContent = `${item.surface_name || item.surface_id} -- ${item.kind.replace('_', ' ')}`;
 
     // Move to Wall chips
     const moveHost = $('sheet-move-chips');
     if (moveHost) {
-      moveHost.replaceChildren(...surfaces.map(s => {
+      syncList(moveHost, surfaces, s => s.id, now => {
         const btn = document.createElement('button');
         btn.className = 'chip';
-        const isCurrent = s.id === item.surface_id;
-        const isPrepicked = wall.moveTargetSurface && wall.moveTargetSurface === s.id;
-        setLit(btn, isCurrent || isPrepicked);
-        btn.textContent = s.name || s.id;
-        btn.disabled = readonly || isCurrent;
         onTap(btn, () => {
+          const it = currentOpenItem();
           wall.moveTargetSurface = '';
-          sendWallAction({ kind: item.kind, id: item.id, action: 'move_wall', surface: s.id }, btn);
+          if (it) sendWallAction({ kind: it.kind, id: it.id, action: 'move_wall', surface: now().id }, btn);
         });
         return btn;
-      }));
+      }, (btn, s) => {
+        const isCurrent = s.id === item.surface_id;
+        setLit(btn, isCurrent || wall.moveTargetSurface === s.id);
+        setButtonText(btn, s.name || s.id);
+        btn.disabled = readonly || isCurrent;
+      });
     }
 
     // Pin / Visibility toggles
@@ -309,44 +447,12 @@
     if (toggles) {
       const btns = [];
       if (item.kind === 'follower') {
-        const pinBtn = document.createElement('button');
-        pinBtn.className = 'chip';
-        setLit(pinBtn, !!item.pinned);
-        pinBtn.textContent = item.pinned ? 'Pinned here' : 'Auto-follow';
-        pinBtn.disabled = readonly;
-        onTap(pinBtn, () => sendWallAction({
-          kind: 'follower',
-          id: item.id,
-          action: item.pinned ? 'unpin' : 'pin',
-        }, pinBtn));
-        btns.push(pinBtn);
+        btns.push({ name: 'pin', text: item.pinned ? 'Pinned here' : 'Auto-follow', lit: item.pinned, act: togglePinned });
       }
       if (item.kind === 'piece' || item.kind === 'follower' || item.kind === 'wall_button') {
-        const visBtn = document.createElement('button');
-        visBtn.className = 'chip';
-        setLit(visBtn, !!item.visible);
-        visBtn.textContent = item.visible ? 'Shown' : 'Hidden';
-        visBtn.disabled = readonly;
-        onTap(visBtn, () => {
-          const nextVis = !item.visible;
-          const visibleFollowers = wallItems().filter(x => x.kind === 'follower' && x.visible);
-          const hidingLastFollower = item.kind === 'follower' && !nextVis && visibleFollowers.length <= 1;
-          sendWallAction({
-            kind: item.kind,
-            id: item.id,
-            action: nextVis ? 'show' : 'hide',
-            visible: nextVis,
-          }, visBtn).then(ok => {
-            if (ok && hidingLastFollower) {
-              showUndoToast(`Hid ${item.label || item.id}`, () => {
-                sendWallAction({ kind: 'follower', id: item.id, action: 'show', visible: true });
-              });
-            }
-          });
-        });
-        btns.push(visBtn);
+        btns.push({ name: 'show', text: item.visible ? 'Shown' : 'Hidden', lit: item.visible, act: toggleVisible });
       }
-      toggles.replaceChildren(...btns);
+      syncActions(toggles, btns, readonly);
       $('sheet-toggles-section').hidden = btns.length === 0;
     }
 
@@ -377,7 +483,7 @@
         const muteBtn = $('sheet-audio-mute');
         if (muteBtn) {
           setLit(muteBtn, !!item.audio_muted);
-          muteBtn.textContent = item.audio_muted ? 'Muted' : 'Mute';
+          setButtonText(muteBtn, item.audio_muted ? 'Muted' : 'Mute');
           muteBtn.disabled = readonly;
         }
         if ($('sheet-test-chime')) $('sheet-test-chime').disabled = readonly;
@@ -387,10 +493,9 @@
         });
         const vol = Number.isFinite(item.audio_volume) ? item.audio_volume : 0.7;
         if ($('sheet-audio-vol')) {
-          $('sheet-audio-vol').value = String(vol);
+          showRange('sheet-audio-vol', 'sheet-audio-vol-pct', 'sheet-audio-vol', vol);
           $('sheet-audio-vol').disabled = readonly;
         }
-        if ($('sheet-audio-vol-pct')) $('sheet-audio-vol-pct').textContent = formatPct(vol);
       }
     }
 
@@ -403,8 +508,9 @@
       const isPin = item.kind === 'pin';
       pinSec.hidden = !isPin;
       if (isPin) {
-        if ($('sheet-pin-text')) $('sheet-pin-text').value = item.pin_text || item.label || '';
-        if ($('sheet-pin-zone')) $('sheet-pin-zone').value = item.pin_zone || '';
+        const about = { key: itemKey(item), what: 'This note' };
+        showField($('sheet-pin-text'), item.pin_text || item.label || '', about);
+        showField($('sheet-pin-zone'), item.pin_zone || '', about);
         ['sheet-pin-text', 'sheet-pin-save', 'sheet-pin-zone', 'sheet-pin-snooze', 'sheet-pin-dismiss'].forEach(id => {
           if ($(id)) $(id).disabled = readonly;
         });
@@ -414,106 +520,34 @@
     // Special actions (Wall Button, Companion, Remove)
     const spec = $('sheet-special-actions');
     if (spec) {
-      const actions = [];
-      if (item.kind === 'wall_button') {
-        const pressBtn = document.createElement('button');
-        pressBtn.className = 'primary chip';
-        pressBtn.textContent = 'Press button';
-        pressBtn.disabled = readonly;
-        onTap(pressBtn, () => sendWallAction({ kind: 'wall_button', id: item.id, action: 'press' }, pressBtn));
-        actions.push(pressBtn);
-
-        const enBtn = document.createElement('button');
-        enBtn.className = 'chip';
-        const enabled = item.button_enabled !== false;
-        enBtn.textContent = enabled ? 'Disable' : 'Enable';
-        enBtn.disabled = readonly;
-        onTap(enBtn, () => sendWallAction({
-          kind: 'wall_button',
-          id: item.id,
-          action: enabled ? 'disable' : 'enable',
-        }, enBtn));
-        actions.push(enBtn);
-      } else if (item.kind === 'companion') {
-        [
-          ['Move beside me', 'move_beside_me'],
-          ['Look at me', 'look_at_me'],
-          ['Quiet 1h', 'quiet_1h'],
-          ['Open One-Box', 'open_one_box'],
-        ].forEach(([labelText, verb]) => {
-          const btn = document.createElement('button');
-          btn.className = 'chip';
-          btn.textContent = labelText;
-          btn.disabled = readonly;
-          onTap(btn, () => {
-            if (verb === 'open_one_box') {
-              closeItemSheet();
-              if (typeof switchTab === 'function') switchTab('companion');
-            }
-            sendWallAction({ kind: 'companion', id: 'companion', action: verb }, btn);
-          });
-          actions.push(btn);
-        });
-      }
-      if (item.kind === 'pin' || item.kind === 'piece' || item.kind === 'companion') {
-        const pocketApi = globalThis.LumapPocket;
-        if (pocketApi && typeof pocketApi.pullItem === 'function') {
-          const takeBtn = document.createElement('button');
-          takeBtn.className = 'chip';
-          takeBtn.textContent = 'Take with me';
-          onTap(takeBtn, async () => {
-            const pKind = item.kind === 'pin'
-              ? 'pin'
-              : item.kind === 'companion'
-                ? 'companion'
-                : item.widget_kind === 'checklist'
-                  ? 'checklist'
-                  : (item.widget_kind === 'cast_link' || item.widget_kind === 'web_link')
-                    ? item.widget_kind
-                    : 'media';
-            await pocketApi.pullItem({ kind: pKind, id: item.id }, {
-              fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
-              onToast: toast,
-            });
-            if ($('pocket-list') && typeof pocketApi.renderPocket === 'function') {
-              pocketApi.renderPocket($('pocket-list'), pocketApi.loadPocket(), { doc: document, onToast: toast });
-            }
-          });
-          actions.push(takeBtn);
-        }
-      }
-      if (item.kind === 'piece' || item.kind === 'wall_button') {
-        const remBtn = document.createElement('button');
-        remBtn.className = 'chip live';
-        remBtn.textContent = 'Remove';
-        remBtn.disabled = readonly;
-        onTap(remBtn, () => {
-          sendWallAction({ kind: item.kind, id: item.id, action: 'remove' }, remBtn).then(ok => {
-            if (ok) closeItemSheet();
-          });
-        });
-        actions.push(remBtn);
-      }
+      const actions = specialActions(item);
       spec.hidden = actions.length === 0;
-      spec.replaceChildren(...actions);
+      syncActions(spec, actions, readonly);
     }
   }
 
   function openItemSheet(item) {
     if (!item) return;
+    if (wall.openKey !== itemKey(item)) holds.delete('sheet-audio-vol');
     wall.openKey = itemKey(item);
     wall.openLabel = item.label || item.id;
+    wall.openSurface = item.surface_id;
+    wall.leaving = null;
+    forgetField($('sheet-pin-text'));
     populateItemSheet(item);
-    if ($('item-sheet-backdrop')) $('item-sheet-backdrop').hidden = false;
-    if ($('item-sheet')) $('item-sheet').hidden = false;
+    $('item-sheet-backdrop').hidden = false;
+    openSheet($('item-sheet'), $('item-sheet-title'));
   }
 
   function closeItemSheet() {
+    const row = Array.from(document.querySelectorAll('#wall-items-list .wall-row'))
+      .find(el => el.dataset.liveKey === wall.openKey);
     wall.openKey = null;
     wall.openLabel = '';
     wall.moveTargetSurface = '';
-    if ($('item-sheet-backdrop')) $('item-sheet-backdrop').hidden = true;
-    if ($('item-sheet')) $('item-sheet').hidden = true;
+    forgetField($('sheet-pin-text'));
+    $('item-sheet-backdrop').hidden = true;
+    closeSheet($('item-sheet'), row || $('wall-filter-all'));
   }
 
   function currentOpenItem() {
@@ -521,14 +555,18 @@
     return wallItems().find(it => itemKey(it) === wall.openKey) || null;
   }
 
+  function renderPocketList() {
+    const pocketApi = globalThis.LumapPocket;
+    if (!$('pocket-list') || typeof pocketApi?.renderPocket !== 'function') return;
+    pocketApi.renderPocket($('pocket-list'), pocketApi.loadPocket(), { doc: document, onToast: toast });
+  }
+
   function renderWallInventory() {
     const card = $('wall-inventory-card');
     if (!card) return;
     const surfaces = wallSurfaces();
     const items = wallItems();
-    const guest = state.role === 'guest' || state.role === 'game';
 
-    if ($('wall-guest-note')) $('wall-guest-note').hidden = !guest;
     if ($('wall-offline-note')) $('wall-offline-note').hidden = sync.online;
     card.classList.toggle('dimmed', !sync.online);
     if ($('wall-item-count')) $('wall-item-count').textContent = items.length ? String(items.length) : '';
@@ -566,10 +604,14 @@
       if (typeof wall.roomWalkHandle.setSecurePort === 'function') wall.roomWalkHandle.setSecurePort(state.secure_port);
       if (typeof wall.roomWalkHandle.setSurfaces === 'function') wall.roomWalkHandle.setSurfaces(surfaces);
     }
+    // Once for every time the page gets in touch: the phone may have been named, paired or
+    // forgotten on the computer meanwhile.
+    if (wall.identityHandle && sync.online && wall.identityFor !== (sync.clientId || 'page')) {
+      wall.identityFor = sync.clientId || 'page';
+      wall.identityHandle.load();
+    }
     if (globalThis.LumapPocket) {
-      if ($('pocket-list') && typeof globalThis.LumapPocket.renderPocket === 'function') {
-        globalThis.LumapPocket.renderPocket($('pocket-list'), globalThis.LumapPocket.loadPocket(), { doc: document, onToast: toast });
-      }
+      renderPocketList();
       if ($('private-inbox-list') && typeof globalThis.LumapPocket.renderPrivateInbox === 'function') {
         const inbox = state.private_inbox || null;
         if ($('private-inbox-toggle')) {
@@ -582,11 +624,16 @@
     // SSE live reconciliation for open bottom sheet
     if (wall.openKey) {
       const live = currentOpenItem();
-      if (!live) {
+      if (!live && wall.openKey !== wall.leaving && typedIn($('sheet-pin-text'))) {
+        showGone(true);
+      } else if (!live) {
         const goneName = wall.openLabel || 'Item';
+        const mine = wall.openKey === wall.leaving;
         closeItemSheet();
-        toast(`${goneName} was removed`);
+        if (!mine) toast(`${goneName} was removed`);
       } else {
+        wall.openSurface = live.surface_id;
+        wall.openLabel = live.label || live.id;
         populateItemSheet(live);
       }
     }
@@ -671,7 +718,13 @@
       onTap($('sheet-pin-save'), () => {
         const item = currentOpenItem();
         const text = ($('sheet-pin-text')?.value || '').trim();
-        if (item && text) sendWallAction({ kind: 'pin', id: item.id, action: 'edit_text', text }, $('sheet-pin-save'));
+        if (item && text) {
+          sentField($('sheet-pin-text'));
+          sendWallAction({ kind: 'pin', id: item.id, action: 'edit_text', text }, $('sheet-pin-save'));
+        } else if (text && wall.openKey) {
+          post('/api/pins', { surface: wall.openSurface, text }, false, $('sheet-pin-save'))
+            .then(ok => { if (ok) closeItemSheet(); });
+        }
       });
     }
     if ($('sheet-pin-zone')) {
@@ -691,6 +744,7 @@
         const item = currentOpenItem();
         if (!item) return;
         const label = item.label || item.id;
+        wall.leaving = itemKey(item);
         sendWallAction({ kind: 'pin', id: item.id, action: 'dismiss' }, $('sheet-pin-dismiss')).then(ok => {
           if (ok) {
             closeItemSheet();
@@ -731,10 +785,14 @@
     if (castSlot && !wall.castHandle && globalThis.LumapCast && typeof globalThis.LumapCast.mountCastPanel === 'function') {
       wall.castHandle = globalThis.LumapCast.mountCastPanel(castSlot, {
         doc: document,
-        fetchImpl: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        fetchImpl: pageFetch,
+        ask: askLumap,
         getSurfaces: wallSurfaces,
         getAimSurface: () => (state.phone_pointers || []).find(p => p.active && p.aim_surface_id)?.aim_surface_id || (wallSurfaces()[0]?.id || ''),
         onToast: toast,
+        // The link itself on the wall, not its code (remote-window.js).
+        canOpenPage: () => typeof mayUseWindows === 'function' && mayUseWindows(),
+        openPage: (link, surface) => startPage({ link, surface }),
       });
     }
     const palSlot = $('palette-sampler-mount');
@@ -749,6 +807,7 @@
       wall.sketchHandle = globalThis.LumapSketchpad.mountSketchpadPanel(sketchSlot, {
         doc: document,
         getState: () => state,
+        party: () => sync.party,
         toast,
       });
     }
@@ -776,8 +835,11 @@
     if (idSlot && !wall.identityHandle && globalThis.LumapRoomWalk && typeof globalThis.LumapRoomWalk.mountPhoneIdentity === 'function') {
       wall.identityHandle = globalThis.LumapRoomWalk.mountPhoneIdentity(idSlot, {
         document,
-        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        fetch: pageFetch,
         toast,
+        pair: pairWith,
+        onPaired: () => connect(), // the stream has to be opened again under the new name
+        onChange: () => renderCompanion(),
       });
     }
     const rwSlot = $('room-walk-slot');
@@ -785,7 +847,7 @@
       wall.roomWalkHandle = globalThis.LumapRoomWalk.mountRoomWalk(rwSlot, {
         document,
         window: globalThis,
-        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        fetch: pageFetch,
         toast,
         role: state.role,
         securePort: state.secure_port,
@@ -797,7 +859,7 @@
       wall.trackpadHandle = globalThis.LumapTrackpad.mountTrackpadPanel(tpSlot, {
         document,
         window: globalThis,
-        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        fetch: pageFetch,
         initialState: {
           role: state.role,
           screens: state.screens || [],
@@ -830,50 +892,6 @@
     }
   }
 
-  function installStateHooks() {
-    if (globalScope.__lumapWallStateHooked) return;
-    globalScope.__lumapWallStateHooked = true;
-    state.room_surfaces = state.room_surfaces || [];
-    state.wall_items = state.wall_items || [];
-    state.phone_pointers = state.phone_pointers || [];
-    if (typeof globalScope.applyState === 'function') {
-      const origApplyState = globalScope.applyState;
-      globalScope.applyState = function wrappedApplyState(s) {
-        state.room_surfaces = (s && s.room_surfaces) || [];
-        state.wall_items = (s && s.wall_items) || [];
-        state.phone_pointers = (s && s.phone_pointers) || [];
-        if (s && s.sketch !== undefined) state.sketch = s.sketch;
-        if (s && s.soundboard !== undefined) state.soundboard = s.soundboard;
-        if (s && s.shortcuts !== undefined) state.shortcuts = s.shortcuts;
-        if (s && s.private_inbox !== undefined) state.private_inbox = s.private_inbox;
-        if (s && s.screens !== undefined) state.screens = s.screens;
-        if (s && s.allow_phone_pointer !== undefined) state.allow_phone_pointer = s.allow_phone_pointer;
-        if (s && s.allow_remote_keyboard !== undefined) state.allow_remote_keyboard = s.allow_remote_keyboard;
-        if (s && s.auto_locked !== undefined) state.auto_locked = s.auto_locked;
-        return origApplyState.call(this, s);
-      };
-    }
-    if (typeof globalScope.applyPatch === 'function') {
-      const origApplyPatch = globalScope.applyPatch;
-      globalScope.applyPatch = function wrappedApplyPatch(patch) {
-        const set = (patch && patch.set) || {};
-        if (Object.prototype.hasOwnProperty.call(set, 'room_surfaces')) state.room_surfaces = set.room_surfaces || [];
-        if (Object.prototype.hasOwnProperty.call(set, 'wall_items')) state.wall_items = set.wall_items || [];
-        if (Object.prototype.hasOwnProperty.call(set, 'phone_pointers')) state.phone_pointers = set.phone_pointers || [];
-        if (Object.prototype.hasOwnProperty.call(set, 'sketch')) state.sketch = set.sketch;
-        if (Object.prototype.hasOwnProperty.call(set, 'soundboard')) state.soundboard = set.soundboard;
-        if (Object.prototype.hasOwnProperty.call(set, 'shortcuts')) state.shortcuts = set.shortcuts;
-        if (Object.prototype.hasOwnProperty.call(set, 'private_inbox')) state.private_inbox = set.private_inbox;
-        if (Object.prototype.hasOwnProperty.call(set, 'screens')) state.screens = set.screens;
-        if (Object.prototype.hasOwnProperty.call(set, 'allow_phone_pointer')) state.allow_phone_pointer = set.allow_phone_pointer;
-        if (Object.prototype.hasOwnProperty.call(set, 'allow_remote_keyboard')) state.allow_remote_keyboard = set.allow_remote_keyboard;
-        if (Object.prototype.hasOwnProperty.call(set, 'auto_locked')) state.auto_locked = set.auto_locked;
-        return origApplyPatch.call(this, patch);
-      };
-    }
-  }
-  installStateHooks();
-
   const api = {
     openById(id) {
       const found = wallItems().find(it => it.id === id);
@@ -881,6 +899,8 @@
       return !!found;
     },
     close: closeItemSheet,
+    // Whether lumap knows this phone by name: true, false, or null while it has not said.
+    phoneKnown: () => (wall.identityHandle ? wall.identityHandle.known() : null),
     registerWidgetDeck(kind, fn) {
       if (typeof kind === 'string' && typeof fn === 'function') widgetDecks.set(kind, fn);
     },

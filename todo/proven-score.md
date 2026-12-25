@@ -39,6 +39,38 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the four files in the front matter exist;
+`crates/lumap-vision/src/align/score.rs` is new. The sheet's UI tests are
+`ui_tests/align_tests.rs`.
+
+UI/UX (the task is mostly this, so be exact):
+- Where: the align sheet and the scan's result, as the first line, in place of "26 within, 3
+  off, 4 not measured".
+- Words: "96 % proven within 3 mm." Then, only if there is a rest: "Not sure: the right side
+  of the tall panel (too dark)." with one button that does the next thing ("Look closer" or
+  "Check again"). When nothing could be proved: "Could not prove this map. It may still look
+  fine." Never "wrong", never "failed".
+- Millimetres only when the wall's scale is known; otherwise "within 2 camera pixels" is the
+  expert's line and the plain line says "within a hair".
+- Each side keeps one word: proven, close, unsure (why), hidden. On the wall picture each is
+  drawn with a different line style as well as a colour (solid, dashed, dotted, none), so it
+  reads without colour.
+- For an expert: the old three counts and the per-side figures under "Details".
+- Greyed out, with "The projector may have moved since" when `bumped-put-it-back` finds
+  movement; the button is then "Check again".
+- Every line has an accessible name that starts with its state ("Proven: left side of door").
+- Never shown during a live show.
+- Guide: `docs/rig/alignment.md`; `docs/terms.json` gets "proven"; CHANGELOG line.
+
+Done looks like, by the real way in: the 97 % rule on the held-back bench rooms (the task), a
+UI test in `align_tests.rs` that runs the check on a fake scan and reads the sentence and the
+named unsure side, and a test that an older scan file without the new optional `ScanInfo`
+fields still opens.
+
+Size: one change (small), after its depends.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -51,6 +83,6 @@ on it. Found on 2026-12-15.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-proven-score.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -5,6 +5,11 @@
 (function (root) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const TRACKPAD_FLUSH_MS = 16; // <= 60 Hz coalesced pointer packets
   const KEY_BATCH_MS = 75;
   const MAX_KEY_BATCH_BYTES = 512;
@@ -26,7 +31,7 @@
 
   const TARGET_OPTIONS = [
     { kind: 'active_window', label: 'Active window', banner: 'Typing into: Active window' },
-    { kind: 'cast_url', label: 'Cast URL', banner: 'Typing into: Cast URL' },
+    { kind: 'cast_url', label: 'A link for the wall', banner: 'Typing into: a link for the wall' },
     { kind: 'memory_pin', label: 'Memory Pin', banner: 'Typing into: Memory Pin' },
     { kind: 'message_board', label: 'Message Board', banner: 'Typing into: Message Board' },
     { kind: 'companion', label: 'Companion', banner: 'Typing into: Companion' },
@@ -183,7 +188,7 @@
 
     // -- Screens Cover / Uncover Bar --
     const coverBar = makeEl(doc, 'div', { id: 'screens-cover-bar', class: 'chips' });
-    const coverAllBtn = makeEl(doc, 'button', { id: 'screens-cover-all', class: 'chip' }, 'Cover all');
+    const coverAllBtn = makeEl(doc, 'button', { id: 'screens-cover-all', class: 'chip' }, 'Cover every screen');
     const uncoverAllBtn = makeEl(doc, 'button', { id: 'screens-uncover-all', class: 'chip' }, 'Uncover');
     const coverStatus = makeEl(doc, 'div', { id: 'screens-cover-status', class: 'empty', role: 'status' }, '');
     const screenList = makeEl(doc, 'div', { id: 'screens-cover-list', class: 'chips' });
@@ -595,7 +600,7 @@
       if (!isRoomOrFull) kbDrawer.hidden = true;
 
       const screens = Array.isArray(currentState.screens) ? currentState.screens : [];
-      screenList.replaceChildren(...screens.map(scr => {
+      redraw(screenList, JSON.stringify([isFull, screens]), () => screens.map(scr => {
         const wrap = makeEl(doc, 'span', { class: 'chip' });
         const label = scr.name + (scr.covered ? ' (covered)' : ' (uncovered)');
         wrap.appendChild(makeEl(doc, 'span', null, label));

@@ -52,6 +52,28 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `snap_outline` is in `crates/lumap-vision/src/outline.rs`; `snap_surface_to_edges`
+is in `crates/lumap-session/src/scan/surface/snapping.rs` and offered through `crates/lumap-session/src/state/objects_layout.rs`;
+`crates/lumap-vision/src/objects/` does not exist yet.
+
+UI/UX: the person presses what they press today (the outline is snapped when a surface is
+picked from the scan, and by the snap action on a surface). What they notice: the outline
+follows the box and not the moulding beside it. Where the solver finds two edges it cannot
+choose between, or no edge, the outline there is drawn dashed on the canvas with a hover
+line in plain words ("lumap is not sure of this side. Drag it if it is wrong."), so
+doubt is shown by a pattern and words, not by colour alone. Snapping stays one undo step.
+Nothing runs during a show. `docs/rig/scan-details.md` gets a paragraph;
+`.claude/skills/lumap-show/references/fitting.md` loses the double-moulding fault once the
+wall shows it gone.
+
+Done looks like, added: `snap_surface_to_edges` is driven through the session in a test (a
+made-up photo with a double moulding), so the ring is reached from the real way in, not only
+in a vision unit test. The white box on a white wall is a `tryout/` card.
+
+Size: one change (the dashed doubt can follow as its own if stage five is not there yet).
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -61,6 +83,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-first-outline-by-ring.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

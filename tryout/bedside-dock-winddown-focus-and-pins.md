@@ -1,36 +1,88 @@
 ---
 id: bedside-dock-winddown-focus-and-pins
-title: Bedside Nightstand Dock, Wind-down, Focus/Quiet Hours, Wall Buttons, Pins, and Home Assistant
+title: The bedside screen, Evening wind-down, Focus, wall buttons, wall notes, and Home Assistant
 status: untested
 priority: 2
 area: ambient
 gear: [projector, phone, home-assistant]
 session: overnight-ambient
-todos: [bedside-nightstand-dock-and-path-light, projector-friendly-night-and-sleep-winddown, adaptive-ambient-focus-and-quiet-hours, wall-action-buttons-and-bedside-controls, spatial-memory-pins, smart-home-bridge-home-assistant-and-webhooks]
+todos: [night-path-light-where-you-walk, sound-the-dead-pin-chime-box-goes, night-defaults-dim-and-wind-down-ends]
 added: 2026-12-18
 last_tested: ""
 ---
 
+Takes about 40 minutes in the evening, in a dark bedroom. Step 8 needs a Home Assistant on
+your network: skip it without one. Do not look into the projector's lens.
+
 ## Setup
 
-- Connect the projector in a dark bedroom/living room setup, open `/dock` on a bedside phone (OLED screen ideal), and optionally have a Home Assistant instance or local test webhook server on the LAN.
+- The projector on in a dark bedroom, with an ambient scene on the wall and no show running.
+- The phone remote open on a bedside phone as a *Full remote* or *Room remote* (an OLED
+  screen shows the black page best).
+- For step 8: a Home Assistant, its address and a long-lived token.
 
 ## Steps to try
 
-1. Open `/dock` (**Nightstand Dock**) on the phone: check pure `#000000` zero-blue OLED glyphs, 4 giant thumb quadrants, the accidental-tap **Blackout** hold/confirm guard, **Path Light** (60-second floor glow + `night_standup_path_light` preset), and Sunrise Wake fractional slider sync.
-2. Enable **Evening wind-down** and test warm amber shift, **Max brightness ceiling**, stillness sleep, and soft floor sliver.
-3. Toggle **Focus / Do Not Disturb** from Desktop and Phone Remote: verify followers freeze, companion/clock chimes mute, and only a calm corner alert dot remains.
-4. Place a **Wall Action Button** (anti-bounce bedside/doorway trigger) and a **Memory Pin** with a short 1-minute timer; watch **Wall notes** countdowns on the Phone Remote and due chime.
-5. In **Automations / Smart Home**, click **+ Add Home Assistant** (or add a LAN webhook), run **Test connection**, trigger an inbound `POST /api/hook/<id>` with Bearer secret, and run a *Call webhook / Home Assistant* action.
+1. On the phone open the **Room** tab and press **Open the bedside screen**. *See:* a black
+   page with amber words: a clock and four large buttons, **Good night**, **Mute the room**,
+   **Path Light** and **Blackout**.
+2. Leave it untouched for 20 seconds. *See:* it dims itself to the clock and four names.
+   Touch it once. *See:* it wakes, and that touch pressed nothing.
+3. Brush **Blackout** once. *See:* *Hold it, or tap twice*, and the wall is not black. Hold
+   it. *See:* the wall goes black. Hold again to end it.
+4. Press **Path Light**. *See on the wall:* a dim warm glow for 60 seconds, then gone.
+5. Press **Good night**. *See:* the walls go warm and dim. On the computer, in **Ambient**,
+   the **Evening wind-down** card is on. Move *Max brightness ceiling* there. *See:* nothing
+   on the wall is brighter than that.
+6. In **Ambient** turn on **Focus / Do Not Disturb** (or **Focus mode** on the phone: **Room**,
+   *More*, **More for the scene**). Send yourself a notification. *See:* a quiet dot in a
+   corner instead of a banner; no chime, no voice. **Clear quiet alert** clears the dot.
+7. On the phone: **Room**, *More*, **Put something up**, **Wall notes**. Type a note, press
+   **Pin**. *See:* the note on a wall and in the list on the phone. On the computer, in
+   **Ambient**, turn on **Wall controls & menus**, open *Wall Buttons*, press *+ Add wall
+   button* and put it by the bed. Press it from the phone's pointer. *See:* it acts once.
+8. In **Perform**, tab *Control*, find *Home Assistant & outbound webhooks*. Press **+ Add
+   Home Assistant**, type the address and token, press **Test connection**. *See:* it says
+   whether it reached it.
 
 ## What good looks like
 
-- `/dock` emits near-zero screen glare in a dark room, responds cleanly to sleepy thumb taps, and prevents accidental full-room Blackout on a single brush.
-- **Evening wind-down** and **Max brightness ceiling** keep projected light comfortable for eyes without sudden white pops.
-- Memory Pin timers count down in sync across wall and Phone Remote, and Home Assistant/webhook actions execute reliably while blocking SSRF/cloud-metadata URLs.
+- The bedside page gives off almost no light in a dark room, answers a sleepy thumb, and a
+  brush never blacks the room out.
+- With **Evening wind-down** on, nothing on the wall pops white.
+- A note shows the same on the wall and on the phone.
+- A Home Assistant on your own network connects; an address out on the internet is refused.
+
+## What a fail looks like, and what to note
+
+- A bright page at night. A blackout from one brush. A white flash on the wall.
+- A notification in full words on the wall while Focus is on.
+- Note: a photo of the phone in the dark, of the wall, the page's words, and the newest log
+  in `%LOCALAPPDATA%\lumap\logs`.
 
 ## Edge cases to poke
 
-- Try adding a cloud-metadata IP (`169.254.169.254`) or loopback restriction target in the webhook bridge and verify the SSRF guard rejects it cleanly.
-- Tap a **Wall Action Button** twice rapidly to verify anti-bounce prevents double-toggling lights.
-- Let a Memory Pin timer expire while **Focus / Do Not Disturb** is active and verify audio stays muted while the calm alert indicator updates.
+- As a webhook's address type `http://169.254.169.254/`: it must be refused, with the reason.
+- Press a wall button twice quickly: it acts once.
+- Start a show and press **Path Light**: *Not during a show*.
+- Switch the laptop's Wi-Fi off and press a bedside button: the page says the press did not
+  reach lumap, and never sends it later.
+- Leave **Good night** on until morning: does it end? (The open to-do
+  `night-defaults-dim-and-wind-down-ends`.)
+
+## Back to normal
+
+- Press **Good night** again to end it, **Focus / Do Not Disturb** off, remove the test note
+  and the wall button, remove the Home Assistant entry if it was only a test, **Back to the
+  remote** on the phone.
+
+## Where this stands
+
+- Not built yet on the bedside screen: choosing which floor or doorway surfaces the Path Light
+  lights (the guide says *planned*). To-do:
+  `night-path-light-where-you-walk`.
+- A wall note with a timer rings a bowl once when it is due, in the quiet hours too (read from
+  the code, not yet heard on the rig). The tick box *Memory-pin countdown chime* does not turn
+  it off and is being removed (to-do `sound-the-dead-pin-chime-box-goes`).
+- The six to-dos this sheet named when it was written are not in `todo/` now; the features are
+  in the app. Open: `night-defaults-dim-and-wind-down-ends`.

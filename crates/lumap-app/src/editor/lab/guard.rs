@@ -9,6 +9,10 @@
 //! dialog its click opened and a scan it started are its own to go on with. And only a person
 //! who is there: after [`AWAY`] without a key, a click or a move, nothing that was left open
 //! counts any more.
+//!
+//! A phone's question and the web pages of `web_page_ui.rs` are a person's alone. While such a
+//! question is up the lab can press nothing at all, and [`lab_was_last`] tells the editor whose
+//! click it has just heard.
 
 use super::plugin::{Opened, Shared};
 use crate::editor::scan::Phase as ScanPhase;
@@ -37,6 +41,10 @@ pub fn holds_up(
     if !request.is_mutating() {
         return None;
     }
+    // Not only its yes: whatever is clicked now could be the question's next frame.
+    if matches!(request, LabRequest::UiInput(_)) && app.editor.window_question().is_some() {
+        return Some("answering a phone's question");
+    }
     hands_busy(app, shared, now)
         .or_else(|| adjusting_a_scan(app, shared, now).filter(|_| !answers_a_scan(request)))
 }
@@ -62,6 +70,24 @@ pub fn watch_dialogs(app: &LumapApp, shared: &mut Shared, now: Instant) {
     shared.golive = seen(shared.golive, app.panels.golive);
     shared.settings = seen(shared.settings, app.panels.settings_open);
     shared.prompt = seen(shared.prompt, app.editor.pending.is_some());
+    shared.asks = seen(shared.asks, asks(app));
+}
+
+/// True while the show's own questions stand over the editor.
+fn asks(app: &LumapApp) -> bool {
+    crate::editor::panels::steps::smart_home_calls::stands_open(
+        &app.editor,
+        app.panels.golive || app.panels.settings_open,
+    )
+}
+
+/// The last click or key at the editor came from the lab. One in the same frame as a person's
+/// counts as the lab's.
+#[must_use]
+pub fn lab_was_last(shared: &Shared) -> bool {
+    shared
+        .lab_at
+        .is_some_and(|lab| shared.pressed_at.is_none_or(|person| person <= lab))
 }
 
 /// True when the person at the editor interacted within [`NO_STEAL_WINDOW`].
@@ -105,6 +131,9 @@ fn hands_busy(app: &LumapApp, shared: &Shared, now: Instant) -> Option<&'static 
     }
     if theirs(app.editor.pending.is_some(), shared.prompt) {
         return Some("answering a prompt");
+    }
+    if theirs(shared.asks.is_some(), shared.asks) {
+        return Some("answering what the show asks");
     }
     None
 }

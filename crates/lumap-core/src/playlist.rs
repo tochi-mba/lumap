@@ -5,7 +5,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+mod edits;
 mod setlist;
+pub use edits::{FIRST_ALREADY, IS_ON, LAST_ALREADY, PAST_THE_ONE_ON};
 pub use setlist::{setlist_file_name, with_setlist_extension, SETLIST_EXTENSION};
 
 /// Default gap (seconds) between one show finishing and the next entry starting.
@@ -181,6 +183,13 @@ pub enum PlaylistPhase {
         /// Active entry index.
         index: usize,
     },
+    /// A show plays that was taken off the list while it was on.
+    PlayingRemoved {
+        /// The entry that comes after it (the length of the list: none does).
+        next_index: usize,
+        /// The quiet seconds the show asked for after it.
+        gap_seconds: f64,
+    },
     /// Resting between shows before moving on to `next_index`.
     Gap {
         /// Next entry index.
@@ -198,7 +207,10 @@ impl PlaylistPhase {
     pub const fn is_active(&self) -> bool {
         matches!(
             self,
-            Self::Countdown { .. } | Self::Playing { .. } | Self::Gap { .. }
+            Self::Countdown { .. }
+                | Self::Playing { .. }
+                | Self::PlayingRemoved { .. }
+                | Self::Gap { .. }
         )
     }
 }
@@ -282,6 +294,7 @@ impl PlaylistRunner {
                 self.playlist.entries.len()
             }
             PlaylistPhase::Playing { index } => index + 1,
+            PlaylistPhase::PlayingRemoved { next_index, .. } => next_index,
             PlaylistPhase::Idle | PlaylistPhase::Finished => return None,
         };
         if next < self.playlist.entries.len() {
@@ -313,35 +326,27 @@ impl PlaylistRunner {
                     None
                 }
             }
-            PlaylistPhase::Playing { index } => {
-                if !current_show_finished {
-                    return None;
-                }
-                let next = index + 1;
-                if next >= self.playlist.entries.len() {
-                    return self.finish();
-                }
+            PlaylistPhase::Playing { index } if current_show_finished => {
                 let gap = self
                     .playlist
                     .entries
                     .get(index)
                     .map_or(0.0, |e| e.gap_seconds.max(0.0));
-                if gap > 0.0 {
-                    self.phase = PlaylistPhase::Gap {
-                        next_index: next,
-                        remaining: gap,
-                    };
-                    None
-                } else {
-                    self.start_from(next)
-                }
+                self.after_a_show(index + 1, gap)
             }
+            PlaylistPhase::PlayingRemoved {
+                next_index,
+                gap_seconds,
+            } if current_show_finished => self.after_a_show(next_index, gap_seconds),
             PlaylistPhase::Gap {
                 next_index,
                 remaining,
             } => {
                 let left = remaining - dt;
-                if left <= 0.0 {
+                if next_index >= self.playlist.entries.len() {
+                    // What was waited for has been taken off the list, and it was the last.
+                    self.finish()
+                } else if left <= 0.0 {
                     self.start_from(next_index)
                 } else {
                     self.phase = PlaylistPhase::Gap {
@@ -351,8 +356,26 @@ impl PlaylistRunner {
                     None
                 }
             }
-            PlaylistPhase::Idle | PlaylistPhase::Finished => None,
+            PlaylistPhase::Playing { .. }
+            | PlaylistPhase::PlayingRemoved { .. }
+            | PlaylistPhase::Idle
+            | PlaylistPhase::Finished => None,
         }
+    }
+
+    /// A show has ended: rests `gap` seconds before the entry at `next`, or ends the setlist.
+    fn after_a_show(&mut self, next: usize, gap: f64) -> Option<PlaylistCommand> {
+        if next >= self.playlist.entries.len() {
+            return self.finish();
+        }
+        if gap > 0.0 {
+            self.phase = PlaylistPhase::Gap {
+                next_index: next,
+                remaining: gap,
+            };
+            return None;
+        }
+        self.start_from(next)
     }
 
     fn finish(&mut self) -> Option<PlaylistCommand> {

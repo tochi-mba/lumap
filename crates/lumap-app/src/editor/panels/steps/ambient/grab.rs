@@ -1,6 +1,7 @@
 //! Opt-in room grab-and-snap controls and live status on the Ambient card.
 
 use crate::editor::panels::finish_drag;
+use crate::editor::panels::missing::{self, Step};
 use crate::editor::state::ambient::GrabSummary;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
@@ -25,6 +26,8 @@ pub(super) fn section(ui: &mut egui::Ui, editor: &mut Editor) {
                     "Map at least one wall in Design to grab and snap screens or widgets.",
                 );
             });
+            let step = Step::for_surface(editor);
+            missing::row(ui, editor, step, "grab and move things", Vec::new());
             return;
         }
 

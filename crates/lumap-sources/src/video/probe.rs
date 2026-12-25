@@ -1,6 +1,7 @@
 //! Probing video streams with `ffprobe` and locating the `ffmpeg` tools.
 
 use crate::SourceError;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Read;
@@ -16,7 +17,10 @@ pub const MAX_PIXELS: u64 = 1920 * 1080;
 /// or stalled subprocess cannot hang content opening forever.
 pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-static TONEMAP_CACHE: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+static TONEMAP_CACHE: Answers = OnceLock::new();
+static VPX_CACHE: Answers = OnceLock::new();
+/// What each `ffmpeg` answered to one question about what it can do.
+type Answers = OnceLock<Mutex<HashMap<PathBuf, bool>>>;
 
 /// Where the ffmpeg binaries are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,24 +113,44 @@ impl Tools {
     /// True when this `ffmpeg` build includes both `zscale` and `tonemap` for HDR-to-SDR
     /// tone-mapping. Cached per `ffmpeg` path.
     pub fn supports_tonemap(&self) -> bool {
-        let cache = TONEMAP_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        self.can(&TONEMAP_CACHE, "-filters", filters_include_tonemap)
+    }
+
+    /// True when this `ffmpeg` build has the libvpx decoders, which read the transparency of a
+    /// VP8 or VP9 film (its own decoders for them drop it). Cached per `ffmpeg` path.
+    pub fn supports_clear_vpx(&self) -> bool {
+        self.can(&VPX_CACHE, "-decoders", decoders_include_vpx)
+    }
+
+    /// Asks this `ffmpeg` for the list `list` and whether what is wanted is `in_list`, once.
+    fn can(&self, answers: &'static Answers, list: &str, in_list: fn(&str) -> bool) -> bool {
+        let cache = answers.get_or_init(|| Mutex::new(HashMap::new()));
         if let Ok(guard) = cache.lock() {
             if let Some(&supported) = guard.get(&self.ffmpeg) {
                 return supported;
             }
         }
         let mut cmd = crate::live_input::background(&self.ffmpeg);
-        cmd.args(["-hide_banner", "-filters"]).stdin(Stdio::null());
+        cmd.args(["-hide_banner", list]).stdin(Stdio::null());
         let supported = run_with_timeout(&mut cmd, PROBE_TIMEOUT, Path::new(""), &self.ffmpeg)
             .is_ok_and(|out| {
-                out.status.success()
-                    && filters_include_tonemap(&String::from_utf8_lossy(&out.stdout))
+                out.status.success() && in_list(&String::from_utf8_lossy(&out.stdout))
             });
         if let Ok(mut guard) = cache.lock() {
             guard.insert(self.ffmpeg.clone(), supported);
         }
         supported
     }
+}
+
+/// True when a `-decoders` list has both libvpx decoders.
+pub(crate) fn decoders_include_vpx(decoder_list: &str) -> bool {
+    let has = |name: &str| {
+        decoder_list
+            .lines()
+            .any(|line| line.split_whitespace().nth(1) == Some(name))
+    };
+    has("libvpx") && has("libvpx-vp9")
 }
 
 pub(crate) fn filters_include_tonemap(filter_list: &str) -> bool {
@@ -192,6 +216,26 @@ pub struct ColorInfo {
     pub matrix: &'static str,
 }
 
+/// A film with transparency kept in a second, hidden picture that ffmpeg's own decoder drops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClearVpx {
+    /// VP8 in a `WebM`.
+    Vp8,
+    /// VP9 in a `WebM`.
+    Vp9,
+}
+
+impl ClearVpx {
+    /// The `ffmpeg` decoder that reads the transparency too.
+    #[must_use]
+    pub fn decoder(self) -> &'static str {
+        match self {
+            Self::Vp8 => "libvpx",
+            Self::Vp9 => "libvpx-vp9",
+        }
+    }
+}
+
 /// What ffprobe reported.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VideoInfo {
@@ -211,6 +255,14 @@ pub struct VideoInfo {
     pub rotation: i32,
     /// HDR metadata when the video uses PQ or HLG transfer.
     pub hdr: Option<ColorInfo>,
+    /// How wide one of its pixels is over how tall, as `(across, down)`, turned with the
+    /// picture. `(1, 1)` for nearly every film; a widescreen DVD has `(64, 45)`.
+    pub pixel_shape: (u32, u32),
+    /// True for a high-definition film that does not say which colour matrix it uses: it is
+    /// read as BT.709, as players do, where ffmpeg by itself takes BT.601.
+    pub untagged_hd: bool,
+    /// Set for a VP8 or VP9 film with transparency.
+    pub clear_vpx: Option<ClearVpx>,
 }
 
 impl VideoInfo {
@@ -227,6 +279,9 @@ impl VideoInfo {
             duration,
             rotation: 0,
             hdr: None,
+            pixel_shape: (1, 1),
+            untagged_hd: false,
+            clear_vpx: None,
         }
     }
 
@@ -264,6 +319,9 @@ impl VideoInfo {
             duration,
             rotation: 0,
             hdr: None,
+            pixel_shape: (1, 1),
+            untagged_hd: false,
+            clear_vpx: None,
         })
     }
 
@@ -307,6 +365,12 @@ impl VideoInfo {
         } else {
             (raw_w, raw_h)
         };
+        let (across, down) = extract_pixel_shape(stream);
+        let pixel_shape = if rotation == 90 || rotation == 270 {
+            (down, across)
+        } else {
+            (across, down)
+        };
         let duration = extract_duration(&root, stream, fps);
         let hdr = extract_hdr(stream);
         Ok(Self {
@@ -318,6 +382,9 @@ impl VideoInfo {
             duration,
             rotation,
             hdr,
+            pixel_shape,
+            untagged_hd: is_untagged_hd(stream, raw_w, raw_h),
+            clear_vpx: extract_clear_vpx(stream),
         })
     }
 
@@ -334,11 +401,26 @@ impl VideoInfo {
         Self::parse(&joined)
     }
 
-    /// Decoded size: keeps oriented aspect ratio, caps longest side at [`MAX_WIDTH`] and total
-    /// pixels at [`MAX_PIXELS`], rounded to even dimensions at least `2 x 2`.
+    /// Its size in square pixels, turned the way it is shown: a side is made longer, never
+    /// shorter, so no detail is lost.
+    fn square_size(&self) -> (u32, u32) {
+        let (across, down) = self.pixel_shape;
+        let longer = |side: u32, by: u32, over: u32| {
+            (f64::from(side) * f64::from(by) / f64::from(over)).round() as u32
+        };
+        match across.cmp(&down) {
+            Ordering::Greater => (longer(self.width, across, down.max(1)), self.height),
+            Ordering::Less => (self.width, longer(self.height, down, across.max(1))),
+            Ordering::Equal => (self.width, self.height),
+        }
+    }
+
+    /// Decoded size: keeps the shape it is meant to be seen in ([`Self::pixel_shape`]), caps
+    /// longest side at [`MAX_WIDTH`] and total pixels at [`MAX_PIXELS`], rounded to even
+    /// dimensions at least `2 x 2`.
     #[must_use]
     pub fn decoded_size(&self) -> (u32, u32) {
-        let (w, h) = (self.width, self.height);
+        let (w, h) = self.square_size();
         if w == 0 || h == 0 {
             return (2, 2);
         }
@@ -389,6 +471,21 @@ fn extract_rotation(stream: &serde_json::Value) -> i32 {
 fn normalize_rotation(deg: f64) -> i32 {
     let rounded = (deg.round() as i32).rem_euclid(360);
     ((rounded + 45) / 90 * 90) % 360
+}
+
+/// The shape of a pixel, `num:den`. One that is unknown (`0:1`, `N/A`), or further from square
+/// than any film is, counts as square.
+fn extract_pixel_shape(stream: &serde_json::Value) -> (u32, u32) {
+    const MOST: u32 = 4;
+    stream
+        .get("sample_aspect_ratio")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|s| s.trim().split_once(':'))
+        .and_then(|(n, d)| Some((n.parse::<u32>().ok()?, d.parse::<u32>().ok()?)))
+        .filter(|&(n, d)| {
+            n > 0 && d > 0 && n <= d.saturating_mul(MOST) && d <= n.saturating_mul(MOST)
+        })
+        .unwrap_or((1, 1))
 }
 
 fn extract_duration(root: &serde_json::Value, stream: &serde_json::Value, fps: f64) -> Option<f64> {
@@ -444,6 +541,38 @@ fn extract_hdr(stream: &serde_json::Value) -> Option<ColorInfo> {
         primaries,
         matrix,
     })
+}
+
+/// True when a film of `w` by `h` pixels as coded names no colour matrix and is of a size only
+/// high definition has: 720 lines or more, or as wide as those are (a cinema-shaped film is
+/// 1280 by 536). One with the primaries of BT.2020 is not taken for BT.709.
+fn is_untagged_hd(stream: &serde_json::Value, w: u32, h: u32) -> bool {
+    let said = |key: &str| {
+        stream
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|v| !matches!(*v, "" | "unknown" | "unspecified" | "reserved"))
+    };
+    said("color_space").is_none()
+        && said("color_primaries") != Some("bt2020")
+        && (h >= 720 || w >= 1280)
+}
+
+/// The kind of see-through `WebM` film a stream is: its `alpha_mode` tag says 1.
+fn extract_clear_vpx(stream: &serde_json::Value) -> Option<ClearVpx> {
+    let tags = stream.get("tags")?.as_object()?;
+    let clear = tags.iter().any(|(key, value)| {
+        key.eq_ignore_ascii_case("alpha_mode") && value.as_str().map(str::trim) == Some("1")
+    });
+    if !clear {
+        return None;
+    }
+    match stream.get("codec_name")?.as_str()? {
+        "vp8" => Some(ClearVpx::Vp8),
+        "vp9" => Some(ClearVpx::Vp9),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -586,24 +715,26 @@ pub fn probe_with_timeout(
     path: &Path,
     timeout: std::time::Duration,
 ) -> Result<VideoInfo, SourceError> {
+    crate::local_path::check_file(path)
+        .map_err(|why| SourceError::Video(path.to_path_buf(), why))?;
     let mut cmd = crate::live_input::background(&tools.ffprobe);
-    cmd.args([
+    cmd.args(crate::local_path::ONLY_FILES).args([
         "-v",
         "error",
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration",
+        "stream=codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate,alpha_mode:format=duration",
         "-of",
         "json",
     ])
-    .arg(path)
+    .arg(crate::local_path::as_argument(path))
     .stdin(Stdio::null());
     let out = run_with_timeout(&mut cmd, timeout, path, &tools.ffprobe)?;
     if !out.status.success() {
         return Err(SourceError::Video(
             path.to_path_buf(),
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            crate::local_path::plain_words(&String::from_utf8_lossy(&out.stderr)),
         ));
     }
     let text = String::from_utf8_lossy(&out.stdout);
@@ -646,5 +777,45 @@ mod timeout_tests {
             elapsed < std::time::Duration::from_secs(2),
             "must kill hung child quickly, took {elapsed:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod pixel_shape_tests {
+    use super::*;
+
+    fn film(size: (u32, u32), shape: &str, turned: i32) -> VideoInfo {
+        let json = format!(
+            r#"{{"streams":[{{"width":{},"height":{},"sample_aspect_ratio":"{shape}",
+            "avg_frame_rate":"25/1","side_data_list":[{{"rotation":{turned}}}]}}]}}"#,
+            size.0, size.1
+        );
+        VideoInfo::parse_probe(&json).unwrap()
+    }
+
+    #[test]
+    fn a_widescreen_dvd_is_sixteen_by_nine() {
+        let dvd = film((720, 576), "64:45", 0);
+        assert_eq!(dvd.pixel_shape, (64, 45));
+        assert_eq!(dvd.decoded_size(), (1024, 576));
+        // Pixels taller than they are wide make it taller, not narrower.
+        assert_eq!(film((720, 480), "8:9", 0).decoded_size(), (720, 540));
+        // Turned on its side, its pixels are turned too.
+        assert_eq!(film((720, 576), "64:45", 90).decoded_size(), (576, 1024));
+        // 1440 by 1080 of HDV is full HD, and larger than that is still held to the limit.
+        assert_eq!(film((1440, 1080), "4:3", 0).decoded_size(), (1920, 1080));
+        assert_eq!(film((2880, 2160), "4:3", 0).decoded_size(), (1920, 1080));
+    }
+
+    #[test]
+    fn an_unknown_pixel_shape_is_square() {
+        for shape in ["1:1", "0:1", "1:0", "N/A", "", "64", "9:1", "-4:3", "a:b"] {
+            let info = film((720, 576), shape, 0);
+            assert_eq!(info.pixel_shape, (1, 1), "{shape:?}");
+            assert_eq!(info.decoded_size(), (720, 576), "{shape:?}");
+        }
+        let unsaid = r#"{"streams":[{"width":640,"height":360,"avg_frame_rate":"25/1"}]}"#;
+        assert_eq!(VideoInfo::parse_probe(unsaid).unwrap().pixel_shape, (1, 1));
     }
 }

@@ -12,7 +12,8 @@ use eframe::egui;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_core::project::{ColorAdjust, Project, RoomTuning, SourceKind};
+use lumap_core::project::fit::FOCUS;
+use lumap_core::project::{ColorAdjust, Fit, Project, RoomTuning, SourceKind};
 use lumap_session::plain_words;
 use std::time::Instant;
 
@@ -148,8 +149,21 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
         ["surface", id, "opacity" | "level"] => {
             project.surface(id).map(|_| ParamValue::Number(1.0))
         }
+        ["surface", id, "focus", "x"] => project.surface(id).map(|_| ParamValue::Number(FOCUS.x)),
+        ["surface", id, "focus", "y"] => project.surface(id).map(|_| ParamValue::Number(FOCUS.y)),
+        // What the surface would get if its content were put on it now.
+        ["surface", id, "fit"] => {
+            let kind = &project.source(&project.surface(id)?.source)?.kind;
+            Some(ParamValue::Number(Fit::for_content(kind).number()))
+        }
         ["surface", id, "visible"] => project.surface(id).map(|_| ParamValue::Bool(true)),
         ["source", id, rest @ ..] => {
+            if let Some(light) = lumap_core::lamps::light_of(project, id) {
+                let fresh = lumap_core::lamps::LightSettings::new(light.shape);
+                if let Some(value) = fresh.param(rest) {
+                    return Some(value);
+                }
+            }
             let kind = &project.source(id)?.kind;
             source_default(kind, rest).or_else(|| fresh_number(kind, &addr))
         }
@@ -210,6 +224,9 @@ fn source_default(kind: &SourceKind, rest: &[&str]) -> Option<ParamValue> {
         (["speed"], k) if k.playback().is_some() => Some(ParamValue::Number(1.0)),
         (["audio_reactive"], SourceKind::Generator { .. }) => Some(ParamValue::Bool(false)),
         (["beats_per_cycle"], SourceKind::Generator { .. }) => Some(ParamValue::Number(0.0)),
+        (["dial"], SourceKind::Generator { pattern, .. }) => pattern
+            .dial()
+            .map(|d| ParamValue::Number(f64::from(d.default))),
         ([name], SourceKind::Room { .. }) => RoomTuning::default().param(name),
         _ => None,
     }
@@ -442,7 +459,10 @@ fn midi_items(
 
 fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: MidiMode) {
     let live = editor.show_mode;
-    let armed = editor.cam_learn.as_ref().is_some_and(|(a, _)| a == address);
+    let armed = editor
+        .cam_learn
+        .as_ref()
+        .is_some_and(|l| l.address == address);
     let learn = if armed {
         STOP_CAMERA_LEARN
     } else {
@@ -452,14 +472,13 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
         ui.add_enabled(!live, egui::Button::new(learn))
             .on_disabled_hover_text(LOCKED_LIVE),
         "Camera learn",
-        "Then move in a camera zone or make a gesture: it drives this parameter.",
+        "Teach it on the Camera card, in Perform, Control: do it three times, then say yes.",
     );
     if learn_btn.clicked() {
         if armed {
             editor.cam_learn = None;
         } else {
-            editor.cam_learn = Some((address.to_string(), mode));
-            editor.status = format!("move in a zone or make a gesture for {address}");
+            super::steps::camera_learn::start(editor, address, mode);
         }
         ui.close();
     }
@@ -665,6 +684,8 @@ mod tests {
                 color: [0.2, 0.3, 0.4, 1.0],
                 audio_reactive: true,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         assert!((num(param_default(&p, "/source/gen/speed")) - 1.0).abs() < 1e-9);

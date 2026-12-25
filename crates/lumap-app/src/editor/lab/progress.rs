@@ -1,7 +1,7 @@
 //! Progress reporting and editor `"Stop"` cancellation for long-running lab tasks
 //! (`closeup`, `projector_check`, `outline_check`, `preview`, `/lab/record`).
 
-use super::{activity, Wait};
+use super::Wait;
 use crate::editor::LumapApp;
 use lumap_control::lab::{Pending, Reply};
 use std::path::PathBuf;
@@ -133,13 +133,6 @@ pub(super) fn step_record(
     None
 }
 
-/// Formats an activity record sentence when a paced or immediate action runs cleanly.
-#[allow(dead_code)]
-pub(super) fn record_stopped(ui: &mut activity::LabUiState, now: Instant) {
-    let who = ui.display_name().to_string();
-    ui.record(&who, "stop".into(), true, None, now);
-}
-
 /// Starts `POST /lab/locate_controller` cleanly: every lamp, or the one called `pad`.
 pub(super) fn start_beacon(
     app: &mut LumapApp,
@@ -148,7 +141,8 @@ pub(super) fn start_beacon(
     pending: Pending,
     now: Instant,
 ) -> Option<Wait> {
-    if app.optical_scan_active() {
+    app.editor.exit_tool_stage();
+    if app.optical_scan_active() || app.live.put_back.busy() {
         pending.reply(Reply::Error(
             409,
             "Wait for the room scan to finish.".into(),

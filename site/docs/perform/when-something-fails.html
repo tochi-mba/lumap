@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
+            <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
             <li><a href="beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,54 +174,127 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#the-graphics-card-stops-or-lumap-hangs">The graphics card stops, or lumap hangs</a></li>
+          <li class="level-2"><a href="#the-picture-stutters">The picture stutters</a></li>
+          <li class="level-2"><a href="#a-projector-is-bumped">A projector is bumped</a></li>
+          <li class="level-2"><a href="#the-camera-goes-away">The camera goes away</a></li>
+          <li class="level-2"><a href="#a-film-or-a-picture-stops">A film or a picture stops</a></li>
+          <li class="level-2"><a href="#the-computer-restarts">The computer restarts</a></li>
+          <li class="level-2"><a href="#make-lumap-restart-itself-sooner">Make lumap restart itself sooner</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">When something fails in a show</li></ol></nav>
 <h1 id="when-something-fails-in-a-show">When something fails in a show</h1>
 <p>What lumap does by itself when the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>, the computer or lumap stops.</p>
-<p>If the graphics card stops answering (a driver that hangs, a display that reconnects), lumap
-starts itself again with the same show, its projector windows and <a class="term" data-term="show-mode" href="go-live.html">show mode</a>, and says so in
-the status line. Edits since the last save come back from the <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a>, also in a show that was
-never saved: going live writes it first, and what is kept while live goes into it too. The <a class="term" data-term="cue" href="cues.html">cue</a> that
-was on the wall runs again from its start; a song starts with its cue. A live show whose picture
-stands still because lumap is stuck (20 seconds in one part of a frame) comes back in the same way,
-at most once in ten minutes. The log names what it was stuck in. An editor with nothing to draw is
-never restarted.</p>
-<p>When a projector's cable comes out during a show, the health strip says <strong>Projector: unplugged</strong> in
-red, its picture on the console is dimmed and says so too, and the status line no longer counts its
-window. Plug it back in and the picture returns by itself. The strip can also say <em>Projector: off</em> (no
-projector window is open), <em>Projector: not full screen</em> (the window does not fill its display) or
-<em>Projector: in a window</em> (it is not on a display of its own: choose one in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>). All is well when it
-says <em>Projector: on</em>. Errors show over the console until you
-press <strong>Dismiss</strong>. <kbd>Ctrl+S</kbd> in a live show that was never saved asks nothing: it saves under the
-show's own name beside the show you opened last, or in <code>lumap</code> among your documents.</p>
-<p><code>--restart-on-stall 5</code> makes that guard act after five seconds, and outside a live show too.
-Autosaves go next to the project; on the next open lumap offers to recover one.</p>
-<ul>
-<li><strong>Live frame rate &amp; busy warning.</strong> The status bar and show-mode screen show the live
-frame rate and slowest frame part (turning warning colour under 30 fps; hovering shows per-part
-milliseconds and the heaviest sources). If a live show stays below 20 fps for several seconds,
-the screen and go-live check warn <code>&quot;The computer is busy: playing at N fps&quot;</code>.</li>
-</ul>
+<p>Find what happened. Do the last column first.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: When something fails in a show"><table class="api-table">
+<thead><tr><th scope="col">What happened</th><th scope="col">What lumap does by itself</th><th scope="col">What you see</th><th scope="col">What you do</th></tr></thead>
+<tbody>
+<tr><td>The graphics card stops</td><td>Starts itself again with the same show</td><td>Often the desktop for a few seconds, then the show</td><td>Wait. <a href="#the-graphics-card-stops-or-lumap-hangs">More</a></td></tr>
+<tr><td>The picture stutters</td><td>Plays on, and says what is heavy</td><td><em>The computer is busy: playing at 14 fps</em></td><td>Close other programs. <a href="#the-picture-stutters">More</a></td></tr>
+<tr><td>A projector's cable comes out</td><td>Keeps its window waiting</td><td>A red pill, <em>Projector: unplugged</em></td><td>Plug it back in. The picture returns by itself</td></tr>
+<tr><td>A projector is bumped</td><td>Nothing until you ask, while the show plays</td><td>The picture is beside the real edges</td><td><a href="#a-projector-is-bumped">Put the picture back</a></td></tr>
+<tr><td>The camera goes away</td><td>The show plays on</td><td>The camera pill says what is wrong</td><td><a href="#the-camera-goes-away">Bring the camera back</a></td></tr>
+<tr><td>A controller is unplugged</td><td>Connects it again when it is back</td><td>A red pill, <em>MIDI: unplugged</em></td><td>Plug it back in. Until then use the keys</td></tr>
+<tr><td>A film or picture stops</td><td>Plays on, and tries a file on this computer again</td><td><em>No picture:</em> and its name in the status line</td><td><a href="#a-film-or-a-picture-stops">Look at the message</a></td></tr>
+<tr><td>The computer restarts</td><td>Keeps a draft of your edits</td><td>The desktop</td><td><a href="#the-computer-restarts">Start lumap and go live again</a></td></tr>
+</tbody></table></div>
+<h2 id="the-graphics-card-stops-or-lumap-hangs">The graphics card stops, or lumap hangs <a class="heading-link" href="#the-graphics-card-stops-or-lumap-hangs" aria-label="Link to: The graphics card stops, or lumap hangs"><span aria-hidden="true">#</span></a></h2>
+<p>lumap starts itself again with the same show, the same projector windows and the same live state. This also happens when
+a live show has stood still for 20 seconds. <strong><a class="term" data-term="blackout" href="cues.html">Blackout</a></strong> and <strong>Master</strong> are as they were. The <a class="term" data-term="cue" href="cues.html">cue</a> that was on runs
+again from its start, and the status line says so. Edits since the last save come back from the draft.</p>
+<p>While it starts, the projector can show the computer's desktop for a few seconds.</p>
+<p>lumap does this three times in half an hour at most, once a minute at most for the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>, and once in ten
+minutes for a show that stood still. After that it does not come back by itself. The wall can stand still, stay dark or
+show the desktop.</p>
+<ol>
+<li>Close lumap, if it is still there, and start it again.</li>
+<li>After the show, update the graphics driver.</li>
+<li>Run <code>lumap logs why</code> in a terminal to read what happened.</li>
+</ol>
+<h2 id="the-picture-stutters">The picture stutters <a class="heading-link" href="#the-picture-stutters" aria-label="Link to: The picture stutters"><span aria-hidden="true">#</span></a></h2>
+<p>The line at the bottom of the live screen says <em>Smooth</em>, or how many pictures were missed in the last minute and what is
+heavy.</p>
+<ol>
+<li>Close other programs: browsers with video, games, screen recorders.</li>
+<li>Plug a laptop in.</li>
+<li>Go to a <a class="term" data-term="cue" href="cues.html">cue</a> with a lighter look.</li>
+<li>After the show, change the content that the line named.</li>
+</ol>
+<h2 id="a-projector-is-bumped">A projector is bumped <a class="heading-link" href="#a-projector-is-bumped" aria-label="Link to: A projector is bumped"><span aria-hidden="true">#</span></a></h2>
+<p>With a scan, lumap can put the picture back with the camera. It needs the wall for a moment.</p>
+<ol>
+<li>Press <strong>Stop all</strong>, and lift the <strong>Blackout</strong> if it is on.</li>
+<li>Press <strong>Put it back</strong> on the <strong>LIVE LOCK</strong> bar, and stay out of the light. The projector shows dots for two photos.</li>
+<li>Press <strong>GO</strong> to go on.</li>
+</ol>
+<p>If <strong>Put it back</strong> is grey and says to stop the show, but <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong> is grey too, a cue you started by hand still has
+the wall. Do this instead:</p>
+<ol>
+<li>Press <kbd>Escape</kbd> twice. The projectors stay open.</li>
+<li>In <strong>Rig</strong>, right-click the projector and choose <strong>Did it move?</strong></li>
+<li>Press <kbd>F10</kbd>, and <strong>Re-align</strong> on the line that says it has moved. Then press <strong>Go live now</strong>.</li>
+</ol>
+<p>With <em>Check that the projector has not moved</em> switched on, lumap also looks by itself while the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> has the
+wall and no show plays, and puts a small shift right.</p>
+<p>Every surface moves back where it belongs. If the photos cannot tell, nothing changes, and lumap says why. See
+<a href="../reference/troubleshooting.html#a-projector-was-bumped">A projector was bumped</a>.</p>
+<h2 id="the-camera-goes-away">The camera goes away <a class="heading-link" href="#the-camera-goes-away" aria-label="Link to: The camera goes away"><span aria-hidden="true">#</span></a></h2>
+<p>The show does not need the camera to play. What stops is what looks through it: hands, people, shadows and the recording. A
+film goes on with the last picture until the camera is back.</p>
+<ol>
+<li>Read the camera pill, and point at it.</li>
+<li>For a phone, wake it and open its camera app.</li>
+<li>For a webcam, take the cable out and put it back.</li>
+</ol>
+<p>See <a href="../reference/troubleshooting.html#a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black</a>.</p>
+<h2 id="a-film-or-a-picture-stops">A film or a picture stops <a class="heading-link" href="#a-film-or-a-picture-stops" aria-label="Link to: A film or a picture stops"><span aria-hidden="true">#</span></a></h2>
+<p>The surface keeps its last picture, or shows nothing if it had none. A message on the console says why, and stays until you
+close it. lumap tries a file on this computer again by itself, and the status line says when it is back. The show does not wait. See
+<a href="../design/media.html#content-that-cannot-be-shown">Content that cannot be shown</a>.</p>
+<h2 id="the-computer-restarts">The computer restarts <a class="heading-link" href="#the-computer-restarts" aria-label="Link to: The computer restarts"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Start lumap and open the show.</li>
+<li>If it asks <em>Recover autosave?</em>, press <strong>Recover</strong> to have your unsaved edits back.</li>
+<li>Press <strong>Go live</strong>, then <strong>GO</strong> on the <a class="term" data-term="cue" href="cues.html">cue</a> you want.</li>
+</ol>
+<p>A room can also start by itself with the computer. See <a class="term" data-term="keep-the-room-running" href="../ambient/after-a-restart.html">Keep the room running</a>.</p>
+<p>For a computer that only slept, see <a href="go-live.html#if-the-computer-sleeps">If the computer sleeps</a>.</p>
+<h2 id="make-lumap-restart-itself-sooner">Make lumap restart itself sooner <a class="heading-link" href="#make-lumap-restart-itself-sooner" aria-label="Link to: Make lumap restart itself sooner"><span aria-hidden="true">#</span></a></h2>
+<p>Start it with <code>lumap show show.lumap.toml --restart-on-stall 5</code>. It then starts again after five seconds of standing still,
+outside a live show too.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+            <li><a href="go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a><span>Have the room come back by itself when the computer restarts.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="beat-cut.html"><span>Previous</span>Takes and beat cut</a>
             <a class="next" rel="next" href="../reference/shortcuts.html"><span>Next</span>Keyboard shortcuts</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/when-something-fails.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20something%20fails%20in%20a%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fwhen-something-fails.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/when-something-fails.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20something%20fails%20in%20a%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fwhen-something-fails.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

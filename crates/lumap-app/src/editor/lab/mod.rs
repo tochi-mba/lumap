@@ -19,6 +19,8 @@ pub(crate) mod guard;
 mod images;
 pub(crate) mod lint;
 #[cfg(test)]
+mod live_safety_tests;
+#[cfg(test)]
 mod perf_tests;
 pub(crate) mod photo;
 pub(crate) mod placed;
@@ -54,6 +56,23 @@ const SHOT_TIMEOUT: Duration = Duration::from_secs(5);
 const SHOT_FALLBACK: Duration = Duration::from_secs(3);
 /// How long the camera stays open after a lab photo, for the next one.
 pub(super) const AFTER_PHOTO: Duration = Duration::from_mins(1);
+
+/// Requests that put a picture on a projector and photograph it: a Set up tool left up would be
+/// in the photo, so it comes off first.
+fn takes_the_wall(request: &LabRequest) -> bool {
+    matches!(
+        request,
+        LabRequest::Scan { .. }
+            | LabRequest::Realign
+            | LabRequest::Closeup { .. }
+            | LabRequest::ProjectorCheck { .. }
+            | LabRequest::OutlineCheck { .. }
+            | LabRequest::GlareCheck { .. }
+            | LabRequest::Preview { .. }
+            | LabRequest::PreviewClip { .. }
+            | LabRequest::Proof { .. }
+    )
+}
 
 /// Something a request is waiting for.
 pub(super) enum Wait {
@@ -151,6 +170,9 @@ pub(super) enum Wait {
     },
 }
 
+/// Said when input that still waited was thrown away.
+const QUESTION_CAME_UP: &str =
+    "A phone's question came up for the person at the editor, so the rest was not done: try again.";
 /// Why a scan, a check or a pattern waits while a check has the wall.
 const CHECKING: &str = "A wall check is running: wait for it to finish.";
 
@@ -225,6 +247,16 @@ impl LabCore {
             ctx.add_plugin(plugin::LabPlugin::new(Arc::clone(&self.plugin)));
             ctx.enable_accesskit();
             self.plugin_installed = true;
+        }
+    }
+
+    /// When a person last touched the editor's window. `this_frame` is what its events say; it
+    /// is the answer until the lab feeds the window events of its own among them.
+    pub(crate) fn person_at(&self, this_frame: Option<Instant>) -> Option<Instant> {
+        if self.plugin_installed {
+            self.plugin_state(|s| s.person_at)
+        } else {
+            this_frame
         }
     }
 
@@ -337,6 +369,9 @@ impl LabCore {
             return;
         }
         let busy = self.plugin_state(|s| guard::holds_up(app, s, &pending.request, now));
+        if busy.is_none() && takes_the_wall(&pending.request) {
+            app.editor.exit_tool_stage();
+        }
         if busy.is_some() {
             self.waits.push(Wait::Busy {
                 pending,
@@ -439,9 +474,11 @@ impl LabCore {
                     ));
                     return;
                 }
-                // A minimised editor paints no window, and private media stays redacted when
-                // `share_assistant_media` is off: render through the redacted software pass.
+                // A minimised editor paints no window, private media stays redacted when
+                // `share_assistant_media` is off, and a shared screen's pixels never leave this
+                // computer (there is no switch for them): render through the redacted pass.
                 if !app.editor.share_assistant_media
+                    || drawn::has_screen(&app.editor)
                     || ctx.input(|i| i.viewport().minimized == Some(true))
                 {
                     drawn::answer(app, &id, pending);
@@ -463,6 +500,10 @@ impl LabCore {
                 });
             }
             LabRequest::Ui => {
+                if let Some(why) = drawn::ui_picture_withheld(&app.editor) {
+                    pending.reply(Reply::Error(409, why));
+                    return;
+                }
                 let (tx, rx) = std::sync::mpsc::channel();
                 ctx.request_screenshot(move |img| {
                     let _ = tx.send(img);
@@ -481,6 +522,7 @@ impl LabCore {
             }
             LabRequest::UiInput(event) => {
                 self.ensure_plugin(ctx);
+                plugin::was_refused(ctx);
                 match self.queue_input(&event) {
                     Ok(()) => self.waits.push(Wait::Input { pending }),
                     Err(e) => pending.reply(Reply::Error(404, e)),
@@ -643,6 +685,14 @@ impl LabCore {
                     "lines": lines,
                 })));
             }
+            LabRequest::Why { run } => {
+                // Reading a run back reads and parses its whole file (megabytes after a long
+                // show): never on the frame thread. The thread owns the reply; should it not
+                // start, the dropped request answers the client with a 500.
+                let _ = std::thread::Builder::new()
+                    .name("lumap-why".into())
+                    .spawn(move || pending.reply(crate::logging::read::lab_reply(run.as_deref())));
+            }
             LabRequest::Activity { since } => {
                 pending.reply(activity::activity_reply(&app.panels.lab, since));
             }
@@ -660,22 +710,7 @@ impl LabCore {
                     self.waits.push(w);
                 }
             }
-            LabRequest::SchedulePreview {
-                projector,
-                hour,
-                lock_exposure,
-                seconds,
-            } => {
-                scheduled_preview::handle_request(
-                    &mut self.core.scheduled_previews,
-                    app,
-                    pending,
-                    &projector,
-                    hour,
-                    lock_exposure,
-                    seconds,
-                );
-            }
+            LabRequest::SchedulePreview { .. } => scheduled_preview::refuse(pending),
             LabRequest::PreviewClip {
                 projector,
                 source,
@@ -746,7 +781,10 @@ impl LabCore {
                 UiEvent::Scroll { x, y, dy } => plugin::scroll(egui::pos2(*x, *y), *dy),
             })
         })?;
-        self.plugin_state(|s| s.queue.extend(frames));
+        self.plugin_state(|s| {
+            s.queue.extend(frames);
+            s.dropped = false;
+        });
         Ok(())
     }
 
@@ -811,8 +849,17 @@ impl LabCore {
                 projector,
             } => match rx.try_recv() {
                 Ok(img) => {
-                    if let Some(id) = projector.filter(|_| !app.editor.share_assistant_media) {
-                        drawn::answer(app, &id, pending);
+                    // A screen shared or a picker opened while the screenshot was on its way.
+                    let redact =
+                        !app.editor.share_assistant_media || drawn::has_screen(&app.editor);
+                    if let Some(id) = projector.as_ref().filter(|_| redact) {
+                        drawn::answer(app, id, pending);
+                    } else if let Some(why) = projector
+                        .is_none()
+                        .then(|| drawn::ui_picture_withheld(&app.editor))
+                        .flatten()
+                    {
+                        pending.reply(Reply::Error(409, why));
                     } else {
                         pending.reply(images::color_image_png(&img));
                     }
@@ -844,12 +891,23 @@ impl LabCore {
                     ctx.request_repaint();
                     return Some(Wait::Tree { pending, after });
                 }
+                let tree = drawn::without_titles(&app.editor, tree);
                 pending.reply(Reply::Json(serde_json::json!({ "widgets": tree })));
                 None
             }
             Wait::Input { pending } => {
-                if self.plugin_state(|s| s.queue.is_empty()) {
-                    pending.reply(Reply::Json(serde_json::json!({ "ok": true })));
+                let (done, dropped) = self.plugin_state(|s| {
+                    let known = s.dropped || s.settled_frames > 0;
+                    (s.queue.is_empty() && known, s.dropped)
+                });
+                if done {
+                    pending.reply(if dropped {
+                        Reply::Error(409, QUESTION_CAME_UP.into())
+                    } else if plugin::was_refused(ctx) {
+                        Reply::Error(403, plugin::ONLY_A_PERSON.into())
+                    } else {
+                        Reply::Json(serde_json::json!({ "ok": true }))
+                    });
                     None
                 } else {
                     ctx.request_repaint();

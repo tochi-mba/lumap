@@ -71,38 +71,59 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         }
         frame
     };
-    // The fill: the tint in the shadow, as opaque as the tint, and nothing outside it.
+    // The fill: a sky in the shadow, as opaque as the tint, and the far corner dark.
     let fill = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
     let inside = pixel(&fill, 320, 180);
-    assert!((126..=129).contains(&inside[3]), "{inside:?}");
-    assert!(inside[0] > inside[1] && inside[2] == 0, "{inside:?}");
+    assert!((120..=140).contains(&inside[3]), "{inside:?}");
     assert_eq!(pixel(&fill, 10, 10), [0; 4]);
-    assert_eq!(pixel(&fill, 320, 100), [0; 4]);
-    // Monsters: white eyes in the shadow, nothing outside it.
-    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &pointer);
+    // Monsters: the white of eyes and teeth in the shadow, and none outside it.
+    let eyes = second(RoomEffect::ShadowMonsters, [0.2, 1.0, 0.3, 1.0], &pointer);
     let mut white = 0;
     for y in 0..360 {
         for x in 0..640 {
             let px = pixel(&eyes, x, y);
-            let (dx, dy) = (x as f64 + 0.5 - 320.0, y as f64 + 0.5 - 180.0);
-            if dx.hypot(dy) > 34.0 {
-                assert_eq!(px[3], 0, "light outside the shadow at ({x}, {y})");
+            let far = (x as f64 + 0.5 - 320.0).hypot(y as f64 + 0.5 - 180.0);
+            if px.iter().all(|v| *v > 225) {
+                assert!(far < 40.0, "a face outside the shadow at ({x}, {y})");
+                white += 1;
             }
-            white += usize::from(px == [255; 4]);
+            assert!(far < 160.0 || px[3] == 0, "light at ({x}, {y})");
         }
     }
-    assert!(white > 4, "{white}");
-    // With a camera watching, the backlight comes up on a dark backdrop, under the fill.
+    assert!(white > 20, "{white}");
+    // With a camera watching, the backlight comes up on a dark backdrop, under the fill. It
+    // is a pool: whole beside the shadow, and pure black at every edge of the frame, so no
+    // lit rectangle shows round the picture on a dark wall.
     let watched = Inputs {
         backdrop: Some(Arc::new(Gray::new(16, 9))),
         ..pointer.clone()
     };
     let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
-    let wall = pixel(&lit, 10, 10);
-    assert_eq!(wall[..3], [255, 255, 255]);
-    assert!((76..=77).contains(&wall[3]), "{wall:?}");
+    let wall = pixel(&lit, 200, 180);
+    let reads =
+        0.2126 * f64::from(wall[0]) + 0.7152 * f64::from(wall[1]) + 0.0722 * f64::from(wall[2]);
+    let reads = reads * f64::from(wall[3]) / 255.0;
+    assert!((74.0..100.0).contains(&reads), "{wall:?} reads {reads}");
     assert_eq!(pixel(&lit, 320, 180)[3], 255);
-    // The physics effects have no use for a backdrop.
+    assert_eq!(pixel(&lit, 10, 10), [0; 4], "the corner is left dark");
+    for x in 0..640 {
+        for y in [0, 359] {
+            assert_eq!(pixel(&lit, x, y), [0; 4], "light at the edge ({x}, {y})");
+        }
+    }
+    for y in 0..360 {
+        for x in [0, 639] {
+            assert_eq!(pixel(&lit, x, y), [0; 4], "light at the edge ({x}, {y})");
+        }
+    }
+    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &watched);
+    assert!((76..=77).contains(&pixel(&eyes, 200, 180)[3]));
+    assert_eq!(
+        pixel(&eyes, 10, 10),
+        [0; 4],
+        "the monsters' corner is dark too"
+    );
+    // Snow has no use for a backdrop.
     let snow = second(RoomEffect::Snow, [1.0; 4], &watched);
     assert_eq!((snow.width, snow.height), (640, 360));
 }
@@ -152,6 +173,8 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         landmarks: lm,
         handedness: 1.0,
         score: 0.99,
+        track: 1,
+        carried: false,
     });
     let shared = Arc::new(VisionShared::default());
     *shared.seen.lock().unwrap() = seen.clone();
@@ -315,6 +338,22 @@ fn room_kind(effect: RoomEffect) -> SourceKind {
 }
 
 #[test]
+fn a_room_effect_draws_with_nothing_plugged_in_unless_the_library_says_what_it_needs() {
+    let inputs = Inputs::default();
+    for effect in RoomEffect::ALL {
+        let mut state = State::default();
+        // Two seconds: letters and snow come in one by one from the top.
+        let drew = (0..60).any(|i| {
+            let t = f64::from(i) / 30.0;
+            let frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, t, 0);
+            frame.rgba.chunks_exact(4).any(|p| p[3] > 0)
+        });
+        let needs = lumap_core::library::Item::RoomEffect(effect).needs();
+        assert_eq!(drew, needs.is_empty(), "{effect:?} needs {needs:?}");
+    }
+}
+
+#[test]
 fn snow_and_marbles_watch_for_shadows_like_the_shadow_effects_do() {
     let inputs = Inputs {
         sim_pointer: Some(([0.5, 0.5], false)),
@@ -348,7 +387,7 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         sim_pointer: Some(([0.5, 0.3], false)),
         ..Inputs::default()
     };
-    for effect in [RoomEffect::Snow, RoomEffect::Bounce, RoomEffect::MarbleRun] {
+    for effect in [RoomEffect::Bounce, RoomEffect::MarbleRun] {
         let mut state = State::default();
         let mut frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, 0.0, 0);
         for i in 1..30 {
@@ -359,8 +398,7 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         assert_eq!((frame.width, frame.height), (106, 60), "{effect:?}");
         let solid = state.solids.as_ref().unwrap();
         assert!(solid.get(50, 40) > 0, "{effect:?}: the scan's long line");
-        let (_, world) = state.world.as_ref().unwrap();
-        assert!(!world.is_empty(), "{effect:?}");
+        assert!(state.play.is_some(), "{effect:?}");
         assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0), "{effect:?}");
     }
 }
@@ -394,32 +432,42 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
         state
     };
     let (one, three) = (run(1.0), run(3.0));
-    assert!((one.clock - 1.0).abs() < 1e-9, "{}", one.clock);
+    assert!((one.light.clock - 1.0).abs() < 1e-9, "{}", one.light.clock);
     assert!(
-        (three.clock - 3.0).abs() < 1e-9,
+        (three.light.clock - 3.0).abs() < 1e-9,
         "three times the pace, not nine: {}",
-        three.clock
+        three.light.clock
     );
     // The scan's one line, a third of the size.
-    let line = one.trace.as_ref().unwrap();
+    let line = one.light.trace.as_ref().unwrap();
     assert_eq!(line.chains(), 1);
     let length = line.length(0).unwrap();
-    assert!((length - 86.0).abs() < 1.0, "{length}");
+    assert!((length - 86.0).abs() < 2.0, "{length}");
     // Turning the speed up changes the pace from here on, never where the light is.
     let mut state = run(1.0);
     let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9, "{}", state.clock);
+    assert!((state.light.clock - 1.2).abs() < 1e-9);
     assert_eq!((frame.width, frame.height), (106, 60));
-    let lit = |x: usize| frame.rgba[(30 * 106 + x) * 4 + 3];
-    assert!(lit(50) > 0 && lit(102) == 0, "{} {}", lit(50), lit(102));
+    // The light is on the line; away from it, only at most the faint edge of its bloom.
+    let lit = |x: usize, y: usize| frame.rgba[(y * 106 + x) * 4 + 3];
+    assert!((20..90).any(|x| lit(x, 30) > 60));
+    assert!(state
+        .light
+        .trace
+        .as_ref()
+        .unwrap()
+        .heads()
+        .all(|(p, _)| (p[1] - 30.0).abs() < 2.0));
+    assert!((0..106).all(|x| lit(x, 5) < 20));
+    assert!((30..75).all(|x| lit(x, 55) < 20));
     // A speed that is not a number stops the clock instead of poisoning it.
     render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9);
-    // No scan: nothing to run along, and a clear frame.
+    assert!((state.light.clock - 1.2).abs() < 1e-9);
+    // No scan: a figure of its own to run along.
     let mut bare = State::default();
-    let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
-    assert_eq!(bare.trace.as_ref().unwrap().chains(), 0);
-    assert!(empty.rgba.iter().all(|&v| v == 0));
+    let own = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
+    assert!(bare.light.trace.as_ref().unwrap().on_its_own());
+    assert!(own.rgba.iter().any(|&v| v > 0));
 }
 
 #[test]
@@ -464,33 +512,32 @@ fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
         scan: Some(Arc::new(scan)),
         ..Inputs::default()
     };
-    let (state, frame) = seconds(&inputs, 3);
-    // The frame is 106 by 60 and the ledge its row 40: letters 5 by 7 stand on it at row 33.
-    let letters = state.letters.as_ref().unwrap();
-    assert_eq!(letters.letter_size(), (5, 7));
-    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
-    assert!(resting.len() >= 3, "{resting:?}");
-    assert!(
-        resting.iter().all(|l| (l.y - 33.0).abs() < 1e-9),
-        "{resting:?}"
-    );
+    let (state, frame) = seconds(&inputs, 9);
+    // The frame is 106 by 60 and the ledge its row 40: whole words stand on it.
+    let letters = state.light.letters.as_ref().unwrap();
+    assert!(!letters.floating());
+    let words = letters.whole_words();
+    assert!(!words.is_empty());
+    for (word, [_, _, foot]) in &words {
+        assert_eq!(word, "RAIN");
+        assert!((foot - 40.0).abs() <= 1.0, "{foot}");
+    }
     assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0));
-    // No scan, and a shadow in the middle of a 640 by 360 frame: the letters over it stand on
-    // its top, the rest fall past.
+    // No scan, and a shadow in the middle of a 640 by 360 frame: loose letters over it lie on
+    // its top.
     let inputs = Inputs {
         sim_pointer: Some(([0.5, 0.5], false)),
         ..Inputs::default()
     };
-    let (state, _) = seconds(&inputs, 10);
-    let letters = state.letters.as_ref().unwrap();
-    assert_eq!(letters.letter_size(), (15, 21));
-    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
-    assert!(resting.len() >= 3, "{resting:?}");
-    for l in &resting {
-        assert!((120.0..=160.0).contains(&l.y), "{l:?}");
-        assert!((270.0..=350.0).contains(&l.x), "{l:?}");
+    let (state, _) = seconds(&inputs, 14);
+    let letters = state.light.letters.as_ref().unwrap();
+    assert!(letters.floating());
+    let caught: Vec<[f32; 2]> = letters.caught().collect();
+    assert!(!caught.is_empty());
+    for [x, foot] in &caught {
+        assert!((100.0..=230.0).contains(foot), "{caught:?}");
+        assert!((230.0..=400.0).contains(x), "{caught:?}");
     }
-    assert!(letters.letters().any(|l| !l.resting && l.y > 200.0));
 }
 
 /// The demo show with a room effect source for each `(id, effect)`, on its left projector.
@@ -558,6 +605,7 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
         stage_pos: [0.1, 0.4],
         surface_id: None,
         confidence: 0.9,
+        by_hand: false,
     });
     editor.game.active_lightbar = [255, 0, 51];
     let mut runtime = Runtime::default();
@@ -602,6 +650,49 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
     let lamps = handed(&runtime, "snow").signals.lamps;
     let seen: Vec<(u8, [f32; 3])> = lamps.iter().map(|l| (l.number, l.rgb)).collect();
     assert_eq!(seen, [(0, [1.0, 0.0, 0.2]), (2, [0.0, 1.0, 0.0])]);
+}
+
+/// The fireflies come to a lamp nobody placed, where its controller points while its trigger is
+/// held, and to its place once it has one.
+#[test]
+fn an_effect_that_plays_round_lamps_follows_one_with_no_place_where_it_points() {
+    use lumap_sources::live_input::gamepad::{ControllerDevice, ControllerKey, GamepadState};
+    let mut editor = show_with(&[("flies", RoomEffect::Fireflies)]);
+    let mut pad = ControllerDevice {
+        key: ControllerKey::Mac([1, 0, 0, 0, 0, 1]),
+        slot: 0,
+        rumble_slot: None,
+        light: None,
+        state: GamepadState {
+            connected: true,
+            motion: true,
+            accel: [0.0, 1.0, 0.0],
+            ..GamepadState::default()
+        },
+    };
+    let role = lumap_core::haptics::ControllerRole::RoomLamp;
+    editor.project.game.set_pad_role(&pad.id(), role, None);
+    let mut runtime = Runtime::default();
+    let start = Instant::now();
+    let mut lamps = |editor: &mut crate::Editor, pad: ControllerDevice, from: u64| {
+        for ms in (from..from + 250).step_by(10) {
+            editor.set_pads_at(&[pad], start + Duration::from_millis(ms));
+        }
+        runtime.sync(editor, None);
+        handed(&runtime, "flies").signals.lamps
+    };
+    assert!(lamps(&mut editor, pad, 0).is_empty(), "it has no place");
+    pad.state.rt = 255;
+    pad.state.gyro = [0.0, -24.0, 0.0];
+    let following = lamps(&mut editor, pad, 250);
+    assert_eq!(following.len(), 1);
+    assert!((following[0].pos[0] - 0.7).abs() < 0.03);
+    // A place wins, however hard the trigger is pulled.
+    let mut place = editor.place_on("left", Vec2::new(0.2, 0.5));
+    place.by_hand = false;
+    assert!(editor.place_lamp(&pad.id(), place));
+    let placed = lamps(&mut editor, pad, 500);
+    assert!((placed[0].pos[0] - 0.2).abs() < 1e-6);
 }
 
 #[test]

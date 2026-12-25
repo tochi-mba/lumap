@@ -11,39 +11,91 @@ added: 2026-12-18
 last_tested: ""
 ---
 
+Takes about an hour and a half for all five games at three difficulties, or 20 minutes for one
+game. Two people are better than one. The games flash surfaces in colour (Cool Wall pulses
+amber and red): warn anybody who minds flashing light. Do not look into the projector's lens
+when you walk to a surface.
+
+Nobody has seen these five games on a wall yet. They were written from their rules. This
+sheet is where you say what they are really like.
+
 ## Setup
 
-- Connect the projector to a real room with 3+ mapped surfaces (including at least one large surface to check fill glare and one shelf/ledge if testing scanned ledges).
-- Pair two gamepads (Player 1 and Player 2), attach a webcam for *Steer with the camera*, and route audio to a room speaker (including a higher-latency Bluetooth/room speaker if available for Beat Catch).
-- Open **Interactive -> Game Mode** and run each of the five games at **Chill**, **Normal**, and **Arcade**. Current top-of-file constants to judge against:
+- A real room with three or more fitted surfaces: one large (to see whether a lit surface
+  glares) and, after a scan, a shelf or ledge (for Mote Fetch).
+- Two controllers. A webcam that sees the wall, for *Steer with the camera*. Speakers, and a
+  Bluetooth speaker too if you have one (it plays late, which is what Beat Catch must cope
+  with). A song added to the show's *Music* card.
+- The projector's window open. Open **Interactive**: the **Game Mode** card is in the left rail.
+
+## Steps to try
+
+1. On the **Game Mode** card choose **Echo the Room** and start it. Set *Game difficulty* to
+   *Chill*. Play once alone, then at *Normal* and *Arcade*, then once with two controllers as a
+   relay. *See:* surfaces flash in order, each with its colour and note; the top line says
+   whose turn it is. Can you read the words from across the room?
+2. **Cool Wall**, alone and with two controllers, at each difficulty. *See:* surfaces heat from
+   amber to red; a cool one is always reachable in time. Do the pulses glare on the large
+   surface? Does the controller's light turn red with the heat?
+3. **Paint the Room**, alone against the computer at each difficulty, then with two
+   controllers. *See:* your colour spreads while you stay on a surface; the score at the top
+   is in per cent. Is the brush a sensible size, and can you read the score?
+4. **Beat Catch**, alone and with two controllers. Once with no song (it keeps its own beat),
+   once with the song through the late speaker. *See:* notes fall and cross the gold bar. Do
+   they cross it when you hear the beat?
+5. **Mote Fetch**, alone and taking turns with two controllers. *See:* the ball's arc, how it
+   bounces and rolls on your real ledges, and Mote hopping after it.
+6. Tick *Steer with the camera* on the card. Play **Echo the Room** and **Mote Fetch** with a
+   hand: hold it still on a surface for a second to press. Count the times it presses when
+   you did not mean it, and the times it will not press.
+7. Write it down straight away, while you remember:
+   `python scripts/tryout.py fail room-games-play-on-the-wall --note "..."` (or `pass`).
+
+## What good looks like
+
+- The words on the top line and in the middle are readable from across the room at every
+  moment; a large surface, lit or painted, does not wash the room out.
+- Each difficulty feels fair and different from the other two.
+- Beat Catch's notes cross the gold bar on the beat you hear, with no jump.
+- A hand held still presses reliably, without making you stand like a statue and without
+  pressing as it arrives.
+- Each of the five was played once alone and once with two controllers.
+
+## What a fail looks like, and what to note
+
+- Words you cannot read, a surface that dazzles, a surge nobody could escape, notes that are
+  early or late by ear, a hand that keeps resetting.
+- Note for each: the game, the difficulty, how many played, what you saw in one sentence, and
+  which way to change it (slower, dimmer, wider). A phone film helps most for Beat Catch.
+  The newest log is in `%LOCALAPPDATA%\lumap\logs`.
+
+## Edge cases to poke
+
+- Echo the Room with a hand near the gap between two surfaces: does a small shake break the
+  one-second hold?
+- Echo the Room when a turn starts with your hand already on a surface: it must not press
+  until you move off and back on.
+- Cool Wall in a room whose surfaces are far apart: is there still time to reach a cool one?
+- Beat Catch: change the song in the middle of a round. Notes must keep falling smoothly.
+- Mote Fetch: throw at a steep surface and between ledges; lose the ball and see the streak
+  start again.
+- Switch a controller off in the middle of a round: the game waits and says who is missing.
+- `Escape` stops the game. **Blackout** blacks it out at once.
+
+## Back to normal
+
+- Press **Stop game** on the card (or `Escape`). Untick *Steer with the camera*. Switch the
+  controllers off.
+
+## Where this stands
+
+- Open to-do: `room-games-play-on-the-wall`. It is done when each game was played once and
+  what was seen is written down.
+- For whoever changes the numbers afterwards: they are at the top of each game's file in
+  `crates/lumap-core/src/arcade/`, and were these when this sheet was checked (2026-12-22).
+  Change only what was really seen on the wall.
   - `echo.rs`: `HOLD = 1.0`, `BREATH = 0.9`, `pace` Chill `[0.65, 0.3]`, Normal `[0.45, 0.2]`, Arcade `[0.28, 0.12]`, `fill` via `Table::fill` (`0.22..=0.6`).
   - `cool.rs`: `SHOWN_BY = 0.4`, `REACTION = 0.5`, `STRIKE = 1.2`, `QUICKER = 0.94`, `[base, shortest, extra]` Chill `[4.6, 2.6, 0.0]`, Normal `[3.6, 1.8, 0.0]`, Arcade `[2.8, 1.2, 1.0]`.
   - `paint.rs`: `ROUND_SECONDS = 60.0`, `BRUSH = 0.045`, `SPREAD = 0.16`, `CLAIM = 0.6`, `PATIENCE = 3.0`, computer pace `0.35 / 0.55 / 0.85`, fill `0.75 * Table::fill`.
   - `beat.rs`: `FALL = 4.0`, `QUICK = 2.0`, `LEAST_GAP = 0.33`, `PULL = 6.0`; `reach / window` Chill `0.12 / 0.18`, Normal `0.09 / 0.14`, Arcade `0.07 / 0.1`.
   - `mote.rs`: `HOLD = 1.2`, `STILL = 0.03`, `GRAVITY = 1.6`, `OVER = 0.1`, `RUN = 0.8`, `HOP = 1.3`, `LOST = 1.4`, sway `[each, most]` Chill `[0.0, 0.0]`, Normal `[0.004, 0.05]`, Arcade `[0.008, 0.09]`.
-
-## Steps to try
-
-1. Play **Echo the Room** alone across Chill, Normal, and Arcade, then once with two pads as a relay. Check sequence readability, audio notes, distinct rumble patterns, and whether the top/middle words stay legible over lit surfaces.
-2. Play **Cool Wall** alone and with two pads across all three difficulties. Check surge pacing, late-surge reachability across far surfaces, light-bar heat colour, and whether amber/red pulses feel glaring on big surfaces.
-3. Play **Paint the Room** alone against the computer painter at all three difficulties, then with two pads. Check brush size, paint spread speed, claim threshold (`0.6`), cell fill brightness, and readability of the percentage scoreboard.
-4. Play **Beat Catch** alone and with two pads, both with no song (own beat tick) and with an analysed soundtrack song played through a late speaker (`beat_for_game` consumes `jukebox.heard_place()`). Check whether notes cross the gold bar visually on the heard beat and whether the catch window feels fair at each difficulty.
-5. Play **Mote Fetch** alone and with two pads taking turns at all three difficulties. Check lob arc readability, bounce/roll feel on real ledges and surface tops, Mote hop timing, and aim sway progression.
-6. Enable *Steer with the camera* and try **Echo the Room** (`HOLD = 1.0` s) and **Mote Fetch** (`HOLD = 1.2` s, `STILL = 0.03`) with a tracked hand. Note any accidental resets or misfires.
-7. Log observations with `python scripts/tryout.py fail room-games-play-on-the-wall --note "..."` (or `pass`), and tune only the constants supported by what was actually seen on the wall.
-
-## What good looks like
-
-- Words on the top bar and middle plates are readable from across the room at every phase; large surfaces do not wash out the room when lit or painted.
-- Surge times in Cool Wall, paint spread and AI pace in Paint the Room, and catch windows in Beat Catch feel fair yet distinct across Chill, Normal, and Arcade.
-- Beat Catch notes visibly cross the gold bar in sync with heard speaker beats without jumping.
-- Camera hand hold-to-press completes reliably in both Echo the Room and Mote Fetch without forcing awkward stillness or triggering accidentally on entry.
-- Every one of the five games has been played once alone and once with two pads (all five support two pads).
-
-## Edge cases to poke
-
-- In **Echo the Room**, hold a camera-tracked hand near the edge between two surfaces: unlike Mote Fetch (`STILL = 0.03`), Echo resets its hold timer whenever `Table::under` changes (`here != self.hold.on`). Check whether hand jitter near a gap breaks the 1.0 s hold.
-- In **Echo the Room**, start a turn with Player 1's hand already resting on a surface and verify it does not fire until moved off and back on.
-- In **Cool Wall**, check a room where surfaces sit at opposite ends of a wide stage to verify `least_time()` leaves enough reaction + travel time after all hot surfaces begin heating.
-- In **Beat Catch**, switch songs or scrub mid-round while notes are falling and verify notes keep falling smoothly without teleporting.
-- In **Mote Fetch**, throw at steep surfaces and between ledges to confirm steep tops are skipped when flatter ones exist and lost balls reset the streak cleanly.

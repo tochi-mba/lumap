@@ -10,8 +10,11 @@
 mod cli;
 mod cli_assistant;
 mod cli_help;
+mod cli_logs;
+mod cli_scans;
 mod editor;
 mod logging;
+mod one_lumap;
 mod theme;
 pub use lumap_session::mappings;
 pub(crate) use lumap_session::{autosave, recover, settings, update, watchdog};
@@ -20,9 +23,18 @@ use clap::{FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// What `lumap --version` says. A build with the test sandbox on (one `cargo test` made, or
+/// `--all-features`) keeps its settings in a throwaway folder: it says so, so it never goes to a
+/// rig or into an installer by mistake.
+const VERSION: &str = if lumap_session::folders::TEST_SANDBOX {
+    concat!(env!("CARGO_PKG_VERSION"), " (test sandbox)")
+} else {
+    env!("CARGO_PKG_VERSION")
+};
+
 /// Projection mapping editor and show player.
 #[derive(Debug, Parser)]
-#[command(name = "lumap", version, about, long_about = None)]
+#[command(name = "lumap", version = VERSION, about, long_about = None)]
 #[allow(clippy::struct_excessive_bools)]
 struct Args {
     /// Project file to open in the editor.
@@ -56,6 +68,10 @@ struct Args {
     #[arg(long, hide = true, global = true)]
     resumed_at: Option<u64>,
 
+    /// When it started itself again before that (comma separated), for the cap on restarts.
+    #[arg(long, hide = true, global = true)]
+    resumed_before: Option<String>,
+
     /// The show that was open then.
     #[arg(long, hide = true, global = true)]
     resume_project: Option<PathBuf>,
@@ -71,6 +87,14 @@ struct Args {
     /// The cue that was on the wall then.
     #[arg(long, hide = true, global = true)]
     resume_cue: Option<String>,
+
+    /// Blackout was on then.
+    #[arg(long, hide = true, global = true)]
+    resume_blackout: bool,
+
+    /// Where Master stood then, 0 to 1.
+    #[arg(long, hide = true, global = true)]
+    resume_master: Option<f64>,
 
     /// What lumap was stuck in, when that is why it started again.
     #[arg(long, hide = true, global = true)]
@@ -103,12 +127,14 @@ enum Command {
     },
     /// Render outputs to PNG files without opening a window.
     Render(cli::RenderArgs),
-    /// Check a project file and report problems. Exit code 1 when there are errors.
+    /// Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.
     Validate {
         /// Project file.
         project: PathBuf,
     },
-    /// Rewrite a project file in the current schema.
+    /// Rewrite a project file in the current schema, as lumap opens it, saying what it put right.
+    /// A show that holds a smart home access token, a home address or safety alert sources is not
+    /// written over: give --out, and they stay out of the new file.
     Migrate {
         /// Project file.
         project: PathBuf,
@@ -168,6 +194,8 @@ enum Command {
         no_scans: bool,
     },
     /// Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content.
+    /// A show that holds a smart home access token, a home address or safety alert sources is not
+    /// written over: give --out, and they stay out of the new file.
     ImportMapping {
         /// Target show `.lumap.toml`.
         project: PathBuf,
@@ -179,6 +207,21 @@ enum Command {
     },
     /// List saved room spots in the user library.
     Mappings,
+    /// List the room scans in a show's scan folder that nothing names any more, with their
+    /// sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days; with
+    /// `--delete-old`, delete for good the ones moved there more than 30 days ago.
+    Scans {
+        #[command(flatten)]
+        asked: cli_scans::Asked,
+        /// The show file.
+        project: PathBuf,
+    },
+    /// Read lumap's own logs: why the last run failed, which runs are kept, a report to send.
+    Logs {
+        /// What to do with them.
+        #[command(subcommand)]
+        what: cli_logs::LogsCommand,
+    },
     /// Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
     ExportStage {
         /// Project file.
@@ -189,8 +232,8 @@ enum Command {
         /// Also export baked 16-bit UV warp maps, L8 edge-blend masks, and `LumapBakedWarp.shader`.
         #[arg(long)]
         baked_warp: bool,
-        /// Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP) and
-        /// Godot 4 starter packs.
+        /// Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP),
+        /// Godot 4 and `TouchDesigner` starter packs.
         #[arg(long)]
         complete: bool,
     },
@@ -221,35 +264,100 @@ fn set_tile_aside() {
 }
 
 /// The log's first lines: which lumap this is, where it runs and how it was started.
-fn log_start(log_file: Option<&std::path::Path>) {
+fn log_start(log_file: Option<&std::path::Path>, kind: &str) {
+    // Nothing here asks the system about itself: that takes half a second, and a command
+    // should not wait for it. The app says it from its heartbeat thread (`run.machine`).
+    logging::started(&logging::Started {
+        kind,
+        cpus: std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
+    });
+    // File names, not whole paths: a path names the person, and a log may be sent to someone.
     log::info!(
-        "lumap {} on {} {}, log file {}",
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        log_file.map_or_else(|| "none".into(), |p| p.display().to_string())
+        "log file {}",
+        log_file
+            .and_then(std::path::Path::file_name)
+            .map_or_else(|| "none".into(), |n| n.to_string_lossy().into_owned())
     );
     log::debug!(
         "arguments: {:?}",
-        std::env::args().skip(1).collect::<Vec<_>>()
+        logging::safe_args(std::env::args().skip(1))
     );
+    if lumap_session::folders::TEST_SANDBOX {
+        log::warn!(
+            "this lumap was built with the test sandbox on: its settings and \
+             data live in a throwaway folder, so it is not for a show; build it again with \
+             cargo build -p lumap-app"
+        );
+    }
+}
+
+/// What was open before lumap started itself again, when these arguments say it did.
+fn resumed(args: &Args) -> Option<editor::Resumed> {
+    if let Some(before) = &args.resumed_before {
+        // `recover` reads the times from the arguments again for the cap on restarts.
+        log::info!("lumap started itself again; it also did at {before} (seconds since 1970)");
+    }
+    args.resumed_at.map(|_| editor::Resumed {
+        windows: args.resume_window.clone(),
+        show: args.resume_show,
+        cue: args.resume_cue.clone(),
+        blackout: args.resume_blackout,
+        master: args.resume_master,
+        stuck: args.resume_stuck.clone(),
+    })
+}
+
+/// Runs the editor (or `lumap show`) as the only lumap on this computer, or says one is open
+/// already and closes. The lock is held until the editor returns, and the system lets go of it
+/// however this process ends. A restart that started without it (the lumap before stuck in the
+/// graphics driver) gets it in the same guard once the one before ends.
+fn editor_alone(launch: &editor::Launch) -> anyhow::Result<ExitCode> {
+    let marker = one_lumap::marker();
+    let resumed = launch.resumed.is_some();
+    let Ok(alone) = one_lumap::guard(marker.as_deref(), resumed, one_lumap::RESTART_WAIT) else {
+        let lab = launch.lab.is_some();
+        let with_a_box = one_lumap::asks_with_a_box(lab, launch.start_up, resumed);
+        // A show double-clicked while lumap is open goes to the open one; a start for a show
+        // (`lumap show`) or for the lab is not a double-click.
+        if let Some(project) = launch.project.as_deref().filter(|_| !launch.show && !lab) {
+            let within = lumap_control::hand_over::SEND_WAIT;
+            match one_lumap::hand_to_the_open_one(marker.as_deref(), project, within) {
+                Some(lumap_control::hand_over::Answer::Opened) => {
+                    log::info!("handed the show to the lumap that is open");
+                    return Ok(ExitCode::SUCCESS);
+                }
+                Some(lumap_control::hand_over::Answer::ShowRunning) => {
+                    return Ok(one_lumap::say_show_running(with_a_box));
+                }
+                Some(lumap_control::hand_over::Answer::Busy) => {
+                    return Ok(one_lumap::say_waiting(with_a_box));
+                }
+                Some(lumap_control::hand_over::Answer::Refused) | None => {}
+            }
+        }
+        return Ok(one_lumap::say_already_open(with_a_box));
+    };
+    if !alone.holds() {
+        log::info!("lumap starts without the one-lumap marker for now");
+    }
+    // Kept as long as `alone`: a second start hands its show to this one.
+    let _listening = one_lumap::listen(marker.as_deref());
+    // `alone` lives until the editor returns: the lock, taken now or later, is kept that long.
+    editor::run(launch)
 }
 
 fn main() -> ExitCode {
     let log_file = logging::init();
     set_tile_aside();
-    let args = Args::from_arg_matches(&cli_help::command::<Args>().get_matches())
-        .unwrap_or_else(|e| e.exit());
-    log_start(log_file.as_deref());
-    let resumed = args.resumed_at.map(|_| editor::Resumed {
-        windows: args.resume_window.clone(),
-        show: args.resume_show,
-        cue: args.resume_cue.clone(),
-        stuck: args.resume_stuck.clone(),
-    });
+    let matches = cli_help::command::<Args>().get_matches();
+    let kind = matches.subcommand_name().unwrap_or("editor").to_string();
+    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    log_start(log_file.as_deref(), &kind);
+    lumap_session::state::private_here::use_this_computers_password_store();
+    let resumed = resumed(&args);
     let came_back = resumed.is_some();
     let result = match args.command {
-        None => editor::run(&editor::Launch {
+        None => editor_alone(&editor::Launch {
             project: args.resume_project.clone().or(args.project),
             new_show: args.new_show && !came_back,
             open_show: args.open_show && !came_back,
@@ -268,7 +376,7 @@ fn main() -> ExitCode {
             osc_port,
             restart_on_stall,
             remote_port,
-        }) => editor::run(&editor::Launch {
+        }) => editor_alone(&editor::Launch {
             project: args.resume_project.clone().or(project),
             new_show: false,
             open_show: false,
@@ -304,6 +412,8 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
+        Some(Command::Scans { project, asked }) => cli_scans::run(&project, asked),
+        Some(Command::Logs { what }) => cli_logs::run(&what),
         Some(Command::ExportStage {
             project,
             out,
@@ -317,7 +427,16 @@ fn main() -> ExitCode {
         }) => cli::mcp_companion(&remote, token.as_deref(), &profile),
         Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
-    result.unwrap_or_else(|e| failed(&e))
+    match result {
+        Ok(code) => {
+            logging::ended(None);
+            code
+        }
+        Err(e) => {
+            logging::ended(Some(&format!("{e:#}")));
+            failed(&e)
+        }
+    }
 }
 
 /// Says on the console what went wrong, and what that means to whoever started lumap.
@@ -372,6 +491,99 @@ mod launch_tests {
             Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
         assert_eq!(show.resumed_at, Some(50));
         assert_eq!(show.resume_window, ["wall", "floor"]);
+        // The times of the restarts before, which the cap on restarts counts, parse too, as
+        // the third restart writes them.
+        let quiet = recover::Resume::default();
+        let second = recover::args(&[std::ffi::OsString::from("--new-show")], &quiet, 50);
+        let third = recover::args(&second, &quiet, 200);
+        let args = Args::try_parse_from(std::iter::once("lumap".into()).chain(third)).unwrap();
+        assert_eq!(args.resumed_at, Some(200));
+        assert_eq!(args.resumed_before.as_deref(), Some("50"));
+    }
+
+    /// Values that start with `-` (a cue id, a window id, a Master below zero from a
+    /// hand-edited show) still parse: every value is joined to its flag.
+    #[test]
+    fn a_restart_parses_values_that_start_with_a_dash() {
+        let resume = recover::Resume {
+            project: Some(PathBuf::from("-room.toml")),
+            windows: vec!["-wall".into()],
+            show: true,
+            cue: Some("-c1".into()),
+            blackout: true,
+            master: Some(-0.2),
+            stuck: Some("-x".into()),
+        };
+        let again = recover::args(&[std::ffi::OsString::from("--new-show")], &resume, 50);
+        let args =
+            Args::try_parse_from(std::iter::once(std::ffi::OsString::from("lumap")).chain(again))
+                .unwrap();
+        assert_eq!(args.resumed_at, Some(50));
+        assert_eq!(args.resume_project, Some(PathBuf::from("-room.toml")));
+        assert_eq!(args.resume_window, ["-wall"]);
+        assert_eq!(args.resume_cue.as_deref(), Some("-c1"));
+        assert_eq!(args.resume_stuck.as_deref(), Some("-x"));
+        assert_eq!(args.resume_master, Some(0.0));
+        assert!(args.resume_show && args.resume_blackout && args.new_show);
+        let negative_zero = recover::Resume {
+            master: Some(-0.0),
+            ..recover::Resume::default()
+        };
+        let again = recover::args(&[], &negative_zero, 50);
+        let args =
+            Args::try_parse_from(std::iter::once(std::ffi::OsString::from("lumap")).chain(again))
+                .unwrap();
+        assert_eq!(args.resume_master, Some(0.0));
+    }
+
+    /// A restart in the middle of a show comes back with Blackout and Master as they were
+    /// pressed live, not as the show's file has them.
+    #[test]
+    fn a_restart_mid_show_keeps_blackout_and_master_as_they_were_live() {
+        let start = |file_blackout: bool, resume: &recover::Resume| {
+            let mut project = lumap_core::project::demo_project();
+            project.blackout = file_blackout;
+            project.master = 1.0;
+            let mut editor = editor::Editor::new(project, None);
+            editor.store_cue("first", 0.0);
+            let resume = recover::Resume {
+                show: true,
+                cue: Some(editor.project.cues[0].id.clone()),
+                ..resume.clone()
+            };
+            let again = recover::args(&[], &resume, 50);
+            let args = Args::try_parse_from(
+                std::iter::once(std::ffi::OsString::from("lumap")).chain(again),
+            )
+            .unwrap();
+            let resumed = resumed(&args).unwrap();
+            resumed.go_live(&mut editor);
+            assert!(editor.show_mode);
+            editor
+        };
+        // Blacked out and Master pulled to 20 % live, then stuck: it comes back dark.
+        let dark = recover::Resume {
+            blackout: true,
+            master: Some(0.2),
+            ..recover::Resume::default()
+        };
+        let editor = start(false, &dark);
+        assert!(editor.project.blackout, "the wall came back lit");
+        assert!((editor.project.master - 0.2).abs() < 1e-9);
+        // Blackout was on when it went live (so the autosave has it) and lifted since: it
+        // comes back lit, with the cue on the wall.
+        let lit = recover::Resume {
+            blackout: false,
+            master: Some(0.8),
+            ..recover::Resume::default()
+        };
+        let editor = start(true, &lit);
+        assert!(!editor.project.blackout, "a lifted Blackout came back on");
+        assert!((editor.project.master - 0.8).abs() < 1e-9);
+        assert_eq!(
+            editor.cue_on_the_wall(),
+            Some(editor.project.cues[0].id.as_str())
+        );
     }
 
     #[test]

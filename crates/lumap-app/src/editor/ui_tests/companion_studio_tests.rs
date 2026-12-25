@@ -4,6 +4,7 @@
 use super::companion_tests::studio_tab;
 use super::*;
 use crate::editor::panels::steps::companion_connect::{copy_label, SERVER_TOGGLE};
+use crate::editor::panels::steps::companion_menu::CAMERA_WHEN;
 use crate::editor::panels::steps::companion_rig_ui::{
     RigSlot, RIG_LAYERED, RIG_NONE, RIG_PICKER, RIG_SHEET,
 };
@@ -104,6 +105,16 @@ fn privacy_tiers_set_the_senses_and_talk_now_opens_the_push_to_talk_hub() {
 }
 
 #[test]
+fn the_camera_tick_says_when_a_picture_leaves() {
+    let _settings = settings_guard();
+    let mut h = enabled();
+    studio_tab(&mut h, StudioTab::Voice);
+    assert!(h.query_by_label(CAMERA_WHEN).is_none());
+    click(&mut h, PrivacyTier::Open.label());
+    assert!(h.query_by_label(CAMERA_WHEN).is_some());
+}
+
+#[test]
 fn simple_strictness_moves_both_thresholds_and_studio_shows_them() {
     let _settings = settings_guard();
     let mut h = enabled();
@@ -137,6 +148,18 @@ fn simple_strictness_moves_both_thresholds_and_studio_shows_them() {
     assert!(h
         .query_by_role_and_label(Role::Slider, STRICTNESS)
         .is_some());
+
+    // With both boxes empty the slider sets nothing: its button ticks one, in place.
+    h.state_mut().editor.companion_settings(|c| {
+        c.auto_avoid_blur = false;
+        c.auto_avoid_shadows = false;
+    });
+    settle(&mut h);
+    let fix = "Avoid blurry zones, to set how strict it is";
+    click(&mut h, fix);
+    assert!(h.state().editor.project.companion.auto_avoid_blur);
+    assert!(!h.state().editor.project.companion.auto_avoid_shadows);
+    assert!(h.query_by_label(fix).is_none(), "it is not needed now");
 }
 
 #[test]
@@ -161,6 +184,58 @@ fn connect_ai_runs_the_server_in_place_and_copies_client_set_up() {
     assert!(h.state().editor.status.contains("Claude Desktop"));
     click(&mut h, &copy_label(McpClient::Cursor));
     assert!(h.state().editor.status.contains(McpClient::Cursor.file()));
+    copied_set_up_holds_only_the_chosen_key(&mut h);
     click(&mut h, SERVER_TOGGLE);
     assert!(h.state().editor.remote.is_none());
+}
+
+/// What the next click on `label` puts on the clipboard.
+fn copied_by(h: &mut Harness<'static, LumapApp>, label: &str) -> String {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
+    h.get_by_label(label).click();
+    h.step();
+    h.output()
+        .platform_output
+        .commands
+        .iter()
+        .find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{label} copied nothing"))
+}
+
+/// The copied set-up carries the key of the profile chosen in **What the AI may do**, and never
+/// the phone remote's own token, which gives everything.
+fn copied_set_up_holds_only_the_chosen_key(h: &mut Harness<'static, LumapApp>) {
+    use lumap_control::mcp::McpProfile;
+    let (full, companion, studio) = {
+        let remote = h.state().editor.remote.as_ref().unwrap();
+        (
+            remote.token().to_string(),
+            remote.mcp_token(McpProfile::Companion),
+            remote.mcp_token(McpProfile::Studio),
+        )
+    };
+    for client in McpClient::ALL {
+        let text = copied_by(h, &copy_label(client));
+        assert!(
+            !text.contains(&full),
+            "{client:?} copies the full token: {text}"
+        );
+        assert!(text.contains(&companion), "{client:?}: {text}");
+        assert!(!text.contains(&studio), "{client:?}: {text}");
+    }
+    click(h, "Everything");
+    for client in McpClient::ALL {
+        let text = copied_by(h, &copy_label(client));
+        assert!(
+            !text.contains(&full),
+            "{client:?} copies the full token: {text}"
+        );
+        assert!(text.contains(&studio), "{client:?}: {text}");
+        assert!(!text.contains(&companion), "{client:?}: {text}");
+    }
+    click(h, "Companion only");
 }

@@ -11,10 +11,8 @@ const SLOW_PART: Duration = Duration::from_secs(2);
 impl LumapApp {
     /// Advances the clock, the sources and every controller. Returns the show clock.
     fn tick(&mut self, ctx: &egui::Context, now: Instant) -> f64 {
-        self.editor
-            .sources
-            .set_time(now.duration_since(self.started).as_secs_f64());
-        self.editor.sources.sync(&self.editor.project);
+        self.move_show_clock(now);
+        self.editor.sync_live_sources();
         let optical = self.optical_scan_active();
         self.part("drawing the content");
         if !optical {
@@ -56,6 +54,7 @@ impl LumapApp {
         let clock = self.editor.sources.time();
         self.part("OSC, games and MIDI");
         self.poll_file(ctx);
+        self.poll_handed(ctx);
         self.attach_input_wakes(ctx);
         self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);
@@ -105,18 +104,35 @@ impl LumapApp {
                         .assistant
                         .start_run(&self.editor, &self.settings.assistant, prompt);
                 }
-                lumap_control::web::RemoteCommand::AssistantApprove { id, allow } => {
+                // A card's answer is taken only with who gave it, and only the owner's.
+                answer @ lumap_control::web::RemoteCommand::Asked { .. } => {
+                    let Some((id, allow)) =
+                        lumap_session::state::copilot_card::copilot_card_answer(&answer)
+                    else {
+                        continue;
+                    };
                     if let Some(pending) = &self.live.assistant.pending_approval {
                         if pending.id == id {
                             if allow && pending.uses_photo && !self.settings.assistant.allow_photos
                             {
                                 self.live.assistant.decide_approval(false, live_ro);
                                 self.editor.status = "Blocked photo approval from phone: enable 'Allow sending room photos' on desktop.".into();
-                            } else {
-                                self.live.assistant.decide_approval(allow, live_ro);
+                            } else if let Err(why) = self.live.assistant.decide_approval_from(
+                                allow,
+                                live_ro,
+                                lumap_session::state::copilot_card::YesFrom::Away,
+                            ) {
+                                // One of lumap's own controls: the card waits for the computer.
+                                self.editor.status = why;
+                                self.editor.remote_dirty = true;
                             }
                         }
                     }
+                }
+                // A bare answer cannot say who gave it, so it never answers the card.
+                lumap_control::web::RemoteCommand::AssistantApprove { .. } => {
+                    lumap_session::state::copilot_card::CARD_ANSWER_REFUSED
+                        .clone_into(&mut self.editor.status);
                 }
                 lumap_control::web::RemoteCommand::AssistantStop => {
                     self.live.assistant.stop();
@@ -134,7 +150,7 @@ impl LumapApp {
     /// Says what the frame does from here on (for the freeze log), and logs the part this ends
     /// when it held everything up: a freeze that ends leaves how long it was, and which
     /// content has been slowest to draw.
-    fn part(&self, next: &'static str) {
+    pub(super) fn part(&self, next: &'static str) {
         let (ended, took) = self.heartbeat.doing(next);
         if ended.is_empty() || took < SLOW_PART {
             return;
@@ -177,6 +193,9 @@ impl LumapApp {
         let applied = self.editor.poll_osc();
         if applied > 0 {
             panels::steps::controllers::count_osc(ctx, applied);
+        }
+        // What a frame did not get to runs in the next one, without waiting for more to come.
+        if applied > 0 || self.editor.bus.osc_waiting() > 0 {
             ctx.request_repaint();
         }
         self.editor.game_dev_tick(now);
@@ -191,6 +210,7 @@ impl LumapApp {
         }
         self.size_the_text(ctx);
         crate::theme::appearance(ctx, self.settings.comfortable, self.settings.reduce_motion);
+        self.editor.hold_lights_still(self.settings.reduce_motion);
     }
 
     /// The start page, with the windows it can open.
@@ -213,6 +233,7 @@ impl LumapApp {
                 n.to_string()
             }
         });
+        panels::shell::tool_line(ui, &mut self.editor);
         panels::start_page(
             ui,
             &panels::StartPageCtx {
@@ -235,10 +256,12 @@ impl LumapApp {
                 } else {
                     [false; 3]
                 },
+                party_refused: self.editor.party_refused(),
             },
             &mut self.panels,
             &mut actions,
         );
+        self.web_pages(ctx);
         self.sync_speaker_panel_state();
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
@@ -259,8 +282,9 @@ impl LumapApp {
 
     fn sync_speaker_panel_state(&mut self) {
         self.panels.live_show_active = self.editor.show_mode || self.editor.show_running();
-        self.panels.quiet_hours_active =
-            self.editor.is_focus_active() || self.editor.night_status().active;
+        self.panels.quiet_hours_active = self.editor.is_focus_active()
+            || self.editor.night_status().active
+            || self.editor.is_quiet();
         self.panels.ambient_sound_level = self.editor.project.ambient.sound_level as f32;
     }
 
@@ -293,6 +317,7 @@ impl LumapApp {
             current_output.as_deref(),
             &mut actions,
         );
+        super::windows_back_ui::strip(ui, &mut self.editor);
         let ws = self.panels.workspace;
         let active_hint = self.panels.info_hint.clone().or(post_hint);
         let banner = self.update_banner(now);
@@ -311,6 +336,7 @@ impl LumapApp {
                 workspace: ws,
                 selection: &self.editor.selection,
                 info_hint: active_hint.as_deref(),
+                cpu: self.flight.drawing_on_cpu(),
             },
             &mut actions,
         );
@@ -339,6 +365,7 @@ impl LumapApp {
             panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas);
             panels::steps::content::canvas_drop(ctx, &mut self.editor, &self.canvas);
         }
+        let scan_again = self.live.put_back.said_scan_again(&self.editor);
         panels::golive::sheet(
             ctx,
             &mut self.editor,
@@ -348,10 +375,13 @@ impl LumapApp {
             self.live.drift.as_deref(),
             &self.live.placed_reports,
             self.live.auto_placed.is_some(),
+            &scan_again,
             &self.pace,
             &self.camera,
+            self.flight.drawing_on_cpu(),
             &mut actions,
         );
+        panels::steps::try_hand::window(ctx, &mut self.editor, &mut self.panels);
         panels::looks_wrong::window(
             ctx,
             &mut self.editor,
@@ -368,6 +398,7 @@ impl LumapApp {
             },
             &mut actions,
         );
+        self.web_pages(ctx);
         panels::steps::screens_picker::show_picker_window(
             ctx,
             &mut self.editor,
@@ -393,10 +424,7 @@ impl LumapApp {
         panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, &mut actions, now);
         self.show_wall_sim(ctx, now, &mut actions);
         self.run_actions(actions, ctx);
-        self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
-        if self.drop_hover {
-            panels::drop_overlay(ctx);
-        }
+        panels::file_sheet::ask(ctx, &mut self.editor, &mut self.files.ask);
     }
 
     fn editor_workspace_panels(
@@ -451,6 +479,7 @@ impl LumapApp {
             }
         }
         let revision = self.panels.layout_revision;
+        self.files.canvas = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
@@ -462,6 +491,7 @@ impl LumapApp {
                     actions,
                     ws,
                 );
+                self.files.canvas = (!optical).then(|| ui.available_rect_before_wrap());
                 if optical {
                     let avail = ui.available_rect_before_wrap();
                     self.canvas.last_rect = Some(avail);
@@ -686,40 +716,51 @@ impl LumapApp {
         self.run_actions(actions, ctx);
     }
 
-    /// One frame of the whole application: input, panels, canvas, output windows.
-    pub fn frame(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        self.ensure_themed(&ctx);
-        self.heartbeat.beat();
-        self.part("the show's settings reaching its content");
-        let now = Instant::now();
-        if let Some((level, line)) = self.pace.begin(now, self.editor.show_mode) {
-            log::log!(level, "{line}");
-        }
-        let clock = self.tick(&ctx, now);
-        self.pace.done(pace::Part::Show, Instant::now());
-        self.part("the updater");
-        self.update_tick(now);
-        self.part("the camera, scans, vision and the companion");
-        self.tick_camera(&ctx, now);
-        self.part("the simulator and what the panels are told");
+    /// What the panels show of the camera, the light and the last setlist, as they are now.
+    fn tell_the_panels(&mut self) {
         self.panels.camera_hold = self.live.camera_hold;
         self.panels.camera_busy = self.live.camera_busy;
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.proof_summary = self.live.last_proof.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
+        self.panels.scan_waits = self.review_waits();
         self.panels.light_notice.clone_from(&self.live.light_notice);
         // The last setlist is looked for on the disk only when its path changes.
         if self.panels.last_setlist.path != self.settings.last_setlist {
             self.panels.last_setlist =
                 super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
         }
+    }
+
+    /// One frame of the whole application: input, panels, canvas, output windows.
+    pub fn frame(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.ensure_themed(&ctx);
+        // Before anything takes a key out of the frame, and live as much as while editing.
+        self.note_person_at_the_computer(&ctx);
+        self.heartbeat.beat();
+        self.part("the show's settings reaching its content");
+        let now = Instant::now();
+        if let Some((level, line)) = self.pace.begin(now, self.editor.show_mode) {
+            log::log!(level, "{line}");
+        }
+        self.flight_frame(now);
+        let clock = self.tick(&ctx, now);
+        super::web_page_ui::say_whose_hands(&ctx, &mut self.editor);
+        self.pace.done(pace::Part::Show, Instant::now());
+        self.part("the updater");
+        self.update_tick(now);
+        self.part("the camera, scans, vision and the companion");
+        self.tick_camera(&ctx, now);
+        self.part("the simulator and what the panels are told");
+        self.tell_the_panels();
         self.sync_wall_sim_runtime(now);
         self.part("the Co-Pilot's steps");
         self.tick_copilot(now, clock);
         self.part("the playlist, the journal and autosave");
         self.tick_playlist(now);
+        self.tick_the_party();
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
         self.journal_changes();
@@ -741,17 +782,25 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
+        self.tick_tool(&ctx, now);
         self.editor.stage.says = super::state::wall_says::wall_says(&self.editor, &self.monitors);
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         self.editor.begin_edge_glow();
+        self.party_strip(ui);
         if self.editor.show_mode {
+            // Its thread draws pictures: not during a show.
+            self.panels.versions = None;
             self.live_frame(ui, &ctx, now, clock);
+        } else if self.panels.first_light.is_some() {
+            self.first_light_frame(ui, &ctx, now);
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
         } else {
             self.editor_frame(ui, &ctx, now, clock);
         }
+        self.party_sheets(&ctx);
+        self.file_overlay(&ctx);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
         // The edge pointed at in the library glows on the wall, unless the wall is needed.
@@ -778,11 +827,14 @@ impl LumapApp {
         // Freed with the main window's own pass, once it has been painted.
         self.textures.release(&ctx);
         self.editor.frame_scenes = None;
+        self.flight_pictures(Instant::now());
         self.pace.done(pace::Part::Windows, Instant::now());
         self.part("saving the settings");
+        self.keep_window_phones();
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
+            self.finish_spend();
             self.record_last_night(true);
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -798,7 +850,8 @@ impl LumapApp {
     /// A minimised window is given ten frames a second at most, whatever it asks for, and the
     /// projector windows are drawn inside its frames. So while the editor is minimised the frame
     /// is asked for through a projector's window, which brings the editor's frame with it.
-    fn ask_for_a_frame(&self, ctx: &egui::Context, started: Instant, full_rate: bool) {
+    fn ask_for_a_frame(&mut self, ctx: &egui::Context, started: Instant, full_rate: bool) {
+        self.show_clock.expect_a_frame();
         let eco = self.editor.power.cap_30fps && !self.editor.show_mode && !full_rate;
         let frame = if eco { pace::FRAME_ECO } else { pace::FRAME };
         let wait = pace::next_frame_in(started, Instant::now(), frame);
@@ -836,6 +889,9 @@ impl LumapApp {
         } else if self.live.gamepad.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
+        if !self.panels.home && !self.editor.content_trouble().is_empty() {
+            ctx.request_repaint_after(super::trouble_marks::LOOK_AGAIN);
+        }
         // A camera opens, and is tried again, on a thread of its own, and the hub only hears
         // of it when a frame asks: keep frames coming while one is wanted and not yet running.
         if let Some(soon) = self.camera.look_again(now) {
@@ -862,9 +918,11 @@ impl LumapApp {
             if request == crate::update::Request::Install {
                 self.request(Pending::InstallUpdate);
             } else {
+                let moment = self.update_moment(Instant::now());
                 if let Some(message) = self.updater.request(
                     &mut self.settings.update,
                     request,
+                    moment,
                     crate::update::now_unix(),
                 ) {
                     self.editor.status = message;
@@ -908,6 +966,9 @@ impl LumapApp {
         }
         if actions.review_found {
             self.review_found();
+        }
+        if actions.dress_mapped {
+            self.dress_mapped();
         }
         if actions.show_unreached {
             self.canvas.view = canvas::CanvasView::Projector;

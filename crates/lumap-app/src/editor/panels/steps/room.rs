@@ -8,7 +8,11 @@ use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
+mod apart;
+pub mod moment;
 mod tuning;
+pub use tuning::plays_round_lamps;
+mod wonder_notes;
 
 /// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
 /// projector that has a ready scan, else the first projector in the show.
@@ -56,7 +60,7 @@ pub fn effect_kind(projector: &str, effect: RoomEffect) -> SourceKind {
     SourceKind::Room {
         projector: projector.to_string(),
         effect,
-        color: [1.0, 1.0, 1.0, 1.0],
+        color: effect.default_color(),
         speed: 1.0,
         text: String::new(),
         tuning: lumap_core::project::RoomTuning::default(),
@@ -81,6 +85,11 @@ pub fn apply_room_effect(
                 effect.label()
             )
         }
+    } else if effect == RoomEffect::RoomApart {
+        format!(
+            "{} is live on {projector} with a drawn room: scan the room in Rig to use your own",
+            effect.label()
+        )
     } else {
         format!(
             "{} is live on {projector}: scan the room in Rig so it reacts to real ledges",
@@ -259,7 +268,7 @@ pub fn controls(
             tuning,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);
+            scan_note(ui, editor, projector, Some(*effect), actions);
             show_on_row(ui, editor, id);
             let mut chosen = *effect;
             egui::ComboBox::from_label("Effect")
@@ -271,7 +280,12 @@ pub fn controls(
                 });
             if chosen != *effect {
                 edit_kin(editor, id, true, |k| {
-                    if let SourceKind::Room { effect, .. } = k {
+                    if let SourceKind::Room { effect, color, .. } = k {
+                        // A colour nobody chose goes with its effect; a chosen one stays.
+                        #[allow(clippy::float_cmp)]
+                        if *color == effect.default_color() {
+                            *color = chosen.default_color();
+                        }
                         *effect = chosen;
                     }
                 });
@@ -306,7 +320,9 @@ pub fn controls(
                     }
                 });
             }
-            tint_and_speed(ui, editor, id, *color, *speed);
+            moment::button(ui, editor, id);
+            let tinted = *effect != RoomEffect::RoomApart || apart::tinted(&tuning.apart);
+            tint_and_speed(ui, editor, id, tinted.then_some(*color), *speed);
             tuning::controls(ui, editor, id, *effect, *tuning);
         }
         SourceKind::Paint {
@@ -318,7 +334,7 @@ pub fn controls(
             fade_seconds,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector, false, actions);
+            scan_note(ui, editor, projector, None, actions);
             show_on_row(ui, editor, id);
             let gyro_ok = editor.has_gyro_pad();
             let mut i = *input;
@@ -387,9 +403,9 @@ pub fn controls(
             });
             if ui
                 .button("Clear the paint")
-                .on_hover_text(format!("Also /paint/{id}/clear, or make a fist"))
+                .on_hover_text(format!("Undo brings it back. Also /paint/{id}/clear"))
                 .clicked()
-                && !super::super::super::room::clear_paint(id)
+                && !editor.wipe_paint(&[id.to_string()])
             {
                 editor.problem("The paint is not running yet.");
             }
@@ -399,7 +415,8 @@ pub fn controls(
                         "Draw on the wall with a phone torch, a laser pointer or a glow stick."
                     }
                     PaintInput::Hand => {
-                        "Pinch thumb and finger to draw, open your hand to stop, make a fist to clear."
+                        "Pinch thumb and finger to draw and open your hand to stop. Keep a fist \
+                         closed for a second to clear."
                     }
                     PaintInput::Controller => {
                         "Hold trigger to aim · Release to rest · Click stick to centre"
@@ -412,6 +429,18 @@ pub fn controls(
                 controller_paint_controls(ui, editor);
             }
             if i == PaintInput::Hand {
+                ui.horizontal_wrapped(|ui| super::try_hand::door(ui, state));
+                let mut ring = editor.project.camera.hand_ring_live;
+                let ring_switch = crate::theme::toggle(ui, &mut ring, super::try_hand::RING_LIVE)
+                    .on_hover_text(
+                        "Keep the ring that marks your hand visible on the projector during live \
+                         shows too.",
+                    );
+                if ring_switch.changed() {
+                    editor.edit_named(super::try_hand::RING_LIVE, |p| {
+                        p.camera.hand_ring_live = ring;
+                    });
+                }
                 if let Some(why) = hands_missing() {
                     ui.colored_label(
                         crate::theme::LIVE,
@@ -452,7 +481,7 @@ pub fn controls(
                     }
                 });
             }
-            camera_standby(ui, editor, id);
+            camera_standby(ui, editor, id, device);
         }
         _ => {}
     }
@@ -498,10 +527,19 @@ fn controller_paint_controls(ui: &mut egui::Ui, editor: &mut Editor) {
 /// Under camera content whose camera is not sending pictures: that it is starting, or why it is
 /// away and that it comes back without being asked. The camera opens, and is tried again, on a
 /// thread of its own, so the content is black (or holds its last picture) meanwhile.
-fn camera_standby(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+fn camera_standby(ui: &mut egui::Ui, editor: &mut Editor, id: &str, device: &str) {
+    let key = if device.is_empty() {
+        editor.project.camera.main_camera()
+    } else {
+        device.to_string()
+    };
+    if super::smart_home_calls::camera_notice(ui, editor, &key, id) {
+        return;
+    }
     match editor.sources.standby(id) {
         None => {}
-        Some(lumap_sources::Standby::Starting) => {
+        // Answered a moment ago: it opens now.
+        Some(lumap_sources::Standby::Starting | lumap_sources::Standby::WaitingForYou) => {
             ui.label(
                 RichText::new("Starting the camera. It is black until its picture arrives.").weak(),
             );
@@ -629,8 +667,12 @@ fn drawing_camera(
         return;
     };
     let desk_seen = state.desk_seen.as_ref().or(state.seen.as_ref());
+    let marks = desk_seen.map(|s| state.try_hand.marks(s, true, editor.hands.wiping));
     super::content_features::paint_camera_preview_with_stale_age(
-        ui, texture, stale_secs, desk_seen,
+        ui,
+        texture,
+        stale_secs,
+        desk_seen.zip(marks.as_ref()),
     );
 }
 
@@ -640,11 +682,11 @@ fn scan_note(
     ui: &mut egui::Ui,
     editor: &Editor,
     projector: &str,
-    is_snow: bool,
+    effect: Option<RoomEffect>,
     actions: &mut Actions,
 ) {
-    if editor.scans.get(projector).is_some() {
-        let msg = if is_snow {
+    if let Some(scan) = editor.scans.get(projector) {
+        let msg = if effect == Some(RoomEffect::Snow) {
             format!("Settling on {projector}'s scanned ledges & edges.")
         } else {
             format!("Drawn on {projector}'s scanned wall.")
@@ -653,13 +695,23 @@ fn scan_note(
             crate::theme::pill_tone(ui, "Scan ready", crate::theme::PillTone::Signal);
             ui.label(RichText::new(msg).weak().small());
         });
+        if let Some(lacks) = effect.and_then(|e| wonder_notes::missing(e, &scan)) {
+            ui.label(RichText::new(lacks).small());
+        }
     } else if editor.scans.loading(projector) {
         ui.label(RichText::new("Loading the scan…").weak().small());
     } else {
         ui.horizontal_wrapped(|ui| {
+            let without = if effect == Some(RoomEffect::RoomApart) {
+                "a drawn room comes apart until you scan yours."
+            } else {
+                "falling without ledges."
+            };
             ui.colored_label(
                 crate::theme::LIVE,
-                format!("{projector} has no scan yet - falling without ledges."),
+                effect
+                    .and_then(|e| wonder_notes::no_scan(e, projector))
+                    .unwrap_or_else(|| format!("{projector} has no scan yet - {without}")),
             );
             if ui.small_button("Scan the room").clicked() {
                 actions.scan = Some((crate::editor::scan::Kind::Full, Some(projector.to_string())));
@@ -693,7 +745,7 @@ pub fn library_section(
     let mut clicked = None;
     let room_fx: Vec<RoomEffect> = RoomEffect::ALL
         .into_iter()
-        .filter(|e| matches_query(query, e.label(), &format!("room {}", e.blurb())))
+        .filter(|e| lumap_core::looks::occasions::effect_matches(query, e.label(), e.blurb()))
         .collect();
     let paint_fx: Vec<(PaintInput, &str)> = [
         (PaintInput::Light, "Paint with light"),
@@ -775,24 +827,16 @@ pub fn library_section(
     (shown_any, clicked)
 }
 
-fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4], speed: f32) {
-    let mut c = color;
-    ui.horizontal(|ui| {
-        let label = ui.label("Tint");
-        let cr = ui
-            .color_edit_button_rgba_unmultiplied(&mut c)
-            .labelled_by(label.id);
-        #[allow(clippy::float_cmp)]
-        if cr.changed() && c != color {
-            edit_kin(editor, id, false, |k| {
-                if let SourceKind::Room { color, .. } = k {
-                    *color = c;
-                }
-            });
-        }
-        super::super::finish_drag(editor, &cr);
-        crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
-    });
+fn tint_and_speed(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    color: Option<[f32; 4]>,
+    speed: f32,
+) {
+    if let Some(color) = color {
+        tint(ui, editor, id, color);
+    }
     let mut sp = speed;
     ui.horizontal(|ui| {
         let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Speed"));
@@ -813,142 +857,28 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
     });
 }
 
+/// The colour the effect of source `id` is drawn in.
+fn tint(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4]) {
+    let mut c = color;
+    ui.horizontal(|ui| {
+        let label = ui.label("Tint");
+        let cr = ui
+            .color_edit_button_rgba_unmultiplied(&mut c)
+            .labelled_by(label.id);
+        #[allow(clippy::float_cmp)]
+        if cr.changed() && c != color {
+            edit_kin(editor, id, false, |k| {
+                if let SourceKind::Room { color, .. } = k {
+                    *color = c;
+                }
+            });
+        }
+        super::super::finish_drag(editor, &cr);
+        crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
+    });
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-
-    /// The source a room effect put on `projector` shows, when that fills its frame.
-    fn snow_on(editor: &Editor, projector: &str) -> Option<String> {
-        editor
-            .project
-            .surfaces_for_output(projector)
-            .into_iter()
-            .find(|s| {
-                matches!(
-                    editor.project.source(&s.source).map(|src| &src.kind),
-                    Some(SourceKind::Room { projector: p, effect: RoomEffect::Snow, .. })
-                        if p == projector
-                )
-            })
-            .map(|s| s.source.clone())
-    }
-
-    #[test]
-    fn a_room_effect_from_the_library_covers_every_scanned_projector() {
-        let mut editor = Editor::new(demo_project(), None);
-        for projector in ["left", "right"] {
-            editor
-                .scans
-                .put(lumap_session::scan::leaning_scan(projector));
-        }
-        let surface = apply_room_effect(&mut editor, "left", RoomEffect::Snow).unwrap();
-        assert_eq!(editor.project.surface(&surface).unwrap().output, "left");
-        assert!(editor.status.contains("whole room: 2 projectors"));
-        let (left, right) = (
-            snow_on(&editor, "left").unwrap(),
-            snow_on(&editor, "right").unwrap(),
-        );
-        assert_ne!(left, right, "each projector draws through its own scan");
-        assert_eq!(whole::shown_on(&editor, &left), Some(ShowOn::WholeRoom));
-        assert_eq!(
-            show_on_label(&ShowOn::WholeRoom),
-            "Whole room (every scanned projector)"
-        );
-        assert_eq!(show_on_label(&ShowOn::Projector("left".into())), "left");
-        // An edit in the inspector reaches the whole family, as one step back.
-        edit_kin(&mut editor, &left, true, |k| {
-            if let SourceKind::Room { speed, .. } = k {
-                *speed = 2.0;
-            }
-        });
-        let speed = |editor: &Editor, id: &str| match editor.project.source(id).map(|s| &s.kind) {
-            Some(SourceKind::Room { speed, .. }) => *speed,
-            _ => f32::NAN,
-        };
-        assert!((speed(&editor, &left) - 2.0).abs() < 1e-6);
-        assert!((speed(&editor, &right) - 2.0).abs() < 1e-6);
-        assert_eq!(whole::shown_on(&editor, &right), Some(ShowOn::WholeRoom));
-        assert!(editor.undo());
-        assert!((speed(&editor, &left) - 1.0).abs() < 1e-6);
-        assert!((speed(&editor, &right) - 1.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn with_one_projector_scanned_an_effect_stays_on_it() {
-        let mut editor = Editor::new(demo_project(), None);
-        editor.scans.put(lumap_session::scan::leaning_scan("left"));
-        apply_room_effect(&mut editor, "left", RoomEffect::Snow).unwrap();
-        let left = snow_on(&editor, "left").unwrap();
-        assert!(snow_on(&editor, "right").is_none());
-        assert!(!editor.status.contains("whole room"));
-        assert_eq!(
-            whole::shown_on(&editor, &left),
-            Some(ShowOn::Projector("left".into()))
-        );
-        // A lone source is edited the way it always was.
-        edit_kin(&mut editor, &left, true, |k| {
-            if let SourceKind::Room { speed, .. } = k {
-                *speed = 3.0;
-            }
-        });
-        assert!(matches!(
-            editor.project.source(&left).map(|s| &s.kind),
-            Some(SourceKind::Room { speed, .. }) if (*speed - 3.0).abs() < 1e-6
-        ));
-        assert!(apply_room_effect(&mut editor, "nowhere", RoomEffect::Snow).is_err());
-    }
-
-    #[test]
-    fn controller_paint_explains_when_no_gyro_pad_is_connected() {
-        let mut editor = Editor::new(demo_project(), None);
-        assert!(!editor.has_gyro_pad());
-        let surface = apply_paint_effect(&mut editor, "left", PaintInput::Controller).unwrap();
-        assert_eq!(editor.project.surface(&surface).unwrap().output, "left");
-        assert!(editor.status.contains("PlayStation or gyro-capable"));
-    }
-
-    #[test]
-    fn frozen_drawing_webcam_dims_and_reports_picture_age() {
-        use egui_kittest::kittest::Queryable as _;
-        use lumap_sources::live_input::camera::{CameraBackend, CameraInfo, FakeCamera};
-        use lumap_sources::Frame;
-        use std::sync::Arc;
-
-        let cam = Arc::new(FakeCamera::stepped(
-            vec![CameraInfo::new("Desk Cam", "Desk Cam")],
-            Arc::new(|n| Frame::solid(32, 18, [100 + (n % 50) as u8, 120, 140, 255])),
-        ));
-        let mut hub = crate::editor::camera::fakes::listed(CameraHub::new(
-            Arc::clone(&cam) as Arc<dyn CameraBackend>
-        ));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while hub.stream("Desk Cam").is_none() {
-            assert!(std::time::Instant::now() < deadline, "camera did not open");
-            hub.ensure("Desk Cam", std::time::Instant::now());
-            hub.tick();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        cam.advance();
-        hub.ensure("Desk Cam", std::time::Instant::now());
-        let ed = Editor::new(demo_project(), None);
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(360.0, 420.0))
-            .build_ui_state(
-                |ui, (ed, cam_hub, st): &mut (Editor, CameraHub, PanelState)| {
-                    if ui.ctx().cumulative_frame_nr() == 0 {
-                        crate::theme::apply(ui.ctx());
-                        return ui.ctx().request_repaint();
-                    }
-                    drawing_camera(ui, ed, cam_hub, st);
-                },
-                (ed, hub, PanelState::default()),
-            );
-        h.input_mut().time = Some(1.0);
-        h.step();
-        h.input_mut().time = Some(13.0);
-        h.step();
-        assert!(h.query_by_label("This picture is 12 s old").is_some());
-    }
-}
+#[path = "room_tests.rs"]
+mod tests;

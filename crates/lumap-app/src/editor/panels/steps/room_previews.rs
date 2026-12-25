@@ -9,7 +9,7 @@ use eframe::egui::{Color32, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
 use lumap_core::project::{RoomEffect, ScanLayer};
 
 /// A tile's drawing: the shapes it adds inside `img`.
-type Draw = fn(Rect, &mut Vec<Shape>);
+pub type Draw = fn(Rect, &mut Vec<Shape>);
 
 /// The effects with a drawing of their own.
 const OWN: &[(RoomEffect, Draw)] = &[
@@ -24,6 +24,8 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomArcs, arcs),
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
+    (RoomEffect::ChristmasRoom, christmas),
+    (RoomEffect::RoomApart, comes_apart),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -45,23 +47,26 @@ pub fn shapes(img: Rect, effect: RoomEffect) -> Vec<Shape> {
     ];
     match OWN.iter().find(|(e, _)| *e == effect) {
         Some((_, draw)) => draw(img, &mut out),
-        None => generic(img, effect, &mut out),
+        None => match super::wonder_previews::drawing(effect) {
+            Some(draw) => draw(img, &mut out),
+            None => generic(img, effect, &mut out),
+        },
     }
     out
 }
 
 /// A point `(dx, dy)` of the picture's size away from its middle.
-fn at(img: Rect, dx: f32, dy: f32) -> Pos2 {
+pub fn at(img: Rect, dx: f32, dy: f32) -> Pos2 {
     let c = img.center();
     Pos2::new(c.x + img.width() * dx, c.y + img.height() * dy)
 }
 
-fn line(a: Pos2, b: Pos2, width: f32, color: Color32) -> Shape {
+pub fn line(a: Pos2, b: Pos2, width: f32, color: Color32) -> Shape {
     Shape::line_segment([a, b], Stroke::new(width, color))
 }
 
 /// A floor line along the bottom of the picture.
-fn floor(img: Rect, width: f32, color: Color32) -> Shape {
+pub fn floor(img: Rect, width: f32, color: Color32) -> Shape {
     line(
         Pos2::new(img.left() + 6.0, img.bottom() - 7.0),
         Pos2::new(img.right() - 6.0, img.bottom() - 7.0),
@@ -336,6 +341,72 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// A tree with a star and lights, and a string of lights hanging in a bow over it.
+fn christmas(img: Rect, out: &mut Vec<Shape>) {
+    let green = crate::theme::SIGNAL.linear_multiply(0.45);
+    for (top, low, half) in [(-0.24, 0.0, 0.08), (-0.1, 0.16, 0.12), (0.04, 0.34, 0.16)] {
+        out.push(Shape::convex_polygon(
+            vec![at(img, 0.0, top), at(img, half, low), at(img, -half, low)],
+            green,
+            Stroke::NONE,
+        ));
+    }
+    out.push(Shape::circle_filled(
+        at(img, 0.0, -0.27),
+        2.6,
+        crate::theme::TEXT,
+    ));
+    for (x, y) in [(-0.03, -0.04), (0.05, 0.08), (-0.07, 0.13), (0.02, 0.24)] {
+        out.push(Shape::circle_filled(
+            at(img, x, y),
+            1.4,
+            crate::theme::WARNING,
+        ));
+    }
+    for side in [-1.0, 1.0] {
+        let bow = |i: u8| {
+            let t = f32::from(i) / 5.0;
+            at(img, side * (0.08 + 0.34 * t), -0.36 + 0.56 * t * (1.0 - t))
+        };
+        out.push(Shape::line(
+            (0..=5).map(bow).collect(),
+            Stroke::new(0.8, crate::theme::MUTED),
+        ));
+        for i in 1..=5 {
+            out.push(Shape::circle_filled(bow(i), 1.5, crate::theme::WARNING));
+        }
+    }
+}
+
+/// A shelf and a frame in dots, the right of them coming off the wall in a curl.
+fn comes_apart(img: Rect, out: &mut Vec<Shape>) {
+    let mut dot = |x: f32, y: f32, r: f32, color: Color32| {
+        out.push(Shape::circle_filled(at(img, x, y), r, color));
+    };
+    for i in 0..22 {
+        let t = i as f32 / 21.0;
+        // How far it has come off: nothing at the left, all the way at the right.
+        let off = (t - 0.35).max(0.0) / 0.65;
+        let (turn, r) = (off * 5.0, 1.0 + 1.6 * off * off);
+        let color = if off > 0.0 && i % 3 != 0 {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::TEXT
+        };
+        let x = -0.4 + 0.74 * t;
+        dot(x, 0.22 - 0.42 * off * off + 0.05 * turn.sin(), r, color);
+        if i < 8 {
+            // The frame over the shelf, still in its place.
+            let (across, down) = (i % 4, i / 4);
+            let y = -0.28 + 0.26 * down as f32;
+            dot(-0.36 + 0.07 * across as f32, y, 1.0, crate::theme::TEXT);
+        }
+    }
+    for (x, y, r) in [(0.36, -0.3, 1.5), (0.2, -0.32, 1.1), (0.3, 0.02, 1.9)] {
+        dot(x, y, r, crate::theme::INFO);
+    }
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -394,6 +465,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::ChristmasRoom,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }

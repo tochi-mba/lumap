@@ -45,7 +45,7 @@ fn reading(percent: u8, plugged: bool, wifi: bool) -> Reading {
         laptop: Some(Power { percent, plugged }),
         wifi: Some(Wifi {
             connected: wifi,
-            signal: 80,
+            signal: Some(80),
             mbps: None,
             ssid: None,
         }),
@@ -724,13 +724,16 @@ mod smart_home_hook_tests {
         });
 
         let mut e = Editor::new(demo_project(), None);
-        e.add_smart_home_target(SmartHomeTarget {
+        let computer = tempfile::tempdir().unwrap();
+        e.use_this_computer_in(computer.path());
+        e.add_typed_smart_home_target(SmartHomeTarget {
             id: "ha_main".into(),
             name: "Home Assistant".into(),
             url: format!("http://127.0.0.1:{port}"),
-            bearer_token: "ha-tok".into(),
+            bearer_token: String::new(),
             is_home_assistant: true,
         });
+        assert!(e.keep_smart_home_token("ha_main", "ha-tok"));
         e.add_rule(Rule {
             id: "call_ha".into(),
             name: "Turn off lights".into(),
@@ -745,6 +748,7 @@ mod smart_home_hook_tests {
             }],
             cooldown_seconds: 0.0,
         });
+        assert!(e.allow_call(&e.show_calls()[0].clone()));
 
         let count = e.dispatch_notification(Notification::new("show", "Movie", ""), 5.0);
         assert_eq!(count, 1);
@@ -761,4 +765,227 @@ mod smart_home_hook_tests {
         }
         assert!(e.rules.webhook_status["ha_main"].0);
     }
+
+    #[test]
+    fn a_new_inbound_hook_has_a_secret_and_one_without_never_fires() {
+        use lumap_control::web::RemoteCommand;
+        let mut e = Editor::new(demo_project(), None);
+        let id = e
+            .add_inbound_hook(InboundHookConfig {
+                id: "doorbell".into(),
+                name: "Doorbell".into(),
+                secret: String::new(),
+            })
+            .unwrap();
+        let made = e.project.smart_home.inbound_hook(&id).unwrap().clone();
+        assert!(made.secret.len() >= 32, "a new hook gets a random secret");
+        let knock = |secret: Option<&str>| RemoteCommand::InboundHook {
+            hook_id: id.clone(),
+            secret: secret.map(str::to_string),
+            payload_json: "{}".into(),
+        };
+        assert!(e.run_remote_command(knock(None), 1.0).is_err());
+        assert!(e.run_remote_command(knock(Some("anything")), 1.0).is_err());
+        assert!(e.run_remote_command(knock(Some(&made.secret)), 1.0).is_ok());
+
+        // A hook saved before this change with no secret answers nobody, and says why.
+        e.project.smart_home.inbound_hooks[0].secret = String::new();
+        let why = e
+            .run_remote_command(knock(Some("anything")), 2.0)
+            .unwrap_err();
+        assert!(why.contains("no secret"), "{why}");
+        assert_eq!(e.status, why, "the person at the computer sees why");
+        assert!(e.run_remote_command(knock(None), 2.0).is_err());
+    }
+}
+
+/// A rule that hides the demo's logo surface whenever any notification comes.
+fn hide_logo() -> Rule {
+    let mut r = doer(
+        "hide",
+        vec![RuleAction::ShowSurface {
+            surface: "logo".into(),
+            visible: false,
+        }],
+    );
+    r.name = "Hide the logo".into();
+    r
+}
+
+fn logo_visible(e: &Editor) -> bool {
+    e.project.surface("logo").unwrap().visible
+}
+
+#[test]
+fn a_rule_firing_by_itself_while_editing_is_one_named_undo_step() {
+    let mut e = Editor::new(demo_project(), None);
+    e.add_rule(hide_logo());
+    e.dirty = false;
+    let steps = e.history.undo_len();
+
+    let n = e.dispatch_notification(Notification::new("doorbell", "Door", ""), 1.0);
+    assert_eq!(n, 1);
+    assert!(!logo_visible(&e));
+    assert_eq!(e.history.undo_len(), steps + 1, "one step for the firing");
+    assert_eq!(e.history.undo_label(), Some("Automation: Hide the logo"));
+    assert!(e.dirty, "the saved show changed");
+
+    // The person's next edit is a step of its own, after the automation's.
+    let master = e.project.master;
+    assert!(e.set_param("/show/master", ParamValue::Number(0.3)));
+    e.commit();
+    assert_eq!(e.history.undo_len(), steps + 2);
+    assert!(e.undo());
+    assert!((e.project.master - master).abs() < 1e-9);
+    assert!(
+        !logo_visible(&e),
+        "undoing the person's edit leaves the rule's"
+    );
+    assert!(e.undo());
+    assert!(logo_visible(&e), "Undo takes the automation away");
+    assert!(e.redo());
+    assert!(!logo_visible(&e));
+}
+
+#[test]
+fn a_rule_that_changes_nothing_leaves_no_step_and_no_unsaved_change() {
+    let mut e = Editor::new(demo_project(), None);
+    e.add_rule(hide_logo());
+    e.dispatch_notification(Notification::new("doorbell", "Door", ""), 1.0);
+    e.dirty = false;
+    let steps = e.history.undo_len();
+    // Already hidden: the second firing moves nothing.
+    e.dispatch_notification(Notification::new("doorbell", "Door", ""), 2.0);
+    assert!(fired(&e, "hide"));
+    assert_eq!(e.history.undo_len(), steps);
+    assert!(!e.dirty);
+}
+
+#[test]
+fn rules_firing_while_live_move_values_without_flooding_undo_or_marking_the_show_changed() {
+    let mut e = Editor::new(demo_project(), None);
+    let on_topic = |mut r: Rule, topic: &str| {
+        r.trigger = RuleTrigger::Notification {
+            topic: topic.into(),
+        };
+        r
+    };
+    e.add_rule(on_topic(hide_logo(), "night"));
+    let mut show = on_topic(hide_logo(), "day");
+    show.id = "show".into();
+    show.actions = vec![RuleAction::ShowSurface {
+        surface: "logo".into(),
+        visible: true,
+    }];
+    e.add_rule(show);
+    e.dirty = false;
+    e.enter_show_mode();
+    let (steps, recorded) = (e.history.undo_len(), e.history.recorded());
+    for i in 0..50 {
+        let topic = if i % 2 == 0 { "night" } else { "day" };
+        e.dispatch_notification(Notification::new(topic, "Clock", ""), f64::from(i));
+        assert_eq!(
+            logo_visible(&e),
+            i % 2 == 1,
+            "the rule moved the live value"
+        );
+    }
+    assert!(fired(&e, "hide") && fired(&e, "show"));
+    assert_eq!(e.history.undo_len(), steps, "no step for live values");
+    assert_eq!(e.history.recorded(), recorded);
+    assert!(!e.dirty, "live values are not a change to the show");
+}
+
+#[test]
+fn a_rules_projector_value_while_live_is_not_written_into_the_show_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = Editor::new(demo_project(), None);
+    e.path = Some(dir.path().join("show.lumap.toml"));
+    e.add_rule(doer(
+        "dim",
+        vec![RuleAction::Param {
+            address: "/output/left/brightness".into(),
+            value: ParamValue::Number(0.4),
+        }],
+    ));
+    e.enter_show_mode();
+    e.dispatch_notification(Notification::new("doorbell", "Door", ""), 1.0);
+    assert!(fired(&e, "dim"));
+    assert!(e
+        .rules
+        .engine
+        .trace("dim")
+        .unwrap()
+        .line(1.0)
+        .starts_with("Fired"));
+    assert!(
+        !e.kept.waiting(),
+        "a rule's value is not kept like a person's"
+    );
+}
+
+#[test]
+fn a_rules_atmosphere_while_live_is_one_automation_step() {
+    let mut e = Editor::new(demo_project(), None);
+    e.project.ambient.pieces.clear();
+    let mut calm = doer(
+        "calm",
+        vec![
+            RuleAction::AmbientPreset {
+                preset: "calm night".into(),
+            },
+            RuleAction::ShowSurface {
+                surface: "logo".into(),
+                visible: false,
+            },
+        ],
+    );
+    calm.name = "Calm evening".into();
+    e.add_rule(calm);
+    e.enter_show_mode();
+    assert!(e.wall_can_be_borrowed());
+    let steps = e.history.undo_len();
+    e.dispatch_notification(Notification::new("doorbell", "Door", ""), 1.0);
+    assert!(
+        !e.project.ambient.pieces.is_empty(),
+        "the atmosphere went up"
+    );
+    assert_eq!(
+        e.history.undo_len(),
+        steps + 1,
+        "one step, however many changes"
+    );
+    assert_eq!(e.history.undo_label(), Some("Automation: Calm evening"));
+    e.exit_show_mode();
+    assert!(e.undo());
+    assert!(e.project.ambient.pieces.is_empty());
+    assert!(logo_visible(&e));
+}
+
+#[test]
+fn a_held_rule_ending_while_editing_is_its_own_named_step() {
+    let mut e = Editor::new(demo_project(), None);
+    let mut r = hide_logo();
+    r.set_end_policy(RuleEnd::ForMinutes { minutes: 1 });
+    e.add_rule(r);
+    e.dispatch_notification(Notification::new("doorbell", "Door", ""), 1.0);
+    assert!(e.rules.held.is_holding("hide"));
+    // An edit of the person's comes between (with none, the end folds into the firing).
+    assert!(e.set_param("/show/master", ParamValue::Number(0.3)));
+    e.commit();
+    let steps = e.history.undo_len();
+    e.tick_rule_watches(70.0);
+    assert!(!e.rules.held.is_holding("hide"));
+    assert!(logo_visible(&e), "the hold put the logo back");
+    assert_eq!(e.history.undo_len(), steps + 1);
+    assert_eq!(
+        e.history.undo_label(),
+        Some("Automation ended: Hide the logo")
+    );
+    assert!(e.undo());
+    assert!(!logo_visible(&e));
+    assert!(
+        !e.rules.held.is_holding("hide"),
+        "Undo changes the show, not what the rules hold"
+    );
 }

@@ -6,6 +6,7 @@
 
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
+use lumap_session::state::dropped::{Place, Several};
 use std::path::{Path, PathBuf};
 
 /// One curated in-house loop entry in `assets/library/`.
@@ -123,7 +124,7 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, query: &str) -> bool {
     crate::theme::section_header(ui, "Included VJ loops");
     ui.label(
         RichText::new(
-            "Original 3D loops over black included with lumap. Click to add to the show.",
+            "Original 3D loops over black included with lumap. Click to put one on the selected surface.",
         )
         .weak()
         .small(),
@@ -135,7 +136,11 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, query: &str) -> bool {
                 .on_hover_text(item.blurb);
             btn.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, item.title));
             if btn.clicked() {
-                editor.add_files(std::slice::from_ref(&item.path));
+                editor.put_files(
+                    std::slice::from_ref(&item.path),
+                    &Place::Selected,
+                    Several::OneAfterAnother,
+                );
             }
         }
     });

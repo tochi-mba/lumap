@@ -48,12 +48,22 @@ const PRESS: &str = "nothing, or 1; 0 is ignored";
 
 /// What lumap answers on its OSC port, grouped by the first part of the address.
 pub const OSC_ADDRESSES: &[Osc] = &[
-    command("/cue/go", "GO the next cue", "nothing", "/cue/go"),
-    command("/cue/<id>/go", "GO one cue", "nothing", "/cue/opening/go"),
+    command(
+        "/cue/go",
+        "GO the next cue",
+        "nothing, or 1; 0 is ignored",
+        "/cue/go",
+    ),
+    command(
+        "/cue/<id>/go",
+        "GO one cue",
+        "nothing, or 1; 0 is ignored",
+        "/cue/opening/go",
+    ),
     command(
         "/cue/back",
         "Back to the cue before",
-        "nothing",
+        "nothing, or 1; 0 is ignored",
         "/cue/back",
     ),
     command(
@@ -95,7 +105,18 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "Seconds a doubled GO is ignored",
         "/show/go_guard 0.5",
     ),
+    command(
+        "/show/moment",
+        "Every room effect on the wall does its big moment now",
+        PRESS,
+        "/show/moment 1",
+    ),
     value("/music/volume", "How loud the songs are", "/music/volume 0.7"),
+    value(
+        "/music/outside",
+        "Move the music looks with music other apps play",
+        "/music/outside 1",
+    ),
     command(
         "/record/start",
         "Record the show through the camera",
@@ -152,10 +173,73 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/night 1",
     ),
     command(
+        "/ambient/quiet",
+        "0 lifts the quiet hours for tonight, 1 keeps them again",
+        "0 or 1",
+        "/ambient/quiet 0",
+    ),
+    command(
+        "/ambient/friends",
+        "1 says friends are here: only names of apps on the wall; only a person at the computer \
+         or on the phone turns it off",
+        "1",
+        "/ambient/friends 1",
+    ),
+    command(
         "/ambient/follower/pin",
         "Pin all follower screens onto their current wall, or unpin to resume following",
         "0 or 1",
         "/ambient/follower/pin 1",
+    ),
+    command(
+        "/ambient/follower/<id>/pin",
+        "Pin one follower screen onto its current wall, or unpin it",
+        "0 or 1; nothing toggles",
+        "/ambient/follower/reading/pin 1",
+    ),
+    command(
+        "/ambient/follower/zone",
+        "Switch the follower screens to a zone's layout, or leave it",
+        "a zone's name; empty or 0 leaves",
+        "/ambient/follower/zone \"desk\"",
+    ),
+    command(
+        "/ambient/focus",
+        "Focus / Do Not Disturb on or off",
+        "0 or 1; nothing toggles",
+        "/ambient/focus 1",
+    ),
+    command(
+        "/ambient/path_light",
+        "Start the night Path Light glow; 0 ends it",
+        "1 or 0",
+        "/ambient/path_light 1",
+    ),
+    command(
+        "/ambient/last_light/wake",
+        "When Last Light is all the way up in the morning; anything but a number turns it off",
+        "minutes after midnight, 0 to 1439",
+        "/ambient/last_light/wake 420",
+    ),
+    value(
+        "/ambient/last_light/bedtime",
+        "When Last Light is dark, in minutes after midnight; turns Real sunset off",
+        "/ambient/last_light/bedtime 1380",
+    ),
+    value(
+        "/ambient/last_light/real_sunset",
+        "Last Light starts to go down when the sun sets outside",
+        "/ambient/last_light/real_sunset 1",
+    ),
+    value(
+        "/ambient/last_light/takes",
+        "How many minutes Last Light takes to go down, and to come up",
+        "/ambient/last_light/takes 30",
+    ),
+    value(
+        "/ambient/last_light/glow",
+        "How bright its night glow is, in percent",
+        "/ambient/last_light/glow 12",
     ),
     command(
         "/ambient/grab",
@@ -267,6 +351,21 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/surface/wall/crop/h 0.5",
     ),
     value(
+        "/surface/<id>/fit",
+        "The picture's shape: 0 is Stretch, 1 is Fill, 2 is Whole picture, and between them it is part way",
+        "/surface/wall/fit 1",
+    ),
+    value(
+        "/surface/<id>/focus/x",
+        "The point Fill keeps in view, across the picture",
+        "/surface/wall/focus/x 0.5",
+    ),
+    value(
+        "/surface/<id>/focus/y",
+        "The same point, down the picture",
+        "/surface/wall/focus/y 0.42",
+    ),
+    value(
         "/output/<id>/enabled",
         "A projector on or off in the show",
         "/output/left/enabled 1",
@@ -334,9 +433,15 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/source/<id>/restart",
-        "A film from its start",
+        "A film from its start; a look with a beginning starts again",
         "nothing, or any value",
         "/source/clip/restart",
+    ),
+    command(
+        "/source/<id>/moment",
+        "A room effect does its big moment now",
+        PRESS,
+        "/source/arcs/moment 1",
     ),
     value(
         "/source/<id>/audio_reactive",
@@ -347,6 +452,31 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/source/<id>/beats_per_cycle",
         "A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed",
         "/source/look/beats_per_cycle 4",
+    ),
+    value(
+        "/source/<id>/dial",
+        "A look with a dial of its own sets it, such as how many stars the night sky has",
+        "/source/sky/dial 0.75",
+    ),
+    value(
+        "/source/<id>/brightness",
+        "How bright a light looks",
+        "/source/lamplight/brightness 0.4",
+    ),
+    value(
+        "/source/<id>/warmth",
+        "How warm a light burns, in kelvin; lower is redder",
+        "/source/lamplight/warmth 2200",
+    ),
+    value(
+        "/source/<id>/softness",
+        "How gently a light fades",
+        "/source/lamplight/softness 0.7",
+    ),
+    value(
+        "/source/<id>/match_controllers",
+        "The controllers glow as this light does",
+        "/source/lamplight/match_controllers 1",
     ),
     command(
         "/paint/<id>/clear",
@@ -386,6 +516,12 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "A game's answer to `/lumap/hello`: it hears lumap",
         "1",
         "/game/hello 1",
+    ),
+    command(
+        "/game/sound/place",
+        "Play a game sound from a place in the room on the room's speakers",
+        "text: sound, x, y (0 to 1) and gain",
+        "/game/sound/place \"brick 0.2 0.5 1\"",
     ),
     command(
         "/game/lightbar",
@@ -435,6 +571,24 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/lightbar/effect",
         "How it moves: solid, breathe, candle or pulse",
         "/lightbar/effect candle",
+    ),
+    command(
+        "/tool_stage/button",
+        "Take the Set up tool off the wall",
+        "back",
+        "/tool_stage/button back",
+    ),
+    command(
+        "/lumap/stage/audio/sfx_at",
+        "Play a game sound from a point on a surface; lumap answers the game with `/lumap/stage/audio/mix`",
+        "text: sound, surface, u, v (0 to 1), then volume and pitch if you like",
+        "/lumap/stage/audio/sfx_at \"brick wall 0.5 0.5\"",
+    ),
+    command(
+        "/lumap/stage/audio/emitter_pos",
+        "Say where a sound of the game is in the room; lumap answers the game with its mix",
+        "text: id, x, y, z, then radius if you like",
+        "/lumap/stage/audio/emitter_pos \"engine 1.0 0.5 2.0\"",
     ),
     command(
         "/notify",
@@ -508,13 +662,13 @@ pub const VISION_OSC: &[Osc] = &[
     ),
     command(
         "/lumap/stage/touch/<id>",
-        "Wall touch on the stage from dwell buttons, shadow touch, two-camera touch or a depth bridge",
+        "Somebody staying in a camera zone, sent as a touch at the middle of the stage (x and y are 0.5)",
         "x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released)",
-        "/lumap/stage/touch/wall 0.50 0.40 0.015 1",
+        "/lumap/stage/touch/door 0.50 0.50 0.8 1",
     ),
     command(
         "/lumap/stage/viewer/0",
-        "Smoothed viewer eye position and head aim on the stage",
+        "Planned, not sent yet: a viewer's eye position and head aim from a depth sensor",
         "x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)",
         "/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1",
     ),
@@ -523,6 +677,24 @@ pub const VISION_OSC: &[Osc] = &[
         "Gyro controller pointer n (0 to 7) on the stage with trigger state and player lightbar colour",
         "x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1)",
         "/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17",
+    ),
+    command(
+        "/lumap/stage/audio/beat",
+        "The beat of the song that plays, when lumap has listened to that song",
+        "1 on the beat, down to 0 in a quarter of a second",
+        "/lumap/stage/audio/beat 0.8",
+    ),
+    command(
+        "/lumap/stage/audio/energy",
+        "How loud the show's songs or the ambient sound are now",
+        "0 to 1",
+        "/lumap/stage/audio/energy 0.6",
+    ),
+    command(
+        "/lumap/stage/audio/bands",
+        "How loud the low, middle and high notes are now",
+        "low, middle, high, each 0 to 1",
+        "/lumap/stage/audio/bands 0.8 0.5 0.3",
     ),
     command(
         "/lumap/player/<seat>/here",
@@ -568,7 +740,7 @@ pub const VISION_OSC: &[Osc] = &[
     ),
     command(
         "/lumap/stage/body/<id>/joint/<idx>",
-        "External depth-bridge 3D skeleton joint position when a Kinect sensor streams bodies",
+        "Planned, not sent yet: a skeleton joint from a depth sensor such as a Kinect",
         "x, y, z_m, confidence (0 to 1)",
         "/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0",
     ),

@@ -10,6 +10,8 @@
 #![allow(clippy::unwrap_used, clippy::print_stderr)]
 
 use lumap_core::geom::Vec2;
+use lumap_vision::gestures::HandPose;
+use lumap_vision::hand_track::Follower;
 use lumap_vision::hands::HandTracker;
 use lumap_vision::Rgba;
 use std::path::PathBuf;
@@ -58,7 +60,11 @@ fn drawn() -> Rgba {
 /// Finds the one hand in `picture` and checks its fingertips, `place` saying where a point of
 /// the drawn picture is in this one.
 fn check(tracker: &mut HandTracker, picture: &Rgba, what: &str, place: impl Fn(Vec2) -> Vec2) {
-    let hands = tracker.track(picture);
+    check_hands(&tracker.track(picture), picture, what, place);
+}
+
+/// The same for the `hands` found in `picture`.
+fn check_hands(hands: &[HandPose], picture: &Rgba, what: &str, place: impl Fn(Vec2) -> Vec2) {
     assert_eq!(hands.len(), 1, "{what}: {hands:?}");
     assert!(hands[0].score > 0.8, "{what}: {}", hands[0].score);
     let wide = f64::from(picture.width.max(picture.height));
@@ -99,6 +105,60 @@ fn the_fingertips_of_a_hand_are_where_they_are_in_the_picture() {
     });
     check(&mut tracker, &small, "small", |p| {
         Vec2::new(p.x / 2.0 + 330.0, p.y / 2.0 + 60.0)
+    });
+}
+
+#[test]
+fn a_hand_is_followed_without_being_looked_for_again() {
+    let Some(tracker) = tracker() else {
+        return;
+    };
+    let mut follower = Follower::new();
+    let picture = drawn();
+    let first = tracker.follow(&mut follower, &picture, &picture, &[], 0.0);
+    check_hands(&first, &picture, "found", |p| p);
+    // It moves on, and the picture new hands are looked for in is black: the projector's own
+    // light covers everything. The hand is read in the camera's picture all the same.
+    let black = Rgba::from_fn(picture.width, picture.height, |_, _| [0, 0, 0, 255]);
+    for k in 1..=3u32 {
+        let by = 12 * k;
+        let moved = Rgba::from_fn(picture.width, picture.height, |x, y| {
+            if x < by {
+                [34, 36, 41, 255]
+            } else {
+                picture.get(x - by, y)
+            }
+        });
+        let seen = tracker.follow(&mut follower, &moved, &black, &[], f64::from(k) / 15.0);
+        check_hands(&seen, &moved, "followed", |p| {
+            Vec2::new(p.x + f64::from(by), p.y)
+        });
+        assert_eq!((seen[0].track, seen[0].carried), (first[0].track, false));
+    }
+}
+
+#[test]
+fn a_hand_across_the_room_is_found_within_a_few_pictures() {
+    let Some(tracker) = tracker() else {
+        return;
+    };
+    // A hand a hundred pixels tall in a large picture, about two metres from a webcam.
+    let hand = drawn();
+    let room = Rgba::from_fn(1280, 720, |x, y| {
+        let (x, y) = ((i64::from(x) - 900) * 2, (i64::from(y) - 100) * 2);
+        if (0..i64::from(hand.width)).contains(&x) && (0..i64::from(hand.height)).contains(&y) {
+            hand.get(x as u32, y as u32)
+        } else {
+            [34, 36, 41, 255]
+        }
+    });
+    let mut follower = Follower::new();
+    let mut seen = Vec::new();
+    for k in 0..4u32 {
+        seen = tracker.follow(&mut follower, &room, &room, &[], f64::from(k) / 15.0);
+    }
+    check_hands(&seen, &room, "across the room", |p| {
+        Vec2::new(p.x / 2.0 + 900.0, p.y / 2.0 + 100.0)
     });
 }
 

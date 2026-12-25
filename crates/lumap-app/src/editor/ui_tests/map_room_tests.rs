@@ -1,0 +1,167 @@
+//! A finished scan becomes a mapped room: one press on the finish sheet, or on the strip over
+//! the canvas, makes a named surface on everything that is on, and one Undo takes them away.
+
+#![allow(clippy::unwrap_used)]
+
+use super::context_menu_tests::item;
+use super::*;
+use crate::editor::panels::scan::mapped::{DRESS, TAKE_AWAY};
+use lumap_core::project::Placement;
+use lumap_session::scan::map_room::{scan_of, LIVE, NOTHING};
+
+/// A door with a panel in it, and a frame beside it, in a picture of 320 by 180.
+const THINGS: [(&str, [f64; 4]); 3] = [
+    ("Door", [190.0, 30.0, 80.0, 140.0]),
+    ("Panel", [205.0, 50.0, 50.0, 50.0]),
+    ("Frame", [30.0, 40.0, 90.0, 60.0]),
+];
+
+/// Puts a scan of the left projector that found `things` in the show, as taking one in does.
+fn land(h: &mut Harness<'static, LumapApp>, things: &[(&str, [f64; 4])]) {
+    let scan = scan_of("left", things);
+    let folder = scan.folder.to_string_lossy().into_owned();
+    let app = h.state_mut();
+    app.editor.edit(|p| p.outputs[0].scan = Some(folder));
+    app.editor.scans.put(scan);
+}
+
+/// An empty show with the finish sheet of a scan that found `things`.
+fn finished(things: &[(&str, [f64; 4])]) -> Harness<'static, LumapApp> {
+    let mut show = demo_project();
+    show.surfaces.clear();
+    let mut h = harness(Editor::new(show, None));
+    h.state_mut().editor.edit(|p| {
+        p.outputs[0].placement = Some(Placement {
+            monitor: "DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        });
+    });
+    let actions = crate::editor::panels::Actions {
+        scan: Some((crate::editor::scan::Kind::Full, Some("left".into()))),
+        ..Default::default()
+    };
+    h.state_mut()
+        .run_scan_action(&actions, std::time::Instant::now());
+    h.run_steps(2);
+    land(&mut h, things);
+    h.state_mut().scan.as_mut().unwrap().set_done_for_test();
+    settle(&mut h);
+    h
+}
+
+fn surfaces(h: &Harness<'static, LumapApp>) -> Vec<String> {
+    let made = &h.state().editor.project.surfaces;
+    made.iter().map(|s| s.id.clone()).collect()
+}
+
+#[test]
+fn one_press_maps_the_room_with_names_and_one_undo_takes_it_all_away() {
+    let _settings = settings_guard();
+    let mut h = finished(&THINGS);
+    let steps = h.state().editor.history.undo_len();
+    assert!(surfaces(&h).is_empty(), "a scan by itself adds nothing");
+
+    click(&mut h, "Use these 3");
+    assert_eq!(surfaces(&h), ["door", "frame", "panel"]);
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    assert!(
+        h.state().panels.scan_sheet,
+        "the sheet stays, to go on from"
+    );
+    assert!(h.query_by_label("Use these 3").is_none(), "not made twice");
+    assert!(h.query_by_label("Door, in your show").is_some());
+
+    // Undone with the sheet open: everything is on offer again.
+    click(&mut h, TAKE_AWAY);
+    assert!(surfaces(&h).is_empty());
+    assert!(h.query_by_label("Use these 3").is_some());
+}
+
+#[test]
+fn a_place_is_switched_off_by_its_name_and_on_again_in_the_picture() {
+    let _settings = settings_guard();
+    let mut h = finished(&THINGS);
+    click(&mut h, "Door, on");
+    assert!(h.query_by_label("Door, off").is_some(), "it stays listed");
+    assert!(h.query_by_label("Use these 2").is_some());
+
+    // The frame, pressed in the picture: the picture is 16:9 like the pane it fills.
+    let pane = h.get_by_label("What the projector sees").rect();
+    let on_frame = pane.min + egui::vec2(75.0 / 320.0, 70.0 / 180.0) * pane.size();
+    click_at(&mut h, on_frame);
+    assert!(h.query_by_label("Frame, off").is_some());
+    click_at(&mut h, on_frame);
+    assert!(h.query_by_label("Frame, on").is_some());
+
+    click(&mut h, "Use these 2");
+    assert_eq!(surfaces(&h), ["frame", "panel"]);
+    // What was left out can still be added, in a step of its own.
+    click(&mut h, "Door, off");
+    click(&mut h, "Use this one");
+    assert_eq!(surfaces(&h).len(), 3);
+}
+
+#[test]
+fn from_a_mapped_room_the_next_press_goes_to_the_library_with_all_of_it_selected() {
+    let _settings = settings_guard();
+    let mut h = finished(&THINGS);
+    click(&mut h, "Use these 3");
+    h.state_mut().editor.selection = Selection::None;
+    h.state_mut().editor.extra_selected.clear();
+    click(&mut h, DRESS);
+    let app = h.state();
+    assert!(!app.panels.scan_sheet);
+    assert_eq!(
+        app.panels.design_tab,
+        crate::editor::panels::DesignTab::Library
+    );
+    assert_eq!(app.editor.selected_surfaces().len(), 3);
+}
+
+#[test]
+fn a_scan_that_found_nothing_says_what_to_do_and_a_live_show_refuses() {
+    let _settings = settings_guard();
+    let mut h = finished(&[]);
+    assert!(h.query_by_label(NOTHING).is_some());
+    assert!(h.query_by_label("Use these").is_none());
+
+    land(&mut h, &THINGS);
+    h.state_mut().editor.show_mode = true;
+    let projector = "left";
+    crate::editor::panels::scan::mapped::use_them(&mut h.state_mut().editor, projector, true);
+    assert!(surfaces(&h).is_empty());
+    assert_eq!(h.state().editor.problem.as_deref(), Some(LIVE));
+}
+
+#[test]
+fn the_strip_over_the_canvas_does_the_same_and_a_click_on_an_outline_leaves_it_out() {
+    let _settings = settings_guard();
+    let mut show = demo_project();
+    show.surfaces.clear();
+    let mut h = harness(Editor::new(show, None));
+    design_surfaces(&mut h);
+    land(&mut h, &THINGS);
+    h.state_mut().canvas.show_found = true;
+    settle(&mut h);
+
+    // Low in the door, clear of the panel in it and of the strip in the corner.
+    let picture = h.state().canvas.last_rect.unwrap();
+    let in_door = picture.min + egui::vec2(230.0 / 320.0, 150.0 / 180.0) * picture.size();
+    click_at(&mut h, in_door);
+    assert!(h.query_by_label("Use these 2").is_some());
+    click(&mut h, "More");
+    assert!(h.query_by_label("Combine into one surface").is_some());
+    item(&mut h, "Door, off");
+    assert!(h.query_by_label("Use these 3").is_some());
+    h.key_press(Key::Escape);
+    settle(&mut h);
+
+    let steps = h.state().editor.history.undo_len();
+    click(&mut h, "Use these 3");
+    assert_eq!(surfaces(&h), ["door", "frame", "panel"]);
+    assert!(!h.state().canvas.show_found);
+    assert!(h.state_mut().editor.undo());
+    assert!(surfaces(&h).is_empty());
+    assert_eq!(h.state().editor.history.undo_len(), steps);
+}

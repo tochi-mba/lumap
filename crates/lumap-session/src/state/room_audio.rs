@@ -9,6 +9,7 @@ use lumap_core::piece_audio::{
     AudioGateState, PieceAudioConfig, PieceAudioScheduler, PieceSoundEvent,
 };
 use lumap_core::project::{Project, SourceKind, WidgetKind};
+use lumap_core::quiet::RoomKind;
 use lumap_core::room_clock::Reading;
 use lumap_core::room_sound::{place_on_wall, Place};
 use lumap_core::spatial_grab::SpatialSoundEvent;
@@ -16,12 +17,11 @@ use lumap_sources::audio::feed::{Fed, PcmFeed};
 use lumap_sources::audio::mixer::{MixedAudioOut, PcmClip, BLOCK_FRAMES, CHANNELS, SAMPLE_RATE};
 use lumap_sources::audio::player::Voice;
 use lumap_sources::audio::spatial_sfx::{
-    load_custom_sfx, resolve_grab_event_clip, resolve_piece_event_clip, EffectiveAudioEnv,
-    GyroAudioInput, GyroAudioSynth, MAX_CHIME_CUSTOM_SECS,
+    resolve_grab_event_clip, resolve_piece_event_clip, EffectiveAudioEnv, GyroAudioInput,
+    GyroAudioSynth,
 };
 use std::collections::HashMap;
 use std::f32::consts::TAU;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -108,18 +108,14 @@ pub fn synthesize_soundboard_sfx(clip_id: &str) -> PcmClip {
     }
 }
 
-fn resolve_soundboard_sfx_clip(clip_id: &str) -> PcmClip {
+/// The built-in one-shot for `clip_id`, or `None` when it is not one of [`SOUNDBOARD_SFX`]. A
+/// phone names a sound by id, never by file, so nothing a phone sends is opened from disk.
+fn resolve_soundboard_sfx_clip(clip_id: &str) -> Option<PcmClip> {
     let key = clip_id.trim().to_ascii_lowercase();
-    if SOUNDBOARD_SFX.iter().any(|(id, _)| *id == key) {
-        return synthesize_soundboard_sfx(&key);
-    }
-    let trimmed = clip_id.strip_prefix("custom:").unwrap_or(clip_id).trim();
-    load_custom_sfx(
-        None,
-        Path::new(trimmed),
-        MAX_CHIME_CUSTOM_SECS,
-        synthesize_soundboard_sfx("chime"),
-    )
+    SOUNDBOARD_SFX
+        .iter()
+        .any(|(id, _)| *id == key)
+        .then(|| synthesize_soundboard_sfx(&key))
 }
 
 struct SoundboardVoiceHandle {
@@ -205,9 +201,16 @@ struct RoomAudioRuntime {
     chime_flashes: Vec<ChimeFlash>,
     gyro_voice: Option<GyroVoiceHandle>,
     soundboard_voices: HashMap<String, SoundboardVoiceHandle>,
+    /// What `soundboard_voices` were last set from (see `room_loops.rs`).
+    loops_synced_to: Option<loops::WallLoopsKey>,
+    /// The custom loop sounds decoding and decoded (see `room_loops.rs`).
+    loop_decodes: loops::LoopDecodes,
     last_gyro_pos: Option<[f64; 2]>,
     last_gyro_wall: Option<String>,
     now_s: f64,
+    /// A test's stand-in for the moment before the check for `ffplay` has answered.
+    #[cfg(test)]
+    player_unanswered: bool,
 }
 
 impl Default for RoomAudioRuntime {
@@ -220,10 +223,31 @@ impl Default for RoomAudioRuntime {
             chime_flashes: Vec::new(),
             gyro_voice: None,
             soundboard_voices: HashMap::new(),
+            loops_synced_to: None,
+            loop_decodes: loops::LoopDecodes::default(),
             last_gyro_pos: None,
             last_gyro_wall: None,
             now_s: 0.0,
+            #[cfg(test)]
+            player_unanswered: false,
         }
+    }
+}
+
+impl RoomAudioRuntime {
+    /// The room's one mixer, opened at first need.
+    fn mixer(&mut self) -> Arc<MixedAudioOut> {
+        let open = || Arc::new(MixedAudioOut::open_system());
+        Arc::clone(self.mixed.get_or_insert_with(open))
+    }
+
+    /// The room's mixer when it can play now. Never waits: it is asked on the frame thread.
+    fn ready_mixer(&mut self) -> Option<Arc<MixedAudioOut>> {
+        #[cfg(test)]
+        if self.player_unanswered {
+            return None;
+        }
+        Some(self.mixer()).filter(|m| m.available_now())
     }
 }
 
@@ -455,8 +479,9 @@ impl Editor {
         }
     }
 
-    /// Plays `clip` through [`MixedAudioOut`] spatially placed at `surface_id` + `local_uv`.
-    pub fn play_surface_clip(
+    /// Plays `clip` through [`MixedAudioOut`] spatially placed at `surface_id` + `local_uv`,
+    /// quiet hours or not ([`Self::play_surface_clip`] asks them first).
+    pub(super) fn play_surface_clip_anyway(
         &mut self,
         surface_id: Option<&str>,
         local_uv: Option<[f64; 2]>,
@@ -479,12 +504,9 @@ impl Editor {
             return false;
         }
         with_audio_rt_mut(self.session_id, |rt| {
-            let mixed = rt
-                .mixed
-                .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
-            if !mixed.available() {
+            let Some(mixed) = rt.ready_mixer() else {
                 return false;
-            }
+            };
             mixed.play_placed_clip_filtered(clip, place, total_gain, lp_hz) > 0
         })
     }
@@ -539,12 +561,9 @@ impl Editor {
         let clip = resolve_piece_event_clip(None, cfg, &ev);
         let (place, _, lp) = self.surface_place(surface_id, None, 0.0);
         with_audio_rt_mut(self.session_id, |rt| {
-            let mixed = rt
-                .mixed
-                .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
-            if !mixed.available() {
+            let Some(mixed) = rt.ready_mixer() else {
                 return false;
-            }
+            };
             mixed.play_placed_clip_filtered(&clip, place, cfg.volume.clamp(0.0, 1.0), lp) > 0
         })
     }
@@ -553,12 +572,9 @@ impl Editor {
     pub fn preview_spatial_sfx(&mut self, clip: &PcmClip, place: Option<Place>) -> bool {
         let target = place.unwrap_or_else(Place::center);
         with_audio_rt_mut(self.session_id, |rt| {
-            let mixed = rt
-                .mixed
-                .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
-            if !mixed.available() {
+            let Some(mixed) = rt.ready_mixer() else {
                 return false;
-            }
+            };
             mixed.play_placed_clip(clip, target, self.grab_config().sound_volume) > 0
         })
     }
@@ -593,11 +609,18 @@ impl Editor {
             step_pieces_into_rt(rt, &pieces, now_s, reading, gate, &mut queued_clips);
         });
 
-        self.collect_due_pin_clips(now_s, &mut queued_clips);
+        let mut pin_clips: Vec<QueuedAudioClip> = Vec::new();
+        self.collect_due_pin_clips(now_s, &mut pin_clips);
 
         let mut played = 0;
         for (surf, uv, clip, vol, mute_in_focus) in queued_clips {
             if self.play_surface_clip(Some(&surf), uv, &clip, vol, 0.0, mute_in_focus) {
+                played += 1;
+            }
+        }
+        // A countdown somebody set rings in the quiet hours too: it was asked for.
+        for (surf, uv, clip, vol, mute) in pin_clips {
+            if self.play_surface_clip_anyway(Some(&surf), uv, &clip, vol, 0.0, mute) {
                 played += 1;
             }
         }
@@ -618,9 +641,14 @@ impl Editor {
             if already == Some(due) {
                 continue;
             }
-            with_audio_rt_mut(self.session_id, |rt| {
-                rt.fired_pins.insert(pin.id.clone(), due);
+            // Rung only once it can be heard: one due while lumap starts rings a moment later.
+            let heard = with_audio_rt_mut(self.session_id, |rt| {
+                rt.ready_mixer()
+                    .map(|_| rt.fired_pins.insert(pin.id.clone(), due))
             });
+            if heard.is_none() {
+                continue;
+            }
             let mut pin_cfg =
                 PieceAudioConfig::from_preset(lumap_core::piece_audio::PieceAudioPreset::ZenBowl);
             pin_cfg.timer_cues.memory_pin_countdown_chime = true;
@@ -670,12 +698,9 @@ impl Editor {
                 }
                 let pending = Arc::new(Mutex::new(Vec::new()));
                 let ended = Arc::new(AtomicBool::new(false));
-                let mixed = rt
-                    .mixed
-                    .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
-                if !mixed.available() {
+                let Some(mixed) = rt.ready_mixer() else {
                     return false;
-                }
+                };
                 let feed = Box::new(GyroStreamFeed {
                     pending: Arc::clone(&pending),
                     ended: Arc::clone(&ended),
@@ -710,7 +735,8 @@ impl Editor {
     /// Samples live controller gyro pointer state once per frame and feeds [`Self::tick_gyro_audio`].
     pub fn tick_gyro_audio_frame(&mut self, now_s: f64) -> Option<Place> {
         let cfg = self.grab_config().gyro_audio;
-        if cfg.style == lumap_core::spatial_grab::GyroAudioStyle::Off {
+        let off = cfg.style == lumap_core::spatial_grab::GyroAudioStyle::Off;
+        if off || self.is_silent(RoomKind::Sound) {
             return None;
         }
         let view = self.controller_pointers().into_iter().next()?;
@@ -767,7 +793,9 @@ impl Editor {
         uv: Option<[f64; 2]>,
         clip_id: &str,
     ) -> bool {
-        let clip = resolve_soundboard_sfx_clip(clip_id);
+        let Some(clip) = resolve_soundboard_sfx_clip(clip_id) else {
+            return false;
+        };
         let base_gain = self.grab_config().sound_volume.max(0.55);
         let played = self.play_surface_clip(surface_id, uv, &clip, base_gain, 0.0, true);
         if played {
@@ -779,19 +807,15 @@ impl Editor {
                     });
                 });
             }
+        } else {
+            self.say_sound_held();
         }
         played
     }
 
     /// Reconciles active looping soundboard voices against placed wall loops and live audio env.
     pub fn sync_soundboard_voices(&mut self, specs: &[SoundboardVoiceSpec]) {
-        let env = self.effective_audio_env();
-        let env_scale = env.room_gain_scale(true);
-        let master = if self.project.ambient.sound {
-            (self.project.ambient.sound_level as f32).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let room = self.wall_loops_gain();
         let mut active_ids: HashMap<String, (&SoundboardVoiceSpec, Place, f64, f64)> =
             HashMap::new();
         for spec in specs {
@@ -800,10 +824,8 @@ impl Editor {
             }
             let (place, dist_gain, lp_hz) =
                 self.surface_place(Some(&spec.surface_id), Some(spec.uv), spec.depth);
-            let gain = f64::from(
-                (spec.volume.clamp(0.0, 1.0) * env_scale * master * dist_gain as f32)
-                    .clamp(0.0, 1.0),
-            );
+            let gain =
+                f64::from((spec.volume.clamp(0.0, 1.0) * room * dist_gain as f32).clamp(0.0, 1.0));
             active_ids.insert(spec.id.clone(), (spec, place, gain, lp_hz));
         }
         with_audio_rt_mut(self.session_id, |rt| {
@@ -819,12 +841,8 @@ impl Editor {
                     let _ = handle.voice.set_volume(gain);
                     continue;
                 }
-                let mixed = rt
-                    .mixed
-                    .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
-                if !mixed.available() {
-                    continue;
-                }
+                // Not asked whether it can play yet: a loop waits, silent, for the player.
+                let mixed = rt.mixer();
                 let clip = spec.clip.clone();
                 let voice = mixed.start_placed_clip(clip, true, place, gain, Some(lp_hz));
                 rt.soundboard_voices.insert(
@@ -843,106 +861,55 @@ impl Editor {
     pub fn active_soundboard_voice_count(&self) -> usize {
         with_audio_rt(self.session_id, |rt| rt.soundboard_voices.len())
     }
+
+    /// Stops the sound this show started in the room (its wall loops, the gyro tone, the
+    /// pieces' sounds) and lets its mixer go: a show that is closed or replaced takes its sound
+    /// with it. The sounds fade out and the mixer ends on a thread of its own, so the frame
+    /// thread never waits for its player.
+    pub fn end_room_audio(&self) {
+        let gone = audio_store()
+            .lock()
+            .ok()
+            .and_then(|mut store| store.remove(&self.session_id));
+        let Some(gone) = gone else { return };
+        let _ = std::thread::Builder::new()
+            .name("lumap-room-audio-end".into())
+            .spawn(move || drop(gone));
+    }
+
+    /// The room's one mixer, which a game's placed sounds share: opened at first need (never by
+    /// itself in tests, which hand theirs in with `use_room_mixer`).
+    pub(super) fn room_mixer(&self) -> Option<Arc<MixedAudioOut>> {
+        with_audio_rt_mut(self.session_id, |rt| {
+            if rt.mixed.is_none() && !cfg!(test) {
+                rt.mixed = Some(Arc::new(MixedAudioOut::open_system()));
+            }
+            rt.mixed.clone()
+        })
+    }
+
+    /// Plays this show's room sound through `out` (a headless mixer in tests).
+    #[cfg(test)]
+    pub(crate) fn use_room_mixer(&self, out: Arc<MixedAudioOut>) {
+        with_audio_rt_mut(self.session_id, |rt| rt.mixed = Some(out));
+    }
 }
+
+#[path = "room_loops.rs"]
+mod loops;
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::{demo_project, Output, Placement};
-    use lumap_core::warp::{Quad, WarpKind};
+#[path = "room_audio_end_tests.rs"]
+mod end_tests;
 
-    fn surf_at(id: &str, out: &str, x0: f64, x1: f64) -> lumap_core::project::Surface {
-        let mut s = demo_project().surfaces[0].clone();
-        s.id = id.into();
-        s.output = out.into();
-        s.warp = WarpKind::Quad(Quad {
-            corners: [
-                Vec2::new(x0, 0.2),
-                Vec2::new(x1, 0.2),
-                Vec2::new(x1, 0.8),
-                Vec2::new(x0, 0.8),
-            ],
-        });
-        s
-    }
+#[cfg(test)]
+#[path = "room_loops_tests.rs"]
+mod loops_tests;
 
-    #[test]
-    fn left_and_right_surfaces_and_multi_projector_spans_place_sound_physically() {
-        let mut proj = demo_project();
-        let out_left = Output {
-            id: "out-left".into(),
-            placement: Some(Placement {
-                monitor: "DISPLAY1".into(),
-                x: 0,
-                y: 0,
-            }),
-            ..proj.outputs[0].clone()
-        };
-        let out_right = Output {
-            id: "out-right".into(),
-            placement: Some(Placement {
-                monitor: "DISPLAY2".into(),
-                x: 1920,
-                y: 0,
-            }),
-            ..proj.outputs[0].clone()
-        };
-        proj.outputs = vec![out_left, out_right];
-        proj.surfaces = vec![
-            surf_at("clock-left", "out-left", 0.1, 0.3),
-            surf_at("pin-right", "out-right", 0.7, 0.9),
-        ];
+#[cfg(test)]
+#[path = "room_audio_ready_tests.rs"]
+mod ready_tests;
 
-        let editor = Editor::new(proj, None);
-        let (left_place, _, _) = editor.surface_place(Some("clock-left"), None, 0.0);
-        let (right_place, _, _) = editor.surface_place(Some("pin-right"), None, 0.0);
-        assert!(
-            left_place.round < -15.0,
-            "left projector surface must pan left, got {}",
-            left_place.round
-        );
-        assert!(
-            right_place.round > 15.0,
-            "right projector surface must pan right, got {}",
-            right_place.round
-        );
-    }
-
-    #[test]
-    fn effective_audio_env_gates_focus_asleep_wind_down_and_show_cleanly() {
-        let mut editor = Editor::new(demo_project(), None);
-        assert!((editor.effective_audio_env().room_gain_scale(true) - 1.0).abs() < 1e-6);
-
-        editor.set_focus_enabled(true);
-        assert!(editor.effective_audio_env().room_gain_scale(true).abs() < 1e-6);
-        assert!((editor.effective_audio_env().room_gain_scale(false) - 1.0).abs() < 1e-6);
-
-        editor.set_focus_enabled(false);
-        editor.edit(|p| p.blackout = true);
-        assert!(editor.effective_audio_env().room_gain_scale(false).abs() < 1e-6);
-    }
-
-    #[test]
-    fn soundboard_sfx_synthesizes_and_honors_focus_and_sleep_gating() {
-        for (id, _) in SOUNDBOARD_SFX {
-            let clip = synthesize_soundboard_sfx(id);
-            assert!(clip.frames() >= 64);
-            assert!(clip.samples.iter().all(|s| s.is_finite()));
-        }
-
-        let mut editor = Editor::new(demo_project(), None);
-        let sid = editor.project.surfaces[0].id.clone();
-        editor.set_focus_enabled(true);
-        assert!(
-            !editor.play_soundboard_sfx(Some(&sid), Some([0.1, 0.2]), "door_knock"),
-            "focus mode mutes soundboard one-shots cleanly"
-        );
-        editor.set_focus_enabled(false);
-        editor.edit(|p| p.blackout = true);
-        assert!(
-            !editor.play_soundboard_sfx(Some(&sid), Some([0.9, 0.8]), "thunder"),
-            "sleep blackout mutes soundboard one-shots cleanly"
-        );
-    }
-}
+#[cfg(test)]
+#[path = "room_audio_tests.rs"]
+mod tests;

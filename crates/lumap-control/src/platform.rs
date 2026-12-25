@@ -15,6 +15,86 @@ pub(crate) fn restrict_owner_only(path: &Path) {
     let _ = path;
 }
 
+/// Makes a new file at `path` for writing, owner read/write only (`0o600`) from the moment it
+/// exists on Unix, so nobody else can open it even for an instant. Whatever is at `path` first
+/// (a file left by a run that crashed) is removed, never followed if it is a link, and the
+/// file is then made with `create_new`, which refuses anything that appeared there meanwhile
+/// (a link included). On Windows the file takes its folder's permissions: in the settings
+/// folder under the user's profile only that user can read it (see [`folder_is_private`]).
+pub(crate) fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
+/// Writes `text` to `path` whole or not at all, in a file only this user can read from the
+/// moment it exists (see [`folder_is_private`] for Windows): a file beside it first, then
+/// renamed over it. The old file is never removed before the rename has worked; one refused for
+/// a moment (an antivirus holding the file) is tried again a few times.
+///
+/// # Errors
+/// The folder or file could not be made, written or renamed; the old file is as it was.
+pub fn write_owner_only(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let mut file = create_owner_only(&tmp)?;
+    let mut done = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
+    drop(file);
+    if done.is_ok() {
+        for attempt in 0..4u64 {
+            std::thread::sleep(std::time::Duration::from_millis(25 * attempt));
+            done = std::fs::rename(&tmp, path);
+            if done.is_ok() {
+                return Ok(());
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    done
+}
+
+/// True when files this user makes in `dir` are readable by this user only, as far as can be
+/// told simply. On Unix that is the file's own mode (`create_owner_only`), so always true.
+/// On Windows a file takes its folder's permissions, and only the user's profile folder
+/// (`%USERPROFILE%`, which holds `%APPDATA%`) is the user's own by default: a folder outside
+/// it (a `LUMAP_CONFIG_DIR` on a shared drive, say) is not. A folder inside the profile whose
+/// permissions someone widened by hand is not seen.
+#[must_use]
+pub fn folder_is_private(dir: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let Some(profile) = std::env::var_os("USERPROFILE") else {
+            return false;
+        };
+        // Both in their long, real form, so `RUNNER~1` and `runneradmin` agree.
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        real(dir).starts_with(real(Path::new(&profile)))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        true
+    }
+}
+
 /// Extracts an IP socket address from a `tiny_http::ListenAddr`.
 #[allow(clippy::unnecessary_wraps, clippy::needless_pass_by_value)]
 pub(crate) fn listen_addr_ip(addr: tiny_http::ListenAddr) -> Result<SocketAddr, String> {
@@ -185,14 +265,7 @@ pub fn allow_in_firewall(exe_path: &Path) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let full = std::fs::canonicalize(exe_path).unwrap_or_else(|_| exe_path.to_path_buf());
-        let escaped = full.to_string_lossy().replace('\'', "''");
-        let inner = format!(
-            "Remove-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue; \
-             New-NetFirewallRule -DisplayName 'lumap Phone Remote' -Direction Inbound -Action Allow \
-             -Profile Private -Program '{escaped}' -ErrorAction Stop | Out-Null"
-        );
-        let bytes: Vec<u8> = inner.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let encoded = encode_base64(&bytes);
+        let encoded = encode_base64(&utf16_bytes(&allow_rule_script(&full.to_string_lossy())));
         let script = format!(
             "$p = Start-Process powershell -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand','{encoded}') -Verb RunAs -WindowStyle Hidden -PassThru -Wait; \
              exit $p.ExitCode"
@@ -241,7 +314,39 @@ pub fn remove_firewall_rule() -> Result<(), String> {
     }
 }
 
-#[cfg(windows)]
+/// The PowerShell the elevated "Fix it" runs to let `program` through the firewall.
+///
+/// The elevated PowerShell does not inherit lumap's environment, so the path cannot travel in
+/// a variable. It travels as Base64 of its UTF-16 text instead, decoded inside the script: the
+/// Base64 alphabet holds no quote, `$` or `;`, so no character in the path can become code.
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows firewall fix runs it")
+)]
+fn allow_rule_script(program: &str) -> String {
+    let path = encode_base64(&utf16_bytes(program));
+    format!(
+        "$exe = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{path}')); \
+         Remove-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue; \
+         New-NetFirewallRule -DisplayName 'lumap Phone Remote' -Direction Inbound -Action Allow \
+         -Profile Private -Program $exe -ErrorAction Stop | Out-Null"
+    )
+}
+
+/// `text` as little-endian UTF-16 bytes, which is what PowerShell's `-EncodedCommand` and
+/// `[Text.Encoding]::Unicode` read.
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows firewall fix uses it")
+)]
+fn utf16_bytes(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows firewall fix uses it")
+)]
 fn encode_base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -379,10 +484,14 @@ fn run_win_cred(action_script: &str, target: &str, secret: Option<&str>) -> Resu
 }
 
 /// Saves `secret` under `target` in the OS password store (Windows Credential Manager,
-/// macOS Keychain, or Secret Service on Linux).
+/// macOS Keychain, or Secret Service on Linux). `secret` is one line of text.
 pub fn save_secret(target: &str, secret: &str) -> Result<(), String> {
     if target.trim().is_empty() {
         return Err("Secret target name must not be empty.".into());
+    }
+    // The Keychain tool reads a line of its own words: nothing in either may end it.
+    if target.contains(['"', '\\']) || format!("{target}{secret}").contains(char::is_control) {
+        return Err("The password store takes one line of plain text.".into());
     }
     #[cfg(windows)]
     {
@@ -420,15 +529,14 @@ pub fn save_secret(target: &str, secret: &str) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         use std::io::Write;
+        // What the person reads in the keyring's own window.
+        let label = if target == CLAUDE_KEY_TARGET {
+            "--label=lumap Claude key".to_string()
+        } else {
+            format!("--label={target}")
+        };
         let mut child = std::process::Command::new("secret-tool")
-            .args([
-                "store",
-                "--label=lumap Claude key",
-                "service",
-                "lumap",
-                "key",
-                target,
-            ])
+            .args(["store", &label, "service", "lumap", "key", target])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
@@ -483,8 +591,11 @@ pub fn load_secret(target: &str) -> Result<Option<String>, String> {
                 .trim_end_matches(['\r', '\n'])
                 .to_string();
             Ok((!s.is_empty()).then_some(s))
-        } else {
+        } else if out.status.code() == Some(44) {
+            // errSecItemNotFound, as the tool ends with it: a locked Keychain is another answer.
             Ok(None)
+        } else {
+            Err("macOS Keychain did not answer.".into())
         }
     }
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -499,8 +610,10 @@ pub fn load_secret(target: &str) -> Result<Option<String>, String> {
                 .trim_end_matches(['\r', '\n'])
                 .to_string();
             Ok((!s.is_empty()).then_some(s))
-        } else {
+        } else if out.stderr.is_empty() {
             Ok(None)
+        } else {
+            Err("The system keyring did not answer.".into())
         }
     }
     #[cfg(not(any(windows, unix)))]
@@ -567,8 +680,20 @@ pub fn delete_claude_key() -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_owner_only_file_is_written_over_whole_with_nothing_left_beside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("made").join("kept.toml");
+        write_owner_only(&file, "a longer first text").unwrap();
+        write_owner_only(&file, "second").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "second");
+        let beside = std::fs::read_dir(dir.path().join("made")).unwrap().count();
+        assert_eq!(beside, 1);
+    }
 
     #[test]
     fn os_secret_store_roundtrip_under_test_target() {
@@ -584,6 +709,36 @@ mod tests {
             assert_eq!(delete_secret(&target), Ok(()));
             assert_eq!(load_secret(&target).ok().flatten(), None);
         }
+    }
+
+    #[test]
+    fn a_secret_that_could_end_its_line_never_reaches_the_store() {
+        let name = format!("lumap/test-line-{}", std::process::id());
+        for (target, secret) in [
+            (name.clone(), "made-up\nadd-generic-password"),
+            (format!("{name}\" -a other"), "made-up"),
+            (format!("{name}\n"), "made-up"),
+        ] {
+            let said = save_secret(&target, secret).unwrap_err();
+            assert!(said.contains("one line") && !said.contains("made-up"));
+        }
+    }
+
+    #[test]
+    fn the_firewall_rule_script_never_holds_the_path_as_text() {
+        let path = "C:\\Users\\Bob\u{2019}s'; Start-Process calc; $x\\lumap.exe";
+        let script = allow_rule_script(path);
+        for piece in ["Bob", "calc", "$x", "\u{2019}", "lumap.exe", "';"] {
+            assert!(!script.contains(piece), "{piece} leaked into {script}");
+        }
+        assert!(script.contains("-Program $exe "), "{script}");
+        let start = script.find("FromBase64String('").unwrap() + "FromBase64String('".len();
+        let end = start + script[start..].find('\'').unwrap();
+        assert_eq!(&script[start..end], encode_base64(&utf16_bytes(path)));
+        assert!(script[start..end]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+/=".contains(c)));
+        assert_eq!(encode_base64(b"lumap"), "bHVtYXA=");
     }
 
     #[test]
@@ -609,5 +764,36 @@ mod tests {
         let empty = parse_firewall_output("");
         assert!(empty.error.is_some());
         assert_eq!(empty.rule_allows_lumap, None);
+    }
+
+    #[test]
+    fn an_owner_only_file_replaces_a_leftover_and_never_writes_through_a_link() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.tmp");
+        std::fs::write(&path, "left by a crash").unwrap();
+        let mut f = create_owner_only(&path).unwrap();
+        f.write_all(b"new").unwrap();
+        drop(f);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert!(folder_is_private(dir.path()) || cfg!(windows));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "owner-only from the start");
+            // A link planted at the name is taken away, not written through.
+            let target = dir.path().join("elsewhere");
+            std::fs::write(&target, "theirs").unwrap();
+            std::fs::remove_file(&path).unwrap();
+            std::os::unix::fs::symlink(&target, &path).unwrap();
+            let mut f = create_owner_only(&path).unwrap();
+            f.write_all(b"mine").unwrap();
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "theirs");
+            assert!(!std::fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+        }
     }
 }

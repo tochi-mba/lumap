@@ -48,6 +48,35 @@ saved scans of one room on 2026-12-15. Proved: the code can only do that. Measur
 saved scans. Worked out: a made-up room, best case. Stages 1 to 8, their order and who owns what
 are in docs/plans/one-scan.md.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `build_local_translation` (line 177),
+`merge_projector_views` (216), `PlacementReport` (409) and
+`evaluate_second_camera_addition` (451) are in `crates/lumap-vision/src/merge.rs`; the words
+reach a person in *Place by light* (`crates/lumap-app/src/editor/panels/scan/
+place_by_light.rs`) and on the scan's last page. "Needs: the branch" names no branch: take
+it as nothing.
+
+Done looks like, added: the three checks in "Done when" are tests on made rooms that anybody
+can run; one more feeds two saved looks through the session's own placement path
+(`scan/placement.rs`) and reads the sentence a person would see. A UI test in `ui_tests/`
+sees that sentence, and sees nothing where there are fewer than 60 shared points.
+
+UI/UX:
+- Where: the line under the second camera in *Place by light*, and the scan's last page.
+- Words: good: "These two looks fit together (1.6 px)." The number stays, in brackets, for
+  the expert; the beginner reads the words. Bad: "The projector or something large moved
+  since the first look. Scan again from the first place." with *Scan again*. Too little in
+  common: say nothing about agreement, and say "The two looks share too little of the wall
+  to compare."
+- "Agrees within 0.0 px" goes away entirely.
+- Unsure places are drawn hatched on the room picture with a legend, not in colour alone.
+  "Lit by bounced light" is said as "light reaches here off a mirror or a shiny thing".
+- A refused join changes nothing in the show and says so.
+- Docs: `docs/rig/several-cameras.md`, `docs/rig/scan-details.md`; CHANGELOG under Fixed.
+
+Size: small, one change.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -57,6 +86,6 @@ are in docs/plans/one-scan.md.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-agreement-that-means-something.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

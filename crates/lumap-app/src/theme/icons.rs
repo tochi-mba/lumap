@@ -8,7 +8,6 @@ use super::{LINE, RAISED, SIGNAL};
 use eframe::egui::{self, pos2, vec2, Color32, CornerRadius, Pos2, Rect, Response, Stroke, Ui};
 
 /// Monochrome studio vector icons.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Icon {
     /// Collapsed disclosure chevron pointing right.
@@ -16,32 +15,56 @@ pub enum Icon {
     /// Expanded disclosure chevron pointing down.
     ChevronDown,
     /// Projection output device.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Projector,
     /// Optical camera sensor.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Camera,
     /// Play / start show triangle.
     Play,
     /// Stop / halt square.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Stop,
     /// Record dot.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Record,
     /// Ambient / AI / magic sparkles.
     Sparkles,
     /// Settings cog.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Settings,
     /// Stacked surface layers.
     Layers,
-    /// Horizontal adjustment sliders.
-    Sliders,
-    /// Dual-stick controller outline.
-    Gamepad,
     /// Caution triangle with exclamation mark.
     Warning,
     /// Error badge with cross.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Error,
     /// Confirmation check mark.
     Check,
     /// Magnifier search icon.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Search,
     /// Closed padlock.
     Lock,
@@ -52,21 +75,25 @@ pub enum Icon {
     /// Hidden eye with slash.
     EyeOff,
     /// Plus add mark.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Plus,
     /// Delete bin.
     Trash,
     /// Circular refresh arrow.
+    #[allow(
+        dead_code,
+        reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+    )]
     Refresh,
-    /// Daytime solar icon.
-    Sun,
-    /// Nighttime crescent moon icon.
-    Moon,
 }
 
 impl Icon {
     /// Every icon variant in declaration order (used by theme smoke tests).
     #[cfg(test)]
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 21] = [
         Self::ChevronRight,
         Self::ChevronDown,
         Self::Projector,
@@ -77,8 +104,6 @@ impl Icon {
         Self::Sparkles,
         Self::Settings,
         Self::Layers,
-        Self::Sliders,
-        Self::Gamepad,
         Self::Warning,
         Self::Error,
         Self::Check,
@@ -90,8 +115,6 @@ impl Icon {
         Self::Plus,
         Self::Trash,
         Self::Refresh,
-        Self::Sun,
-        Self::Moon,
     ];
 }
 
@@ -185,25 +208,6 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, tint: Color32
             painter.add(egui::Shape::closed_line(top, stroke));
             painter.line(vec![p(0.16, 0.56), p(0.50, 0.74), p(0.84, 0.56)], stroke);
         }
-        Icon::Sliders => {
-            for (y, kx) in [(0.28, 0.36), (0.50, 0.64), (0.72, 0.42)] {
-                painter.line_segment([p(0.16, y), p(0.84, y)], stroke);
-                painter.circle_filled(p(kx, y), side * 0.08, tint);
-            }
-        }
-        Icon::Gamepad => {
-            let shell = Rect::from_min_max(p(0.12, 0.30), p(0.88, 0.72));
-            painter.rect_stroke(
-                shell,
-                CornerRadius::same(4),
-                stroke,
-                egui::StrokeKind::Inside,
-            );
-            painter.line_segment([p(0.28, 0.42), p(0.28, 0.60)], stroke);
-            painter.line_segment([p(0.20, 0.51), p(0.36, 0.51)], stroke);
-            painter.circle_filled(p(0.68, 0.46), side * 0.05, tint);
-            painter.circle_filled(p(0.74, 0.56), side * 0.05, tint);
-        }
         Icon::Warning => {
             let tri = vec![p(0.50, 0.16), p(0.84, 0.80), p(0.16, 0.80)];
             painter.add(egui::Shape::closed_line(tri, stroke));
@@ -269,42 +273,6 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, tint: Color32
                 stroke,
             );
             painter.line(vec![p(0.62, 0.22), p(0.78, 0.36), p(0.62, 0.44)], stroke);
-        }
-        Icon::Sun => {
-            painter.circle_stroke(p(0.50, 0.50), side * 0.17, stroke);
-            for (dx, dy) in [
-                (0.0, -1.0),
-                (0.0, 1.0),
-                (-1.0, 0.0),
-                (1.0, 0.0),
-                (-0.7, -0.7),
-                (0.7, 0.7),
-                (-0.7, 0.7),
-                (0.7, -0.7),
-            ] {
-                painter.line_segment(
-                    [
-                        p(0.50 + dx * 0.26, 0.50 + dy * 0.26),
-                        p(0.50 + dx * 0.36, 0.50 + dy * 0.36),
-                    ],
-                    stroke,
-                );
-            }
-        }
-        Icon::Moon => {
-            painter.line(
-                vec![
-                    p(0.64, 0.20),
-                    p(0.32, 0.32),
-                    p(0.26, 0.58),
-                    p(0.46, 0.78),
-                    p(0.74, 0.72),
-                    p(0.52, 0.56),
-                    p(0.54, 0.34),
-                    p(0.64, 0.20),
-                ],
-                stroke,
-            );
         }
     }
 }

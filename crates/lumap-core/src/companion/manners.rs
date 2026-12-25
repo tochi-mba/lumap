@@ -430,6 +430,16 @@ impl CompanionManners {
         self.consecutive_hushes = 0;
     }
 
+    /// The show clock did not count `seconds` (see [`crate::show_clock`]): *Quiet until 21:30*
+    /// is still over at 21:30, and an hour's or a week's limit is as long as it says.
+    pub fn missed(&mut self, seconds: f64) {
+        crate::show_clock::sooner(&mut self.hush_until_secs, seconds);
+        crate::show_clock::sooner(&mut self.halved_limit_until_secs, seconds);
+        for spoken in &mut self.unprompted_spoken_at {
+            *spoken -= seconds;
+        }
+    }
+
     /// True while the hush timer is still active at `now_secs`.
     #[must_use]
     pub fn is_hushed(&self, now_secs: f64) -> bool {

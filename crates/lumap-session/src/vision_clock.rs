@@ -3,6 +3,9 @@
 //! rule, capping carry-on at 0.4 seconds, and separating sharp pointing from 0.15 second gliding
 //! for drawing.
 
+#[path = "vision_room_clock.rs"]
+pub mod room;
+
 use lumap_core::geom::Vec2;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -45,6 +48,10 @@ const MAX_DRIFT_HISTORY: usize = 24;
 /// Maximum seconds allowed for matching a faster camera sight across a slow camera's lag gap.
 /// Output position carry-on for pointing and dimming remains capped at [`CARRY_ON_MAX_SECS`].
 const ASSOC_LAG_BRIDGE_SECS: f64 = 2.0;
+/// How fast somebody may have gone, in metres a second, while a slow camera has not caught up
+/// with a quick one: a brisk walk, above the 1.2 m/s the plan's numbers were made with. They may
+/// have turned round meanwhile, so their last speed says little about where they are.
+const BRIDGE_REACH_PER_SEC: f64 = 2.0;
 
 /// Where a camera's measured delay came from, ordered from least to most authoritative.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -137,7 +144,8 @@ pub struct FrameClock {
     mean_interval: f64,
     jitter: f64,
     samples: u32,
-    last_detector_secs: Option<f64>,
+    /// When the last picture given to the detectors was taken, and what they were told.
+    detector: Option<(f64, f64)>,
 }
 
 impl Default for FrameClock {
@@ -155,7 +163,7 @@ impl FrameClock {
             mean_interval: DEFAULT_INTERVAL_SECS,
             jitter: 0.0,
             samples: 0,
-            last_detector_secs: None,
+            detector: None,
         }
     }
 
@@ -226,15 +234,23 @@ impl FrameClock {
         }
     }
 
-    /// Monotonic non-negative seconds for single-camera detectors that must not jump backwards
-    /// when a live delay estimate changes.
+    /// The time single-camera detectors are told for a picture taken at `taken_secs`: never below
+    /// zero and never backwards, and as far on from the picture before as that one was taken
+    /// before this. A slow camera's first pictures were taken before its worker began, and a
+    /// live delay estimate can grow: time must pass between pictures all the same, or a filter
+    /// holds what it follows where it is.
     pub fn next_detector_secs(&mut self, taken_secs: f64) -> f64 {
-        let clamped = taken_secs.max(0.0);
-        let next = self
-            .last_detector_secs
-            .map_or(clamped, |prev| clamped.max(prev));
-        self.last_detector_secs = Some(next);
+        let next = self.detector.map_or(taken_secs.max(0.0), |(taken, told)| {
+            told + (taken_secs - taken).max(0.0)
+        });
+        self.detector = Some((taken_secs, next));
         next
+    }
+
+    /// What the detectors were last told: the time of a picture that is looked at again.
+    #[must_use]
+    pub fn detector_secs(&self) -> f64 {
+        self.detector.map_or(0.0, |(_, told)| told)
     }
 }
 
@@ -324,6 +340,9 @@ pub struct WorldConfig {
     pub glide_secs: f64,
     /// Seconds without a fresh arrival before a track is marked [`TrackState::Gone`].
     pub gone_secs: f64,
+    /// How fast somebody may have gone while a slow camera has not caught up with a quick one,
+    /// in wall units per second, for the two to be counted as one person meanwhile.
+    pub bridge_speed: f64,
 }
 
 impl Default for WorldConfig {
@@ -335,6 +354,7 @@ impl Default for WorldConfig {
             steer_lag_max_secs: STEER_LAG_MAX_SECS,
             glide_secs: GLIDE_SECS,
             gone_secs: TRACK_GONE_SECS,
+            bridge_speed: BRIDGE_REACH_PER_SEC,
         }
     }
 }
@@ -740,14 +760,15 @@ fn find_matching_track(tracks: &[ReplayTrack], sight: &Sight, cfg: &WorldConfig)
         let pred = Vec2::new(tr.pos.x + tr.vel.x * dt, tr.pos.y + tr.vel.y * dt);
         let dist = (sight.pos.x - pred.x).hypot(sight.pos.y - pred.y);
         let speed = tr.vel.x.hypot(tr.vel.y);
-        let lag_slack = if assoc_horizon > cfg.carry_on_secs {
-            (dt * 0.5).min(0.6)
-        } else {
-            0.0
-        };
-        let limit =
-            cfg.match_radius.max(sight.error + tr.error) + speed * sight.spread * 2.0 + lag_slack;
-        if dist <= limit && best.is_none_or(|(_, bd)| dist < bd) {
+        let bridging = assoc_horizon > cfg.carry_on_secs;
+        let lag_slack = if bridging { (dt * 0.5).min(0.6) } else { 0.0 };
+        let radius = cfg.match_radius.max(sight.error + tr.error);
+        let limit = radius + speed * sight.spread * 2.0 + lag_slack;
+        // Nobody can say yet whether this is the same person: one is counted until the slow
+        // camera's pictures reach this moment, and then the replay decides again.
+        let gone = (sight.pos.x - tr.pos.x).hypot(sight.pos.y - tr.pos.y);
+        let within_reach = bridging && gone <= radius + dt * cfg.bridge_speed;
+        if (dist <= limit || within_reach) && best.is_none_or(|(_, bd)| dist < bd) {
             best = Some((i, dist));
         }
     }

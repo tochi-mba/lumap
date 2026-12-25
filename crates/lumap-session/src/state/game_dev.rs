@@ -169,6 +169,8 @@ pub struct GameDev {
     pub synced: Option<String>,
     /// When auto-sync may look again.
     pub next_sync: Option<Instant>,
+    /// The game message last refused and why, until the command bus answers with it.
+    pub(crate) said_no: Option<(String, String)>,
 }
 
 /// `rgb` at the lamp's brightness, `0..=100` percent.
@@ -186,6 +188,27 @@ pub fn value_text(value: &ParamValue) -> String {
         ParamValue::Number(n) => format!("{n}"),
         ParamValue::Text(t) => format!("{t:?}"),
     }
+}
+
+/// A game's OSC text argument in its parts, split at spaces and commas.
+fn spec_parts(spec: &str) -> Vec<&str> {
+    spec.split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Why `address` refuses its arguments, when one of the `n` parts from `at` on is not a plain
+/// number: `nan`, `inf` and words are no place in the room, no volume and no pitch.
+fn not_a_number(address: &str, parts: &[&str], at: usize, n: usize) -> Option<String> {
+    parts
+        .iter()
+        .skip(at)
+        .take(n)
+        .find(|p| !p.parse::<f32>().is_ok_and(f32::is_finite))
+        .map(|p| {
+            let p = super::game::switch::quoted(p);
+            format!("{address} takes plain numbers, and \"{p}\" is not one.")
+        })
 }
 
 impl Editor {
@@ -359,85 +382,66 @@ impl Editor {
 
     /// Handles `/lumap/stage/audio/sfx_at "<cue> <surface> <u> <v> [vol] [pitch]"`.
     pub fn stage_audio_sfx_at_control(&mut self, value: &ParamValue) -> bool {
+        const ADDRESS: &str = "/lumap/stage/audio/sfx_at";
+        self.game.dev.said_no = None;
         let ParamValue::Text(spec) = value else {
             return false;
         };
-        let parts: Vec<&str> = spec
-            .split(|c: char| c.is_whitespace() || c == ',')
-            .filter(|s| !s.is_empty())
-            .collect();
+        let parts = spec_parts(spec);
         if parts.len() < 4 {
             return false;
         }
-        let (Ok(u), Ok(v)) = (parts[2].parse::<f32>(), parts[3].parse::<f32>()) else {
-            return false;
-        };
-        let vol = parts
-            .get(4)
-            .and_then(|s| s.parse::<f32>().ok())
-            .unwrap_or(1.0);
-        let pitch = parts
-            .get(5)
-            .and_then(|s| s.parse::<f32>().ok())
-            .unwrap_or(1.0);
+        if let Some(why) = not_a_number(ADDRESS, &parts, 2, 4) {
+            return self.game_osc_refused(ADDRESS, &why);
+        }
+        let num = |i: usize, or: f32| parts.get(i).and_then(|s| s.parse().ok()).unwrap_or(or);
         let kit = self.stage_kit_for_engines();
         let (mix, osc) = lumap_core::game::stage_audio_sfx_at_osc(
             &kit,
             parts[0],
             parts[1],
-            [u, v],
-            [vol, pitch],
+            [num(2, 0.5), num(3, 0.5)],
+            [num(4, 1.0), num(5, 1.0)],
         );
         self.game.pending_game_osc.push(osc);
         let sfx = lumap_core::game::cue_to_arcade_sfx(parts[0]);
-        if !cfg!(test) {
-            static MIXER: std::sync::OnceLock<MixedAudioOut> = std::sync::OnceLock::new();
-            let m = MIXER.get_or_init(MixedAudioOut::open_system);
-            let _ = self.dispatch_placed_sfx_to(
-                m,
-                sfx,
-                mix.place,
-                (mix.gain, f64::from(mix.lowpass_hz)),
-            );
-        }
+        self.play_placed_sfx(sfx, mix.place, (mix.gain, f64::from(mix.lowpass_hz)));
         true
     }
 
     /// Handles `/lumap/stage/audio/emitter_pos "<id> <x> <y> <z> [radius]"`.
     pub fn stage_audio_emitter_pos_control(&mut self, value: &ParamValue) -> bool {
+        const ADDRESS: &str = "/lumap/stage/audio/emitter_pos";
+        self.game.dev.said_no = None;
         let ParamValue::Text(spec) = value else {
             return false;
         };
-        let parts: Vec<&str> = spec
-            .split(|c: char| c.is_whitespace() || c == ',')
-            .filter(|s| !s.is_empty())
-            .collect();
+        let parts = spec_parts(spec);
         if parts.len() < 4 {
             return false;
         }
-        let (Ok(x), Ok(y), Ok(z)) = (
-            parts[1].parse::<f32>(),
-            parts[2].parse::<f32>(),
-            parts[3].parse::<f32>(),
-        ) else {
-            return false;
-        };
-        let radius = parts
-            .get(4)
-            .and_then(|s| s.parse::<f32>().ok())
-            .unwrap_or(1.0);
+        if let Some(why) = not_a_number(ADDRESS, &parts, 1, 4) {
+            return self.game_osc_refused(ADDRESS, &why);
+        }
+        let num = |i: usize, or: f32| parts.get(i).and_then(|s| s.parse().ok()).unwrap_or(or);
         let layout = lumap_core::room_sound::active_room_layout();
+        let at = [num(1, 0.0), num(2, 0.0), num(3, 0.0)];
         let (_mix, osc) =
-            lumap_core::game::stage_audio_emitter_pos_osc(&layout, parts[0], [x, y, z], radius);
+            lumap_core::game::stage_audio_emitter_pos_osc(&layout, parts[0], at, num(4, 1.0));
         self.game.pending_game_osc.push(osc);
         true
     }
 
     /// Handles `/game/sound/place <cue> <x> <y> <gain>` via `room_sound::Place` spatial dispatch.
     pub fn game_sound_place_control(&mut self, value: &ParamValue) -> bool {
+        const ADDRESS: &str = "/game/sound/place";
+        self.game.dev.said_no = None;
         let ParamValue::Text(spec) = value else {
             return false;
         };
+        if let Some(why) = not_a_number(ADDRESS, &spec_parts(spec), 1, 3) {
+            return self.game_osc_refused(ADDRESS, &why);
+        }
         let Some((sfx, place, eff, lp, snd, osc)) = resolve_sound_place_packet(spec) else {
             return false;
         };
@@ -445,15 +449,21 @@ impl Editor {
             self.game.pending_sfx.push(snd);
         }
         self.game.pending_game_osc.push(osc);
-        if !cfg!(test) {
-            static MIXER: std::sync::OnceLock<MixedAudioOut> = std::sync::OnceLock::new();
-            let m = MIXER.get_or_init(MixedAudioOut::open_system);
-            let _ = self.dispatch_placed_sfx_to(m, sfx, place, (eff, lp));
-        }
+        self.play_placed_sfx(sfx, place, (eff, lp));
         true
     }
 
-    /// Dispatches a synthesized game SFX clip spatially into `mixer` using `room_sound::Place`.
+    /// Plays a placed game sound on the room's one mixer (see `room_audio`), the same one for
+    /// `/game/sound/place` and `/lumap/stage/audio/sfx_at`. Never waits: a sound asked for before
+    /// lumap has heard whether `ffplay` is there is not played.
+    fn play_placed_sfx(&self, sfx: ArcadeSfx, place: Place, gain_lp: (f32, f64)) {
+        if let Some(mixer) = self.room_mixer() {
+            let _ = self.dispatch_placed_sfx_to(&mixer, sfx, place, gain_lp);
+        }
+    }
+
+    /// Dispatches a synthesized game SFX clip spatially into `mixer` using `room_sound::Place`;
+    /// nothing when the mixer cannot play yet ([`MixedAudioOut::available_now`]: never waits).
     pub fn dispatch_placed_sfx_to(
         &self,
         mixer: &MixedAudioOut,
@@ -463,7 +473,7 @@ impl Editor {
     ) -> bool {
         let vol = (gain_lp.0 * self.game.sfx_volume.clamp(0.0, 1.0)).clamp(0.0, 1.0);
         let ok = !self.project.blackout && !self.game.sfx_muted && gain_lp.0 > 1e-4 && vol > 1e-4;
-        ok && mixer.available()
+        ok && mixer.available_now()
             && mixer.play_placed_clip_filtered(&synth_clip(sfx, 0), place, vol, gain_lp.1) > 0
     }
 }

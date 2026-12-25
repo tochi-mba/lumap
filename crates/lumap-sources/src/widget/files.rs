@@ -7,16 +7,31 @@
 //! answer shows within a second of arriving). What is kept is checked again on the loader at
 //! most every two seconds, and a file is only re-read, or a photo re-decoded, when its modified
 //! time changes. A slow or sleeping disk (a network share, a USB stick) holds up the loader,
-//! never a frame. The photo after the one showing is decoded ahead, so it is ready to fade in.
+//! never a frame, and a file that does not answer at all holds up only its own widget
+//! ([`loader`]). The photo after the one showing is decoded ahead, so it is ready to fade in.
+//!
+//! A folder or file a show names that is not on this computer (a network share such as
+//! `\\host\share`, a device path or a web address; see [`crate::local_path`]) is never asked
+//! for: the widget reads it as missing, and nothing connects out.
+//!
+//! Only regular files are opened ([`regular_file`]): a pipe, a terminal, a serial port or a
+//! Windows device name (`CON`, `CONIN$`, `COM1`, `NUL.txt`) would never answer, and the one
+//! loader thread would wait for it for ever. A regular file on a mapped drive that hangs,
+//! where even asking for its size waits on the system, is left to a reader of its own after
+//! [`loader::PATIENCE`], and the rest of the widgets' files go on being read.
 
+#[path = "files_loader.rs"]
+mod loader;
+
+use crate::local_path::is_local;
 use crate::Frame;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 /// The longest side a photo is kept at: plenty for a widget, small in memory.
-const PHOTO_SIDE: u32 = 720;
+const PHOTO_SIDE: u32 = 1080;
 /// How many decoded photos are kept: per frame widget the one showing, the one fading in and
 /// the one decoded ahead, for two widgets at once.
 const KEPT: usize = 6;
@@ -24,6 +39,18 @@ const KEPT: usize = 6;
 const RECHECK: Duration = Duration::from_secs(2);
 /// How many folder listings and text files are kept (a few widgets reading at once).
 const FILES_KEPT: usize = 8;
+/// The most of a text file a widget reads, 1 MiB: far more than a to-do list, a year of an
+/// `.ics` calendar or a song's `.lrc` lyrics. A longer file is not read whole: the read stops
+/// one byte past this and the widget shows its typed *Text*, as for a file that is not there.
+pub const TEXT_CAP: u64 = 1024 * 1024;
+/// The longest a widget's text file read may take, two seconds: a regular file that comes
+/// slower (a dying disk) is given up on, between chunks, and the widget shows its typed *Text*.
+/// The clock is looked at only when a read returns, so it cannot end one that never does: that
+/// is why only regular files are opened ([`regular_file`]), and why the loader stops waiting
+/// for a read after [`loader::PATIENCE`]. A frame never waits for it.
+pub const TEXT_TIME: Duration = Duration::from_secs(2);
+/// How much of a text file is read at a time, between looks at the clock.
+const TEXT_CHUNK: usize = 64 * 1024;
 
 /// A decoded photo: `(width, height, rgba)`.
 pub type Photo = Arc<(u32, u32, Vec<u8>)>;
@@ -51,16 +78,62 @@ impl Disk for RealDisk {
     }
 
     fn modified(&self, path: &Path) -> Option<SystemTime> {
+        if device_name(path) {
+            return None;
+        }
         std::fs::metadata(path).ok().and_then(|m| m.modified().ok())
     }
 
     fn read_text(&self, path: &Path) -> Option<String> {
-        std::fs::read_to_string(path).ok()
+        if !regular_file(path) || std::fs::metadata(path).ok()?.len() > TEXT_CAP {
+            return None;
+        }
+        read_capped(std::fs::File::open(path).ok()?, TEXT_CAP, TEXT_TIME)
     }
 
     fn load_photo(&self, path: &Path) -> Option<Frame> {
-        Frame::load(path).ok()
+        regular_file(path).then(|| Frame::load(path).ok()).flatten()
     }
+}
+
+/// Whether `path`'s last part is a Windows device name, so it is refused by name before
+/// anything asks the system about it (`local_path` says which they are).
+fn device_name(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| crate::local_path::device_name(&name.to_string_lossy()))
+}
+
+/// Whether `path` is a regular file (a link is followed), so opening and reading it ends: not
+/// a folder, a pipe, a terminal, a socket or a device, and not a Windows device name
+/// ([`device_name`]), which is refused before the system is asked. A file swapped for a pipe
+/// between this look and the open is not caught: that needs a way of opening that does not
+/// wait, which the standard library gives only per system.
+fn regular_file(path: &Path) -> bool {
+    !device_name(path) && std::fs::metadata(path).is_ok_and(|m| m.is_file())
+}
+
+/// The text `from` gives, read a chunk at a time: `None` when it is longer than `cap` bytes
+/// (at most `cap` and one chunk are taken from it), takes longer than `limit`, fails or is not
+/// UTF-8.
+fn read_capped(from: impl std::io::Read, cap: u64, limit: Duration) -> Option<String> {
+    use std::io::Read as _;
+    let started = Instant::now();
+    let mut from = from.take(cap.saturating_add(1));
+    let mut bytes = Vec::new();
+    let mut chunk = vec![0u8; TEXT_CHUNK];
+    loop {
+        let n = match from.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        };
+        bytes.extend_from_slice(&chunk[..n]);
+        if bytes.len() as u64 > cap || started.elapsed() > limit {
+            return None;
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// One piece of work for the loader.
@@ -108,6 +181,9 @@ struct Caches {
     texts: Vec<TextFile>,
     /// Work queued or under way, so it is not asked for twice.
     pending: Vec<Job>,
+    /// Work whose reader did not come back in time (a file that is not answering): not asked
+    /// for again until that reader returns ([`loader`]).
+    stuck: Vec<Job>,
     /// Counts every time the loader brought something new (a listing that changed, a photo
     /// decoded, a file read), so a widget drawn before it arrived knows to draw again.
     changes: u64,
@@ -137,7 +213,7 @@ impl Shared {
                     .into_iter()
                     .filter(|p| has_extension(p, &exts))
                     .collect();
-                paths.sort();
+                paths.sort_by(|a, b| crate::sequence::numbered_order(a, b));
                 let mut c = self.lock();
                 if c.listings.iter().find(|l| &l.key == key).map(|l| &l.paths) != Some(&paths) {
                     c.changes += 1;
@@ -159,6 +235,7 @@ impl Shared {
         if let Some(i) = c.pending.iter().position(|p| p == job) {
             c.pending.remove(i);
         }
+        c.stuck.retain(|s| s != job);
         drop(c);
         self.done.notify_all();
     }
@@ -230,6 +307,8 @@ struct Files {
     shared: Arc<Shared>,
     /// How long an answer is trusted before it is checked again ([`RECHECK`]; zero in tests).
     recheck: Duration,
+    /// How long the loader waits for one job ([`loader::PATIENCE`]; shorter in tests).
+    patience: Duration,
     /// The loader's queue, made with the loader when the first job comes.
     loader: Mutex<Option<Sender<Job>>>,
 }
@@ -243,6 +322,7 @@ impl Files {
                 done: Condvar::new(),
             }),
             recheck,
+            patience: loader::PATIENCE,
             loader: Mutex::new(None),
         }
     }
@@ -252,26 +332,16 @@ impl Files {
         Instant::now().saturating_duration_since(at) >= self.recheck
     }
 
-    /// Hands `job` to the loader unless it is already queued. `c` is the locked caches.
+    /// Hands `job` to the loader unless it is already queued, or waiting on a file that is not
+    /// answering. `c` is the locked caches.
     fn ask(&self, c: &mut Caches, job: Job) {
-        if c.pending.contains(&job) {
+        if c.pending.contains(&job) || c.stuck.contains(&job) {
             return;
         }
         c.pending.push(job.clone());
         let mut loader = self.loader.lock().unwrap_or_else(PoisonError::into_inner);
         if loader.is_none() {
-            let (tx, rx) = channel::<Job>();
-            let shared = Arc::clone(&self.shared);
-            let started = std::thread::Builder::new()
-                .name("lumap-widget-files".into())
-                .spawn(move || {
-                    for job in rx {
-                        shared.run(&job);
-                    }
-                });
-            if started.is_ok() {
-                *loader = Some(tx);
-            }
+            *loader = loader::start(Arc::clone(&self.shared), self.patience).ok();
         }
         let sent = match loader.as_ref() {
             Some(tx) => tx.send(job).map_err(|e| e.0),
@@ -286,7 +356,7 @@ impl Files {
 
     fn listing(&self, folder: &str, exts: &[&str]) -> Vec<PathBuf> {
         let folder = folder.trim();
-        if folder.is_empty() {
+        if folder.is_empty() || !is_local(folder) {
             return Vec::new();
         }
         let key = format!("{folder}\n{}", exts.join(","));
@@ -307,6 +377,9 @@ impl Files {
     }
 
     fn photo(&self, path: &Path) -> Option<Photo> {
+        if !is_local(&path.to_string_lossy()) {
+            return None;
+        }
         let mut c = self.shared.lock();
         let Some(i) = c.photos.iter().position(|d| d.path == path) else {
             self.ask(&mut c, Job::Photo(path.to_path_buf()));
@@ -334,7 +407,7 @@ impl Files {
 
     fn text_file(&self, path: &str) -> Option<String> {
         let path = path.trim();
-        if path.is_empty() {
+        if path.is_empty() || !is_local(path) {
             return None;
         }
         let mut c = self.shared.lock();
@@ -388,13 +461,14 @@ fn has_extension(path: &Path, exts: &[&str]) -> bool {
     })
 }
 
-/// The files in `folder` ending in one of `exts` (lower case), sorted by name, as the loader
-/// last listed them (empty when there is no such folder, or it has not been listed yet).
+/// The files in `folder` ending in one of `exts` (lower case), sorted by name with numbers as
+/// numbers (2 before 10), as the loader last listed them (empty when there is no such folder, or
+/// it has not been listed yet).
 pub fn listing(folder: &str, exts: &[&str]) -> Vec<PathBuf> {
     files().listing(folder, exts)
 }
 
-/// The photos in `folder`, sorted by name (empty when there is no such folder).
+/// The photos in `folder`, sorted as [`listing`] sorts (empty when there is no such folder).
 pub fn photo_paths(folder: &str) -> Vec<PathBuf> {
     listing(folder, &["png", "jpg", "jpeg"])
 }
@@ -577,6 +651,18 @@ mod tests {
     }
 
     #[test]
+    fn photos_numbered_without_zeros_are_listed_in_number_order() {
+        let fake = Fake::new(&["show/10.png", "show/2.png", "show/1.png"], true);
+        let files = fake_files(&fake, RECHECK);
+        assert!(files.listing("show", &PICTURES).is_empty());
+        assert!(files.settle(LIMIT));
+        assert_eq!(
+            files.listing("show", &PICTURES),
+            ["show/1.png", "show/2.png", "show/10.png"].map(PathBuf::from)
+        );
+    }
+
+    #[test]
     fn the_photo_after_the_one_showing_is_decoded_ahead() {
         let fake = Fake::new(&["show/a.png", "show/b.jpg"], true);
         let files = fake_files(&fake, RECHECK);
@@ -703,6 +789,31 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_or_file_on_a_network_share_is_never_asked_of_the_disk() {
+        let shares = [
+            "\\\\203.0.113.9\\x\\a.png",
+            "//203.0.113.9/x/a.png",
+            "\\??\\UNC\\203.0.113.9\\x\\a.png",
+            "\\\\?\\UNC\\203.0.113.9\\x\\a.png",
+            "http://203.0.113.9/a.png",
+        ];
+        let fake = Fake::new(&shares, true);
+        let files = fake_files(&fake, Duration::ZERO);
+        for path in shares {
+            let folder = path.rsplit_once(['/', '\\']).map_or(path, |(f, _)| f);
+            assert!(files.listing(folder, &PICTURES).is_empty(), "{path}");
+            assert!(files.listing(path, &PICTURES).is_empty(), "{path}");
+            assert!(files.photo(Path::new(path)).is_none(), "{path}");
+            assert_eq!(files.text_file(path), None, "{path}");
+        }
+        assert!(files.shared.lock().pending.is_empty(), "nothing was asked");
+        assert!(files.settle(LIMIT));
+        assert_eq!(fake.decodes.load(Ordering::SeqCst), 0);
+        assert_eq!(fake.reads.load(Ordering::SeqCst), 0);
+        assert_eq!(files.changes(), 0);
+    }
+
+    #[test]
     fn what_the_loader_brings_is_counted_and_a_check_that_finds_nothing_new_is_not() {
         let dir = std::env::temp_dir().join(format!("lumap-widget-changes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -726,6 +837,140 @@ mod tests {
         assert!(settle(LIMIT));
         assert!(changes() > before);
         assert_eq!(listing(&folder, &["txt"]), vec![dir.join("a.txt")]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Endless text that counts every byte taken from it, and can be slow.
+    struct Endless<'a> {
+        taken: &'a AtomicUsize,
+        wait: Duration,
+    }
+
+    impl std::io::Read for Endless<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            std::thread::sleep(self.wait);
+            buf.fill(b'a');
+            self.taken.fetch_add(buf.len(), Ordering::SeqCst);
+            Ok(buf.len())
+        }
+    }
+
+    #[test]
+    fn a_text_file_over_the_cap_or_too_slow_is_not_read_whole() {
+        // The read stops one byte past the cap: the rest of an endless file is never taken.
+        let taken = AtomicUsize::new(0);
+        let endless = Endless {
+            taken: &taken,
+            wait: Duration::ZERO,
+        };
+        assert_eq!(read_capped(endless, TEXT_CAP, LIMIT), None);
+        assert_eq!(taken.load(Ordering::SeqCst) as u64, TEXT_CAP + 1);
+        // A file that comes slower than the time allowed is given up on.
+        let slow = AtomicUsize::new(0);
+        let endless = Endless {
+            taken: &slow,
+            wait: Duration::from_millis(20),
+        };
+        assert_eq!(
+            read_capped(endless, TEXT_CAP, Duration::from_millis(1)),
+            None
+        );
+        assert!(
+            slow.load(Ordering::SeqCst) <= TEXT_CHUNK,
+            "one chunk, then it stopped"
+        );
+        assert_eq!(
+            read_capped(&b"[ ] Water the plants"[..], TEXT_CAP, LIMIT).as_deref(),
+            Some("[ ] Water the plants")
+        );
+        assert_eq!(read_capped(&[0xff, 0xfe][..], TEXT_CAP, LIMIT), None);
+        // Through the loader and the real disk: a to-do file over the cap shows the typed text.
+        let dir = std::env::temp_dir().join(format!("lumap-widget-cap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("big.txt");
+        let fits = dir.join("fits.txt");
+        std::fs::write(&big, vec![b'x'; usize::try_from(TEXT_CAP).unwrap() + 10]).unwrap();
+        std::fs::write(&fits, vec![b'y'; usize::try_from(TEXT_CAP).unwrap()]).unwrap();
+        let (big, fits) = (big.to_string_lossy(), fits.to_string_lossy());
+        let files = Files::new(Box::new(RealDisk), RECHECK);
+        files.text_file(&big);
+        files.text_file(&fits);
+        assert!(files.settle(LIMIT));
+        assert_eq!(files.text_file(&big), None);
+        assert_eq!(
+            files.text_file(&fits).map(|t| t.len() as u64),
+            Some(TEXT_CAP),
+            "a file of exactly the cap is read"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_regular_files_are_opened() {
+        for name in [
+            "CON",
+            "con.txt",
+            "CONIN$",
+            "conout$",
+            "COM1",
+            "com9.log",
+            "LPT1",
+            "NUL",
+            "nul.ics",
+            "AUX",
+            "PRN.lrc",
+            "C:/show/COM3",
+            "notes/CON .txt",
+        ] {
+            assert!(device_name(Path::new(name)), "{name}");
+            assert!(!regular_file(Path::new(name)), "{name}");
+            assert_eq!(RealDisk.read_text(Path::new(name)), None, "{name}");
+            assert_eq!(RealDisk.modified(Path::new(name)), None, "{name}");
+        }
+        for name in [
+            "COM10",
+            "console.txt",
+            "notes/todo.txt",
+            "LPT",
+            "nullable.lrc",
+        ] {
+            assert!(!device_name(Path::new(name)), "{name}");
+        }
+        let dir = std::env::temp_dir().join(format!("lumap-widget-regular-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("todo.txt");
+        std::fs::write(&file, "[ ] Encore").unwrap();
+        assert!(regular_file(&file));
+        assert_eq!(RealDisk.read_text(&file).as_deref(), Some("[ ] Encore"));
+        // A folder named as the file is not read, and nothing waits on it.
+        assert!(!regular_file(&dir));
+        assert_eq!(RealDisk.read_text(&dir), None);
+        assert!(RealDisk.load_photo(&dir.join("not-there.png")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A pipe nobody writes to would hold an open for ever: it is refused before opening, at
+    /// once.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_named_as_the_file_is_refused_at_once() {
+        let dir = std::env::temp_dir().join(format!("lumap-widget-fifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("todo.txt");
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status();
+        if !made.is_ok_and(|s| s.success()) {
+            // No `mkfifo` here: there is no pipe to try.
+            return;
+        }
+        let asked = Instant::now();
+        assert!(!regular_file(&fifo));
+        assert_eq!(RealDisk.read_text(&fifo), None);
+        assert!(RealDisk.load_photo(&fifo).is_none());
+        assert!(
+            asked.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            asked.elapsed()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

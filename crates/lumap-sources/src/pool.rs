@@ -335,6 +335,8 @@ mod tests {
                     color: [1.0, 0.8, 0.6, 1.0],
                     audio_reactive: false,
                     beats_per_cycle: None,
+                    dial: None,
+                    restart_token: 0,
                 },
             });
         }
@@ -447,6 +449,54 @@ mod tests {
         }
         assert!(set.frame("slow").is_some(), "slow frame arrives once ready");
         assert_eq!(slow_calls.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_new_room_light_reaches_the_wall_from_the_content_thread_and_nothing_goes_dark() {
+        use crate::room_light::LightAdaptation;
+        use crate::{FrameSource, SourceSet};
+        use lumap_core::project::Project;
+        use std::path::Path;
+        use std::time::{Duration, Instant};
+
+        /// Draws white once the room's light was told, and grey before.
+        struct Lamp(bool);
+        impl FrameSource for Lamp {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                let v = if self.0 { 255 } else { 90 };
+                Some(Arc::new(Frame::solid(4, 4, [v, v, v, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+            fn set_room_light(&mut self, adapt: Option<LightAdaptation>) {
+                self.0 = adapt.is_some();
+            }
+        }
+
+        /// Polls until the lamp shows `v`, with a picture on the wall all the time.
+        fn shows(set: &mut SourceSet, v: u8) -> bool {
+            let end = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < end {
+                set.poll();
+                if set.frame("lamp").unwrap().pixel(0, 0)[0] == v {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            false
+        }
+
+        let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+        set.insert("lamp".into(), Box::new(Lamp(false)));
+        set.poll_now();
+        set.enable_content_thread();
+        assert!(shows(&mut set, 90));
+        // The show itself does not change: only the light in the room does, and back.
+        set.set_room_light(Some(LightAdaptation::for_luma(0.9)));
+        assert!(shows(&mut set, 255), "drawn in the new light");
+        set.set_room_light(None);
+        assert!(shows(&mut set, 90), "and in the old one again");
     }
 
     #[test]

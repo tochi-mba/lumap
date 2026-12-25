@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-core/src/game/stage_v2.rs, crates/lumap-session/src/state/stage.rs, crates/lumap-app/src/editor/stage.rs]
-depends: [creator-film-kit-export-for-blender-and-nle]
+depends: []
 added: 2026-12-18
 ---
 
@@ -44,6 +44,68 @@ Extend semantic surface roles and adaptive fitting to **Room-Adaptive Story Pack
 
 Done: Creators can publish portable `story.json` Room-Adaptive Story Packs, and any lumap user can load one into a completely different room with automatic role fitting, aspect-safe framing, and a clear 1-click preview/override UI.
 
+## Checked against the bar (2026-12-22)
+
+What is wanted, in plain words: someone who makes a film or a VJ show for lumap today makes it
+for the surfaces of one room. Give makers a way to say "this layer goes on the main wall, this
+on a doorway, this along a shelf", so that the same pack fits whatever room it is opened in,
+and show the person who opens it how it was fitted before anything changes.
+
+Where it lives (seen by grep, 2026-12-22): the roles and their guess from a surface's name are
+`SURFACE_ROLES` and `infer_surface_role` in `crates/lumap-core/src/game/mod.rs` (322), shown
+today in the Game Kit dialog (`crates/lumap-app/src/editor/panels/steps/game_kit.rs`, "Export
+Complete Game Kit..."). `crates/lumap-core/src/game/stage_v2.rs` holds `StageFeature`,
+`StageSafeMap` and friends. No `story.json` or "Load Story Pack" exists yet (grep finds
+neither). Note: `crates/lumap-app/src/editor/stage.rs`, named in the task and the front
+matter, is the view of displays and projector windows ("Fullscreen", "No projector yet"), not
+a place for packs: the library (`panels/steps/content.rs`, `library_menu.rs`) is the likelier
+home. `crates/lumap-session/src/state/stage.rs` exists.
+
+UI/UX (the task's point 3, made exact):
+- Where: Design, Library, a button "Load a story pack..." beside the other ways to add
+  content, and bundled packs as tiles under their own heading. Dropping a `.lumap-story` file
+  on the window does the same (`editor/file_drop.rs`).
+- The sheet "How this fits your room": one row per layer of the pack, in plain words: the
+  pack's name for the layer ("Main picture", "Words", "Along the shelf"), an arrow, and a
+  drop-down of the person's own surfaces by their names. Beside each, a word and a mark, not a
+  colour alone: "Fits", "Shares the Left wall", "Left out: no shelf here".
+- Nothing a maker marked as needed is ever left out silently: if it cannot be placed the
+  sheet says so at the top ("This pack needs a wall at least this shape. Yours is too narrow
+  for the words: they will be smaller.") and still lets the person go on.
+- Buttons: "Put it on the wall" (one undo step for everything) and "Cancel". After it, a line
+  with "Undo".
+- Mistakes and failures, each with a next step: a file that is not a pack or is damaged
+  ("lumap cannot read this pack. Ask its maker for a new copy."); a pack whose films are
+  missing (name them, "Find them"); a pack made for a newer lumap ("This pack needs lumap
+  <version> or later" with "Check for updates"); a room with no surfaces ("Map a wall first"
+  with the button that starts it).
+- A pack is content from a stranger: it may hold pictures, films, sound and timing only. No
+  scripts, no web addresses fetched, no paths outside its own folder; refuse those and say
+  so.
+- During a live show loading a pack is refused with the usual words ("A show is running").
+- For a maker: the roles and `story.json` are written up in `docs/developers/` (a new page
+  beside `game-kit.md` and `film-kit.md`), with one small example pack in the repository that
+  the tests load.
+- Every row's drop-down has an accessible name ("Surface for Main picture"); the sheet works
+  by keyboard.
+- Guide: `docs/design/library.md`, `docs/design/media.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the solver's unit tests on the four drawn rooms (the
+task), a session test that loads the example pack into a one-wall show and finds every needed
+layer on a surface inside its safe area, a UI test that opens the sheet, changes one row's
+surface, presses "Put it on the wall" and takes it all back with one Undo, and a test that a
+pack with a path outside its folder is refused.
+
+Split when taken (this is far more than one change):
+1. The roles and the pack's manifest as pure types in `lumap-core`, with the example pack and
+   the maker's page. Check first that the new roles do not change what `infer_surface_role`
+   answers for today's games.
+2. The room-adapter solver, pure, with the four rooms.
+3. Loading a pack into a show (the sources, fits and timing it makes), one undo step.
+4. The sheet "How this fits your room" and the bundled packs.
+The task says "zero SCHEMA_VERSION bumps": if the show file must remember which pack a
+surface's content came from, that is an optional field with a serde default.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -57,6 +119,6 @@ Done: Creators can publish portable `story.json` Room-Adaptive Story Packs, and 
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-room-adaptive-video-and-story-packs.md -- capture creator kit / Story Pack manifest schema, semantic role fallback solver guarantees, and SCHEMA_VERSION stability.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

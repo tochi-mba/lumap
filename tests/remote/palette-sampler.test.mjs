@@ -129,7 +129,7 @@ test('secure context opens rear camera with reticle and stops tracks cleanly on 
   const sampleBtn = findById(host, 'palette-sample-btn');
   assert.equal(vf.hidden, false);
   assert.ok(reticle);
-  assert.equal(sampleBtn.textContent, 'Sample');
+  assert.equal(sampleBtn.textContent, 'Take these colours');
 
   // Closing stops tracks.
   sampler.stopCamera();
@@ -161,7 +161,7 @@ test('plain HTTP and denied camera render seamless file capture input with zero 
   const fileLabel = findById(hostHttp, 'palette-fallback-label');
   const fileInput = findById(hostHttp, 'palette-file-input');
   assert.equal(fileLabel.hidden, false);
-  assert.match(fileLabel.textContent, /Take \/ pick photo to match/);
+  assert.match(fileLabel.textContent, /^Use a photo instead$/);
   assert.equal(fileInput.getAttribute('accept'), 'image/*');
   assert.equal(fileInput.getAttribute('capture'), 'environment');
   assert.equal(toasts.length, 0);

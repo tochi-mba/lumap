@@ -9,6 +9,7 @@
 pub mod ambient;
 pub mod attention;
 pub mod manners;
+pub mod memory;
 pub mod mood;
 pub mod perch;
 pub mod places;
@@ -32,8 +33,9 @@ pub use mood::{
 pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
 pub use rights::{
-    command_right, command_right_with, companion_command_right, local_intent_right, CompanionAsker,
-    CompanionRight, GuestCooldown, RightContext, GUEST_CHANGE_COOLDOWN_SECS,
+    cents_rounded_up, command_right, command_right_with, companion_command_right,
+    local_intent_changes_room, local_intent_right, may_say_yes, spend_right, CompanionAsker,
+    CompanionRight, GuestCooldown, RightContext, COST_ASK_ABOVE_CENTS, GUEST_CHANGE_COOLDOWN_SECS,
 };
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
@@ -385,6 +387,29 @@ impl CompanionConfig {
         *self == Self::default()
     }
 
+    /// Every number of the settings as `(name, value, lowest, highest, default)`: the one list
+    /// the settings panel and opening a show file both hold these numbers to.
+    pub fn numbers_mut(&mut self) -> [(&'static str, &mut f32, f32, f32, f32); 8] {
+        let [width, height] = &mut self.screen_size;
+        let [home_x, home_y] = &mut self.home;
+        [
+            ("screen width", width, 0.08, 0.65, 0.24),
+            ("screen height", height, 0.08, 0.65, 0.24),
+            ("blur limit", &mut self.max_blur_px, 2.0, 64.0, 12.0),
+            ("least light", &mut self.min_light, 0.05, 0.90, 0.35),
+            ("speed", &mut self.move_speed, 0.2, 6.0, 1.6),
+            ("home across", home_x, 0.05, 0.95, 0.5),
+            ("home down", home_y, 0.05, 0.95, 0.45),
+            (
+                "sleep after",
+                &mut self.idle_sleep_seconds,
+                0.0,
+                3600.0,
+                0.0,
+            ),
+        ]
+    }
+
     /// Generates an unused dead-zone id derived from `prefix`.
     #[must_use]
     pub fn fresh_dead_zone_id(&self, prefix: &str) -> String {
@@ -407,6 +432,16 @@ impl CompanionConfig {
             }
         }
         base
+    }
+}
+
+/// `v` when it is a number, else `fallback`: a bound made from it never turns NaN, which would
+/// end the program at the next `clamp`.
+pub(crate) fn finite_or(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() {
+        v
+    } else {
+        fallback
     }
 }
 

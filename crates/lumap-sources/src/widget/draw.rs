@@ -1,243 +1,148 @@
-//! Drawing each widget kind inside the body box below its title.
-//!
-//! Most kinds put a graphic (a ring, a moon) in a square on the left and words in the column
-//! to its right; the wide shape simply gives the column more room.
+//! Drawing the timer, the countdown, the moon and sun and the photo frame.
 
-use super::kinds::{self, FADE};
-use super::layout::{self, Fitted, LINE_HEIGHT};
-use super::{files, Boxes, Look, WidgetTime};
-use crate::status::canvas::{circle, Canvas, Ink};
-use ab_glyph::FontRef;
-use lumap_core::project::WidgetConfig;
+use super::ctx::{Ctx, GAP, LEAST, MAIN, SECOND, SMALL};
+use super::files;
+use super::kinds::{self, Countdown, FADE};
+use super::layout::{Area, Arrangement};
+use super::quiet;
+use super::stage::Scene;
+use crate::status::canvas::{circle, Ink};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-/// Everything a kind draws with.
-pub(crate) struct Ctx<'a, 'f> {
-    pub canvas: &'a mut Canvas,
-    pub cfg: &'a WidgetConfig,
-    pub b: Boxes,
-    pub look: Look,
-    pub time: &'a WidgetTime,
-    pub font: Option<&'a FontRef<'f>>,
-    /// What the music, the media session and the machine are doing.
-    pub live: &'a super::WidgetLive,
-}
-
-impl Ctx<'_, '_> {
-    /// The square for a graphic at the body's left: its centre and side.
-    pub(crate) fn graphic(&self) -> (f32, f32, f32) {
-        let side = self.b.body_h().min(self.b.body_w() * 0.4);
-        (
-            self.b.body[0] + side * 0.5,
-            self.b.body[1] + self.b.body_h() * 0.5,
-            side,
-        )
-    }
-
-    /// The column right of the graphic: its left edge and width.
-    pub(crate) fn column(&self) -> (f32, f32) {
-        let (_, _, side) = self.graphic();
-        let x = self.b.body[0] + side + self.b.pad * 0.8;
-        (x, (self.b.body[2] - x).max(8.0))
-    }
-
-    /// A point `share` of the way down the body.
-    pub(crate) fn y(&self, share: f32) -> f32 {
-        self.b.body[1] + self.b.body_h() * share
-    }
-
-    /// One line at `(x, y)` fitted to `max_w` (shrunk, then cut short); returns how wide it
-    /// was drawn.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn line(
-        &mut self,
-        text: &str,
-        (x, y): (f32, f32),
-        size: f32,
-        max_w: f32,
-        align: f32,
-        ink: Ink,
-    ) -> f32 {
-        let Some(font) = self.font else { return 0.0 };
-        let measure = layout::measure_with(font, 0.02);
-        let (size, text) = layout::fit_line(&measure, text, max_w, size, 8.0);
-        self.canvas
-            .text(font, &text, (x, y), size, align, 0.02, ink)
-    }
-
-    /// `text` fitted to the box `(x, top, w, h)` and drawn with its lines centred in its
-    /// height; returns the fit.
-    pub(crate) fn block(
-        &mut self,
-        text: &str,
-        (x, top, w, h): (f32, f32, f32, f32),
-        sizes: (f32, f32),
-        ink: Ink,
-    ) -> Option<Fitted> {
-        let font = self.font?;
-        let fitted = layout::fit_text(&layout::measure_with(font, 0.01), text, (w, h), sizes);
-        let tall = fitted.lines.len() as f32 * fitted.size * LINE_HEIGHT;
-        let top = top + ((h - tall) * 0.5).max(0.0);
-        layout::draw_lines(self.canvas, font, &fitted, (x, top), 0.0, ink);
-        Some(fitted)
-    }
-
-    pub(crate) fn text_ink(&self, alpha: f32) -> Ink {
-        Ink::new(self.look.text, alpha)
-    }
-
-    pub(crate) fn soft_ink(&self, alpha: f32) -> Ink {
-        Ink::new(self.look.soft, alpha)
-    }
-
-    pub(crate) fn accent_ink(&self, alpha: f32) -> Ink {
-        Ink::new(self.look.accent, alpha)
-    }
-}
-
 /// Focus and break: a ring that empties as the block runs down, the time left, and which
-/// block it is.
+/// block it is. A block that runs out ends in a bloom.
 pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
     let (work, rest) = c.cfg.pomodoro_seconds();
     let p = kinds::pomodoro(work, rest, c.time.timer);
-    let (gx, gy, side) = c.graphic();
-    let r = side * 0.40;
-    let s = c.look.stroke;
-    c.canvas.ring(gx, gy, r, 4.0 * s, c.soft_ink(0.3));
+    let at = c.parts();
+    let (gx, gy) = at.graphic.at(0.5, 0.5);
+    let r = at.graphic.w * 0.44;
+    let wide = c.stroke(9.0);
+    let faint = c.soft_ink(0.22);
+    c.canvas.ring(gx, gy, r, wide * 0.6, faint);
     let ink = if p.focus {
         c.accent_ink(0.95)
     } else {
-        c.soft_ink(0.9)
+        c.soft_ink(0.95)
     };
-    c.canvas.arc(
-        gx,
-        gy,
-        r,
-        5.0 * s,
-        -FRAC_PI_2,
-        TAU * p.share,
-        ink.glow(0.35, 6.0),
-    );
-    let (x, w) = c.column();
-    let rem = p.remaining.ceil() as u64;
-    let clock = format!("{:02}:{:02}", rem / 60, rem % 60);
-    let big = (c.b.body_h() * 0.36).clamp(14.0, 72.0);
-    c.line(&clock, (x, c.y(0.3)), big, w, 0.0, c.text_ink(0.95));
+    // By whole seconds, as the figures count, so the ring rests between them.
+    let left = p.remaining.ceil();
+    let block = if p.focus { work } else { rest };
+    let share = c.eased("share", (left / block.max(1.0)).min(1.0) as f32);
+    c.canvas
+        .arc(gx, gy, r, wide, -FRAC_PI_2, TAU * share, ink.glow(0.3, 9.0));
+    // A timer started again is not one that ended.
+    let ended = c.changing("block", &(p.focus, p.round), 1.8);
+    if let Some(x) = ended.filter(|_| !p.focus || p.round > 1) {
+        c.bloom((gx, gy), r * 1.05, x);
+    }
+    let left = left as u64;
+    let clock = format!("{:02}:{:02}", left / 60, left % 60);
+    let ink = c.text_ink(0.96);
+    c.value("clock", &clock, at.main, MAIN, at.align, ink);
     let state = if c.cfg.paused {
-        "PAUSED".to_string()
+        "Paused".to_string()
     } else if !p.focus {
-        "BREAK".to_string()
-    } else if rest > 0.0 {
-        format!("FOCUS - ROUND {}", p.round)
+        "Break".to_string()
+    } else if rest > 0.0 && p.round > 1 {
+        format!("Focus, round {}", p.round)
     } else {
-        "FOCUS".to_string()
+        "Focus".to_string()
     };
-    let small = (c.b.body_h() * 0.11).clamp(9.0, 22.0);
-    c.line(&state, (x, c.y(0.6)), small, w, 0.0, c.accent_ink(0.9));
-    let text = c.cfg.text.clone();
-    let h = c.b.body_h() * 0.28;
-    c.block(&text, (x, c.y(0.72), w, h), (small, 8.0), c.soft_ink(0.85));
+    let text = c.cfg.text.trim().to_string();
+    let share = if text.is_empty() { 1.0 } else { 0.42 };
+    let (top, under) = at.second.split_down(share, 2.0);
+    let ink = c.accent_ink(0.95);
+    c.words("state", &state, top, (SECOND, LEAST), at.align, ink);
+    if !text.is_empty() {
+        let ink = c.soft_ink(0.95);
+        c.words("text", &text, under, (SMALL, LEAST), at.align, ink);
+    }
 }
 
-/// Days, hours and minutes to a date (hours, minutes and seconds on its last day).
+/// Days, hours and minutes to a date (hours, minutes and seconds on its last day); the moment it
+/// comes ends in a bloom.
 pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
     let Some(left) = kinds::countdown(&c.cfg.target_date, c.time.unix, c.time.utc_offset) else {
-        let (x, w) = (c.b.body[0], c.b.body_w());
-        let size = (c.b.body_h() * 0.12).clamp(9.0, 22.0);
-        c.line(
-            "Set a date as YYYY-MM-DD",
-            (x, c.y(0.4)),
-            size,
-            w,
-            0.0,
-            c.soft_ink(0.85),
-        );
+        quiet::picture(c);
         return;
     };
-    let headline = if left.past && left.today {
-        Some("Today".to_string())
-    } else if left.past {
-        Some(match left.days {
-            0 => "Earlier today".to_string(),
-            1 => "1 day ago".to_string(),
-            n => format!("{n} days ago"),
-        })
-    } else {
-        None
-    };
-    if let Some(head) = headline {
-        let size = (c.b.body_h() * 0.34).clamp(14.0, 72.0);
-        let (x, w) = (c.b.body[0], c.b.body_w());
-        c.line(&head, (x, c.y(0.36)), size, w, 0.0, c.text_ink(0.95));
-    } else {
-        let cells = if left.days >= 1 {
-            [
-                (left.days, "DAYS"),
-                (left.hours, "HRS"),
-                (left.minutes, "MIN"),
-            ]
-        } else {
-            [
-                (left.hours, "HRS"),
-                (left.minutes, "MIN"),
-                (left.seconds, "SEC"),
-            ]
+    let body = c.body();
+    let text = c.cfg.text.trim().to_string();
+    let share = if text.is_empty() { 1.0 } else { 0.76 };
+    let (top, under) = body.split_down(share, 4.0);
+    if left.past {
+        let head = match (left.today, left.days) {
+            (true, _) => "Today".to_string(),
+            (_, 0) => "Earlier today".to_string(),
+            (_, 1) => "1 day ago".to_string(),
+            (_, n) => format!("{n} days ago"),
         };
-        let cell_w = c.b.body_w() / 3.0;
-        let big = (c.b.body_h() * 0.36).clamp(14.0, 72.0);
-        let small = (c.b.body_h() * 0.09).clamp(8.0, 16.0);
-        for (i, (n, label)) in cells.iter().enumerate() {
-            let cx = c.b.body[0] + cell_w * (i as f32 + 0.5);
-            let num = if i == 0 {
-                n.to_string()
-            } else {
-                format!("{n:02}")
-            };
-            c.line(
-                &num,
-                (cx, c.y(0.32)),
-                big,
-                cell_w * 0.88,
-                0.5,
-                c.text_ink(0.95),
-            );
-            c.line(
-                label,
-                (cx, c.y(0.62)),
-                small,
-                cell_w * 0.88,
-                0.5,
-                c.accent_ink(0.85),
-            );
-        }
+        let ink = c.text_ink(0.96);
+        c.words("head", &head, top, (MAIN, LEAST), 0.5, ink);
+    } else {
+        counted(c, &left, top);
     }
-    let rule_y = c.y(0.72);
-    let s = c.look.stroke;
-    if c.look.fine {
-        c.canvas.line(
-            (c.b.body[0], rule_y),
-            (c.b.body[2], rule_y),
-            1.2 * s,
-            c.accent_ink(0.35),
-        );
+    let here = c.ending("there", left.past && left.today, 3.0);
+    if let Some(x) = here {
+        c.bloom(body.at(0.5, 0.5), body.w.min(body.h) * 0.5, x);
     }
-    let text = c.cfg.text.clone();
-    let size = (c.b.body_h() * 0.11).clamp(9.0, 22.0);
-    let area = (
-        c.b.body[0],
-        rule_y + 2.0,
-        c.b.body_w(),
-        c.b.body[3] - rule_y - 2.0,
-    );
-    c.block(&text, area, (size, 8.0), c.soft_ink(0.9));
+    if !text.is_empty() {
+        let ink = c.soft_ink(1.0);
+        c.words("text", &text, under, (SECOND * 1.2, LEAST), 0.5, ink);
+    }
+}
+
+/// The three numbers of a countdown and what each counts: side by side, or on a door and a
+/// square the largest above the other two.
+fn counted(c: &mut Ctx<'_, '_>, left: &Countdown, area: Area) {
+    let of = |n: i64, one: &str| {
+        let plural = if n == 1 { "" } else { "s" };
+        format!("{one}{plural}")
+    };
+    let cells = if left.days >= 1 {
+        [
+            (left.days, of(left.days, "day")),
+            (left.hours, of(left.hours, "hour")),
+            (left.minutes, "min".to_string()),
+        ]
+    } else {
+        [
+            (left.hours, of(left.hours, "hour")),
+            (left.minutes, "min".to_string()),
+            (left.seconds, "sec".to_string()),
+        ]
+    };
+    let places = if c.arrangement() == Arrangement::Tall {
+        let (top, under) = area.split_down(0.58, 6.0);
+        let (a, b) = under.split_across(0.5, GAP);
+        [top, a, b]
+    } else {
+        let (a, rest) = area.split_across(1.0 / 3.0, GAP);
+        let (b, d) = rest.split_across(0.5, GAP);
+        [a, b, d]
+    };
+    for (i, ((n, label), place)) in cells.iter().zip(places).enumerate() {
+        let number = if i == 0 {
+            n.to_string()
+        } else {
+            format!("{n:02}")
+        };
+        let (figure, name) = place.split_down(0.72, 2.0);
+        let ink = c.text_ink(0.96);
+        c.value(("n", i), &number, figure, MAIN * 1.1, 0.5, ink);
+        let ink = c.accent_ink(0.95);
+        c.line(label, name.at(0.5, 0.4), SECOND, name.w, 0.5, ink);
+    }
 }
 
 /// Lights the part of a disc the sun lights at `phase` (northern sky: waxing on the right):
 /// the disc cut by the terminator, an ellipse across it.
-pub(crate) fn moon(canvas: &mut Canvas, (cx, cy, r): (f32, f32, f32), phase: f64, ink: Ink) {
+pub(crate) fn moon(canvas: &mut Scene, (cx, cy, r): (f32, f32, f32), phase: f64, ink: Ink) {
     let edge = (TAU * phase as f32).cos();
     let waxing = phase < 0.5;
-    canvas.shape([cx - r, cy - r, cx + r, cy + r], ink, move |x, y| {
+    let key = [cx, cy, r, phase as f32];
+    canvas.shape(&key, [cx - r, cy - r, cx + r, cy + r], ink, move |x, y| {
         let disc = circle(x, y, cx, cy, r);
         let nx = (x - cx) / r;
         let ny = ((y - cy) / r).clamp(-1.0, 1.0);
@@ -254,90 +159,84 @@ pub(crate) fn moon(canvas: &mut Canvas, (cx, cy, r): (f32, f32, f32), phase: f64
 /// Tonight's moon, drawn at its phase, with its name, and today's sunrise and sunset.
 pub(crate) fn moon_sun(c: &mut Ctx<'_, '_>) {
     let m = kinds::moon_phase(c.time.unix);
-    let (gx, gy, side) = c.graphic();
-    let r = side * 0.40;
+    let at = c.parts();
+    let (gx, gy) = at.graphic.at(0.5, 0.5);
+    let r = at.graphic.w * 0.45;
     if c.look.fine {
-        c.canvas
-            .ring(gx, gy, r, 1.2 * c.look.stroke, c.soft_ink(0.22));
+        let ink = c.soft_ink(0.22);
+        c.canvas.ring(gx, gy, r, c.look.stroke * 1.4, ink);
     }
     let moon_ink = c.accent_ink(0.9).glow(0.35, 8.0);
     moon(c.canvas, (gx, gy, r), m.phase, moon_ink);
-    let (x, w) = c.column();
-    let big = (c.b.body_h() * 0.15).clamp(10.0, 30.0);
-    let small = (c.b.body_h() * 0.10).clamp(8.0, 20.0);
-    c.line(m.name, (x, c.y(0.12)), big, w, 0.0, c.text_ink(0.95));
-    let lit = format!("{:.0}% lit", m.lit * 100.0);
-    c.line(&lit, (x, c.y(0.30)), small, w, 0.0, c.soft_ink(0.85));
+    let (name, rest) = if c.arrangement() == Arrangement::Strip {
+        (at.main, at.second)
+    } else {
+        let whole = Area {
+            h: at.second.y + at.second.h - at.main.y,
+            ..at.main
+        };
+        whole.split_down(0.4, 4.0)
+    };
+    let ink = c.text_ink(0.96);
+    c.block(m.name, name, (MAIN * 0.8, SMALL), at.align, ink);
     let place = c.time.sun_place();
+    let ink = c.soft_ink(1.0);
     let Some(sun) = lumap_core::sun::sun_times_unix(place, c.time.unix, c.time.utc_offset) else {
-        c.line(
-            "No sunrise today",
-            (x, c.y(0.5)),
-            small,
-            w,
-            0.0,
-            c.soft_ink(0.85),
-        );
+        c.block("No sunrise today", rest, (SECOND, LEAST), at.align, ink);
         return;
     };
-    let rise = format!("Sunrise {}", lumap_core::sun::format_hour(sun.sunrise));
-    let set = format!("Sunset {}", lumap_core::sun::format_hour(sun.sunset));
-    c.line(&rise, (x, c.y(0.48)), small, w, 0.0, c.soft_ink(0.9));
-    c.line(&set, (x, c.y(0.64)), small, w, 0.0, c.soft_ink(0.9));
+    let (times, path) = rest.split_down(0.58, 4.0);
+    let words = format!(
+        "Sunrise {}\nSunset {}",
+        lumap_core::sun::format_hour(sun.sunrise),
+        lumap_core::sun::format_hour(sun.sunset)
+    );
+    c.block(&words, times, (SECOND, LEAST), at.align, ink);
     if !c.look.fine {
         return;
     }
     // The sun's path from sunrise (left) to sunset (right), and where it is now.
-    let horizon = c.y(0.98);
-    let pr = (c.b.body_h() * 0.14).min(w * 0.4);
-    let px = x + w * 0.5;
-    let s = c.look.stroke;
-    c.canvas.line(
-        (px - pr * 1.3, horizon),
-        (px + pr * 1.3, horizon),
-        1.2 * s,
-        c.soft_ink(0.4),
-    );
+    let r = (path.h - 6.0).min(path.w * 0.36);
+    let across = if at.align > 0.0 { 0.5 } else { 0.0 };
+    let px = path.x + r * 1.3 + (path.w - r * 2.6) * across;
+    let horizon = path.y + path.h - 2.0;
+    let (thin, line, arc) = (c.stroke(1.6), c.soft_ink(0.5), c.soft_ink(0.35));
     c.canvas
-        .arc(px, horizon, pr, 1.2 * s, PI, PI, c.soft_ink(0.3));
+        .line((px - r * 1.3, horizon), (px + r * 1.3, horizon), thin, line);
+    c.canvas.arc(px, horizon, r, thin, PI, PI, arc);
     let hour = (c.time.unix + i64::from(c.time.utc_offset)).rem_euclid(86_400) as f64 / 3600.0;
     let day = sun.daylight_hours().max(0.1);
     let into = (hour - sun.sunrise).rem_euclid(24.0);
     if into <= day {
         let a = PI + PI * (into / day) as f32;
-        let sun_ink = Ink::new([0.98, 0.76, 0.36], 0.9).glow(0.4, 5.0);
+        let sun_ink = Ink::new([0.98, 0.76, 0.36], 0.9).glow(0.4, 6.0);
+        let size = c.stroke(5.0);
         c.canvas
-            .disc(px + pr * a.cos(), horizon + pr * a.sin(), 3.5 * s, sun_ink);
+            .disc(px + r * a.cos(), horizon + r * a.sin(), size, sun_ink);
     }
 }
 
 /// The photos of a folder, each fitted whole inside the body, fading slowly one into the next.
 pub(crate) fn photos(c: &mut Ctx<'_, '_>) {
     let paths = files::photo_paths(&c.cfg.path);
-    let (cx, cy) = (
-        (c.b.body[0] + c.b.body[2]) * 0.5,
-        (c.b.body[1] + c.b.body[3]) * 0.5,
-    );
-    let (aw, ah) = (c.b.body_w(), c.b.body_h());
     if paths.is_empty() {
-        let s = c.look.stroke;
-        c.canvas
-            .rounded_outline(cx, cy, aw * 0.5, ah * 0.5, 10.0, 1.5 * s, c.accent_ink(0.5));
-        let text = c.cfg.text.clone();
-        let size = (ah * 0.12).clamp(9.0, 22.0);
-        let pad = c.b.pad;
-        let area = (c.b.body[0] + pad, c.b.body[1], aw - 2.0 * pad, ah);
-        c.block(&text, area, (size, 8.0), c.text_ink(0.88));
+        quiet::picture(c);
         return;
     }
+    let body = c.body();
     let hold = f64::from(c.cfg.photo_seconds.max(2.0));
     let t = c.time.elapsed.max(0.0);
     let n = paths.len();
-    let i = (t / hold).floor() as usize % n;
-    let into = t.rem_euclid(hold);
+    let turn = (t / hold).floor();
+    let i = turn as usize % n;
+    let into = t - turn * hold;
     let fade = if n > 1 && into > hold - FADE {
+        c.moving_until((turn + 1.0) * hold);
         ((into - (hold - FADE)) / FADE) as f32
     } else {
+        if n > 1 {
+            c.wake_at((turn + 1.0) * hold - FADE);
+        }
         0.0
     };
     for (k, gain) in [(i, 1.0 - fade), ((i + 1) % n, fade)] {
@@ -347,14 +246,13 @@ pub(crate) fn photos(c: &mut Ctx<'_, '_>) {
         let Some(photo) = files::photo(&paths[k]) else {
             continue;
         };
-        let (iw, ih, ref rgba) = *photo;
-        let aspect = iw.max(1) as f32 / ih.max(1) as f32;
-        let (hw, hh) = if aspect > aw / ah {
-            (aw * 0.5, aw * 0.5 / aspect)
+        let aspect = photo.0.max(1) as f32 / photo.1.max(1) as f32;
+        let half = if aspect > body.w / body.h {
+            (body.w * 0.5, body.w * 0.5 / aspect)
         } else {
-            (ah * 0.5 * aspect, ah * 0.5)
+            (body.h * 0.5 * aspect, body.h * 0.5)
         };
         c.canvas
-            .blit_rounded_rgb((cx, cy), (hw, hh), 8.0, (iw, ih), rgba, 0.82 * gain);
+            .photo(body.at(0.5, 0.5), half, 8.0, &photo, 0.82 * gain);
     }
 }

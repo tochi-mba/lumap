@@ -14,7 +14,7 @@ media can be moved.
 The smallest useful show is one thing to see, one projector, and one surface that shows it:
 
 ```toml
-schema_version = 1
+schema_version = 2
 name = "Lobby show"
 
 [[sources]]
@@ -36,6 +36,10 @@ warp = { kind = "quad", corners = [{ x = 0.08, y = 0.06 }, { x = 0.92, y = 0.08 
 
 `schema_version` says which version of lumap's file format the file is in. An older file is brought
 up to date when lumap opens it.
+
+A surface may have a line such as `fit = { mode = "fill", focus = { x = 0.5, y = 0.42 } }`. The mode is
+`stretch`, `fill` or `whole` ([Picture shape](../design/surfaces.md#picture-shape)); without the line
+the picture is stretched.
 
 Corners go top left, top right, bottom right, bottom left, as parts of the projector's picture from
 0 to 1. `lumap validate show.lumap.toml` says what is wrong with a file, and `lumap new` writes a

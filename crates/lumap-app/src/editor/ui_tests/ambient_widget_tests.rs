@@ -97,3 +97,75 @@ fn ambient_widget_gallery_adds_widget_to_surface_and_refuses_blurry_or_tiny_spot
         "expected blurry spot refusal, got: {blur_err}"
     );
 }
+
+/// A widget's file is set by the owner at the computer: typed in the inspector, it is one undo
+/// step and undoes. (A phone, OSC and the rest are refused: `lumap-session`'s `owner_only`.)
+#[test]
+fn the_owner_sets_a_widget_file_in_the_inspector_and_it_undoes() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let id = h
+        .state_mut()
+        .editor
+        .add_source(SourceKind::Widget(WidgetConfig::preset(
+            WidgetKind::TodoList,
+        )));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    let path = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Widget(cfg) => cfg.path.clone(),
+        _ => unreachable!("a widget"),
+    };
+    assert_eq!(path(&h), "");
+    let before = h.state().editor.history.undo_len();
+    h.get_by_role_and_label(Role::TextInput, "Local folder / file")
+        .scroll_to_me();
+    settle(&mut h);
+    let field = h.get_by_role_and_label(Role::TextInput, "Local folder / file");
+    field.focus();
+    field.type_text("notes/todo.txt");
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert_eq!(path(&h), "notes/todo.txt");
+    assert_eq!(h.state().editor.history.undo_len(), before + 1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(path(&h), "", "undo takes the file away again");
+}
+
+/// What a new widget needs is said in the inspector (the wall shows a quiet picture), and so is a
+/// letter the font does not have.
+#[test]
+fn the_inspector_says_what_the_wall_does_not() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let mut board = WidgetConfig::preset(WidgetKind::MessageBoard);
+    let id = h
+        .state_mut()
+        .editor
+        .add_source(SourceKind::Widget(board.clone()));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    h.get_by_label("Type a note, or send one from the phone remote.");
+    board.text = "Hi \u{4f60}".into();
+    h.state_mut()
+        .editor
+        .edit_source_live(&id, true, |k| *k = SourceKind::Widget(board));
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Type a note, or send one from the phone remote.")
+        .is_none());
+    h.get_by_label_contains("so the wall leaves them out: U+4F60.");
+}

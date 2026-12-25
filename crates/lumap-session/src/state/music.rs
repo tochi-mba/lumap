@@ -9,7 +9,7 @@ use super::new_show::NewShow;
 use super::Editor;
 use lumap_core::autoshow::{self, Score};
 use lumap_core::cues::{part_of, run_seconds, start_times, CueRunner};
-use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::soundtrack::clock;
 use std::path::PathBuf;
 
@@ -50,13 +50,31 @@ pub struct Transport {
 
 impl Editor {
     /// GO a cue by index. The first cue starts the music; a cue on the show's timeline moves
-    /// the music to its place.
+    /// the music to its place. A pre-show countdown still running ends here.
     pub fn cue_go(&mut self, index: usize, now: f64) -> bool {
         let Some(cue) = self.project.cues.get(index).cloned() else {
             return false;
         };
+        // However the cue was asked for (by name, Back, the list), the show has started: a
+        // countdown still running would otherwise fire its own cue at zero, over this one.
+        if self.countdown.take().is_some() {
+            self.remote_dirty = true;
+        }
         self.request_stage_owner(super::stage::StageTarget::Show, &cue.name);
+        // By its number: a cue's name is often a song's.
+        log::info!(
+            event = lumap_core::flight::CUE_GO,
+            cue = index + 1,
+            of = self.project.cues.len();
+            "GO: cue {} of {}",
+            index + 1,
+            self.project.cues.len()
+        );
         self.cues.go(&self.project, &cue, index, now);
+        // A GO by hand is the show's: a try running now must not stop it when it ends.
+        self.note_live_touch();
+        self.note_owner_only_cue(&cue);
+        self.moments.come_with(&cue);
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
         self.start_music(index, now);
@@ -151,6 +169,76 @@ impl Editor {
         false
     }
 
+    /// The cue GO runs now: the one a countdown waits for, else the next.
+    #[must_use]
+    pub fn next_go(&self) -> Option<usize> {
+        let waits_for = self.countdown.as_ref().map(|cd| cd.target_cue);
+        waits_for
+            .or_else(|| self.cues.next_stop(&self.project.cues))
+            .filter(|i| *i < self.project.cues.len())
+    }
+
+    /// Whole seconds left of a running countdown, as the desktop's GO counts them.
+    #[must_use]
+    pub fn countdown_seconds(&self, now: f64) -> Option<u32> {
+        let (left, ..) = self.countdown_remaining(now)?;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        Some(left.ceil().clamp(1.0, 3600.0) as u32)
+    }
+
+    /// Runs GO or Back for a phone whose button named the cue `expect`. When it would run
+    /// another cue by now, or `skips` a countdown the button did not tell of (or the other way
+    /// round), nothing changes and the refusal says what the button does now.
+    pub(super) fn run_expected_cue(
+        &mut self,
+        back: bool,
+        expect: &str,
+        skips: bool,
+        now: f64,
+    ) -> Result<bool, String> {
+        use lumap_core::command::{Actor, Command, CommandEnvelope};
+        let word = if back { "Back" } else { "GO" };
+        let runs = if back {
+            self.cues.back_stop(&self.project.cues, now)
+        } else {
+            self.next_go()
+        };
+        let Some(cue) = runs.and_then(|i| self.project.cues.get(i)) else {
+            return Err(if back {
+                "Back did nothing: there is no cue before this one now.".into()
+            } else {
+                "GO did nothing: the last cue has already gone.".into()
+            });
+        };
+        let name = if cue.name.trim().is_empty() {
+            &cue.id
+        } else {
+            &cue.name
+        };
+        if cue.id != expect {
+            return Err(format!(
+                "{word} did nothing: it would now run {name}. Press {word} again if you want that."
+            ));
+        }
+        if !back && self.countdown.is_some() != skips {
+            return Err(if skips {
+                format!("GO did nothing: the countdown is over. Press GO again to run {name}.")
+            } else {
+                format!("The countdown to {name} is already running. Press GO again to skip it.")
+            });
+        }
+        let command = if back {
+            Command::SetParam {
+                address: "/cue/back".into(),
+                value: ParamValue::Bool(true),
+            }
+        } else {
+            Command::GoCue { id: None }
+        };
+        self.dispatch(CommandEnvelope::new(Actor::PhoneRemote, command), now)
+            .map(|o| o.changed)
+    }
+
     fn go_or_count(&mut self, index: Option<usize>, now: f64) -> bool {
         if let Some(cd) = self.countdown.take() {
             return self.cue_go(index.unwrap_or(cd.target_cue), now);
@@ -213,6 +301,7 @@ impl Editor {
         self.countdown = None;
         self.av_sync.clear_hold();
         self.cues.stop();
+        self.moments.come_with_none();
         self.jukebox.stop();
         let now = self.sources.time();
         self.ambient.activity(now, false);
@@ -361,11 +450,17 @@ impl Editor {
         let part = before.and_then(|i| part_of(&self.project.cues, i));
         let look: Vec<_> = self.project.cues[part.or(before).unwrap_or(index)..index]
             .iter()
-            .flat_map(|cue| cue.values.clone())
+            .flat_map(|cue| {
+                let each = cue.values.clone().into_iter();
+                each.map(|(address, value)| (cue.id.clone(), address, value))
+            })
             .collect();
-        for (address, value) in look {
+        for (id, address, value) in look {
             if let Ok(address) = ParamAddress::parse(&address) {
-                let _ = self.project.apply_patch(&ParamPatch { address, value });
+                let patch = ParamPatch { address, value };
+                if self.project.apply_patch(&patch).is_ok() {
+                    self.note_cue_values(&id, std::slice::from_ref(&patch));
+                }
             }
         }
         let Some(cue) = self.project.cues.get(index).cloned() else {
@@ -422,6 +517,12 @@ impl Editor {
     /// Applies the running fade at `at`. Returns how many parameters moved.
     fn apply_fade(&mut self, at: f64) -> usize {
         let patches = self.cues.tick(at);
+        let live = self.cues.current.and_then(|i| self.project.cues.get(i));
+        if let Some(id) = live.map(|c| c.id.clone()) {
+            self.note_cue_values(&id, &patches);
+        } else {
+            self.note_live_values(&patches);
+        }
         let mut n = 0;
         for patch in &patches {
             if self.project.apply_patch(patch).is_ok() {
@@ -430,6 +531,9 @@ impl Editor {
                     fb.send(patch);
                 }
             }
+        }
+        if !self.cues.is_fading() {
+            self.call_cued_moments();
         }
         n
     }
@@ -501,14 +605,19 @@ impl Editor {
         if let Some(pos) = sync_step.align_audio_to {
             self.jukebox.sync_origin_to(pos, now);
         }
+        if let Some(pos) = sync_step.seek_audio_to {
+            self.jukebox.seek(pos, now);
+        }
         for (id, pos) in sync_step.resync_videos {
             let _ = self.sources.seek(&id, pos);
         }
-        if let Some(status) = sync_step.status {
-            self.status = status;
-        }
+        // The why stays up as a problem; the status line then says what the show does now
+        // ("Playing on without the music."), not the same sentence a second time.
         if let Some(warning) = sync_step.warning {
             self.problem(warning);
+        }
+        if let Some(status) = sync_step.status {
+            self.status = status;
         }
         if sync_step.clock_frozen {
             return 0;
@@ -533,7 +642,7 @@ impl Editor {
                 break;
             };
             moved += self.apply_fade(at);
-            self.cues.go(&self.project, &cue, index, at);
+            self.go_noting_owner_only(&cue, index, at);
             if index == 0 {
                 // The list came round again: so does the music.
                 self.start_music(0, at);
@@ -589,28 +698,10 @@ impl Editor {
                 stored: self.relative_path(file),
             })
             .collect();
+        // A song that could not be listened to before is tried again when it is added again.
+        self.maker.retry_unheard();
         self.maker.read(picked);
         files.len()
-    }
-
-    /// Takes files dropped on lumap: songs (by their extension) join the music, everything else
-    /// becomes content as [`Editor::add_files`] makes it. Returns how many songs were sent off
-    /// to be read and how many sources were added.
-    pub fn add_dropped(&mut self, files: &[PathBuf]) -> (usize, usize) {
-        let (songs, media): (Vec<PathBuf>, Vec<PathBuf>) = files
-            .iter()
-            .cloned()
-            .partition(|f| !f.is_dir() && lumap_sources::audio::is_song(f));
-        let added = if media.is_empty() {
-            0
-        } else {
-            self.add_files(&media)
-        };
-        let sent = self.add_songs(&songs);
-        if sent == 0 && !songs.is_empty() {
-            self.problem("Unlock the editor to add songs to the music.");
-        }
-        (sent, added)
     }
 
     /// Edit the queue without stopping the transport or interrupting unchanged voices.
@@ -719,7 +810,10 @@ impl Editor {
             let score = self.project.beatmap.score(&self.project.soundtrack);
             self.put_in_show(NewShow::new(seconds, Some(score)));
         } else {
-            self.listen_and_make(seconds);
+            // Only to what nobody has listened to yet.
+            let (base, kept) = (self.base_dir(), self.kept_of_songs());
+            self.maker
+                .listen_to_the_rest(&self.project.soundtrack, &base, seconds, kept);
         }
     }
 
@@ -756,19 +850,7 @@ impl Editor {
     pub(super) fn finish_show(&mut self, seconds: f64, score: Option<&Score>) -> bool {
         let mut draft = self.project.clone();
         draft.soundtrack.length = None;
-        // Thin looks blur away on a surface out of the projector's focus.
-        let soft: Vec<String> = self
-            .project
-            .surfaces
-            .iter()
-            .filter(|s| {
-                self.scans
-                    .get(&s.output)
-                    .and_then(|scan| crate::scan::surface::seen(&scan, s))
-                    .is_some_and(|seen| seen.soft())
-            })
-            .map(|s| s.id.clone())
-            .collect();
+        let soft = self.soft_surfaces();
         let keep = draft.beatmap.keep_surfaces;
         let made = match autoshow::build_keeping(&mut draft, seconds, score, &soft, keep) {
             Ok(made) => made,
@@ -801,8 +883,24 @@ impl Editor {
         true
     }
 
+    /// The surfaces out of their projector's focus, by its scan: thin looks blur away there.
+    pub(super) fn soft_surfaces(&self) -> Vec<String> {
+        self.project
+            .surfaces
+            .iter()
+            .filter(|s| {
+                self.scans
+                    .get(&s.output)
+                    .and_then(|scan| crate::scan::surface::seen(&scan, s))
+                    .is_some_and(|seen| seen.soft())
+            })
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
     /// Picks up what the show maker has finished: songs that were read join the soundtrack,
-    /// and music that was listened to becomes the show. While a show is on, or the editor is
+    /// and music that was listened to becomes the show. Then the next song nobody has heard is
+    /// listened to. While a show is on, or the editor is
     /// locked live, both wait.
     pub fn poll_maker(&mut self) {
         self.put_in_waiting();
@@ -820,7 +918,9 @@ impl Editor {
                     failed,
                     beats,
                 }),
+                Report::Heard { file, beat } => self.put_in_heard(file, *beat),
             }
         }
+        self.listen_on();
     }
 }

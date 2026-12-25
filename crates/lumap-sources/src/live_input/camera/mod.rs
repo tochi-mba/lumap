@@ -21,30 +21,56 @@ pub mod actioncam;
 mod actioncam_connect;
 mod actioncam_exposure;
 pub mod actioncam_fake;
+#[cfg(test)]
+mod actioncam_opening_tests;
 mod actioncam_rtp;
 mod actioncam_tally;
 mod actioncam_wire;
+mod allowed;
+mod controls;
+#[cfg(target_os = "windows")]
+mod controls_win;
 mod fake;
 mod ffmpeg;
+mod film_size;
+mod glance;
 mod jpeg_facts;
+#[cfg(test)]
+mod list_limit_tests;
 mod names;
 pub mod netcam;
 pub mod netcam_discover;
+mod netcam_moves;
 pub mod netcam_probe;
 pub mod netcam_wakeup;
 mod parse;
+mod power;
+#[cfg(test)]
+mod quiet_tests;
+mod reap;
+#[cfg(test)]
+mod reap_tests;
+mod remembered;
 mod reopen;
 mod source;
 #[cfg(test)]
 mod tests;
 mod view;
+mod waiting_card;
+mod watched;
 
 pub use actioncam::{
     ActionCamBackend, ActionCamConfig, RtpJpegReassembler, ACTIONCAM_AWAY_MSG, ACTIONCAM_BUSY_MSG,
     ACTIONCAM_SIZE, ACTIONCAM_SPENT_ADVICE,
 };
+pub use allowed::{
+    addresses_of, addresses_with_announced, allow_only, refusal, refused, WAITING_FOR_YOU,
+};
+pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperControls};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
+pub use film_size::{best_film_size, parse_dshow_sizes, set_film_size, Offer, FILM_SIZE};
+pub use glance::{bars_at_a_glance, glance};
 pub use names::without_names;
 pub use netcam::{
     clear_stream_credentials, get_stream_credentials, redact_url, set_stream_credentials,
@@ -61,13 +87,22 @@ pub use netcam_probe::{
 #[cfg(test)]
 pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
-pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};
-pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
+pub use power::TURNED_OFF;
+pub use remembered::{
+    ask_store_again, forget_password, keep_password, kept_places, name_of, password_news,
+    password_state, place_of, places_of, probe_remembered, try_password_again, use_store,
+    PasswordNews, PasswordState, PasswordStore, PASSWORD_REFUSED_MSG, STORE_SILENT_MSG,
+};
+pub use reopen::{
+    Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,
+};
+pub use view::{apply as apply_view, bars, held_as, set_view, view_of, Bars};
+pub(crate) use watched::Watch;
 
 use crate::{Frame, FrameSource, SourceError};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 /// The size asked for when the settings leave it open; cameras without it use their default.
@@ -112,10 +147,19 @@ pub trait CameraStream: Send + Sync {
     fn raw(&self) -> Option<Arc<Frame>> {
         self.latest()
     }
+    /// The newest frame for the film: upright like [`CameraStream::latest`], and bigger where
+    /// the camera was opened at a film size (see [`set_film_size`]).
+    fn full(&self) -> Option<Arc<Frame>> {
+        self.latest()
+    }
     /// How many frames have arrived so far; wait for it to grow to get a fresh frame.
     fn frames_seen(&self) -> u64;
     /// Frame size in pixels.
     fn size(&self) -> (u32, u32);
+    /// The size of the pictures of [`CameraStream::full`].
+    fn full_size(&self) -> (u32, u32) {
+        self.size()
+    }
     /// The camera's name.
     fn name(&self) -> &str;
     /// Why the camera stopped, once it has (unplugged, taken by another app, ffmpeg ended).
@@ -133,12 +177,35 @@ pub trait CameraBackend: Send + Sync {
     }
     /// The cameras connected now, in the order the system lists them.
     fn list(&self) -> Vec<CameraInfo>;
+    /// [`CameraBackend::list`], or why the system could not be asked (the program that lists
+    /// cameras did not run, or did not answer in time). An empty list means there are none;
+    /// an error means it is not known, so whoever keeps a list keeps the one it had.
+    ///
+    /// # Errors
+    /// Why the cameras could not be listed, in words.
+    fn list_checked(&self) -> Result<Vec<CameraInfo>, String> {
+        Ok(self.list())
+    }
     /// Starts a camera by name (or id); an empty `device` is the first camera.
     fn open(
         &self,
         device: &str,
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError>;
+    /// What can be set on the camera opened by `device`; `None` when this way of reaching
+    /// cameras cannot set any. Asks nothing yet and returns at once.
+    fn controls(&self, _device: &str) -> Option<Arc<dyn CameraControls>> {
+        None
+    }
+    /// What pictures the camera opened by `device` can send, where the system says so. It may
+    /// take seconds: ask on a thread. Empty when it is not known.
+    fn offers(&self, _device: &str) -> Vec<Offer> {
+        Vec::new()
+    }
+    /// The program that shows the camera's own settings window, where there is one.
+    fn settings_window(&self, _device: &str) -> Option<std::process::Command> {
+        None
+    }
 }
 
 /// The platform's cameras as one backend: a Wi-Fi action camera (`actioncam://host:port`, or
@@ -196,12 +263,23 @@ pub fn is_actioncam_key(device: &str) -> bool {
     host.parse::<std::net::Ipv4Addr>().is_ok()
 }
 
-/// True when `device` names a universal network camera (`rtsp://`, `http://`, `https://`, or
-/// `wificam://`).
+/// True when `device` gives its live picture once each time it is switched on, so that its
+/// stream must never be stopped to open it afresh: a Wi-Fi action camera. Opening it again brings
+/// back the same stream while that lives and nothing once it has ended, until a person
+/// power-cycles the camera. The one rule for every watch that would stop a stream: the camera
+/// hub's frozen watch and camera content's quiet watch both ask it.
+#[must_use]
+pub fn gives_picture_once(device: &str) -> bool {
+    is_actioncam_key(device)
+}
+
+/// True when `device` names a universal network camera (`rtsp://`, `rtsps://`, `http://`,
+/// `https://`, or `wificam://`).
 #[must_use]
 pub fn is_netcam_key(device: &str) -> bool {
     let lower = device.trim().to_ascii_lowercase();
     lower.starts_with("rtsp://")
+        || lower.starts_with("rtsps://")
         || lower.starts_with("http://")
         || lower.starts_with("https://")
         || lower.starts_with("wificam://")
@@ -213,11 +291,15 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn list(&self) -> Vec<CameraInfo> {
-        let cameras = self.devices.list();
+        self.list_checked().unwrap_or_default()
+    }
+
+    fn list_checked(&self) -> Result<Vec<CameraInfo>, String> {
+        let cameras = self.devices.list_checked()?;
         for camera in &cameras {
             names::remember(&camera.name);
         }
-        cameras
+        Ok(cameras)
     }
 
     fn open(
@@ -226,7 +308,7 @@ impl CameraBackend for CompositeCameraBackend {
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
         if is_netcam_key(device) {
-            return self.netcam.open(device, settings);
+            return self.netcam.open_in(self.scope(), device, settings);
         }
         if !is_actioncam_key(device) {
             return self.devices.open(device, settings);
@@ -237,6 +319,27 @@ impl CameraBackend for CompositeCameraBackend {
             self.actioncam
                 .open(&format!("actioncam://{device}"), settings)
         }
+    }
+
+    fn controls(&self, device: &str) -> Option<Arc<dyn CameraControls>> {
+        if is_netcam_key(device) || is_actioncam_key(device) {
+            return None;
+        }
+        self.devices.controls(device)
+    }
+
+    fn offers(&self, device: &str) -> Vec<Offer> {
+        if is_netcam_key(device) || is_actioncam_key(device) {
+            return Vec::new();
+        }
+        self.devices.offers(device)
+    }
+
+    fn settings_window(&self, device: &str) -> Option<std::process::Command> {
+        if is_netcam_key(device) || is_actioncam_key(device) {
+            return None;
+        }
+        self.devices.settings_window(device)
     }
 }
 
@@ -266,17 +369,29 @@ struct Slot {
     latest: Mutex<Option<Arc<Frame>>>,
     seen: AtomicU64,
     error: Mutex<Option<String>>,
+    /// Set when the camera was turned off in lumap: no picture comes out of it again, not even
+    /// the last one, whoever still holds the stream.
+    dark: AtomicBool,
 }
 
 impl Slot {
-    /// Makes `frame` the newest and returns the one it replaces.
+    /// Makes `frame` the newest and returns the one it replaces. A slot gone dark keeps none.
     fn publish(&self, frame: Arc<Frame>) -> Option<Arc<Frame>> {
-        let old = lock(&self.latest).replace(frame);
+        let mut latest = lock(&self.latest);
+        let old = if self.dark.load(Ordering::Acquire) {
+            latest.take()
+        } else {
+            latest.replace(frame)
+        };
+        drop(latest);
         self.seen.fetch_add(1, Ordering::AcqRel);
         old
     }
 
     fn latest(&self) -> Option<Arc<Frame>> {
+        if self.dark.load(Ordering::Acquire) {
+            return None;
+        }
         lock(&self.latest).clone()
     }
 
@@ -290,8 +405,14 @@ impl Slot {
         self.seen.load(Ordering::Acquire)
     }
 
-    /// Records why the camera stopped; the first reason wins.
+    /// Records why the camera stopped; the first reason wins. Stopped because cameras were
+    /// turned off ([`TURNED_OFF`]), it also goes dark: its last picture is dropped and no other
+    /// is kept, even when it had stopped for another reason before.
     fn fail(&self, reason: String) {
+        if reason == TURNED_OFF {
+            self.dark.store(true, Ordering::Release);
+            *lock(&self.latest) = None;
+        }
         lock(&self.error).get_or_insert(reason);
     }
 
@@ -310,22 +431,17 @@ fn registry() -> &'static Registry {
     REGISTRY.get_or_init(Registry::default)
 }
 
-/// What a camera that is turned off says to whoever asks for it.
-pub const TURNED_OFF: &str = "cameras are turned off in lumap";
-
-fn turned_off() -> &'static Mutex<HashSet<u64>> {
-    static OFF: OnceLock<Mutex<HashSet<u64>>> = OnceLock::new();
-    OFF.get_or_init(Mutex::default)
-}
-
 /// Turns every camera of the backends of `scope` off or on. While they are off nothing opens
-/// one, and a stream that runs is stopped. Never waits.
+/// one, a stream that runs is stopped, and an open already under way is stopped the moment it
+/// returns, never handed to anyone. Never waits.
 pub fn turn_off(scope: u64, off: bool) {
+    let handed = power::set(scope, off);
     if !off {
-        lock(turned_off()).remove(&scope);
         return;
     }
-    lock(turned_off()).insert(scope);
+    for stream in handed {
+        stream.stop(TURNED_OFF);
+    }
     for (_, stream) in running_in(scope) {
         stream.stop(TURNED_OFF);
     }
@@ -363,22 +479,24 @@ fn running_in(scope: u64) -> Vec<(String, Arc<dyn CameraStream>)> {
 /// Starting a camera can take seconds, and callers of the same camera wait for each other so
 /// that it starts once. Callers of different cameras do not: a phone that takes half a minute
 /// to refuse holds up nothing but itself.
+///
+/// A camera at an address nobody at this computer said yes to is not called ([`refusal`]).
 pub fn shared(
     backend: &dyn CameraBackend,
     device: &str,
     settings: &CaptureSettings,
 ) -> Result<Arc<dyn CameraStream>, SourceError> {
-    let refused = || {
-        let off = lock(turned_off()).contains(&backend.scope());
-        off.then(|| camera_error(device, TURNED_OFF))
+    let refused = || camera_error(&redact_url(device), TURNED_OFF);
+    // The turn this call began under: a camera turned off after this never reaches the caller.
+    let Some(turn) = power::begin(backend.scope()) else {
+        return Err(refused());
     };
-    if let Some(off) = refused() {
-        return Err(off);
-    }
     let first;
     let device = if device.is_empty() {
+        // A list that did not come (a driver that does not answer) says so, not "no camera".
         first = backend
-            .list()
+            .list_checked()
+            .map_err(|why| camera_error(device, why))?
             .into_iter()
             .next()
             .ok_or_else(|| camera_error(device, crate::camera_hub::health::NONE_AT_ALL))?;
@@ -387,6 +505,9 @@ pub fn shared(
         device
     };
     names::remember(device);
+    if let Some(why) = refusal(backend.scope(), device) {
+        return Err(camera_error(&redact_url(device), why));
+    }
     let running = {
         let mut cameras = lock(registry());
         // Forget every camera nothing has open and nothing is opening. A camera being opened
@@ -407,15 +528,31 @@ pub fn shared(
         .and_then(Weak::upgrade)
         .filter(|s| s.error().is_none());
     if let Some(live) = live {
-        return Ok(live);
+        // A stream handed out before a turn-off is stopped by it; none is handed out after.
+        return if power::is_off(backend.scope()) {
+            Err(refused())
+        } else {
+            Ok(live)
+        };
     }
-    let opened = view::Viewed::wrap(backend.open(device, settings)?, device);
-    // Turned off while it was being opened, which can take half a minute.
-    if let Some(off) = refused() {
-        return Err(off);
+    // Turned off while this caller waited for the registry or for another opener of the same
+    // camera: that stop may have ended the stream found above, so nothing is opened for it.
+    if !power::still_on(turn) {
+        return Err(refused());
     }
-    *stream = Some(Arc::downgrade(&opened));
-    Ok(opened)
+    let film = film_size::film_settings(device, settings);
+    let opened = backend.open(device, film.as_ref().unwrap_or(settings))?;
+    let opened = view::Viewed::wrap(opened, device, film.is_some());
+    if !allowed::hand_out(backend.scope(), device, &opened) {
+        return Err(camera_error(&redact_url(device), WAITING_FOR_YOU));
+    }
+    // The open can take half a minute and the camera can be turned off meanwhile: the stream is
+    // shared only if the cameras stayed on, looked at under the lock a turn-off takes, and is
+    // stopped at once otherwise.
+    power::admit(turn, opened, |opened| {
+        *stream = Some(Arc::downgrade(opened));
+    })
+    .ok_or_else(refused)
 }
 
 /// A camera as a live content source through the default backend. An empty `device` is the
@@ -424,7 +561,10 @@ pub fn shared(
 /// Returns at once and opens nothing: the camera starts on a thread of its own when the source
 /// is first polled. The source is black until the first picture arrives, keeps the last one
 /// while the camera is away, and tries a camera that will not open or that drops out again
-/// after 2, 4 and then every 8 seconds.
+/// after 2, 4 and then every 8 seconds. A camera whose pictures stop while its stream stays
+/// open (a phone's Wi-Fi webcam that froze) is opened afresh after [`QUIET`], each time in a
+/// row after a longer pause, unless it gives its picture once ([`gives_picture_once`]) or the
+/// camera hub watches it.
 pub fn open_source(device: &str) -> Box<dyn FrameSource> {
     open_source_with(backend(), device)
 }

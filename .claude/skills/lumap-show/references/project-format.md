@@ -77,22 +77,35 @@ kind = "solid"
 color = [0.0, 0.0, 0.0, 1.0]
 ```
 
+Other sources can take turns on one surface, with a soft change of 1.5 seconds between them:
+
+```toml
+[[sources]]
+id = "holiday"
+kind = "turns"
+of = ["beach", "forest", "film"]   # ids of other sources, not of another "turns"
+seconds = 8.0                      # each is up this long, 2 to 3600
+```
+
 Generator patterns (drawn on the CPU at about 256x256 pixels, in the shape of the surface
 that shows them, so keep them for soft, big shapes; what they do not light is true black):
 `plasma`, `noise`, `color_cycle`, `strobe`, `radar`, `grid_pulse` (classic); `edge_chase`,
 `outline`, `scan` (edges of boxes and frames); `bricks`, `windows`, `blocks`, `wireframe`
 (facades); `water`, `fire`, `aurora`, `stars` (nature); `disco`, `kaleidoscope` (party);
-`hearts`, `candle`. `strobe` flashes 2.5 times a second at `speed = 1.0`: keep its speed at
-1.2 or under (3 flashes a second is the photosensitivity limit, and `lumap validate` warns
-above it).
+`hearts`, `candle`. `strobe` flashes 2.5 times a second at `speed = 1.0`: past
+1.2 it would pass 3 flashes a second, the photosensitivity limit, so it is drawn at 1.2 and
+`lumap validate` warns. Every pattern is held at that limit (`disco` at speed 1.5).
 
 Other kinds, for live effects: `test_pattern` (`grid`, `bars`, `checker`, `ramp`), `camera`
 (`device`), `room` (`projector`, `effect` = `trace` | `letters` | `shadow_fill` |
 `shadow_monsters` | `snow` | `bounce` | `marble_run` | `topography` | `room_arcs` | `kintsugi` |
-`shadow_portals` | `waterfall` | `shadow_vines` | `acoustic_ripples` | `fireflies`, `color`,
-`speed`, and for the last eight `intensity`, `audio_react`, `respect_clutter`, `camera_react`:
-effects drawn from the
-scan and the live camera, such as snow settling on the room's real ledges), `paint`
+`shadow_portals` | `waterfall` | `shadow_vines` | `acoustic_ripples` | `fireflies` |
+`tide` | `blueprint` | `laser_sweep` | `frost` | `window_light` | `lanterns` | `peekaboo` |
+`cobwebs` | `black_hole` | `thunderstorm` | `christmas_room` | `room_apart`, `color`, `speed`, and
+for the last twenty `intensity`, `audio_react`, `respect_clutter`, `camera_react`: effects drawn from the
+scan and the live camera, such as snow settling on the room's real ledges; `christmas_room` also takes `christmas_mood` = `golden` | `coloured` | `icy`,
+`christmas_snow` 0 to 1, `christmas_tree` and `christmas_visitors`; `room_apart` also takes `wildness`,
+`points`, `apart_seconds`, `room_colors` and `second_color`), `paint`
 (`projector`, `input` = `light` | `hand`, `brush` = `neon` | `ink` | `sparkle` | `rainbow`,
 `color`, `size`, `fade_seconds`), `spout` (Windows).
 

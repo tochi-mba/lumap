@@ -15,8 +15,10 @@ pub(crate) enum ActiveModal {
     Settings,
     SaveMapping,
     GoLive,
+    Party,
     GameKit,
     DeleteRoom,
+    Files,
     ScanSheet,
     MovedWizard,
 }
@@ -41,6 +43,7 @@ struct Shortcuts {
     ambient: bool,
     mute: bool,
     record: bool,
+    moment: bool,
     identify: bool,
     grid: bool,
     snap: bool,
@@ -80,11 +83,15 @@ impl LumapApp {
             Some(ActiveModal::SaveMapping)
         } else if self.panels.golive {
             Some(ActiveModal::GoLive)
+        } else if self.party.asks() {
+            Some(ActiveModal::Party)
         } else if self.panels.game_kit.is_some() {
             Some(ActiveModal::GameKit)
         } else if self.panels.ask_delete_room.is_some() {
             Some(ActiveModal::DeleteRoom)
-        } else if self.panels.scan_sheet {
+        } else if self.files.ask.is_some() {
+            Some(ActiveModal::Files)
+        } else if self.panels.scan_sheet && !self.editor.show_mode {
             Some(ActiveModal::ScanSheet)
         } else if self
             .live
@@ -165,7 +172,8 @@ impl LumapApp {
             self.live.game_sfx.reap();
         }
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
-        let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
+        let mut k = ctx.input_mut(|i| read_keys(i, typing, game_active));
+        let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
         let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
         let prev_modal_key = egui::Id::unique("lumap-was-modal-open");
@@ -188,15 +196,17 @@ impl LumapApp {
             ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
         }
         let restore_focus = |ctx: &egui::Context| {
-            ctx.data_mut(|d| {
-                d.insert_temp(prev_modal_key, false);
-                if let Some(restore_id) = d.get_temp::<Option<egui::Id>>(modal_focus_key).flatten()
-                {
-                    d.insert_temp(modal_focus_key, Option::<egui::Id>::None);
-                    ctx.memory_mut(|m| m.request_focus(restore_id));
-                }
-            });
+            // egui still blocks widgets behind the modal for this pass.
+            ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
+            ctx.request_repaint();
         };
+        // An open menu or list is on top of everything else. `read_keys` took the key, so egui
+        // never sees it and would leave the menu open. Only the Escape is used up: every other
+        // key of the same frame, Blackout's first of all, still acts below.
+        if k.escape && egui::Popup::is_any_open(ctx) {
+            egui::Popup::close_all(ctx);
+            k.escape = false;
+        }
         if k.escape {
             if panels::dialogs::help_topics::is_sheet_open(ctx) {
                 panels::dialogs::help_topics::close_sheet(ctx);
@@ -235,6 +245,12 @@ impl LumapApp {
                     restore_focus(ctx);
                     return;
                 }
+                Some(ActiveModal::Party) => {
+                    self.party.open = false;
+                    panels::steps::controllers::party_over::forget(ctx);
+                    restore_focus(ctx);
+                    return;
+                }
                 Some(ActiveModal::GameKit) => {
                     self.panels.game_kit = None;
                     restore_focus(ctx);
@@ -242,6 +258,11 @@ impl LumapApp {
                 }
                 Some(ActiveModal::DeleteRoom) => {
                     self.panels.ask_delete_room = None;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::Files) => {
+                    self.files.ask = None;
                     restore_focus(ctx);
                     return;
                 }
@@ -291,6 +312,13 @@ impl LumapApp {
                 }
             }
         }
+        if self.panels.first_light.is_some() && !live {
+            // A page's button has the keyboard, which is not typing.
+            let help = k.help || ctx.input_mut(read_help_key);
+            let free = active_modal.is_none();
+            self.first_light_keys(k.escape && free, help && free);
+            return;
+        }
         if k.palette && !live && matches!(active_modal, None | Some(ActiveModal::Palette)) {
             self.panels.palette.toggle();
             return;
@@ -302,6 +330,9 @@ impl LumapApp {
         }
         let modal_open = active_modal.is_some();
         if self.panels.home {
+            if k.escape && !modal_open {
+                self.editor.exit_tool_stage();
+            }
             if !live && !modal_open {
                 if k.open {
                     self.open_dialog();
@@ -326,13 +357,15 @@ impl LumapApp {
             }
             return;
         }
-        if !typing && !live {
-            if k.undo {
-                self.editor.undo();
-            }
-            if k.redo {
-                self.editor.redo();
-            }
+        if !typing && k.undo {
+            // In a live show this brings wiped paint back, and undoes nothing else.
+            self.editor.undo();
+        }
+        if !typing && !live && k.redo {
+            self.editor.redo();
+        }
+        if paste && !typing {
+            self.paste();
         }
         if k.save {
             self.save();
@@ -355,12 +388,15 @@ impl LumapApp {
             self.panels.golive = true;
         }
         if k.escape {
+            if std::mem::take(&mut self.panels.try_hand.open) {
+                return;
+            }
             if self.editor.sightings.is_aiming() {
                 self.editor.stop_wall_aim();
                 return;
             }
             // Placing a lamp by hand is given up before a tool is put down or a game ended.
-            if self.editor.game.pads.placing.take().is_some() {
+            if self.editor.stop_placing() {
                 return;
             }
             if self.canvas.tool != super::canvas::Tool::Edit {
@@ -368,7 +404,8 @@ impl LumapApp {
                 self.canvas.picked = None;
                 return;
             }
-            if !live && game_active {
+            // A Set up tool covers the game and the show: it goes before them.
+            if !live && game_active && !self.editor.tool_stage_active() {
                 self.editor.stop_builtin_game();
             } else {
                 self.editor.press_escape(now, Duration::from_secs(2));
@@ -377,9 +414,9 @@ impl LumapApp {
         if typing {
             return;
         }
-        // Show mode answers only GO, blackout, record, help and Escape Escape: everything else could
-        // change, close or label what the audience is looking at. In Design, Space is reserved for
-        // Space+drag canvas panning.
+        // Show mode answers only GO, blackout, record, the big moment, help and Escape Escape (and
+        // the ambient scene's keys): everything else could change, close or label what the
+        // audience is looking at. In Design, Space is reserved for Space+drag canvas panning.
         if k.go && (live || self.panels.workspace == panels::shell::Workspace::Perform) {
             let clock = self.editor.sources.time();
             self.editor.cue_go_with_countdown(None, clock);
@@ -405,6 +442,9 @@ impl LumapApp {
         }
         if k.record {
             self.record_key(now);
+        }
+        if k.moment {
+            self.editor.press_moment(None, now);
         }
         if k.help {
             self.panels.help = !self.panels.help;
@@ -595,6 +635,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         ambient: i.consume_key(Modifiers::NONE, Key::A),
         mute: i.consume_key(Modifiers::NONE, Key::M),
         record: i.consume_key(Modifiers::NONE, Key::R),
+        moment: i.consume_key(Modifiers::NONE, Key::E),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),
         snap: i.consume_key(Modifiers::NONE, Key::S),

@@ -47,24 +47,21 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
     click(&mut h, "Anniversary");
     assert_eq!(source_of(&h, "logo"), "look-anniversary");
     assert_eq!(source_of(&h, "wall-right"), right);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert!(
-        source_of(&h, "logo").starts_with("solid")
-            || source_of(&h, "logo").starts_with("light-white"),
+        source_of(&h, "logo").starts_with("lamplight"),
         "{}",
         source_of(&h, "logo")
     );
     // Checker is a Set up Tool stage overlay: first click opens it without overwriting "logo",
     // second click closes it cleanly.
+    tool_tests::windows_apart(&h.ctx);
     click(&mut h, "Checker");
     assert!(h.state().editor.tool_stage_active());
-    assert!(
-        source_of(&h, "logo").starts_with("solid")
-            || source_of(&h, "logo").starts_with("light-white")
-    );
+    assert!(source_of(&h, "logo").starts_with("lamplight"));
     click(&mut h, "Checker");
     assert!(!h.state().editor.tool_stage_active());
-    // One undo puts the look back before White.
+    // One undo puts the look back before the light.
     click(&mut h, "Undo");
     assert_eq!(source_of(&h, "logo"), "look-anniversary");
 }
@@ -75,9 +72,9 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
     let show = |h: &Harness<'static, LumapApp>| h.state().editor.project.clone();
     // On every surface of the projector, as nothing is selected.
     let before = show(&h);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert_ne!(show(&h), before);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert_eq!(show(&h), before);
     // On one.
     h.state_mut().editor.selection = Selection::Surface {
@@ -96,19 +93,63 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
     assert_eq!(show(&h), before);
     assert!(matches!(&h.state().editor.selection, Selection::Surface { id, .. } if id == "logo"));
     // After another change it is put on again, and takes nothing else away.
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     h.state_mut().editor.edit(|p| p.master = 0.5);
     settle(&mut h);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert!((show(&h).master - 0.5).abs() < 1e-9);
+}
+
+/// The real way in: press the tile, find its settings beside it, drag one, undo it.
+#[test]
+fn a_lights_settings_open_with_it_and_a_drag_is_one_undo_step() {
+    let mut h = on_content();
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "logo".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Candle glow");
+    let id = source_of(&h, "logo");
+    let level = |h: &Harness<'static, LumapApp>| {
+        h.state()
+            .editor
+            .get_param(&format!("/source/{id}/brightness"))
+            .and_then(|v| v.as_f64())
+            .unwrap()
+    };
+    assert!((level(&h) - 1.0).abs() < 1e-9);
+    let steps = h.state().editor.history.undo_len();
+    let find = |h: &mut Harness<'static, LumapApp>| {
+        h.get_by_role_and_label(Role::Slider, "Brightness")
+            .scroll_to_me();
+        h.run_steps(24);
+        h.get_by_role_and_label(Role::Slider, "Brightness").rect()
+    };
+    let _ = find(&mut h);
+    let r = find(&mut h);
+    drag(
+        &mut h,
+        egui::pos2(r.center().x, r.center().y),
+        egui::pos2(r.left() + r.width() * 0.2, r.center().y),
+    );
+    assert!(level(&h) < 0.6, "{}", level(&h));
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    click(&mut h, "Undo");
+    assert!((level(&h) - 1.0).abs() < 1e-9);
+    // The controllers are asked for in the same place, and it says what is missing.
+    click(&mut h, "Controllers match this light");
+    assert!(h
+        .query_by_label("Connect a controller and it takes this light.")
+        .is_some());
 }
 
 #[test]
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
-    // Hearts and the candle.
-    assert!(h.query_by_label("Romance (2)").is_some());
+    // Hearts, the candle and the fogged glass.
+    assert!(h.query_by_label("Romance (3)").is_some());
     click(&mut h, "Looks");
     assert!(h.query_by_label("Anniversary").is_some());
     assert!(h.query_by_label("Grey ramp").is_none());
@@ -120,7 +161,9 @@ fn filters_narrow_the_library() {
     assert!(h.query_by_label("Grey ramp").is_some());
     assert!(h.query_by_label("Anniversary").is_none());
     click(&mut h, "Light");
-    assert!(h.query_by_label("White").is_some());
+    assert!(h.query_by_label("Lamplight").is_some());
+    assert!(h.query_by_label("Window light").is_some());
+    assert!(h.query_by_label("Warm amber").is_none());
     assert!(h.query_by_label("Grey ramp").is_none());
     click(&mut h, "Project Media");
     assert!(h.query_by_label("In this show").is_some());
@@ -229,6 +272,27 @@ fn search_empty_state_clears_and_filters_own_sources_out() {
 }
 
 #[test]
+fn an_occasion_finds_looks_and_a_search_with_no_match_offers_words_that_work() {
+    let mut h = on_content();
+    h.state_mut().panels.library.search = "halloween".into();
+    settle(&mut h);
+    assert!(h.query_by_label("Somebody's in there").is_some());
+    assert!(
+        h.query_by_label("Shadow monsters").is_some(),
+        "a room effect"
+    );
+    assert!(h.query_by_label("Campfire").is_none());
+    assert!(h.query_by_label("No matches").is_none());
+    h.state_mut().panels.library.search = "dentist".into();
+    settle(&mut h);
+    assert!(h.query_by_label("No matches").is_some());
+    click(&mut h, "party");
+    assert_eq!(h.state().panels.library.search, "party");
+    assert!(h.query_by_label("Disco floor").is_some());
+    assert!(h.query_by_label("No matches").is_none());
+}
+
+#[test]
 fn search_finds_an_edge_of_the_room_by_its_name() {
     let mut h = on_content();
     let left = h.state().editor.project.outputs[0].id.clone();
@@ -270,7 +334,7 @@ fn multi_surface_tile_apply_undoes_in_one_step() {
     };
     h.state_mut().editor.extra_selected = vec!["logo".into()];
     settle(&mut h);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert_ne!(source_of(&h, "wall-left"), orig_wall);
     assert_ne!(source_of(&h, "logo"), orig_logo);
     click(&mut h, "Undo");
@@ -502,6 +566,8 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     h.state_mut().editor.selection = Selection::Source("plasma".into());
@@ -566,17 +632,25 @@ fn a_look_that_moves_with_the_music_says_so_on_its_tile_and_a_still_one_does_not
 }
 
 #[test]
-fn the_all_view_folds_the_looks_after_the_first_category() {
+fn the_all_view_opens_on_the_best_looks_and_unfolds_the_rest() {
     use crate::editor::panels::steps::content::{FEWER_LOOKS, MORE_LOOKS};
     let mut h = harness(Editor::new(demo_project(), None));
     // Not `design_library`: that helper unfolds every category.
     click(&mut h, "Design");
     click(&mut h, "Library");
-    // Scenes is open; Nature's Campfire waits behind the button.
-    assert!(h.query_by_label("Astrolabe vault").is_some());
+    // The best of every sort, each tile once; the rest waits behind the button.
+    assert!(h.query_by_label("Best looks (12)").is_some());
+    for name in lumap_core::looks::BEST {
+        assert!(h.query_by_label(name).is_some(), "{name}");
+    }
     assert!(h.query_by_label("Campfire").is_none());
     click(&mut h, MORE_LOOKS);
+    assert!(h.query_by_label("Best looks (12)").is_none());
     assert!(h.query_by_label("Campfire").is_some());
+    assert!(
+        h.query_by_label("Kintsugi moon").is_some(),
+        "one tile of it"
+    );
     click(&mut h, FEWER_LOOKS);
     assert!(h.query_by_label("Campfire").is_none());
     // A search shows every match, folded or not.

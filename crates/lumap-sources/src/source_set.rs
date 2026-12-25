@@ -4,7 +4,7 @@ use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
 use crate::{
     ambient_post, instep, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
-    FrameSource, SongPlace, SourceError, Standby, StaticSource,
+    FrameSource, ShowHour, SongPlace, SourceError, Standby,
 };
 use lumap_core::project::{Project, SourceKind};
 use std::collections::{HashMap, HashSet};
@@ -25,8 +25,15 @@ pub(crate) struct SourceCore {
     pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
     pub pulse: AudioPulse,
     pub song_place: Option<SongPlace>,
+    pub hour: Option<ShowHour>,
+    pub last_light_room: Arc<crate::last_light_src::LastLightRoom>,
+    pub light_room: crate::light_shapes::LightRoom,
     pub bands: Option<crate::bands::Bands>,
     pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
+    /// The ffmpeg tools films open with: the ones lumap finds when `None`.
+    pub video_tools: Option<crate::video::Tools>,
+    /// Waited for before each photo or picture sequence decodes on its thread (a test's).
+    pub picture_hold: Option<crate::Hold>,
 }
 
 /// All of a project's sources, opened and ready to be polled each frame.
@@ -35,7 +42,7 @@ pub struct SourceSet {
     pub(crate) cache: HashMap<String, Arc<Frame>>,
     /// Each scanned projector's share of the room view, by output id (see
     /// [`SourceSet::set_room_mesh`]).
-    room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
+    pub(crate) room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
     /// The computer's sound meter read without a widget, while the show asks for it (see
     /// [`SourceSet::listen_outside`]).
     pub(crate) outside: crate::now_playing::OutsideMeter,
@@ -46,11 +53,11 @@ pub struct SourceSet {
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
 /// (the camera chosen in Setup). Still empty when the show has chosen none either, which opens
 /// the first camera the system lists.
-pub(crate) fn camera_shown<'a>(project: &'a Project, device: &'a str) -> &'a str {
+pub(crate) fn camera_shown(project: &Project, device: &str) -> String {
     if device.is_empty() {
-        &project.camera.device
+        project.camera.main_camera()
     } else {
-        device
+        device.to_string()
     }
 }
 
@@ -94,8 +101,13 @@ impl SourceCore {
             source_style_overrides: HashMap::new(),
             pulse: AudioPulse::QUIET,
             song_place: None,
+            hour: None,
+            last_light_room: Arc::default(),
+            light_room: crate::light_shapes::LightRoom::default(),
             bands: None,
             post_memo: HashMap::new(),
+            video_tools: None,
+            picture_hold: None,
         }
     }
 
@@ -103,6 +115,8 @@ impl SourceCore {
         let mut s = Self::new_core(Arc::clone(&self.backend), Arc::clone(&self.screens));
         (s.time, s.room_light, s.style_pack) = (self.time, self.room_light, self.style_pack);
         (s.pulse, s.song_place, s.bands) = (self.pulse, self.song_place, self.bands);
+        (s.hour, s.last_light_room) = (self.hour, Arc::clone(&self.last_light_room));
+        s.light_room = self.light_room;
         s.cameras.clone_from(&self.cameras);
         s.opened_kinds.clone_from(&self.opened_kinds);
         s.source_ms.clone_from(&self.source_ms);
@@ -156,7 +170,7 @@ impl SourceCore {
             let same_cam = match &s.kind {
                 SourceKind::Camera { device } => {
                     self.cameras.get(&s.id).map(String::as_str)
-                        == Some(camera_shown(project, device))
+                        == Some(camera_shown(project, device).as_str())
                 }
                 _ => true,
             };
@@ -165,11 +179,12 @@ impl SourceCore {
             }
             self.opened_kinds.insert(s.id.clone(), s.kind.clone());
             self.source_ms.remove(&s.id);
-            if !(background_video && matches!(s.kind, SourceKind::Video { .. })) {
+            let late = background_video && crate::source_set_late::opens_late(&s.kind);
+            if !late {
                 cache.remove(&s.id);
             }
             if let SourceKind::Camera { device } = &s.kind {
-                let dev = camera_shown(project, device);
+                let dev: &str = &camera_shown(project, device);
                 self.cameras.insert(s.id.clone(), dev.to_string());
                 let src = live_input::camera::open_source_with(Arc::clone(cameras), dev);
                 self.sources.insert(s.id.clone(), src);
@@ -186,23 +201,24 @@ impl SourceCore {
                     );
                     self.sources.insert(s.id.clone(), src);
                 }
-                SourceKind::Video { path, playback } if background_video => {
-                    // Keep any previous frame in `cache` until background probe/decode delivers.
-                    let resolved = crate::resolve(path, base_dir);
-                    let src = Box::new(crate::video::VideoSource::open_background(
-                        crate::video::Tools::from_env(),
-                        &resolved,
-                        *playback,
-                    ));
-                    self.insert_configured(&s.id, src, project);
-                }
-                _ => match open_source_with(s, base_dir, cameras) {
-                    Ok(src) => self.insert_configured(&s.id, src, project),
+                // Films and pictures open on threads (keeping any previous frame in `cache`
+                // until they deliver); a path that is not here is refused at once below.
+                _ => match late
+                    .then(|| self.open_late(s, base_dir))
+                    .flatten()
+                    .map_or_else(|| open_source_with(s, base_dir, cameras), Ok)
+                {
+                    Ok(src) => {
+                        let src = self.mending(src, s, base_dir);
+                        self.insert_configured(&s.id, src, project);
+                    }
                     Err(e) => {
-                        log::warn!("source {:?}: {e}", s.id);
+                        log::warn!(event = lumap_core::flight::SOURCE_FAILED, source = s.id.as_str(); "source {:?}: {e}", s.id);
+                        // Its surface keeps the picture it had, if any: an error is told to
+                        // the person at the computer, never shown on the wall.
+                        let refused = self.refused(&e, s, base_dir);
+                        self.sources.insert(s.id.clone(), refused);
                         errors.push(e);
-                        let fallback = Box::new(StaticSource(Arc::new(missing_frame())));
-                        self.sources.insert(s.id.clone(), fallback);
                     }
                 },
             }
@@ -212,7 +228,16 @@ impl SourceCore {
 
     fn insert_configured(&mut self, id: &str, mut src: Box<dyn FrameSource>, project: &Project) {
         src.set_room_light(self.room_light);
-        src.set_shown_aspect(crate::shown_aspect(project, id));
+        src.set_last_light_room(&self.last_light_room);
+        src.set_light_room(self.light_room);
+        src.set_shown_place(crate::shown_place(project, id));
+        // A light opens as the light it is, never as one frame of its flat colour; and at once,
+        // not at the next sync: until it is told, it is a plain solid, and a lamp that lights a
+        // dark bedroom for a frame wakes whoever sleeps there.
+        if crate::light_shapes::draws_a_picture(project, id) {
+            src.configure_project(project);
+            src.set_hour(self.hour);
+        }
         self.sources.insert(id.to_string(), src);
     }
 
@@ -246,7 +271,7 @@ impl SourceCore {
             if matches!(s.kind, SourceKind::Spout { .. }) {
                 cache.remove(id);
             }
-            if !src.is_live() {
+            if !src.is_live() && src.buffer_error().is_none() {
                 cache.remove(id);
                 if let Some(frame) = src.frame(time) {
                     cache.insert(id.to_string(), frame);
@@ -254,12 +279,15 @@ impl SourceCore {
             }
         }
         src.configure_project(project);
-        if matches!(
+        let shaped = matches!(
             s.kind,
-            SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
-        ) && src.set_shown_aspect(crate::shown_aspect(project, id))
-            && !src.is_live()
-        {
+            SourceKind::Generator { .. }
+                | SourceKind::TestPattern { .. }
+                | SourceKind::Clock { .. }
+                | SourceKind::Widget(_)
+                | SourceKind::Solid { .. }
+        );
+        if shaped && src.set_shown_place(crate::shown_place(project, id)) && !src.is_live() {
             if let Some(frame) = src.frame(time) {
                 cache.insert(id.to_string(), frame);
             }
@@ -269,7 +297,7 @@ impl SourceCore {
     pub(crate) fn sync(&mut self, project: &Project, cache: &mut HashMap<String, Arc<Frame>>) {
         for s in &project.sources {
             if let SourceKind::Camera { device } = &s.kind {
-                let device = camera_shown(project, device);
+                let device: &str = &camera_shown(project, device);
                 if self.cameras.get(&s.id).is_some_and(|shown| shown != device) {
                     self.cameras.insert(s.id.clone(), device.to_string());
                     self.sources.insert(
@@ -302,7 +330,6 @@ impl SourceCore {
         }
         let started = std::time::Instant::now();
         if let Some(mut f) = src.frame(self.time) {
-            let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
             let pack = self
                 .source_style_overrides
                 .get(id)
@@ -316,7 +343,8 @@ impl SourceCore {
                 self.time,
                 memo,
             );
-            self.record_ms(id, elapsed_ms);
+            // The style and the room light are part of what it costs to show.
+            self.record_ms(id, started.elapsed().as_secs_f32() * 1000.0);
             cache.insert(id.to_string(), f);
         }
     }
@@ -396,8 +424,9 @@ impl SourceCore {
 }
 
 impl SourceSet {
-    /// Opens every source in the project. Sources that fail to open are reported and
-    /// replaced with a magenta "missing" frame so the show keeps running.
+    /// Opens every source in the project. Sources that fail to open are reported and give no
+    /// picture, so their surfaces are not drawn and the show keeps running (see
+    /// [`SourceSet::trouble`]).
     pub fn open(project: &Project, base_dir: &Path) -> (Self, Vec<SourceError>) {
         Self::open_with(project, base_dir, &live_input::camera::backend())
     }
@@ -490,10 +519,14 @@ impl SourceSet {
             shown,
             pulse: self.core.pulse,
             song_place: self.core.song_place,
+            hour: self.core.hour,
+            last_light_room: Arc::clone(&self.core.last_light_room),
+            light_room: self.core.light_room,
             bands: self.core.bands,
             room_light: self.core.room_light,
             style_pack: self.core.style_pack,
             source_style_overrides: self.core.source_style_overrides.clone(),
+            look_epoch: self.content.as_ref().map_or(0, |c| c.min_global_epoch),
         }
     }
 
@@ -814,20 +847,6 @@ impl SourceSet {
         }
     }
 
-    /// Sets the mesh a room view draws through on output `output`.
-    pub fn set_room_mesh(&mut self, output: &str, mesh: Option<Arc<lumap_core::warp::WarpMesh>>) {
-        if let Some(m) = mesh {
-            self.room_meshes.insert(output.to_string(), m);
-        } else {
-            self.room_meshes.remove(output);
-        }
-    }
-
-    /// The mesh a room view draws through on output `output`, once its scan is in.
-    pub fn room_mesh(&self, output: &str) -> Option<&Arc<lumap_core::warp::WarpMesh>> {
-        self.room_meshes.get(output)
-    }
-
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).
     pub fn insert(&mut self, id: String, mut source: Box<dyn FrameSource>) {
         self.cache.remove(&id);
@@ -836,6 +855,9 @@ impl SourceSet {
         source.set_room_light(self.core.room_light);
         source.set_audio_pulse(self.core.pulse);
         source.set_song_place(self.core.song_place);
+        source.set_hour(self.core.hour);
+        source.set_last_light_room(&self.core.last_light_room);
+        source.set_light_room(self.core.light_room);
         source.set_audio_bands(self.core.bands);
         if let Some(c) = &mut self.content {
             c.forget_source(&id);
@@ -865,6 +887,14 @@ impl SourceSet {
         self.core.song_place = place;
         for src in self.core.sources.values_mut() {
             src.set_song_place(place);
+        }
+    }
+
+    /// Tells every source what time it is in the show, before it is polled.
+    pub fn set_hour(&mut self, hour: Option<ShowHour>) {
+        self.core.hour = hour;
+        for src in self.core.sources.values_mut() {
+            src.set_hour(hour);
         }
     }
 
@@ -919,13 +949,14 @@ impl SourceSet {
         }
         self.core.room_light = adapt;
         if let Some(c) = &mut self.content {
+            // What is on the wall stays until the thread has drawn it in the new light.
             c.min_global_epoch = c.bump_epoch();
         } else {
             for src in self.core.sources.values_mut() {
                 src.set_room_light(adapt);
             }
+            self.core.forget_pictures(&mut self.cache);
         }
-        self.cache.clear();
     }
 
     /// Sets the active ambient style pack and invalidates cached widgets.
@@ -941,6 +972,7 @@ impl SourceSet {
         self.core.source_style_overrides = overrides;
         if let Some(c) = &mut self.content {
             c.min_global_epoch = c.bump_epoch();
+            return;
         }
         let widget_ids: Vec<String> = self
             .core
@@ -955,7 +987,7 @@ impl SourceSet {
     }
 }
 
-/// The frame shown for a source that failed to open: an unmistakable magenta/black checker.
+/// Unmistakable magenta/black checker for content that cannot be shown on screen.
 pub fn missing_frame() -> Frame {
     Frame::from_fn(64, 64, |x, y| {
         if ((x / 8) + (y / 8)) % 2 == 0 {

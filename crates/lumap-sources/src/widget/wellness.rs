@@ -4,8 +4,7 @@
 //! The rhythm itself is `lumap_core::haptics::breath`, the one breathing clock the room lamp's
 //! *Paced breath* and the breath rumble read too, so wall, lamp and controller turn together.
 
-use super::draw::Ctx;
-use crate::status::canvas::Ink;
+use super::ctx::{Ctx, LEAST, MAIN, SECOND, SMALL};
 use lumap_core::haptics::breath::paced_breath;
 pub use lumap_core::haptics::breath::{Breath, BreathPace, BreathStage as Stage};
 use std::f32::consts::{PI, TAU};
@@ -43,8 +42,9 @@ fn petal(cx: f32, cy: f32, angle: f32, len: f32, width: f32) -> Vec<(f32, f32)> 
 pub(crate) fn breath_pacer(c: &mut Ctx<'_, '_>) {
     let mode = c.cfg.mode_name();
     let b = breath_at(mode, c.time.elapsed);
-    let (gx, gy, side) = c.graphic();
-    let r = side * 0.46;
+    let at = c.parts();
+    let (gx, gy) = at.graphic.at(0.5, 0.5);
+    let r = at.graphic.w * 0.48;
     let s = c.look.stroke;
     if c.look.fine {
         c.canvas.ring(gx, gy, r, s, c.soft_ink(0.16));
@@ -58,40 +58,23 @@ pub(crate) fn breath_pacer(c: &mut Ctx<'_, '_>) {
         let pts = petal(gx, gy, a, len, len * 0.42);
         c.canvas.polygon(&pts, fill);
         for w in pts.windows(2) {
-            c.canvas.line(w[0], w[1], 1.2 * s, edge);
+            c.canvas.line(w[0], w[1], 1.8 * s, edge);
         }
     }
     c.canvas
         .disc(gx, gy, r * 0.07 + 2.0, c.accent_ink(0.9).glow(0.4, 6.0));
-    let (x, w) = c.column();
-    let big = (c.b.body_h() * 0.22).clamp(12.0, 44.0);
-    c.line(
-        b.stage.words(),
-        (x, c.y(0.2)),
-        big,
-        w,
-        0.0,
-        c.text_ink(0.95),
-    );
+    let ink = c.text_ink(0.96);
+    let words = b.stage.words();
+    c.words("stage", words, at.main, (MAIN * 0.72, LEAST), at.align, ink);
+    let text = c.cfg.text.trim().to_string();
+    let share = if text.is_empty() { 1.0 } else { 0.5 };
+    let (top, under) = at.second.split_down(share, 2.0);
     let secs = format!("{}", b.left.ceil().max(1.0) as u32);
-    let mid = (c.b.body_h() * 0.18).clamp(10.0, 36.0);
-    c.line(&secs, (x, c.y(0.45)), mid, w, 0.0, c.accent_ink(0.9));
-    let small = (c.b.body_h() * 0.09).clamp(8.0, 16.0);
-    let label = lumap_core::project::mode_label(mode);
-    c.line(label, (x, c.y(0.62)), small, w, 0.0, c.soft_ink(0.8));
-    let text = c.cfg.text.clone();
-    let h = c.b.body[3] - c.y(0.72);
-    c.block(&text, (x, c.y(0.72), w, h), (small, 8.0), c.soft_ink(0.85));
-    // The breath as a line filling under the words.
-    if c.look.fine {
-        let y = c.b.body[3] - 2.0;
-        c.canvas.line((x, y), (x + w, y), s, c.soft_ink(0.2));
-        c.canvas.line(
-            (x, y),
-            (x + w * b.phase, y),
-            2.0 * s,
-            Ink::new(c.look.accent, 0.7),
-        );
+    let ink = c.accent_ink(0.95);
+    c.value("left", &secs, top, SECOND * 1.8, at.align, ink);
+    if !text.is_empty() {
+        let ink = c.soft_ink(0.95);
+        c.words("text", &text, under, (SMALL, LEAST), at.align, ink);
     }
 }
 

@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,55 +174,82 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#the-calibration-studio-1">The Calibration Studio</a></li>
+          <li class="level-2"><a href="#which-check-to-use">Which check to use</a></li>
+          <li class="level-2"><a href="#what-to-do-about-glare">What to do about glare</a></li>
+          <li class="level-2"><a href="#if-the-camera-has-a-problem">If the camera has a problem</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">The Calibration Studio</li></ol></nav>
 <h1 id="the-calibration-studio">The Calibration Studio</h1>
 <p>One window for scanning and for the checks you run after a scan.</p>
 <h2 id="the-calibration-studio-1">The Calibration Studio <a class="heading-link" href="#the-calibration-studio-1" aria-label="Link to: The Calibration Studio"><span aria-hidden="true">#</span></a></h2>
-<p><strong>What it is.</strong> One window for scanning and for the checks you run after a scan. It has two
-tabs: <em>Quick Scan</em> and <em>Check &amp; fine-tune</em>.</p>
-<p><strong>Where.</strong> <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, the <em>Camera</em> card: <em>Check &amp; fine-tune...</em> beside <em>Scan the room</em>, or
-right-click the card and choose <em>Open the Calibration Studio</em>. Before any projector is scanned it
-opens on <em>Quick Scan</em>; after, on the checklist.</p>
-<p><em>Quick Scan</em> starts with <em>Step 0 · Pre-Flight Check</em>: the camera's state (<em>camera ready</em>,
-<em>waking camera</em>, <em>attention</em>) and how many projectors are placed on a display. When the camera
-has a problem the panel says which (<em>No camera detected</em>, <em>Camera feed is frozen</em>, <em>Camera is
-busy in another app</em>, <em>Phone or Wi-Fi camera looks offline</em>, <em>Camera could not start</em>) and offers
-<em>Retry camera</em>, a camera switch, and <em>Manual 4-corner pin</em> to skip the camera and drag corners by
-hand. <em>Start Quick Scan</em> runs the same scan as <em>Scan the room</em>.</p>
-<p><em>Check &amp; fine-tune</em> needs a scan (without one it says <em>No room scan yet</em> and offers <em>Go to Quick
-Scan</em>). With several scanned projectors, pick one under <em>Projector:</em>. The first four take
-seconds and change nothing; <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em> takes minutes and makes the scan finer:</p>
+<p><strong>Before you start:</strong> a camera that sees the wall (<a href="camera.html">The camera</a>).</p>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, press <strong>Check &amp; fine-tune...</strong> beside <strong>Scan the room</strong>. Or right-click the Camera card and choose
+<strong>Open the Calibration Studio</strong>.</li>
+<li>If no projector is scanned yet, it opens on <strong>Quick Scan</strong>. Press <strong>Start Quick Scan</strong>: it is the same scan as
+<strong>Scan the room</strong>.</li>
+<li>After a scan it opens on <strong>Check &amp; fine-tune</strong>. With several scanned projectors, choose one at the top.</li>
+<li>Press the check that matches what you see.</li>
+</ol>
+<p><strong>You should see:</strong> the answer in the same window, or the check's own sheet.</p>
+<h2 id="which-check-to-use">Which check to use <a class="heading-link" href="#which-check-to-use" aria-label="Link to: Which check to use"><span aria-hidden="true">#</span></a></h2>
+<p>The first four take seconds and change nothing. The last one takes minutes and makes the scan finer.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Which check to use"><table class="api-table">
+<thead><tr><th scope="col">What you see</th><th scope="col">Press</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td>The picture slid off its surfaces</td><td><strong>Check projector drift</strong></td><td>Checks in two seconds whether each projector is where it was scanned</td></tr>
+<tr><td>Edges look a little off</td><td><strong>Check alignment of all surfaces</strong></td><td>Measures every side against the real edge: see <a href="alignment.html">Check the alignment</a></td></tr>
+<tr><td>You wonder whether one projector moved</td><td><strong>Did it move?</strong></td><td>Shows white and black on that projector. Step out of the light first: it says so when something stands in it. The go-live check calls it <strong>Check position</strong></td></tr>
+<tr><td>Bright spots, or light where it should not be</td><td><strong>Check glare</strong></td><td>Photographs the wall dark and with the show, and lists the spots</td></tr>
+<tr><td>Small or fiddly things were not mapped well</td><td><strong><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></strong></td><td>Takes close-ups of the places the scan read badly. You can stop it at any time</td></tr>
+</tbody></table></div>
+<p>Under the checks, <strong>See them in Design</strong> goes to Design with the found surfaces, <strong>Show it on the wall</strong> plays the
+<a href="scan.html#the-reveal">reveal</a>, and <a href="scan.html#it-looks-wrong"><strong>It looks wrong</strong></a> helps when you do not know what the fault is
+called.</p>
+<h2 id="what-to-do-about-glare">What to do about glare <a class="heading-link" href="#what-to-do-about-glare" aria-label="Link to: What to do about glare"><span aria-hidden="true">#</span></a></h2>
+<p>Each spot that <strong>Check glare</strong> finds is listed with the surface it is on and how bright it is. Beside it are two buttons, and
+each is one undo step:</p>
 <ul>
-<li><em>Check projector drift</em>: a two-second check that each projector is still where it was
-scanned. Use it when the picture slid off its surfaces.</li>
-<li><em>Check alignment of all surfaces</em>: projects every outline and measures each side against the
-real edge. The sheet is described in <a href="alignment.html">Check the alignment</a>.</li>
-<li><em>Did it move?</em>: shows white and black on the chosen projector to confirm it is where the
-scan says. Step out of the light first: it asks all four sides of the picture, and says so when
-something stands in it. It does not run while the wall is blacked out.</li>
-<li><em>Check glare</em>: photographs the wall dark and with the show, and lists bright spots and light
-landing outside your surfaces, each with the surface it is on. <em>Dim</em> lowers that surface's
-level by a quarter (never below 10 %); <em><a class="term" data-term="mask" href="../design/masks-and-pins.html">Mask</a></em> cuts the spot out of the surface (or of every
-surface on that projector when the spot is on none). Both are one undo step. A clean result
-reads <em>Glare check clean on</em> the projector, with its peak and stray light.</li>
-<li><em>Sharpen unsure spots</em>: the close-up pass over the places the scan read badly.</li>
+<li><strong>Dim</strong> and the surface's name turns that surface down by a quarter, never below 10 %.</li>
+<li>&quot;Cut this spot out of&quot; and the surface's name blacks out only that patch. When the spot is on no surface, the button cuts it out
+of every surface on that projector.</li>
 </ul>
-<p>Under the checklist, <em>See them in Design</em> goes to Design with the found surfaces, <em>Show it on the
-wall</em> replays the reveal, and <em>Close</em> closes the window.</p>
-<p><strong>What can go wrong.</strong> The checks use the projector windows and the camera: with the camera
-held off (<em>Camera busy</em> on the card) or no picture, they cannot run. Glare results name the kind
-of spot in a technical form (for example <code>glare_hotspot</code>); the surface name and the peak are
-what matter.</p>
+<p>With nothing found it says <em>Glare check clean on</em> the projector.</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> the kind of spot is written in a technical way at the start of the line. You do not need it: the surface and the
+brightness are what matter. The projector's own settings in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> say the same in plain words.</p>
+</div>
+<h2 id="if-the-camera-has-a-problem">If the camera has a problem <a class="heading-link" href="#if-the-camera-has-a-problem" aria-label="Link to: If the camera has a problem"><span aria-hidden="true">#</span></a></h2>
+<p>A box says what is wrong, and offers <strong>Retry camera</strong>, a choice of another camera, and <strong>Manual 4-corner pin</strong>, which skips the camera
+so that you drag the corners by hand. The words are explained in
+<a href="camera.html#what-the-camera-card-says">What the camera card says</a>.</p>
+<ul>
+<li><strong>Camera feed is frozen</strong>: press <strong>Retry camera</strong>. If that does not help, unplug the camera and plug it in again.</li>
+<li><strong>No camera detected</strong>: plug one in, or use <a href="phone-camera.html">a phone</a>.</li>
+<li>The checks do not start: look whether <strong>Camera busy</strong> is ticked on the Camera card, and whether the wall is blacked out.</li>
+<li>The picture is on its side: unfold <strong>Turn the camera's picture</strong>.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -222,7 +260,7 @@ what matter.</p>
             <a class="prev" rel="prev" href="scan-details.html"><span>Previous</span>How a scan works</a>
             <a class="next" rel="next" href="alignment.html"><span>Next</span>Check the alignment</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/calibration-studio.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20Calibration%20Studio&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcalibration-studio.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/calibration-studio.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20Calibration%20Studio&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcalibration-studio.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

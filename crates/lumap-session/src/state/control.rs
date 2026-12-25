@@ -2,12 +2,10 @@
 
 use super::Editor;
 use lumap_control::feedback::OscFeedback;
-use lumap_control::midi::MidiListener;
 use lumap_control::web::{
     RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
 };
 use lumap_core::cues::capture;
-use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
 /// A value as the console says it: `0.50`, `true`, or the text itself.
@@ -17,6 +15,22 @@ fn plain(value: &ParamValue) -> String {
         ParamValue::Number(n) => format!("{n:.2}"),
         ParamValue::Text(text) => text.clone(),
     }
+}
+
+/// Whether `address` is something the show does rather than a value it keeps: whoever sends it,
+/// it goes live at once and leaves no step in Undo.
+pub(super) fn is_never_an_edit(address: &str) -> bool {
+    const STARTS: [&str; 8] = [
+        "/cue/",
+        "/ambient/",
+        "/game/",
+        "/lightbar/",
+        "/companion/",
+        "/notify",
+        "/record/",
+        "/paint/",
+    ];
+    STARTS.iter().any(|start| address.starts_with(start)) || super::big_moment::is_moment(address)
 }
 
 impl Editor {
@@ -31,6 +45,10 @@ impl Editor {
             .iter()
             .map(String::as_str)
             .collect();
+        // Changes nothing of the show: no step in Undo, nothing to save, no hand on a value.
+        if let Some(handled) = self.moment_control(&segs, &patch.value) {
+            return handled;
+        }
         // A controller on the Master fader stops a timed Master fade where it is.
         if segs.as_slice() == ["show", "master"] {
             self.cancel_master_fade();
@@ -39,11 +57,19 @@ impl Editor {
         let kin = self.kin_patches(patch);
         let ok = self.dispatch_control(&segs, patch, now, &kin);
         if ok {
+            // Leaves no step in Undo, so a try running now must not put the show back over it.
+            self.note_live_touch();
+            self.note_live_values(std::iter::once(patch).chain(&kin));
             if super::ambient_presence::takes_over(&patch.address.to_string()) {
                 self.take_over("changed from a controller");
             }
             self.ambient_on_since = None;
-            self.last_patch = Some(format!("{} = {}", patch.address, plain(&patch.value)));
+            // Of a notification only where it went: its words are kept nowhere.
+            self.last_patch = Some(if segs.first() == Some(&"notify") {
+                patch.address.to_string()
+            } else {
+                format!("{} = {}", patch.address, plain(&patch.value))
+            });
             self.invalidate_frame_scenes();
         }
         ok
@@ -56,27 +82,31 @@ impl Editor {
         now: f64,
         kin: &[ParamPatch],
     ) -> bool {
+        // A button that sends 1 when pressed and 0 when let go: the letting go is heard and
+        // does nothing, so it neither fires GO again nor undoes its own press.
+        let released = patch.value.as_bool() == Some(false);
         match segs {
-            ["cue", "go"] => self.cue_go_with_countdown(None, now),
-            ["cue", "back"] => self.cue_back(now),
+            ["cue", "go"] => released || self.cue_go_with_countdown(None, now),
+            ["cue", "back"] => released || self.cue_back(now),
             ["cue", "stop"] => {
                 self.cue_stop();
                 true
             }
-            // A button that sends 0 when it is let go does not undo its own press.
-            ["cue", "pause"] => patch.value.as_bool() == Some(false) || self.pause_show(now),
-            ["cue", "resume"] => patch.value.as_bool() == Some(false) || self.resume_show(now),
+            ["cue", "pause"] => released || self.pause_show(now),
+            ["cue", "resume"] => released || self.resume_show(now),
             ["cue", "seek"] => match patch.value {
                 ParamValue::Number(at) => self.seek_show(at, now),
                 _ => false,
             },
-            ["cue", id, "go"] => self.cue_go_id(id, now),
-            ["paint", id, "clear"] => super::super::room::clear_paint(id),
+            ["cue", id, "go"] => released || self.cue_go_id(id, now),
+            ["paint", id, "clear"] => self.wipe_paint(&[(*id).to_string()]),
             ["record", verb] => self.record_control(verb, &patch.value),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
             ["ambient", "night"] => self.night_osc_control(&patch.value, now),
+            ["ambient", "quiet"] => self.quiet_osc_control(&patch.value),
+            ["ambient", "friends"] => self.friends_control(&patch.value),
             ["ambient", "focus"] => {
                 if let Some(on) = patch.value.as_bool() {
                     self.set_focus_enabled(on)
@@ -148,10 +178,7 @@ impl Editor {
                         self.keep_live(patch, now);
                         true
                     }
-                    Err(e) => {
-                        log::debug!("control: {e}");
-                        false
-                    }
+                    Err(e) => self.control_refused(&e),
                 }
             }
         }
@@ -185,7 +212,9 @@ impl Editor {
         let has_followers = !self.project.followers.slots.is_empty();
         let has_night = self.project.night_mode.enabled || self.project.night_mode.schedule_enabled;
         let grab = self.active_grab_summary();
-        let any_room = !a.pieces.is_empty() || has_followers || has_night || grab.enabled;
+        let friends = self.friends_until_words();
+        let any_room =
+            !a.pieces.is_empty() || has_followers || has_night || grab.enabled || friends.is_some();
         any_room.then(|| {
             let night = self.night_status();
             RemoteAmbient {
@@ -214,6 +243,7 @@ impl Editor {
                 grab_enabled: grab.enabled,
                 grab_status: grab.enabled.then_some(grab.pill_text),
                 focus_active: self.is_focus_active(),
+                friends,
                 custom_atmospheres: self
                     .custom_atmospheres()
                     .into_iter()
@@ -249,10 +279,16 @@ impl Editor {
     /// The file the room's ambient scene is kept in comes along too, whichever show is next.
     pub fn adopt_services(&mut self, old: &mut Editor) {
         self.osc = old.osc.take();
+        // The last show's companion picture and room sound never stay for the next one.
+        old.withdraw_companion_view();
+        old.end_room_audio();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
+        // Music from other apps plays on into the next show, so its first beat still keeps its
+        // distance from this one's last.
+        self.pulse = old.pulse;
         if self.room_file.is_none() {
             self.room_file.clone_from(&old.room_file);
         }
@@ -260,7 +296,21 @@ impl Editor {
         // sticks rest and what their lights show are theirs.
         self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
         self.game.pads.adopt(&mut old.game.pads);
+        // So are the games' best scores and settings: the app writes down what the open editor
+        // has, and a fresh one has none.
+        self.adopt_game_settings(old);
         self.rules.adopt_webhook(&mut old.rules);
+        self.notices.adopt(&mut old.notices);
+        self.carry_friends(old);
+        // The pages stay open too, and may still show the old show's question: its number is
+        // never given again, so their yes answers nothing here.
+        self.bus.next_ask_id = self.bus.next_ask_id.max(old.bus.next_ask_id);
+        // The remote that came along lets phones in by that list, and what a phone still has
+        // waiting for the pointer's helper stays known.
+        self.set_phone_store(old.phone_store());
+        std::mem::swap(&mut self.input_injector, &mut old.input_injector);
+        self.window_remote.adopt(&mut old.window_remote);
+        self.screens.adopt_displays(&mut old.screens);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }
@@ -282,122 +332,6 @@ impl Editor {
         self.sync_music_mute();
         self.commit();
         ok
-    }
-
-    /// Opens (or closes, with an empty name) the MIDI input port.
-    pub fn set_midi_port(&mut self, name: Option<&str>) -> Result<(), String> {
-        self.midi = None;
-        self.midi_error = None;
-        let Some(name) = name else { return Ok(()) };
-        match MidiListener::open(name) {
-            Ok(l) => {
-                self.status = format!("MIDI: {}", l.name());
-                self.midi = Some(l);
-                Ok(())
-            }
-            Err(e) => {
-                self.status = e.to_string();
-                self.midi_error = Some(e.to_string());
-                Err(e.to_string())
-            }
-        }
-    }
-
-    /// Arms learn mode: the next MIDI message maps to `address`, a fader over 0 to 1.
-    pub fn arm_midi_learn(&mut self, address: &str, mode: MidiMode) {
-        self.midi_learn = Some((address.to_string(), mode));
-        self.midi_learn_range = None;
-        self.status = format!(
-            "Move a slider or press a button on your controller: it will do {}.",
-            crate::plain_words::address(address)
-        );
-    }
-
-    /// Arms learn mode with a fader range: the control at its lowest gives `min`, at its
-    /// highest `max` (`min` above `max` turns it upside down).
-    pub fn arm_midi_learn_ranged(&mut self, address: &str, mode: MidiMode, min: f64, max: f64) {
-        self.arm_midi_learn(address, mode);
-        self.midi_learn_range = Some((min, max));
-    }
-
-    /// Stops waiting for a control to learn.
-    pub fn cancel_midi_learn(&mut self) {
-        self.midi_learn = None;
-        self.midi_learn_range = None;
-    }
-
-    /// Forgets the MIDI mapping at `index` in the list, and only that one: another control
-    /// on the same address stays mapped.
-    pub fn forget_midi(&mut self, index: usize) -> bool {
-        let Some(mapping) = self.project.midi.mappings.get(index).cloned() else {
-            return false;
-        };
-        let done = self.edit_named("Forget MIDI control", move |p| {
-            p.midi.forget_index(index);
-        });
-        if done {
-            self.status = format!(
-                "{} is no longer on that control. Undo brings it back.",
-                crate::plain_words::address(&mapping.address)
-            );
-        }
-        done
-    }
-
-    /// Sets the fader range of the MIDI mapping at `index` in the list.
-    pub fn set_midi_range(&mut self, index: usize, min: f64, max: f64) -> bool {
-        if index >= self.project.midi.mappings.len() || !(min.is_finite() && max.is_finite()) {
-            return false;
-        }
-        self.edit_named("Change MIDI range", move |p| {
-            p.midi.set_range(index, min, max);
-        })
-    }
-
-    /// Handles one MIDI event: completes learn mode, or applies the mapped patches.
-    pub fn handle_midi_event(&mut self, event: MidiEvent, now: f64) -> usize {
-        self.last_midi = Some(event);
-        if let Some((address, mode)) = self.midi_learn.take() {
-            let key = event.key;
-            let (min, max) = self.midi_learn_range.take().unwrap_or((0.0, 1.0));
-            let learned = self.edit(move |p| p.midi.learn_ranged(key, &address, mode, min, max));
-            self.status = if learned {
-                "mapped".into()
-            } else {
-                "not mapped: the show is locked while it is live".into()
-            };
-            return 0;
-        }
-        let patches = self.project.midi.translate(&event);
-        patches
-            .iter()
-            .filter(|p| {
-                let cmd = lumap_core::command::Command::SetParam {
-                    address: p.address.to_string(),
-                    value: p.value.clone(),
-                };
-                self.dispatch(
-                    lumap_core::command::CommandEnvelope::new(
-                        lumap_core::command::Actor::Midi,
-                        cmd,
-                    ),
-                    now,
-                )
-                .is_ok_and(|o| o.changed)
-            })
-            .count()
-    }
-
-    /// Drains the MIDI port.
-    pub fn poll_midi(&mut self, now: f64) -> usize {
-        let events = match &self.midi {
-            Some(m) => m.drain(),
-            None => return 0,
-        };
-        events
-            .into_iter()
-            .map(|e| self.handle_midi_event(e, now))
-            .sum()
     }
 
     /// Sets (or restarts) the OSC server on `port` (`0` disables); binds `0.0.0.0` only when `lan` is true.
@@ -580,17 +514,22 @@ impl Editor {
     /// changed live state (`Ok(true)`), succeeded without changing state (`Ok(false)`), or was
     /// refused with a plain-language reason (`Err(reason)`).
     #[allow(clippy::too_many_lines)]
-    fn run_remote_command(&mut self, command: RemoteCommand, now: f64) -> Result<bool, String> {
+    pub(crate) fn run_remote_command(
+        &mut self,
+        command: RemoteCommand,
+        now: f64,
+    ) -> Result<bool, String> {
+        self.note_phone(&command);
         match command {
             RemoteCommand::Tracked { command, reply } => {
+                if let RemoteCommand::Window(req) = *command {
+                    return self.run_window_request(req, Some(reply));
+                }
                 let res = self.run_remote_command(*command, now);
-                let done = match &res {
-                    Ok(_) => Ok(()),
-                    Err(why) => Err(why.clone()),
-                };
-                reply.finish(done);
+                reply.finish(res.clone().map(|_| ()));
                 res
             }
+            RemoteCommand::OfParty { party, command } => self.run_of_party(party, *command, now),
             RemoteCommand::BusCall(req) => {
                 let res = self.dispatch(
                     lumap_core::command::CommandEnvelope::new(
@@ -619,6 +558,12 @@ impl Editor {
                         Err(why)
                     }
                 }
+            }
+            RemoteCommand::Param(p) if p.address.to_string() == "/ambient/friends" => {
+                // By a person's hand, unlike the same address over OSC: it may turn it off.
+                let here = p.value.as_bool().unwrap_or(!self.friends_here());
+                self.person_touched();
+                Ok(self.set_friends_here(here))
             }
             RemoteCommand::Param(p) => self
                 .dispatch(
@@ -654,6 +599,12 @@ impl Editor {
                     now,
                 )
                 .map(|o| o.changed),
+            RemoteCommand::PutBack => {
+                // The editor lights the dots and takes the photos (`put_back.rs`); it refuses
+                // under Blackout and while a show runs, and says why.
+                self.stage.put_back_asked = true;
+                Ok(true)
+            }
             RemoteCommand::CueStop => self
                 .dispatch(
                     lumap_core::command::CommandEnvelope::new(
@@ -668,8 +619,10 @@ impl Editor {
                 title,
                 body,
                 color,
+                written,
             } => {
-                if color.is_some() {
+                if color.is_some() || !written {
+                    // A program's, which shows what was picked for it.
                     let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
                     n.color = color;
                     self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);
@@ -689,24 +642,27 @@ impl Editor {
                     .map(|o| o.changed)
                 }
             }
+            // The web remote wraps its companion requests in `Asked`; one without it is an
+            // outside AI's (MCP, or a token with no paired phone).
+            RemoteCommand::Asked {
+                asker,
+                who,
+                command,
+            } => self.run_asked_command(*command, asker, who, now),
             RemoteCommand::Companion(cmd) => {
-                if self.apply_companion_command(cmd) {
-                    Ok(true)
-                } else {
-                    Err("The AI Companion could not do that right now.".into())
-                }
+                let asker = lumap_core::companion::rights::CompanionAsker::OutsideAi;
+                self.companion_command_as(cmd, asker, None, now, false)
             }
-            RemoteCommand::CompanionAmbient(op) => {
-                if self.apply_companion_ambient(&op) {
-                    Ok(true)
-                } else {
-                    Err("Could not change the ambient scene.".into())
-                }
-            }
+            RemoteCommand::CompanionAmbient(op) => self.companion_ambient_from_api(&op),
             RemoteCommand::CompanionTell(text) => {
+                // Who sent it is not known: a guest's phone, the least trusted.
                 self.tell_companion(&text, super::companion_tell::TellFrom::Phone);
                 self.remote_dirty = true;
                 Ok(true)
+            }
+            RemoteCommand::CompanionAnswer { question, text } => {
+                let asker = lumap_core::companion::rights::CompanionAsker::GuestPhone;
+                self.answer_companion_from_page(question, &text, asker, None, now)
             }
             RemoteCommand::CompanionHush => {
                 self.hush_companion(
@@ -723,7 +679,6 @@ impl Editor {
             }
             RemoteCommand::RecallAtmosphere(id) => {
                 let res = self.recall_custom_atmosphere(&id, self.sources.time());
-                self.remote_dirty = true;
                 res.map(|()| true)
             }
             RemoteCommand::RoomLightLux(lux) => {
@@ -793,12 +748,14 @@ impl Editor {
             | RemoteCommand::Sketch(_)
             | RemoteCommand::Soundboard(_)
             | RemoteCommand::Shortcut(_)
+            | RemoteCommand::CueExpect { .. }
             | RemoteCommand::GameJoin { .. }
             | RemoteCommand::GameInput { .. }
             | RemoteCommand::SetKeepPersonalOnPhone(_)
             | RemoteCommand::ClearPrivateInbox) => self.run_batch6_remote_command(other, now),
             other @ (RemoteCommand::TrackpadKeyboard(_)
             | RemoteCommand::RoomWalk(_)
+            | RemoteCommand::Window(_)
             | RemoteCommand::Crowd(_)) => self.run_batch7_remote_command(other, now),
             other @ (RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
@@ -831,6 +788,7 @@ impl Editor {
                 n += 1;
             }
         }
+        self.empty_seats_after_partys_over(); // A Party's over from the owner's phone, too.
         let should_publish = n > 0
             || self.remote_dirty
             || self.remote_published_port != Some(port)
@@ -952,6 +910,7 @@ impl Editor {
             transport: self.remote_transport(now),
             ambient: self.remote_ambient(),
             room_edges: self.remote_room_edges(),
+            moments: self.remote_moments(),
             companion,
             companion_zones,
             companion_events,

@@ -127,3 +127,41 @@ fn turning_camera_moves_zones_in_the_same_edit_and_keeps_scans_usable() {
     assert_eq!(e.project.camera.view.degrees(), 0);
     assert!((e.project.camera.zones[0].points[0].x - 0.1).abs() < 1e-9);
 }
+
+#[test]
+fn a_scan_that_waits_for_its_bars_to_be_cut_is_back_after_one_press() {
+    let _settings = settings_guard();
+    let name = "Phone with its bars back (ui test)";
+    let camera = phone(name);
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
+    let device = name.to_string();
+    let e = &mut h.state_mut().editor;
+    e.edit(move |p| p.camera.device = device);
+    // Scanned with its bars cut by a lumap that did not note how wide the whole picture was.
+    let mut scan = crate::editor::wall::tests::leaning_scan("left");
+    let cut = lumap_core::camview::CameraView {
+        crop: Some([20, 0, 180, 90]),
+        ..Default::default()
+    };
+    scan.stats.view = cut;
+    // The show names its scan, as it does after every scan: one it does not name is dropped.
+    let folder = scan.folder.display().to_string();
+    e.edit(|p| p.outputs[0].scan = Some(folder));
+    e.scans.put(scan);
+    assert!(e.scans.get("left").is_none());
+    workspace(&mut h, "Rig");
+    let button = "Cut the bars again";
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label(button).is_some()
+    }));
+    click(&mut h, button);
+    assert_eq!(h.state().editor.project.camera.view, cut);
+    assert!(h.state().editor.scans.get("left").is_some());
+    h.run_steps(1);
+    assert!(h.query_by_label(button).is_none());
+    // One press, one step back.
+    assert!(h.state_mut().editor.undo());
+    assert!(h.state().editor.project.camera.view.is_plain());
+}

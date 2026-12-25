@@ -69,3 +69,36 @@ fn windows_prefers_dx12_unless_the_environment_says_otherwise() {
     assert_eq!(preferred_backends_for(None, false), wgpu::Backends::PRIMARY);
     assert!(!instance_descriptor().backends.is_empty());
 }
+
+#[test]
+fn a_mirrored_or_folded_mesh_is_drawn_and_a_broken_one_is_not() {
+    use crate::gpu_draw::drawable;
+    use lumap_core::warp::{Quad, Warp};
+    use lumap_core::Vec2;
+    let plain = Quad::full_frame().tessellate(1).unwrap();
+    assert!(drawable(&plain));
+    // Left and right swapped: every triangle winds the other way, and is still drawn.
+    let mirrored = Quad {
+        corners: [
+            Vec2::new(1.0, 0.0),
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.0, 1.0),
+            Vec2::new(1.0, 1.0),
+        ],
+    }
+    .tessellate(1)
+    .unwrap();
+    assert!(!mirrored.is_well_formed() && drawable(&mirrored));
+    let mut folded = plain.clone();
+    folded.positions[1] = Vec2::new(-1.0, 1.5);
+    assert!(drawable(&folded));
+    let mut short = plain.clone();
+    short.texcoords.pop();
+    assert!(!drawable(&short));
+    let mut nan = plain.clone();
+    nan.positions[0] = Vec2::new(f64::NAN, 0.0);
+    assert!(!drawable(&nan));
+    let mut far = plain;
+    far.indices[0] = 99;
+    assert!(!drawable(&far));
+}

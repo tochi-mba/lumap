@@ -20,7 +20,7 @@ fn press(h: &mut Harness<'static, LumapApp>, name: &str) {
 fn the_canvas_switches_go_on_and_off_in_one_place() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_surfaces(&mut h);
-    for name in ["Snap", "Edit on the wall"] {
+    for name in ["Snap", "Magnifier", "Edit on the wall"] {
         let (was, place) = (on(&h, name), h.get_by_label(name).rect());
         press(&mut h, name);
         assert_eq!(on(&h, name), !was, "{name}");

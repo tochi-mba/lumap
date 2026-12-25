@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html" aria-current="page">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -176,6 +193,9 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#get-a-shows-windows-back">Get a show's windows back</a></li>
+          <li class="level-2"><a href="#put-a-web-page-on-a-surface">Put a web page on a surface</a></li>
+          <li class="level-2"><a href="#use-a-shared-window-from-a-phone">Use a shared window from a phone</a></li>
           <li class="level-2"><a href="#cover-and-privacy">Cover and privacy</a></li>
           <li class="level-2"><a href="#phone-trackpad-and-couch-keyboard">Phone Trackpad and Couch Keyboard</a></li>
         </ul>
@@ -188,21 +208,66 @@
 <ul>
 <li><strong>Pick a window or display.</strong> Choose from <em>Windows</em> or <em>Whole displays</em>. Give it a plain name in lumap (window titles never leave the picker or get written to disk or logs), and toggle <em>Show mouse pointer</em> as needed.</li>
 <li><strong>Projector safety.</strong> Displays hosting a lumap projector window are locked out of capture so you cannot create a mirror loop. On Windows 10 (2004 / build 19041) or newer, capturing the editor's own display automatically excludes the lumap window itself. If you drag an open projector onto a captured display, capture stops cleanly and says why.</li>
-<li><strong>Show it, Choose again, Take off.</strong> Screen sources start in <em>Waiting</em> on show load or Undo so nothing shares your screen unasked. Use <em>Show it</em> to start, <em>Choose again</em> if a window closed, or <em>Take off</em> to restore whatever was on the surface before.</li>
+<li><strong>Show it, Choose again, Take off.</strong> Screen sources start in <em>Waiting</em> on show load or Undo so nothing shares your screen unasked. Use <em>Show it</em> to start one, <em>Choose again</em> if a window closed, or <em>Take off</em> to restore whatever was on the surface before.</li>
+<li><strong>A capture that will not start waits before it tries again.</strong> When a capture fails to start, or a whole-display capture ends, lumap tries again after 2, 4 and then every 8 seconds, as it does for a camera, instead of on every frame.</li>
+</ul>
+<h2 id="get-a-shows-windows-back">Get a show's windows back <a class="heading-link" href="#get-a-shows-windows-back" aria-label="Link to: Get a show's windows back"><span aria-hidden="true">#</span></a></h2>
+<p>When you open a show that had windows on the wall, one line under the top bar says so, for example <em>This show had 2 windows on the wall.</em> It names the window each one would use. Nothing is shared until you press.</p>
+<ul>
+<li><strong>Show them again</strong> (or <strong>Show it again</strong>) puts every window named there on the wall. If only some were found, the button says <strong>Show what was found</strong>.</li>
+<li><strong>Choose which</strong>: the program has several windows open, as a browser often has, or two of the show's windows were of the same program. lumap does not guess. The picker opens with that program's windows.</li>
+<li><strong>Open it</strong>: the window is minimised, so it has no picture. This opens it and shares nothing. After that it is offered like the others.</li>
+<li><strong>Choose another</strong>: the program has no window open. lumap does not start it, because it does not know what you had open in it. Start it yourself, and its window is offered on the same line.</li>
+<li><strong>Paste its link</strong>: it was a web page that lumap opened. lumap keeps no addresses, so paste the link again.</li>
+<li><strong>Choose its window</strong> or <strong>Choose its display</strong>: it was a whole display, or it was not shared from this show on this computer before. This is always so for a show somebody sent you: lumap does not look for its windows, and you choose each one.</li>
+<li><strong>Leave them off</strong> (or <strong>Leave it off</strong>) hides the line until you open the show again. <em>Show it</em> beside a surface's content still brings one back.</li>
+</ul>
+<p>lumap looks for the windows for two minutes and then rests. <strong>Look again</strong> starts it again. The line is not there in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, also when a show starts live with the computer: nothing is shared then, and the line comes when you leave show mode.</p>
+<p>To know its windows again, lumap keeps the program's name (such as <code>vlc.exe</code>) for each window you share, in <code>this-computer.toml</code> in the settings folder. It keeps no window titles and no web addresses, and none of this is in the show's file. A window you shared with an older lumap has to be chosen once more. The lab gets no picture of the editor while a title is on this line, and no title in its list of buttons and texts.</p>
+<h2 id="put-a-web-page-on-a-surface">Put a web page on a surface <a class="heading-link" href="#put-a-web-page-on-a-surface" aria-label="Link to: Put a web page on a surface"><span aria-hidden="true">#</span></a></h2>
+<p>On Windows, paste a link and the page plays on the wall. No window has to be open first.</p>
+<ol>
+<li>Select a surface, then open <strong>Screen or window</strong> in the <a class="term" data-term="library" href="library.html">Library</a>.</li>
+<li>Paste the link beside <strong>Web page</strong> and press the button that names your surface (or Enter).</li>
+<li>The page opens in a browser window of lumap's own (Microsoft Edge, or Google Chrome when Edge is not there), on a display without a projector. A YouTube film then goes full screen, so it fills the picture and also covers that display. Press <kbd>Esc</kbd> there to get the display back.</li>
+</ol>
+<ul>
+<li><strong>Your own tabs are never touched.</strong> lumap's browser has its own folder for sign-ins and cookies. If a site asks you to sign in or about cookies, answer it once in that window and it is remembered.</li>
+<li><strong>Take off</strong> closes that window, and only that one. So do Undo, opening another show, and closing lumap. lumap asks the window again until it is gone. If lumap stops unexpectedly, the browser window stays open: close it yourself.</li>
+<li><strong>Opened again on the same surface.</strong> Until lumap closes or another show is opened, a page you open where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, unless anything in the show still uses that entry.</li>
+<li><strong>What can be opened.</strong> Links that start with <code>http://</code> or <code>https://</code> and lead out on the internet. Links to this computer or to a device on your own network are refused, also when the server says at the first request that it sends visitors on to one. A link that cannot be checked is not opened. This is a check of the link, not a wall round the page: a server can send only the browser on, and a page's own scripts can reach devices on your network once it is open.</li>
+<li><strong>Downloads and pop-ups are not blocked.</strong> The page is in an ordinary browser window, so open only sites you trust.</li>
+<li><strong>Films that stay black.</strong> Netflix, Disney+ and other sites with copy-protected films give lumap a black picture. There is no way round that.</li>
+<li>If it does not open, lumap says why, closes the window if it still comes in the next half minute, and offers <strong>Show the link as a QR code</strong>, for people to open on their own phone. A web link cast from a phone shows as a <a class="term" data-term="qr-code" href="../interactive/phone-remote.html">QR code</a> too.</li>
+<li><strong>Sound</strong> comes from the computer, like any other browser window.</li>
+<li>A show file keeps the site's name and never the address, so a show somebody sends you cannot open a page. While <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> is on or the show runs, no page is opened.</li>
+</ul>
+<h2 id="use-a-shared-window-from-a-phone">Use a shared window from a phone <a class="heading-link" href="#use-a-shared-window-from-a-phone" aria-label="Link to: Use a shared window from a phone"><span aria-hidden="true">#</span></a></h2>
+<p>A phone with the <strong>Full</strong> link can ask to open a page. A phone that is also paired (see <a class="term" data-term="known-phones" href="../interactive/phone-remote.html#known-phones">Known phones</a>) can ask to use a window you share: see it, tap, scroll, type, and play or pause, go 10 seconds back or on, next, full screen and volume.</p>
+<ul>
+<li><strong>The computer is asked first.</strong> <em>A phone asks</em> names the phone, and the page's whole site or the window. Only a person at the computer can say yes: not a script, a show file or a phone. A phone you let move the pointer cannot press it either: while a phone moves the pointer, types or works a window, and for a second after that, no yes counts. After a no, the phone has to wait half a minute.</li>
+<li>For a page, <strong>Open it</strong> lets the phone open web pages and nothing more. <strong>Open it and let this phone work it</strong> also lets it see that page and tap and type in it, which includes accounts you signed in to in lumap's browser. <strong>Always let this phone open web pages</strong> is kept, in every show and after lumap is started again, until you stop it or remove the phone. A phone that is not paired is asked about for each page, and nothing is remembered.</li>
+<li>For a window, lumap's own page included, <strong>Allow this phone</strong> covers that window only, not the next one you share in its place. A terminal, File Explorer or any other window that is not lumap's own page gives the phone the use of your computer, not only of that window.</li>
+<li>Every yes but the kept one ends when lumap closes or another show is opened.</li>
+<li>The top bar says so the whole time, in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> too, with the phone's name and what it may do. One press stops every phone at once, also the ones you always let open pages, and what they had asked for and was not done yet.</li>
+<li><strong>Only the shared window is touched.</strong> lumap brings it to the front, checks that the spot belongs to it at that moment, presses, and puts your pointer back. If another window lies over it, somebody is using the mouse or keyboard, the computer is locked, or the program runs as administrator, nothing is pressed and the phone is told why.</li>
+<li>Covered screens, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, show mode and a running show win, also over taps that were already on their way: a phone cannot use a window or close a page then. A window on the projector's display cannot be used either.</li>
+<li>When two phones use one window, it stays with the first until that one has let go for a second and a half.</li>
+<li>What is typed, and the address of a page, are never written to a log.</li>
 </ul>
 <h2 id="cover-and-privacy">Cover and privacy <a class="heading-link" href="#cover-and-privacy" aria-label="Link to: Cover and privacy"><span aria-hidden="true">#</span></a></h2>
 <p>One press hides everything sensitive without unplugging a cable or stopping a show:</p>
 <ul>
 <li><strong>Cover all / Uncover.</strong> The top bar (in both the editor and <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>), <code>GET</code>/<code>POST /api/screens/cover</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/screens/cover</code>, and the <strong>Cover</strong> bar on the Phone Remote replace every shared screen on the wall with pure <code>#000000</code> black. Any connected phone (<code>Guest</code> included) can <strong>Cover</strong> screens, while only <strong>Full</strong> remotes or this computer can <strong>Uncover</strong> them.</li>
 <li><strong>Automatic lock &amp; sleep protection.</strong> Locking Windows (<code>Win+L</code>), opening a secure UAC prompt, or waking from sleep automatically covers shared screens -- and only unlocking and clicking <strong>Uncover</strong> on this computer brings them back.</li>
-<li><strong>Leaving-computer redaction.</strong> Every picture that leaves this computer (<a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> views, <code>lumap --lab</code> photos, exported thumbnails, and non-full phone previews) replaces shared or covered screens with a dark redacted card instead of live pixels.</li>
+<li><strong>Leaving-computer redaction.</strong> Every picture that leaves this computer (<a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> views, <code>lumap --lab</code> photos, exported thumbnails, and non-full phone previews) replaces shared or covered screens with a dark redacted card instead of live pixels. A lab picture of a projector is always drawn with that card while the show has a screen, and the lab's picture of the editor (<code>/lab/ui.png</code>) is refused while a screen is uncovered or the screen picker is open; no setting lets screen pixels out.</li>
 <li><strong>Go-Live check.</strong> Pressing <strong>Go live</strong> warns if any screen surface is still uncovered, with a one-click <strong>Cover</strong> button right inside the checklist.</li>
 </ul>
 <h2 id="phone-trackpad-and-couch-keyboard">Phone Trackpad and Couch Keyboard <a class="heading-link" href="#phone-trackpad-and-couch-keyboard" aria-label="Link to: Phone Trackpad and Couch Keyboard"><span aria-hidden="true">#</span></a></h2>
 <p>From the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone Remote</a> (<strong>Room</strong> tab):</p>
 <ul>
-<li><strong>Phone Trackpad.</strong> Both <strong>Let phones move the pointer</strong> and <strong>Allow remote keyboard</strong> default to OFF when lumap starts. While pointer control is enabled, the top bar displays <strong>&quot;A phone can move the pointer&quot;</strong> (click to disable and release any held drag). Full phones get a pure <code>#030404</code> OLED trackpad with tap-to-click, two-finger scroll, drag-hold with 0.5-second safety release, and <strong>Bring pointer to the wall</strong>.</li>
-<li><strong>Couch Keyboard &amp; Clipboard Drop.</strong> Collapsible drawer with OS speech dictation, 9 ergonomic special-key pills (<kbd>Enter</kbd>, <kbd>Tab</kbd>, <kbd>Esc</kbd>, <kbd>Backspace</kbd>, arrows, <kbd>Home</kbd>, <kbd>End</kbd>), target selector (<em>Active window</em>, <em>Cast URL</em>, <em>Memory pin</em>, <em>Message Board</em>, <em><a class="term" data-term="companion" href="../interactive/companion.html">Companion</a></em>), and explicit-tap <strong>Paste &amp; Send Clipboard</strong> (with automatic URL detection offering an inline <em>Cast this URL to a wall instead?</em> pill). If Windows UIPI blocks input into an elevated administrator window, lumap reports <em>&quot;Windows does not allow it here&quot;</em> cleanly.</li>
+<li><strong>Phone Trackpad.</strong> Both <strong>Let phones move the pointer</strong> and <strong>Allow remote keyboard</strong> default to OFF when lumap starts. While pointer control is enabled, the top bar displays <strong>&quot;A phone can move the pointer&quot;</strong> (click to disable and release any held drag). Full phones get a pure <code>#030404</code> OLED trackpad with tap-to-click, two-finger scroll, drag-hold with 0.5-second safety release, and <strong>Bring it to the wall</strong>.</li>
+<li><strong>Couch Keyboard &amp; Clipboard Drop.</strong> Collapsible drawer with OS speech dictation, 9 ergonomic special-key pills (<kbd>Enter</kbd>, <kbd>Tab</kbd>, <kbd>Esc</kbd>, <kbd>Backspace</kbd>, arrows, <kbd>Home</kbd>, <kbd>End</kbd>), target selector (<em>Active window</em>, <em>A link for the wall</em>, <em>Memory Pin</em>, <em>Message Board</em>, <em><a class="term" data-term="companion" href="../interactive/companion.html">Companion</a></em>), and explicit-tap <strong>Paste &amp; Send Clipboard</strong> (with automatic URL detection offering an inline <em>Cast this URL to a wall instead?</em> pill). If Windows UIPI blocks input into an elevated administrator window, lumap reports <em>&quot;Windows does not allow it here&quot;</em> cleanly.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -213,9 +278,9 @@
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="camera-as-content.html"><span>Previous</span>The camera as content</a>
-            <a class="next" rel="next" href="../ambient/room-switch.html"><span>Next</span>The ambient scene</a>
+            <a class="next" rel="next" href="../ambient/first-evening.html"><span>Next</span>Make the room look good when nothing is on</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/screens.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Screens%20and%20windows&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fscreens.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/screens.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Screens%20and%20windows&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fscreens.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

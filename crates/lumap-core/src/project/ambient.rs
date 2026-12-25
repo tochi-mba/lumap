@@ -257,6 +257,10 @@ pub struct Piece {
     /// one surface this way (a clock and a status line on a wall mapped as one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<crate::ambient::zones::Zone>,
+    /// How a picture that is not its place's shape sits there. Stretched when the file does
+    /// not say.
+    #[serde(default, skip_serializing_if = "super::Fit::is_default")]
+    pub fit: super::Fit,
     /// More hours it is shown in, besides `hours`: a piece for the morning and the evening.
     /// They count only when `hours` is set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -344,6 +348,7 @@ impl Piece {
             style_pack: None,
             layers: Vec::new(),
             zone: None,
+            fit: super::Fit::default(),
             more_hours: Vec::new(),
             audio: crate::piece_audio::PieceAudioConfig::default(),
         }
@@ -476,9 +481,14 @@ impl Ambient {
         self.pieces.iter().any(|p| p.hours.is_some())
     }
 
-    /// Seconds the scene takes to leave when a show starts.
+    /// Seconds the scene takes to leave when a show starts: always a number from 0 to
+    /// [`FASTEST_LEAVE`], even for a fade that is not one.
     pub fn leave_seconds(&self) -> f64 {
-        self.fade_seconds.clamp(0.0, FASTEST_LEAVE)
+        if self.fade_seconds.is_finite() {
+            self.fade_seconds.clamp(0.0, FASTEST_LEAVE)
+        } else {
+            FASTEST_LEAVE
+        }
     }
 
     /// Reads `/ambient/...`.
@@ -598,27 +608,6 @@ impl Ambient {
                 }
             }
             _ => None,
-        }
-    }
-
-    /// A renamed surface keeps its pieces.
-    pub(super) fn surface_renamed(&mut self, old: &str, new: &str) {
-        for p in self.pieces.iter_mut().filter(|p| p.surface == old) {
-            p.surface = new.to_string();
-        }
-    }
-
-    /// A renamed source keeps its pieces and layers.
-    pub(super) fn source_renamed(&mut self, old: &str, new: &str) {
-        for p in &mut self.pieces {
-            if p.source == old {
-                p.source = new.to_string();
-            }
-            for layer in &mut p.layers {
-                if layer.source == old {
-                    layer.source = new.to_string();
-                }
-            }
         }
     }
 }

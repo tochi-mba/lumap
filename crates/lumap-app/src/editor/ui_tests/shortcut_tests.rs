@@ -254,3 +254,88 @@ fn active_modal_blocks_shortcuts_behind_help_scan_and_moved_wizard() {
     h.state_mut().cancel_scan();
     settle(&mut h);
 }
+
+/// Whatever a scan left open, GO, Blackout and the way out belong to the show once it is live.
+#[test]
+fn a_scan_sheet_left_open_leaves_the_keys_to_a_live_show() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    settle(&mut h);
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert!(h.state().editor.show_mode && !h.state().editor.project.blackout);
+    h.state_mut().panels.scan_sheet = true;
+    h.key_press(Key::B);
+    h.step();
+    assert!(h.state().editor.project.blackout);
+}
+
+/// Runs `check` on a thread of its own and fails when it is not done in a minute: a frame that
+/// locks egui twice never comes back, and must not hold the whole run up.
+fn in_time(check: impl FnOnce() + Send + 'static) {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        check();
+        let _ = done.send(());
+    });
+    assert!(
+        finished
+            .recv_timeout(std::time::Duration::from_mins(1))
+            .is_ok(),
+        "the check failed (see above) or the app froze"
+    );
+}
+
+/// The demo with the keyboard in the name of a surface, as after a click in it.
+fn typing_a_name() -> Harness<'static, LumapApp> {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Name").focus();
+    settle(&mut h);
+    assert!(h.ctx.memory(egui::Memory::focused).is_some());
+    h
+}
+
+#[test]
+fn escape_after_typing_gives_the_field_the_keyboard_back() {
+    in_time(|| {
+        let _settings = settings_guard();
+        let mut h = typing_a_name();
+        let field = h.ctx.memory(egui::Memory::focused);
+        h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+        settle(&mut h);
+        assert!(h.state().panels.palette.open);
+        h.key_press(Key::Escape);
+        settle(&mut h);
+        assert!(!h.state().panels.palette.open);
+        assert_eq!(h.ctx.memory(egui::Memory::focused), field);
+    });
+}
+
+/// A field used while the show was made is remembered: closing the help in the live show must
+/// neither freeze it nor give the keyboard away.
+#[test]
+fn escape_in_a_live_show_after_typing_leaves_blackout_working() {
+    in_time(|| {
+        let _settings = settings_guard();
+        let mut h = typing_a_name();
+        h.key_press(Key::Escape);
+        settle(&mut h);
+        assert_eq!(h.ctx.memory(egui::Memory::focused), None);
+        h.state_mut().editor.enter_show_mode();
+        settle(&mut h);
+        h.key_press(Key::F1);
+        settle(&mut h);
+        assert!(h.state().panels.help);
+        h.key_press(Key::Escape);
+        settle(&mut h);
+        assert!(!h.state().panels.help && h.state().editor.show_mode);
+        h.key_press(Key::B);
+        settle(&mut h);
+        assert!(h.state().editor.project.blackout);
+    });
+}

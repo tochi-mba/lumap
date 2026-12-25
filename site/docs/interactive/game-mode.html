@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -224,17 +241,36 @@ small speaker in the controller. That works only with the cable in; without it t
 <p>With a game of your own on the wall, <em>Game surface</em> says where its picture goes: <em>All surfaces
 (stage)</em> spreads it over everything you mapped, or pick one surface. <em>Fallback to Ambient when game
 closes</em> shows the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when the game stops, and not a black wall.</p>
+<p>Game Mode for your own game switches on and off the same way wherever you ask: <em>Connect your
+own game</em>, the wall line's <em>Stop game mode</em>, <code>/game/enabled 1</code> or <code>0</code> over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, and the
+lab. Switching it on takes the wall from a built-in game and the ambient scene and starts
+listening for your game's <a class="term" data-term="spout" href="../design/media.html">Spout</a> picture; switching it off lets go of both. While you edit, the
+switch from the app or the lab is one step in Undo, and Undo brings the wall and the picture
+back with it; from OSC, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a>, the phone or a rule it leaves no step. During a show the switch
+lasts until you leave <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>: the show is not marked as changed, saving keeps what the show
+says, and leaving show mode puts Game Mode back the way the show has it. A <a class="term" data-term="cue" href="../perform/cues.html">cue</a> <a class="term" data-term="go" href="../perform/cues.html">GO</a>, the
+countdown, the playlist and a resume never end a game the show itself has on. The status line
+says where it stands, for example
+&quot;Game Mode is on: waiting for the Spout sender &quot;lumap-game&quot;.&quot; On a computer without Spout it says the
+picture will not arrive.</p>
+<p>A message lumap cannot use is refused, and the reason goes on the status line and, as text, to
+<code>/lumap/refused</code> on your controller's <a class="term" data-term="osc-feedback" href="../perform/control.html#osc">OSC feedback</a>. <code>/game/enabled</code> takes 1 or 0 (also <code>on</code>,
+<code>off</code>, <code>true</code> and <code>false</code>). The numbers in <code>/game/sound/place</code>,
+<code>/lumap/stage/audio/sfx_at</code> and <code>/lumap/stage/audio/emitter_pos</code> must be plain numbers: <code>nan</code>,
+<code>inf</code> or a word in their place refuses the message, for example &quot;/game/sound/place takes plain
+numbers, and &quot;nan&quot; is not one.&quot; The refusal quotes at most 32 characters of what was sent. Placed game sounds play on the room's one sound mixer, and a
+sound asked for in the first moment after lumap starts, before it knows whether <code>ffplay</code> is
+there, is skipped instead of holding up the picture.</p>
 <h3 id="vision-osc-payloads">Vision OSC payloads <a class="heading-link" href="#vision-osc-payloads" aria-label="Link to: Vision OSC payloads"><span aria-hidden="true">#</span></a></h3>
 <p>While Game Mode streams vision over <a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> (port <code>9001</code> by default), lumap sends every tracked hand,
-wall touch, light spot, zone, and viewer head pose in one steady format across webcams, dual
-cameras, and external depth bridges:</p>
+light spot and zone, and a touch for somebody staying in a zone, in one steady format:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Vision OSC payloads"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">Arguments</th><th scope="col">Notes</th></tr></thead>
 <tbody>
 <tr><td><code>/lumap/hand/&lt;n&gt;</code></td><td><code>[x, y, pinch, seen, z_m, confidence]</code></td><td>Camera space (<code>n = 0..11</code>, capped at 12 hands / 6 people). First 3 floats match legacy <code>/lumap/hand/0</code>; <code>z_m</code> is <code>0.0</code> for 2D webcams.</td></tr>
 <tr><td><code>/lumap/stage/hand/&lt;n&gt;</code></td><td><code>[x, y, pinch, seen, z_m, confidence]</code></td><td>Stage space (<code>0..1</code>), matching <code>stage.json</code>. Sends <code>seen = 0</code> once when a hand leaves.</td></tr>
-<tr><td><code>/lumap/stage/touch/&lt;id&gt;</code></td><td><code>[x, y, depth_m_or_strength, touching]</code></td><td>Shared by dwell buttons, single-camera shadow touch, two-camera touch, and depth bridges (<code>touching = 1</code> on contact, <code>0</code> once on release).</td></tr>
-<tr><td><code>/lumap/stage/viewer/0</code></td><td><code>[x, y, z, yaw, pitch, seen]</code></td><td>Smoothed viewer eye pose (<code>yaw</code> and <code>pitch</code> in radians; <code>seen = 0</code> once when lost).</td></tr>
+<tr><td><code>/lumap/stage/touch/&lt;id&gt;</code></td><td><code>[x, y, depth_m_or_strength, touching]</code></td><td>Somebody staying in a camera zone, sent at the middle of the stage (<code>x</code> and <code>y</code> are <code>0.5</code>; <code>touching = 1</code> while they stay, <code>0</code> once when they leave). Touches from shadows, two cameras or a depth sensor are planned.</td></tr>
+<tr><td><code>/lumap/stage/viewer/0</code></td><td><code>[x, y, z, yaw, pitch, seen]</code></td><td>Planned, not sent yet: a viewer's eye pose from a depth sensor (<code>yaw</code> and <code>pitch</code> in radians; <code>seen = 0</code> once when lost).</td></tr>
 <tr><td><code>/lumap/stage/pointer/&lt;n&gt;</code></td><td><code>[x, y, aiming, trigger, r, g, b]</code></td><td>Gyro controller pointer (<code>n = 0..7</code>) with player <a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> RGB (<code>0..1</code>). Mirrors seat <code>0</code> onto <code>/lumap/point/0</code> when trigger is held and no camera torch/laser spot is active.</td></tr>
 <tr><td><code>/lumap/stage/point/0</code></td><td><code>[x, y, strength, seen]</code></td><td>Brightest moving spot on the stage.</td></tr>
 <tr><td><code>/lumap/point/0</code></td><td><code>[x, y, strength]</code></td><td>Brightest moving spot in the camera's picture.</td></tr>
@@ -252,7 +288,7 @@ cameras, and external depth bridges:</p>
             <a class="prev" rel="prev" href="phone-remote.html"><span>Previous</span>Phone remote</a>
             <a class="next" rel="next" href="players.html"><span>Next</span>Players and their controllers</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

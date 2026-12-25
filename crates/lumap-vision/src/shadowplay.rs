@@ -1,46 +1,55 @@
-//! Light for people's shadows: a fill of slowly moving colour, or eyes and teeth.
+//! Light for people's shadows: a window onto a sky of slowly moving colour, or a monster's face.
 //!
 //! A shadow is found by comparing what the camera sees with what the projector should be
 //! putting on the wall, and what these effects draw must never count in that sum: a fill that
 //! changes what a shadow is expected to look like switches itself off, the shadow comes back,
 //! and the room strobes. So the pictures made here keep two promises.
 //!
-//! * Where there is no shadow they show the backlight and nothing else: a faint wash over
-//!   whatever part of the backdrop is too dark to throw a shadow at all ([`wash`]), which
-//!   depends on the backdrop alone and is what the camera is told to expect.
-//! * Inside a shadow nothing is ever darker than that lit wall, so light that spills past a
+//! * Where there is no shadow the wall is never darker than the backlight makes it: a faint
+//!   wash over whatever part of the backdrop is too dark to throw a shadow at all ([`wash`]),
+//!   or that wash in a pool that fades to pure black well before every edge of the frame
+//!   ([`pool`], for a [`ShadowPlay::pooled`] one), which depends on the backdrop alone and is
+//!   what the camera is told to expect. The backlight takes its colour from the tint and its
+//!   colours drift, but how bright it reads to a camera never changes; what is drawn over it
+//!   (a ring of light, a dancer) only ever makes the wall brighter.
+//! * Inside a shadow nothing is darker than that lit wall, so light that spills past a
 //!   shadow's edge, or stays behind when somebody moves, never reads as a shadow itself.
 //!
-//! The mask that comes from the camera is hard-edged and noisy. [`ShadowPlay`] settles it
-//! over a few frames into a soft silhouette, so edges are anti-aliased and a frame the camera
-//! drops does not blank the room, and it follows each shadow from frame to frame, so a
-//! monster's eyes glide instead of jumping and every monster blinks in its own time.
+//! The mask that comes from the camera is hard-edged, noisy and a tenth of a second late.
+//! `ShadowPlay` settles it on a grid of cells a few pixels wide into a soft silhouette that
+//! reaches a little ahead of somebody who walks and trails behind them like smoke, so the light
+//! looks as if it streams off them and not as if it came late. A frame the camera drops does
+//! not blank the room.
+//!
+//! With nobody there the effects play by themselves: dancers of light, or a small choir of
+//! monsters. Each lamp has a dancer, or a monster, of its own colour.
 
-use crate::features;
+mod body;
+mod dancer;
+mod face;
+mod fill;
+mod monsters;
+
 use crate::paint::light;
-use crate::physics::rng::hash01;
+use crate::room_fx::fx_kit::BigMoments;
+use crate::room_fx::play_kit::{blend_row, family, flow, Cells};
+use crate::room_fx::{LightDrive as Drive, MAX_LAMPS};
 use crate::{Gray, Rgba};
-use lumap_core::geom::Vec2;
+use body::Body;
 
 /// The backlight: how bright (0 to 1) a shadow effect makes a wall the rest of the show
 /// leaves darker than this, so there is light for somebody to stand in.
 pub const WASH: f32 = 0.3;
-/// Seconds the silhouette takes to follow the mask.
-const SETTLE: f64 = 0.12;
-/// Seconds a monster's face takes to follow its shadow.
-const FOLLOW: f64 = 0.15;
-/// Seconds a monster takes to appear on a new shadow.
-const APPEAR: f64 = 0.25;
-/// Seconds it takes to fade once its shadow is gone.
-const VANISH: f64 = 0.35;
-/// The smallest shadow that grows a face, as a share of the frame.
-const SMALLEST: f64 = 0.004;
-/// How long a blink lasts, in seconds.
-const BLINK: f64 = 0.16;
+/// Seconds the silhouette takes to follow a shadow that comes, and one that goes: quick to
+/// arrive, and a trail as it leaves.
+const ARRIVE: f32 = 0.06;
+const LEAVE: f32 = 0.26;
 /// The silhouette's soft edge: the coverage at which it starts and at which it is whole.
-const EDGE: (f64, f64) = (0.2, 0.8);
-/// How far the mask is blurred into a silhouette, in pixels.
-const SOFT: f64 = 1.6;
+const EDGE: (f32, f32) = (0.2, 0.8);
+/// How long nobody has to be there before the effect plays by itself, in seconds.
+const ALONE: f32 = 1.5;
+/// How long after a beat the music is taken to go on, in seconds.
+const MUSIC_KEEPS: f32 = 2.0;
 /// Inner normalised radius where the steady backlight pool holds full strength.
 const POOL_INNER: f64 = 0.48;
 /// Outer normalised radius by which the pool has faded to pure black on all sides.
@@ -125,54 +134,28 @@ fn behind(backdrop: &Gray, (x, y): (u32, u32), (w, h): (u32, u32)) -> f32 {
     (top + (bottom - top) * ty) / 255.0
 }
 
-/// How far something that follows with time constant `tau` gets in `dt` seconds, 0 to 1.
-fn follow(dt: f64, tau: f64) -> f64 {
-    if dt.is_finite() && dt > 0.0 {
-        1.0 - (-dt / tau).exp()
-    } else {
-        0.0
-    }
-}
-
-/// Whether `v` is a number above zero.
-fn positive(v: f64) -> bool {
-    v > 0.0
-}
-
 /// How much of a pixel the silhouette covers, from its settled coverage.
+#[inline]
 fn edge(cover: f32) -> f32 {
-    light::smoothstep(EDGE.0, EDGE.1, f64::from(cover)) as f32
+    let t = ((cover - EDGE.0) / (EDGE.1 - EDGE.0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
-/// Whether monster `id` has its eyes shut at time `t`: now and then, for [`BLINK`] seconds,
-/// each to its own beat.
-fn blinking(id: u64, t: f64) -> bool {
-    let every = 2.4 + 2.0 * hash01(id, 1);
-    (t / every + hash01(id, 2)).rem_euclid(1.0) < BLINK / every
+/// How bright `rgb` reads to a camera, whichever of the two usual ways it weighs the colours:
+/// the darker of them.
+fn reads(rgb: [f32; 3]) -> f32 {
+    let of = |w: [f32; 3]| rgb[0] * w[0] + rgb[1] * w[1] + rgb[2] * w[2];
+    of([0.2126, 0.7152, 0.0722]).min(of([0.299, 0.587, 0.114]))
 }
 
-/// How an effect is drawn.
-#[derive(Debug, Clone, Copy)]
-pub struct Look<'a> {
-    /// The tint, straight RGBA in `0..=1`; its alpha is the effect's opacity.
-    pub color: [f32; 4],
-    /// The luma of what the projector shows behind the effect, at any size, while a camera is
-    /// watching for shadows. With it the backlight is drawn and nothing in a shadow is darker
-    /// than the lit wall; without it there is no camera to keep steady and neither is done.
-    pub backdrop: Option<&'a Gray>,
-}
-
-/// One shadow big enough for a face, followed from frame to frame.
-#[derive(Debug, Clone)]
-struct Monster {
-    id: u64,
-    /// The corners of its box, eased toward the shadow's.
-    lo: Vec2,
-    hi: Vec2,
-    /// How far it has appeared, 0 to 1.
-    shown: f64,
-    /// Whether this frame's mask had its shadow.
-    seen: bool,
+/// `rgb` with white let in until it reads at least `least`.
+fn lifted(rgb: [f32; 3], least: f32) -> [f32; 3] {
+    let now = reads(rgb);
+    if now >= least {
+        return rgb;
+    }
+    let k = ((least - now) / (1.0 - now).max(1e-3)).clamp(0.0, 1.0);
+    rgb.map(|c| c + (1.0 - c) * k)
 }
 
 /// The shadows in a frame, settled over time, and what is drawn in them.
@@ -180,212 +163,121 @@ struct Monster {
 pub struct ShadowPlay {
     w: u32,
     h: u32,
-    /// How much of each pixel is in shadow, 0 to 1, settled over time.
+    cells: Cells,
+    /// How much of each cell is in shadow this frame, 0 to 1, and settled over time.
+    target: Vec<f32>,
     cover: Vec<f32>,
+    /// What was in shadow a frame ago, before the players are added.
+    before: Vec<f32>,
     /// Whether any of `cover` is above zero.
     any: bool,
-    monsters: Vec<Monster>,
+    /// Which player each cell was last covered by: 0 a person, or a colour of [`Self::hues`].
+    owner: Vec<u8>,
+    /// How far each cell is inside the silhouette, and outside it, in pixels.
+    inside: Vec<f32>,
+    outside: Vec<f32>,
+    /// The patch of shadow each cell is in this frame, from 1; 0 for none.
+    label: Vec<u16>,
+    stack: Vec<u32>,
+    patches: Vec<body::Patch>,
+    bodies: Vec<Body>,
     born: u64,
+    /// The colour of each owner.
+    hues: [[f32; 3]; 1 + MAX_LAMPS],
+    /// How strong the backlight is on each cell: all of it for a wash, fading to nothing
+    /// before the edges for a pool.
+    reach: Vec<f32>,
+    /// The soft light behind the silhouette and the light in it, premultiplied.
+    back: Vec<[f32; 4]>,
+    front: Vec<[f32; 4]>,
+    /// Rows blended between cells, kept so that a frame allocates nothing.
+    rows: (Vec<[f32; 1]>, Vec<[f32; 4]>, Vec<[f32; 4]>),
+    /// Seconds since anybody was there, and how far the players have come on, 0 to 1.
+    alone: f32,
+    playing: f32,
+    /// The rings running out from the silhouettes.
+    pulses: Vec<fill::Pulse>,
+    next_pulse: f32,
+    moments: BigMoments,
+    /// The dance's own clock, faster with the music.
+    groove: f32,
+    pulled: [bool; MAX_LAMPS],
+    /// Seconds since each lamp's player was set off.
+    leapt: [f32; MAX_LAMPS],
+    strikes: u32,
+    on_beat: bool,
+    since_beat: f32,
+}
+
+/// What happened this frame.
+#[derive(Debug, Clone, Copy, Default)]
+struct Now {
+    dt: f32,
+    beat: bool,
+    /// A big moment has come.
+    big: bool,
 }
 
 impl ShadowPlay {
     /// For frames `w` by `h` pixels.
+    #[must_use]
     pub fn new(w: u32, h: u32) -> Self {
+        let cells = Cells::of(w, h);
+        let n = cells.len();
         Self {
             w,
             h,
-            cover: vec![0.0; w as usize * h as usize],
+            cells,
+            target: vec![0.0; n],
+            cover: vec![0.0; n],
+            before: vec![0.0; n],
             any: false,
-            monsters: Vec::new(),
+            owner: vec![0; n],
+            inside: vec![0.0; n],
+            outside: vec![f32::MAX; n],
+            label: vec![0; n],
+            stack: Vec::with_capacity(n),
+            patches: Vec::with_capacity(64),
+            bodies: Vec::with_capacity(16),
             born: 0,
+            hues: [[1.0; 3]; 1 + MAX_LAMPS],
+            reach: vec![1.0; n],
+            back: vec![[0.0; 4]; n],
+            front: vec![[0.0; 4]; n],
+            rows: (Vec::new(), Vec::new(), Vec::new()),
+            alone: 0.0,
+            playing: 0.0,
+            pulses: Vec::with_capacity(16),
+            next_pulse: 0.0,
+            moments: BigMoments::new(0x5ade, 12.0, 20.0),
+            groove: 0.0,
+            pulled: [false; MAX_LAMPS],
+            leapt: [f32::INFINITY; MAX_LAMPS],
+            strikes: 0,
+            on_beat: false,
+            since_beat: f32::INFINITY,
         }
     }
 
-    /// Whether `mask` is a mask of this frame.
-    fn fits(&self, mask: &Gray) -> bool {
-        mask.width == self.w && mask.height == self.h && mask.is_consistent()
+    /// The same, with the backlight laid as a pool ([`pool_falloff`]) that is pure black at
+    /// every edge of the frame, so a dark wall shows no lit rectangle round the picture.
+    #[must_use]
+    pub fn pooled(mut self) -> Self {
+        for i in 0..self.cells.len() {
+            let [x, y] = self.cells.middle(i);
+            self.reach[i] = pool_falloff(x as u32, y as u32, self.w, self.h);
+        }
+        self
     }
 
-    /// Eases the silhouette toward this frame's `mask`, `dt` seconds after the last.
-    fn settle(&mut self, mask: &Gray, dt: f64) {
-        let shadow = self.fits(mask) && mask.data.iter().any(|&v| v > 0);
-        if !shadow && !self.any {
-            return;
-        }
-        let k = follow(dt, SETTLE) as f32;
-        if shadow {
-            let soft = features::blur(mask, SOFT);
-            for (c, &m) in self.cover.iter_mut().zip(&soft.data) {
-                *c += (f32::from(m) / 255.0 - *c) * k;
-            }
-        } else {
-            for c in &mut self.cover {
-                *c -= *c * k;
-            }
-        }
-        self.any = false;
-        for c in &mut self.cover {
-            if *c < 1e-3 {
-                *c = 0.0;
-            } else {
-                self.any = true;
-            }
-        }
+    /// The lamps whose dancer or monster was set off since this was last asked, a bit each.
+    pub fn take_strikes(&mut self) -> u32 {
+        std::mem::take(&mut self.strikes)
     }
 
-    /// Matches this frame's shadows to the monsters already here, eases each face toward its
-    /// shadow, and lets monsters appear on new shadows and fade from lost ones.
-    fn track(&mut self, mask: &Gray, dt: f64) {
-        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
-        for m in &mut self.monsters {
-            m.seen = false;
-        }
-        if self.fits(mask) {
-            let smallest = f64::from(self.w) * f64::from(self.h) * SMALLEST;
-            let k = follow(dt, FOLLOW);
-            for blob in features::contours(mask) {
-                if features::polygon_area(&blob).abs() < smallest {
-                    continue;
-                }
-                let (mut lo, mut hi) =
-                    (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN));
-                for p in &blob {
-                    lo = Vec2::new(lo.x.min(p.x), lo.y.min(p.y));
-                    hi = Vec2::new(hi.x.max(p.x), hi.y.max(p.y));
-                }
-                let centre = lo.lerp(hi, 0.5);
-                let reach = (hi.x - lo.x).max(hi.y - lo.y) * 0.6;
-                let near = self
-                    .monsters
-                    .iter_mut()
-                    .filter(|m| !m.seen)
-                    .map(|m| (m.lo.lerp(m.hi, 0.5).distance(centre), m))
-                    .filter(|(d, _)| *d <= reach)
-                    .min_by(|a, b| a.0.total_cmp(&b.0));
-                if let Some((_, m)) = near {
-                    m.lo = m.lo.lerp(lo, k);
-                    m.hi = m.hi.lerp(hi, k);
-                    m.seen = true;
-                } else {
-                    self.born += 1;
-                    self.monsters.push(Monster {
-                        id: self.born,
-                        lo,
-                        hi,
-                        shown: 0.0,
-                        seen: true,
-                    });
-                }
-            }
-        }
-        for m in &mut self.monsters {
-            m.shown = if m.seen {
-                (m.shown + dt / APPEAR).min(1.0)
-            } else {
-                (m.shown - dt / VANISH).max(0.0)
-            };
-        }
-        self.monsters.retain(|m| m.seen || m.shown > 0.0);
-    }
-
-    /// Shadow fill: `out` (resized to the frame and cleared) gets every shadow of `mask`
-    /// (255 = shadow, the size of the frame) filled with slowly moving colour, soft at its
-    /// edges and as opaque as the tint, over the backlight. `dt` is the seconds since the
-    /// last frame and `t` the effect's own time.
-    pub fn fill(&mut self, out: &mut Rgba, mask: &Gray, look: &Look<'_>, dt: f64, t: f64) {
-        self.settle(mask, dt);
-        out.clear_resize(self.w, self.h);
-        if !self.any && look.backdrop.is_none() {
-            return;
-        }
-        let (rgb, alpha) = light::split(look.color);
-        let t = if t.is_finite() { t } else { 0.0 };
-        let size = (self.w, self.h);
-        for y in 0..self.h {
-            for x in 0..self.w {
-                let i = y as usize * self.w as usize + x as usize;
-                let wall = look.backdrop.map(|b| behind(b, (x, y), size));
-                let back = wall.map_or(0.0, wash_over);
-                let front = edge(self.cover[i]) * alpha;
-                let a = front + back * (1.0 - front);
-                if a <= 0.0 {
-                    continue;
-                }
-                // Never darker than the wall the backlight has lit.
-                let least = wall.map_or(0.0, |b| b.max(WASH));
-                let wave = if front > 0.0 {
-                    let swell = (f64::from(x) * 0.045 + t * 1.7).sin()
-                        * (f64::from(y) * 0.05 - t * 1.3).cos();
-                    (0.65 + 0.35 * swell) as f32
-                } else {
-                    0.0
-                };
-                let px = &mut out.data[i * 4..i * 4 + 4];
-                for (dst, c) in px.iter_mut().zip(rgb) {
-                    let lit = (c * wave).max(least);
-                    let v = (lit * front + back * (1.0 - front)) / a;
-                    *dst = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-                }
-                px[3] = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
-            }
-        }
-    }
-
-    /// Shadow monsters: `out` (resized to the frame and cleared) gets, over the backlight,
-    /// two blinking eyes and a row of teeth in the tint near the top of every big enough
-    /// shadow of `mask`, drawn only where the shadow is. `dt` is the seconds since the last
-    /// frame and `t` the effect's own time.
-    pub fn monsters(&mut self, out: &mut Rgba, mask: &Gray, look: &Look<'_>, dt: f64, t: f64) {
-        self.settle(mask, dt);
-        self.track(mask, dt);
-        light::begin(out, self.w, self.h);
-        if let Some(backdrop) = look.backdrop {
-            let size = (self.w, self.h);
-            for y in 0..self.h {
-                for x in 0..self.w {
-                    let a = wash_over(behind(backdrop, (x, y), size));
-                    if a > 0.0 {
-                        let i = (y as usize * self.w as usize + x as usize) * 4;
-                        out.data[i..i + 4].fill((a * 255.0).round() as u8);
-                    }
-                }
-            }
-        }
-        let (rgb, alpha) = light::split(look.color);
-        let t = if t.is_finite() { t } else { 0.0 };
-        for m in &self.monsters {
-            face(out, &self.cover, m, rgb, alpha, t);
-        }
-        light::finish(out);
-    }
-
-    /// Steady pool of backlight around any settled shadow in `mask`: fades to pure black
-    /// (`[0, 0, 0, 0]`) on all four edges well before the frame ends and leaves the shadow
-    /// itself unlit so no light falls on the person inside it.
-    pub fn pool(&mut self, out: &mut Rgba, mask: &Gray, look: &Look<'_>, dt: f64) {
-        self.settle(mask, dt);
-        out.clear_resize(self.w, self.h);
-        let Some(backdrop) = look.backdrop else {
-            return;
-        };
-        let size = (self.w, self.h);
-        for y in 0..self.h {
-            for x in 0..self.w {
-                let i = y as usize * self.w as usize + x as usize;
-                let wall = behind(backdrop, (x, y), size);
-                let steady = wash_over(wall) * pool_falloff(x, y, self.w, self.h);
-                let a = steady * (1.0 - edge(self.cover[i]));
-                let alpha = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
-                if alpha > 0 {
-                    out.data[i * 4..i * 4 + 4].copy_from_slice(&[255, 255, 255, alpha]);
-                }
-            }
-        }
-    }
-
-    /// How many shadows have a face.
-    pub fn monsters_seen(&self) -> usize {
-        self.monsters.len()
+    /// How many shadows of people are followed.
+    pub fn people(&self) -> usize {
+        self.bodies.len()
     }
 
     /// How much of pixel `(x, y)` the settled silhouette covers, 0 to 1.
@@ -393,122 +285,144 @@ impl ShadowPlay {
         if x >= self.w || y >= self.h {
             return 0.0;
         }
-        edge(self.cover[y as usize * self.w as usize + x as usize])
+        edge(self.cover_at(x as usize, y as usize))
     }
-}
 
-/// Lays `rgb` at opacity `a` over the premultiplied pixel at `(x, y)`, as far as the
-/// silhouette covers it.
-fn over(out: &mut Rgba, cover: &[f32], (x, y): (i64, i64), rgb: [f32; 3], a: f32) {
-    if x < 0 || y < 0 || x >= i64::from(out.width) || y >= i64::from(out.height) {
-        return;
+    /// The settled coverage at pixel `(x, y)` of the frame, blended between cells.
+    #[inline]
+    fn cover_at(&self, x: usize, y: usize) -> f32 {
+        let c = self.cells;
+        let (x0, x1, kx) = c.between(x, c.cols);
+        let (y0, y1, ky) = c.between(y, c.rows);
+        let at = |cx: usize, cy: usize| self.cover[cy * c.cols + cx];
+        let top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * kx;
+        let low = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * kx;
+        top + (low - top) * ky
     }
-    let i = y as usize * out.width as usize + x as usize;
-    let a = (a * edge(cover.get(i).copied().unwrap_or(0.0))).clamp(0.0, 1.0);
-    let Some(px) = out.data.get_mut(i * 4..i * 4 + 4) else {
-        return;
-    };
-    if a <= 0.0 {
-        return;
-    }
-    for (dst, src) in px.iter_mut().zip([rgb[0], rgb[1], rgb[2], 1.0]) {
-        let v = src * a * 255.0 + f32::from(*dst) * (1.0 - a);
-        *dst = v.round().clamp(0.0, 255.0) as u8;
-    }
-}
 
-/// A filled ellipse with a soft rim (`squash` below 1 flattens it, for a blink).
-fn ellipse(out: &mut Rgba, cover: &[f32], c: Vec2, (r, squash): (f64, f64), rgb: [f32; 3], a: f32) {
-    if !c.is_finite() || !positive(r) {
-        return;
+    /// Moves the clocks on: the beat, the big moments, the lamps' triggers and whether the
+    /// room is empty.
+    fn clocks(&mut self, drive: &Drive<'_>) -> Now {
+        let dt = drive.step();
+        let over = drive.hit() > 0.6;
+        let beat = over && !self.on_beat;
+        self.on_beat = over;
+        self.since_beat = if beat { 0.0 } else { self.since_beat + dt };
+        let big = self.moments.step(dt, drive.hit());
+        self.groove += dt * (1.0 + 1.3 * drive.audio);
+        for since in &mut self.leapt {
+            *since += dt;
+        }
+        self.hues[0] = drive.rgb();
+        for (i, lamp) in drive.lamps.iter().enumerate() {
+            self.hues[1 + i] = crate::room_fx::play_kit::lamp_light(lamp.rgb);
+            let pulled = lamp.trigger > 0.6;
+            if pulled && !self.pulled[i] {
+                self.leapt[i] = 0.0;
+                self.strikes |= 1u32.checked_shl(u32::from(lamp.number)).unwrap_or(0);
+            }
+            self.pulled[i] = pulled;
+        }
+        Now { dt, beat, big }
     }
-    let ry = (r * squash).max(0.5);
-    let thin = r.min(ry);
-    let (x0, x1) = (
-        (c.x - r - 1.0).floor() as i64,
-        (c.x + r + 1.0).ceil() as i64,
-    );
-    let (y0, y1) = (
-        (c.y - ry - 1.0).floor() as i64,
-        (c.y + ry + 1.0).ceil() as i64,
-    );
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            let (dx, dy) = ((x as f64 + 0.5 - c.x) / r, (y as f64 + 0.5 - c.y) / ry);
-            let k = ((1.0 - (dx * dx + dy * dy).sqrt()) * thin + 0.5).clamp(0.0, 1.0);
-            if k > 0.0 {
-                over(out, cover, (x, y), rgb, a * k as f32);
+
+    /// Whether music plays.
+    fn music(&self) -> bool {
+        self.since_beat < MUSIC_KEEPS
+    }
+
+    /// Whether anybody is there, and so how far the players that fill an empty room are on.
+    fn notice(&mut self, dt: f32) {
+        let somebody = self.bodies.iter().any(|b| b.seen);
+        self.alone = if somebody { 0.0 } else { self.alone + dt };
+        let to = if self.alone > ALONE { 1.0 } else { 0.0 };
+        let step = dt / 0.6;
+        self.playing += (to - self.playing).clamp(-step, step);
+    }
+
+    /// The backlight on every cell, into `back`: two of the tint's colours that drift through
+    /// one another, everywhere as bright to a camera as the plain white one it is told of.
+    fn backlight(&mut self, backdrop: Option<&Gray>, t: f32) {
+        let Some(backdrop) = backdrop else {
+            self.back.fill([0.0; 4]);
+            return;
+        };
+        let ends = [-0.55, 0.6].map(|k| {
+            // Never so deep a colour that the light would hide what is behind it.
+            lifted(family(self.hues[0], k), 0.42)
+        });
+        let size = (self.w, self.h);
+        let tall = 1.0 / self.h.max(1) as f32;
+        for (i, cell) in self.back.iter_mut().enumerate() {
+            let share = self.reach[i];
+            let [x, y] = self.cells.middle(i);
+            let b = behind(backdrop, (x as u32, y as u32), size);
+            if share <= 0.0 || b >= WASH || b.is_nan() {
+                *cell = [0.0; 4];
+                continue;
+            }
+            let n = flow(x * tall * 0.8, y * tall * 0.8, t * 0.6);
+            let k = light::smoothstep(0.2, 0.8, f64::from(n)) as f32;
+            let rgb: [f32; 3] = std::array::from_fn(|c| ends[0][c] + (ends[1][c] - ends[0][c]) * k);
+            let a = share * (WASH - b) / (reads(rgb) - b);
+            *cell = [rgb[0] * a, rgb[1] * a, rgb[2] * a, a];
+        }
+    }
+
+    /// How bright the lit wall reads at cell `i`: nothing in a shadow is darker than this.
+    fn least(&self, backdrop: Option<&Gray>, i: usize) -> f32 {
+        let Some(backdrop) = backdrop else {
+            return 0.0;
+        };
+        let [x, y] = self.cells.middle(i);
+        let b = behind(backdrop, (x as u32, y as u32), (self.w, self.h));
+        b.max(b + (WASH - b) * self.reach[i])
+    }
+
+    /// Lays `front` in the silhouette over `back`, pixel by pixel, into `out` (premultiplied).
+    fn lay(&mut self, out: &mut Rgba) {
+        light::begin(out, self.w, self.h);
+        let c = self.cells;
+        if self.w == 0 || self.h == 0 {
+            return;
+        }
+        let (mut cover, mut back, mut front) = std::mem::take(&mut self.rows);
+        let stride = self.w as usize * 4;
+        for (y, line) in out.data.chunks_exact_mut(stride).enumerate() {
+            let as_cells: &[[f32; 1]] = self.cover.as_chunks().0;
+            blend_row(c, as_cells, y, &mut cover);
+            blend_row(c, &self.back, y, &mut back);
+            blend_row(c, &self.front, y, &mut front);
+            for col in 0..=c.cols {
+                // The pixels from the middle of one cell to the middle of the next.
+                let half = c.side as f32 * 0.5 + 0.5;
+                let from = (col as f32 * c.side as f32 - half).ceil().max(0.0) as usize;
+                let to = ((col as f32 + 1.0) * c.side as f32 - half).ceil() as usize;
+                let (a, b) = (col.saturating_sub(1), col.min(c.cols - 1));
+                let lit = cover[a][0] > EDGE.0 || cover[b][0] > EDGE.0;
+                if !lit && back[a][3] <= 0.0 && back[b][3] <= 0.0 {
+                    continue;
+                }
+                let to = to.min(self.w as usize);
+                for x in from..to {
+                    let k = c.between(x, c.cols).2 * f32::from(u8::from(a != b));
+                    let mut px: [f32; 4] =
+                        std::array::from_fn(|v| back[a][v] + (back[b][v] - back[a][v]) * k);
+                    if lit {
+                        let e = edge(cover[a][0] + (cover[b][0] - cover[a][0]) * k);
+                        let f: [f32; 4] =
+                            std::array::from_fn(|v| front[a][v] + (front[b][v] - front[a][v]) * k);
+                        let through = 1.0 - f[3].min(1.0) * e;
+                        px = std::array::from_fn(|v| px[v] * through + f[v] * e);
+                    }
+                    let dst = &mut line[x * 4..x * 4 + 4];
+                    for (d, v) in dst.iter_mut().zip(px) {
+                        *d = (v.min(1.0) * 255.0 + 0.5) as u8;
+                    }
+                }
             }
         }
-    }
-}
-
-/// A tooth pointing down from the middle of its top edge at `top`, with soft sides.
-fn tooth(
-    out: &mut Rgba,
-    cover: &[f32],
-    top: Vec2,
-    (half, height): (f64, f64),
-    rgb: [f32; 3],
-    a: f32,
-) {
-    if !top.is_finite() || !positive(half) || !positive(height) {
-        return;
-    }
-    let slant = half.hypot(height);
-    let (x0, x1) = (
-        (top.x - half - 1.0).floor() as i64,
-        (top.x + half + 1.0).ceil() as i64,
-    );
-    let (y0, y1) = (
-        (top.y - 1.0).floor() as i64,
-        (top.y + height + 1.0).ceil() as i64,
-    );
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            let (px, py) = (x as f64 + 0.5 - top.x, y as f64 + 0.5 - top.y);
-            // How far inside the top edge and each slanting side the pixel's centre is.
-            let sides = (height * (half - px.abs()) - half * py) / slant;
-            let k = (py.min(sides) + 0.5).clamp(0.0, 1.0);
-            if k > 0.0 {
-                over(out, cover, (x, y), rgb, a * k as f32);
-            }
-        }
-    }
-}
-
-/// One monster's eyes and teeth.
-fn face(out: &mut Rgba, cover: &[f32], m: &Monster, rgb: [f32; 3], alpha: f32, t: f64) {
-    let (bw, bh) = (m.hi.x - m.lo.x, m.hi.y - m.lo.y);
-    if !positive(bw) || !positive(bh) {
-        return;
-    }
-    let a = alpha * light::smoothstep(0.0, 1.0, m.shown) as f32;
-    let r = (bw.min(bh) * 0.09).max(2.0);
-    let eye_y = m.lo.y + bh * 0.22;
-    let shut = blinking(m.id, t);
-    let glance = (t * 0.7 + hash01(m.id, 3) * std::f64::consts::TAU).sin() * r * 0.4;
-    for ex in [m.lo.x + bw * 0.36, m.lo.x + bw * 0.64] {
-        let eye = Vec2::new(ex, eye_y);
-        if shut {
-            ellipse(out, cover, eye, (r, 0.25), [1.0; 3], a);
-        } else {
-            ellipse(out, cover, eye, (r, 1.0), [1.0; 3], a);
-            let pupil = eye + Vec2::new(glance, 0.0);
-            ellipse(out, cover, pupil, (r * 0.45, 1.0), [0.04; 3], a);
-        }
-    }
-    let mouth_y = m.lo.y + bh * 0.4;
-    for i in 0..6 {
-        let cx = m.lo.x + bw * (0.3 + 0.4 * f64::from(i) / 5.0);
-        tooth(
-            out,
-            cover,
-            Vec2::new(cx, mouth_y),
-            (r * 0.6, r * 1.1),
-            rgb,
-            a,
-        );
+        self.rows = (cover, back, front);
     }
 }
 

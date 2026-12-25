@@ -12,8 +12,14 @@ pub mod data;
 pub mod detail;
 pub mod extra_cams;
 pub mod eyes;
+mod fits;
+pub mod folders;
+pub mod guard_spots;
 pub mod home;
+pub mod light;
+pub mod map_room;
 pub mod multicam;
+pub(crate) mod names;
 pub mod placement;
 pub mod preview;
 pub mod rematch;
@@ -25,16 +31,28 @@ pub mod session;
 mod store;
 pub mod surface;
 pub mod sync;
+pub mod takes;
+pub mod tape;
+mod tape_writer;
 pub mod text_bands;
 pub mod times;
+pub mod unused;
+mod unused_back;
+mod unused_names;
+mod unused_removed;
 pub mod walkaround_store;
+mod whole;
 pub use lumap_vision::walkaround;
 pub use store::room_model_io::{load_room_model, save_room_model};
 
-pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
+pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble};
+pub use light::ScanLight;
+pub use reorient::Misfit;
 pub use session::careful::Care;
-pub use session::story::{Pair, Stage, AIM_HOLD};
+pub use session::how_long;
+pub use session::story::{Pair, RepeatReason, Stage, SuspectPair, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, Purpose, ScanSession, CAMERA_MOVED};
+pub use whole::Way;
 
 /// Where the scans of the show saved at `project` live: `<show>.scan/` beside its file. A show
 /// never saved has a folder of its own (`Editor::scan_root`) until then.
@@ -98,6 +116,62 @@ pub fn leaning_scan(projector: &str) -> ScanData {
     )
 }
 
+/// A flat wall lit by a 640 by 360 projector, seen by a 720 by 420 camera well past the
+/// projector's light (one camera pixel to a projector pixel, the light from camera x 40 and
+/// y 30), for tests of the border of the light. Every camera pixel in the light reads, but in
+/// the photo its outer `fringe` pixels are as dim as the unlit wall, the way the light fades at
+/// its border through a phone's lens. With `box_at`, a pale box stands from that projector x to
+/// the right of the picture and from projector y 22 down to the floor.
+#[doc(hidden)]
+#[must_use]
+pub fn beam_wall(folder: std::path::PathBuf, fringe: u32, box_at: Option<u32>) -> ScanData {
+    let (cw, ch, pw, ph, ox, oy) = (720u32, 420u32, 640u32, 360u32, 40u32, 30u32);
+    let lit = |x: u32, y: u32| (ox..ox + pw).contains(&x) && (oy..oy + ph).contains(&y);
+    let proj: Vec<[f32; 2]> = (0..ch)
+        .flat_map(|y| (0..cw).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            if lit(x, y) {
+                [(x - ox) as f32 + 0.5, (y - oy) as f32 + 0.5]
+            } else {
+                [f32::NAN, f32::NAN]
+            }
+        })
+        .collect();
+    let corr = lumap_vision::correspondence::Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        confidence: vec![255; proj.len()],
+        band: Vec::new(),
+        proj,
+    };
+    let grey = lumap_vision::Gray::from_fn(cw, ch, |x, y| {
+        if !lit(x, y) {
+            return 30;
+        }
+        let (px, py) = (x - ox, y - oy);
+        let rim = px.min(py).min(pw - 1 - px).min(ph - 1 - py);
+        if rim < fringe {
+            30
+        } else if box_at.is_some_and(|b| px >= b && py >= 22) {
+            220
+        } else {
+            160
+        }
+    });
+    ScanData::build(
+        "left",
+        folder,
+        "cam",
+        corr,
+        grey.clone(),
+        lumap_vision::Gray::from_fn(cw, ch, |_, _| 20),
+        &lumap_vision::Rgba::from_gray(&grey),
+        &lumap_vision::graycode::ScanStats::default(),
+    )
+}
+
 /// A scan of a drawn room with real depth ([`lumap_vision::testroom`]), for tests and for the
 /// pictures they draw.
 #[doc(hidden)]
@@ -118,6 +192,9 @@ pub fn drawn_scan(projector: &str, drawn: lumap_vision::testroom::DrawnScan) -> 
 }
 
 #[cfg(test)]
+mod spot_copy_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::path::Path;
@@ -128,3 +205,5 @@ mod tests {
         assert!(root.ends_with("gala.scan"), "{}", root.display());
     }
 }
+#[cfg(test)]
+mod turn_tests;

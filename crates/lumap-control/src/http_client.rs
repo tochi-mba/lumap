@@ -1,10 +1,66 @@
 //! A small, strict HTTP/1.1 client for talking to lumap's own local servers (the MCP bridge):
 //! connect and I/O time limits, a parsed status line and headers, `Content-Length` and
 //! `chunked` bodies. lumap carries no HTTP client crate; this covers loopback JSON calls only.
+//! An answer is read whole within one deadline and never past [`MAX_BODY_BYTES`], so whatever
+//! answers at the address cannot make lumap wait for ever or reserve memory it names.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// The largest body lumap reads from an answer (1 MiB). Every caller wants a small JSON reply;
+/// anything larger is refused rather than read.
+pub const MAX_BODY_BYTES: usize = 1024 * 1024;
+
+/// The most lumap reads for the status line and headers together.
+const MAX_HEAD_BYTES: u64 = 64 * 1024;
+
+/// A socket whose every read shares one deadline: each read waits only for the time that is
+/// left, and a read after the deadline fails, so an answer that trickles in still ends.
+pub struct Deadline {
+    stream: TcpStream,
+    until: Instant,
+}
+
+impl Deadline {
+    /// Wraps `stream` so reads end at `until`.
+    #[must_use]
+    pub fn new(stream: TcpStream, until: Instant) -> Self {
+        Self { stream, until }
+    }
+
+    fn left(&self) -> std::io::Result<Duration> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "the answer took too long",
+            ))
+        } else {
+            Ok(left)
+        }
+    }
+
+    /// Writes all of `bytes` before the deadline.
+    pub fn send(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        self.stream.set_write_timeout(Some(self.left()?))?;
+        self.stream.write_all(bytes)?;
+        self.stream.flush()
+    }
+
+    /// Reads one response before the deadline.
+    pub fn receive(self) -> std::io::Result<HttpResponse> {
+        read_response(BufReader::new(self))
+    }
+}
+
+impl Read for Deadline {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.left()?;
+        self.stream.set_read_timeout(Some(left))?;
+        self.stream.read(buf)
+    }
+}
 
 /// A response from [`post_json`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +89,8 @@ fn bad(msg: impl Into<String>) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, msg.into())
 }
 
-/// POSTs `body` as JSON to `http://<host_port><path>` with an optional bearer token.
+/// POSTs `body` as JSON to `http://<host_port><path>` with an optional bearer token. `timeout`
+/// bounds the connection and then the whole exchange (sending and the full answer) once.
 pub fn post_json(
     host_port: &str,
     path: &str,
@@ -45,9 +102,8 @@ pub fn post_json(
         .to_socket_addrs()?
         .next()
         .ok_or_else(|| bad(format!("cannot resolve {host_port}")))?;
-    let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
-    stream.set_read_timeout(Some(timeout))?;
-    stream.set_write_timeout(Some(timeout))?;
+    let stream = TcpStream::connect_timeout(&addr, timeout)?;
+    let mut stream = Deadline::new(stream, Instant::now() + timeout);
     let auth = token
         .filter(|t| !t.is_empty())
         .map_or_else(String::new, |t| format!("Authorization: Bearer {t}\r\n"));
@@ -56,14 +112,17 @@ pub fn post_json(
          Accept: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(body.as_bytes())?;
-    stream.flush()?;
-    read_response(BufReader::new(stream))
+    let mut wire = head.into_bytes();
+    wire.extend_from_slice(body.as_bytes());
+    stream.send(&wire)?;
+    stream.receive()
 }
 
-/// Parses one HTTP/1.1 response from `reader`.
-pub fn read_response<R: BufRead>(mut reader: R) -> std::io::Result<HttpResponse> {
+/// Parses one HTTP/1.1 response from `reader`, refusing a body over [`MAX_BODY_BYTES`] (by its
+/// `Content-Length`, its chunk sizes or what arrives) before reserving memory for it.
+pub fn read_response<R: BufRead>(reader: R) -> std::io::Result<HttpResponse> {
+    // One byte past the limit is read so that a body over it is seen and refused.
+    let mut reader = reader.take(MAX_HEAD_BYTES + MAX_BODY_BYTES as u64 + 1);
     let mut line = String::new();
     reader.read_line(&mut line)?;
     let mut parts = line.split_whitespace();
@@ -101,16 +160,28 @@ pub fn read_response<R: BufRead>(mut reader: R) -> std::io::Result<HttpResponse>
         read_chunked(&mut reader)?
     } else if let Some(len) = resp.header("content-length") {
         let n: usize = len.parse().map_err(|_| bad("bad Content-Length"))?;
+        if n > MAX_BODY_BYTES {
+            return Err(too_big());
+        }
         let mut buf = vec![0; n];
         reader.read_exact(&mut buf)?;
         buf
     } else {
         let mut buf = Vec::new();
-        reader.read_to_end(&mut buf)?;
+        (&mut reader)
+            .take(MAX_BODY_BYTES as u64 + 1)
+            .read_to_end(&mut buf)?;
+        if buf.len() > MAX_BODY_BYTES {
+            return Err(too_big());
+        }
         buf
     };
     resp.body = String::from_utf8_lossy(&bytes).into_owned();
     Ok(resp)
+}
+
+fn too_big() -> std::io::Error {
+    bad(format!("the answer is larger than {MAX_BODY_BYTES} bytes"))
 }
 
 fn read_chunked<R: BufRead>(reader: &mut R) -> std::io::Result<Vec<u8>> {
@@ -131,6 +202,9 @@ fn read_chunked<R: BufRead>(reader: &mut R) -> std::io::Result<Vec<u8>> {
             }
         }
         let start = out.len();
+        if size > MAX_BODY_BYTES - start {
+            return Err(too_big());
+        }
         out.resize(start + size, 0);
         reader.read_exact(&mut out[start..])?;
         line.clear();
@@ -166,6 +240,49 @@ mod tests {
         assert!(
             read_response(Cursor::new("HTTP/1.1 200 OK\r\nContent-Length: x\r\n\r\n")).is_err()
         );
+    }
+
+    #[test]
+    fn a_huge_or_endless_answer_is_refused_not_read() {
+        let huge = read_response(Cursor::new(
+            "HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551615\r\n\r\n",
+        ));
+        assert!(huge.is_err());
+        let chunk = read_response(Cursor::new(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffff\r\n",
+        ));
+        assert!(chunk.is_err());
+        let mut open = b"HTTP/1.1 200 OK\r\n\r\n".to_vec();
+        open.resize(open.len() + MAX_BODY_BYTES + 10, b'x');
+        assert!(read_response(Cursor::new(open)).is_err());
+    }
+
+    #[test]
+    fn a_trickling_answer_ends_at_the_deadline() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let _ = conn.write_all(b"HTTP/1.1 200 OK\r\n\r\n");
+            // One byte every 100 ms: never silent long enough for a per-read timeout.
+            for _ in 0..40 {
+                std::thread::sleep(Duration::from_millis(100));
+                if conn.write_all(b"x").is_err() {
+                    break;
+                }
+            }
+        });
+        let started = Instant::now();
+        let answer = post_json(
+            &format!("127.0.0.1:{port}"),
+            "/x",
+            "{}",
+            None,
+            Duration::from_millis(500),
+        );
+        assert!(answer.is_err(), "{answer:?}");
+        assert!(started.elapsed() < Duration::from_secs(3));
+        server.join().unwrap();
     }
 
     #[test]

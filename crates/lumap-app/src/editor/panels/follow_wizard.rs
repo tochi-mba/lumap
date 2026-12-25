@@ -1,6 +1,7 @@
-//! GUI alert banner (`"The projector moved: Re-fit, Redesign or Ignore"`) and modal
-//! `"Redesign ambient layout"` wizard for `ambient-follows-projector`, and the question about
-//! something that stays in a projector's light (*Scan again* / *It stays there*).
+//! GUI alert banner (`"The projector was bumped. Put the picture back?"`, with *Put it back*,
+//! *Choose new places* and *Leave it where it is*) and modal `"Redesign ambient layout"` wizard
+//! for `ambient-follows-projector`, and the question about something that stays in a
+//! projector's light (*Scan again* / *It stays there*).
 
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -24,7 +25,7 @@ pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Action
 
 /// Asks about a light that no longer lands as it was scanned, which lumap cannot put right.
 /// What *Scan again* does.
-pub(crate) const LIGHT_SCAN: &str = "Scan again: about half a minute of patterns on the wall, \
+pub(crate) const LIGHT_SCAN: &str = "Scan again: a minute or two of patterns on the wall, \
      longer in daylight. Your pieces then fit the room as it is now.";
 /// What *It stays there* does.
 pub(crate) const LIGHT_STAYS: &str = "It stays there: nothing moves, and lumap stops asking until \
@@ -89,7 +90,7 @@ fn redesign_wizard_dialog(
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
             ui.label(format!(
-                "Projector `{}` moved {:.0} px. Suggested new face placements:",
+                "Projector `{}` moved {:.0} px. New places for what was on it:",
                 alert.projector, alert.px
             ));
             ui.add_space(6.0);
@@ -100,24 +101,17 @@ fn redesign_wizard_dialog(
                 .show(ui, |ui| {
                     if alert.proposals.is_empty() {
                         ui.label(
-                            RichText::new("No candidate wall faces were found yet - hand off to lab to re-scan and redesign.")
+                            RichText::new("The last scan found no surface to move to. Scan the room again in Rig, then choose new places.")
                                 .weak()
                                 .small(),
                         );
                     } else {
                         for prop in &alert.proposals {
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new(&prop.piece_id).strong());
                                 ui.label("->");
                                 ui.label(&prop.target_face);
-                                ui.label(
-                                    RichText::new(format!(
-                                        "({:.0}% match)",
-                                        (prop.score * 100.0).min(100.0)
-                                    ))
-                                    .weak()
-                                    .small(),
-                                );
+                                ui.label(RichText::new(&prop.words).weak().small());
                             });
                         }
                     }
@@ -157,16 +151,17 @@ fn moved_alert_banner(
         .show(ctx, |ui| {
             crate::theme::toast_frame(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    crate::theme::pill_tone(
-                        ui,
-                        "The projector moved",
-                        crate::theme::PillTone::Live,
+                    crate::theme::pill_tone(ui, "Bumped", crate::theme::PillTone::Live);
+                    ui.label(crate::editor::put_back::BUMPED);
+                    ui.label(
+                        RichText::new(format!("{} shifted {:.0} px", alert.projector, alert.px))
+                            .color(crate::theme::MUTED),
                     );
-                    ui.label(format!("{} shifted {:.0} px", alert.projector, alert.px));
-                    if crate::theme::primary_button(ui, "Put the picture back")
-                        .on_hover_text("Shift anchored ambient surfaces by the measured move")
-                        .clicked()
-                    {
+                    let back = crate::theme::primary_button(ui, crate::editor::put_back::PUT_BACK)
+                        .on_hover_text(crate::editor::put_back::PUT_BACK_HOW);
+                    let name =
+                        format!("{}: {}", crate::editor::put_back::PUT_BACK, alert.projector);
+                    if crate::theme::named(back, &name).clicked() {
                         actions.follow_refit = true;
                     }
                     if ui

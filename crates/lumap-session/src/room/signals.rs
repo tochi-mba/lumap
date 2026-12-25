@@ -9,12 +9,13 @@
 //! beat and follows the song's bars instead of guessing from the level meter.
 
 use lumap_core::beatmap::SongBeat;
-use lumap_vision::room_fx::{Lamp, Lamps};
+use lumap_vision::room_fx::fx_kit::CALLED;
+use lumap_vision::room_fx::{ChristmasClock, Lamp, Lamps};
 
 /// How long a beat's pulse takes to fall to a third of itself, in seconds.
 const BEAT_TAU: f64 = 0.15;
 /// How long a trigger's pulse takes to fall to a third of itself, in seconds.
-const TRIGGER_TAU: f64 = 0.25;
+pub(super) const TRIGGER_TAU: f64 = 0.25;
 /// How long the ear's running mean of the level remembers, in seconds: what a beat stands
 /// above.
 const MEAN_TAU: f64 = 1.0;
@@ -71,6 +72,14 @@ pub struct LiveSignals {
     /// The Simulated Wall's pointer on this source's projector: where (0 to 1 across and
     /// down) and whether it is a light (true) or a shadow (false).
     pub sim_pointer: Option<([f32; 2], bool)>,
+    /// Somebody asked for the effect's big moment, and this is the one frame that brings it
+    /// (see [`super::moments`]).
+    pub called: bool,
+    /// The show's clock, for an effect that keeps a day; `None` when nothing says what time
+    /// it is.
+    pub clock: Option<ChristmasClock>,
+    /// The room is held quiet, or rests: an effect that knows it only glows.
+    pub quiet: bool,
 }
 
 impl LiveSignals {
@@ -109,10 +118,27 @@ impl LiveSignals {
         let drive = 0.6 * self.beat_pulse + 0.4 * self.bar_energy;
         (drive * react).clamp(0.0, 1.0)
     }
+
+    /// The beat as it lands for an effect set to react by `audio_react`: 1 at once, dying
+    /// away, not scaled down by the react, so a big moment comes on the beat at any setting
+    /// but 0 (which hears nothing). [`Self::audio_drive`] is how big it should be.
+    ///
+    /// On the frame somebody asked for the big moment it is [`CALLED`], at any setting: a
+    /// person's press is no sound.
+    #[must_use]
+    pub fn raw_beat(&self, audio_react: f32) -> f32 {
+        if self.called {
+            CALLED
+        } else if audio_react > 0.0 && self.beat_pulse.is_finite() {
+            self.beat_pulse.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
 }
 
 /// `e` to the minus `since / tau`: 1 now, a third after `tau`, 0 for anything not a number.
-fn decay(since: f64, tau: f64) -> f32 {
+pub(super) fn decay(since: f64, tau: f64) -> f32 {
     let v = (-since.max(0.0) / tau).exp();
     if v.is_finite() {
         v as f32
@@ -134,7 +160,8 @@ pub struct KnownBeat {
     pub beat_at: f64,
     /// The tempo there, in beats a minute.
     pub bpm: f32,
-    /// Which beat of its bar it was, 0 to 3.
+    /// Which beat of its bar it was, from 0 to one less than the beats in its bar (2 in a
+    /// waltz, 3 in four).
     pub in_bar: u8,
     /// Beats since the song's first bar, with the part of the beat that has passed.
     pub beats: f64,
@@ -146,18 +173,26 @@ pub struct KnownBeat {
 const KNOWN_BEAT_LEAST: f64 = 0.125;
 
 /// Where the beat of `song` is when it has played `into` seconds of its file at clock time
-/// `now`: four beats to each bar, evenly between one bar and the next (at the song's tempo
-/// after its last bar). `None` before its first bar, for a song with no bars, and for a
-/// place or tempo that is not a number, so the ear goes on guessing from the level.
+/// `now`. With its heard beats kept, on those beats (the tempo between two of them, so a song
+/// that drifts is followed; the song's tempo after its last one); else the song's beats to
+/// each bar (three in a waltz), evenly between one bar and the next (at the song's tempo
+/// after its last bar). `None` before its first bar, for a song with no bars or no clear beat
+/// (its bars are only loudness windows), and for a place or tempo that is not a number, so
+/// the ear goes on guessing from the level.
 #[must_use]
 pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
-    if !into.is_finite() || !now.is_finite() {
+    if !into.is_finite() || !now.is_finite() || !song.has_clear_beat() {
         return None;
     }
     let i = song.bars.partition_point(|b| *b <= into);
     let bar = *song.bars.get(i.checked_sub(1)?)?;
+    let per_bar = song.beats_per_bar();
+    if !song.beats.is_empty() {
+        return on_kept_beats(song, into, now, bar, per_bar);
+    }
+    let per = f64::from(per_bar);
     let period = match song.bars.get(i) {
-        Some(next) => (next - bar) / 4.0,
+        Some(next) => (next - bar) / per,
         None => 60.0 / song.bpm,
     };
     if !period.is_finite() || period < KNOWN_BEAT_LEAST {
@@ -168,11 +203,42 @@ pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
     Some(KnownBeat {
         beat_at: now - since,
         bpm: (60.0 / period) as f32,
-        in_bar: (beats % 4.0) as u8,
-        beats: (i - 1) as f64 * 4.0 + (into - bar) / period,
-        bar_energy: (!song.energy.is_empty())
-            .then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0)),
+        in_bar: (beats % per) as u8,
+        beats: (i - 1) as f64 * per + (into - bar) / period,
+        bar_energy: bar_energy(song, into),
     })
+}
+
+/// [`known_beat`] on the heard beats of `song`, `into` seconds in, in the bar that began at
+/// `bar` seconds.
+fn on_kept_beats(song: &SongBeat, into: f64, now: f64, bar: f64, per_bar: u8) -> Option<KnownBeat> {
+    let kept = &song.beats;
+    let k = kept.partition_point(|b| *b <= into).checked_sub(1)?;
+    let (at, index, period) = if let Some(next) = kept.get(k + 1) {
+        (kept[k], k, next - kept[k])
+    } else {
+        let period = 60.0 / song.bpm;
+        let more = ((into - kept[k]) / period).floor().max(0.0);
+        (kept[k] + more * period, k + more as usize, period)
+    };
+    if !period.is_finite() || period < KNOWN_BEAT_LEAST {
+        return None;
+    }
+    let bar_beat = song.beat_near(bar)?;
+    let first_beat = song.beat_near(song.bars[0])?;
+    Some(KnownBeat {
+        beat_at: now - (into - at).max(0.0),
+        bpm: (60.0 / period) as f32,
+        in_bar: (index.saturating_sub(bar_beat) % usize::from(per_bar.max(1))) as u8,
+        beats: index as f64 - first_beat as f64 + (into - at) / period,
+        bar_energy: bar_energy(song, into),
+    })
+}
+
+/// How loud the bar of `song` that plays `into` seconds in is, 0 to 1; `None` when its bars
+/// carry no loudness.
+fn bar_energy(song: &SongBeat, into: f64) -> Option<f32> {
+    (!song.energy.is_empty()).then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0))
 }
 
 /// Follows the room's sound level frame by frame and hears its beats, its tempo and how loud
@@ -467,6 +533,17 @@ mod tests {
             controller_on(Some("left"), Some([f64::NAN, 0.5]), "left"),
             None
         );
+        let loud = LiveSignals {
+            beat_pulse: 1.0,
+            ..LiveSignals::default()
+        };
+        assert_eq!(loud.raw_beat(0.5), 1.0, "not scaled down by the react");
+        assert_eq!((loud.raw_beat(0.0), loud.raw_beat(f32::NAN)), (0.0, 0.0));
+        let called = LiveSignals {
+            called: true,
+            ..LiveSignals::default()
+        };
+        assert!(called.raw_beat(0.0) > 1.0, "a press is no sound");
         let mut s = LiveSignals {
             sim_pointer: Some(([0.5, 0.5], true)),
             room_rgb: [1.0, 0.5, 0.0],
@@ -493,6 +570,7 @@ mod tests {
             bpm: heard.bpm,
             bars: heard.bars,
             energy: heard.energy,
+            ..Default::default()
         }
     }
 
@@ -563,5 +641,162 @@ mod tests {
         ear.know(None);
         let bpm = ear.bpm().unwrap();
         assert!((119.0..121.0).contains(&bpm), "{bpm}");
+    }
+    /// A waltz at 100 that slows after its second bar: beats 0.6 s apart, then 0.62 s.
+    fn drifting_waltz() -> SongBeat {
+        SongBeat {
+            path: "waltz.flac".into(),
+            bpm: 100.0,
+            bars: vec![1.0, 2.8, 4.62],
+            energy: vec![0.1, 0.5, 0.9],
+            beats: vec![1.0, 1.6, 2.2, 2.8, 3.4, 4.0, 4.62, 5.24, 5.86],
+            per_bar: 3,
+            sure: Some(0.8),
+            ..SongBeat::default()
+        }
+    }
+
+    #[test]
+    fn a_waltz_that_drifts_is_followed_on_its_heard_beats() {
+        let song = drifting_waltz();
+        let k = known_beat(&song, 3.5, 10.0).unwrap();
+        assert!((k.beat_at - 9.9).abs() < 1e-9, "{k:?}");
+        assert!((k.bpm - 100.0).abs() < 1e-3, "{k:?}");
+        assert_eq!(k.in_bar, 1, "the second beat of its bar");
+        assert!((k.beats - (4.0 + 1.0 / 6.0)).abs() < 1e-9, "{k:?}");
+        assert_eq!(k.bar_energy, Some(0.5));
+        // Three beats to the bar: the third, then the one again.
+        assert_eq!(known_beat(&song, 2.5, 0.0).unwrap().in_bar, 2);
+        assert_eq!(known_beat(&song, 2.9, 0.0).unwrap().in_bar, 0);
+        // Slower in its last bar, and the tempo there is the song's own.
+        let slow = known_beat(&song, 5.0, 0.0).unwrap();
+        assert!((slow.bpm - 60.0 / 0.62).abs() < 1e-3, "{slow:?}");
+        assert_eq!((slow.in_bar, slow.bar_energy), (0, Some(0.9)));
+        // After its last beat the song's tempo carries on: 5.86 + 0.6 is the next one.
+        let after = known_beat(&song, 6.5, 20.0).unwrap();
+        assert!((after.beat_at - 19.96).abs() < 1e-9, "{after:?}");
+        assert_eq!(after.in_bar, 0, "beat 9 begins a bar");
+        assert!((after.bpm - 100.0).abs() < 1e-3, "{after:?}");
+        // Before the first bar, and before the first heard beat, nothing is known.
+        assert_eq!(known_beat(&song, 0.5, 0.0), None);
+        let late = SongBeat {
+            beats: vec![1.6, 2.2],
+            ..song.clone()
+        };
+        assert_eq!(known_beat(&late, 1.2, 0.0), None);
+        // No clear beat: its bars are loudness windows, not beats.
+        let beatless = SongBeat {
+            bpm: 0.0,
+            beats: Vec::new(),
+            ..song.clone()
+        };
+        assert_eq!(known_beat(&beatless, 3.5, 0.0), None);
+    }
+
+    #[test]
+    fn without_heard_beats_a_waltz_is_counted_in_three_between_its_bars() {
+        let song = SongBeat {
+            beats: Vec::new(),
+            ..drifting_waltz()
+        };
+        // 1.82 s from 2.8 to 4.62 is three beats of 0.607 s.
+        let k = known_beat(&song, 4.5, 0.0).unwrap();
+        assert_eq!(k.in_bar, 2, "a fourth beat would be wrong in a waltz");
+        assert!((k.bpm - 180.0 / 1.82).abs() < 1e-2, "{k:?}");
+        assert_eq!(known_beat(&song, 3.5, 0.0).unwrap().in_bar, 1);
+    }
+
+    /// `secs` seconds of a song at `bpm` as another app plays it, 48 000 samples a second: a
+    /// falling kick on every beat, a steady voice, and a hat half way between the beats.
+    fn other_app_s_song(bpm: f64, secs: u32) -> Vec<f32> {
+        use std::f64::consts::TAU;
+        let every = 60.0 / bpm;
+        (0..secs * 48_000)
+            .map(|i| {
+                let t = f64::from(i) / 48_000.0;
+                let beat = t % every;
+                let hz = 48.0 + 87.0 * (-beat * 35.0).exp();
+                let kick = 0.55 * (-beat * 22.0).exp() * (TAU * hz * beat).sin();
+                let voice = 0.1 * (TAU * 440.0 * t).sin();
+                let hat = (t + every / 2.0) % every;
+                let hat = 0.2 * (-hat * 55.0).exp() * (TAU * 9_000.0 * t).sin();
+                (kick + voice + hat) as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn another_app_s_song_beats_the_looks_and_the_room_on_time_with_its_bass_and_hats_apart() {
+        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
+        use std::time::{Duration, Instant};
+
+        // The way the app goes: the show's switch on, one `hear_music` a frame, then the room.
+        for bpm in [90.0, 128.0, 174.0] {
+            let every = 60.0 / bpm;
+            let mut e = crate::Editor::new(lumap_core::project::demo_project(), None);
+            let sound = FakeSystemSound::new(48_000);
+            assert!(e.set_outside_music(true));
+            e.sources.listen_outside_sound(Box::new(sound.clone()));
+            let mut room = super::super::Runtime::default();
+            let t0 = Instant::now();
+            let (mut looks_was, mut room_was) = (0.0, 0.0);
+            let (mut looks, mut rooms) = (Vec::new(), Vec::new());
+            // The loudest the kick's bands and the hats' are, on the beat and half way.
+            let (mut on, mut off) = ([0.0_f32; 2], [0.0_f32; 2]);
+            for (k, heard) in other_app_s_song(bpm, 14).chunks(800).enumerate() {
+                sound.push(heard, SoundState::Playing);
+                // Those 800 samples are a sixtieth of a second, heard once they have sounded.
+                let t = (k + 1) as f64 / 60.0;
+                let now = t0 + Duration::from_secs_f64(t);
+                e.hear_music(now);
+                let hit = e.sources.audio_pulse().beat_hit;
+                let live = room.listen(&e, now);
+                if t > 5.0 {
+                    if hit > looks_was + 0.3 {
+                        looks.push(t);
+                    }
+                    if live.beat_pulse > room_was + 0.3 {
+                        rooms.push(t);
+                    }
+                    let bands = e.last_outside.bands.unwrap();
+                    let most = |b: &[f32]| b.iter().copied().fold(0.0, f32::max);
+                    let place = (t % every) / every;
+                    let side = if (0.1..0.3).contains(&place) {
+                        Some(&mut on)
+                    } else if (0.6..0.8).contains(&place) {
+                        Some(&mut off)
+                    } else {
+                        None
+                    };
+                    if let Some(side) = side {
+                        side[0] = side[0].max(most(&bands[..3]));
+                        side[1] = side[1].max(most(&bands[13..]));
+                    }
+                }
+                (looks_was, room_was) = (hit, live.beat_pulse);
+            }
+            // 35 ms is what the live ear is held to; the wall adds the frame it is drawn in.
+            let late = 0.035 + 1.0 / 60.0;
+            for (who, beats) in [("looks", &looks), ("room", &rooms)] {
+                let due = (9.0 / every) as usize;
+                assert!(
+                    beats.len() + 1 >= due,
+                    "{bpm} {who}: {} of {due}",
+                    beats.len()
+                );
+                assert!(beats.len() <= due + 2, "{bpm} {who}: {}", beats.len());
+                for t in beats {
+                    let off = (t / every - (t / every).round()).abs() * every;
+                    assert!(
+                        off <= late,
+                        "{bpm} {who}: a beat at {t:.3} s, {off:.3} s off"
+                    );
+                }
+            }
+            let place = e.sources.song_place().unwrap();
+            assert!((place.bpm - bpm).abs() < 1.0, "{bpm}: {}", place.bpm);
+            assert!(on[0] > off[0] + 0.1, "{bpm}: the kick: {on:?} {off:?}");
+            assert!(off[1] > on[1] + 0.1, "{bpm}: the hats: {on:?} {off:?}");
+        }
     }
 }

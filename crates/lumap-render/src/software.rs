@@ -2,12 +2,16 @@
 //!
 //! Everything is computed in `f64` per pixel with no shortcuts: perspective-correct texture
 //! lookup, bilinear sampling, straight-alpha compositing with the four blend modes, then the
-//! same post pass as the GPU. An output that mixes in linear light
+//! same post pass as the GPU. A picture shown whole on a surface of another shape
+//! ([`SurfaceDraw::edge`]) is multiplied by how much picture there is at each point, and
+//! what is left is a bar: black and as see-through as the picture's nearest edge, or
+//! nothing on a surface that is mixed into others. An output that mixes in linear light
 //! ([`ColorAdjust::linear_light`](lumap_core::project::ColorAdjust::linear_light)) has every
 //! source colour decoded to light before it is blended, is added up without a ceiling, and is
 //! encoded again after the sharpening, so the colour controls mean the same either way. It is the oracle: if the GPU disagrees with it, the GPU is wrong.
 
 use crate::scene::{Scene, SurfaceDraw};
+use crate::source_fit::{fit_source, MAX_SOURCE_SIDE};
 use image::RgbaImage;
 use lumap_core::geom::Vec2;
 use lumap_core::project::BlendMode;
@@ -25,7 +29,7 @@ pub fn render_at(scene: &Scene, width: u32, height: u32) -> RgbaImage {
     for draw in &scene.draws {
         draw_surface(draw, &mut buf, w, h, linear);
     }
-    let amount = scene.post.color.sharpen;
+    let amount = scene.post.sharpen();
     if amount > 0.0 {
         buf = sharpen(&buf, w, h, amount);
     }
@@ -197,9 +201,12 @@ impl MipPyramid {
 
 fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear: bool) {
     let m = &draw.mesh;
-    let pyramid = (draw.frame.width.max(draw.frame.height) > MIPMAP_MIN_SIDE)
-        .then(|| MipPyramid::from_frame(&draw.frame));
-    let (tex_w, tex_h) = (f64::from(draw.frame.width), f64::from(draw.frame.height));
+    // A picture over the texture limit is drawn as the GPU holds it: halved until it fits.
+    let fitted = fit_source(&draw.frame, MAX_SOURCE_SIDE);
+    let frame = fitted.as_ref().unwrap_or(&draw.frame);
+    let pyramid =
+        (frame.width.max(frame.height) > MIPMAP_MIN_SIDE).then(|| MipPyramid::from_frame(frame));
+    let (tex_w, tex_h) = (f64::from(frame.width), f64::from(frame.height));
     let to_px = |p: Vec2| Vec2::new(p.x * f64::from(w), p.y * f64::from(h));
     for tri in m.indices.chunks_exact(3) {
         let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
@@ -240,6 +247,14 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                 let (u, v) = ((uq / q).clamp(0.0, 1.0), (vq / q).clamp(0.0, 1.0));
                 let mask = draw.mask.sample(u, v);
                 let (su, sv) = source_at(draw, u, v);
+                // How much picture is here, and where it is read: past its edge, at its edge.
+                let (cover, (ru, rv)) = match &draw.edge {
+                    Some(edge) => (
+                        edge.cover(su, sv),
+                        edge.nearest(su, sv, (frame.width, frame.height)),
+                    ),
+                    None => (1.0, (su, sv)),
+                };
                 let src = match &pyramid {
                     Some(pyr) => {
                         let step = |dw0: f64, dw1: f64| {
@@ -258,15 +273,20 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                         let dy = ((su_y - su) * tex_w).hypot((sv_y - sv) * tex_h);
                         let rho = dx.max(dy);
                         let lod = if rho > 1.0 { rho.log2() } else { 0.0 };
-                        pyr.sample(su, sv, lod)
+                        pyr.sample(ru, rv, lod)
                     }
-                    None => draw.frame.sample_bilinear(su, sv),
+                    None => frame.sample_bilinear(ru, rv),
                 };
-                let alpha = src[3] * draw.opacity * mask;
+                // The light is the picture's alone; a black bar covers as the picture's nearest
+                // edge does, without giving any.
+                let seen = src[3] * cover;
+                let solid = if draw.bars_are_black() { src[3] } else { seen };
+                let alpha = solid * draw.opacity * mask;
                 if alpha <= 0.0 {
                     continue;
                 }
-                let lit = alpha * draw.level;
+                let lit = seen * draw.opacity * mask * draw.level;
+                let src = [0, 1, 2].map(|k| src[k] * draw.tint[k]);
                 let idx = (py * w + px) as usize;
                 buf[idx] = if linear {
                     let premul = [0, 1, 2].map(|k| to_light(src[k]) * lit);
@@ -361,11 +381,44 @@ mod tests {
             source_id: "f".into(),
             opacity,
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: mode,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask: Arc::new(MaskRaster::full(4)),
         }
+    }
+
+    #[test]
+    fn sharpen_out_of_range_renders_as_the_gpu_holds_it() {
+        // A soft edge, so neither 2 nor 5 pushes it to the ends of the range.
+        let edge = Frame::from_fn(16, 8, |x, _| {
+            let v = if x < 8 { 120 } else { 130 };
+            [v, v, v, 255]
+        });
+        let at = |amount: f64| {
+            let mut scene = scene_with(vec![draw(
+                edge.clone(),
+                Quad::full_frame(),
+                BlendMode::Normal,
+                1.0,
+            )]);
+            scene.post.color.sharpen = amount;
+            render(&scene)
+        };
+        assert_ne!(at(2.0), at(0.0), "sharpening shows at this edge");
+        let step: Vec<[f64; 3]> = (0..16)
+            .map(|x| [f64::from(if x < 8 { 120u8 } else { 130 }) / 255.0; 3])
+            .collect();
+        assert_ne!(
+            sharpen(&step, 16, 1, 5.0),
+            sharpen(&step, 16, 1, 2.0),
+            "unheld, 5 would differ from 2 at this edge"
+        );
+        assert_eq!(at(5.0), at(2.0), "more than 2 is drawn as 2");
+        assert_eq!(at(-1.0), at(0.0), "less than 0 is none");
+        assert_eq!(at(f64::NAN), at(0.0), "not a number is none");
     }
 
     #[test]
@@ -480,6 +533,37 @@ mod tests {
         let img = render(&scene_with(vec![d]));
         assert_eq!(img.get_pixel(7, 4).0, [255, 255, 255, 255]);
         assert_eq!(img.get_pixel(8, 4).0, [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_mirrored_quad_draws_its_picture_back_to_front_on_every_pixel() {
+        // Red on the left half of the picture, blue on the right.
+        let halves = Frame::from_fn(16, 8, |x, _| {
+            if x < 8 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 255, 255]
+            }
+        });
+        let mirrored = Quad {
+            corners: [
+                Vec2::new(1.0, 0.0),
+                Vec2::new(0.0, 0.0),
+                Vec2::new(0.0, 1.0),
+                Vec2::new(1.0, 1.0),
+            ],
+        };
+        let d = draw(halves, mirrored, BlendMode::Add, 1.0);
+        let img = render(&scene_with(vec![d]));
+        // Every pixel is drawn exactly once (Add would double a seam), blue now on the left.
+        for (x, y, p) in img.enumerate_pixels() {
+            let want = if x < 8 {
+                [0, 0, 255, 255]
+            } else {
+                [255, 0, 0, 255]
+            };
+            assert_eq!(p.0, want, "({x}, {y})");
+        }
     }
 
     #[test]

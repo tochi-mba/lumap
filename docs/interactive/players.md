@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [room-games.md, game-mode.md, ../rig/controllers.md]
 ---
 # Players and their controllers
@@ -14,8 +14,8 @@ controller: orange, blue, green, pink, and others after that. What a game shows 
 hit, a win) shows on Player 1's controller too, also while the room has lamps.
 
 A built-in game takes up to eight players, the controllers in the first seats, each from its first
-press. Only Room Breaker is for one. With more players than a game has places for, a line over the
-cards says who plays, and the others take over when a place is free. What the others do in each
+press. Room Breaker is for one, and Pass it on is one controller that goes round. With more players
+than a game has places for, a line over the cards says who plays, and the others take over when a place is free. What the others do in each
 game: [the room games, one by one](each-game.md).
 
 When every controller is a lamp or runs the show, nobody plays with one. The keyboard still does:
@@ -42,16 +42,24 @@ and the controller is listed under *Not here now* until then. *Give its seat awa
 ## Phones as players
 
 Up to **eight players** can also join straight from their phones by scanning the Game QR code in the
-[Phone remote](phone-remote.md) (`Game` or `Guest` link). Each phone automatically claims the next
-free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
-touch pad for the running game with haptic taps, keeps its seat alive on heartbeat, and pauses or
-yields cleanly if the phone sleeps or disconnects. Only the host seat (or *Full remote*) can change
-round difficulty or restart an active round, and secret card/prompt games keep each seat's hand
-strictly private on that phone.
+[Phone remote](phone-remote.md) (`Game` or `Guest` link). Opening the page only watches: **Play** takes the next
+free seat and colour (using Seat 1 as host when no PC controller holds host rights) and gives a tailored
+touch pad for the running game with haptic taps, and keeps the seat until **Leave game**. When a
+phone goes quiet for three seconds (it slept, or lost the Wi-Fi), the game waits for it. A phone
+quiet for 20 seconds gives its seat back and the game goes on without it: the phone that has
+waited longest in the crowd takes that seat (a new phone takes it only when nobody is waiting),
+and the quiet phone, when it comes back, joins again as a new player in the next free seat
+(after its screen was off its person presses **Play** again). Between rounds a phone sends nothing and
+keeps its seat. When
+you pause the game yourself, no phone is timed out while it stays paused, since people put their
+phones down on a break; only *Resume game* starts it again, and every phone's three and 20
+seconds count from then. Only the host seat (or *Full remote*) can change
+round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
+player's phone, are planned: no game deals one yet.
 
 ## The crowd has a say
 
 When all eight player seats are occupied -- or whenever a phone toggles **Watch** in the **Game** tab -- viewers join the **Crowd** without interfering with player controls:
 
-- **10-second live votes.** Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across `>= 44x44` touch buttons while the bottom of the wall displays the live split bar and countdown.
+- **10-second live votes.** Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across two big buttons with the seconds left, and a vote that did not count is taken back with the reason, while the bottom of the wall displays the live split bar and countdown.
 - **Cheer & safe fallback.** Anyone in the Crowd can tap **Cheer** (rate-limited to once per second per phone) to pulse a warm ambient glow around the edges of the wall. Ties or zero-vote rounds always fall back safely so the game keeps playing cleanly.

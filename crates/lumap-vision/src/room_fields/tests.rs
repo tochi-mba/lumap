@@ -127,6 +127,12 @@ fn anchors_come_from_the_named_features_and_never_from_clutter() {
     assert_eq!(a.points().count(), 7);
     assert!(!a.is_empty());
     assert!(RoomAnchors::from_features(&features[4..], size).is_empty());
+    // One the scan doubts is kept to look at and never leaned on.
+    let mut doubted = features[..1].to_vec();
+    doubted[0].sure = false;
+    let d = RoomAnchors::from_features(&doubted, size);
+    assert_eq!((d.ledges.len(), d.rails().count()), (1, 0));
+    assert!(d.is_empty() && !d.ledges[0].sure && a.ledges[0].sure);
     assert!(
         peaks(&Field::new(10, 10)).is_empty(),
         "nothing stands off the wall"
@@ -172,6 +178,7 @@ fn fields() -> RoomFields {
         photo: &photo,
         blur: Some(&blur),
         projector_per_px: 3.0,
+        reach: None,
     })
 }
 
@@ -267,6 +274,7 @@ fn missing_layers_read_as_nothing_there() {
         photo: &photo,
         blur: None,
         projector_per_px: f32::NAN,
+        reach: None,
     });
     assert!(f.edge_dt.data.iter().all(|d| *d == 20.0));
     assert!(f.nearest_edge([3.0, 3.0]).is_none());

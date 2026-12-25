@@ -31,8 +31,8 @@ fn end_turn(text: &str, input: u64, output: u64) -> ModelTurn {
 
 #[test]
 fn prompt_generated_from_skill_passes_sync_check_and_detects_drift() {
-    let prompt = build_system_prompt(SKILL_MD, PromptMode::FixScan, "- Keep door dark");
-    assert!(prompt.contains("Keep door dark"));
+    let prompt = build_system_prompt(SKILL_MD, PromptMode::FixScan);
+    assert!(prompt.contains(super::super::assistant_notes::SYSTEM_SENTENCE));
     assert!(prompt.contains("Lumap Co-Pilot"));
     assert!(!prompt.contains("weftai"));
     check_prompt_sync(SKILL_MD, &prompt).unwrap();
@@ -72,6 +72,7 @@ fn agent_loop_executes_tools_approves_edits_and_persists_notes() {
     let cfg = LoopConfig {
         effort: Effort::XHigh,
         notes_file: Some(notes.clone()),
+        notes_book: Some(dir.path().to_path_buf()),
         ..Default::default()
     };
     assert_eq!(cfg.effort.max_turns(), 32);
@@ -95,6 +96,9 @@ fn agent_loop_executes_tools_approves_edits_and_persists_notes() {
     assert_eq!(second[3].tool_use_id.as_deref(), Some("c2"));
     assert!(client.tool_names.contains(&"save_note".to_string()));
 }
+
+#[path = "assistant_notes_tests.rs"]
+mod notes_tests;
 
 #[test]
 fn agent_loop_respects_approval_denial_and_read_only() {
@@ -150,8 +154,20 @@ fn agent_loop_respects_approval_denial_and_read_only() {
 }
 
 #[test]
-fn agent_loop_stops_when_budget_cap_is_exceeded() {
-    let mut client = FakeModelClient::new(vec![end_turn("Too pricey", 1_000_000, 50_000)]);
+fn agent_loop_refuses_the_next_request_once_the_budget_is_spent() {
+    let mut client = FakeModelClient::new(vec![
+        tool_turn(
+            "Looking first",
+            vec![call(
+                "q1",
+                "lumap_query",
+                serde_json::json!({"query": "summary"}),
+            )],
+            1_000_000,
+            50_000,
+        ),
+        end_turn("Never asked for", 10, 10),
+    ]);
     let mut exec = FakeToolExecutor::default();
     let outcome = AgentLoop::new(LoopConfig {
         max_budget_usd: 0.10,
@@ -166,6 +182,56 @@ fn agent_loop_stops_when_budget_cap_is_exceeded() {
     );
     assert!(outcome.budget_exceeded);
     assert!(outcome.total_cost_usd > 0.10);
+    // Only the first request was sent: the second is refused before it costs anything.
+    assert_eq!(client.requests.len(), 1);
+    assert_eq!(outcome.turns, 1);
+}
+
+#[test]
+fn an_answer_already_paid_for_is_shown_even_past_the_budget() {
+    let mut client = FakeModelClient::new(vec![end_turn("Here is the answer.", 1_000_000, 50_000)]);
+    let mut exec = FakeToolExecutor::default();
+    let outcome = AgentLoop::new(LoopConfig {
+        max_budget_usd: 0.10,
+        ..Default::default()
+    })
+    .run(
+        "Help",
+        PromptMode::Companion,
+        &mut client,
+        &mut exec,
+        |_, _, _| true,
+    );
+    assert!(!outcome.budget_exceeded);
+    assert_eq!(outcome.final_text, "Here is the answer.");
+    assert!(outcome.total_cost_usd > 0.10, "the turn is still counted");
+    assert!(matches!(
+        outcome.events.last(),
+        Some(AssistantEvent::Done { summary }) if summary == "Here is the answer."
+    ));
+    assert!(!outcome
+        .events
+        .iter()
+        .any(|e| matches!(e, AssistantEvent::Error(_))));
+}
+
+#[test]
+fn a_run_with_nothing_left_to_spend_sends_no_request() {
+    let mut client = FakeModelClient::new(vec![end_turn("Never asked for", 10, 10)]);
+    let outcome = AgentLoop::new(LoopConfig {
+        max_budget_usd: 0.0,
+        ..Default::default()
+    })
+    .run(
+        "Help",
+        PromptMode::Companion,
+        &mut client,
+        &mut FakeToolExecutor::default(),
+        |_, _, _| true,
+    );
+    assert!(outcome.budget_exceeded);
+    assert!(client.requests.is_empty());
+    assert!(outcome.final_text.contains("today's Claude spending limit"));
 }
 
 #[test]
@@ -205,6 +271,8 @@ fn refusals_bad_tool_json_and_streamed_events() {
 #[test]
 fn prices_follow_current_models() {
     assert_eq!(price_per_million("claude-opus-5-5"), (4.0, 20.0));
+    assert_eq!(price_per_million("claude-opus-5-6"), (4.0, 20.0));
+    assert_eq!(price_per_million("claude-sonnet-5-6"), (2.0, 10.0));
     assert_eq!(price_per_million("claude-sonnet-4-6"), (3.0, 15.0));
     assert_eq!(price_per_million("claude-sonnet-5-5"), (2.0, 10.0));
     assert_eq!(price_per_million("claude-haiku-5-5"), (0.10, 0.50));

@@ -1,71 +1,89 @@
 ---
-updated: 2026-12-15
-related: [pieces.md, automations.md]
+updated: 2026-12-22
+related: [pieces.md, last-light.md, automations.md]
 ---
 # Parts of the day
 
 Show one thing in the morning and another at night.
 
-**By the time of day.** Each piece has a choice beside it: *All day*, or one of eight parts
-of the day: *Dawn* (5 to 7), *Morning* (7 to 10), *Midday* (10 to 13), *Afternoon* (13 to
-16), *Golden hour* (16 to 18), *Dusk* (18 to 20), *Evening* (20 to 23) and *Night* (23 to 5).
-A daylit room needs bolder, brighter pictures than the same room at dusk or after dark, so
-put one for each on a surface and the clock picks; the swap happens on the hour, at once. A
-part of the day with no piece of its own shows only the pieces marked *All day*, such as a
-clock; with none of those either, the wall fades to black until the next part of the day that has
-one. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
-on the piece; `until` may be past midnight).
+**Before you start:** you need an ambient scene with a [piece](pieces.md) or two.
 
-## Look at another hour
+## Give a piece its hours
 
-*Preview an hour* under **Timing, style & daylight** draws the scene as it is at any hour in the
-picture on your screen. The wall, the automations and the room lamp keep the real time.
+1. In the **Ambient** workspace, find the piece under **Pieces on your wall**.
+2. Open the menu on its card that says *All day*, and pick a part of the day.
+3. Put a second piece on the same surface for another part of the day.
 
-## The room's clock
+The eight parts:
 
-The scene, the automations, the lamp and the sun read one clock, the computer's, and follow summer
-time the moment it changes. For a second or two after a start, while lumap asks the computer for
-its time zone, a scene with parts of the day stays dark rather than show the wrong ones. If the
-computer does not say, the card tells you that lumap does not know the local time, and it goes by
-the last offset it was told.
+| Part | Hours | Part | Hours |
+|---|---|---|---|
+| *Dawn* | 5 to 7 | *Golden hour* | 16 to 18 |
+| *Morning* | 7 to 10 | *Dusk* | 18 to 20 |
+| *Midday* | 10 to 13 | *Evening* | 20 to 23 |
+| *Afternoon* | 13 to 16 | *Night* | 23 to 5 |
+
+You should see its bar on the **Day strip** cover those hours.
+
+One piece fades into the next in the last minutes before a part ends. *Day-part crossfade*, under
+**Timing, style & daylight**, sets how long: 5 minutes at first, and 0 swaps them at once.
+
+In a part of the day with no piece of its own, only the pieces marked *All day* show. If there are none, the
+wall is dark until the next part that has one.
+
+**Tip:** a daylit room needs a bolder, brighter picture than the same room after dark. Make one for each.
 
 ## Follow the real sun
 
-**Solar day parts.** Under *Ambient*, *Day parts* can stay on *Fixed hours* or switch to
-*Follow real sun* (NOAA calculation from latitude/longitude or a timezone guess) so Dawn,
-Golden hour, Dusk and Night move with today's real sunrise and sunset.
+Fixed hours are the same all year. *Follow real sun* moves dawn, golden hour, dusk and night with the
+sunrise and sunset where you live.
 
-lumap needs to know roughly where you are. *Guess from timezone* works it out from this computer's
-clock, which can be out by an hour. Type your own latitude and longitude for the right minute.
+1. On the **Day strip**, set *Day parts* to *Follow real sun*.
+2. Press *Guess from timezone*, or type your own latitude and longitude for the right minute. The guess can
+   be out by an hour.
+
+You should see the day's sunrise and sunset in a line under it.
 
 ## See another hour now
 
-*Preview an hour* shows how the scene looks at another time of day, without waiting for it: tick it
-and drag *Hour* from 0 to 24. Untick it to go back to the real time.
+*Preview an hour*, on the **Day strip**, shows the scene at another time in the picture on your screen.
+Tick it, then drag the marker, or press the left and right arrow keys. Untick it, or press `Escape`, to go
+back to now.
+
+The wall, your automations and the room lamp keep the real time.
 
 ## The day on one strip
 
-Under **Ambient -> Timing, style & daylight**, the **Day strip** lays out your entire 24-hour
-room rhythm along one interactive horizontal timeline (`Midnight -> Dawn -> Noon -> Dusk -> Midnight`):
+The **Day strip**, near the top of the left panel, shows the whole day from midnight to midnight.
 
-- **Day parts and local sun markers:** Shows today's sunrise and sunset ticks alongside draggable
-  day-part handles so you can tune Dawn, Morning, Midday, Afternoon, Golden hour, Dusk, Evening, and
-  Night hours directly with undo support.
-- **Evening wind-down and Sunrise Wake:** Shows the amber wind-down ramp, sleep window, and
-  clickable *Sunrise Wake* indicator (wind-down end) together with **Focus mode** and chime quiet
-  windows.
-- **Piece bars and scrub preview:** Click any piece's active span or drag its start/end edge handles
-  directly, or click/scrub along the ruler (`Click to peek at <hour>`) to preview the room at that
-  moment with one-click reset back to live time.
-
-Look crossfade duration (`Crossfade parts` minutes) smoothly blends transitioning ambient soundscapes
-between day parts as the clock crosses boundaries.
+- **The parts of the day.** There are pins for sunrise and sunset: click a pin to look at that hour.
+- **A bar for each piece that has hours.** Click a bar to pick the piece, or drag an end to change its
+  hours.
+- **The evening wind-down.** Drag its ends to move its start and end hour.
+- *Sunrise Wake (Last Light)*, where the wind-down ends and the room goes back to its day look.
+- **The hours a clock may chime.** There is also a pin for each automation that runs at a set time.
+- **The time now.** The marker you preview with is beside it, and the strip then says **Preview** and the hour.
 
 ## Last Light and bedside path light
 
-Add **Last Light** from *Light* in Design (or control its wake time from the
-[Bedside Nightstand Dock](../interactive/phone-remote.md#bedside-nightstand-dock)) for a calm sunset
-climb up to bedtime, an optional faint floor night glow (capped safely below `15 %`), and a reversed
-*Sunrise Wake* transition in the morning. When someone gets up after dark, the **Night stand-up path
-light** rule preset ([Automations](automations.md)) or Nightstand Dock can project a warm amber
-60-second glow onto floor or doorway surfaces.
+**Last Light** is a light to fall asleep by. It goes down like a sunset by bedtime and comes up slowly in the
+morning. The **Path light** is a dim amber glow for one minute, for when you get up in the night. Both have
+their own page: [Last Light and the night](last-light.md).
+
+## If it goes wrong
+
+- **The wall is dark at some hours:** no piece is set for that part of the day. Mark one *All day*.
+- **The hours are wrong:** lumap goes by this computer's clock, and follows summer time by itself. If
+  the computer does not say what time it is, the line under the room's switch says so.
+- **The wall is dark for a second after a start:** lumap waits until it knows the local time, so that it
+  never shows the wrong part of the day.
+
+## In the show file
+
+Any hours can be written by hand: `hours = { from = 6.5, until = 9.0 }` on the piece. `until` may be past
+midnight.
+
+## Related
+
+- [Dim the room in the evening](room-behaviors.md#dim-the-room-in-the-evening)
+- [Automations](automations.md)

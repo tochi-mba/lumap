@@ -6,17 +6,14 @@ use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 use super::content::{
-    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS,
-    SOLID_PRESETS, SPOUT_FOLD,
+    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS, SPOUT_FOLD,
 };
 pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
 use super::content_previews::pattern_preview;
 use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
-use lumap_sources::last_light_src::LastLightParams;
-#[cfg(test)]
-use lumap_sources::solid_soft::SolidLightSettings;
+use lumap_session::state::tool_stage::ToolKind;
 use std::sync::Arc;
 
 /// Tag shown on tiles targeting one surface.
@@ -58,7 +55,8 @@ pub(super) fn header_add_menu(
     let before = editor.project.sources.len();
     let surface_selected = matches!(editor.selection, Selection::Surface { .. });
     let add = ui.menu_button("+ Add", |ui| {
-        if ui.button("Add media…").clicked() {
+        let goes = super::super::file_sheet::goes_where(editor);
+        if ui.button("Add media…").on_hover_text(goes).clicked() {
             actions.add_media = true;
             ui.close();
         }
@@ -154,6 +152,15 @@ pub(super) fn spout_fold(ui: &mut egui::Ui, editor: &mut Editor, sender: &mut St
                     }
                 }
             });
+            ui.label(
+                RichText::new(
+                    "This puts the picture on one surface. To draw on the whole room from \
+                     TouchDesigner or a game engine, start with the kit in Interactive, Game \
+                     Mode, For game developers.",
+                )
+                .weak()
+                .small(),
+            );
         });
 }
 
@@ -165,7 +172,7 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(6.0);
 }
 
-/// Renders the **Light** group (White, soft-edged warm solids, Last Light) and **Set up** group
+/// Renders the **Light** group (the lights, Last Light, Borrow a Colour, Hidden Strip Lights) and **Set up** group
 /// (Grid, Colour bars, Checker, Grey ramp on the Tool stage).
 pub(super) fn render_light_and_setup(
     ui: &mut egui::Ui,
@@ -180,7 +187,7 @@ pub(super) fn render_light_and_setup(
     let mut clicked = None;
 
     if matches!(filter, Filter::All | Filter::Light) {
-        let (s, c) = render_light_group(ui, editor, state, query, menu);
+        let (s, c) = render_light_group(ui, editor, state, canvas, query, menu);
         shown |= s;
         if c.is_some() {
             clicked = c;
@@ -200,17 +207,14 @@ fn render_light_group(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
+    canvas: &CanvasState,
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
-    let show_white = matches_query(query, "White", "light solid soft edge warmth white");
-    let presets: Vec<_> = SOLID_PRESETS
-        .iter()
-        .enumerate()
-        .filter(|(_, (name, blurb, ..))| {
-            matches_query(query, name, &format!("light solid {blurb}"))
-        })
-        .collect();
+    let lights = super::lights_ui::matching(query);
+    let window = (state.library.filter == Filter::Light)
+        .then(|| super::lights_ui::window_light(query))
+        .flatten();
     let show_last_light = matches_query(
         query,
         "Last Light",
@@ -226,67 +230,70 @@ fn render_light_group(
         "Hidden Strip Lights",
         "light strip shelf picture glow behind outline gap reach scenery",
     );
-    let count = usize::from(show_white)
-        + presets.len()
+    let count = lights.len()
+        + usize::from(window.is_some())
         + usize::from(show_last_light)
         + usize::from(show_borrow)
         + usize::from(show_strip);
     if count == 0 {
         return (false, None);
     }
-    let show = [show_white, show_last_light, show_borrow, show_strip];
+    let show = [show_last_light, show_borrow, show_strip];
     let mut clicked = None;
     crate::theme::section_header(ui, &format!("Light ({count})"));
     grid(ui, |ui| {
-        render_light_tiles(ui, editor, menu, &mut clicked, &presets, show);
+        super::lights_ui::tiles(ui, editor, &mut state.library, menu, &mut clicked, &lights);
+        if let Some(i) = window {
+            window_light_tile(ui, editor, &mut state.library, menu, &mut clicked, i);
+        }
+        render_light_tiles(ui, editor, menu, &mut clicked, show);
     });
+    let targets = super::content::targets(editor, canvas);
+    super::lights_ui::library_card(ui, editor, &targets);
     if matches!(state.library.filter, Filter::All | Filter::Light) {
         super::roomview::hidden_strip_controls(ui, editor);
-    }
-    if state.library.filter == Filter::Light {
-        super::roomview::solid_light_controls(ui, editor);
-        last_light_controls(ui, editor);
+        super::last_light_ui::last_light_controls(ui, editor);
         super::borrow_colour_ui::borrow_colour_controls(ui, editor);
     }
     (true, clicked)
 }
 
-type SolidPresetEntry<'a> = (usize, &'a (&'static str, &'static str, [f32; 4], f32, f32));
+/// *Window light* among the lights: the look itself, so it is one thing wherever it is pressed.
+fn window_light_tile(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    library: &mut super::content::LibraryState,
+    menu: &mut LibraryMenu,
+    clicked: &mut Option<Tile>,
+    i: usize,
+) {
+    let look = &lumap_core::looks::LOOKS[i];
+    let now = ui.input(|input| input.time);
+    super::content::add_tagged_tile(
+        ui,
+        editor,
+        menu,
+        clicked,
+        Tile::Look(i),
+        look.name,
+        look.blurb,
+        TAG_ONE_SURFACE,
+        |ctx| {
+            super::content_previews::look_preview(ctx, library, i, now).map(|h| {
+                let [w, tall] = h.size();
+                (h.id(), (w as u32, tall as u32))
+            })
+        },
+    );
+}
 
 fn render_light_tiles(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     menu: &mut LibraryMenu,
     clicked: &mut Option<Tile>,
-    presets: &[SolidPresetEntry<'_>],
-    [show_white, show_last_light, show_borrow, show_strip]: [bool; 4],
+    [show_last_light, show_borrow, show_strip]: [bool; 3],
 ) {
-    if show_white {
-        super::content::add_tagged_tile(
-            ui,
-            editor,
-            menu,
-            clicked,
-            Tile::White,
-            "White",
-            "Soft-edged warm white light (one surface)",
-            TAG_ONE_SURFACE,
-            |_| None,
-        );
-    }
-    for (i, (name, blurb, ..)) in presets {
-        super::content::add_tagged_tile(
-            ui,
-            editor,
-            menu,
-            clicked,
-            Tile::SolidLight(*i),
-            name,
-            &format!("{blurb} ({TAG_ONE_SURFACE})"),
-            TAG_ONE_SURFACE,
-            |_| None,
-        );
-    }
     if show_last_light {
         super::content::add_tagged_tile(
             ui,
@@ -295,9 +302,9 @@ fn render_light_tiles(
             clicked,
             Tile::LastLight,
             "Last Light",
-            "Sunset climbs your scanned ledges and runs backwards to wake you (whole projector)",
+            "A sunset to fall asleep by: it goes down at bedtime and rests last on your shelves (whole projector)",
             TAG_WHOLE_PROJECTOR,
-            |_| None,
+            |ctx| Some((super::last_light_ui::tile_picture(ctx).id(), (96, 54))),
         );
     }
     if show_borrow {
@@ -308,9 +315,9 @@ fn render_light_tiles(
             clicked,
             Tile::BorrowColour,
             "Borrow a Colour",
-            "Hold a colourful object in the waiting ring or Phone Remote to flood the room (one surface)",
+            &super::borrow_colour_ui::tile_hint(editor),
             TAG_ONE_SURFACE,
-            |_| None,
+            |ctx| Some((super::borrow_colour_ui::tile_picture(ctx).id(), (96, 54))),
         );
     }
     if show_strip {
@@ -348,8 +355,9 @@ fn render_setup_group(
     grid(ui, |ui| {
         for (name, p) in pats {
             let lib = &mut state.library;
-            let active = lib.active_tool.as_ref().is_some_and(|t| t.pattern == p)
-                && editor.scan_pattern.is_some();
+            let active = editor
+                .tool_up()
+                .is_some_and(|up| up.kind == ToolKind::Pattern(p));
             let r = super::content::add_tagged_tile(
                 ui,
                 editor,
@@ -374,92 +382,13 @@ fn render_setup_group(
     (true, clicked)
 }
 
-fn last_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
-    let mut params = LastLightParams::from_project(&editor.project);
-    let mut changed = false;
-    let mut done_drag = false;
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.label(RichText::new("Last Light settings").small().strong());
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Bedtime");
-            for (is_real, text) in [(false, "Clock"), (true, "Real sunset")] {
-                if crate::theme::choice(ui, params.real_sunset == is_real, text).clicked() {
-                    params.real_sunset = is_real;
-                    changed = true;
-                }
-            }
-        });
-        if !params.real_sunset {
-            changed |= edit_hhmm(
-                ui,
-                "Bed ",
-                &mut params.bedtime_hour,
-                &mut params.bedtime_minute,
-            );
-        }
-        let mut takes = params.takes_minutes as i32;
-        let tr = ui
-            .add(egui::Slider::new(&mut takes, 5..=90).text("Takes (min)"))
-            .on_hover_text(
-                "How many minutes sunset takes to climb from the floor onto upper ledges.",
-            );
-        if tr.changed() {
-            params.takes_minutes = takes.clamp(5, 90) as u32;
-            changed = true;
-        }
-        done_drag |= tr.drag_stopped() || tr.lost_focus();
-        let mut wake_on = params.wake_me.is_some();
-        if crate::theme::toggle(ui, &mut wake_on, "Wake me").changed() {
-            params.wake_me = wake_on.then_some((7, 0));
-            changed = true;
-        }
-        if let Some((mut wh, mut wm)) = params.wake_me {
-            if edit_hhmm(ui, "Wake ", &mut wh, &mut wm) {
-                params.wake_me = Some((wh, wm));
-                changed = true;
-            }
-        }
-        let gr = ui
-            .add(egui::Slider::new(&mut params.night_glow_pct, 0.0..=15.0).text("Night glow (%)"))
-            .on_hover_text("Low warm amber glow (up to 15%) near the floor overnight.");
-        if gr.changed() {
-            changed = true;
-        }
-        done_drag |= gr.drag_stopped() || gr.lost_focus();
-    });
-    if changed {
-        editor.edit_named("Edit Last Light settings", |p| params.write_to_project(p));
-        editor.sources.sync(&editor.project);
+/// What the tile of something that works says when it is pointed at.
+fn media_hint(desc: &str, live: bool) -> String {
+    if live {
+        format!("{desc} · Live input. Right-click for its settings.")
+    } else {
+        format!("{desc} · Right-click for its settings, or to remove it.")
     }
-    if done_drag {
-        editor.commit();
-    }
-    ui.add_space(4.0);
-}
-
-fn edit_hhmm(ui: &mut egui::Ui, prefix: &str, hour: &mut u8, minute: &mut u8) -> bool {
-    let (mut h, mut m) = (i32::from(*hour), i32::from(*minute));
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        let lbl = ui.label(prefix.trim());
-        let hr = ui
-            .add(egui::DragValue::new(&mut h).range(0..=23))
-            .labelled_by(lbl.id)
-            .on_hover_text("Hour (0 to 23)");
-        if hr.changed() {
-            *hour = h.clamp(0, 23) as u8;
-            changed = true;
-        }
-        let mr = ui
-            .add(egui::DragValue::new(&mut m).range(0..=59).prefix(":"))
-            .labelled_by(lbl.id)
-            .on_hover_text("Minute (0 to 59)");
-        if mr.changed() {
-            *minute = m.clamp(0, 59) as u8;
-            changed = true;
-        }
-    });
-    changed
 }
 
 /// Renders Project Media and Live input sections.
@@ -513,7 +442,7 @@ pub(super) fn render_media_section(
         crate::theme::section_header(ui, "In this show");
         if media.is_empty() {
             ui.label(
-                RichText::new("No user media yet. Use + Add or drop video/images onto the window.")
+                RichText::new("Nothing of yours here yet. Drag a photo or a film from a folder onto a surface, or press Add media.")
                     .weak()
                     .small(),
             );
@@ -521,11 +450,12 @@ pub(super) fn render_media_section(
         grid(ui, |ui| {
             for (id, live, desc) in &media {
                 let frame = visible_media_frame(editor, id);
+                let trouble = editor.trouble_with(id);
                 let thumbs = &mut state.thumbs;
-                let hint = if *live {
-                    format!("{desc} · Live input. Right-click for its settings.")
+                let hint = if let Some(trouble) = &trouble {
+                    format!("{desc} · {}", trouble.said())
                 } else {
-                    format!("{desc} · Right-click for its settings, or to remove it.")
+                    media_hint(desc, *live)
                 };
                 super::content::add_tile(
                     ui,
@@ -540,12 +470,11 @@ pub(super) fn render_media_section(
             }
         });
     }
-    if matches!(state.library.filter, Filter::Media) {
-        missing_media(ui, editor, &media, actions);
-    }
+    missing_media(ui, editor, &media, actions);
     if query.is_empty() || show_cam || show_screen {
         ui.horizontal(|ui| {
-            if ui.button("Add media…").clicked() {
+            let goes = super::super::file_sheet::goes_where(editor);
+            if ui.button("Add media…").on_hover_text(goes).clicked() {
                 actions.add_media = true;
             }
             if ui.button("Add frame folder…").clicked() {
@@ -581,10 +510,14 @@ fn visible_media_frame(editor: &Editor, id: &str) -> Option<Arc<lumap_sources::F
     if covered_screen {
         None
     } else {
-        editor.sources.frame(id).cloned()
+        // Pictures that take turns are seen as whichever is up.
+        let up = editor.project.turn_at(id, editor.sources.time());
+        crate::editor::trouble_marks::preview(editor, up.now)
     }
 }
 
+/// A row for each piece of content that cannot be shown, or whose file is gone: which, why, and
+/// the way to point it at the file again.
 fn missing_media(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -594,41 +527,55 @@ fn missing_media(
     let base = editor.base_dir();
     let now = ui.input(|input| input.time);
     for (id, live, _) in media {
-        if *live || editor.sources.frame(id).is_some() {
+        let trouble = editor.trouble_with(id);
+        if trouble.is_none() && (*live || editor.sources.frame(id).is_some()) {
             continue;
         }
-        let Some(path) = editor
-            .project
-            .sources
-            .iter()
-            .find(|s| s.id == *id)
-            .and_then(|s| s.kind.path())
-        else {
-            continue;
-        };
-        let path = lumap_sources::resolve(path, &base);
-        let key = ui.make_persistent_id(("media-file", &path));
-        let missing = match ui.data(|d| d.get_temp::<(f64, bool)>(key)) {
-            Some((at, m)) if now - at < 2.0 => m,
-            _ => {
-                let m = matches!(path.try_exists(), Ok(false));
-                ui.data_mut(|d| d.insert_temp(key, (now, m)));
-                m
+        let file = editor.project.source(id).and_then(|s| s.kind.path());
+        // A path that is not on this computer is refused, not missing.
+        let path = file
+            .filter(|p| lumap_sources::local_path::is_local(p))
+            .map(|p| lumap_sources::resolve(p, &base));
+        let missing = path.as_ref().is_some_and(|path| {
+            let key = ui.make_persistent_id(("media-file", path));
+            match ui.data(|d| d.get_temp::<(f64, bool)>(key)) {
+                Some((at, m)) if now - at < 2.0 => m,
+                _ => {
+                    let m = matches!(path.try_exists(), Ok(false));
+                    ui.data_mut(|d| d.insert_temp(key, (now, m)));
+                    m
+                }
             }
+        });
+        let said = match &trouble {
+            _ if missing => format!("{id}: file missing"),
+            Some(trouble) => format!("{id}: {}", trouble.why),
+            None => continue,
         };
-        if missing {
-            ui.push_id(id, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!("{id}: file missing")).color(crate::theme::WARNING),
-                    )
-                    .on_hover_text(path.display().to_string());
-                    if ui.small_button("Relink file...").clicked() {
+        let more: Vec<String> = [
+            path.map(|p| p.display().to_string()),
+            trouble.map(|t| t.meanwhile()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        ui.push_id(id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(said).color(crate::theme::WARNING))
+                    .on_hover_text(more.join("\n"));
+                if file.is_some() {
+                    let relink = ui.small_button("Relink file...");
+                    // The menu of a tile has the same words: this one says whose it is.
+                    relink.widget_info(|| {
+                        let name = format!("Relink file of {id}");
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+                    });
+                    if relink.clicked() {
                         actions.relink_source = Some(id.clone());
                     }
-                });
+                }
             });
-        }
+        });
     }
 }
 
@@ -700,7 +647,11 @@ fn show_targets(ctx: &egui::Context, editor: &Editor, canvas: &CanvasState) {
     }
 }
 
-fn surface_outline(map: &Mapping, warp: &lumap_core::warp::WarpKind) -> Vec<egui::Pos2> {
+/// The outline of a surface of the shape `warp`, on the screen.
+pub(in crate::editor) fn surface_outline(
+    map: &Mapping,
+    warp: &lumap_core::warp::WarpKind,
+) -> Vec<egui::Pos2> {
     match warp {
         lumap_core::warp::WarpKind::Quad(_) => handles(warp, None)
             .into_iter()
@@ -852,11 +803,12 @@ fn drop_whole_room_effect(
 mod tests {
     use super::*;
     use crate::editor::panels::steps::content::{press_tile, targets, LibraryState};
+    use lumap_core::lamps::LightShape;
     use lumap_core::looks::LOOKS;
     use lumap_core::project::{demo_project, TestPattern};
 
     #[test]
-    fn tiles_put_looks_media_patterns_and_white_on_a_surface() {
+    fn tiles_put_looks_media_patterns_and_a_light_on_a_surface() {
         let mut e = Editor::new(demo_project(), None);
         let anniversary = LOOKS
             .iter()
@@ -883,9 +835,8 @@ mod tests {
         assert_eq!(e.project.sources.len(), before, "the demo's grid is reused");
         apply_tile(&mut e, &Tile::Pattern(TestPattern::Checker), "wall-left");
         assert_eq!(e.project.sources.len(), before + 1);
-        apply_tile(&mut e, &Tile::White, "wall-right");
-        apply_tile(&mut e, &Tile::White, "logo");
-        assert_eq!(e.project.sources.len(), before + 2, "one white, shared");
+        apply_tile(&mut e, &Tile::Light(LightShape::Lamplight), "logo");
+        assert_eq!(e.project.sources.len(), before + 2, "a light of its own");
         apply_tile(&mut e, &Tile::Look(usize::MAX), "wall-left");
         assert_eq!(Filter::default(), Filter::All);
         assert!(format!("{:?}", LibraryState::default()).contains("All"));
@@ -926,21 +877,6 @@ mod tests {
     }
 
     #[test]
-    fn light_white_tile_sets_default_3000k_warmth_and_15pct_soft_edge() {
-        let mut e = Editor::new(demo_project(), None);
-        apply_tile(&mut e, &Tile::White, "logo");
-        let Some(logo) = e.project.surface("logo") else {
-            panic!("missing logo surface");
-        };
-        let src_id = logo.source.clone();
-        let Some(settings) = SolidLightSettings::read_from_project(&e.project, &src_id) else {
-            panic!("missing SolidLightSettings for white light");
-        };
-        assert!((settings.warmth_k - 3000.0).abs() < 1e-4);
-        assert!((settings.soft_edge_pct - 15.0).abs() < 1e-4);
-    }
-
-    #[test]
     fn active_tile_is_marked_on_surface_now_and_hidden_strip_preserves_target_content() {
         let mut e = Editor::new(demo_project(), None);
         let canvas = CanvasState::default();
@@ -952,16 +888,26 @@ mod tests {
         let Some(orig_logo) = e.project.surface("logo").map(|s| s.source.clone()) else {
             panic!("missing logo surface");
         };
-        // Press White -> active on logo, second press restores orig_logo even after another edit.
-        press_tile(&mut e, &canvas, &mut lib, Tile::White);
+        // Press a light -> active on logo, second press restores orig_logo even after another edit.
+        press_tile(
+            &mut e,
+            &canvas,
+            &mut lib,
+            Tile::Light(LightShape::Lamplight),
+        );
         let (active, surf) = crate::editor::panels::steps::library_menu::active_tile_for_targets(
             &e,
             &["logo".into()],
         );
-        assert_eq!(active, Some(Tile::White));
+        assert_eq!(active, Some(Tile::Light(LightShape::Lamplight)));
         assert_eq!(surf.as_deref(), Some("logo"));
         e.edit(|p| p.master = 0.5);
-        press_tile(&mut e, &canvas, &mut lib, Tile::White);
+        press_tile(
+            &mut e,
+            &canvas,
+            &mut lib,
+            Tile::Light(LightShape::Lamplight),
+        );
         assert_eq!(
             e.project.surface("logo").map(|s| s.source.as_str()),
             Some(orig_logo.as_str())

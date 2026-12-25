@@ -24,7 +24,18 @@ fs4.workspace = true
 rustix.workspace = true
 thiserror.workspace = true
 log.workspace = true
-spout2-rs = { version = "0.1.1", default-features = false, features = ["dx"], optional = true }
+# Pinned exactly: its native code builds on every Windows build with the `spout` feature, so a new
+# release is read before it is taken. spout2-rs has no build script (`build = false`); the native
+# build is in its dependency spout2-sys 0.1.1 (held at that version by Cargo.lock, not by this
+# line). That build.rs was read on 2026-12-21 by an AI agent (Claude), not by a person: it returns
+# at once unless the target is Windows (and DOCS_RS is unset), panics on a non-MSVC or aarch64
+# target, then uses the `cc` crate to compile the vendored Spout2 SDK C++ sources (11 SpoutGL
+# files, SpoutDX.cpp for `dx`, SpoutDX12.cpp for `dx12`) and its own shim/spout_shim.cpp into a
+# static library `spout2`, and links Windows system libraries (opengl32, d3d11, dxgi and others).
+# It downloads nothing; the only program it runs is the C++ compiler `cc` finds (MSVC cl.exe); it
+# reads only Cargo's CARGO_CFG_TARGET_* and CARGO_FEATURE_* variables, DOCS_RS, and what `cc`
+# reads to find the compiler. The vendored C++ sources themselves were not reviewed.
+spout2-rs = { version = "=0.1.1", default-features = false, features = ["dx"], optional = true }
 
 [dev-dependencies]
 proptest.workspace = true

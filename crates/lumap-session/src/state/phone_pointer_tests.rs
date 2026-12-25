@@ -32,6 +32,7 @@ fn wall_act(
 fn phone_pointer_rejects_stale_seq_enforces_grab_lock_and_settles_on_sleep() {
     let mut e = test_editor();
     let pkt = |client: &str, seq: u64, grab: Option<bool>, sleep: bool| PhonePointerInput {
+        owner: format!("phone:{client}"),
         client_id: client.into(),
         seq,
         mode: PhonePointerMode::Gyro,
@@ -134,4 +135,45 @@ fn wall_item_actions_move_mute_nudge_dismiss_and_widget_deck() {
         )
         .unwrap());
     assert!(!e.project.memory_pins.get(&placed.pin.id).unwrap().dismissed);
+}
+
+#[test]
+fn a_pointer_belongs_to_its_caller_not_to_the_tag_in_the_body() {
+    use lumap_control::web::RemoteCommand;
+    let mut e = test_editor();
+    let pkt = |owner: &str, tag: &str, seq: u64| {
+        RemoteCommand::PhonePointer(PhonePointerInput {
+            owner: owner.into(),
+            client_id: tag.into(),
+            seq,
+            mode: PhonePointerMode::Touchpad,
+            dx: Some(0.05),
+            dy: None,
+            abs_x: None,
+            abs_y: None,
+            active: true,
+            locked_beam: false,
+            grab: None,
+            recenter: false,
+            sleep: false,
+            action: None,
+        })
+    };
+    assert_eq!(
+        e.run_remote_command(pkt("seat:a", "ptr-a", 1), 1.0),
+        Ok(true)
+    );
+    // Another phone sends the first phone's tag with the largest sequence number.
+    assert_eq!(
+        e.run_remote_command(pkt("seat:b", "ptr-a", u64::MAX), 1.1),
+        Ok(true)
+    );
+    // The first phone's own pointer still moves: it was not silenced.
+    assert_eq!(
+        e.run_remote_command(pkt("seat:a", "ptr-a", 2), 1.2),
+        Ok(true)
+    );
+    assert_eq!(e.remote_phone_pointers().len(), 2);
+    // A packet nobody owns is refused, never filed under its tag.
+    assert!(e.run_remote_command(pkt("", "ptr-a", 3), 1.3).is_err());
 }

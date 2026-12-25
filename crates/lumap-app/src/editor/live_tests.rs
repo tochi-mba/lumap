@@ -6,6 +6,7 @@ use super::super::camera::fakes::listed;
 use super::super::camera::CameraHub;
 use super::super::vision::Seen;
 use super::super::{Editor, LumapApp};
+use lumap_core::camlearn::CamLearn;
 use lumap_core::cammap::{CamKey, Gesture};
 use lumap_core::geom::Vec2;
 use lumap_core::midimap::MidiMode;
@@ -132,8 +133,10 @@ fn run_until(app: &mut LumapApp, fake: &FakeCamera, what: &str, done: impl Fn(&L
     }
 }
 
+/// The app has heard of the zone, so the empty room is learned. The camera's first report can
+/// come before the zone is asked for: somebody who came in then would be learned as the room.
 fn reported(app: &LumapApp) -> bool {
-    app.vision.as_ref().is_some_and(|v| v.seen().at.is_some())
+    !app.live.previous.is_empty()
 }
 
 /// An automation that puts up a notice when `trigger` comes.
@@ -219,6 +222,32 @@ fn one_visit_fires_an_automation_once_and_a_gesture_needs_no_tie() {
 }
 
 #[test]
+fn a_live_show_answers_people_and_teaches_nothing() {
+    let mut app = app();
+    let fist = RuleTrigger::HandGesture {
+        gesture: "fist".into(),
+    };
+    app.editor.add_rule(automation("stop", fist));
+    app.editor.cam_learn = Some(CamLearn::new("/cue/go", MidiMode::Button, false));
+    let closed = Seen {
+        gestures: vec![GestureReading {
+            gesture: Gesture::Fist,
+            value: 1.0,
+        }],
+        ..Seen::default()
+    };
+    app.camera_events(&closed);
+    assert!(app.editor.cam_learn.is_some());
+    assert!(app.editor.rules.engine.last_fired("stop").is_none());
+
+    app.camera_events(&Seen::default());
+    app.editor.show_mode = true;
+    app.camera_events(&closed);
+    assert!(app.editor.cam_learn.is_none());
+    assert!(app.editor.rules.engine.last_fired("stop").is_some());
+}
+
+#[test]
 fn a_camera_that_stops_lets_go_of_what_it_held() {
     let (mut app, fake, somebody) = watched();
     let key = || CamKey::Zone {
@@ -247,4 +276,41 @@ fn a_camera_that_stops_lets_go_of_what_it_held() {
     run_until(&mut app, &fake, "the zone never held the blackout", black);
     app.stop_watching();
     assert!(!black(&app));
+}
+
+#[test]
+fn a_sent_show_s_game_sends_nothing_to_another_computer_before_a_yes() {
+    let mut app = app();
+    let computer = tempfile::tempdir().unwrap();
+    app.editor.use_this_computer_in(computer.path());
+    let heard = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    heard
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let port = heard.local_addr().unwrap().port();
+    let say = || vec![("/lumap/stage/hand".to_string(), vec![0.5_f32, 0.5])];
+    app.editor.edit(move |p| {
+        p.game.enabled = true;
+        p.game.osc_host = "192.0.2.7".into();
+        p.game.osc_port = port;
+    });
+    app.editor.game.pending_game_osc = say();
+    app.flush_phone_gamepad_osc();
+    assert_eq!(app.editor.game.osc_sent, 0);
+    assert!(app.live.game_osc.is_none(), "not even a socket was opened");
+    assert_eq!(app.editor.here_questions().addresses.len(), 1);
+    assert!(
+        app.editor.game.pending_game_osc.is_empty(),
+        "what waited is not sent later"
+    );
+
+    // To a program on this computer it goes without a question.
+    app.editor
+        .edit(|p| p.game.osc_host = lumap_core::game::DEFAULT_OSC_HOST.into());
+    app.editor.game.pending_game_osc = say();
+    app.flush_phone_gamepad_osc();
+    assert_eq!(app.editor.game.osc_sent, 1);
+    let mut buf = [0u8; 256];
+    let n = heard.recv(&mut buf).unwrap();
+    assert!(buf[..n].starts_with(b"/lumap/stage/hand"));
 }

@@ -15,16 +15,29 @@ pub struct Slow {
     pub inner: FakeCamera,
     gate: Mutex<Receiver<()>>,
     entered: AtomicUsize,
+    /// Whether it keeps its streams, and its cameras turned off, apart from the system's.
+    own_scope: bool,
 }
 
 impl Slow {
     /// A slow `inner`, with the sender that lets its attempts through.
     pub fn new(inner: FakeCamera) -> (Arc<Self>, Sender<()>) {
+        Self::build(inner, false)
+    }
+
+    /// [`Slow::new`] in `inner`'s scope rather than the system's, so that turning its cameras
+    /// off reaches no other test.
+    pub fn scoped(inner: FakeCamera) -> (Arc<Self>, Sender<()>) {
+        Self::build(inner, true)
+    }
+
+    fn build(inner: FakeCamera, own_scope: bool) -> (Arc<Self>, Sender<()>) {
         let (open, gate) = channel();
         let slow = Arc::new(Self {
             inner,
             gate: Mutex::new(gate),
             entered: AtomicUsize::new(0),
+            own_scope,
         });
         (slow, open)
     }
@@ -44,6 +57,14 @@ impl Slow {
 }
 
 impl CameraBackend for Slow {
+    fn scope(&self) -> u64 {
+        if self.own_scope {
+            self.inner.scope()
+        } else {
+            0
+        }
+    }
+
     fn list(&self) -> Vec<CameraInfo> {
         self.inner.list()
     }
@@ -117,9 +138,9 @@ pub fn listed(mut hub: CameraHub) -> CameraHub {
     hub
 }
 
-/// Waits, in real time, for something another thread does (two seconds at most).
+/// Waits, in real time, for something another thread does (ten seconds at most, for a slow machine).
 pub fn eventually(mut what: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
         if what() {
             return true;

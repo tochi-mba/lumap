@@ -1,7 +1,10 @@
 //! The room's edges in a scan: found again whenever the scan learns how sharp the projector
-//! is, and the part of the camera's photo to show them on.
+//! is, and the part of the camera's photo to show them on; and the projector's reach, the part
+//! of its picture the camera read, whose border is never one of the room's edges (see
+//! [`lumap_vision::reach`]).
 
 use super::ScanData;
+use lumap_vision::reach::{camera_px, decoded, Reach, Sight};
 use lumap_vision::room_features::{self, Scanned};
 use lumap_vision::Rgba;
 
@@ -12,13 +15,53 @@ impl ScanData {
     /// Finds the edges worth lighting in what the scan knows now.
     pub(super) fn find_room_edges(&mut self) {
         let sharp = (self.sharp.width, self.sharp.height) == (self.corr.cam_w, self.corr.cam_h);
+        let reach = Reach::of_scan(&self.corr, &self.map);
         self.features = room_features::extract(&Scanned {
             white: &self.white,
             black: &self.black,
             corr: &self.corr,
             wall: self.wall.as_ref(),
             sharp: sharp.then_some(&self.sharp),
+            reach: Some(&reach),
         });
+    }
+
+    /// The projector's reach at `size` (the size room effects draw at): what every one of them
+    /// fades to nothing before. What any camera of the scan read counts: a part of the picture
+    /// only a second camera saw stays lit. The whole picture when the scan read nothing.
+    #[must_use]
+    pub fn reach_at(&self, size: (u32, u32)) -> Reach {
+        let mut sight = self.wall_sight();
+        for v in self.views.values() {
+            sight.join(&Sight::of_map(&v.map, (v.corr.cam_w, v.corr.cam_h)));
+        }
+        self.reach_of(&sight, size)
+    }
+
+    /// Whether the cameras read so little of the projector's picture that where its light ends
+    /// cannot be told ([`lumap_vision::reach::READ_SHARE`]).
+    #[must_use]
+    pub fn light_end_unknown(&self) -> bool {
+        self.reach_at((self.map.proj_w, self.map.proj_h)).whole
+    }
+
+    /// The reach of the wall camera alone at `size`. The scan's edges, steps and shadows all
+    /// come from its photo, so they end where it stopped reading, whatever another camera saw.
+    pub(crate) fn wall_reach_at(&self, size: (u32, u32)) -> Reach {
+        self.reach_of(&self.wall_sight(), size)
+    }
+
+    fn wall_sight(&self) -> Sight {
+        Sight::of_map(&self.map, (self.corr.cam_w, self.corr.cam_h))
+    }
+
+    fn reach_of(&self, sight: &Sight, size: (u32, u32)) -> Reach {
+        let (sx, sy) = (
+            self.map.proj_w as f32 / size.0.max(1) as f32,
+            self.map.proj_h as f32 / size.1.max(1) as f32,
+        );
+        let across = camera_px(&self.corr, &decoded(&self.map)) / sx.max(sy).max(1e-6);
+        Reach::of_sight(&sight.resized(size), size, across)
     }
 
     /// Keeps how sharp the projector is at each camera pixel, and judges the room's edges
@@ -119,3 +162,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "beam_border_tests.rs"]
+mod beam_border_tests;

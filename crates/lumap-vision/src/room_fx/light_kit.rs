@@ -6,6 +6,8 @@
 //! [`Drive`] each frame, keeps every buffer it needs from one frame to the next, and draws
 //! light on true black: a pixel it does not light is transparent black.
 
+#![allow(dead_code)]
+use super::fx_kit::CALLED;
 use super::Lamps;
 use crate::image::Gray;
 use crate::room_fields::RoomFields;
@@ -21,6 +23,11 @@ pub struct Drive<'a> {
     /// How hard the room's sound drives it this frame, 0 to 1, already scaled by how much the
     /// show lets sound move it.
     pub audio: f32,
+    /// The beat itself: 1 the moment it lands, dying away after, whatever the show's
+    /// `audio_react` (0 only when that is 0, or nothing plays). It says *when* something
+    /// happens; `audio` says how big it is. [`CALLED`] on the frame somebody asked for the big
+    /// moment. Read it through [`Drive::hit`].
+    pub raw_beat: f32,
     /// Keep the light off the clutter the scan marked to keep dark.
     pub respect_clutter: bool,
     /// The lamps standing in the picture.
@@ -34,6 +41,9 @@ pub struct Drive<'a> {
     pub t: f64,
     /// Seconds since the last frame, on the effect's own clock.
     pub dt: f64,
+    /// Seconds since the last frame on the clock on the wall, whatever the show's speed for the
+    /// effect: what follows real people goes by this. `None` where the two are the same.
+    pub real_dt: Option<f64>,
 }
 
 impl Default for Drive<'_> {
@@ -42,17 +52,30 @@ impl Default for Drive<'_> {
             color: [1.0; 4],
             intensity: 0.75,
             audio: 0.0,
+            raw_beat: 0.0,
             respect_clutter: true,
             lamps: Lamps::default(),
             trigger: 0.0,
             people: None,
             t: 0.0,
             dt: 0.0,
+            real_dt: None,
         }
     }
 }
 
 impl Drive<'_> {
+    /// How freshly a beat landed, 0 to 1: what a big moment waits for (`hit() > 0.7`). The
+    /// raw beat, or the sound's own size where that is all a caller gives. On the one frame
+    /// somebody asked for the big moment it is [`CALLED`], a little over 1.
+    #[must_use]
+    pub fn hit(&self) -> f32 {
+        if self.raw_beat > 1.0 {
+            return CALLED;
+        }
+        unit(self.raw_beat).max(unit(self.audio))
+    }
+
     /// How much of the effect's light shows, from its intensity and its tint's alpha: never
     /// quite nothing while the tint is opaque, so an effect at 0 is barely there, not gone.
     pub(crate) fn strength(&self) -> f32 {
@@ -70,11 +93,13 @@ impl Drive<'_> {
 
     /// Seconds since the last frame, never negative and never more than a second.
     pub(crate) fn step(&self) -> f32 {
-        if self.dt.is_finite() {
-            self.dt.clamp(0.0, 1.0) as f32
-        } else {
-            0.0
-        }
+        seconds(self.dt)
+    }
+
+    /// Real seconds since the last frame, for what follows people whatever the effect's speed;
+    /// clamped as [`Drive::step`] is.
+    pub(crate) fn people_step(&self) -> f32 {
+        seconds(self.real_dt.unwrap_or(self.dt))
     }
 
     /// The clock, 0 when it is not a number.
@@ -90,6 +115,15 @@ impl Drive<'_> {
     pub(crate) fn people_at(&self, w: u32, h: u32) -> Option<&Gray> {
         self.people
             .filter(|p| p.width == w && p.height == h && p.is_consistent())
+    }
+}
+
+/// A frame's `dt` as 0 to 1 seconds, not-a-number as 0.
+fn seconds(dt: f64) -> f32 {
+    if dt.is_finite() {
+        dt.clamp(0.0, 1.0) as f32
+    } else {
+        0.0
     }
 }
 

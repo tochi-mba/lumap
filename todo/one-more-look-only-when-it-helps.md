@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-control/src/web/mod.rs]
-depends: []
+depends: [tags-while-you-carry-the-camera]
 added: 2026-12-15
 ---
-
 The plan: It asks once, and only when it helps.
 
 **What:** at the end of a scan lumap decides whether one more look is worth it. Usually it says
@@ -92,6 +91,53 @@ saved scans of one room on 2026-12-15. Proved: the code can only do that. Measur
 saved scans. Worked out: a made-up room, best case. Stages 1 to 8, their order and who owns what
 are in docs/plans/one-scan.md.
 
+## Added 2026-12-22 (todo review: as the code stands and what is left; read from the code, not run)
+
+Check first: a good part of this is built, under other words.
+- The done page already says whether another look helps:
+  `crates/lumap-app/src/editor/panels/scan/next_look_decide.rs` ("One look was enough: this
+  wall is flat." and "One look was enough.") and `next_look_ui.rs`, whose buttons are "Take
+  that look", "Scan once more", "Set the corners by hand" and "Good enough", wired in
+  `scan/done.rs`.
+- Where to stand is worked out in `crates/lumap-vision/src/next_place.rs` from what the
+  looks so far lack.
+- The phone's upload door exists: `POST /api/photo/upload` in
+  `crates/lumap-control/src/web/photo_upload.rs` (the line above that today's page takes 64
+  KB at most is true of the other routes only).
+- Still there: the card "Walk around the room (one camera)" in
+  `crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs`, and `suggest_next_pose` in
+  `crates/lumap-vision/src/walkaround.rs`, which the plan says go.
+
+What seems left, to confirm by reading those files against the numbered steps above:
+1. Step 2 and 3: the decision from the solver's own doubt (how unsure each corner is, eight
+   places tried, offered only if it halves the worst doubt or uncovers 2 %). Today's
+   decision is made from the maps' missing cells.
+2. Step 4: the offer goes away by itself after 20 seconds.
+3. Step 5: "With another phone" (scan a code, one button opens its camera, one photo comes
+   through the door), which needs `tags-while-you-carry-the-camera` for the picture on the
+   wall.
+4. Step 6: the sentence afterwards ("Better: Box 2 is now sure to 2 mm", or "That look
+   changed nothing"), and "That photo did not fit. Nothing was changed."
+5. The walkaround card removed, with its views moved into the scan's details as small
+   pictures with "Remove".
+
+UI/UX. The plan's "ideal screen" above is the specification; where the app's words differ
+today ("Take that look" against "Take one more look"), choose one and use it in the app, the
+guide and `docs/terms.json`. Add:
+- Removing a view asks nothing and is one undo step.
+- The phone's page says who gets the photo ("This photo goes to lumap on this home network
+  and nowhere else") and works on the plain link without a certificate.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Signal colour is on one button only, as the plan says; every button has a spoken name and
+  the wall's words are also on the status line.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. UI tests on the done page for each ending (enough, one more
+look offered, the offer refused, the offer left for 20 s), and an HTTP test that a phone's
+photo through the door reaches the scan.
+
+Split when taken: the five items above are each a change; do 1, then 4, then 2, then 5, and
+3 when the tags exist.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -104,6 +150,8 @@ are in docs/plans/one-scan.md.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-one-more-look-only-when-it-helps.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs tags-while-you-carry-the-camera; added to depends.

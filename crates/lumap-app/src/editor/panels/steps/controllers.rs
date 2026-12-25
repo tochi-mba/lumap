@@ -7,6 +7,11 @@ use eframe::egui::{self, Color32, RichText};
 
 use super::remote_help::reachability_help;
 
+#[path = "invite_links.rs"]
+pub mod invite_links;
+#[path = "party_over.rs"]
+pub(in crate::editor) mod party_over;
+
 /// The OSC card's title: what it is for first, the protocol's name after.
 pub const OSC_CARD: &str = "Control from other apps (OSC)";
 /// Starts the OSC listener.
@@ -134,6 +139,7 @@ pub fn panel(
     ui.add_space(4.0);
     match state.show_tab {
         ShowTab::Show => {
+            crate::editor::party::offer(ui, editor.party_refused(), actions);
             super::soundtrack::cards(ui, editor, state, actions);
             super::playlist::playlist_card(ui, state, actions);
         }
@@ -326,8 +332,8 @@ pub struct KnownPhonesUiState {
     pub pending: Vec<PendingPhoneRow>,
     /// Whether newly created invitations stay open `"Until I close it"` (`true`) vs `"10 minutes"`.
     pub invite_until_closed: bool,
-    /// Copyable guest invite link (`?invite=...`) created in this session, when any.
-    pub invite_link: Option<String>,
+    /// The invite links that are open now.
+    pub invites: Vec<invite_links::InviteRow>,
     /// Optional active single-use 10-minute role-scoped PIN `(role, 6-digit pin)`.
     pub role_pin: Option<(lumap_control::web::RemoteRole, String)>,
 }
@@ -341,10 +347,16 @@ pub enum KnownPhonesUiAction {
     DenyPending(String),
     /// Owner pressed **Remove** for `phone_id`.
     RemovePhone(String),
-    /// Owner pressed **Party's over** to revoke every Guest phone.
+    /// Owner pressed **Party's over** and then **End the party** to revoke every Guest and Game
+    /// phone and link.
     PartyOver,
-    /// Owner changed invitation lifetime (`true` = Until I close it, `false` = 10 minutes).
+    /// Owner chose how long the next invite link stays open (`true` = Until I close it,
+    /// `false` = 10 minutes).
     SetInviteUntilClosed(bool),
+    /// Owner pressed **Make an invite link** for this remote.
+    MakeInvite(lumap_control::web::RemoteRole),
+    /// Owner pressed **Close this link** on the invitation with this id.
+    CloseInvite(String),
     /// Owner requested a single-use 10-minute PIN for `role`.
     GenerateRolePin(lumap_control::web::RemoteRole),
 }
@@ -423,14 +435,14 @@ fn invite_and_pin_controls(
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Link stays open").weak().small());
         if crate::theme::choice(ui, !snap.invite_until_closed, "10 minutes")
-            .on_hover_text("New phone links expire after 10 minutes.")
+            .on_hover_text("The next link you make ends after 10 minutes.")
             .clicked()
             && snap.invite_until_closed
         {
             push_known_phone_action(ui.ctx(), KnownPhonesUiAction::SetInviteUntilClosed(false));
         }
         if crate::theme::choice(ui, snap.invite_until_closed, "Until I close it")
-            .on_hover_text("Keep the invitation link open until you close it.")
+            .on_hover_text("The next link you make stays open until you press Close this link.")
             .clicked()
             && !snap.invite_until_closed
         {
@@ -438,6 +450,7 @@ fn invite_and_pin_controls(
         }
     });
     ui.horizontal_wrapped(|ui| {
+        invite_links::make_button(ui, selected_role);
         if ui
             .button("Make 10-minute PIN")
             .on_hover_text(format!(
@@ -454,16 +467,8 @@ fn invite_and_pin_controls(
         if let Some((pin_role, pin_code)) = &snap.role_pin {
             ui.monospace(format!("{} PIN: {pin_code}", pin_role.label()));
         }
-        if let Some(link) = &snap.invite_link {
-            if ui
-                .small_button("Copy invite link")
-                .on_hover_text("Copies the Guest invite link.")
-                .clicked()
-            {
-                ui.ctx().copy_text(link.clone());
-            }
-        }
     });
+    invite_links::rows(ui, snap);
 }
 
 fn pending_phone_rows(ui: &mut egui::Ui, pending: &[PendingPhoneRow]) {
@@ -530,16 +535,8 @@ fn known_phone_rows(ui: &mut egui::Ui, phones: &[KnownPhoneRow]) {
             });
         }
     }
-    let has_guests = phones
-        .iter()
-        .any(|p| p.role == lumap_control::web::RemoteRole::Guest);
-    let party_btn = ui
-        .add_enabled(has_guests, egui::Button::new("Party's over"))
-        .on_hover_text("Disconnect every Guest phone right now.")
-        .on_disabled_hover_text("No guest phones are here right now.");
-    if party_btn.clicked() {
-        push_known_phone_action(ui.ctx(), KnownPhonesUiAction::PartyOver);
-    }
+    // Always there: a guest who came in by the QR code is not in the list of known phones.
+    party_over::button(ui);
 }
 
 pub(in crate::editor::panels) fn pairing_code(
@@ -859,7 +856,7 @@ mod tests {
             }
             known_phones_card(ui, lumap_control::web::RemoteRole::Show);
         });
-        // Without guests, Party's over is disabled.
+        // Without remembered guests, Party's over is still there: QR guests are not listed.
         set_known_phones_ui(
             &h.ctx,
             KnownPhonesUiState {
@@ -876,14 +873,14 @@ mod tests {
                     code: "42".into(),
                 }],
                 invite_until_closed: false,
-                invite_link: None,
+                invites: Vec::new(),
                 role_pin: None,
             },
         );
         h.run_steps(2);
         assert!(h.query_by_label("1 phone here").is_some());
         assert!(h.query_by_label("Code 42").is_some());
-        assert!(h
+        assert!(!h
             .get_by_label("Party's over")
             .accesskit_node()
             .is_disabled());
@@ -921,7 +918,7 @@ mod tests {
                 ],
                 pending: Vec::new(),
                 invite_until_closed: true,
-                invite_link: None,
+                invites: Vec::new(),
                 role_pin: Some((lumap_control::web::RemoteRole::Guest, "123456".into())),
             },
         );
@@ -935,6 +932,8 @@ mod tests {
 
         h.get_by_label("Remove Living Room").click();
         h.get_by_label("Party's over").click();
+        h.run_steps(2);
+        h.get_by_label(party_over::END).click();
         h.run_steps(1);
         assert_eq!(
             take_known_phones_actions(&h.ctx),

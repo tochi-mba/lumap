@@ -66,6 +66,17 @@ pub enum Action {
         #[serde(default)]
         clear: bool,
     },
+    /// Make a surface on every place the scans found and the show has no surface on yet, all in
+    /// one undo step ("Use these" on a finished scan). Places too shallow or too thin to map, or
+    /// switched off, are left out and counted.
+    MapRoom {
+        /// Projector id; every projector with a scan when absent.
+        #[serde(default)]
+        projector: Option<String>,
+        /// Names of places to leave out as well (`name` in `GET /lab/found/<projector>`).
+        #[serde(default)]
+        leave_out: Vec<String>,
+    },
     /// Add a surface for an outline of any shape: a surface over its bounding box, showing
     /// only inside the outline.
     OutlineSurface {
@@ -679,11 +690,12 @@ pub enum Action {
         #[serde(default)]
         ambient: Option<Box<lumap_core::companion::ambient::AmbientRequest>>,
     },
-    /// Snap a quad surface's sides onto the strongest scanned camera edges within `reach` pixels.
+    /// Snap a quad surface's sides onto the edges the scan's photo shows for them within `reach`
+    /// pixels. A side stays where it is when the photo does not tell which edge is its own.
     SnapEdges {
         /// Surface id.
         surface: String,
-        /// Search distance each way in camera pixels (defaults to `10`).
+        /// Search distance each way in camera pixels (without it, 26 projector pixels).
         #[serde(default)]
         reach: Option<f64>,
     },

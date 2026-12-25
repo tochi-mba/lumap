@@ -4,12 +4,59 @@ use super::{AlignOp, Editor, Selection};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::params::ParamValue;
-use lumap_core::project::{Crop, Output, Overlay, Source, SourceKind, Surface, TestPattern};
+use lumap_core::project::{
+    Crop, Fit, GuessedShape, IdKind, Output, Overlay, Source, SourceKind, Surface, TestPattern,
+};
 use lumap_core::warp::{Quad, WarpKind};
 
+/// What a show with nothing in it starts with, so that a new surface has something to show.
+pub(crate) const fn starting_content() -> SourceKind {
+    SourceKind::TestPattern {
+        pattern: TestPattern::Grid,
+    }
+}
+
+/// A surface called `id` with a shape (and cut-outs) found on the wall, and everything else as
+/// a new surface has it.
+pub(crate) fn surface_shaped(
+    id: &str,
+    output: &str,
+    source: &str,
+    z: i32,
+    warp: WarpKind,
+    masks: Vec<Mask>,
+) -> Surface {
+    Surface {
+        id: id.to_string(),
+        output: output.to_string(),
+        source: source.to_string(),
+        z,
+        visible: true,
+        opacity: 1.0,
+        level: 1.0,
+        source_quad: None,
+        pins: Vec::new(),
+        blend_mode: lumap_core::project::BlendMode::Normal,
+        crop: Crop::default(),
+        fit: Fit::default(),
+        warp,
+        masks,
+        locked: false,
+        face_anchor: None,
+        nicknames: Vec::new(),
+        room_edge: None,
+        made_from: None,
+        guessed: None,
+    }
+}
+
 impl Editor {
-    /// Sets or clears the calibration overlay of an output.
+    /// Sets or clears the calibration overlay of an output. A Set up tool would cover a new
+    /// one, so it comes off first.
     pub fn set_overlay(&mut self, id: &str, overlay: Option<Overlay>) -> bool {
+        if overlay.is_some() {
+            self.exit_tool_stage();
+        }
         let label = format!("Set overlay on {id}");
         let id = id.to_string();
         self.edit_named(label, move |p| {
@@ -75,6 +122,7 @@ impl Editor {
                 placement: None,
                 overlay: None,
                 scan: None,
+                display: None,
             });
         });
         self.selection = Selection::Output(id);
@@ -87,9 +135,7 @@ impl Editor {
             return None;
         }
         if self.project.sources.is_empty() {
-            self.add_source(SourceKind::TestPattern {
-                pattern: TestPattern::Grid,
-            });
+            self.add_source(starting_content());
         }
         self.project.sources.first().map(|s| s.id.clone())
     }
@@ -169,6 +215,7 @@ impl Editor {
                 pins: Vec::new(),
                 blend_mode: lumap_core::project::BlendMode::Normal,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp,
                 masks: Vec::new(),
                 locked: false,
@@ -176,6 +223,7 @@ impl Editor {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
             p.normalize_surface_order(&output);
         });
@@ -255,6 +303,19 @@ impl Editor {
         warp: WarpKind,
         masks: Vec<Mask>,
     ) -> Option<String> {
+        self.add_surface_guessed(output, name, warp, masks, None)
+    }
+
+    /// [`Editor::add_surface_shaped`] with a shape that may be a guess, which the surface then
+    /// says of itself.
+    pub(crate) fn add_surface_guessed(
+        &mut self,
+        output: &str,
+        name: &str,
+        warp: WarpKind,
+        masks: Vec<Mask>,
+        guessed: Option<GuessedShape>,
+    ) -> Option<String> {
         let source = self.content_for_new_surface()?;
         let base = if lumap_core::project::is_valid_id(name) {
             name
@@ -267,24 +328,8 @@ impl Editor {
         self.edit_named(format!("Add surface {id}"), |p| {
             let z = p.next_z_for_output(&output);
             p.surfaces.push(Surface {
-                id: new_id,
-                output: output.clone(),
-                source,
-                z,
-                visible: true,
-                opacity: 1.0,
-                level: 1.0,
-                source_quad: None,
-                pins: Vec::new(),
-                blend_mode: lumap_core::project::BlendMode::Normal,
-                crop: Crop::default(),
-                warp,
-                masks,
-                locked: false,
-                face_anchor: None,
-                nicknames: Vec::new(),
-                room_edge: None,
-                made_from: None,
+                guessed,
+                ..surface_shaped(&new_id, &output, &source, z, warp, masks)
             });
             p.normalize_surface_order(&output);
         });
@@ -319,8 +364,9 @@ impl Editor {
                 ids.push(id.clone());
             }
             self.edit_named(format!("Delete {} surfaces", ids.len()), |p| {
-                p.surfaces.retain(|s| !ids.contains(&s.id));
-                p.prune_groups();
+                for id in &ids {
+                    p.forget_id(IdKind::Surface, id);
+                }
             });
             self.extra_selected.clear();
             if matches!(&self.selection, Selection::Surface { mask: None, .. }) {
@@ -336,7 +382,7 @@ impl Editor {
                     return;
                 }
                 self.edit_named(format!("Delete source {id}"), |p| {
-                    p.sources.retain(|s| s.id != id);
+                    p.forget_id(IdKind::Source, &id);
                 });
                 self.selection = Selection::None;
             }
@@ -347,10 +393,9 @@ impl Editor {
                     1 => format!("Deleted {id} and its surface. Undo brings them back."),
                     n => format!("Deleted {id} and its {n} surfaces. Undo brings them back."),
                 };
+                // Its walls, and the room sources drawn only for it, go with it.
                 self.edit_named(format!("Delete projector {id}"), |p| {
-                    p.outputs.retain(|o| o.id != id);
-                    p.surfaces.retain(|s| s.output != id);
-                    p.prune_groups();
+                    p.forget_id(IdKind::Output, &id);
                 });
                 self.open_outputs.retain(|o| *o != id);
                 self.selection = Selection::None;
@@ -367,8 +412,7 @@ impl Editor {
             }
             Selection::Surface { id, mask: None } => {
                 self.edit_named(format!("Delete surface {id}"), |p| {
-                    p.surfaces.retain(|s| s.id != id);
-                    p.prune_groups();
+                    p.forget_id(IdKind::Surface, &id);
                 });
                 self.selection = Selection::None;
             }
@@ -612,7 +656,7 @@ impl Editor {
         }
         let target = id.to_string();
         self.edit_named(format!("Remove viewpoint {target}"), move |p| {
-            p.viewpoints.retain(|v| v.id != target);
+            p.forget_id(IdKind::Viewpoint, &target);
         });
     }
 
@@ -629,8 +673,8 @@ impl Editor {
         let inner = content.clone();
         let target = surface_id.to_string();
         self.edit_named(format!("Convert {target} to Quad"), move |p| {
+            p.put_on(&target, &inner);
             if let Some(s) = p.surface_mut(&target) {
-                s.source = inner;
                 if let WarpKind::Bezier(b) = &s.warp {
                     s.warp = WarpKind::Quad(b.outer_quad());
                 }
@@ -667,3 +711,18 @@ impl Editor {
         Some(new_id)
     }
 }
+
+#[cfg(test)]
+#[path = "rename_extra_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod rename_extra_tests;
+
+#[cfg(test)]
+#[path = "delete_extra_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod delete_extra_tests;
+
+#[cfg(test)]
+#[path = "delete_typed_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod delete_typed_tests;

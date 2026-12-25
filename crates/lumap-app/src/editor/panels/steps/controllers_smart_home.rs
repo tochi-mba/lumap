@@ -18,13 +18,20 @@ pub(super) fn smart_home_card(ui: &mut egui::Ui, editor: &mut Editor) {
         .small(),
     );
     smart_home_targets_section(ui, editor);
+    super::smart_home_calls::section(ui, editor);
     smart_home_inbound_section(ui, editor);
     smart_home_advanced_section(ui, editor);
 }
 
 fn smart_home_targets_section(ui: &mut egui::Ui, editor: &mut Editor) {
     crate::theme::section_header(ui, "Home Assistant & outbound webhooks");
-    let targets = editor.project.smart_home.targets.clone();
+    let targets: Vec<_> = editor
+        .project
+        .smart_home
+        .targets
+        .iter()
+        .filter_map(|t| editor.smart_home_target_here(&t.id))
+        .collect();
     let allow_non_lan = editor.project.smart_home.allow_non_lan;
     if targets.is_empty() {
         crate::theme::empty_state(
@@ -61,8 +68,12 @@ fn smart_home_targets_section(ui: &mut egui::Ui, editor: &mut Editor) {
     if let Some(id) = remove_id {
         editor.remove_smart_home_target(&id);
     } else if let Some(target) = updated {
-        editor.update_smart_home_target_live(commit_edit, target);
+        super::smart_home_calls::edit_target(ui.ctx(), editor, commit_edit, target);
     } else if commit_edit {
+        // The last key was typed on an earlier frame: what was typed is kept now.
+        for target in targets {
+            super::smart_home_calls::edit_target(ui.ctx(), editor, true, target);
+        }
         editor.commit();
     }
     ui.horizontal_wrapped(|ui| {
@@ -70,33 +81,41 @@ fn smart_home_targets_section(ui: &mut egui::Ui, editor: &mut Editor) {
             .on_hover_text("Add a local Home Assistant server")
             .clicked()
         {
-            editor.add_smart_home_target(lumap_core::smart_home::SmartHomeTarget {
-                id: "home_assistant".into(),
-                name: "Home Assistant".into(),
-                url: "http://homeassistant.local:8123".into(),
-                bearer_token: String::new(),
-                is_home_assistant: true,
-            });
+            super::smart_home_calls::add_target(
+                ui.ctx(),
+                editor,
+                lumap_core::smart_home::SmartHomeTarget {
+                    id: "home_assistant".into(),
+                    name: "Home Assistant".into(),
+                    url: "http://homeassistant.local:8123".into(),
+                    bearer_token: String::new(),
+                    is_home_assistant: true,
+                },
+            );
         }
         if ui
             .button("+ Add webhook")
             .on_hover_text("Add a generic local JSON webhook destination")
             .clicked()
         {
-            editor.add_smart_home_target(lumap_core::smart_home::SmartHomeTarget {
-                id: "webhook".into(),
-                name: "Local webhook".into(),
-                url: "http://127.0.0.1:1880/lumap".into(),
-                bearer_token: String::new(),
-                is_home_assistant: false,
-            });
+            super::smart_home_calls::add_target(
+                ui.ctx(),
+                editor,
+                lumap_core::smart_home::SmartHomeTarget {
+                    id: "webhook".into(),
+                    name: "Local webhook".into(),
+                    url: "http://127.0.0.1:1880/lumap".into(),
+                    bearer_token: String::new(),
+                    is_home_assistant: false,
+                },
+            );
         }
     });
 }
 
 fn smart_home_target_row(
     ui: &mut egui::Ui,
-    editor: &Editor,
+    editor: &mut Editor,
     target: &mut lumap_core::smart_home::SmartHomeTarget,
     allow_non_lan: bool,
     removed: &mut bool,
@@ -112,7 +131,12 @@ fn smart_home_target_row(
             let target_id = target.id.clone();
             ui.push_id(("smart-home-target", &target_id), |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(target.display_name()).strong());
+                    ui.label(
+                        RichText::new(lumap_session::state::private_here::plain_name(
+                            target.display_name(),
+                        ))
+                        .strong(),
+                    );
                     crate::theme::pill_tone(
                         ui,
                         if target.is_home_assistant {
@@ -133,18 +157,23 @@ fn smart_home_target_row(
                         }
                     });
                 });
-                smart_home_target_fields(ui, target, allow_non_lan, commit);
+                if smart_home_target_fields(ui, target, allow_non_lan, commit) {
+                    editor.typing_an_address();
+                }
+                super::smart_home_calls::token_row(ui, editor, target);
                 smart_home_test_controls(ui, editor, target, allow_non_lan);
             });
         });
 }
 
+/// The fields of a target. True while its address has the keyboard.
 fn smart_home_target_fields(
     ui: &mut egui::Ui,
     target: &mut lumap_core::smart_home::SmartHomeTarget,
     allow_non_lan: bool,
     commit: &mut bool,
-) {
+) -> bool {
+    let mut typing = false;
     let field_w = (ui.available_width() - 12.0).clamp(120.0, 260.0);
     ui.horizontal_wrapped(|ui| {
         ui.label("Target name");
@@ -161,6 +190,7 @@ fn smart_home_target_fields(
                 .hint_text("http://homeassistant.local:8123"),
         );
         *commit |= r.lost_focus();
+        typing |= r.has_focus();
         let a11y = format!("Home Assistant address {}", target.id);
         r.widget_info(move || egui::WidgetInfo::labeled(egui::Role::TextInput, true, a11y.clone()));
     });
@@ -187,23 +217,7 @@ fn smart_home_target_fields(
     if ha_r.changed() {
         *commit = true;
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Access token (kept private)");
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut target.bearer_token)
-                .password(true)
-                .desired_width(field_w)
-                .hint_text("Paste long-lived access token"),
-        );
-        *commit |= r.lost_focus();
-        let a11y = format!("Access token {}", target.id);
-        r.widget_info(move || {
-            egui::WidgetInfo::labeled(egui::Role::PasswordInput, true, a11y.clone())
-        });
-        if target.has_token() {
-            crate::theme::pill_tone(ui, "Token saved (hidden)", crate::theme::PillTone::Signal);
-        }
-    });
+    typing
 }
 
 fn smart_home_test_controls(
@@ -219,10 +233,12 @@ fn smart_home_test_controls(
             .button("Test connection")
             .on_hover_text("Checks this hub in the background without stalling your show")
             .clicked()
+            // It calls the address with the token kept here.
+            && !crate::editor::web_page_ui::refuse_all_but_a_person(ui.ctx())
         {
             let state = std::sync::Arc::new(std::sync::Mutex::new(None));
             let state_bg = std::sync::Arc::clone(&state);
-            let cloned = target.clone();
+            let cloned = editor.with_token_here(target.clone());
             let _ = std::thread::Builder::new()
                 .name("lumap-smart-home-test".into())
                 .spawn(move || {
@@ -309,9 +325,10 @@ fn smart_home_inbound_section(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     if ui
         .button("+ Add inbound webhook")
-        .on_hover_text("Create a local /api/hook/<id> trigger endpoint")
+        .on_hover_text("Create a local /api/hook/<id> trigger endpoint with its own random secret")
         .clicked()
     {
+        // The session gives the new hook a random secret; it is never left open.
         editor.add_inbound_hook(lumap_core::smart_home::InboundHookConfig {
             id: "doorbell".into(),
             name: "Doorbell".into(),
@@ -319,6 +336,9 @@ fn smart_home_inbound_section(ui: &mut egui::Ui, editor: &mut Editor) {
         });
     }
 }
+
+/// What a hook with no secret says on its card: it answers nobody until one is set.
+const HOOK_OFF_WITHOUT_SECRET: &str = "No secret: off until you set one";
 
 fn smart_home_inbound_row(
     ui: &mut egui::Ui,
@@ -371,7 +391,7 @@ fn smart_home_inbound_row(
                         egui::TextEdit::singleline(&mut hook.secret)
                             .password(true)
                             .desired_width(field_w)
-                            .hint_text("Optional Bearer / X-Webhook-Secret"),
+                            .hint_text("Required: Bearer / X-Webhook-Secret"),
                     );
                     *commit |= r.lost_focus();
                     let a11y = format!("Shared secret {}", hook.id);
@@ -383,6 +403,13 @@ fn smart_home_inbound_row(
                             ui,
                             "Secret saved (hidden)",
                             crate::theme::PillTone::Signal,
+                        );
+                        copy_secret_button(ui, hook);
+                    } else {
+                        crate::theme::pill_tone(
+                            ui,
+                            HOOK_OFF_WITHOUT_SECRET,
+                            crate::theme::PillTone::Warning,
                         );
                     }
                 });
@@ -404,6 +431,19 @@ fn smart_home_inbound_row(
                 }
             });
         });
+}
+
+/// **Copy secret**: the hidden secret onto the clipboard, so the owner can give it to whatever
+/// calls the hook (a new hook's secret is made at random and never shown).
+fn copy_secret_button(ui: &mut egui::Ui, hook: &lumap_core::smart_home::InboundHookConfig) {
+    let r = ui
+        .small_button("Copy secret")
+        .on_hover_text("Copies this hook's secret to give to the device or service that calls it");
+    let a11y = format!("Copy secret {}", hook.id);
+    r.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, a11y.clone()));
+    if r.clicked() {
+        ui.ctx().copy_text(hook.secret.clone());
+    }
 }
 
 fn smart_home_advanced_section(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -465,5 +505,40 @@ mod smart_home_ui_tests {
         assert!(editor.project.smart_home.targets.is_empty());
         assert!(editor.undo());
         assert_eq!(editor.project.smart_home.targets.len(), 1);
+    }
+    #[test]
+    fn a_new_inbound_hooks_secret_can_be_copied_to_give_to_the_sender() {
+        let mut editor = Editor::new(demo_project(), None);
+        let copied = {
+            let ed = &mut editor;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 900.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| smart_home_card(ui, ed));
+                });
+            h.run();
+            h.get_by_label("+ Add inbound webhook").click();
+            h.run();
+            h.get_by_label("Copy secret doorbell").click();
+            h.step();
+            let copied = h
+                .output()
+                .platform_output
+                .commands
+                .iter()
+                .find_map(|c| match c {
+                    egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                    _ => None,
+                });
+            copied
+        };
+        let secret = editor.project.smart_home.inbound_hooks[0].secret.clone();
+        assert!(!secret.is_empty());
+        assert_eq!(copied.as_deref(), Some(secret.as_str()));
     }
 }

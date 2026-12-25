@@ -61,6 +61,26 @@ impl Editor {
         zone.unwrap_or_default().hour_at(utc)
     }
 
+    /// The hour of the show, for the looks that draw for it: the room clock's time, date and
+    /// today's sunrise and sunset at the show's place (guessed from the time zone until one is
+    /// set), or an hour held on the wall for a photograph. Read once a frame from the clock
+    /// already read here, so a clock held still holds it too, on the March equinox.
+    #[must_use]
+    pub fn show_hour(&self) -> lumap_sources::ShowHour {
+        let (utc, zone) = self.clock_reading();
+        let offset = zone.unwrap_or_default().offset_at(utc.floor() as i64);
+        let place = self
+            .project
+            .ambient
+            .location
+            .unwrap_or_else(|| lumap_core::sun::SunLocation::from_utc_offset(offset));
+        let hour = lumap_sources::ShowHour::at(utc, offset, place);
+        match self.held_hour.filter(|h| self.sources.time() < h.until) {
+            Some(held) => hour.with_seconds(held.hour * 3600.0),
+            None => hour,
+        }
+    }
+
     /// The hour the scene is drawn for: the room's, or UTC's once the system has been asked and
     /// does not say. `None` in the first moments after a start, when it is still being asked:
     /// the wall stays dark rather than show another hour's pieces.
@@ -353,6 +373,27 @@ mod tests {
         e.tick_rule_clock_at(start + 30.0, Some(guess), 30.0);
         e.tick_rule_clock_at(start + 31.0, Some(Zone::fixed(-5 * 3600)), 31.0);
         assert!(nothing_ran(&e));
+    }
+
+    #[test]
+    fn the_looks_are_told_the_hour_of_the_room_and_one_held_for_a_photograph() {
+        let mut e = Editor::new(demo_project(), None);
+        e.fixed_clock_secs = Some(14.5 * 3600.0);
+        let hour = e.show_hour();
+        assert_eq!(hour.seconds, 14.5 * 3600.0);
+        assert_eq!(
+            hour.date,
+            (2026, 3, 20),
+            "a clock held still holds its date"
+        );
+        assert!(hour.daylight().is_some(), "the afternoon of the equinox");
+        e.hold_hour(Some(21.0));
+        let held = e.show_hour();
+        assert_eq!(held.seconds, 21.0 * 3600.0);
+        assert_eq!((held.date, held.sun), (hour.date, hour.sun));
+        assert_eq!(held.daylight(), None);
+        e.hold_hour(None);
+        assert_eq!(e.show_hour(), hour);
     }
 
     #[test]

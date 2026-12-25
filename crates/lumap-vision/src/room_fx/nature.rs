@@ -5,6 +5,7 @@
 //! Every one of them is a fixed-size simulation: its buffers are sized when it is made, from
 //! the frame's size and the scan's fields, and a step or a picture never allocates.
 
+use super::fx_kit::CALLED;
 use super::Lamps;
 use crate::image::{Gray, Rgba};
 use crate::room_fields::RoomFields;
@@ -27,10 +28,18 @@ pub struct Drive<'a> {
     pub audio: f32,
     /// 1 on a beat, dying away, times the show's `audio_react`.
     pub beat: f32,
+    /// The beat itself: 1 the moment it lands, dying away after, whatever the show's
+    /// `audio_react` (0 only when that is 0, or nothing plays). It says *when* something
+    /// happens; `beat` says how big it is. [`CALLED`] on the frame somebody asked for the big
+    /// moment. Read it through [`Drive::hit`].
+    pub raw_beat: f32,
     /// How strong the effect is (the show's `intensity`).
     pub intensity: f32,
     /// Keeps the effect off what the scan marked to keep dark.
     pub respect_clutter: bool,
+    /// Seconds since the last frame on the clock on the wall, whatever the show's speed for the
+    /// effect: what follows real people goes by this. `None` where the two are the same.
+    pub real_dt: Option<f32>,
 }
 
 impl<'a> Drive<'a> {
@@ -44,9 +53,22 @@ impl<'a> Drive<'a> {
             trigger: 0.0,
             audio: 0.0,
             beat: 0.0,
+            raw_beat: 0.0,
             intensity,
             respect_clutter: true,
+            real_dt: None,
         }
+    }
+
+    /// How freshly a beat landed, 0 to 1: what a big moment waits for (`hit() > 0.6`). The
+    /// raw beat, or the sized one where that is all a caller gives. On the one frame somebody
+    /// asked for the big moment it is [`CALLED`], a little over 1.
+    #[must_use]
+    pub fn hit(&self) -> f32 {
+        if self.raw_beat > 1.0 {
+            return CALLED;
+        }
+        share(self.raw_beat).max(share(self.beat))
     }
 
     /// The intensity as a share, 0 to 1 (not-a-number reads as 0).
@@ -222,6 +244,7 @@ pub(crate) mod fixture {
             photo: &Rgba::new(0, 0),
             blur: None,
             projector_per_px: 1.0,
+            reach: None,
         })
     }
 

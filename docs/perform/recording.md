@@ -1,72 +1,112 @@
 ---
-updated: 2026-12-15
-related: [beat-cut.md, ../rig/camera.md]
+updated: 2026-12-22
+related: [beat-cut.md, setlists.md, ../rig/camera.md, ../rig/several-cameras.md]
 ---
 # Record the show
 
 Film the wall through the camera, with the music, and cut the film to the beat.
 
-*Record now* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
-the wall through the show's camera into a video file that every phone and computer plays: 30
-pictures a second, the camera's own size up to 1920x1080, **with the show's music** when music
-played. *Record by itself*, there and in Settings, chooses
-which shows are recorded without being asked: *Never*, *Ticked in the setlist* (the shows
-with *Record this show* ticked in the **Setlist**) or *Every live show* (from going live
-until the show ends, a whole playlist as one film; the check before going live then holds the
-camera open and says whether it is ready). While it records, a **REC** pill with
-the running time is in the top bar and on the show-mode screen.
+## Before you start
 
-- **Only where the projectors show.** With a scan, the film is cut to the part of the
-  camera's picture where the projectors show: around the visible surfaces as the scan places
-  them in the camera's view (the projectors' light alone when no surface is mapped, which
-  also takes in what spills onto the floor), with a little room round it, at the camera
-  picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
-  camera when the camera has moved since the scan. Without a scan, or when the projection
-  fills the picture anyway, the whole picture is recorded. For a recording made before this,
-  `lumap crop-recording "<video>" <show>.lumap.toml` writes `<name> - cropped.mp4` beside it,
-  cut the same way, and leaves the recording as it was.
-- **Where the files go.** `recordings` beside the show file, named `<show> - take 01.mp4`,
-  `take 02` and so on. A show that is not saved yet records to `lumap` in your Videos folder.
-  *Recordings folder* in Settings chooses another place for every show.
-- **The camera is the one the show uses.** Scans, camera content and the recording share one
-  picture; a recording never opens the camera a second time. The film starts with the first
-  picture of the room: while a phone is still connecting the pill says *waiting for the camera*.
-  If the camera drops out or a phone locks itself, the film runs on with the last picture (or
-  the phone's own sign) until the camera is back, and the result says for how long there was no
-  picture.
-- **A camera that runs behind.** What a phone shows is what the wall showed a moment ago, so
-  after you stop, the recording goes on for that camera's delay and a second more
-  (two and a half seconds when it was never measured, ten at most). The end of the show is in
-  the film.
-- **The music is added when the recording stops.** The camera films without sound. While it
-  records, lumap notes when the show's music starts, stops and moves, and when the film is
-  written it lays the same songs under the pictures from their own files, in the order and
-  with the crossfades the show played, silent where nothing played. The pictures are not
-  encoded again. Sound and picture agree: the music sits as late in the film as the camera's
-  pictures are. Each camera's delay is kept on this computer, from its last scan or the last sync
-  flash it filmed, and each camera's film uses its own. The pill says *adding the music* meanwhile;
-  for a long show that takes some seconds. The file gets its sound under the same name only
-  once the new file is complete. If the music cannot be added (a song file that has gone, a
-  full disk), the silent video is kept and the result says why. A recording made while no
-  music played is left exactly as it was filmed. Only the show's own music is recorded, not
-  the room.
-- **Films from several cameras can be lined up.** The **sync flash** is half a second of light from
-  the projectors at the start of each take. lumap looks for it in every film and lines them up by
-  it. Once the show has more than one camera, tick *Flash the projectors to line the cameras up* on
-  the Recording card. It never flashes while a show runs. Choose the cameras under *Other cameras that
-  film each take:* before you start; while a recording runs the choice is fixed.
-- **It cannot hurt the show.** The film is written by a thread of its own. When the computer is
-  too busy to keep up, pictures are left out of the film and the result says how much is
-  missing; the show is not slowed.
-- **Disks.** A recording does not start with less than 500 MB free, warns under 2 GB and stops
-  itself before the disk is full. If its folder stops taking the file (disk full, drive pulled,
-  a 4 GB limit), it goes on once in your Videos folder and says where.
-- **Whatever happens, the file plays.** While it records the file is `... .recording.mp4`, and
-  it plays as it is after a crash, a power cut or a forced quit, up to its last two seconds.
-  The next recording in that folder finishes such leftovers into ordinary `.mp4` files.
-  Closing lumap while it records waits for the file, for up to fifteen seconds, and for the
-  music to be added, for up to two minutes; after that the video stays silent.
-- A recording started by hand runs until you stop it, also after the show ends. Opening or
-  starting another show ends it. Updates never install while one is being written.
-- It needs ffmpeg (the Windows installer brings it; see *Where ffmpeg comes from*). lumap uses
-  the fastest way of writing the film that works on this computer.
+- A [camera](../rig/camera.md) that sees the wall.
+- ffmpeg, which the Windows installer brings. See
+  [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from).
+- **Perform** open, with **Cue list** chosen at the top left. The **Recording** card is there.
+
+## Try a picture first
+
+A camera in a dark room takes in so much light that a bright wall comes out white. Check it once:
+
+1. Before you go live, put the brightest part of your show on the wall.
+2. Press **Test shot** on the **Recording** card. It shows what the film would look like.
+3. If it says that the wall is burnt out, press **Set the camera for the film**. lumap turns the camera down until the
+   colours are back, and holds it there whenever it films.
+
+**Leave the camera as it is** ends that. If lumap cannot set your camera, the card says what else helps:
+
+- On a phone, press and hold on the wall in the camera app until its light locks. Then slide your finger down.
+- **Open the camera's settings** opens the window of a webcam's own driver.
+- **Turn Master down to 80 %** makes the wall itself less bright.
+
+## Record now
+
+1. Press **Record now**, or `R`.
+2. Press **Stop recording** when you are done. With the key in a live show, press `R` twice.
+
+You should see a **REC** pill with the time while it films. The film goes into a folder named `recordings` beside
+the show, as `<show> - take 01.mp4`. **Open recordings folder** shows it.
+
+The film has the songs from your show in it, but not the sound of the room. They are added when you stop, which can take
+a moment. With a scan, the film shows only the part of the picture where the projectors are.
+
+A recording you start by hand goes on after the show ends, until you stop it. Opening another show ends it.
+
+A controller can start and stop it too, at one press, also during a show. See
+[OSC addresses](../reference/osc.md).
+
+## Record every show by itself
+
+Choose under "Record every show by itself" on the card:
+
+| Choice | What is filmed |
+|---|---|
+| *Never* | Nothing, unless you press **Record now** |
+| *Ticked in the setlist* | The shows with **Record this show** ticked in the [Setlist](setlists.md) |
+| *Every live show* | Every show, from going live until it ends |
+
+If there is no camera when the show starts, the pill says *REC waiting: no camera*. The film starts when one comes.
+**Stop waiting** gives it up.
+
+## Film with several cameras
+
+1. Add the cameras in **Rig**. See [Several cameras](../rig/several-cameras.md).
+2. On the **Recording** card, tick them under "Other cameras that film each take:".
+3. Tick **Flash the projectors to line the cameras up**.
+4. Press **Record now**.
+
+Each camera makes a film of its own. The **sync flash** is half a second of light from the projectors at the start of the
+take. lumap finds it in every film and lines them up by it. It never flashes while a show runs, or while **Blackout**
+is on.
+
+An action camera with a card in it has a button of its own, "Pull 1080p SD card clip from" and its name. It copies the
+newest film off the card.
+
+**Warning:** that ends the camera's live picture until you take its battery out and put it back. Do it when you are done
+filming.
+
+## When the pill turns amber
+
+Something is wrong, and you can still fix it. Point at the pill to see what helps. The film runs on meanwhile.
+
+| It says | What it means |
+|---|---|
+| *no picture* | The camera is off, black, or the phone locked itself |
+| *picture stuck* | The camera sends the same picture again and again |
+| *picture jerky* | Few pictures come: fewer than eight a second |
+| *not the wall* | The camera does not see what the projectors light |
+| *burnt out* | Much of the wall is pure white. Press **Set the camera for the film** |
+| *disk filling up* | Less than 2 GB is left |
+
+When the film is done, the card says what was wrong and where in the film to look.
+
+## If it goes wrong
+
+- **It will not start.** The disk needs 500 MB free, and lumap needs ffmpeg and a camera.
+- **The disk is full or was pulled out.** lumap goes on once in the next folder it may use, such as your Videos folder, and says
+  where.
+- **The film is silent.** No song played, or the music could not be added. The card says why.
+- **Pieces are missing.** The computer was too busy. lumap leaves pictures out of the film and never slows the show.
+- **lumap or the computer stopped.** The file still plays, up to its last seconds. The next recording in that folder
+  tidies it up.
+
+## How it works
+
+- A film has 30 pictures a second, at 1280x720. A webcam that sends 1920x1080 nearly as fast is filmed at that size. The
+  first test shot tries it, never with a phone's camera app or an action camera over Wi-Fi.
+- A camera shows the wall a moment late. So the film goes on for that long after you stop, ten seconds at most, and
+  the music is laid as late as the pictures.
+- A show that was never saved records into a folder named `lumap` in your Videos folder. **Recordings folder** in Settings
+  chooses another place for every show.
+- Closing lumap waits for the film, up to 15 seconds, and for its music, up to two minutes.
+- `lumap crop-recording "<video>" <show>.lumap.toml` cuts an older film to the part where the projectors show, into a new
+  file.

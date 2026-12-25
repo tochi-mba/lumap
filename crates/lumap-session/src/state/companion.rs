@@ -72,8 +72,10 @@ pub struct CompanionRuntime {
     pub last_sdk_export: Option<PathBuf>,
     /// Last time the remote `view.png` buffer was rendered.
     pub last_view_png_at: Option<Instant>,
-    /// Latest encoded PNG bytes for `GET /api/companion/view.png`.
-    pub cached_remote_view_png: Option<Vec<u8>>,
+    /// Bumped when the published `view.png` is withdrawn: a picture still being drawn is dropped.
+    pub view_epoch: Arc<std::sync::atomic::AtomicU64>,
+    /// Until when the live camera's picture may leave: a person's words went to an outside AI.
+    pub(super) camera_view_until: Option<Instant>,
     /// Rolling buffer of non-presence companion events for `GET /api/companion/events`.
     pub events: VecDeque<CompanionEvent>,
     /// Separate rolling buffer for presence enter/leave events so flickering readings never evict messages.
@@ -157,7 +159,8 @@ impl Default for CompanionRuntime {
             map_stamp: None,
             last_sdk_export: None,
             last_view_png_at: None,
-            cached_remote_view_png: None,
+            view_epoch: Arc::default(),
+            camera_view_until: None,
             events: VecDeque::new(),
             presence_events: VecDeque::new(),
             next_event_seq: 1,
@@ -551,14 +554,9 @@ impl Editor {
         let before = self.project.companion.clone();
         let mut after = before.clone();
         f(&mut after);
-        after.screen_size[0] = clean_f32(after.screen_size[0], 0.08, 0.65, 0.24);
-        after.screen_size[1] = clean_f32(after.screen_size[1], 0.08, 0.65, 0.24);
-        after.max_blur_px = clean_f32(after.max_blur_px, 2.0, 64.0, 12.0);
-        after.min_light = clean_f32(after.min_light, 0.05, 0.90, 0.35);
-        after.move_speed = clean_f32(after.move_speed, 0.2, 6.0, 1.6);
-        after.home[0] = clean_f32(after.home[0], 0.05, 0.95, 0.5);
-        after.home[1] = clean_f32(after.home[1], 0.05, 0.95, 0.45);
-        after.idle_sleep_seconds = clean_f32(after.idle_sleep_seconds, 0.0, 3600.0, 0.0);
+        for (_, v, lo, hi, default) in after.numbers_mut() {
+            *v = clean_f32(*v, lo, hi, default);
+        }
         if after == before {
             if commit {
                 self.history.commit();
@@ -570,6 +568,7 @@ impl Editor {
             "Edit companion settings",
             Box::new(super::companion_view::SetCompanion { before, after }),
         );
+        self.keep_consents();
         if commit {
             self.history.commit();
         }
@@ -581,13 +580,7 @@ impl Editor {
         if !self.project.companion.enabled || !self.project.companion.speak_audio {
             self.companion.voice.stop();
         }
-        if (!self.project.companion.enabled || !self.project.companion.vision.enabled)
-            && self.remote.is_some()
-        {
-            if let Some(r) = &self.remote {
-                r.publish_companion_view(None);
-            }
-        }
+        self.withdraw_companion_view_unless_allowed(Instant::now());
         self.sync_companion_source();
         self.rebuild_companion_safe_map();
         if let Some(map) = &self.companion.safe_map {

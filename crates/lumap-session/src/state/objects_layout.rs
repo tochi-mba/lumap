@@ -1,16 +1,24 @@
-//! Surface edge snapping, leveling, projector display placement, and drag-and-drop file ingest.
+//! Surface edge snapping, leveling, projector display placement, and what a file becomes in a show.
 
 use super::{source_kind_for, Editor, Selection};
+use crate::scan::surface::EdgeSnap;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{Crop, Output, Source, SourceKind, Surface, TestPattern};
+use lumap_core::project::{Crop, Fit, Output, Project, Source, SourceKind, Surface, TestPattern};
 use lumap_core::warp::{Quad, WarpKind};
-use lumap_core::words::count;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 impl Editor {
-    /// Snaps a quad surface's four sides onto the strongest edges seen in its projector's scan.
-    pub fn snap_surface_to_edges(&mut self, id: &str, reach: f64) -> Result<[[f64; 2]; 4], String> {
+    /// Puts each side of a four-corner surface on the edge its projector's scan shows for it,
+    /// as one undo step, and says which sides it left alone and why. A surface that is on its
+    /// edges already is good news and changes nothing; one where the scan tells of no side is
+    /// an error with the reason. `reach` is in camera pixels; without one it is as far as a
+    /// hand slips.
+    pub fn snap_surface_to_edges(
+        &mut self,
+        id: &str,
+        reach: Option<f64>,
+    ) -> Result<EdgeSnap, String> {
         if self.show_mode {
             return Err("Leave show mode to change the surfaces.".into());
         }
@@ -19,24 +27,41 @@ impl Editor {
             .surface(id)
             .cloned()
             .ok_or_else(|| format!("No surface {id}."))?;
+        if surface.locked {
+            return Err(format!("{id} is locked. Unlock it to snap it to edges."));
+        }
+        if matches!(surface.warp, WarpKind::Bezier(_)) {
+            return Err(format!(
+                "{id} is curved: only four-corner surfaces snap to edges."
+            ));
+        }
+        if self.draws_the_room(&surface) {
+            return Err(format!(
+                "{id} draws the whole room, so its corners do nothing."
+            ));
+        }
         let scan = self
             .scans
             .get(&surface.output)
             .ok_or_else(|| format!("{} has no room scan yet.", surface.output))?;
-        let corners = crate::scan::surface::snap_surface_to_edges(&scan, &surface, reach)
-            .ok_or_else(|| format!("No strong edges found near {id}."))?;
-        let quad = Quad {
-            corners: corners.map(|[x, y]| Vec2::new(x, y)),
-        };
-        let target = id.to_string();
-        self.edit(move |p| {
-            if let Some(s) = p.surface_mut(&target) {
-                s.warp = WarpKind::Quad(quad);
-            }
-        });
-        self.history.name_top(format!("Snap {id} to edges"));
-        self.status = format!("Snapped {id} to scanned edges");
-        Ok(corners)
+        let snap = crate::scan::surface::snap_surface_to_edges(&scan, &surface, reach)
+            .ok_or_else(|| format!("The scan of {} cannot place {id}.", surface.output))?;
+        if snap.moved() + snap.right() == 0 {
+            return Err(format!("{id}: {}", snap.words()));
+        }
+        if snap.moved() > 0 {
+            let quad = Quad {
+                corners: snap.corners.map(|[x, y]| Vec2::new(x, y)),
+            };
+            let target = id.to_string();
+            self.edit_named(format!("Snap {id} to edges"), move |p| {
+                if let Some(s) = p.surface_mut(&target) {
+                    s.warp = WarpKind::Quad(quad);
+                }
+            });
+        }
+        self.status = format!("{id}: {}", snap.words());
+        Ok(snap)
     }
 
     /// Squares a quad surface to real horizontal and vertical on the wall from its projector's scan.
@@ -104,6 +129,8 @@ impl Editor {
         });
         self.edit_named(label, move |p| {
             if let Some(o) = p.output_mut(&id) {
+                // The display it was on is behind it: what is remembered of that one goes.
+                o.display = None;
                 match target {
                     Some((placement, w, h)) => {
                         o.placement = Some(placement);
@@ -162,9 +189,13 @@ impl Editor {
             .iter()
             .enumerate()
             .filter(|&(i, _)| Some(i) != skip_idx)
+            .filter(|(_, m)| !self.screens.displays.is_virtual(&m.name))
             .map(|(_, m)| (m.name.clone(), m.x, m.y, m.width, m.height))
             .collect();
         if chosen.is_empty() {
+            self.status = "There is no display for a projector. Plug one in and set Windows to \
+                           Extend (Win+P)."
+                .into();
             return ids;
         }
         let ok = self.edit_named("Set up projectors", |p| {
@@ -193,6 +224,7 @@ impl Editor {
                     }),
                     overlay: None,
                     scan: None,
+                    display: None,
                 });
                 p.surfaces.push(Surface {
                     id: surface_id,
@@ -206,6 +238,7 @@ impl Editor {
                     pins: Vec::new(),
                     blend_mode: lumap_core::project::BlendMode::Normal,
                     crop: Crop::default(),
+                    fit: Fit::default(),
                     warp: WarpKind::default(),
                     masks: Vec::new(),
                     locked: false,
@@ -213,6 +246,7 @@ impl Editor {
                     nicknames: Vec::new(),
                     room_edge: None,
                     made_from: None,
+                    guessed: None,
                 });
                 ids.push(id);
             }
@@ -237,93 +271,20 @@ impl Editor {
         self.create_outputs_for_monitors_excluding(monitors, None, skip_primary)
     }
 
-    /// Adds sources for dropped or picked files in one atomic undo step. Images become image
-    /// sources; a surface is added for each on the selected output (or the first output). Returns
-    /// how many were added.
-    pub fn add_files(&mut self, paths: &[PathBuf]) -> usize {
-        let target = match &self.selection {
-            Selection::Output(id) => Some(id.clone()),
-            Selection::Surface { id, .. } => self.project.surface(id).map(|s| s.output.clone()),
-            Selection::None | Selection::Source(_) => {
-                self.project.outputs.first().map(|o| o.id.clone())
-            }
-        };
-        let mut prepared = Vec::new();
-        for path in paths {
-            let Some(kind) = source_kind_for(path) else {
-                self.status = format!("{}: unsupported file type", path.display());
-                continue;
-            };
-            let stem = path
-                .file_stem()
-                .map_or_else(|| "file".into(), |s| s.to_string_lossy().into_owned());
-            let relative = self.relative_path(path);
-            let kind = match kind {
-                SourceKind::Image { .. } => SourceKind::Image { path: relative },
-                SourceKind::Video { playback, .. } => SourceKind::Video {
-                    path: relative,
-                    playback,
-                },
-                SourceKind::Sequence { fps, playback, .. } => SourceKind::Sequence {
-                    path: relative,
-                    fps,
-                    playback,
-                },
-                other => other,
-            };
-            prepared.push((stem, kind));
+    /// The name and the content of a file or folder of frames, with its path as the show keeps
+    /// it; `None` for a kind of file lumap does not show.
+    pub(super) fn content_of(&self, path: &Path) -> Option<(String, SourceKind)> {
+        let mut kind = source_kind_for(path)?;
+        if let SourceKind::Image { path: kept }
+        | SourceKind::Video { path: kept, .. }
+        | SourceKind::Sequence { path: kept, .. } = &mut kind
+        {
+            *kept = self.relative_path(path);
         }
-        if prepared.is_empty() {
-            return 0;
-        }
-        let added = prepared.len();
-        let mut last_sid = None;
-        let ok = self.edit_named(format!("Add {files}", files = count(added, "file")), |p| {
-            for (stem, kind) in prepared {
-                let id = p.fresh_id(&stem);
-                p.sources.push(Source {
-                    id: id.clone(),
-                    kind,
-                });
-                if let Some(output) = &target {
-                    let sid = p.fresh_id(&format!("{id}-surface"));
-                    let z = p.next_z_for_output(output);
-                    p.surfaces.push(Surface {
-                        id: sid.clone(),
-                        output: output.clone(),
-                        source: id,
-                        z,
-                        visible: true,
-                        opacity: 1.0,
-                        level: 1.0,
-                        source_quad: None,
-                        pins: Vec::new(),
-                        blend_mode: lumap_core::project::BlendMode::Normal,
-                        crop: Crop::default(),
-                        warp: WarpKind::default(),
-                        masks: Vec::new(),
-                        locked: false,
-                        face_anchor: None,
-                        nicknames: Vec::new(),
-                        room_edge: None,
-                        made_from: None,
-                    });
-                    p.normalize_surface_order(output);
-                    last_sid = Some(sid);
-                }
-            }
-        });
-        if !ok {
-            return 0;
-        }
-        if let Some(sid) = last_sid {
-            self.selection = Selection::Surface {
-                id: sid,
-                mask: None,
-            };
-        }
-        self.status = format!("Added {added} to the show");
-        added
+        let stem = path
+            .file_stem()
+            .map_or_else(|| "file".into(), |s| s.to_string_lossy().into_owned());
+        Some((stem, kind))
     }
 
     /// Path to store in the project: relative to the project folder when possible.
@@ -336,4 +297,38 @@ impl Editor {
             .to_string_lossy()
             .into_owned()
     }
+}
+
+/// Adds a surface of the shape `warp` that shows source `id` to `output`, over the others there,
+/// and returns its id.
+pub(super) fn surface_for(p: &mut Project, id: &str, output: &str, warp: WarpKind) -> String {
+    let fit = p
+        .source(id)
+        .map_or_else(Fit::default, |s| Fit::for_content(&s.kind));
+    let sid = p.fresh_id(&format!("{id}-surface"));
+    let z = p.next_z_for_output(output);
+    p.surfaces.push(Surface {
+        id: sid.clone(),
+        output: output.to_string(),
+        source: id.to_string(),
+        z,
+        visible: true,
+        opacity: 1.0,
+        level: 1.0,
+        source_quad: None,
+        pins: Vec::new(),
+        blend_mode: lumap_core::project::BlendMode::Normal,
+        crop: Crop::default(),
+        fit,
+        warp,
+        masks: Vec::new(),
+        locked: false,
+        face_anchor: None,
+        nicknames: Vec::new(),
+        room_edge: None,
+        made_from: None,
+        guessed: None,
+    });
+    p.normalize_surface_order(output);
+    sid
 }

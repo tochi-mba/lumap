@@ -403,6 +403,170 @@ fn remote_params(addr: std::net::SocketAddr, token: &str) -> serde_json::Value {
 }
 
 #[test]
+fn the_phone_is_told_which_cue_go_and_back_fade_to_and_whether_anything_runs() {
+    let mut e = editor();
+    e.edit(|p| p.cues.clear());
+    for name in ["Doors", "Flash", "Chorus"] {
+        e.store_cue(name, 0.0);
+    }
+    // The second cue is a hit, which GO and Back pass by.
+    e.edit(|p| p.cues[1].role = Some(lumap_core::cues::CueRole::Hit));
+    e.cues.current = None;
+    let server = RemoteServer::bind(0).unwrap();
+    let tok = server.token().to_string();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    e.remote = Some(server);
+    let go = |e: &mut Editor, now: f64| {
+        e.poll_remote(now);
+        let (_, body) = remote_http(addr, &tok, "GET", "/api/state", "");
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()["go"].clone()
+    };
+    let idle = go(&mut e, 0.0);
+    assert_eq!(
+        (&idle["next"], &idle["back"]),
+        (&0.into(), &serde_json::Value::Null)
+    );
+    assert_eq!(idle["running"], false);
+
+    assert!(e.cue_go_with_countdown(None, 1.0));
+    assert_eq!(go(&mut e, 1.1)["next"], 2);
+    assert!(e.cue_go_with_countdown(None, 60.0));
+    let last = go(&mut e, 60.1);
+    assert_eq!(last["next"], serde_json::Value::Null, "that was the last");
+    assert_eq!(last["back"], 0);
+}
+
+/// A show with three cues and a phone's connection to it: what the page's GO and Back post, and
+/// what lumap tells the page back.
+struct GoRig {
+    e: Editor,
+    addr: std::net::SocketAddr,
+    tok: String,
+}
+
+impl GoRig {
+    fn new() -> Self {
+        let mut e = editor();
+        e.edit(|p| p.cues.clear());
+        for name in ["Doors", "Chorus", "Finale"] {
+            e.store_cue(name, 0.0);
+        }
+        e.cues.current = None;
+        let server = RemoteServer::bind(0).unwrap();
+        let tok = server.token().to_string();
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+        e.remote = Some(server);
+        Self { e, addr, tok }
+    }
+
+    /// The `go` of the state at `now`, and the id of the cue it names.
+    fn told(&mut self, now: f64) -> (serde_json::Value, String) {
+        self.e.poll_remote(now);
+        let (_, body) = remote_http(self.addr, &self.tok, "GET", "/api/state", "");
+        let state: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let next = state["go"]["next"].as_u64();
+        let id = next.map_or_else(String::new, |i| {
+            let i = usize::try_from(i).unwrap();
+            state["cues"][i]["id"].as_str().unwrap().to_string()
+        });
+        (state["go"].clone(), id)
+    }
+
+    /// Posts `body` to `path` and runs what the server made of it, as the frame would.
+    fn press(&mut self, path: &str, body: &str, now: f64) -> Vec<Result<bool, String>> {
+        let (status, said) = remote_http(self.addr, &self.tok, "POST", path, body);
+        assert_eq!(status, 200, "{said}");
+        let asked = self.e.remote.as_ref().unwrap().drain();
+        let run = |c| self.e.run_remote_command(c, now);
+        asked.into_iter().map(run).collect()
+    }
+
+    fn go(&mut self, expect: &str, skips: bool, now: f64) -> Result<bool, String> {
+        let body = format!(r#"{{"expect":"{expect}","skips":{skips}}}"#);
+        self.press("/api/cue/go", &body, now).remove(0)
+    }
+}
+
+#[test]
+fn during_the_countdown_the_phone_is_told_the_cue_go_runs_and_that_it_skips() {
+    let mut rig = GoRig::new();
+    rig.e.edit(|p| {
+        p.countdown.enabled = true;
+        p.countdown.seconds = 5.0;
+    });
+    let (idle, doors) = rig.told(0.0);
+    assert_eq!(idle["countdown"], serde_json::Value::Null);
+    rig.go(&doors, false, 1.0).unwrap();
+
+    // Another phone pressed the same GO at the same moment: it must not skip the countdown.
+    let why = rig.go(&doors, false, 1.0).unwrap_err();
+    assert!(why.contains("countdown to Doors"), "{why}");
+    assert!(rig.e.countdown.is_some());
+    assert_eq!(rig.e.cues.current, None);
+
+    // The cue it waits for is what GO runs, whatever would be next without it.
+    rig.e.countdown.as_mut().unwrap().target_cue = 1;
+    let (go, id) = rig.told(2.0);
+    assert_eq!((&go["next"], &go["countdown"]), (&1.into(), &4.into()));
+    rig.go(&id, true, 2.5).unwrap();
+    assert_eq!(rig.e.cues.current, Some(1));
+    assert!(rig.e.countdown.is_none());
+}
+
+#[test]
+fn two_phones_that_press_the_same_go_run_one_cue() {
+    let mut rig = GoRig::new();
+    let (_, doors) = rig.told(0.0);
+    rig.go(&doors, false, 1.0).unwrap();
+    let why = rig.go(&doors, false, 1.1).unwrap_err();
+    assert!(why.contains("Chorus"), "it says what is next now: {why}");
+    assert_eq!(rig.e.cues.current, Some(0));
+    // A script, or a page from before, names no cue and works as ever.
+    assert_eq!(rig.press("/api/cue/go", "{}", 5.0), [Ok(true)]);
+    assert_eq!(rig.e.cues.current, Some(1));
+}
+
+#[test]
+fn a_list_reordered_under_the_thumb_runs_nothing_for_go_or_back() {
+    let mut rig = GoRig::new();
+    rig.go(&rig.e.project.cues[0].id.clone(), false, 1.0)
+        .unwrap();
+    let (_, chorus) = rig.told(2.0);
+    // The same place in the list, another cue.
+    rig.e.edit(|p| p.cues.swap(1, 2));
+    let why = rig.go(&chorus, false, 3.0).unwrap_err();
+    assert!(why.contains("Finale"), "{why}");
+    assert_eq!(rig.e.cues.current, Some(0));
+
+    let finale = rig.e.project.cues[1].id.clone();
+    rig.go(&finale, false, 4.0).unwrap();
+    let back = |rig: &mut GoRig, id: &str, now: f64| {
+        let body = format!(r#"{{"expect":"{id}"}}"#);
+        rig.press("/api/cue/back", &body, now).remove(0)
+    };
+    let doors = rig.e.project.cues[0].id.clone();
+    let why = back(&mut rig, &chorus, 5.0).unwrap_err();
+    assert!(why.contains("Doors"), "{why}");
+    assert_eq!(rig.e.cues.current, Some(1));
+    back(&mut rig, &doors, 6.0).unwrap();
+    assert_eq!(rig.e.cues.current, Some(0));
+    let why = back(&mut rig, &doors, 6.1).unwrap_err();
+    assert!(why.contains("no cue before"), "{why}");
+}
+
+#[test]
+fn the_go_guard_still_holds_a_go_that_names_its_cue() {
+    let mut rig = GoRig::new();
+    rig.e.edit(|p| p.go_guard = 2.0);
+    let (_, doors) = rig.told(0.0);
+    rig.go(&doors, false, 1.0).unwrap();
+    let (_, chorus) = rig.told(1.5);
+    let why = rig.go(&chorus, false, 1.6).unwrap_err();
+    assert!(why.contains("GO guard"), "{why}");
+    assert_eq!(rig.e.cues.current, Some(0));
+}
+
+#[test]
 fn the_phone_sees_blackout_and_master_and_sets_the_lamp_colour_in_one() {
     let mut e = editor();
     let server = RemoteServer::bind(0).unwrap();
@@ -489,7 +653,7 @@ fn every_role_has_a_link_of_its_own_and_is_held_to_it() {
     let port = server.addr().port();
     let tokens: Vec<(RemoteRole, String)> = RemoteRole::ALL
         .into_iter()
-        .map(|role| (role, server.role_token(role).to_string()))
+        .map(|role| (role, server.role_token(role)))
         .collect();
     let token = |role: RemoteRole| {
         let found = tokens.iter().find(|(r, _)| *r == role).unwrap();
@@ -604,7 +768,7 @@ fn the_link_is_https_while_the_secure_door_is_open_and_the_plain_one_stands_by()
     let door = secure(&e).unwrap().port();
     assert_ne!(door, plain);
     for role in RemoteRole::ALL {
-        let token = e.remote.as_ref().unwrap().role_token(role).to_string();
+        let token = e.remote.as_ref().unwrap().role_token(role);
         let main = e.remote_role_url(role).unwrap();
         let spare = e.remote_plain_role_url(role).unwrap();
         assert!(main.starts_with(&format!("https://127.0.0.1:{door}/?token={token}")));

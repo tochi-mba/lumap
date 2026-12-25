@@ -32,6 +32,20 @@ struct Room {
 const WIDTH: u32 = 128;
 const HEIGHT: u32 = 72;
 
+/// One pixel of the made-up camera, as far as it is the same in every picture.
+struct Place {
+    x: f64,
+    y: f64,
+    /// The room's own light here.
+    unlit: f64,
+    /// How much each square of the patchwork throws here.
+    shares: [f64; SQUARES],
+    /// The square that lands here, if the projection does.
+    square: Option<usize>,
+    /// How much of that square's light the wall gives back here.
+    paint: f64,
+}
+
 fn quad(l: f64, t: f64, r: f64, b: f64) -> [Vec2; 4] {
     [
         Vec2::new(l, t),
@@ -70,37 +84,59 @@ impl Room {
         }
     }
 
-    /// The light of every pixel `at` seconds, beside its noise.
-    fn pixel(
-        &self,
-        map: Option<&Homography>,
-        lit: &[f64; SQUARES],
-        (x, y): (f64, f64),
-        at: f64,
-    ) -> f64 {
-        let mut v = self.base * (0.7 + 0.3 * (x * 9.0).sin() * (y * 7.0).cos());
+    /// What of every pixel's light stays the same from picture to picture, in rows: worked out
+    /// once for the room, as each picture then only has to add up what changes.
+    fn places(&self) -> Vec<Place> {
+        let map = self.wall.map(|w| Homography::unit_square_to(w).unwrap());
+        (0..WIDTH * HEIGHT)
+            .map(|i| {
+                let x = (f64::from(i % WIDTH) + 0.5) / f64::from(WIDTH);
+                let y = (f64::from(i / WIDTH) + 0.5) / f64::from(HEIGHT);
+                // Nearer squares throw a little more: the swap shows faintly, one side against
+                // the other.
+                let shares = std::array::from_fn(|i| {
+                    let (cx, cy) = (
+                        ((i % COLS) as f64 + 0.5) / COLS as f64 - 0.5,
+                        ((i / COLS) as f64 + 0.5) / ROWS as f64 - 0.5,
+                    );
+                    1.0 + 0.8 * (cx * (x - 0.5) + cy * (y - 0.5)) * 4.0
+                });
+                let square = map
+                    .as_ref()
+                    .and_then(|m| m.unmap(Vec2::new(x, y)))
+                    .filter(|p| {
+                        let inside = (0.0..1.0).contains(&p.x) && (0.0..1.0).contains(&p.y);
+                        let hidden = self
+                            .hidden
+                            .is_some_and(|h| p.x > h[0] && p.x < h[2] && p.y > h[1] && p.y < h[3]);
+                        inside && !hidden
+                    })
+                    .map(|p| (p.y * ROWS as f64) as usize * COLS + (p.x * COLS as f64) as usize);
+                Place {
+                    x,
+                    y,
+                    unlit: self.base * (0.7 + 0.3 * (x * 9.0).sin() * (y * 7.0).cos()),
+                    shares,
+                    square,
+                    paint: 0.8 + 0.2 * (x * 23.0).sin(),
+                }
+            })
+            .collect()
+    }
+
+    /// The light of the pixel at `place`, `at` seconds, beside its noise.
+    fn pixel(&self, place: &Place, lit: &[f64; SQUARES], at: f64) -> f64 {
+        let (x, y) = (place.x, place.y);
+        let mut v = place.unlit;
         if self.thrown > 0.0 {
-            // Nearer squares throw a little more: the swap shows faintly, one side against the
-            // other.
             let mut sum = 0.0;
-            for (i, s) in lit.iter().enumerate() {
-                let (cx, cy) = (
-                    ((i % COLS) as f64 + 0.5) / COLS as f64 - 0.5,
-                    ((i / COLS) as f64 + 0.5) / ROWS as f64 - 0.5,
-                );
-                sum += s * (1.0 + 0.8 * (cx * (x - 0.5) + cy * (y - 0.5)) * 4.0);
+            for (s, share) in lit.iter().zip(&place.shares) {
+                sum += s * share;
             }
             v += self.thrown * sum / SQUARES as f64;
         }
-        if let Some(p) = map.and_then(|m| m.unmap(Vec2::new(x, y))) {
-            let inside = (0.0..1.0).contains(&p.x) && (0.0..1.0).contains(&p.y);
-            let hidden = self
-                .hidden
-                .is_some_and(|h| p.x > h[0] && p.x < h[2] && p.y > h[1] && p.y < h[3]);
-            if inside && !hidden {
-                let square = (p.y * ROWS as f64) as usize * COLS + (p.x * COLS as f64) as usize;
-                v += self.light * lit[square] * (0.8 + 0.2 * (x * 23.0).sin());
-            }
+        if let Some(square) = place.square {
+            v += self.light * lit[square] * place.paint;
         }
         if self.television && (0.05..0.3).contains(&x) && (0.5..0.8).contains(&y) {
             let cut = (at * 0.7).floor() + (x * 20.0).floor() * 3.0;
@@ -123,7 +159,7 @@ impl Room {
         let patchwork = Patchwork::for_output(self.output);
         let mut judge = Judge::new(patchwork);
         let mut rng = Rng::new(seed);
-        let map = self.wall.map(|w| Homography::unit_square_to(w).unwrap());
+        let places = self.places();
         let mut asked = 0.0;
         for n in 0..(seconds * 15.0) as u32 {
             let at = f64::from(n) / 15.0 + rng.range(0.0, 0.02);
@@ -138,17 +174,11 @@ impl Room {
                 *l = if shown { f64::midpoint(1.0, s) } else { 0.0 };
             }
             let mut rgba = Vec::with_capacity((WIDTH * HEIGHT * 4) as usize);
-            for y in 0..HEIGHT {
-                for x in 0..WIDTH {
-                    let p = (
-                        (f64::from(x) + 0.5) / f64::from(WIDTH),
-                        (f64::from(y) + 0.5) / f64::from(HEIGHT),
-                    );
-                    let grain = rng.range(-1.0, 1.0) + rng.range(-1.0, 1.0);
-                    let v = self.pixel(map.as_ref(), &lit, p, at) + grain * self.noise;
-                    let v = v.round().clamp(0.0, 255.0) as u8;
-                    rgba.extend_from_slice(&[v, v, v, 255]);
-                }
+            for place in &places {
+                let grain = rng.range(-1.0, 1.0) + rng.range(-1.0, 1.0);
+                let v = self.pixel(place, &lit, at) + grain * self.noise;
+                let v = v.round().clamp(0.0, 255.0) as u8;
+                rgba.extend_from_slice(&[v, v, v, 255]);
             }
             judge.push((WIDTH, HEIGHT), &rgba, at);
             if at - asked >= 0.5 {
@@ -448,24 +478,44 @@ fn elsewhere(rng: &mut Rng) -> Room {
     }
 }
 
-fn never_a_false_yes(runs: u64) {
+/// Rooms number `runs` of the made-up ones: always the same rooms, whichever part asks.
+fn never_a_false_yes(runs: std::ops::Range<u64>) {
     let mut rng = Rng::new(99);
-    for run in 0..runs {
+    for run in 0..runs.end {
         let room = elsewhere(&mut rng);
+        if !runs.contains(&run) {
+            continue;
+        }
         let said = room.says(run + 1000);
         assert!(!said.sees(), "run {run}: {said:?}");
     }
 }
 
+// Forty rooms, in parts that run beside each other.
 #[test]
-fn a_camera_turned_away_is_never_told_that_it_sees_the_wall() {
-    never_a_false_yes(40);
+fn a_camera_turned_away_is_never_told_that_it_sees_the_wall_part_1() {
+    never_a_false_yes(0..10);
+}
+
+#[test]
+fn a_camera_turned_away_is_never_told_that_it_sees_the_wall_part_2() {
+    never_a_false_yes(10..20);
+}
+
+#[test]
+fn a_camera_turned_away_is_never_told_that_it_sees_the_wall_part_3() {
+    never_a_false_yes(20..30);
+}
+
+#[test]
+fn a_camera_turned_away_is_never_told_that_it_sees_the_wall_part_4() {
+    never_a_false_yes(30..40);
 }
 
 #[test]
 #[ignore = "ten thousand made-up rooms take an hour; run it after a change to the limits"]
 fn ten_thousand_rooms_without_a_false_yes() {
-    never_a_false_yes(10_000);
+    never_a_false_yes(0..10_000);
 }
 
 #[test]

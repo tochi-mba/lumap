@@ -7,7 +7,7 @@ use super::super::super::scan::{Pair, Phase, Progress, ScanSession, Stage};
 use super::spoken;
 use crate::theme::{INK, LINE, LIVE, MUTED, RAISED, SIGNAL, TEXT};
 use eframe::egui::{self, Rect, RichText, Stroke};
-use lumap_vision::framing::Light;
+use lumap_vision::framing::{Framing, Light};
 use lumap_vision::graycode::{Axis, PatternFrame};
 use std::time::Duration;
 
@@ -52,6 +52,9 @@ fn pixels(v: f64) -> String {
 
 /// What the scan knows so far, in one line.
 fn headline_text(session: &ScanSession) -> String {
+    if let Some(setting) = session.camera_setting() {
+        return setting.into();
+    }
     match session
         .preview()
         .and_then(lumap_session::scan::preview::Preview::precision)
@@ -145,8 +148,18 @@ fn rung_text(rung: Rung) -> String {
                      ones.",
                 );
             }
-            if pair.reshot {
-                text.push_str(" Photographed twice: a late camera frame spoiled the first try.");
+            match (pair.reshot, pair.repeat_reason) {
+                (true, Some(why)) => {
+                    text.push_str(" Photographed twice: the first try was spoiled (");
+                    text.push_str(why.words());
+                    text.push_str(").");
+                }
+                (true, None) => {
+                    text.push_str(
+                        " Photographed twice: a late camera frame spoiled the first try.",
+                    );
+                }
+                (false, _) => {}
             }
             text
         }
@@ -374,29 +387,62 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
             crate::theme::PillTone::Neutral
         };
         crate::theme::pill_tone(ui, light, tone).on_hover_text(why);
-        crate::theme::pill_tone(
+        let far = framing.far();
+        let fills = crate::theme::pill_tone(
             ui,
             &format!(
                 "fills {:.0}% of the camera's view",
                 framing.coverage * 100.0
             ),
-            crate::theme::PillTone::Neutral,
+            if far.is_some() {
+                crate::theme::PillTone::Warning
+            } else {
+                crate::theme::PillTone::Neutral
+            },
         );
+        if let Some(far) = far {
+            fills.on_hover_text(far);
+        }
+        if let Some(bars) = framing.bars() {
+            crate::theme::pill_tone(ui, "black bars", crate::theme::PillTone::Warning)
+                .on_hover_text(bars);
+        }
+        if session.dimmed() {
+            crate::theme::pill_tone(ui, "light turned down", crate::theme::PillTone::Neutral)
+                .on_hover_text(DIMMED);
+        }
+        super::tape_ui::pill(ui, session);
         if reshot > 0 {
             crate::theme::pill_tone(
                 ui,
                 &format!("{reshot} re-shot"),
                 crate::theme::PillTone::Warning,
             )
-            .on_hover_text("Stripe pairs photographed twice, because a camera frame arrived late.");
+            .on_hover_text(
+                "Stripe pairs photographed again at once, because a late camera frame, a \
+                 person in the light, a nudged camera or a change in the room's light spoiled \
+                 the first try.",
+            );
         }
     });
 }
+
+/// Said while the projector shows white and stripes at a lower level.
+const DIMMED: &str = "The wall came out pure white in the camera's photo, so lumap turned its own \
+                      light down and looks again. The room going darker is meant. Keep the camera \
+                      still.";
 
 /// What to do, or what the scan is waiting for, in a sentence.
 fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
     if progress.phase != Phase::Showing {
         return None;
+    }
+    if session.camera_setting().is_some() {
+        return Some(
+            "lumap finds the focus and exposure that suit this wall. The camera gets its own \
+             settings back after the scan."
+                .into(),
+        );
     }
     if session.camera_starting() {
         return Some(match session.camera_problem() {
@@ -418,6 +464,18 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
                 .into(),
         );
     }
+    if let Some(why) = session.retaking() {
+        return Some(why.retake_note());
+    }
+    if session.dimmed() && progress.frame < 2 {
+        return Some(DIMMED.into());
+    }
+    if let Some(far) = session.framing().and_then(Framing::far) {
+        return Some(format!(
+            "{far} This scan carries on as it is: keep the camera still and let it finish, or \
+             stop it, move the camera and scan again."
+        ));
+    }
     Some(if session.framing().is_some() {
         "Keep the camera still and stay out of the light.".into()
     } else if progress.frame == 0 {
@@ -433,6 +491,7 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumap_session::scan::RepeatReason;
 
     #[test]
     fn pixels_are_whole_when_they_are() {
@@ -466,6 +525,13 @@ mod tests {
         let text = rung_text(Rung::Stripes(Axis::X, Some(faint)));
         assert!(text.starts_with("Stripes 2 px wide"));
         assert!(text.contains("Too fine") && text.contains("twice"));
+        let walked_through = Pair {
+            reshot: true,
+            repeat_reason: Some(RepeatReason::MovedObject),
+            ..pair
+        };
+        let text = rung_text(Rung::Stripes(Axis::X, Some(walked_through)));
+        assert!(text.contains("twice") && text.contains("something moved in the light"));
     }
 
     #[test]

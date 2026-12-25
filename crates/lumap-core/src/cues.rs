@@ -116,6 +116,11 @@ pub fn live_addresses(project: &Project) -> Vec<String> {
                 out.push(format!("/source/{}/{p}", s.id));
             }
         }
+        if crate::lamps::light_in_cues(project, &s.id).is_some() {
+            for p in crate::lamps::LIGHT_CUE_PARAMS {
+                out.push(format!("/source/{}/{p}", s.id));
+            }
+        }
     }
     for p in ["r", "g", "b", "brightness"] {
         out.push(format!("/lightbar/{p}"));
@@ -149,6 +154,13 @@ pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
             out.insert(format!("/source/{}/loop", s.id), Bool(pb.looping));
             out.insert(format!("/source/{}/speed", s.id), Number(pb.speed));
         }
+        if let Some(light) = crate::lamps::light_in_cues(project, &s.id) {
+            for p in crate::lamps::LIGHT_CUE_PARAMS {
+                if let Some(value) = light.param(&[p]) {
+                    out.insert(format!("/source/{}/{p}", s.id), value);
+                }
+            }
+        }
     }
     let lb = &project.game.lightbar;
     out.insert("/lightbar/r".into(), Number(f64::from(lb.rgb[0]) / 255.0));
@@ -159,6 +171,17 @@ pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
         Number(f64::from(lb.brightness) / 100.0),
     );
     out
+}
+
+/// The addresses `cue` stores that name a widget's file, folder or place
+/// ([`crate::project::owner_only_address`]). A show saved before they stopped being live values
+/// may hold some; the cue still opens and runs, and leaves them as they are.
+pub fn owner_only_values(cue: &Cue) -> Vec<&str> {
+    cue.values
+        .keys()
+        .map(String::as_str)
+        .filter(|k| crate::project::owner_only_address(k))
+        .collect()
 }
 
 /// Interpolates between two values at `t ∈ [0,1]`.
@@ -298,11 +321,20 @@ pub struct CueRunner {
 impl CueRunner {
     /// Starts fading to `cue` from the project's live values. A hit leaves the fade of the part
     /// it is in running, but for what the hit itself lights.
+    ///
+    /// A value the cue stores for a widget's file, folder or place (an older show could) is
+    /// left out: those are never live values (see [`owner_only_values`]).
     pub fn go(&mut self, project: &Project, cue: &Cue, index: usize, now: f64) {
         let live = capture(project);
         let mut from = BTreeMap::new();
         let mut entries = Vec::with_capacity(cue.values.len());
-        for (k, v) in &cue.values {
+        let to: BTreeMap<String, ParamValue> = cue
+            .values
+            .iter()
+            .filter(|(k, _)| !crate::project::owner_only_address(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        for (k, v) in &to {
             let addr = ParamAddress::parse(k).ok();
             let start = live
                 .get(k)
@@ -332,7 +364,7 @@ impl CueRunner {
         self.hitting = cue.is_hit();
         self.fade = Some(Fade {
             from,
-            to: cue.values.clone(),
+            to,
             start: now,
             duration: cue.fade_seconds.max(0.0),
         });

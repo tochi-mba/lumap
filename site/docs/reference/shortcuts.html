@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="osc.html">OSC addresses</a></li>
             <li><a href="cli.html">Command line</a></li>
             <li><a href="project-file.html">The project file</a></li>
-            <li><a href="platforms.html">Platforms</a></li>
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -202,6 +219,7 @@
 <tr><td><kbd>A</kbd></td><td>Show or hide the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a></td></tr>
 <tr><td><kbd>M</kbd></td><td><a class="term" data-term="soundscape" href="../ambient/sound.html">Ambient sound</a> on and off</td></tr>
 <tr><td><kbd>R</kbd></td><td>Record the show (twice to stop when live)</td></tr>
+<tr><td><kbd>E</kbd></td><td>Big moment now: every <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> on the wall</td></tr>
 <tr><td><kbd>?</kbd> / <kbd>F1</kbd></td><td>This list</td></tr>
 </tbody></table></div>
 <h2 id="rig">Rig <a class="heading-link" href="#rig" aria-label="Link to: Rig"><span aria-hidden="true">#</span></a></h2>
@@ -217,17 +235,20 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Design"><table class="api-table">
 <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
 <tbody>
-<tr><td>Drag handle / body</td><td>Move a corner, control point, <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-out</a> point, or whole surface</td></tr>
+<tr><td>Drag handle / body</td><td>Move a corner, side, control point, <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-out</a> point, or whole surface</td></tr>
+<tr><td>Alt+drag</td><td>Move freely: nothing catches, and a side goes any way, not only out and in</td></tr>
 <tr><td>Shift+click / Ctrl+click</td><td>Add range or toggle selection; drag empty space for marquee</td></tr>
 <tr><td>Alt+click</td><td>Cycle through stacked surfaces under the pointer</td></tr>
-<tr><td><kbd>Arrows</kbd> / <kbd>Tab</kbd></td><td>Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab cycles corners</td></tr>
+<tr><td><kbd>Arrows</kbd> / <kbd>Tab</kbd></td><td>Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab goes round corners, then sides; Escape lets go</td></tr>
 <tr><td>Scroll / Space+drag / middle-drag</td><td>Zoom and pan the canvas (Shift+2 fits selection, 0 resets)</td></tr>
 <tr><td><kbd>G</kbd> / <kbd>S</kbd></td><td>Grid / snapping (to edges, grid, and sibling surfaces)</td></tr>
 <tr><td><kbd>Ctrl+A</kbd></td><td>Select all visible unlocked surfaces on the projector</td></tr>
 <tr><td><kbd>L</kbd></td><td>Lock or unlock the selected surface</td></tr>
+<tr><td><kbd>Ctrl+V</kbd></td><td>Put a copied picture or copied files on the selected surface</td></tr>
 <tr><td><kbd>Ctrl+[</kbd> / <kbd>Ctrl+]</kbd></td><td>Send surface backward / bring forward (Shift: back / front)</td></tr>
 <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selected surfaces</td></tr>
 <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selection (or active <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a> vertex)</td></tr>
+<tr><td><kbd>Escape</kbd></td><td>Take a Set up pattern off the wall; then let go of the selection</td></tr>
 </tbody></table></div>
 <h2 id="perform">Perform <a class="heading-link" href="#perform" aria-label="Link to: Perform"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Perform"><table class="api-table">
@@ -258,7 +279,7 @@
             <a class="prev" rel="prev" href="../perform/when-something-fails.html"><span>Previous</span>When something fails in a show</a>
             <a class="next" rel="next" href="osc.html"><span>Next</span>OSC addresses</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/widgets.rs">Made from crates/lumap-app/src/editor/panels/widgets.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keyboard%20shortcuts&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fshortcuts.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/widgets.rs">Made from crates/lumap-app/src/editor/panels/widgets.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keyboard%20shortcuts&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fshortcuts.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

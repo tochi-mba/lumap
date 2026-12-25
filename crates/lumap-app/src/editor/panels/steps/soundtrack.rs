@@ -43,7 +43,7 @@ fn track_exists_cached(ctx: &egui::Context, resolved: &std::path::Path) -> bool 
     exists
 }
 
-/// The Music and Show maker cards.
+/// The Music card, the song strip under it, and the Show maker card.
 pub fn cards(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -51,8 +51,8 @@ pub fn cards(
     actions: &mut Actions,
 ) {
     music(ui, editor, state, actions);
-    maker(ui, editor, state);
     super::beat_strip::card_ui(ui, editor, state);
+    maker(ui, editor, state);
 }
 
 /// The songs, in playing order.
@@ -319,6 +319,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                     editor.set_crossfade(crossfade);
                 }
             });
+            super::sync_mode_ui::sync_mode(ui, editor, locked);
         }
         let mut outside = editor.project.outside_music;
         if ui
@@ -402,7 +403,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             } else {
                 music_whole
             };
-            let busy = editor.maker.busy();
+            let busy = editor.maker.making();
             let can = !busy && !editor.show_mode && !editor.project.surfaces.is_empty();
             let disabled_reason = if editor.show_mode {
                 "Exit live show mode to rebuild or remove the made show"

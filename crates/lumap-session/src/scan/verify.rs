@@ -86,6 +86,20 @@ pub(super) enum Outcome {
     },
 }
 
+impl Outcome {
+    /// Why the session is photographing again, or `None` when the pair was accepted.
+    pub(super) fn reason(&self) -> Option<RepeatReason> {
+        match self {
+            Self::Accept => None,
+            Self::Repeat { reason, .. } => Some(*reason),
+            Self::RepeatShifted { .. } | Self::RestartStripes { .. } => {
+                Some(RepeatReason::CameraMoved)
+            }
+            Self::RetakeWhiteBlack { .. } => Some(RepeatReason::Daylight),
+        }
+    }
+}
+
 /// Inputs describing one stripe pair to check.
 pub(super) struct PairCheck<'a> {
     pub(super) id: &'a str,

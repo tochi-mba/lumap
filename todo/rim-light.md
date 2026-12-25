@@ -38,6 +38,36 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `crates/lumap-vision/src/align/` (no `spill.rs`
+yet: new), `crates/lumap-vision/src/glare.rs`, the run in
+`crates/lumap-app/src/editor/scan/align/run.rs`, the sheet `scan/align/sheet.rs`, UI tests
+`ui_tests/align_tests.rs`.
+
+UI/UX:
+- Where: inside the alignment check, after the sides are measured. No new button.
+- On the wall: two still pictures of thin dashed bands just inside each outline, then, where
+  light escaped, two more. Held pictures, low light, no flashing, no full white.
+- Words on the sheet: "Looking for light that spills past an edge..." then per side, in plain
+  words: "Light was spilling 4 mm past the left side of the box. Pulled in." or "A bright line
+  beside the mirror is a reflection, not a spill. Left as it is."
+- Pulling a side in is part of the check's one undo step; the sheet has "Put it back as it
+  was" for a side the person preferred before.
+- What the camera cannot see stays unsaid here (it belongs to `margins-that-know-why`); do
+  not claim "no spill" for a side that was not seen: "Not checked: hidden from the camera".
+- For an expert: spill width in projector px and in mm in the sheet's details.
+- Names for the accessibility tree on each side's line and button; never shown during a live
+  show.
+- Guide: `docs/rig/alignment.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the bench figures in the task, a test through the fake
+camera where a side 3 projector px too wide at a depth edge is pulled in and the second look
+finds none, a gloss case that is named a reflection and not pulled, and a UI test that reads
+the sentence on the sheet.
+
+Size: one change (medium), after `the-proof-pass`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -49,6 +79,6 @@ on it. Found on 2026-12-15.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

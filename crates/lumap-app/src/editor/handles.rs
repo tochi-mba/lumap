@@ -1,13 +1,18 @@
 //! Geometry handles: drawing and dragging corners, control points, masks, marquee, and snapping.
 //!
 //! The canvas and the output windows share this code, so calibrating on the wall behaves
-//! exactly like calibrating in the editor. Pure painting and snapping live in `handles_draw`.
+//! exactly like calibrating in the editor. Pure painting and snapping live in `handles_draw`;
+//! `drag` moves what is held, `sides` is the four sides of a surface, and `lens` the magnifier.
+
+mod drag;
+pub mod lens;
+pub mod sides;
 
 use super::handles_draw::{
     draw_grid, draw_handles, draw_marquee, draw_snap_guides, paint_surface_wireframes,
 };
 use super::{Editor, Selection};
-use eframe::egui::{self, Pos2, Rect, Response, Vec2 as EVec2};
+use eframe::egui::{self, Pos2, Rect, Response};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::warp::WarpKind;
@@ -23,6 +28,11 @@ pub const SNAP_RADIUS: f32 = 8.0;
 /// Window within which consecutive arrow-key nudges on the same handle coalesce into one undo step.
 pub const NUDGE_COALESCE_WINDOW: std::time::Duration = std::time::Duration::from_millis(600);
 
+/// What the Snap switches say when pointed at, the same wherever one stands.
+pub const SNAP_HINT: &str = "Corners, sides and whole surfaces catch on the edges and the centre \
+     of the picture, the grid, each other and the edges a scan found (S). Hold Alt while you \
+     drag to move freely.";
+
 /// Which handle is being dragged or nudged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Handle {
@@ -30,6 +40,8 @@ pub enum Handle {
     Warp(usize),
     /// Point `n` of the selected mask.
     Mask(usize),
+    /// A side of the surface: 0 top, 1 right, 2 bottom, 3 left (see [`sides`]).
+    Side(usize),
     /// Everything at once (body drag / Shift-drag / multi-select nudge).
     All,
 }
@@ -53,6 +65,12 @@ pub struct HandleState {
     pub snap_guides: Vec<SnapGuide>,
     /// Start corner in screen coords when a marquee box drag is active on empty canvas.
     pub marquee_start: Option<Pos2>,
+    /// What the drag under way holds, and how that was when it began.
+    pub(super) drag: Option<drag::Drag>,
+    /// What was dragged this frame, for the magnifier to take.
+    pub held: Option<lens::Held>,
+    /// No button or field had the keyboard when this view was last drawn.
+    pub(super) keys_free: bool,
 }
 
 /// Maps normalised output space onto a screen rectangle.
@@ -76,14 +94,6 @@ impl Mapping {
         Vec2::new(
             f64::from((p.x - self.rect.min.x) / self.rect.width().max(1.0)),
             f64::from((p.y - self.rect.min.y) / self.rect.height().max(1.0)),
-        )
-    }
-
-    /// A screen delta as a normalised delta.
-    pub fn delta(&self, d: EVec2) -> Vec2 {
-        Vec2::new(
-            f64::from(d.x / self.rect.width().max(1.0)),
-            f64::from(d.y / self.rect.height().max(1.0)),
         )
     }
 }
@@ -128,7 +138,7 @@ pub fn snap_to_wall(map: &Mapping, scan: &super::scan::ScanData, p: Vec2) -> Opt
         .map(|(q, _)| Vec2::new(q.x / w, q.y / h))
 }
 
-/// Returns the geometry with `handle` moved to `p` (or everything shifted by `delta`).
+/// Returns the geometry with `handle` moved to `p` (a side, or everything, shifted by `delta`).
 ///
 /// When moving a Bezier anchor (`col % 3 == 0 && row % 3 == 0`), adjacent tangent handles move
 /// by the same delta to preserve curve shape cleanly.
@@ -165,6 +175,7 @@ pub fn moved(
             }
             (Some(w), None)
         }
+        (Handle::Side(i), _) => (Some(sides::shifted(warp, i, delta)), None),
         (Handle::All, None) => (Some(warp.map_points(|c| c + delta)), None),
         (Handle::Mask(_), None) => (None, None),
     }
@@ -261,6 +272,102 @@ fn pick_mask_edge(
 }
 
 type VisibleSurface = (String, WarpKind, Vec<Mask>, bool);
+/// The chosen surface: the same, and the chosen cut-out.
+type ActiveSurface = (String, WarpKind, Vec<Mask>, bool, Option<usize>);
+
+fn visible_surfaces(editor: &Editor, output_id: &str) -> Vec<VisibleSurface> {
+    editor
+        .project
+        .surfaces_for_output(output_id)
+        .into_iter()
+        .filter(|s| s.visible)
+        .map(|s| (s.id.clone(), s.warp.clone(), s.masks.clone(), s.locked))
+        .collect()
+}
+
+/// Draws the lines that hold what is dragged, and the selection box.
+fn draw_drag(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    state: &HandleState,
+    response: &Response,
+    map: &Mapping,
+) {
+    if state.dragging {
+        draw_snap_guides(painter, map, &state.snap_guides);
+    }
+    if let Some(start) = state.marquee_start {
+        if let Some(cur) = ui
+            .input(|i| i.pointer.latest_pos())
+            .or(response.interact_pointer_pos())
+        {
+            draw_marquee(painter, start, cur);
+        }
+    }
+}
+
+/// Draws the handles of the chosen surface and returns the ones that can be grabbed: its points
+/// and, while no cut-out is edited, the middles of the sides that have room for one.
+fn show_handles(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    state: &HandleState,
+    response: &Response,
+    map: &Mapping,
+    active: &ActiveSurface,
+) -> Vec<(Handle, Vec2)> {
+    let (id, warp, masks, locked, mask_index) = active;
+    if *locked {
+        return Vec::new();
+    }
+    let mask = mask_index.and_then(|i| masks.get(i));
+    let mut grips = handles(warp, mask);
+    draw_handles(painter, map, warp, &grips, state.active);
+    if mask.is_some() {
+        return grips;
+    }
+    let shown = sides::handles(map, warp, response.rect.intersect(ui.clip_rect()));
+    let mut drawn = shown.clone();
+    if let Some(Handle::Side(i)) = state.active {
+        // One chosen with the Tab key shows even where there is no room for the others.
+        if !shown.iter().any(|(h, _)| *h == Handle::Side(i)) {
+            drawn.push((Handle::Side(i), sides::along(warp, i, 0.5)));
+        }
+    }
+    sides::draw(painter, map, warp, &drawn, state.active);
+    for (handle, p) in &drawn {
+        if let Handle::Side(i) = handle {
+            let chosen = state.active == Some(*handle);
+            sides::tell(ui, response, id, *i, map.to_screen(*p), chosen);
+        }
+    }
+    grips.extend(shown);
+    grips
+}
+
+/// Makes the pointer say what it holds, or would take hold of.
+fn show_cursor(
+    ui: &egui::Ui,
+    state: &HandleState,
+    response: &Response,
+    map: &Mapping,
+    active: Option<&ActiveSurface>,
+    grips: &[(Handle, Vec2)],
+    alt: bool,
+) {
+    let dragged = state.drag.as_ref().map(drag::Drag::handle);
+    let over = || {
+        let pos = ui.input(|i| i.pointer.hover_pos())?;
+        pick(map, grips, pos, GRAB_RADIUS).filter(|_| response.hovered())
+    };
+    let icon = match (dragged.or_else(over), active) {
+        (Some(Handle::Side(i)), Some((_, warp, ..))) if !alt => sides::cursor(map, warp, i),
+        (Some(Handle::Warp(_) | Handle::Mask(_)), _) => egui::CursorIcon::Crosshair,
+        (Some(_), _) => egui::CursorIcon::Move,
+        (None, _) => return,
+    };
+    ui.ctx().set_cursor_icon(icon);
+}
 
 /// Draws the grid, visible surface outlines, active handles, guides, and marquee; runs pointer
 /// drags, clicks, Tab cycling, and arrow-key nudging. Returns active handle & pixel readout.
@@ -281,13 +388,7 @@ pub fn interact(
     if state.grid > 0 {
         draw_grid(&painter, map, state.grid);
     }
-    let surfaces: Vec<VisibleSurface> = editor
-        .project
-        .surfaces_for_output(output_id)
-        .into_iter()
-        .filter(|s| s.visible)
-        .map(|s| (s.id.clone(), s.warp.clone(), s.masks.clone(), s.locked))
-        .collect();
+    let surfaces = visible_surfaces(editor, output_id);
     let selected = match &editor.selection {
         Selection::Surface { id, mask } => Some((id.clone(), *mask)),
         _ => None,
@@ -301,30 +402,11 @@ pub fn interact(
             .find(|(s, ..)| *s == id)
             .map(|(_, w, m, l)| (id, w.clone(), m.clone(), *l, mask_index))
     });
-    let list = if let Some((_, ref warp, ref masks, locked, mask_index)) = active_surf {
-        if locked {
-            Vec::new()
-        } else {
-            let mask_ref = mask_index.and_then(|i| masks.get(i));
-            let hs = handles(warp, mask_ref);
-            draw_handles(&painter, map, warp, &hs, state.active);
-            hs
-        }
-    } else {
-        Vec::new()
-    };
+    let list = active_surf.as_ref().map_or_else(Vec::new, |active| {
+        show_handles(ui, &painter, state, response, map, active)
+    });
 
-    if state.dragging {
-        draw_snap_guides(&painter, map, &state.snap_guides);
-    }
-    if let Some(start) = state.marquee_start {
-        if let Some(cur) = ui
-            .input(|i| i.pointer.latest_pos())
-            .or(response.interact_pointer_pos())
-        {
-            draw_marquee(&painter, start, cur);
-        }
-    }
+    draw_drag(ui, &painter, state, response, map);
 
     let (shift, alt, ctrl) = ui.input(|i| {
         (
@@ -333,7 +415,7 @@ pub fn interact(
             i.modifiers.ctrl || i.modifiers.command,
         )
     });
-    handle_drag(
+    drag::handle_drag(
         ui,
         editor,
         state,
@@ -355,214 +437,34 @@ pub fn interact(
         (shift, alt, ctrl),
     );
 
-    if let Some((id, warp, masks, false, mask_index)) = active_surf {
+    if !editor.show_mode {
+        show_cursor(ui, state, response, map, active_surf.as_ref(), &list, alt);
+    }
+
+    let readout = if let Some((id, warp, masks, false, mask_index)) = active_surf {
         let mask_ref = mask_index.and_then(|i| masks.get(i));
-        handle_tab_and_nudge(
+        let mut stops = handles(&warp, mask_ref);
+        if mask_ref.is_none() {
+            stops.extend(sides::stops(&warp));
+        }
+        tab_to_next(ui, editor, state, response, &stops, shift);
+        nudge(
             ui,
             editor,
             state,
             &id,
             &warp,
             mask_ref,
-            &list,
+            &stops,
             output_id,
             (shift, alt),
         )
     } else {
         flush_expired_nudge(editor, state, std::time::Instant::now());
         None
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn handle_drag(
-    ui: &egui::Ui,
-    editor: &mut Editor,
-    state: &mut HandleState,
-    response: &Response,
-    map: &Mapping,
-    surfaces: &[VisibleSurface],
-    active_surf: Option<&(String, WarpKind, Vec<Mask>, bool, Option<usize>)>,
-    list: &[(Handle, Vec2)],
-    mods: (bool, bool, bool),
-) {
-    let (shift, alt, ctrl) = mods;
-    let pointer = response.interact_pointer_pos();
-    if response.drag_started() {
-        let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
-        state.snap_guides.clear();
-        let locked = active_surf.is_some_and(|s| s.3);
-        if let (Some((id, ..)), Some(orig), false) = (active_surf, origin, locked) {
-            if let Some(h) = pick(map, list, orig, GRAB_RADIUS) {
-                state.active = Some(h);
-                state.dragging = true;
-            } else {
-                let p = map.to_norm(orig);
-                let in_selected = shift
-                    || editor.selected_surfaces().iter().any(|sid| {
-                        surfaces
-                            .iter()
-                            .find(|(s, ..)| s == sid)
-                            .is_some_and(|(_, w, ..)| contains(w, p))
-                    })
-                    || surfaces
-                        .iter()
-                        .find(|(s, ..)| s == id)
-                        .is_some_and(|(_, w, ..)| contains(w, p));
-                if in_selected {
-                    state.active = Some(Handle::All);
-                    state.dragging = true;
-                } else {
-                    start_unselected_or_marquee(editor, state, map, surfaces, orig, ctrl);
-                }
-            }
-        } else if let Some(orig) = origin {
-            if !locked {
-                start_unselected_or_marquee(editor, state, map, surfaces, orig, ctrl);
-            }
-        }
-    }
-    if response.dragged() && state.dragging {
-        if let (Some((id, warp, masks, false, mask_index)), Some(h), Some(pos)) =
-            (active_surf, state.active, pointer)
-        {
-            state.last_nudge = None;
-            let mask_ref = mask_index.and_then(|i| masks.get(i));
-            let sel_ids = editor.selected_surfaces();
-            let other_pts: Vec<Vec2> = surfaces
-                .iter()
-                .filter(|(s, ..)| !sel_ids.contains(s))
-                .flat_map(|(_, w, ..)| w.points())
-                .collect();
-            let raw_delta = map.delta(response.drag_delta());
-            let mut p = map.to_norm(pos);
-            let mut delta = raw_delta;
-            if state.snap && !alt {
-                if h == Handle::All {
-                    let (snapped_delta, guides) =
-                        snap_body_delta(map, warp, raw_delta, state.grid, &other_pts);
-                    delta = snapped_delta;
-                    state.snap_guides = guides;
-                } else {
-                    let (sp, guides) = snap_with_guides(
-                        map,
-                        p,
-                        state.grid,
-                        SNAP_RADIUS,
-                        &other_pts,
-                        state.wall.as_deref(),
-                    );
-                    p = sp;
-                    state.snap_guides = guides;
-                }
-            } else {
-                state.snap_guides.clear();
-            }
-            if h == Handle::All && sel_ids.len() > 1 && mask_ref.is_none() {
-                editor.translate_selected_surfaces(delta);
-            } else {
-                apply_move(editor, id, warp, mask_ref, h, p, delta);
-            }
-        }
-    }
-    if response.drag_stopped() {
-        finish_drag(ui, editor, state, map, surfaces, pointer, shift);
-    }
-}
-
-fn finish_drag(
-    ui: &egui::Ui,
-    editor: &mut Editor,
-    state: &mut HandleState,
-    map: &Mapping,
-    surfaces: &[VisibleSurface],
-    pointer: Option<Pos2>,
-    shift: bool,
-) {
-    if let Some(start) = state.marquee_start.take() {
-        let end = pointer
-            .or_else(|| ui.input(|i| i.pointer.latest_pos()))
-            .unwrap_or(start);
-        let marquee = Rect::from_two_pos(start, end);
-        if marquee.width() > 3.0 || marquee.height() > 3.0 {
-            let hits: Vec<String> = surfaces
-                .iter()
-                .rev()
-                .filter(|(_, w, ..)| surface_intersects_rect(map, w, marquee))
-                .map(|(s, ..)| s.clone())
-                .collect();
-            editor.set_selected_surfaces(hits, shift);
-        }
-    } else if state.dragging {
-        state.dragging = false;
-        state.snap_guides.clear();
-        state.last_nudge = None;
-        editor.commit();
-    }
-}
-
-fn start_unselected_or_marquee(
-    editor: &mut Editor,
-    state: &mut HandleState,
-    map: &Mapping,
-    surfaces: &[VisibleSurface],
-    orig: Pos2,
-    ctrl: bool,
-) {
-    let p = map.to_norm(orig);
-    if !ctrl {
-        if let Some((hit_id, _, _, locked)) =
-            surfaces.iter().rev().find(|(_, w, ..)| contains(w, p))
-        {
-            if !locked {
-                editor.select_surface(hit_id, false);
-                state.active = Some(Handle::All);
-                state.dragging = true;
-                return;
-            }
-        }
-    }
-    state.marquee_start = Some(orig);
-    state.dragging = false;
-}
-
-fn snap_body_delta(
-    map: &Mapping,
-    warp: &WarpKind,
-    delta: Vec2,
-    grid: u32,
-    other_pts: &[Vec2],
-) -> (Vec2, Vec<SnapGuide>) {
-    let mut best_dx = delta.x;
-    let mut best_dy = delta.y;
-    let mut snapped_x = false;
-    let mut snapped_y = false;
-    let mut guides = Vec::new();
-    for pt in warp.points() {
-        let moved_pt = pt + delta;
-        let (sp, pt_guides) = snap_with_guides(map, moved_pt, grid, SNAP_RADIUS, other_pts, None);
-        if (sp.x - moved_pt.x).abs() > 1e-9 && !snapped_x {
-            best_dx = delta.x + (sp.x - moved_pt.x);
-            snapped_x = true;
-            guides.extend(
-                pt_guides
-                    .iter()
-                    .filter(|g| matches!(g, SnapGuide::Vertical(_)))
-                    .copied(),
-            );
-        }
-        if (sp.y - moved_pt.y).abs() > 1e-9 && !snapped_y {
-            best_dy = delta.y + (sp.y - moved_pt.y);
-            snapped_y = true;
-            guides.extend(
-                pt_guides
-                    .iter()
-                    .filter(|g| matches!(g, SnapGuide::Horizontal(_)))
-                    .copied(),
-            );
-        }
-    }
-    (Vec2::new(best_dx, best_dy), guides)
+    };
+    state.keys_free = !ui.ctx().egui_wants_keyboard_input();
+    readout
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -572,7 +474,7 @@ fn handle_click(
     response: &Response,
     map: &Mapping,
     surfaces: &[VisibleSurface],
-    active_surf: Option<&(String, WarpKind, Vec<Mask>, bool, Option<usize>)>,
+    active_surf: Option<&ActiveSurface>,
     list: &[(Handle, Vec2)],
     mods: (bool, bool, bool),
 ) {
@@ -626,8 +528,52 @@ fn handle_click(
     handle_select_click(editor, pos, map, surfaces, (shift, alt, ctrl));
 }
 
+/// The Tab key goes round `stops`, the corners and then the sides, and Shift goes back. The key
+/// is this view's while a handle is chosen or the pointer is over it and nothing else has the
+/// keyboard. Escape lets go of the surface, and the key goes back to the window's buttons.
+fn tab_to_next(
+    ui: &egui::Ui,
+    editor: &Editor,
+    state: &mut HandleState,
+    response: &Response,
+    stops: &[(Handle, Vec2)],
+    shift: bool,
+) {
+    let busy = ui.ctx().egui_wants_keyboard_input() && !state.keys_free;
+    if busy || editor.show_mode || state.dragging || stops.is_empty() {
+        return;
+    }
+    let here = state.active.is_some() || response.contains_pointer();
+    if !here {
+        return;
+    }
+    let pressed = ui.input_mut(|i| {
+        i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)
+            || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab)
+    });
+    if !pressed {
+        return;
+    }
+    // With nothing focused, egui has just given the keyboard to the first button of the window
+    // for this same press: the arrow keys would go there.
+    if let Some(id) = ui.memory(egui::Memory::focused) {
+        ui.memory_mut(|m| m.surrender_focus(id));
+    }
+    let chosen = state
+        .active
+        .and_then(|a| stops.iter().position(|(h, _)| *h == a));
+    let next = match chosen {
+        Some(at) if shift => (at + stops.len() - 1) % stops.len(),
+        Some(at) => (at + 1) % stops.len(),
+        None if shift => stops.len() - 1,
+        None => 0,
+    };
+    state.active = Some(stops[next].0);
+}
+
+/// The arrow keys move what is chosen, a pixel of the projector at a time.
 #[allow(clippy::too_many_arguments)]
-fn handle_tab_and_nudge(
+fn nudge(
     ui: &egui::Ui,
     editor: &mut Editor,
     state: &mut HandleState,
@@ -640,26 +586,6 @@ fn handle_tab_and_nudge(
 ) -> Option<(Handle, Vec2)> {
     let (shift, alt) = mods;
     let now = std::time::Instant::now();
-    if !ui.ctx().egui_wants_keyboard_input()
-        && !list.is_empty()
-        && ui.input_mut(|i| {
-            i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)
-                || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab)
-        })
-    {
-        let next = match state
-            .active
-            .and_then(|a| list.iter().position(|(h, _)| *h == a))
-        {
-            Some(idx) if shift => (idx + list.len() - 1) % list.len(),
-            Some(idx) => (idx + 1) % list.len(),
-            None if shift => list.len() - 1,
-            None => 0,
-        };
-        state.active = Some(list[next].0);
-        state.last_nudge = None;
-    }
-
     let step = if shift {
         10.0
     } else if alt {
@@ -816,13 +742,24 @@ fn apply_move(
     p: Vec2,
     delta: Vec2,
 ) {
-    let (new_warp, new_mask) = moved(warp, mask, h, p, delta);
+    let mask_index = match &editor.selection {
+        Selection::Surface { mask, .. } => *mask,
+        _ => None,
+    };
+    put(editor, surface, mask_index, moved(warp, mask, h, p, delta));
+}
+
+/// Gives `surface` what [`moved`] made: its new shape, or its new cut-out `mask_index`.
+fn put(
+    editor: &mut Editor,
+    surface: &str,
+    mask_index: Option<usize>,
+    (new_warp, new_mask): (Option<WarpKind>, Option<Mask>),
+) {
     if let Some(w) = new_warp {
         editor.set_warp(surface, w);
     }
-    if let (Some(m), Selection::Surface { mask: Some(i), .. }) =
-        (new_mask, editor.selection.clone())
-    {
+    if let (Some(m), Some(i)) = (new_mask, mask_index) {
         if let Some(mut masks) = editor.project.surface(surface).map(|s| s.masks.clone()) {
             if i < masks.len() {
                 masks[i] = m;

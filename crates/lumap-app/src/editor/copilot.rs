@@ -13,6 +13,14 @@ use std::time::Instant;
 /// Who the Lab activity list says made a Co-Pilot step.
 pub const COPILOT_WHO: &str = "Co-Pilot";
 
+/// The part of a frame (for the freeze log) that hands the companion's answer to its bubble,
+/// its note and its voice.
+pub const ANSWER_PART: &str = "the companion's answer and its voice";
+
+/// The part of a frame (for the freeze log) that writes what the Co-Pilot spent today to the
+/// settings file.
+pub const SPEND_PART: &str = "saving what the Co-Pilot spent today";
+
 impl LumapApp {
     /// Services the Co-Pilot's pending tool steps and drains its events.
     pub(super) fn tick_copilot(&mut self, now: Instant, clock: f64) {
@@ -49,7 +57,11 @@ impl LumapApp {
         self.canvas
             .ghost
             .sync(self.live.assistant.pending_approval.as_ref());
+        // Named apart, so a frame that hangs once the companion was told something says
+        // whether it hung running a step, giving the answer its voice, or saving what it cost.
+        self.part(ANSWER_PART);
         self.answer_companion(now, clock, &steps);
+        self.part(SPEND_PART);
         self.sync_assistant_daily_spend();
     }
 
@@ -116,6 +128,19 @@ impl LumapApp {
         {
             self.settings.assistant.today_day = day;
             self.settings.assistant.today_cost_usd = cost;
+            // Written on a thread of its own: this frame never waits for the disk.
+            self.live.spend_keep.keep(
+                crate::settings::spend::Spend { day, usd: cost },
+                &self.settings,
+            );
+        }
+    }
+
+    /// lumap is closing: a spend the writer's thread has not kept within
+    /// [`super::spend_keep::LAST_WRITE`] is saved here with the whole settings, which are
+    /// current in memory (a held settings file is still never written).
+    pub(super) fn finish_spend(&mut self) {
+        if !self.live.spend_keep.finish(super::spend_keep::LAST_WRITE) && self.settings_applied {
             self.settings.save();
         }
     }
@@ -141,6 +166,7 @@ impl LumapApp {
         let _ = self.editor.fallback_outside_ai_at(now);
         if std::mem::take(&mut self.editor.companion.tell.stop_requested) {
             self.live.assistant.cancel_companion_run();
+            self.editor.close_companion_reply_note();
             self.editor.companion.mood = self.editor.companion.turn.finish();
             return;
         }
@@ -151,12 +177,22 @@ impl LumapApp {
                 .assistant
                 .drain_queued_run(&self.editor, &self.settings.assistant)
         {
-            if let Some(text) = self.editor.take_companion_message() {
-                self.live.assistant.start_companion_run(
+            if let Some(msg) = self.editor.take_companion_message_asked() {
+                // Over a cent asks first; the run's steps carry who sent the message.
+                let cents = self.live.assistant.companion_run_estimate_cents(
                     &self.editor,
                     &self.settings.assistant,
-                    &text,
+                    &msg.text,
                 );
+                if self.editor.companion_may_spend(&msg, cents, clock) {
+                    self.live.assistant.start_companion_run_as(
+                        &self.editor,
+                        &self.settings.assistant,
+                        &msg.text,
+                        msg.asker,
+                        msg.who,
+                    );
+                }
             }
         }
         if self.live.assistant.clear_companion_waiting_if_resolved() {
@@ -184,6 +220,9 @@ impl LumapApp {
             for s in &sentences {
                 self.editor.speak_companion_fragment(s);
             }
+            // One private note per answer, written into as it streams in.
+            self.editor
+                .file_next_companion_reply(lumap_session::state::ReplyNote::Streaming);
             self.editor
                 .apply_companion_command(lumap_core::companion::CompanionCommand::Say {
                     text: live_text,
@@ -214,6 +253,8 @@ impl LumapApp {
                 None
             };
             if !reply.is_approval {
+                self.editor
+                    .file_next_companion_reply(lumap_session::state::ReplyNote::Final);
                 self.editor.record_companion_reply(
                     lumap_session::state::companion_tell::TellFrom::Lumap,
                     &reply.text,
@@ -232,9 +273,22 @@ impl LumapApp {
                 }
             }
             if let Some(handover) = reply.hand_over_prompt {
-                self.live
-                    .assistant
-                    .start_run(&self.editor, &self.settings.assistant, handover);
+                // A hand-over spends under the same day limit as the companion.
+                if let Err(why) = self.live.assistant.start_hand_over_run(
+                    &self.editor,
+                    &self.settings.assistant,
+                    &handover,
+                ) {
+                    self.editor.status.clone_from(&why);
+                    self.editor.apply_companion_command(
+                        lumap_core::companion::CompanionCommand::Say {
+                            text: why,
+                            mood: None,
+                            duration: None,
+                            speak: None,
+                        },
+                    );
+                }
             }
         }
     }
@@ -320,6 +374,13 @@ pub fn presenter_action(cmd: &Command) -> Option<Action> {
             projector: output,
             name: None,
             corners: None,
+        },
+        Command::MapRoom {
+            projector,
+            leave_out,
+        } => Action::MapRoom {
+            projector,
+            leave_out,
         },
         Command::OpenWindow { output } => Action::OpenWindow { projector: output },
         Command::CloseWindow { output } => Action::CloseWindow { projector: output },

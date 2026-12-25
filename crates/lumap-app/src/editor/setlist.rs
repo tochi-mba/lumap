@@ -27,6 +27,20 @@ pub fn load_setlist(path: &Path) -> Result<Playlist, String> {
         .map_err(|e| format!("The setlist {} could not be read: {e}", path.display()))?;
     let read = Playlist::from_toml(&text)
         .map_err(|e| format!("{} is not a setlist lumap can read: {e}", path.display()))?;
+    // The list can be somebody else's, and opening a show on a share signs in to that machine.
+    // As it is written: the shows beside a list on a share the person opened are beside it.
+    let elsewhere = read
+        .entries
+        .iter()
+        .find_map(|e| Some((&e.path, lumap_sources::local_path::remote(&e.path)?)));
+    if let Some((show, why)) = elsewhere {
+        return Err(format!(
+            "The setlist {} names the show \"{show}\", which is {}, so lumap did not open the \
+             setlist. Copy that show to this computer and make the setlist again with the copy.",
+            path.display(),
+            why.what()
+        ));
+    }
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     let mut playlist = read.resolved_from(dir);
     if playlist.name.trim().is_empty() {
@@ -140,6 +154,44 @@ mod tests {
         std::fs::write(dir.path().join("bad.lumap-setlist.toml"), "entries = 3").unwrap();
         let bad = load_setlist(&dir.path().join("bad.lumap-setlist.toml")).unwrap_err();
         assert!(bad.contains("not a setlist"), "{bad}");
+    }
+
+    /// `file` named another way, which the system opens as well and which could as easily be
+    /// another machine: with two slashes in front, or through Windows' `//./`.
+    fn odd(file: &Path) -> String {
+        let plain = file.display().to_string().replace('\\', "/");
+        let lead = if plain.starts_with('/') { "/" } else { "//./" };
+        format!("{lead}{plain}")
+    }
+
+    #[test]
+    fn a_setlist_that_names_a_show_on_another_machine_is_not_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("a.lumap.toml");
+        lumap_core::project::demo_project().save(&show).unwrap();
+        let climbing =
+            odd(&dir.path().join("..").join(dir.path().file_name().unwrap())) + "/a.lumap.toml";
+        // It is there under that name, so only the check keeps it from being opened.
+        assert!(Path::new(&climbing).is_file(), "{climbing}");
+        let list = dir.path().join("sent.lumap-setlist.toml");
+        for named in [
+            climbing.as_str(),
+            "//203.0.113.9/shows/a.lumap.toml",
+            "\\\\.\\C:\\..\\UNC\\203.0.113.9\\shows\\a.lumap.toml",
+        ] {
+            std::fs::write(
+                &list,
+                format!("[[entries]]\npath = \"a.lumap.toml\"\n[[entries]]\npath = '{named}'\n"),
+            )
+            .unwrap();
+            let why = load_setlist(&list).unwrap_err();
+            assert!(why.contains(named), "{why}");
+            assert!(why.contains("not a file on this computer"), "{why}");
+            assert!(why.contains("Copy that show"), "{why}");
+        }
+        // The show beside the list is no trouble.
+        std::fs::write(&list, "[[entries]]\npath = \"a.lumap.toml\"\n").unwrap();
+        assert_eq!(load_setlist(&list).unwrap().entries.len(), 1);
     }
 
     #[test]

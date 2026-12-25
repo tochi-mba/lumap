@@ -21,8 +21,9 @@ pub const DELETE_ZONE: &str = "Delete this zone";
 pub const NEW_ZONE_NAME: &str = "New zone name";
 /// Renames the zone to what is typed in [`NEW_ZONE_NAME`].
 pub const RENAME_ZONE: &str = "Rename this zone";
-/// Fires what is learned for the zone, as motion in it would.
-pub const TEST_FIRE: &str = "Test fire this zone";
+/// Fires what is learned for the zone, as motion in it would: the same words as an
+/// automation's *Try it for real*, because it does the same, one undo step put back after.
+pub const TEST_FIRE: &str = crate::editor::panels::steps::rule_menu::TRY;
 /// For a few seconds after [`TEST_FIRE`]: the room as it was before.
 pub const PUT_BACK: &str = "Put it back";
 
@@ -165,6 +166,7 @@ pub fn zone(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         editor.edit_named("Delete camera zone", move |p| {
             p.camera.zones.retain(|q| q.id != id);
             p.camera.map.forget_zone(&id);
+            p.forget_id(lumap_core::project::IdKind::Zone, &id);
         });
         ui.close();
     }

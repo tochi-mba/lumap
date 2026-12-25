@@ -60,6 +60,38 @@ on the bar first. No people needed. No scan: it cannot run and says so. Kept: no
 Hard part: A far camera gives a soft copy, and light cannot show a dark object on a pale wall.
 Never draw it larger than life, brighten it, and give it a thin outline.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Where it lives (checked by grep 2026-12-22)
+
+- A room effect is drawn in `crates/lumap-vision/src/room_fx/` and driven from `crates/lumap-session/src/room.rs` (`render_room_effect`). The scan's photo and found outlines are in `crates/lumap-session/src/scan/data.rs`; `Suggestion` is in `crates/lumap-vision/src/find/mod.rs`.
+- A person picks room effects in Design > Library, filter *Room FX* (`crates/lumap-app/src/editor/panels/steps/content_features.rs`); their sliders are in `panels/steps/room/tuning.rs`; UI tests in `ui_tests/room_fx_tests.rs`.
+- "this one may walk" on a found outline: not found by grep; the canvas's right-click menu is `crates/lumap-app/src/editor/canvas_menu.rs`.
+
+## On a real bedroom wall
+
+- Start: the room goes dark over 2 s, then a soft pool of light finds the first object. End: every cut-out is back on a real thing, the pools fade over 2 s. Taking the look off mid-walk sends each cut-out home by the shortest way first; blackout cuts at once.
+- Music: steps on the beat, a hop on a loud passage. No music: about two steps a second.
+- People: it needs none. Somebody in the beam only casts a shadow; no light is aimed at them on purpose, and the pools sit on objects, which are at wall height, not at eye height by design. Keep pools off anything the scan marks as keep-dark clutter.
+- Safety: no flash (the light on the real object fades over at least a third of a second), white capped below full, no more than 3 changes of brightness a second.
+- Frame time: 8 ms a frame at a third of 1080p with six objects walking, measured with `cargo run -p lumap-session --example room_fx_sheets -- --film 20` and pasted into the change.
+- Tile: name *Your things go for a walk*; picture: a lamp-shaped cut-out two steps from a dark lamp-shaped hole. One line under it: "Your own lamp walks off along the wall. Needs a scan."
+
+## UI/UX
+
+- Where: Design > Library, filter *Room FX*. With no scan the tile is still shown; pressing it says "This needs a scan of your room, because it uses the photo of your own things." with the button *Scan this projector* (the words `panels/missing.rs` already uses).
+- The scan found nothing fit to walk (all too small or unsure): "lumap found nothing here it can pick up. Right-click an outline in Design and choose This one may walk." Never an empty dark wall with no word.
+- Settings in plain words with the numbers for those who want them: *Who goes* (1 to 6), *How far*, *Pace*, *Music*. Each is a slider with an accessible name, an address under `/source/<id>/...`, MIDI learn and one undo step per drag, like the other room effects.
+- Right-click on a found outline: *This one may walk* / *This one stays*. A tick shows the state, not colour alone. Reachable from the keyboard through the outline's menu key.
+- Live show: nothing but light on the projector; blackout works. It is a look like any other, so a cue can start and end it.
+- Guide: `docs/design/room-effects.md` (a short paragraph and the tile's picture). CHANGELOG under Added. A try-out card in `tryout/` for "point at the real object: is it still there?".
+
+## Split when taken
+
+1. The photo's colour in `RoomFields`, and one object that slides off its place and climbs back ("It comes loose"), with the red-square test.
+2. Walking along a ledge, going behind what stands off the wall, steps on the beat.
+3. Several at once, coming back in each other's places, and the right-click choice.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -71,6 +103,6 @@ Never draw it larger than life, brighten it, and give it a thin outline.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-your-things-go-for-a-walk.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

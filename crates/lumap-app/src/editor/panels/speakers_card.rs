@@ -26,13 +26,11 @@ pub struct SpeakerProfiles {
 }
 
 impl SpeakerProfiles {
-    /// Path to `speakers.toml` inside `LUMAP_CONFIG_DIR` or platform config dir.
+    /// Path to `speakers.toml` inside `LUMAP_CONFIG_DIR` or the platform config dir (a
+    /// temporary folder in a test build).
     #[must_use]
     pub fn path() -> Option<PathBuf> {
-        let dir = match std::env::var_os("LUMAP_CONFIG_DIR") {
-            Some(d) => PathBuf::from(d),
-            None => dirs::config_dir()?.join("lumap"),
-        };
+        let dir = lumap_session::folders::config_dir_in(std::env::var_os("LUMAP_CONFIG_DIR"))?;
         Some(dir.join("speakers.toml"))
     }
 
@@ -87,10 +85,12 @@ impl SpeakerProfiles {
                 let mut adapted = sup.clone();
                 adapted.topology = detected;
                 adapted.device_names = clean;
+                // A speaker on a channel this output does not have would only swallow its sounds.
                 adapted.speakers.retain(|s| {
-                    s.device_name.is_empty() || present_devices.contains(&s.device_name)
+                    s.channel_index < detected.pcm_channels()
+                        && (s.device_name.is_empty() || present_devices.contains(&s.device_name))
                 });
-                if adapted.speakers.is_empty() {
+                if adapted.speakers.iter().all(|s| s.omitted || s.is_lfe) {
                     adapted = SpeakerSetup::from_topology_and_devices(detected, present_devices);
                 }
                 return (
@@ -111,9 +111,14 @@ impl SpeakerProfiles {
             copy.device_names = clean;
             return (copy, None);
         }
+        let note = if clean.is_empty() {
+            None
+        } else {
+            self.not_found_note(detected)
+        };
         (
             SpeakerSetup::from_topology_and_devices(detected, present_devices),
-            None,
+            note,
         )
     }
 
@@ -269,8 +274,12 @@ pub struct SpeakersCardState {
 
 impl Default for SpeakersCardState {
     fn default() -> Self {
-        let st = Self::with_player(Arc::new(MixedSpeakerPlayer::new()), SpeakerProfiles::load());
-        lumap_core::room_sound::set_active_speaker_setup(Some(st.setup.clone()));
+        let mut st =
+            Self::with_player(Arc::new(MixedSpeakerPlayer::new()), SpeakerProfiles::load());
+        // Until the outputs are read, show what is playing: opening Settings changes no sound.
+        if let Some(active) = lumap_core::room_sound::active_speaker_setup() {
+            st.setup = active;
+        }
         st
     }
 }
@@ -337,18 +346,13 @@ impl SpeakersCardState {
         if list.is_empty() {
             return;
         }
-        let detected = list
-            .iter()
-            .find(|o| o.is_default)
-            .or_else(|| list.first())
-            .map_or(SpeakerTopology::Stereo, AudioOutputFormat::topology);
-        let names: Vec<String> = list.iter().map(|o| o.name.clone()).collect();
+        let (detected, resolved, note) = self.profiles.resolve_outputs(&list);
         self.outputs = list;
         self.detected_topology = detected;
-        let (resolved, note) = self.profiles.resolve(&names, detected);
         self.setup = resolved;
         self.status_line = note;
         self.player.apply_setup(&self.setup);
+        self.profiles.play_through(&self.setup);
     }
 
     /// Safe knock amplitude capped at ambient sound level.
@@ -506,6 +510,7 @@ pub fn speakers_card_ui(ui: &mut egui::Ui, st: &mut SpeakersCardState) {
             let devices: Vec<String> = st.outputs.iter().map(|o| o.name.clone()).collect();
             let (resolved, _) = st.profiles.resolve(&devices, topo);
             st.setup = resolved;
+            st.status_line = None;
             st.phase = CalibrationPhase::Idle;
             changed = true;
         }
@@ -800,6 +805,7 @@ fn paint_room_diagram(ui: &mut egui::Ui, setup: &SpeakerSetup, phase: Calibratio
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use super::super::speakers_start::alone;
     use super::*;
     use eframe::egui::accesskit::Role;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -865,6 +871,7 @@ mod tests {
 
     #[test]
     fn speakers_card_passes_machine_audit_for_stereo_and_51_calibration() {
+        let _alone = alone();
         let player = Arc::new(FakeSpeakerPlayer::default());
         let mut h = stereo_pair_app(player.clone());
 
@@ -919,6 +926,7 @@ mod tests {
 
     #[test]
     fn unplugging_second_output_falls_back_and_restores_when_back() {
+        let _alone = alone();
         let mut profiles = SpeakerProfiles::default();
         let mut combo = SpeakerSetup::from_topology_and_devices(
             SpeakerTopology::Surround51,

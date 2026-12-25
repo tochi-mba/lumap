@@ -80,7 +80,8 @@ pub fn coach(
                             }
                         }
                         Workspace::Design => {
-                            if ui.button("Add your media…").clicked() {
+                            let goes = super::file_sheet::goes_where(editor);
+                            if ui.button("Add your media…").on_hover_text(goes).clicked() {
                                 actions.add_media = true;
                             }
                         }
@@ -112,13 +113,18 @@ pub fn canvas_toolbar(
     super::steps::map::toolbar(ui, editor, canvas, state, actions, ws);
     active_wall_mode_bar_in(ui, editor, Some(state), ws);
     wall_sim_prompt_bar(ui, state, actions);
+    // With the scan's sheet open the offer stands there, where the news is.
+    if !state.scan_sheet {
+        super::missing::offer(ui, state.missing.as_ref(), editor.show_mode);
+    }
 }
 
 /// What is on the wall and why, with the button for what stands in its way.
 pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
-    use crate::editor::state::wall_says::WallTone;
+    use crate::editor::state::wall_says::{WallFix, WallTone};
     let says = editor.stage.says.clone();
     if says.line.is_empty() {
+        crate::editor::display_ask::show(ui, editor);
         return;
     }
     let color = match says.tone {
@@ -130,10 +136,61 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
     if !says.why.is_empty() {
         ui.label(RichText::new(&says.why).color(crate::theme::MUTED));
     }
-    if let Some(fix) = says.fix {
-        if ui.small_button(fix.label()).clicked() {
+    for fix in says.fix.into_iter().chain(says.also) {
+        // The way out of a Set up tool is a full-size button: it is looked for in the dark.
+        let pressed = if fix == WallFix::TakeOffTool {
+            ui.button(fix.label())
+                .on_hover_text("Your show comes back as it was (Esc)")
+                .clicked()
+        } else {
+            ui.small_button(fix.label()).clicked()
+        };
+        if pressed {
             editor.fix_wall(fix);
         }
+    }
+    last_night_note(ui, editor);
+    crate::editor::display_ask::show(ui, editor);
+}
+
+/// The line about the wall on the start page, which has no canvas to say it above: only while a
+/// Set up tool is up, for its way out.
+pub fn tool_line(ui: &mut egui::Ui, editor: &mut Editor) {
+    if !editor.tool_stage_active() {
+        return;
+    }
+    egui::Panel::top("lumap-home-tool").show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| wall_line(ui, editor));
+    });
+}
+
+/// What *Put last night's show back on the wall* did, beside the line about the wall until
+/// somebody presses its button or opens another show.
+fn last_night_note(ui: &mut egui::Ui, editor: &mut Editor) {
+    use lumap_session::resume_note::LAST_NIGHT_DONE;
+    let Some(note) = &editor.stage.last_night else {
+        return;
+    };
+    let color = if note.needs_doing() {
+        crate::theme::WARNING
+    } else {
+        crate::theme::TEXT
+    };
+    ui.label(RichText::new(note.line()).color(color));
+    // The position check found a projector moved: two photos put its picture back.
+    if note.verdicts.iter().any(|v| v.moved == Some(true)) {
+        let back = crate::theme::primary_button(ui, crate::editor::put_back::PUT_BACK)
+            .on_hover_text(crate::editor::put_back::PUT_BACK_HOW);
+        if crate::theme::named(back, "Put it back: last night").clicked() {
+            editor.stage.put_back_asked = true;
+        }
+    }
+    if ui
+        .small_button(LAST_NIGHT_DONE)
+        .on_hover_text("Take this note about last night's show away")
+        .clicked()
+    {
+        editor.stage.last_night = None;
     }
 }
 
@@ -266,6 +323,15 @@ pub fn toasts(
     now: Instant,
 ) {
     take_problem(editor, state);
+    if crate::editor::flight::report_done(
+        &mut state.report,
+        &mut state.toasts,
+        &mut state.error,
+        now,
+    ) {
+        // Look again soon: nothing else may draw a frame until the report is saved.
+        ctx.request_repaint_after(Duration::from_millis(100));
+    }
     if !state.status_seen {
         state.last_status.clone_from(&editor.status);
         state.status_seen = true;

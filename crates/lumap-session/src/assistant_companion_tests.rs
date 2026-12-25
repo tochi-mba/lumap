@@ -4,6 +4,7 @@
 use super::*;
 use crate::assistant::{AssistantEvent, FakeSidecar, ToolJob};
 use crate::assistant_bus::COMMAND_TOOL;
+use crate::assistant_loop::ToolResult;
 use lumap_core::project::demo_project;
 use std::sync::mpsc::channel;
 
@@ -33,6 +34,20 @@ fn companion_room() -> Editor {
     let mut e = Editor::new(demo_project(), None);
     e.project.companion.enabled = true;
     e
+}
+
+/// Runs `call` the way a run's step runs: through `service_tools`, as the companion for
+/// whoever asked.
+fn run_step(
+    state: &mut AssistantState,
+    editor: &mut Editor,
+    call: ToolCall,
+    now: f64,
+) -> ToolResult {
+    let (reply, rx) = channel();
+    state.waiting.push_back(ToolJob::Execute { call, reply });
+    let _ = state.service_tools(editor, &AssistantSettings::default(), now, None);
+    rx.recv().unwrap()
 }
 
 /// Whether the UI thread's preview of `call` asks for the person's OK.
@@ -260,16 +275,12 @@ fn companion_own_commands_skip_approval_via_rights_table_and_persist_tonight_acr
     ));
     assert!(asks(&mut s, &mut e, dim_the_logo()));
 
-    // Multi-run persistence: Run 1 puts a globe on the shelf; Run 2 dims ambient level;
-    // owner edits surface opacity in between. `start_companion_run` clears `s.ledger`,
-    // yet `undo_companion_tonight` reverses BOTH runs and preserves the owner's edit!
-    let res1 = s.execute_companion_tool(
-        &mut e,
-        &settings,
-        &globe_on_surface_2(),
-        CompanionAsker::Phone,
-        1.0,
-    );
+    // Multi-run persistence: Run 1 puts a globe on surface 2; Run 2 puts a clock on the left
+    // wall; owner edits surface opacity in between. `start_companion_run` clears `s.ledger`,
+    // yet *Undo what it did tonight* reverses BOTH runs and preserves the owner's edit, because
+    // each step is kept for tonight by the bus as it runs.
+    s.companion.asker = CompanionAsker::Phone;
+    let res1 = run_step(&mut s, &mut e, globe_on_surface_2(), 1.0);
     assert!(!res1.is_error, "{}", res1.content);
     assert!(e.project.ambient.piece("globe").is_some());
 
@@ -286,23 +297,26 @@ fn companion_own_commands_skip_approval_via_rights_table_and_persist_tonight_acr
     assert!(s.start_companion_run(&e, &settings, "dimmer"));
     assert!(s.ledger.is_empty(), "start_run clears single-run ledger");
 
-    let dim_ambient = call(&serde_json::json!({
-        "cmd": "set_param",
-        "address": "/ambient/level",
-        "value": 0.45
+    // A step the small-talk run may take (`COMPANION_ALLOWED_COMMANDS`). This step was once
+    // `set_param /ambient/level`, which that list rightly refuses ("needs the full Co-Pilot"):
+    // the companion's own run changes the ambient scene through its pieces.
+    let clock_on_the_left_wall = call(&serde_json::json!({
+        "cmd": "ambient_add_piece",
+        "what": { "widget": "clock" },
+        "place": "wall-left"
     }));
-    let res2 =
-        s.execute_companion_tool(&mut e, &settings, &dim_ambient, CompanionAsker::Voice, 2.0);
+    s.companion.asker = CompanionAsker::Voice;
+    let res2 = run_step(&mut s, &mut e, clock_on_the_left_wall, 2.0);
     assert!(!res2.is_error, "{}", res2.content);
-    assert!((e.project.ambient.level - 0.45).abs() < 1e-6);
+    assert!(e.project.ambient.piece("clock").is_some());
 
     let entries = e.tonight_entries_newest_first();
     assert_eq!(entries.len(), 2);
 
-    let report = s.undo_companion_tonight(&mut e);
+    let report = e.undo_what_companion_did_tonight();
     assert_eq!(report.reverted, 2, "{report:?}");
     assert!(e.project.ambient.piece("globe").is_none());
-    assert!((e.project.ambient.level - 1.0).abs() < 1e-6);
+    assert!(e.project.ambient.piece("clock").is_none());
     assert!((e.project.surfaces[0].opacity - 0.25).abs() < 1e-6);
 }
 
@@ -684,4 +698,185 @@ fn hand_over_asks_and_launches_copilot_offline_sets_plain_error_and_ask_queues()
     assert_eq!(q.last_summary.as_deref(), Some("First finished."));
     assert!(q.drain_queued_run(&e, &settings));
     assert!(q.queued_prompts.is_empty());
+}
+
+#[test]
+fn an_answer_paid_for_past_the_day_limit_is_said_and_the_next_message_is_refused() {
+    use crate::assistant::NativeSidecar;
+    use crate::assistant_anthropic::sse_script;
+
+    let mut e = companion_room();
+    let settings = AssistantSettings {
+        companion_day_limit_usd: 0.25,
+        ..AssistantSettings::default()
+    };
+    // Just under the limit: the request's worst case, as lumap counts it, fits what is left,
+    // but the answer is billed for far more input than that (an estimate can be short), so it
+    // costs more than what is left.
+    let (factory, bodies) = recording_factory(vec![vec![Ok(sse_script(
+        "The room is calm tonight.",
+        &[],
+        100_000,
+        1_000,
+    ))]]);
+    let mut s = AssistantState::default();
+    s.set_sidecar(Box::new(NativeSidecar::new(factory)));
+    s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
+    s.today_day = 20_000;
+    s.today_cost_usd = 0.248;
+    assert!(s.start_companion_run(&e, &settings, "how is the room?"));
+    pump_companion(&mut s, &mut e, &settings, |a| !a.running);
+    let reply = s.take_companion_reply().unwrap();
+    assert_eq!(
+        reply, "The room is calm tonight.",
+        "never replaced by the limit"
+    );
+    assert!(s.today_cost_usd > 0.25, "the answer is counted");
+    assert_eq!(bodies.lock().unwrap().len(), 1);
+
+    // The next message is the one refused, before anything is sent.
+    assert!(s.start_companion_run(&e, &settings, "and now?"));
+    let refused = s.take_companion_reply().unwrap();
+    assert!(
+        refused.contains("limit") && refused.contains("$0.25"),
+        "{refused}"
+    );
+    assert_eq!(bodies.lock().unwrap().len(), 1, "no second request");
+}
+
+#[test]
+fn the_spending_day_starts_again_at_local_midnight_by_the_day_clock() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let day = std::sync::Arc::new(AtomicU64::new(20_000));
+    let clock_day = std::sync::Arc::clone(&day);
+    let mut s = AssistantState::default();
+    s.set_day_clock(std::sync::Arc::new(move || {
+        Some(clock_day.load(Ordering::Relaxed))
+    }));
+    let saved = AssistantSettings {
+        today_day: 20_000,
+        today_cost_usd: 0.2,
+        ..AssistantSettings::default()
+    };
+    s.init_daily_spend_from(&saved, 20_000);
+    s.tick();
+    assert!(
+        (s.today_cost_usd - 0.2).abs() < 1e-12,
+        "same local day: kept"
+    );
+    day.store(20_001, Ordering::Relaxed);
+    s.tick();
+    assert_eq!(s.today_day, 20_001);
+    assert!(
+        s.today_cost_usd.abs() < 1e-12,
+        "a new local day starts at zero"
+    );
+
+    // While the zone is not known the day stays as it is.
+    let mut unknown = AssistantState::default();
+    unknown.set_day_clock(std::sync::Arc::new(|| None));
+    unknown.init_daily_spend_from(&saved, 20_000);
+    unknown.tick();
+    assert_eq!(unknown.today_day, 20_000);
+    assert!((unknown.today_cost_usd - 0.2).abs() < 1e-12);
+}
+
+/// A sidecar that only records what it was asked, for the hand-over budget.
+struct SpySidecar(std::sync::Arc<std::sync::Mutex<Vec<crate::assistant::SidecarRequest>>>);
+
+impl crate::assistant::AssistantSidecar for SpySidecar {
+    fn send(&mut self, req: crate::assistant::SidecarRequest) -> Result<(), String> {
+        self.0.lock().unwrap().push(req);
+        Ok(())
+    }
+    fn poll(&mut self) -> Vec<AssistantEvent> {
+        Vec::new()
+    }
+    fn is_running(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_hand_over_run_spends_under_the_same_day_limit() {
+    let e = companion_room();
+    let settings = AssistantSettings {
+        enabled: true,
+        companion_day_limit_usd: 0.25,
+        max_budget_usd: 2.0,
+        ..AssistantSettings::default()
+    };
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut s = AssistantState::default();
+    s.set_sidecar(Box::new(SpySidecar(std::sync::Arc::clone(&sent))));
+    s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
+    s.today_day = 20_000;
+
+    // Limit reached: refused with the plain sentence, nothing sent.
+    s.today_cost_usd = 0.25;
+    let why = s
+        .start_hand_over_run(
+            &e,
+            &settings,
+            "line up the logo\n(Handed over from companion: show work)",
+        )
+        .unwrap_err();
+    assert!(why.contains("$0.25"), "{why}");
+    assert!(sent.lock().unwrap().is_empty());
+    assert!(!s.running);
+
+    // Some left: the run may spend only what is left of the day, not the run budget.
+    s.today_cost_usd = 0.20;
+    s.start_hand_over_run(&e, &settings, "line up the logo")
+        .unwrap();
+    let sent = sent.lock().unwrap();
+    let Some(crate::assistant::SidecarRequest::Start { max_budget_usd, .. }) = sent.first() else {
+        panic!("no run started: {sent:?}");
+    };
+    assert!((max_budget_usd - 0.05).abs() < 1e-9, "{max_budget_usd}");
+}
+
+#[test]
+fn a_hand_over_asks_for_no_more_output_than_what_is_left_can_pay_for() {
+    use crate::assistant::NativeSidecar;
+    use crate::assistant_anthropic::{sse_script, DEFAULT_MODEL};
+
+    let mut e = companion_room();
+    let settings = AssistantSettings {
+        enabled: true,
+        companion_day_limit_usd: 0.25,
+        max_budget_usd: 2.0,
+        ..AssistantSettings::default()
+    };
+    assert_eq!(settings.model, DEFAULT_MODEL);
+    let (factory, bodies) =
+        recording_factory(vec![vec![Ok(sse_script("Lined up.", &[], 1_000, 100))]]);
+    let mut s = AssistantState::default();
+    s.set_sidecar(Box::new(NativeSidecar::new(factory)));
+    s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
+    s.today_day = 20_000;
+
+    // A tenth of a cent left: the full model cannot write even a short answer for that, so
+    // nothing is sent and the day-limit sentence is said.
+    s.today_cost_usd = 0.249;
+    let why = s
+        .start_hand_over_run(&e, &settings, "line up the logo")
+        .unwrap_err();
+    assert!(why.contains("$0.25"), "{why}");
+    assert!(bodies.lock().unwrap().is_empty());
+
+    // The whole day left: sent, with max_tokens lowered from 64 000 so that the output alone
+    // (Opus 5.5 at $20 a million) stays under the 25 cents left: 12 500 tokens at most, less
+    // what the input could cost.
+    s.today_cost_usd = 0.0;
+    s.start_hand_over_run(&e, &settings, "line up the logo")
+        .unwrap();
+    pump_companion(&mut s, &mut e, &settings, |a| !a.running);
+    let recorded = bodies.lock().unwrap();
+    let max_tokens = recorded[0]["max_tokens"].as_u64().unwrap();
+    assert!(max_tokens <= 12_500, "{max_tokens}");
+    assert!(
+        max_tokens >= u64::from(crate::assistant_request_size::SMALLEST_ANSWER_TOKENS),
+        "{max_tokens}"
+    );
 }

@@ -1,19 +1,30 @@
 //! Bundled `ffmpeg` low-latency decoder for RTSP and HTTP network camera streams.
+//!
+//! A camera password reaches `ffmpeg` in the stream URL's userinfo (`scheme://user:pass@host`).
+//! lumap checks that URL with the one camera URL parser first, so `ffmpeg` is only handed a URL
+//! whose host is unambiguous and is the camera's.
+//!
+//! A person said yes to that address, not to wherever it points next. So over HTTP `ffmpeg` may
+//! only speak HTTP, reads only a stream and never a playlist (which names other addresses), and
+//! follows no redirect where the build can be told so (`stays_put`; the bundled one can). An
+//! RTSP camera that answers with a redirect is still followed: `ffmpeg` has no option against it.
 
 use super::super::parse::Banner;
+use super::super::reap;
 use super::super::{lock, Slot};
 use super::{
-    classify_ffmpeg_failure, redact_url, CameraCredentials, MetadataEntry, NetCamStream,
+    classify_ffmpeg_failure, is_rtsp, redact_url, CameraCredentials, MetadataEntry, NetCamStream,
     StreamTransport, MAX_DIM_PIXELS,
 };
 use crate::video::Tools;
 use crate::Frame;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
 use std::process::{ChildStdout, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -21,6 +32,9 @@ const FFMPEG_LOG_LINES: usize = 12;
 pub(super) const FFMPEG_TIMEOUT_US: &str = "5000000";
 
 /// Builds `ffmpeg` CLI arguments for decoding a network RTSP or HTTP stream to raw RGBA on stdout.
+///
+/// What `ffmpeg` may do is picked by `url` alone: `rtsp_transport` is how an RTSP address is
+/// carried, and no other address is freed of its limits by it.
 #[must_use]
 pub fn build_ffmpeg_args(url: &str, rtsp_transport: Option<&str>, fps: Option<u32>) -> Vec<String> {
     let mut args: Vec<String> = [
@@ -42,7 +56,8 @@ pub fn build_ffmpeg_args(url: &str, rtsp_transport: Option<&str>, fps: Option<u3
     .map(String::from)
     .collect();
 
-    if let Some(transport) = rtsp_transport {
+    if is_rtsp(url) {
+        let transport = rtsp_transport.unwrap_or("tcp");
         args.extend([
             "-rtsp_transport".into(),
             transport.into(),
@@ -51,6 +66,16 @@ pub fn build_ffmpeg_args(url: &str, rtsp_transport: Option<&str>, fps: Option<u3
         ]);
     } else {
         args.extend(["-rw_timeout".into(), FFMPEG_TIMEOUT_US.into()]);
+        let secure = url
+            .get(..8)
+            .is_some_and(|start| start.eq_ignore_ascii_case("https://"));
+        let speaks = if secure {
+            "https,tls,tcp,httpproxy"
+        } else {
+            "http,tcp,httpproxy"
+        };
+        args.extend(["-protocol_whitelist", speaks, "-format_whitelist"].map(String::from));
+        args.push(crate::local_path::MEDIA_ONLY.into());
     }
     args.extend(["-i".into(), url.to_string(), "-an".into(), "-sn".into()]);
     if let Some(fps) = fps {
@@ -58,6 +83,45 @@ pub fn build_ffmpeg_args(url: &str, rtsp_transport: Option<&str>, fps: Option<u3
     }
     args.extend(["-pix_fmt", "rgba", "-f", "rawvideo", "-"].map(String::from));
     args
+}
+
+/// Makes `args`, for an HTTP camera, follow no redirect. `ffmpeg` builds from before the option
+/// refuse to start with it, so it is given only to one that `knows` it.
+fn stays_put(args: &mut Vec<String>, knows: bool) {
+    let http = args.iter().any(|a| a == "-rw_timeout");
+    if let Some(at) = args
+        .iter()
+        .position(|a| a == "-i")
+        .filter(|_| http && knows)
+    {
+        args.splice(at..at, ["-max_redirects".into(), "0".into()]);
+    }
+}
+
+/// True when this `ffmpeg` can be told to follow no redirect. Asked once for each program, on the
+/// opener's thread.
+fn knows_max_redirects(tools: &Tools) -> bool {
+    static KNOWN: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+    let known = KNOWN.get_or_init(Mutex::default);
+    if let Some(known) = lock(known).get(&tools.ffmpeg) {
+        return *known;
+    }
+    let mut ask = crate::live_input::background(&tools.ffmpeg);
+    ask.args(["-hide_banner", "-h", "protocol=http"])
+        .stdin(Stdio::null());
+    let said = crate::video::probe::run_with_timeout(
+        &mut ask,
+        crate::video::PROBE_TIMEOUT,
+        &tools.ffmpeg,
+        &tools.ffmpeg,
+    );
+    let Ok(said) = said else {
+        // It did not answer: asked again next time.
+        return false;
+    };
+    let knows = String::from_utf8_lossy(&said.stdout).contains("-max_redirects");
+    lock(known).insert(tools.ffmpeg.clone(), knows);
+    knows
 }
 
 /// True when `ffmpeg` failed an RTSP TCP attempt with `461 Unsupported Transport` and should
@@ -78,7 +142,14 @@ pub(super) fn start_ffmpeg_process(
     creds: Option<&CameraCredentials>,
     start_timeout: Duration,
 ) -> Result<Arc<NetCamStream>, String> {
-    let args = build_ffmpeg_args(launch_url, rtsp_transport, fps);
+    let mut args = build_ffmpeg_args(launch_url, rtsp_transport, fps);
+    if !is_rtsp(launch_url) {
+        stays_put(&mut args, knows_max_redirects(tools));
+    }
+    // The last ffmpeg of this camera may still be going: many cameras answer one stream at a
+    // time, so it is let go first, here on the opener's thread and for a while at most.
+    let name = redact_url(redacted_url);
+    reap::wait_gone(&name, reap::GONE_WAIT);
     let mut child = crate::live_input::background(&tools.ffmpeg)
         .args(&args)
         .stdin(Stdio::null())
@@ -105,7 +176,6 @@ pub(super) fn start_ffmpeg_process(
         let slot = Arc::new(Slot::default());
         let stop = Arc::new(AtomicBool::new(false));
         let metadata = Arc::new(MetadataEntry::new(transport, Some((w, h))));
-        let child_arc = Arc::new(Mutex::new(child));
 
         let r_slot = Arc::clone(&slot);
         let r_stop = Arc::clone(&stop);
@@ -127,11 +197,11 @@ pub(super) fn start_ffmpeg_process(
             });
 
         Ok(Arc::new(NetCamStream {
-            name: redact_url(redacted_url),
+            name,
             initial_size: (w, h),
             slot,
             stop,
-            child: Some(child_arc),
+            child: Mutex::new(Some(Box::new(child))),
             socket: None,
             metadata,
         }))
@@ -192,6 +262,10 @@ fn last_ffmpeg_words(log_buf: &Mutex<VecDeque<String>>) -> String {
     if log.is_empty() {
         return "ffmpeg produced no output".to_string();
     }
+    // The line that says why a playlist was refused is followed by others that only say it was.
+    if let Some(why) = log.iter().find(|line| line.contains("not on whitelist")) {
+        return why.clone();
+    }
     let skip = log.len().saturating_sub(3);
     log.iter()
         .skip(skip)
@@ -241,5 +315,71 @@ fn read_ffmpeg_frames(
     if !stop.load(Ordering::Acquire) {
         let msg = classify_ffmpeg_failure(&last_ffmpeg_words(log_buf), creds);
         slot.fail(format!("network stream ended: {msg}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn after<'a>(args: &'a [String], option: &str) -> Option<&'a str> {
+        let at = args.iter().position(|a| a == option)?;
+        args.get(at + 1).map(String::as_str)
+    }
+
+    #[test]
+    fn an_http_camera_can_send_ffmpeg_nowhere_else() {
+        let mut args = build_ffmpeg_args("http://192.0.2.7:81/live", None, None);
+        assert_eq!(
+            after(&args, "-protocol_whitelist"),
+            Some("http,tcp,httpproxy")
+        );
+        let kinds = after(&args, "-format_whitelist").unwrap_or_default();
+        assert!(kinds.split(',').any(|k| k == "mpjpeg"), "{kinds}");
+        assert!(!kinds.split(',').any(|k| k == "hls" || k == "dash"));
+        // An ffmpeg without the option would not start with it.
+        stays_put(&mut args, false);
+        assert_eq!(after(&args, "-max_redirects"), None);
+        stays_put(&mut args, true);
+        assert_eq!(after(&args, "-max_redirects"), Some("0"));
+        assert_eq!(after(&args, "-i"), Some("http://192.0.2.7:81/live"));
+        let input = args.iter().position(|a| a == "-i");
+        for option in ["-max_redirects", "-protocol_whitelist", "-format_whitelist"] {
+            assert!(args.iter().position(|a| a == option) < input, "{option}");
+        }
+    }
+
+    #[test]
+    fn why_a_playlist_was_refused_is_found_among_what_follows_it() {
+        let log = [
+            "[in#0 @ 0] Format not on whitelist 'mov,mp3'",
+            "[in#0 @ 0] Error opening input: Invalid argument",
+            "Error opening input file http://192.0.2.7/live.",
+            "Error opening input files: Invalid argument",
+        ];
+        let log = Mutex::new(log.iter().map(ToString::to_string).collect());
+        let said = classify_ffmpeg_failure(&last_ffmpeg_words(&log), None);
+        assert!(said.contains("playlist"), "{said}");
+        assert!(!said.contains("Invalid argument"), "{said}");
+    }
+
+    #[test]
+    fn a_secure_camera_is_never_asked_in_the_clear() {
+        let args = build_ffmpeg_args("HTTPS://camera.example.invalid/live", None, None);
+        let speaks = after(&args, "-protocol_whitelist").unwrap_or_default();
+        assert!(!speaks.split(',').any(|p| p == "http"), "{speaks}");
+        // An RTSP camera's limits are not a web address's, whatever is asked of it.
+        for asked in [Some("tcp"), Some("udp"), None] {
+            let web = build_ffmpeg_args("http://192.0.2.7/live", asked, None);
+            assert_eq!(after(&web, "-rtsp_transport"), None, "{asked:?}");
+            assert_eq!(
+                after(&web, "-protocol_whitelist"),
+                Some("http,tcp,httpproxy")
+            );
+            assert!(after(&web, "-format_whitelist").is_some());
+        }
+        // RTSP picks its own ways of carrying the picture.
+        let rtsp = build_ffmpeg_args("rtsp://192.0.2.7/live", Some("tcp"), None);
+        assert_eq!(after(&rtsp, "-protocol_whitelist"), None);
     }
 }

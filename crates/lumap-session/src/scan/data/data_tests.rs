@@ -160,3 +160,82 @@ fn lens_and_two_view_rule_persist_and_flat_room_has_no_rule() {
     );
     assert!(loaded.relief_at(200, 90).is_some());
 }
+
+#[test]
+fn a_scan_folder_whose_pictures_are_of_another_size_is_refused_with_a_reason() {
+    let b = crate::scan::leaning_scan("wall");
+    let (cw, ch) = (b.corr.cam_w, b.corr.cam_h);
+    let color = Rgba::from_fn(cw, ch, |x, _| [(x % 200) as u8 + 40, 90, 90, 255]);
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().to_path_buf();
+    let def = ScanStats::default();
+    let scan = ScanData::build("wall", p, "cam", b.corr, b.white, b.black, &color, &def);
+    scan.save(&color).unwrap();
+    assert!(ScanData::load("wall", dir.path()).is_ok());
+    // A re-scan at another camera size that stopped part-way: white or black bigger than the
+    // map, and the folder is refused, naming it, instead of read past its end.
+    let (bw, bh) = (cw * 2, ch * 2);
+    for name in ["white.png", "black.png"] {
+        scan.save(&color).unwrap();
+        save_gray(&dir.path().join(name), &Gray::new(bw, bh)).unwrap();
+        let err = ScanData::load("wall", dir.path()).err().unwrap();
+        assert!(
+            err.contains(name) && err.contains("scan this projector again"),
+            "{err}"
+        );
+    }
+    // The colour photo is only looked at: one of another size (bigger, or as wide and less
+    // tall) leaves the scan loading, shown by its white photo, and moving it with its camera
+    // reads no pixel past the photo's end.
+    for (pw, ph) in [(bw, bh), (cw, ch / 2)] {
+        scan.save(&color).unwrap();
+        save_rgba(&dir.path().join("camera.png"), &Rgba::new(pw, ph)).unwrap();
+        let loaded = ScanData::load("wall", dir.path()).unwrap();
+        assert_eq!(loaded.corr.cam_w, cw);
+        assert!(loaded.camera_preview.is_none());
+        let photo = loaded.camera_photo();
+        assert_eq!(
+            (photo.width, photo.height),
+            (loaded.white.width, loaded.white.height)
+        );
+        let moved = loaded.shifted(3.0, -4.0).unwrap();
+        assert_eq!((moved.corr.cam_w, moved.corr.cam_h), (cw, ch));
+    }
+    // A projector size no projector has is refused too.
+    scan.save(&color).unwrap();
+    let toml = dir.path().join("scan.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    let (pw, ph) = scan.stats.projector_size;
+    let huge = text.replace(&format!("{pw}, {ph}"), "4000000, 4000000");
+    assert_ne!(huge, text);
+    std::fs::write(&toml, huge).unwrap();
+    assert!(ScanData::load("wall", dir.path()).is_err());
+}
+
+#[test]
+fn a_shadow_is_read_in_the_camera_pixel_a_map_point_lies_in() {
+    use lumap_core::geom::Vec2;
+    // Projector pixel (x, y) is seen three quarters into camera pixel (x, y), where rounding
+    // would read the next one.
+    let mut scan = crate::scan::leaning_scan("wall");
+    let (w, h) = (160u32, 90u32);
+    scan.map = ProjectorMap {
+        proj_w: w,
+        proj_h: h,
+        cam: (0..h)
+            .flat_map(|y| (0..w).map(move |x| [x as f32 + 0.75, y as f32 + 0.75]))
+            .collect(),
+        filled: Vec::new(),
+        guessed: Vec::new(),
+    };
+    scan.unreached.mask = Gray::from_fn(w, h, |x, _| if x == 41 { 255 } else { 0 });
+    scan.unreached.occluder_edges = Gray::new(w, h);
+    scan.unreached.unreached_fraction = 0.01;
+    let reached = |x: f64| crate::scan::surface::reaches(&scan, Vec2::new((x + 0.5) / 160.0, 0.5));
+    assert!(reached(40.0) && reached(42.0));
+    assert!(!reached(41.0));
+    // Drawn a pixel wide all round, the shadow's column is the middle of three.
+    let heat = scan.unreached_heat(w, [255, 0, 0]).unwrap();
+    let shaded: Vec<u32> = (0..w).filter(|x| heat.get(*x, 45)[3] > 0).collect();
+    assert_eq!(shaded, [40, 41, 42]);
+}

@@ -419,6 +419,7 @@ mod tests {
             stage_pos: [0.5, 0.5],
             surface_id: None,
             confidence: 0.9,
+            by_hand: false,
         };
         assert_eq!(
             BridgeReadiness::of(false, None),

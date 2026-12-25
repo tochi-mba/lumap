@@ -203,6 +203,7 @@ fn the_built_in_game_is_drawn_in_the_shape_of_what_it_is_shown_on() {
         stage_pos: [0.9, 0.5],
         surface_id: None,
         confidence: 0.95,
+        by_hand: false,
     });
     e.start_builtin_game();
     let frame = Arc::clone(e.sources.frame(GAME_SOURCE_ID).unwrap());
@@ -281,6 +282,32 @@ fn camera_glare_does_not_hijack_paddle_after_manual_steering() {
     let next_frame = Arc::clone(e.sources.frame(GAME_SOURCE_ID).unwrap());
     assert!(e.game.last_manual_input.is_some());
     assert_eq!(steered_frame.rgba, next_frame.rgba);
+}
+
+#[test]
+fn pass_it_on_lights_the_one_controller_in_the_colour_of_who_has_it() {
+    use lumap_core::arcade::{player_rgb, GameKind};
+    let mut e = Editor::new(demo_project(), None);
+    e.project.game.lightbar.reactive = true;
+    assert!(e.start_room_game_named("pass it on"));
+    assert_eq!(e.builtin_game_kind(), Some(GameKind::PassItOn));
+    let press = ArcadeInput {
+        launch: true,
+        ..ArcadeInput::default()
+    };
+    let t0 = Instant::now();
+    let shown = |e: &Editor| e.game.game_reactive_rgb.unwrap().0;
+    e.tick_builtin_game(t0 + Duration::from_millis(50), press);
+    assert_eq!(shown(&e), player_rgb(1));
+    for k in 2..=16 {
+        e.tick_builtin_game(t0 + Duration::from_millis(k * 50), ArcadeInput::default());
+    }
+    assert_eq!(shown(&e), player_rgb(1), "nobody took it yet");
+    e.tick_builtin_game(t0 + Duration::from_millis(850), press);
+    assert_eq!(shown(&e), player_rgb(2), "the next one pressed: theirs");
+    assert_eq!(e.builtin_game_hud().unwrap().lives, 3);
+    e.stop_builtin_game();
+    assert!(!e.builtin_game_active());
 }
 
 #[test]

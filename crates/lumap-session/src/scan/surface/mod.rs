@@ -3,10 +3,15 @@
 //! stays with the projector black (a surface that stays dark in daylight keeps a picture's
 //! contrast by day).
 
+mod snapping;
+
+pub use snapping::{snap_surface_to_edges, EdgeSnap};
+
 use super::ScanData;
 use lumap_core::geom::Vec2;
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
+use lumap_vision::correspondence::pixel_near;
 use lumap_vision::focus::{self, Focus};
 
 /// Black level (0 to 255) under which a surface counts as dark with the projector off.
@@ -87,7 +92,8 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
         let Some(cam) = to_camera(uv) else {
             continue;
         };
-        let (cx, cy) = (cam.x.round() as i64, cam.y.round() as i64);
+        // The pixel the point lies in; it may lie outside the picture.
+        let (cx, cy) = (cam.x.floor() as i64, cam.y.floor() as i64);
         for dy in -AROUND..=AROUND {
             for dx in -AROUND..=AROUND {
                 let (x, y) = (cx + dx, cy + dy);
@@ -329,6 +335,26 @@ pub fn occlusion_note(scan: &ScanData, surface: &Surface) -> Option<String> {
     )
 }
 
+/// Whether the scan says its projector's light reaches the point `at` (0 to 1 across and down
+/// the projector's picture): false only where the scan saw the light in a shadow (something
+/// stood in its way). A point the camera did not see is taken to be reached: the scan does not
+/// say otherwise.
+#[must_use]
+pub fn reaches(scan: &ScanData, at: Vec2) -> bool {
+    let (pw, ph) = (scan.map.proj_w, scan.map.proj_h);
+    let mask = &scan.unreached.mask;
+    if pw == 0 || ph == 0 || mask.width == 0 || mask.height == 0 || !at.is_finite() {
+        return true;
+    }
+    let at = Vec2::new(at.x * f64::from(pw), at.y * f64::from(ph));
+    let (px, py) = pixel_near(at, pw, ph);
+    let Some(cam) = scan.map.get(px, py) else {
+        return true;
+    };
+    let (cx, cy) = pixel_near(cam, mask.width, mask.height);
+    mask.get(cx, cy) == 0
+}
+
 fn quad_corners_px(scan: &ScanData, surface: &Surface) -> Option<([Vec2; 4], f64, f64)> {
     if surface.output != scan.projector {
         return None;
@@ -342,114 +368,6 @@ fn quad_corners_px(scan: &ScanData, surface: &Surface) -> Option<([Vec2; 4], f64
     }
     let px = q.corners.map(|c| Vec2::new(c.x * pw, c.y * ph));
     Some((px, pw, ph))
-}
-
-fn corners_to_norm(
-    plane: &lumap_core::geom::Homography,
-    cam: [Vec2; 4],
-    pw: f64,
-    ph: f64,
-) -> Option<[[f64; 2]; 4]> {
-    let mut out = [[0.0_f64; 2]; 4];
-    for (slot, c) in out.iter_mut().zip(cam) {
-        let p = plane.map(c).filter(|p| p.is_finite())?;
-        *slot = [p.x / pw, p.y / ph];
-    }
-    Some(out)
-}
-
-fn line_intersection(a1: Vec2, d1: Vec2, a2: Vec2, d2: Vec2) -> Option<Vec2> {
-    let denom = d1.cross(d2);
-    if denom.abs() < 1e-6 || !denom.is_finite() {
-        return None;
-    }
-    let t = (a2 - a1).cross(d2) / denom;
-    let pt = a1 + d1.scale(t);
-    pt.is_finite().then_some(pt)
-}
-
-/// Snaps each side of a corner-pinned quad surface onto the strongest image edge in `scan.white`
-/// within `reach` camera pixels, moving each side linearly so straight mouldings stay crisp.
-pub fn snap_surface_to_edges(
-    scan: &ScanData,
-    surface: &Surface,
-    reach: f64,
-) -> Option<[[f64; 2]; 4]> {
-    let (corners_px, pw, ph) = quad_corners_px(scan, surface)?;
-    let (plane, seen_cam, _) = lumap_vision::square::seen(&scan.map, corners_px)?;
-    let white_rgba = lumap_vision::Rgba::from_gray(&scan.white);
-    let snapped = lumap_vision::outline::snap_outline(
-        &white_rgba,
-        &seen_cam,
-        reach,
-        lumap_vision::outline::Step::Either,
-    );
-    if snapped.found == 0 || snapped.points.is_empty() {
-        return None;
-    }
-    let area2: f64 = (0..4)
-        .map(|i| seen_cam[i].cross(seen_cam[(i + 1) % 4]))
-        .sum();
-    let side_sign = if area2 < 0.0 { -1.0 } else { 1.0 };
-
-    let mut side_dirs = [Vec2::default(); 4];
-    let mut side_normals = [Vec2::default(); 4];
-    let mut side_lens = [0.0_f64; 4];
-    for i in 0..4 {
-        let edge = seen_cam[(i + 1) % 4] - seen_cam[i];
-        let len = edge.length();
-        if len < 1e-6 || !len.is_finite() {
-            return None;
-        }
-        side_lens[i] = len;
-        side_dirs[i] = edge.scale(1.0 / len);
-        side_normals[i] = Vec2::new(edge.y, -edge.x).scale(side_sign / len);
-    }
-
-    let mut side_offsets: [Vec<f64>; 4] = Default::default();
-    for q in &snapped.points {
-        let mut best: Option<(usize, f64, f64)> = None;
-        for i in 0..4 {
-            let rel = *q - seen_cam[i];
-            let t = rel.dot(side_dirs[i]) / side_lens[i];
-            if !(0.12..=0.88).contains(&t) {
-                continue;
-            }
-            let signed_d = rel.dot(side_normals[i]);
-            let abs_d = signed_d.abs();
-            if abs_d <= reach.clamp(1.0, lumap_vision::outline::FARTHEST) + 1.0
-                && best.is_none_or(|(_, bd, _)| abs_d < bd)
-            {
-                best = Some((i, abs_d, signed_d));
-            }
-        }
-        if let Some((i, _, signed_d)) = best {
-            side_offsets[i].push(signed_d);
-        }
-    }
-
-    let mut shifted_pts = [Vec2::default(); 4];
-    for i in 0..4 {
-        let shift = if side_offsets[i].is_empty() {
-            0.0
-        } else {
-            side_offsets[i].sort_by(f64::total_cmp);
-            side_offsets[i][side_offsets[i].len() / 2]
-        };
-        shifted_pts[i] = seen_cam[i] + side_normals[i].scale(shift);
-    }
-
-    let mut cam_corners = [Vec2::default(); 4];
-    for i in 0..4 {
-        let prev = (i + 3) % 4;
-        cam_corners[i] = line_intersection(
-            shifted_pts[prev],
-            side_dirs[prev],
-            shifted_pts[i],
-            side_dirs[i],
-        )?;
-    }
-    corners_to_norm(&plane, cam_corners, pw, ph)
 }
 
 /// Finds the room-wide `up` and per-face `level` plane under `scan`'s full-size white photo
@@ -547,8 +465,36 @@ pub struct TextRank {
     pub dark: bool,
     /// True when daylight/room spill washed out parts of this surface.
     pub washed: bool,
-    /// Short human summary explaining the score (shown on hover).
+    /// Whether a clock or a line of text fits on it, flat, clear and high enough to read from
+    /// across the room.
+    pub fits: bool,
+    /// Why, in plain words (shown on hover).
     pub reason: String,
+}
+
+/// The height a clock or a line of text needs to be worth a surface, projector pixels.
+pub const TEXT_PX: u32 = 48;
+
+/// Why a surface suits text or does not, in plain words.
+fn text_reason(seen: &Seen, washed: bool, fits: bool) -> String {
+    let focus = match seen.focus.sharpest_px {
+        Some(_) if seen.soft() => "too soft for small text",
+        Some(_) => "sharp",
+        None => "focus not measured",
+    };
+    let light = match seen.lift {
+        _ if washed => "washed out by the light in the room",
+        Some(90..) => "bright",
+        Some(45..) => "fairly bright",
+        Some(_) => "dim",
+        None => "light not measured",
+    };
+    let room = if fits {
+        ", with room for text you can read from across the room"
+    } else {
+        ", but no flat and clear part is big enough for text you can read from across the room"
+    };
+    format!("{focus}, {light}{room}")
 }
 
 /// Scores a single scanned [`Seen`] region in `0.0..=1.0` for daytime text/clock contrast and
@@ -575,7 +521,7 @@ pub fn text_readability_score(seen: &Seen) -> f64 {
 }
 
 /// Ranks visible project surfaces that have matching scan coverage from best to worst for
-/// readable text, clocks, or UI widgets.
+/// readable text, clocks, or UI widgets: those it fits on first.
 #[must_use]
 pub fn rank_surfaces_for_text(scans: &super::ScanStore, surfaces: &[Surface]) -> Vec<TextRank> {
     let mut out = Vec::new();
@@ -588,25 +534,8 @@ pub fn rank_surfaces_for_text(scans: &super::ScanStore, surfaces: &[Surface]) ->
         };
         let score = text_readability_score(&seen);
         let washed = seen.troubles.iter().any(|t| t.kind == "washed");
-        let mut notes = Vec::new();
-        match seen.focus.sharpest_px {
-            Some(px) if seen.soft() => notes.push(format!("soft ({px} px)")),
-            Some(px) => notes.push(format!("sharp ({px} px)")),
-            None => {}
-        }
-        if let Some(lift) = seen.lift {
-            notes.push(format!("{lift} lift"));
-        }
-        if washed {
-            notes.push("washed by room light".into());
-        } else if seen.dark() {
-            notes.push("dark shadow".into());
-        }
-        let reason = if notes.is_empty() {
-            format!("{}% seen", (score * 100.0).round() as u32)
-        } else {
-            notes.join(" · ")
-        };
+        let fits = super::text_bands::on_surface(&scan, s, TEXT_PX).is_some();
+        let reason = text_reason(&seen, washed, fits);
         out.push(TextRank {
             surface_id: s.id.clone(),
             score,
@@ -614,12 +543,14 @@ pub fn rank_surfaces_for_text(scans: &super::ScanStore, surfaces: &[Surface]) ->
             sharpest_px: seen.focus.sharpest_px,
             dark: seen.dark(),
             washed,
+            fits,
             reason,
         });
     }
     out.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
+        b.fits
+            .cmp(&a.fits)
+            .then_with(|| b.score.total_cmp(&a.score))
             .then_with(|| a.surface_id.cmp(&b.surface_id))
     });
     out

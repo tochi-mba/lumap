@@ -57,6 +57,9 @@ pub struct Canvas {
     width: u32,
     height: u32,
     strokes: Vec<Stroke>,
+    /// What the last wipe took off, and when.
+    wiped: Vec<Stroke>,
+    wiped_at: f64,
     down: bool,
     next_id: u64,
     /// How the pen draws now.
@@ -71,6 +74,8 @@ impl Clone for Canvas {
             width: self.width,
             height: self.height,
             strokes: self.strokes.clone(),
+            wiped: self.wiped.clone(),
+            wiped_at: self.wiped_at,
             down: self.down,
             next_id: self.next_id,
             style: self.style,
@@ -161,6 +166,8 @@ impl Canvas {
             width,
             height,
             strokes: Vec::new(),
+            wiped: Vec::new(),
+            wiped_at: 0.0,
             down: false,
             next_id: 0,
             style: Style::default(),
@@ -251,6 +258,40 @@ impl Canvas {
     /// Removes every stroke and lifts the pen.
     pub fn clear(&mut self) {
         self.strokes.clear();
+        self.down = false;
+    }
+
+    /// Removes every stroke at time `t` as [`Canvas::clear`] does, and keeps them for
+    /// [`Canvas::bring_back`]. Wiping an empty canvas keeps what the wipe before it took.
+    pub fn wipe(&mut self, t: f64) {
+        self.down = false;
+        if !self.strokes.is_empty() {
+            self.wiped = std::mem::take(&mut self.strokes);
+            self.wiped_at = t;
+        }
+    }
+
+    /// Puts back what the last wipe took off, under what was drawn since. Paint that fades
+    /// carries on from how it was: the time it was off the wall does not count.
+    pub fn bring_back(&mut self, t: f64) {
+        let mut back = std::mem::take(&mut self.wiped);
+        for stroke in &mut back {
+            stroke.last_t += t - self.wiped_at;
+        }
+        back.append(&mut self.strokes);
+        let over = back.len().saturating_sub(MAX_STROKES);
+        back.drain(..over);
+        self.strokes = back;
+    }
+
+    /// A mark for [`Canvas::take_back`]: every stroke started from now on comes after it.
+    pub fn mark(&self) -> u64 {
+        self.next_id
+    }
+
+    /// Removes the strokes started since `mark` and lifts the pen.
+    pub fn take_back(&mut self, mark: u64) {
+        self.strokes.retain(|s| s.id < mark);
         self.down = false;
     }
 

@@ -46,6 +46,9 @@ fn with_extra(id: &str, device: &str, colour: [u8; 4]) -> Harness<'static, Lumap
         beam_dimming: false,
         looks_at: None,
     });
+    // An action camera's address, as if typed here: nothing is asked about it.
+    let kind = editor.project.camera.views[0].kind.clone();
+    editor.camera_typed_here(&kind);
     let mut h = harness(editor);
     h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
     h.state_mut().camera = listed(CameraHub::new(rig as Arc<_>));
@@ -286,6 +289,7 @@ fn look(h: &mut Harness<'static, LumapApp>, find: fn() -> Found) {
         join: fake_join,
         probe: fake_actioncam_probe,
         discover_lan: no_lan_cams,
+        ..WifiTools::default()
     };
     click(h, "Wi-Fi cameras (Rig)");
     click(h, "Scan nearby Wi-Fi");
@@ -500,6 +504,7 @@ fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
         FakeCamera::solid(&key, 64, 36, grey),
     ]));
     h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    h.state_mut().editor.camera_typed_here(&kind);
     h.state_mut().editor.edit(move |p| {
         p.camera.views.push(CameraSlot {
             id: "den".into(),
@@ -528,4 +533,81 @@ fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
         h.query_by_label("Den camera: ready").is_some()
     }));
     assert_eq!(rig.camera(1).opens(), 1);
+}
+
+#[test]
+fn an_action_camera_lumap_is_opening_says_so_and_is_not_asked_again() {
+    use lumap_sources::live_input::camera::actioncam::{
+        ActionCamBackend, ACTIONCAM_COST, ACTIONCAM_OPENING,
+    };
+    use lumap_sources::live_input::camera::actioncam_fake::FakeControl;
+    use lumap_sources::live_input::camera::{CameraBackend, CaptureSettings};
+    let _settings = settings_guard();
+    // A camera still thinking over lumap's first request: its picture port takes the
+    // connection and says nothing, which holds lumap's start open.
+    let pictures = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    pictures.set_nonblocking(true).unwrap();
+    let control = FakeControl::start(Vec::new()).unwrap();
+    let port = pictures.local_addr().unwrap().port();
+    let kind = CameraKind::ActionCam {
+        address: format!("127.0.0.1:{port}?gpsocket={}", control.port),
+        adapter: None,
+        exposure: None,
+    };
+    let key = kind.stream_key();
+    let grey = [40, 40, 40, 255];
+    let mut h = with_extra("attic", &key, grey);
+    let rig = Arc::new(FakeCamera::solid(&key, 64, 36, grey));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    h.state_mut()
+        .editor
+        .edit(move |p| p.camera.views[0].kind = kind);
+    settle(&mut h);
+    assert!(h.query_by_label(ACTIONCAM_COST).is_some());
+
+    // Something else in lumap opens the very camera this card is, on its own thread.
+    let asked = key.clone();
+    let opener = std::thread::spawn(move || {
+        ActionCamBackend::default()
+            .open(&asked, &CaptureSettings::default())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    });
+    let mut held = None;
+    assert!(
+        eventually_long(|| {
+            held = held.take().or_else(|| pictures.accept().ok());
+            held.is_some()
+        }),
+        "the opener never reached the picture port"
+    );
+    h.run_steps(2);
+    // The card says it is opening, not what asking would cost.
+    assert!(h.query_by_label(ACTIONCAM_OPENING).is_some());
+    assert!(h.query_by_label(ACTIONCAM_COST).is_none());
+    // A press neither offers to ask it nor asks it.
+    click(&mut h, "Look through attic");
+    h.run_steps(5);
+    assert!(h.query_by_label(USE_ITS_PICTURE).is_none());
+    assert_eq!(rig.opens(), 0, "nothing asked the camera a second time");
+
+    // The camera goes away: the opening ends, and the card stops saying it.
+    drop(held);
+    drop(pictures);
+    assert!(opener.join().unwrap().is_err());
+    h.run_steps(2);
+    assert!(h.query_by_label(ACTIONCAM_OPENING).is_none());
+    assert_eq!(rig.opens(), 0);
+}
+
+/// [`eventually`], for something that waits on a real connection.
+fn eventually_long(mut what: impl FnMut() -> bool) -> bool {
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while std::time::Instant::now() < until {
+        if what() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
 }

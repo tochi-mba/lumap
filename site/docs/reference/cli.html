@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="osc.html">OSC addresses</a></li>
             <li><a href="cli.html" aria-current="page">Command line</a></li>
             <li><a href="project-file.html">The project file</a></li>
-            <li><a href="platforms.html">Platforms</a></li>
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -188,6 +205,10 @@
           <li class="level-2"><a href="#lumap-export-mapping">lumap export-mapping</a></li>
           <li class="level-2"><a href="#lumap-import-mapping">lumap import-mapping</a></li>
           <li class="level-2"><a href="#lumap-mappings">lumap mappings</a></li>
+          <li class="level-2"><a href="#lumap-scans">lumap scans</a></li>
+          <li class="level-2"><a href="#lumap-logs-why">lumap logs why</a></li>
+          <li class="level-2"><a href="#lumap-logs-list">lumap logs list</a></li>
+          <li class="level-2"><a href="#lumap-logs-report">lumap logs report</a></li>
           <li class="level-2"><a href="#lumap-export-stage">lumap export-stage</a></li>
           <li class="level-2"><a href="#lumap-mcp-companion">lumap mcp-companion</a></li>
           <li class="level-2"><a href="#lumap-assistant-fix-scan">lumap assistant fix-scan</a></li>
@@ -246,7 +267,7 @@
 <p>Example: Write one picture per projector into the folder frames.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap render show.lumap.toml --out frames">Copy</button><pre tabindex="0"><code class="language-text">lumap render show.lumap.toml --out frames</code></pre></div>
 <h2 id="lumap-validate">lumap validate <a class="heading-link" href="#lumap-validate" aria-label="Link to: lumap validate"><span aria-hidden="true">#</span></a></h2>
-<p>Check a project file and report problems. Exit code 1 when there are errors.</p>
+<p>Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap validate &lt;PROJECT&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap validate"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
@@ -256,7 +277,7 @@
 <p>Example: Say what is wrong with a show, before the audience does.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap validate show.lumap.toml</code></pre></div>
 <h2 id="lumap-migrate">lumap migrate <a class="heading-link" href="#lumap-migrate" aria-label="Link to: lumap migrate"><span aria-hidden="true">#</span></a></h2>
-<p>Rewrite a project file in the current schema.</p>
+<p>Rewrite a project file in the current schema, as lumap opens it, saying what it put right. A show that holds a smart home access <a class="term" data-term="token" href="../developers/lab.html">token</a>, a home address or safety alert sources is not written over: give --out, and they stay out of the new file.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap migrate [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap migrate [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap migrate"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
@@ -320,7 +341,7 @@
 <p>Example: Keep how the projectors fit this room, without what they show.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-mapping show.lumap.toml -o hall.lumap-map.toml --name Hall">Copy</button><pre tabindex="0"><code class="language-text">lumap export-mapping show.lumap.toml -o hall.lumap-map.toml --name Hall</code></pre></div>
 <h2 id="lumap-import-mapping">lumap import-mapping <a class="heading-link" href="#lumap-import-mapping" aria-label="Link to: lumap import-mapping"><span aria-hidden="true">#</span></a></h2>
-<p>Import a <code>.lumap-map.toml</code> room mapping onto a show file while keeping existing content.</p>
+<p>Import a <code>.lumap-map.toml</code> room mapping onto a show file while keeping existing content. A show that holds a smart home access <a class="term" data-term="token" href="../developers/lab.html">token</a>, a home address or safety alert sources is not written over: give --out, and they stay out of the new file.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap import-mapping [OPTIONS] &lt;PROJECT&gt; &lt;MAPPING&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap import-mapping [OPTIONS] &lt;PROJECT&gt; &lt;MAPPING&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap import-mapping"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
@@ -336,6 +357,47 @@
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
 <p>Example: List the rooms you saved.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
+<h2 id="lumap-scans">lumap scans <a class="heading-link" href="#lumap-scans" aria-label="Link to: lumap scans"><span aria-hidden="true">#</span></a></h2>
+<p>List the room scans in a show's scan folder that nothing names any more, with their sizes; with <code>--yes</code>, move them into <code>&lt;show&gt;.scan/.lumap-removed</code>, kept 30 days; with <code>--delete-old</code>, delete for good the ones moved there more than 30 days ago.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap scans [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap scans [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap scans"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--clean</code></td><td>Look for scans nothing names (what this command does; the flag says so in scripts)</td><td>-</td></tr>
+<tr><td><code>--yes</code></td><td>Move the listed unused scans away, where they can be moved back. Refused while lumap is open</td><td>-</td></tr>
+<tr><td><code>--delete-old</code></td><td>Delete for good the scans moved away more than 30 days ago. This cannot be undone. Refused while lumap is open</td><td>-</td></tr>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>The show file</td><td>you must give it</td></tr>
+</tbody></table></div>
+<p>Example: List the room scans the show no longer uses, with their sizes; add --yes to move them away.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap scans --clean show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap scans --clean show.lumap.toml</code></pre></div>
+<h2 id="lumap-logs-why">lumap logs why <a class="heading-link" href="#lumap-logs-why" aria-label="Link to: lumap logs why"><span aria-hidden="true">#</span></a></h2>
+<p>Say how a run ended and why, as far as its log shows: clean, a crash, a hang, a kill; what was slow; how busy the machine was; the last minute; what the log cannot tell.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs why [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap logs why [OPTIONS]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap logs why"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--run &lt;RUN&gt;</code></td><td>The run to read, by its id or the end of it (see <code>lumap logs list</code>)</td><td>-</td></tr>
+<tr><td><code>--last</code></td><td>The last run of the app (the default)</td><td>-</td></tr>
+<tr><td><code>--json</code></td><td>Print the verdict as <a class="term" data-term="json" href="../developers/lab.html">JSON</a></td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: lumap failed: read what its last run left behind, and how it ended.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs why">Copy</button><pre tabindex="0"><code class="language-text">lumap logs why</code></pre></div>
+<h2 id="lumap-logs-list">lumap logs list <a class="heading-link" href="#lumap-logs-list" aria-label="Link to: lumap logs list"><span aria-hidden="true">#</span></a></h2>
+<p>List the runs whose logs are kept, oldest first, with how each one ended.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs list">Copy</button><pre tabindex="0"><code class="language-text">lumap logs list</code></pre></div>
+<p>Example: See which runs still have their logs, and which of them died.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs list">Copy</button><pre tabindex="0"><code class="language-text">lumap logs list</code></pre></div>
+<h2 id="lumap-logs-report">lumap logs report <a class="heading-link" href="#lumap-logs-report" aria-label="Link to: lumap logs report"><span aria-hidden="true">#</span></a></h2>
+<p>Save a report on a run to a folder: its two log files, the verdict and the settings, with paths, <a class="term" data-term="token" href="../developers/lab.html">tokens</a> and file names of songs and films taken out. Nothing is sent.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs report [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap logs report [OPTIONS]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap logs report"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--run &lt;RUN&gt;</code></td><td>The run to report on (the last run of the app when left out)</td><td>-</td></tr>
+<tr><td><code>-o, --out &lt;OUT&gt;</code></td><td>The folder the report's folder is made in (a <code>reports</code> folder beside the logs when left out)</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Put the last run's logs and the verdict in one folder to send, your name taken out.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs report --out Desktop">Copy</button><pre tabindex="0"><code class="language-text">lumap logs report --out Desktop</code></pre></div>
 <h2 id="lumap-export-stage">lumap export-stage <a class="heading-link" href="#lumap-export-stage" aria-label="Link to: lumap export-stage"><span aria-hidden="true">#</span></a></h2>
 <p>Export a <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> Stage Kit (<code>stage.json</code> and <code>stage_template.png</code>) for Unity or other engines.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
@@ -345,7 +407,7 @@
 <tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file</td><td>you must give it</td></tr>
 <tr><td><code>--out &lt;OUT&gt;</code></td><td>Output directory for <code>stage.json</code> and <code>stage_template.png</code></td><td><code>stage-kit</code></td></tr>
 <tr><td><code>--baked-warp</code></td><td>Also export baked 16-bit UV <a class="term" data-term="warp" href="../design/surfaces.html">warp</a> maps, L8 edge-blend masks, and <code>LumapBakedWarp.shader</code></td><td>-</td></tr>
-<tr><td><code>--complete</code></td><td>Export the Complete Game Kit: the baked warps plus the <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> (Built-in, URP, HDRP) and Godot 4 starter packs</td><td>-</td></tr>
+<tr><td><code>--complete</code></td><td>Export the Complete Game Kit: the baked warps plus the <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> (Built-in, URP, HDRP), Godot 4 and <code>TouchDesigner</code> starter packs</td><td>-</td></tr>
 </tbody></table></div>
 <p>Example: Write everything a Unity or Godot game needs to know about the room.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage show.lumap.toml --out stage-kit --complete">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage show.lumap.toml --out stage-kit --complete</code></pre></div>
@@ -368,7 +430,7 @@
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
 <tbody>
 <tr><td><code>--project &lt;PROJECT&gt;</code></td><td>Show <code>.lumap.toml</code> file to work on (loads <code>&lt;show&gt;.assistant/notes.md</code>; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing</td><td>-</td></tr>
-<tr><td><code>--model &lt;MODEL&gt;</code></td><td>Claude model</td><td><code>claude-opus-5-5</code></td></tr>
+<tr><td><code>--model &lt;MODEL&gt;</code></td><td>Claude model</td><td><code>claude-opus-5-6</code></td></tr>
 <tr><td><code>--effort &lt;EFFORT&gt;</code></td><td>Reasoning effort (<code>low</code>, <code>high</code>, or <code>xhigh</code>)</td><td><code>high</code></td></tr>
 <tr><td><code>--max-budget-usd &lt;MAX_BUDGET_USD&gt;</code></td><td>Hard USD budget ceiling</td><td><code>0.5</code></td></tr>
 <tr><td><code>--allow-photos</code></td><td>Allow attaching room photos to model messages</td><td>-</td></tr>
@@ -385,7 +447,7 @@
 <tbody>
 <tr><td><code>&lt;PROMPT&gt;</code></td><td>Question or instruction</td><td>you must give it</td></tr>
 <tr><td><code>--project &lt;PROJECT&gt;</code></td><td>Show <code>.lumap.toml</code> file to work on (loads <code>&lt;show&gt;.assistant/notes.md</code>; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing</td><td>-</td></tr>
-<tr><td><code>--model &lt;MODEL&gt;</code></td><td>Claude model</td><td><code>claude-opus-5-5</code></td></tr>
+<tr><td><code>--model &lt;MODEL&gt;</code></td><td>Claude model</td><td><code>claude-opus-5-6</code></td></tr>
 <tr><td><code>--effort &lt;EFFORT&gt;</code></td><td>Reasoning effort (<code>low</code>, <code>high</code>, or <code>xhigh</code>)</td><td><code>high</code></td></tr>
 <tr><td><code>--max-budget-usd &lt;MAX_BUDGET_USD&gt;</code></td><td>Hard USD budget ceiling</td><td><code>0.5</code></td></tr>
 <tr><td><code>--allow-photos</code></td><td>Allow attaching room photos to model messages</td><td>-</td></tr>
@@ -420,7 +482,7 @@
             <a class="prev" rel="prev" href="osc.html"><span>Previous</span>OSC addresses</a>
             <a class="next" rel="next" href="project-file.html"><span>Next</span>The project file</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/main.rs">Made from crates/lumap-app/src/main.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Command%20line&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fcli.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/main.rs">Made from crates/lumap-app/src/main.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Command%20line&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fcli.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

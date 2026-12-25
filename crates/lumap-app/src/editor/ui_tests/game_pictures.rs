@@ -178,6 +178,13 @@ impl Bot {
                     in_bar: (beats as u64 % 4) as u8,
                 });
             }
+            GameKind::PassItOn => {
+                // Handed on every second and a half.
+                if self.wait <= 0.0 {
+                    input.launch = true;
+                    self.wait = 1.5;
+                }
+            }
             GameKind::MoteFetch => {
                 let aims = [5, 2, 0, 6, 3, 1];
                 if game.hud().waiting_launch {
@@ -389,6 +396,11 @@ fn pictures_of_paint_the_room() {
 #[test]
 fn pictures_of_beat_catch() {
     single(6, GameKind::BeatCatch, 2);
+}
+
+#[test]
+fn pictures_of_pass_it_on() {
+    single(9, GameKind::PassItOn, 1);
 }
 
 #[test]

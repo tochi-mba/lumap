@@ -169,7 +169,7 @@ pub fn widget_text_hint(kind: WidgetKind) -> &'static str {
         WidgetKind::MessageBoard => "The note on the wall (the phone remote can send one)",
         WidgetKind::Countdown => "What the countdown is for",
         WidgetKind::MoonSun => "Not shown: the moon and sun are worked out",
-        WidgetKind::PhotoFrame => "Shown until a folder of photos is chosen",
+        WidgetKind::PhotoFrame => "Not shown: the photos say it all",
         WidgetKind::TimerPomodoro => "A line under the timer",
         WidgetKind::AudioScope => "A line under the scope, when no track is playing",
         WidgetKind::HabitGrid => "What the habit is",

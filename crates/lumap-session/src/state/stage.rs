@@ -9,6 +9,8 @@ use std::sync::Arc;
 /// Which subsystem currently owns the wall / projector canvas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WallOwner {
+    /// A Set up tool somebody put on a projector.
+    Tool,
     /// Active projector structured-light scan pattern.
     Scan,
     /// Active camera controller optical beacon locate pass.
@@ -32,6 +34,7 @@ impl WallOwner {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
+            Self::Tool => "Set up tool",
             Self::Scan => "Camera scan",
             Self::Beacon => "Controller beacon",
             Self::Reveal => "Scan reveal",
@@ -127,6 +130,12 @@ pub struct StageArbiter {
     pub held_scenes: HashMap<String, Arc<lumap_render::Scene>>,
     /// What is on the wall, in words, as of this frame.
     pub says: super::wall_says::WallSays,
+    /// What *Put last night's show back on the wall* did, said beside the line about the wall
+    /// until somebody reads it or another show opens.
+    pub last_night: Option<crate::resume_note::LastNightNote>,
+    /// The phone remote asked to put a bumped projector's picture back; the editor takes it up
+    /// on its next frame.
+    pub put_back_asked: bool,
     /// Most recent mode switch for status feedback.
     pub last_switch: Option<ModeSwitch>,
 }
@@ -137,7 +146,9 @@ impl Editor {
     #[must_use]
     pub fn stage_state(&self) -> StageState {
         let game = self.game_standing();
-        let owner = if self.scan_pattern.is_some() {
+        let owner = if self.tool_stage_active() {
+            WallOwner::Tool
+        } else if self.scan_pattern.is_some() {
             WallOwner::Scan
         } else if matches!(
             self.game.beacon_view,
@@ -166,7 +177,11 @@ impl Editor {
             CompanionStatus::SuppressedBy("Blackout")
         } else if matches!(
             owner,
-            WallOwner::Scan | WallOwner::Beacon | WallOwner::Arcade | WallOwner::SpoutGame
+            WallOwner::Tool
+                | WallOwner::Scan
+                | WallOwner::Beacon
+                | WallOwner::Arcade
+                | WallOwner::SpoutGame
         ) {
             CompanionStatus::SuppressedBy(owner.label())
         } else if self.project.companion.pause_during_show && !self.wall_can_be_borrowed() {
@@ -203,8 +218,11 @@ impl Editor {
                 if self.game.arcade.is_some() {
                     self.stop_builtin_game_runtime();
                 }
-                if self.project.game.enabled {
+                // Live, a game the show itself has on is not ended (`game_switch.rs`).
+                if self.game_mode_yields_to_stage() {
                     self.toggle_game_mode(false);
+                } else {
+                    self.sync_game_source();
                 }
                 if self.ambient.showing() || self.ambient.asked_for() {
                     self.ambient.dismiss(now);
@@ -214,8 +232,11 @@ impl Editor {
                 if self.game.arcade.is_some() {
                     self.stop_builtin_game_runtime();
                 }
-                if self.project.game.enabled {
+                // Live, a game the show itself has on is not ended (`game_switch.rs`).
+                if self.game_mode_yields_to_stage() {
                     self.toggle_game_mode(false);
+                } else {
+                    self.sync_game_source();
                 }
                 self.ambient.show();
             }

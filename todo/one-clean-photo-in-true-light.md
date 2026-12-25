@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/features/pr
 depends: []
 added: 2026-12-15
 ---
-
 The photo puts strong edges up to 0.9 px too far to the dark side, and no number of photos removes
 that. One shift for the whole picture is not enough when adding the pairs: use the field of
 hold-the-picture-still once it exists, and until then only pairs that did not slide.
@@ -101,6 +100,28 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: UI/UX and the test's way in; read from the code, not run)
+
+The note of 2026-12-20 above already says what exists and how to split it; this adds only
+what a person sees.
+
+UI/UX. No new control.
+- What a person notices: a white box no longer has a bright rim on the wall behind it, and
+  faint sides sit where the real edge is.
+- One sentence, when the fallback curve is used ("With under 200 usable edges use the curve
+  2.2 ... and say so"): it belongs in the scan's details on the done page, in plain words:
+  "This room has few clear edges, so lumap guessed how your camera sees brightness. Edges
+  may be up to a pixel off." Nothing is said when it went well.
+- A scan takes no longer and shows nothing new on the wall: the clean photo comes from
+  photos the scan takes anyway.
+- Old scans without `clean.png` keep working from `camera.png`, silently.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- Words to update: `docs/rig/scan.md` (one line under what a scan keeps),
+  `docs/plans/one-scan.md`, `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. The curve and the remaining pull are read back from the scan
+file on disk in a test, since that file is the way the later stages get them.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -111,6 +132,8 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-one-clean-photo-in-true-light.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-20, claude/lumap-todos-1f7576): Audited 2026-12-20, nothing built for either plan. Split it. Plan A (true light): needs a new lumap-vision response.rs (swap test, 8-piece curve from half-lit pixels, 4x3 grid, fallback to 2.2 under 200 edges), f32 linear buffers in features/prepared.rs, align/measure.rs, a sharpening camera in studio.rs for the Done-when test, and the curve saved in scan/data.rs. exposure.rs and Scan.noise already exist. Plan B (clean photo): Decoder keeps 8-bit luma only; needs running f32 colour sums, a new clean.rs, a 16-bit colour saver in scan/store.rs, and a per-pair shift list (verify.rs keeps one running camera_shift today). graycode.rs is 913 lines and shift.rs 998: new code goes in new files.

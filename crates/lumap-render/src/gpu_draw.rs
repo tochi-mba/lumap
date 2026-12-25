@@ -5,6 +5,7 @@ use super::gpu::{
     Vertex,
 };
 use crate::scene::SurfaceDraw;
+use crate::source_fit::{fit_source, MAX_SOURCE_SIDE};
 use lumap_core::project::BlendMode;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -231,30 +232,29 @@ impl GpuRenderer {
             }
             return (self.white_mask_view.clone(), 0);
         }
-        let action = match self.textures.get(&draw.source_id) {
-            Some(c) if Arc::ptr_eq(&c.frame, f) => TextureUpdate::Reuse,
-            Some(c) if c.width == f.width && c.height == f.height => TextureUpdate::WriteInPlace,
-            _ => TextureUpdate::Recreate,
-        };
-        match action {
-            TextureUpdate::Reuse => {}
-            TextureUpdate::WriteInPlace => {
-                if let Some(c) = self.textures.get_mut(&draw.source_id) {
-                    Self::write_texture_bytes(
-                        &self.queue,
-                        &c.texture,
-                        f.width,
-                        f.height,
-                        4,
-                        &f.rgba,
-                    );
-                    c.mips_dirty = c.level_views.len() > 1;
-                    c.frame = Arc::clone(f);
-                }
+        if let Some(c) = self.textures.get(&draw.source_id) {
+            if Arc::ptr_eq(&c.frame, f) {
+                return (c.view.clone(), c.gen);
             }
-            TextureUpdate::Recreate => {
+        }
+        let fitted = self.fit_to_device(draw);
+        let pic: &lumap_sources::Frame = fitted.as_ref().unwrap_or(f);
+        match self.textures.get_mut(&draw.source_id) {
+            Some(c) if c.width == pic.width && c.height == pic.height => {
+                Self::write_texture_bytes(
+                    &self.queue,
+                    &c.texture,
+                    pic.width,
+                    pic.height,
+                    4,
+                    &pic.rgba,
+                );
+                c.mips_dirty = c.level_views.len() > 1;
+                c.frame = Arc::clone(f);
+            }
+            _ => {
                 let gen = self.alloc_gen();
-                let cached = self.create_cached_source(f, gen);
+                let cached = self.create_cached_source(pic, f, gen);
                 self.textures.insert(draw.source_id.clone(), cached);
             }
         }
@@ -262,7 +262,39 @@ impl GpuRenderer {
         (cached.view.clone(), cached.gen)
     }
 
-    fn create_cached_source(&self, f: &Arc<lumap_sources::Frame>, gen: u64) -> CachedTexture {
+    /// The draw's picture halved to fit a texture of this device, or `None` when it fits as
+    /// it is. The oracle halves to [`MAX_SOURCE_SIDE`] the same way, so they draw the same
+    /// pixels; only a device that allows less than that (none lumap runs on) differs from it.
+    /// Told to the log once per source until it fits again.
+    fn fit_to_device(&mut self, draw: &SurfaceDraw) -> Option<lumap_sources::Frame> {
+        let limit = MAX_SOURCE_SIDE.min(self.device.limits().max_texture_dimension_2d.max(1));
+        let f = &draw.frame;
+        let Some(fitted) = fit_source(f, limit) else {
+            if !self.oversized_told.is_empty() {
+                self.oversized_told.remove(&draw.source_id);
+            }
+            return None;
+        };
+        if self.oversized_told.insert(draw.source_id.clone()) {
+            log::warn!(
+                "source {} is {}x{}, over the {limit} px a texture may have: drawn at {}x{}",
+                draw.source_id,
+                f.width,
+                f.height,
+                fitted.width,
+                fitted.height
+            );
+        }
+        Some(fitted)
+    }
+
+    /// A texture holding `f`, the picture as drawn, for the source frame `original`.
+    fn create_cached_source(
+        &self,
+        f: &lumap_sources::Frame,
+        original: &Arc<lumap_sources::Frame>,
+        gen: u64,
+    ) -> CachedTexture {
         let count = mip_levels(f.width, f.height);
         let usage = if count > 1 {
             wgpu::TextureUsages::TEXTURE_BINDING
@@ -331,7 +363,7 @@ impl GpuRenderer {
             height: f.height,
             gen,
             used: self.clock.now(),
-            frame: Arc::clone(f),
+            frame: Arc::clone(original),
         }
     }
 
@@ -391,14 +423,15 @@ impl GpuRenderer {
     }
 
     /// The vertex and index buffers of a draw's mesh, uploaded only when it changed. `None`
-    /// for a mesh with nothing to draw, or one that folds over itself.
+    /// for a mesh with nothing to draw or one that cannot be drawn ([`drawable`]). A mirrored
+    /// or folded mesh is drawn as the oracle draws it: the pipeline culls nothing.
     fn mesh_buffers(&mut self, draw: &SurfaceDraw) -> Option<(wgpu::Buffer, wgpu::Buffer)> {
         if let Some(c) = self.meshes.get(&draw.id) {
             if Arc::ptr_eq(&c.mesh, &draw.mesh) || *c.mesh == *draw.mesh {
                 return Some((c.vertices.clone(), c.indices.clone()));
             }
         }
-        if draw.mesh.indices.is_empty() || !draw.mesh.is_well_formed() {
+        if draw.mesh.indices.is_empty() || !drawable(&draw.mesh) {
             self.meshes.remove(&draw.id);
             return None;
         }
@@ -445,28 +478,7 @@ impl GpuRenderer {
         linear: bool,
     ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
         let (vb, ib) = self.mesh_buffers(draw)?;
-        let uniforms = SurfaceUniforms {
-            crop: [
-                draw.crop.x as f32,
-                draw.crop.y as f32,
-                draw.crop.w as f32,
-                draw.crop.h as f32,
-            ],
-            opacity: draw.opacity as f32,
-            level: draw.level as f32,
-            mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
-            linear_light: if linear { 1.0 } else { 0.0 },
-            map: {
-                let m = draw
-                    .source_map
-                    .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
-                [
-                    [m[0] as f32, m[1] as f32, m[2] as f32, 0.0],
-                    [m[3] as f32, m[4] as f32, m[5] as f32, 0.0],
-                    [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
-                ]
-            },
-        };
+        let uniforms = surface_uniforms(draw, linear);
         let (src_view, src_gen) = self.source_view(draw);
         let (mask_view, mask_gen) = self.mask_view(draw);
         if let Some(cached) = self.draws.get_mut(key).and_then(|m| m.get_mut(&draw.id)) {
@@ -565,5 +577,60 @@ pub(super) fn blend_state(mode: BlendMode) -> wgpu::BlendState {
             color: comp(BlendFactor::One, BlendFactor::OneMinusSrc),
             alpha,
         },
+    }
+}
+
+/// True when the GPU can draw `mesh` as the oracle does: one texture coordinate per position,
+/// every value finite and every index in range. Winding is not asked about: a mirrored surface
+/// (corners swapped) or a fold is drawn, as [`crate::software`] draws it.
+pub(super) fn drawable(mesh: &lumap_core::warp::WarpMesh) -> bool {
+    let n = mesh.positions.len();
+    n == mesh.texcoords.len()
+        && mesh.positions.iter().all(|p| p.is_finite())
+        && mesh.texcoords.iter().flatten().all(|v| v.is_finite())
+        && mesh.indices.iter().all(|&i| (i as usize) < n)
+}
+
+/// What the shader is told about `draw`, in the order of `surface.wgsl`.
+fn surface_uniforms(draw: &SurfaceDraw, linear: bool) -> SurfaceUniforms {
+    SurfaceUniforms {
+        crop: [
+            draw.crop.x as f32,
+            draw.crop.y as f32,
+            draw.crop.w as f32,
+            draw.crop.h as f32,
+        ],
+        opacity: draw.opacity as f32,
+        level: draw.level as f32,
+        mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
+        linear_light: if linear { 1.0 } else { 0.0 },
+        map: {
+            let m = draw
+                .source_map
+                .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+            [
+                [m[0] as f32, m[1] as f32, m[2] as f32, 0.0],
+                [m[3] as f32, m[4] as f32, m[5] as f32, 0.0],
+                [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
+            ]
+        },
+        tint: [
+            draw.tint[0] as f32,
+            draw.tint[1] as f32,
+            draw.tint[2] as f32,
+            1.0,
+        ],
+        part: draw.edge.map_or([0.0; 4], |e| {
+            [e.part.x, e.part.y, e.part.w, e.part.h].map(|v| v as f32)
+        }),
+        soft: draw
+            .edge
+            .map_or([1.0; 2], |e| e.soft.map(|v| v.max(1e-9) as f32)),
+        bars: match draw.edge {
+            None => 0.0,
+            Some(_) if draw.bars_are_black() => 2.0,
+            Some(_) => 1.0,
+        },
+        pad: 0.0,
     }
 }

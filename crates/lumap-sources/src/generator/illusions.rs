@@ -6,7 +6,9 @@
 use super::canvas::{cover, Canvas};
 use super::hash;
 use crate::Frame;
-use lumap_core::project::GeneratorKind;
+use lumap_core::project::{
+    GeneratorKind, BARBER_STRIPES_PER_SECOND, SHAFT_FRAMES_PER_SECOND, WATERFALL_RADIANS_PER_SECOND,
+};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -157,7 +159,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             let soft = 0.08_f64.max(pixel);
             c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
-                let phase = (u * 3.0 + v * 6.0 + t * 1.1).rem_euclid(1.0);
+                let phase = (u * 3.0 + v * 6.0 + t * BARBER_STRIPES_PER_SECOND).rem_euclid(1.0);
                 let lvl = smooth(0.5 - soft, 0.5 + soft, (phase - 0.5).abs() * 2.0);
                 // A thin amber seam down one edge of every stripe.
                 let off_seam = ((phase + 0.25).rem_euclid(1.0) - 0.5).abs();
@@ -176,7 +178,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 let du = ((u - 0.5) * 2.0).abs();
                 let dv = ((v - 0.5) * 2.0).abs();
                 let d = du.max(dv).max(1e-3);
-                let z = d.ln() * inv_ln + t * 0.8;
+                let z = d.ln() * inv_ln + t * SHAFT_FRAMES_PER_SECOND;
                 let fz = z.rem_euclid(1.0);
                 let ring = smooth(0.55, 0.75, fz) * (1.0 - smooth(0.90, 1.0, fz));
                 let fog = (d * 1.6).clamp(0.0, 1.0);
@@ -241,7 +243,10 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             let dot = waterfall_dot(t);
             c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
-                let wave = (v * 14.0 - flow * 3.8 + 0.8 * (u * 6.0).sin()).sin() * 0.5 + 0.5;
+                let wave = (v * 14.0 - flow * WATERFALL_RADIANS_PER_SECOND + 0.8 * (u * 6.0).sin())
+                    .sin()
+                    * 0.5
+                    + 0.5;
                 let lvl = wave.powf(1.5);
                 let water = PERI.map(|part| part * 0.88 * lvl);
                 // The dot to stare at while the water is still.
@@ -265,10 +270,12 @@ mod tests {
             .into_iter()
             .filter(|k| k.category() == lumap_core::project::GeneratorCategory::Illusions)
         {
-            let f = render(kind, 1.25, Canvas::new(48, 48), [1.0, 1.0, 1.0, 1.0]).unwrap();
+            // Through the door every look is drawn by, so an illusion kept in another file
+            // (the Library's folder) is held to the same.
+            let f = super::super::render_sized(kind, 1.25, [1.0, 1.0, 1.0, 1.0], 48, 48);
             assert_eq!((f.width, f.height), (48, 48));
             assert!(f.rgba.chunks_exact(4).any(|p| p[0] > 40), "{kind:?}");
-            let tinted = render(kind, 1.25, Canvas::new(16, 16), [0.0, 1.0, 0.0, 0.5]).unwrap();
+            let tinted = super::super::render_sized(kind, 1.25, [0.0, 1.0, 0.0, 0.5], 16, 16);
             assert!(tinted
                 .rgba
                 .chunks_exact(4)

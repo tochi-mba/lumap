@@ -4,6 +4,7 @@
 //! - `mod cast_rules;`
 //! - `cast_rules::section(ui, editor);`
 
+use crate::editor::panels::missing::{self, Step};
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
 use eframe::egui::{self, RichText};
@@ -23,6 +24,8 @@ pub(super) fn section(ui: &mut egui::Ui, editor: &mut Editor) {
                         "Map at least one wall in Design to configure Phone Cast drop rules.",
                     );
             });
+            let step = Step::for_surface(editor);
+            missing::row(ui, editor, step, "set drop rules", Vec::new());
             return;
         }
 

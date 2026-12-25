@@ -6,7 +6,7 @@ use eframe::egui::{
     self, accesskit, Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2,
     TouchPhase, ViewportId,
 };
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// One widget, as the lab's `/lab/ui/tree` reports it.
@@ -46,11 +46,53 @@ pub struct Opened {
     pub by_lab: bool,
 }
 
+/// Said to the lab when its click or typing met a control only a person may answer.
+pub const ONLY_A_PERSON: &str = "Refused: only a person at this computer may answer that. The \
+                                 lab can press Ask me later and go on.";
+
+/// Whether the lab's events are what the editor is acting on this frame.
+#[derive(Clone, Copy)]
+struct LabHand(bool);
+
+/// A control refused the lab since its last request.
+#[derive(Clone, Copy)]
+struct Refused;
+
+/// True while what happens in the editor is the lab's doing: its events came this frame, or were
+/// the last thing pressed here.
+#[must_use]
+pub fn is_the_lab(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<LabHand>(egui::Id::NULL))
+        .is_some_and(|hand| hand.0)
+}
+
+/// For a control that takes a yes: true when the lab pressed it, which is refused and said in
+/// the lab's answer.
+#[must_use]
+pub fn refuse_the_lab(ctx: &egui::Context) -> bool {
+    let lab = is_the_lab(ctx);
+    if lab {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL, Refused));
+    }
+    lab
+}
+
+/// Whether a control refused the lab since this was last asked.
+pub fn was_refused(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| {
+        let refused = d.get_temp::<Refused>(egui::Id::NULL).is_some();
+        d.remove::<Refused>(egui::Id::NULL);
+        refused
+    })
+}
+
 /// What the plugin and the lab share.
 #[derive(Default)]
 pub struct Shared {
     /// Batches of events, one batch per frame, for the editor window.
     pub queue: VecDeque<Vec<Event>>,
+    /// Some of it was thrown away by [`let_go`] since the last event was put in.
+    pub dropped: bool,
     /// The latest widget tree.
     pub tree: Vec<Widget>,
     /// Frames the tree has been seen (to wait for a fresh one).
@@ -68,6 +110,10 @@ pub struct Shared {
     pub settings: Option<Opened>,
     /// The question about unsaved changes, while it is asked.
     pub prompt: Option<Opened>,
+    /// What the show asks the person about, while it is asked.
+    pub asks: Option<Opened>,
+    /// Frames since the lab's last events reached the editor: what they did is known after one.
+    pub settled_frames: u8,
     /// True while a platform primary/secondary/middle pointer button is currently held down.
     pub pointer_down: bool,
     /// True when egui reported a focused text field wanting keyboard input on the last frame.
@@ -91,7 +137,7 @@ impl egui::Plugin for LabPlugin {
         "lumap-lab"
     }
 
-    fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         if input.viewport_id != ViewportId::ROOT {
             return;
         }
@@ -128,8 +174,17 @@ impl egui::Plugin for LabPlugin {
         }
         if let Some(batch) = s.queue.pop_front() {
             s.lab_at = Some(now);
+            s.settled_frames = 0;
             input.events.extend(batch);
+        } else {
+            s.settled_frames = s.settled_frames.saturating_add(1);
         }
+        // A frame with both is the lab's: a person's key never lends it a hand.
+        let lab = s.settled_frames == 0 && s.lab_at.is_some()
+            || s.lab_at
+                .is_some_and(|at| s.pressed_at.is_none_or(|p| p < at));
+        drop(s);
+        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL, LabHand(lab)));
     }
 
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
@@ -150,11 +205,24 @@ impl egui::Plugin for LabPlugin {
     }
 }
 
-/// The labelled widgets of an AccessKit update.
+/// What stands for the text in a field for a password.
+pub const HIDDEN: &str = "(hidden)";
+
+/// The labelled widgets of an AccessKit update. What is typed in a field for a password is not
+/// among them, not even while the person has it shown: [`HIDDEN`] stands for it.
 pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
+    let secret = |node: &accesskit::Node| node.role() == accesskit::Role::PasswordInput;
+    // The lines of its text are widgets of their own under it.
+    let lines: HashSet<accesskit::NodeId> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| secret(node))
+        .flat_map(|(_, node)| node.children().iter().copied())
+        .collect();
     update
         .nodes
         .iter()
+        .filter(|(id, _)| !lines.contains(id))
         .filter_map(|(id, node)| {
             let label = node.label().filter(|s| !s.is_empty()).map_or_else(
                 || {
@@ -170,7 +238,10 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
                 },
                 str::to_owned,
             );
-            let value = node.value().map(str::to_string);
+            let value = match node.value() {
+                Some(text) if secret(node) && !text.is_empty() => Some(HIDDEN.to_string()),
+                text => text.map(str::to_string),
+            };
             if label.is_empty() && value.is_none() {
                 return None;
             }
@@ -215,6 +286,26 @@ pub fn find<'a>(tree: &'a [Widget], label: &str, nth: usize) -> Option<&'a Widge
         return Some(w);
     }
     tree.iter().filter(|w| w.label.contains(label)).nth(nth)
+}
+
+/// Throws away everything the lab has not done yet. A button or key it holds down is still let
+/// go, or it would stay down.
+pub fn let_go(shared: &mut Shared) {
+    if shared.queue.is_empty() {
+        return;
+    }
+    let first = shared
+        .queue
+        .drain(..)
+        .flatten()
+        .find(|e| matches!(e, Event::PointerButton { .. } | Event::Key { .. }));
+    if let Some(
+        up @ (Event::PointerButton { pressed: false, .. } | Event::Key { pressed: false, .. }),
+    ) = first
+    {
+        shared.queue.push_back(vec![up]);
+    }
+    shared.dropped = true;
 }
 
 /// The frames of events for a click at `pos`: move there, press, release.
@@ -364,6 +455,21 @@ mod tests {
     }
 
     #[test]
+    fn letting_go_drops_what_waits_and_only_lets_a_held_button_up() {
+        let mut shared = Shared::default();
+        let_go(&mut shared);
+        assert!(!shared.dropped, "nothing waited");
+        shared.queue.extend(click(Pos2::ZERO));
+        let_go(&mut shared);
+        assert!(shared.queue.is_empty() && shared.dropped);
+        // The press has gone out: its release still follows, and the next click does not.
+        shared.queue.extend(click(Pos2::ZERO).into_iter().skip(2));
+        shared.queue.extend(click(Pos2::ZERO));
+        let_go(&mut shared);
+        assert_eq!(shared.queue, [vec![button(Pos2::ZERO, false)]]);
+    }
+
+    #[test]
     fn input_sequences_have_the_right_shape() {
         assert_eq!(click(Pos2::ZERO).len(), 3);
         assert_eq!(drag(Pos2::ZERO, Pos2::new(10.0, 0.0)).len(), 11);
@@ -395,5 +501,29 @@ mod tests {
             assert!(field(&list, "Show title").is_some());
         }
         assert!(field(&tree, "Missing field").is_none());
+    }
+
+    #[test]
+    fn a_password_is_not_in_the_lab_s_tree_even_while_it_is_shown() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut secret = String::from("made-up-plum-7");
+        let mut open = String::from("porch");
+        for shown in [false, true] {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.text_edit_singleline(&mut open);
+                    let field = ui.add(egui::TextEdit::singleline(&mut secret).password(!shown));
+                    crate::theme::named(crate::theme::secret(field), "Password");
+                });
+            });
+            output.textures_delta.clear();
+            let update = output.platform_output.accesskit_update.take().unwrap();
+            let list = widgets(&update);
+            let told = format!("{list:?}");
+            assert!(told.contains("porch") && !told.contains("plum"), "{told}");
+            let field = field(&list, "Password").unwrap();
+            assert_eq!(field.value.as_deref(), Some(HIDDEN));
+        }
     }
 }

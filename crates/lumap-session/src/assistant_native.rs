@@ -11,7 +11,7 @@ use super::assistant_loop::{
 };
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// A tool call the worker needs the UI thread to look at or run.
@@ -117,7 +117,8 @@ impl ToolExecutor for ChannelExecutor {
     }
 }
 
-/// Refuses further model turns once the run was stopped, so a stopped run spends nothing more.
+/// Refuses further model turns once the run was stopped, so a stopped run spends nothing more;
+/// the turn in flight is ended by the client itself ([`ModelClient::set_cancel`]).
 struct Cancellable {
     inner: Box<dyn ModelClient + Send>,
     cancel: Arc<AtomicBool>,
@@ -132,10 +133,25 @@ impl ModelClient for Cancellable {
         tools: &[Value],
     ) -> Result<ModelTurn, String> {
         if self.cancel.load(Ordering::Relaxed) {
-            return Err("Stopped by user.".into());
+            return Err(super::assistant_anthropic::STOPPED.into());
         }
         self.inner.step(system_prompt, config, messages, tools)
     }
+
+    fn set_cancel(&mut self, cancel: Arc<AtomicBool>) {
+        self.inner.set_cancel(cancel);
+    }
+
+    fn take_spent(&mut self) -> Option<ModelTurn> {
+        self.inner.take_spent()
+    }
+}
+
+/// A stopped run's events, still read for what its last turn cost: `credited` is the run's
+/// cost already reported when it was stopped.
+struct Stopped {
+    events: Receiver<AssistantEvent>,
+    credited: f64,
 }
 
 /// The in-process Co-Pilot backend (the app's default sidecar).
@@ -148,6 +164,10 @@ pub struct NativeSidecar {
     cancel: Arc<AtomicBool>,
     pending: Vec<AssistantEvent>,
     running: bool,
+    /// The run's cost as last reported through `poll`.
+    reported_usd: f64,
+    stopped: Vec<Stopped>,
+    late_usd: f64,
 }
 
 impl Default for NativeSidecar {
@@ -163,6 +183,9 @@ impl Default for NativeSidecar {
             cancel: Arc::new(AtomicBool::new(false)),
             pending: Vec::new(),
             running: false,
+            reported_usd: 0.0,
+            stopped: Vec::new(),
+            late_usd: 0.0,
         }
     }
 }
@@ -180,15 +203,45 @@ impl NativeSidecar {
             cancel: Arc::new(AtomicBool::new(false)),
             pending: Vec::new(),
             running: false,
+            reported_usd: 0.0,
+            stopped: Vec::new(),
+            late_usd: 0.0,
         }
     }
 
+    /// Stops the run: the request in flight ends, no step runs, and its events are read on
+    /// only for what the turn it was in cost ([`AssistantSidecar::take_late_spend`]).
     fn halt(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
         self.approvals = None;
         self.jobs = None;
-        self.events = None;
+        if let Some(events) = self.events.take() {
+            self.stopped.push(Stopped {
+                events,
+                credited: self.reported_usd,
+            });
+        }
+        self.reported_usd = 0.0;
         self.running = false;
+    }
+
+    /// Reads stopped runs for their late cost; forgets each once its thread has ended.
+    fn drain_stopped(&mut self) {
+        let mut late = 0.0;
+        self.stopped.retain_mut(|run| loop {
+            match run.events.try_recv() {
+                Ok(AssistantEvent::Cost { usd, .. }) => {
+                    if usd.is_finite() && usd > run.credited {
+                        late += usd - run.credited;
+                        run.credited = usd;
+                    }
+                }
+                Ok(_) => {}
+                Err(TryRecvError::Empty) => break true,
+                Err(TryRecvError::Disconnected) => break false,
+            }
+        });
+        self.late_usd += late;
     }
 
     fn start(
@@ -207,6 +260,7 @@ impl NativeSidecar {
             inner: client,
             cancel: Arc::clone(&cancel),
         };
+        client.set_cancel(Arc::clone(&cancel));
         let stop = Arc::clone(&cancel);
         let worker_tools = if mode == PromptMode::Companion {
             companion_tool_definitions()
@@ -282,6 +336,11 @@ impl AssistantSidecar for NativeSidecar {
                     } else {
                         notes_file.map(Into::into)
                     },
+                    notes_book: if companion {
+                        None
+                    } else {
+                        crate::consents::default_dir()
+                    },
                     max_turns,
                     max_tokens,
                     system_prompt,
@@ -304,8 +363,9 @@ impl AssistantSidecar for NativeSidecar {
             },
             SidecarRequest::Stop => {
                 if self.running {
-                    self.pending
-                        .push(AssistantEvent::Error("Stopped by user.".into()));
+                    self.pending.push(AssistantEvent::Error(
+                        super::assistant_anthropic::STOPPED.into(),
+                    ));
                 }
                 self.halt();
                 Ok(())
@@ -317,13 +377,21 @@ impl AssistantSidecar for NativeSidecar {
         let mut out = std::mem::take(&mut self.pending);
         if let Some(rx) = &self.events {
             while let Ok(ev) = rx.try_recv() {
-                if matches!(ev, AssistantEvent::Done { .. } | AssistantEvent::Error(_)) {
-                    self.running = false;
+                match &ev {
+                    AssistantEvent::Done { .. } | AssistantEvent::Error(_) => self.running = false,
+                    AssistantEvent::Cost { usd, .. } if usd.is_finite() => self.reported_usd = *usd,
+                    _ => {}
                 }
                 out.push(ev);
             }
         }
+        self.drain_stopped();
         out
+    }
+
+    fn take_late_spend(&mut self) -> f64 {
+        self.drain_stopped();
+        std::mem::take(&mut self.late_usd)
     }
 
     fn is_running(&self) -> bool {
@@ -340,3 +408,8 @@ impl AssistantSidecar for NativeSidecar {
         out
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "assistant_native_tests.rs"]
+mod tests;

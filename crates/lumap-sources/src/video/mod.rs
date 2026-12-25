@@ -6,13 +6,17 @@
 //! named by `LUMAP_FFMPEG` (the settings), the one the installer ships next to the executable, or
 //! the one on the PATH, in that order.
 
+mod again;
+mod colour;
 pub mod probe;
+pub(crate) mod retry;
 
 pub use probe::{
-    probe, probe_with_timeout, sibling, ColorInfo, HdrTransfer, Origin, Tools, VideoInfo,
+    probe, probe_with_timeout, sibling, ClearVpx, ColorInfo, HdrTransfer, Origin, Tools, VideoInfo,
     MAX_PIXELS, MAX_WIDTH, PROBE_TIMEOUT,
 };
 
+use self::retry::Retry;
 use crate::clock::Transport;
 use crate::instep::InStep;
 use crate::{Frame, FrameSource, SourceError, Standby};
@@ -32,7 +36,13 @@ pub const LET_GO: f64 = 2.0;
 struct Decoder {
     child: Option<Child>,
     frames: Receiver<Frame>,
+    /// Its first picture, when the thread that opened the film waited for it.
+    held: Option<Frame>,
     ended: bool,
+    /// How it ended, once that is known.
+    end: Option<again::End>,
+    /// True when it was told to play the film over and over.
+    looping: bool,
     /// The film's frame the last delivered picture is; one before `first` until one arrives.
     index: i64,
     /// The film's frame it starts at.
@@ -70,22 +80,6 @@ fn recycle_video_frame(free: &Arc<Mutex<Vec<Vec<u8>>>>, frame: Arc<Frame>, expec
     }
 }
 
-fn build_filter_chain(tools: &Tools, info: &VideoInfo, size: (u32, u32)) -> String {
-    let fps = info.fps_filter();
-    let (w, h) = size;
-    if let Some(hdr) = info.hdr {
-        if tools.supports_tonemap() {
-            return format!(
-                "{fps},zscale=w={w}:h={h}:tin={}:min={}:pin={}:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=rgba",
-                hdr.transfer.as_str(),
-                hdr.matrix,
-                hdr.primaries
-            );
-        }
-    }
-    format!("{fps},scale={w}:{h}")
-}
-
 impl Decoder {
     /// Starts decoding at the film's frame `first`.
     fn spawn(
@@ -97,14 +91,21 @@ impl Decoder {
         free_bufs: &Arc<Mutex<Vec<Vec<u8>>>>,
     ) -> Result<Self, SourceError> {
         let size = info.decoded_size();
-        let vf = build_filter_chain(tools, info, size);
+        let vf = colour::filter_chain(tools, info, size);
+        let decoder = colour::decoder(tools, info);
+        crate::local_path::check_file(path)
+            .map_err(|why| SourceError::Video(path.to_path_buf(), why))?;
         let mut command = crate::live_input::background(&tools.ffmpeg);
         command.args(["-v", "error", "-nostdin"]);
+        command.args(crate::local_path::ONLY_FILES);
         if looping {
             command.args(["-stream_loop", "-1"]);
         }
         if let Some(at) = seek_seconds(first, info.fps) {
             command.args(["-ss", &format!("{at:.6}")]);
+        }
+        if let Some(name) = decoder {
+            command.args(["-c:v", name]);
         }
         let mut child = command
             .arg("-i")
@@ -154,7 +155,10 @@ impl Decoder {
         Ok(Self {
             child: Some(child),
             frames: rx,
+            held: None,
             ended: false,
+            end: None,
+            looping,
             index: first - 1,
             first,
         })
@@ -165,7 +169,10 @@ impl Decoder {
         Self {
             child: None,
             frames,
+            held: None,
             ended: false,
+            end: None,
+            looping: true,
             index: first - 1,
             first,
         }
@@ -178,6 +185,10 @@ impl Decoder {
 
     /// Next decoded frame without blocking; `None` at end of stream or when none is ready.
     fn next(&mut self) -> Option<Frame> {
+        if let Some(first) = self.held.take() {
+            self.index += 1;
+            return Some(first);
+        }
         match self.frames.try_recv() {
             Ok(f) => {
                 self.index += 1;
@@ -213,7 +224,7 @@ impl Drop for Decoder {
 enum ProbeState {
     Ready,
     Pending {
-        rx: Receiver<Result<VideoInfo, SourceError>>,
+        rx: Receiver<Result<again::Opened, SourceError>>,
         pending_seek: Option<f64>,
     },
     Failed(String),
@@ -250,6 +261,10 @@ pub struct VideoSource {
     pub error: Option<String>,
     /// Non-fatal note for the user (e.g. HDR film when the ffmpeg build lacks tone-mapping).
     warning: Option<String>,
+    /// When a film that stopped is tried again.
+    retry: Retry,
+    /// Frame-clock time the running decoder was started.
+    began: f64,
 }
 
 impl VideoSource {
@@ -257,7 +272,7 @@ impl VideoSource {
     pub fn open(tools: Tools, path: &Path, playback: Playback) -> Result<Self, SourceError> {
         let info = probe(&tools, path)?;
         let size = info.decoded_size();
-        let warning = check_hdr_warning(&tools, path, &info);
+        let warning = colour::warning(&tools, path, &info);
         let mut v = Self {
             tools,
             path: path.to_path_buf(),
@@ -277,6 +292,8 @@ impl VideoSource {
             retired: Vec::new(),
             error: None,
             warning,
+            retry: Retry::default(),
+            began: 0.0,
         };
         v.restart();
         Ok(v)
@@ -287,49 +304,12 @@ impl VideoSource {
     /// returns `None` (keeping whatever the surface previously showed) and `standby` reports
     /// [`Standby::Starting`].
     pub fn open_background(tools: Tools, path: &Path, playback: Playback) -> Self {
-        let (tx, rx) = sync_channel(1);
-        let probe_tools = tools.clone();
-        let probe_path = path.to_path_buf();
-        if let Err(err) = std::thread::Builder::new()
-            .name("lumap-video-probe".into())
-            .spawn(move || {
-                let _ = tx.send(probe(&probe_tools, &probe_path));
-            })
-        {
-            return Self::failed_open(tools, path, playback, err.to_string());
-        }
-        Self {
+        let mut film = Self {
             tools,
             path: path.to_path_buf(),
             info: VideoInfo::new(2, 2, 25.0, None),
             size: (2, 2),
-            probe: ProbeState::Pending {
-                rx,
-                pending_seek: None,
-            },
-            transport: Transport::new(playback),
-            stream_pos: 0.0,
-            decoder: None,
-            current: None,
-            shown_index: None,
-            instep: InStep::default(),
-            now: 0.0,
-            started: Some(0.0),
-            resting: None,
-            free_bufs: Arc::new(Mutex::new(Vec::new())),
-            retired: Vec::new(),
-            error: None,
-            warning: None,
-        }
-    }
-
-    fn failed_open(tools: Tools, path: &Path, playback: Playback, msg: String) -> Self {
-        Self {
-            tools,
-            path: path.to_path_buf(),
-            info: VideoInfo::new(2, 2, 25.0, None),
-            size: (2, 2),
-            probe: ProbeState::Failed(msg.clone()),
+            probe: ProbeState::Failed(String::new()),
             transport: Transport::new(playback),
             stream_pos: 0.0,
             decoder: None,
@@ -341,9 +321,13 @@ impl VideoSource {
             resting: None,
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
-            error: Some(msg),
+            error: None,
             warning: None,
-        }
+            retry: Retry::default(),
+            began: 0.0,
+        };
+        film.open_on_a_thread();
+        film
     }
 
     /// Channel-backed video source for deterministic load/lag unit tests across platforms.
@@ -373,6 +357,8 @@ impl VideoSource {
             retired: Vec::new(),
             error: None,
             warning: None,
+            retry: Retry::default(),
+            began: 0.0,
         }
     }
 
@@ -419,46 +405,7 @@ impl VideoSource {
         }
     }
 
-    fn poll_probe(&mut self) -> bool {
-        let ProbeState::Pending { rx, pending_seek } = &mut self.probe else {
-            return matches!(self.probe, ProbeState::Ready);
-        };
-        let res = match rx.try_recv() {
-            Ok(res) => res,
-            Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => Err(SourceError::Video(
-                self.path.clone(),
-                "ffprobe ended unexpectedly".into(),
-            )),
-        };
-        let seek_req = *pending_seek;
-        match res {
-            Ok(info) => {
-                self.info = info;
-                self.size = info.decoded_size();
-                self.warning = check_hdr_warning(&self.tools, &self.path, &info);
-                self.probe = ProbeState::Ready;
-                if let Some(secs) = seek_req {
-                    self.seek(secs);
-                } else {
-                    self.stream_pos = 0.0;
-                    self.update_transport_position();
-                    if self.resting.is_none() {
-                        self.start_at(0);
-                    }
-                }
-                true
-            }
-            Err(e) => {
-                let msg = e.to_string();
-                self.error = Some(msg.clone());
-                self.started = None;
-                self.probe = ProbeState::Failed(msg);
-                false
-            }
-        }
-    }
-
+    /// Starts over from the first frame.
     fn restart(&mut self) {
         self.stream_pos = 0.0;
         self.transport.rewind();
@@ -472,6 +419,8 @@ impl VideoSource {
         // computer least needs.
         self.decoder = None;
         self.started = Some(self.now);
+        self.began = self.now;
+        self.retry.started();
         let looping = self.transport.playback.looping;
         match Decoder::spawn(
             &self.tools,
@@ -483,12 +432,13 @@ impl VideoSource {
         ) {
             Ok(d) => {
                 self.decoder = Some(d);
-                self.error = None;
+                // While a film that stopped is tried again, why it stopped is said until it
+                // plays.
+                if self.retry.tries() == 0 {
+                    self.error = None;
+                }
             }
-            Err(e) => {
-                self.decoder = None;
-                self.error = Some(e.to_string());
-            }
+            Err(e) => self.stopped(e.to_string()),
         }
     }
 
@@ -554,20 +504,8 @@ impl VideoSource {
             }
         });
         if !keep {
-            let target_in_clip = (self.transport.position * fps).floor() as i64;
-            let first = target_in_clip.max(0);
-            self.stream_pos = first as f64 / fps;
-            self.start_at(first);
+            self.start_at_the_playhead();
         }
-    }
-}
-
-fn check_hdr_warning(tools: &Tools, path: &Path, info: &VideoInfo) -> Option<String> {
-    if info.hdr.is_some() && !tools.supports_tonemap() {
-        log::warn!("{}: HDR film: colours may look pale", path.display());
-        Some("HDR film: colours may look pale".into())
-    } else {
-        None
     }
 }
 
@@ -576,15 +514,22 @@ impl FrameSource for VideoSource {
         let dt = self.transport.step(t);
         self.now = t;
         if !self.poll_probe() {
+            if self.error.is_some() {
+                self.stream_pos += dt;
+            }
             return self.current.clone();
         }
         self.stream_pos += dt;
         self.update_transport_position();
         if self.resting.take().is_some() {
             self.wake();
+        } else if self.retry.is_due(t) {
+            // Where the clock is now, as after a rest.
+            self.decoder = None;
+            self.wake();
         }
         let target = (self.stream_pos * self.info.fps).floor() as i64;
-        let mut needs_restart = false;
+        let mut at_its_end = false;
         let mut jump = None;
         let expected_bytes = (self.size.0 as usize) * (self.size.1 as usize) * 4;
         self.reclaim_retired(expected_bytes);
@@ -614,23 +559,13 @@ impl FrameSource for VideoSource {
                     jump = self.instep.judge(t, behind).map(|lead| (lead, behind));
                 }
             }
-            if d.ended && d.index <= target {
-                if self.transport.playback.looping {
-                    if d.delivering() {
-                        // Fallback when a container/fake decoder exits instead of looping cleanly.
-                        needs_restart = true;
-                    } else if self.error.is_none() {
-                        self.error = Some("decoder ended without delivering a frame".into());
-                    }
-                } else {
-                    // Hold the last frame; keep the position parked at the end.
-                    self.stream_pos = (d.index.max(0) as f64) / self.info.fps;
-                    self.update_transport_position();
-                }
+            at_its_end = d.ended && d.index <= target;
+            if d.delivering() {
+                self.plays(t);
             }
         }
-        if needs_restart {
-            self.restart();
+        if at_its_end {
+            self.at_the_end(t);
         } else if let Some((lead, behind)) = jump {
             self.jump(lead, behind);
         }
@@ -643,7 +578,10 @@ impl FrameSource for VideoSource {
 
     fn standby(&self) -> Option<Standby> {
         match &self.probe {
-            ProbeState::Pending { .. } => Some(Standby::Starting),
+            ProbeState::Pending { .. } => Some(match &self.error {
+                Some(why) => Standby::Retrying(why.clone()),
+                None => Standby::Starting,
+            }),
             ProbeState::Failed(why) => Some(Standby::Retrying(why.clone())),
             ProbeState::Ready => {
                 if self.current.is_none() {
@@ -675,6 +613,8 @@ impl FrameSource for VideoSource {
         if matches!(self.probe, ProbeState::Ready) {
             self.stream_pos += dt;
             self.update_transport_position();
+        } else if self.error.is_some() {
+            self.stream_pos += dt;
         }
         let since = *self.resting.get_or_insert(t);
         if t < since {
@@ -702,7 +642,7 @@ impl FrameSource for VideoSource {
 
     fn is_buffering(&self) -> bool {
         match &self.probe {
-            ProbeState::Pending { .. } => true,
+            ProbeState::Pending { .. } => self.error.is_none(),
             ProbeState::Failed(_) => false,
             ProbeState::Ready => {
                 if self.transport.playback.paused || self.resting.is_some() || self.error.is_some()
@@ -733,11 +673,13 @@ impl FrameSource for VideoSource {
         if let ProbeState::Pending { pending_seek, .. } = &mut self.probe {
             if restarted {
                 *pending_seek = None;
-                self.transport.rewind();
             }
-            return;
         }
         if !matches!(self.probe, ProbeState::Ready) {
+            if restarted {
+                self.stream_pos = 0.0;
+                self.transport.rewind();
+            }
             return;
         }
         if restarted {
@@ -758,8 +700,14 @@ impl FrameSource for VideoSource {
         } else {
             0.0
         };
-        if let ProbeState::Pending { pending_seek, .. } = &mut self.probe {
-            *pending_seek = Some(seconds);
+        if !matches!(self.probe, ProbeState::Ready) {
+            match &mut self.probe {
+                ProbeState::Pending { pending_seek, .. } if self.error.is_none() => {
+                    *pending_seek = Some(seconds);
+                }
+                // A film that would not open keeps its clock going from here.
+                _ => self.stream_pos = seconds,
+            }
             self.transport.position = seconds;
             return Some(seconds);
         }
@@ -787,3 +735,7 @@ impl FrameSource for VideoSource {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stderr)]
+mod media_tests;

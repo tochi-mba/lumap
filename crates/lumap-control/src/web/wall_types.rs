@@ -151,7 +151,13 @@ pub enum PhonePointerAction {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct PhonePointerInput {
-    /// Stable phone client identifier.
+    /// Who the pointer belongs to: set by the server from the caller's remembered phone or game
+    /// seat (or, for a trusted link with neither, its own namespace), never from the body. The
+    /// session keys pointers by this, so one phone can never move, silence or drop another's.
+    #[serde(default)]
+    pub owner: String,
+    /// The tag the page chose for its own pointer, sent back so the page can find it. Not an
+    /// identity: two pages may send the same tag and still have two pointers.
     pub client_id: String,
     /// Monotonic per-client sequence number (`seq <= last_seq` is dropped).
     pub seq: u64,
@@ -325,7 +331,28 @@ pub(in crate::web) struct PhonePointerBody {
 }
 
 impl PhonePointerBody {
-    pub(in crate::web) fn into_input(self) -> Result<PhonePointerInput, String> {
+    /// Who this packet's pointer belongs to: the caller's remembered phone, else its game seat,
+    /// else (for a link that runs the room, which may already press the wall) a pointer of the
+    /// link's own that no phone or seat can name. `None` for a player with neither.
+    pub(in crate::web) fn owner(
+        &self,
+        role: super::super::roles::RemoteRole,
+        phone_id: Option<&str>,
+        seat_code: Option<&str>,
+    ) -> Option<String> {
+        if let Some(phone) = phone_id.filter(|p| !p.is_empty()) {
+            return Some(format!("phone:{phone}"));
+        }
+        if let Some(seat) = seat_code.filter(|s| !s.is_empty()) {
+            return Some(format!("seat:{seat}"));
+        }
+        role.runs_the_room().then(|| {
+            let tag: String = self.client_id.trim().chars().take(64).collect();
+            format!("link:{tag}")
+        })
+    }
+
+    pub(in crate::web) fn into_input(self, owner: String) -> Result<PhonePointerInput, String> {
         let client_id: String = self.client_id.trim().chars().take(64).collect();
         if client_id.is_empty() {
             return Err("client_id must not be empty".into());
@@ -373,6 +400,7 @@ impl PhonePointerBody {
             }),
         };
         Ok(PhonePointerInput {
+            owner,
             client_id,
             seq: self.seq.unwrap_or(1),
             mode,

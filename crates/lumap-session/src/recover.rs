@@ -6,8 +6,11 @@
 //! windows and all. Now the app notes what it has open as it runs, and a panic that comes out
 //! of the graphics library starts lumap again with the same show, the same projector windows
 //! and show mode if it was on. Edits come back from the autosave. One restart a minute at
-//! most, so a card that is truly gone does not become a loop. A live show whose frame is stuck
-//! comes back by the same road (see `crate::watchdog`), once in ten minutes at most.
+//! most, and no more than [`MOST_RESTARTS`] in [`RESTART_WINDOW`] seconds: the times of the
+//! earlier restarts go along in the arguments, so a card that is truly gone, or a panic that
+//! comes back a while after each start, does not become a loop. A live show whose frame is
+//! stuck comes back by the same road (see `crate::watchdog`), once in ten minutes at most. A
+//! device the driver takes away without a panic comes back by it too (see `lost`).
 
 use serde::{Deserialize, Serialize};
 use std::ffi::{OsStr, OsString};
@@ -28,6 +31,9 @@ pub const LAST_NIGHT_BAD_FILE: &str = "last-night.bad.toml";
 
 /// When lumap was last restarted (seconds since 1970).
 pub const AT: &str = "--resumed-at";
+/// When it was restarted before that, within [`RESTART_WINDOW`]: seconds since 1970, comma
+/// separated.
+pub const BEFORE: &str = "--resumed-before";
 /// The show that was open.
 pub const PROJECT: &str = "--resume-project";
 /// A projector window that was open; once for each.
@@ -36,6 +42,10 @@ pub const WINDOW: &str = "--resume-window";
 pub const SHOW: &str = "--resume-show";
 /// The cue that was on the wall, by its id.
 pub const CUE: &str = "--resume-cue";
+/// Blackout was on.
+pub const BLACKOUT: &str = "--resume-blackout";
+/// Where Master stood, 0 to 1.
+pub const MASTER: &str = "--resume-master";
 /// The part of the frame a live show was stuck in.
 pub const STUCK: &str = "--resume-stuck";
 
@@ -54,7 +64,7 @@ pub fn said(stuck: Option<&str>, runs_on: bool) -> String {
 }
 
 /// What the app had open.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Resume {
     /// The show's file, when it has one.
     pub project: Option<PathBuf>,
@@ -64,6 +74,10 @@ pub struct Resume {
     pub show: bool,
     /// The cue on the wall during a live show.
     pub cue: Option<String>,
+    /// Blackout was on. Pressed live it is only in memory, so the show's file cannot say it.
+    pub blackout: bool,
+    /// Where Master stood, when known: like Blackout, moved live it is only in memory.
+    pub master: Option<f64>,
     /// The part of the frame it was stuck in, when that is why lumap starts again.
     pub stuck: Option<String>,
 }
@@ -80,18 +94,22 @@ pub fn note(resume: Resume) {
     }
 }
 
-/// True when a panic at `file` came out of the graphics library.
-pub fn graphics(file: &str) -> bool {
-    file.replace('\\', "/").split('/').any(|part| {
-        part.starts_with("wgpu")
-            || part.starts_with("egui_wgpu")
-            || part.starts_with("lumap-render")
-            || part.starts_with("lumap_render")
-    })
-}
+mod cap;
+mod card;
+mod lost;
+pub use cap::{not_again_sentence, restarts, too_many, MOST_RESTARTS, RESTART_WINDOW};
+pub use card::graphics;
+pub use lost::{after_device_lost, decide as decide_lost, DeviceLost, Lost, LostWatch, WHY_LOST};
 
-/// When these arguments say lumap was last restarted.
+/// When these arguments say lumap was last restarted (`--resumed-at=N` or `--resumed-at N`).
 pub fn last(args: &[OsString]) -> Option<u64> {
+    let joined = format!("{AT}=");
+    if let Some(n) = args
+        .iter()
+        .find_map(|a| a.to_str().and_then(|a| a.strip_prefix(joined.as_str())))
+    {
+        return n.parse().ok();
+    }
     let at = args.iter().position(|a| a == OsStr::new(AT))?;
     args.get(at + 1)?.to_str()?.parse().ok()
 }
@@ -106,39 +124,60 @@ fn quiet_for(last: Option<u64>, now: u64, quiet: u64) -> bool {
 }
 
 /// The arguments to start again with: the ones lumap was started with, less what an earlier
-/// restart added, plus what is open now.
+/// restart added, plus what is open now. Every value is joined to its flag with `=`, so one
+/// that starts with `-` (a cue id, a negative Master in a hand-edited show) is never read as a
+/// flag of its own.
 pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
+    const VALUED: [&str; 7] = [AT, BEFORE, PROJECT, WINDOW, CUE, MASTER, STUCK];
     let mut out = Vec::new();
     let mut skip = false;
     for arg in original {
+        let joined = arg.to_str().is_some_and(|a| {
+            VALUED
+                .iter()
+                .any(|flag| a.strip_prefix(flag).is_some_and(|v| v.starts_with('=')))
+        });
         if skip {
             skip = false;
-        } else if [AT, PROJECT, WINDOW, CUE, STUCK]
-            .iter()
-            .any(|flag| arg == OsStr::new(flag))
-        {
+        } else if VALUED.iter().any(|flag| arg == OsStr::new(flag)) {
             skip = true;
-        } else if arg != OsStr::new(SHOW) {
+        } else if !joined && arg != OsStr::new(SHOW) && arg != OsStr::new(BLACKOUT) {
             out.push(arg.clone());
         }
     }
-    out.push(AT.into());
-    out.push(now.to_string().into());
+    let with = |flag: &str, value: &OsStr| {
+        let mut both = OsString::from(format!("{flag}="));
+        both.push(value);
+        both
+    };
+    out.push(with(AT, OsStr::new(&now.to_string())));
+    let before: Vec<String> = cap::recent(&restarts(original), now)
+        .iter()
+        .map(u64::to_string)
+        .collect();
+    if !before.is_empty() {
+        out.push(with(BEFORE, OsStr::new(&before.join(","))));
+    }
     if let Some(project) = &resume.project {
-        out.push(PROJECT.into());
-        out.push(project.clone().into());
+        out.push(with(PROJECT, project.as_os_str()));
     }
     for window in &resume.windows {
-        out.push(WINDOW.into());
-        out.push(window.into());
+        out.push(with(WINDOW, OsStr::new(window)));
     }
     if resume.show {
         out.push(SHOW.into());
     }
+    if resume.blackout {
+        out.push(BLACKOUT.into());
+    }
+    if let Some(master) = resume.master.filter(|m| m.is_finite()) {
+        // Master is 0 to 1; adding 0.0 turns a negative zero into "0".
+        let master = master.clamp(0.0, 1.0) + 0.0;
+        out.push(with(MASTER, OsStr::new(&master.to_string())));
+    }
     for (flag, value) in [(CUE, &resume.cue), (STUCK, &resume.stuck)] {
         if let Some(value) = value {
-            out.push(flag.into());
-            out.push(value.into());
+            out.push(with(flag, OsStr::new(value)));
         }
     }
     out
@@ -188,10 +227,21 @@ fn start_again(resume: &Resume, quiet: u64, why: &str) {
         log::error!("{why} again within {quiet} s; not starting again");
         return;
     }
+    if too_many(&original, now) {
+        log::error!("{}", not_again_sentence(why));
+        log::logger().flush();
+        return;
+    }
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    log::error!("{why}; starting lumap again");
+    // Written and flushed here: this process ends a few lines on.
+    log::error!(
+        event = lumap_core::flight::RUN_RESTARTING,
+        why = why,
+        stuck_in = resume.stuck.as_deref().unwrap_or("");
+        "{why}; starting lumap again"
+    );
     log::logger().flush();
     match std::process::Command::new(exe)
         .args(args(&original, resume, now))
@@ -646,19 +696,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_panic_inside_the_graphics_library_counts() {
-        assert!(graphics(
-            r"C:\Users\x\.cargo\registry\src\index.crates.io-1949\wgpu-core-30.0.1\src\device\queue.rs"
-        ));
-        assert!(graphics(
-            "/home/x/.cargo/registry/src/i/wgpu-hal-30.0.0/src/dx12/mod.rs"
-        ));
-        assert!(!graphics("crates/lumap-app/src/editor/mod.rs"));
-        assert!(graphics("crates/lumap-render/src/gpu/mod.rs"));
-        assert!(graphics("/home/x/egui_wgpu-0.34/src/renderer.rs"));
-    }
-
-    #[test]
     fn one_restart_a_minute_at_most() {
         assert!(may(None, 1000));
         assert!(!may(Some(990), 1000));
@@ -672,6 +709,8 @@ mod tests {
         assert_eq!(last(&os(&["a.toml"])), None);
         assert_eq!(last(&os(&[AT])), None);
         assert_eq!(last(&os(&[AT, "soon"])), None);
+        assert_eq!(last(&os(&["a.toml", "--resumed-at=940"])), Some(940));
+        assert_eq!(last(&os(&["--resumed-at=soon"])), None);
     }
 
     #[test]
@@ -681,6 +720,8 @@ mod tests {
             windows: vec!["wall".into(), "floor".into()],
             show: true,
             cue: Some("c2".into()),
+            blackout: true,
+            master: Some(0.25),
             stuck: Some("the panels".into()),
         };
         let first = args(
@@ -695,27 +736,60 @@ mod tests {
                 "--lab-port",
                 "7414",
                 "old.toml",
-                AT,
-                "50",
-                PROJECT,
-                "shows/room.lumap.toml",
-                WINDOW,
-                "wall",
-                WINDOW,
-                "floor",
+                "--resumed-at=50",
+                "--resume-project=shows/room.lumap.toml",
+                "--resume-window=wall",
+                "--resume-window=floor",
                 SHOW,
-                CUE,
-                "c2",
-                STUCK,
-                "the panels",
+                BLACKOUT,
+                "--resume-master=0.25",
+                "--resume-cue=c2",
+                "--resume-stuck=the panels",
             ])
         );
         // A second restart replaces what the first one added.
         let quiet = Resume::default();
         assert_eq!(
             args(&first, &quiet, 200),
-            os(&["--lab", "--lab-port", "7414", "old.toml", AT, "200"])
+            os(&[
+                "--lab",
+                "--lab-port",
+                "7414",
+                "old.toml",
+                "--resumed-at=200",
+                // The first restart is remembered for the cap.
+                "--resumed-before=50",
+            ])
         );
+        // So does it when an older lumap wrote each value as a word of its own.
+        let older = os(&[
+            "old.toml", AT, "50", PROJECT, "a.toml", WINDOW, "wall", SHOW, BLACKOUT, MASTER, "0.5",
+            CUE, "-c1", STUCK, "x",
+        ]);
+        assert_eq!(
+            args(&older, &quiet, 200),
+            os(&["old.toml", "--resumed-at=200", "--resumed-before=50"])
+        );
+    }
+
+    #[test]
+    fn master_is_written_between_0_and_1_and_never_as_a_negative_zero() {
+        let with = |master: f64| {
+            let resume = Resume {
+                master: Some(master),
+                ..Resume::default()
+            };
+            args(&[], &resume, 1).pop().unwrap()
+        };
+        assert_eq!(with(-0.2), OsString::from("--resume-master=0"));
+        assert_eq!(with(-0.0), OsString::from("--resume-master=0"));
+        assert_eq!(with(1.5), OsString::from("--resume-master=1"));
+        assert_eq!(with(0.4), OsString::from("--resume-master=0.4"));
+        let none = Resume {
+            master: Some(f64::NAN),
+            ..Resume::default()
+        };
+        assert_eq!(args(&[], &none, 1), os(&["--resumed-at=1"]));
     }
 
     #[test]

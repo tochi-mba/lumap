@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/hands.rs, crates/lumap-session/src/scan/workers.
 depends: [model-trial, object-tree]
 added: 2026-12-15
 ---
-
 The plan: One question per plane: the segmenter as a vote.
 
 What: Run EdgeTAM once on the scan's photo, ask it about every branch of the tree with a box and
@@ -53,6 +52,21 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-vision/src/hands.rs` (the model loader to share), `crates/lumap-session/src/scan/workers.rs`. `nets/` and `objects/` are new unless object-tree has made them by then. `depends:` names model-trial and object-tree; the text also needs first-outline-by-ring (on the list): check it is done first.
+
+## UI/UX
+
+- The person never clicks and sees no new control. What they see: after a scan, a patterned box or a full shelf is offered as one surface, not as pieces.
+- It takes time (up to 60 s by the task's own limit). The scan's progress says "Working out which parts belong together..." with the time left; the scan's results are usable before it ends, and found things update once. Stop works.
+- The model's files are a download (see model-trial). With no files: nothing is said during the scan; the Details of the scan say "Found without the object model". lumap never downloads by itself during a scan.
+- "Seen, not measured" things are shown as unsure in words on the found thing's row, not by colour alone, and are never lit by themselves.
+- Nothing runs during a live show. Nothing of the photo leaves the computer: say so where the model is offered ("The photo stays on this computer").
+- Guide: `docs/rig/scan-details.md`. CHANGELOG under Added. Licence of the model in `models/NOTICE.txt` and checked by `cargo deny` where it applies.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -63,6 +77,8 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-segmenter-as-a-vote.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D9 (which models may ship, under which licences, and whether a helper program outside the no-unsafe rule may ship; all must be free to use and ship).

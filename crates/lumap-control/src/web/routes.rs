@@ -11,8 +11,8 @@ use super::types::{
 };
 use super::wire::wire_state_for_seat;
 use super::{
-    static_asset, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand,
-    RemoteState, RoomEdgeBody, StylePackBody, FORBIDDEN,
+    static_asset, BackBody, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody,
+    RemoteCommand, RemoteState, RoomEdgeBody, StylePackBody, FORBIDDEN,
 };
 use lumap_core::params::{ParamAddress, ParamPatch};
 /// Combined single-parse HTTP outcome and produced commands for a Phone Remote request.
@@ -111,7 +111,17 @@ pub(super) fn parse_request_with_context(
     if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
         return reply(403, "application/json", FORBIDDEN.into());
     }
-    parsed
+    // Who asked travels with every companion request, so its rights treat a guest as a guest.
+    // Only a remembered phone names who; a seat code is new in every tab, so it never does.
+    let who = phone_id.map(str::to_string);
+    ParsedWebRequest {
+        commands: parsed
+            .commands
+            .into_iter()
+            .map(|c| role.asked(who.clone(), c))
+            .collect(),
+        ..parsed
+    }
 }
 
 /// Every API route: the reply, and the commands it would send, before anyone asks whether
@@ -148,6 +158,12 @@ fn parse_routes(
             wire_state_for_seat(state, role, caller_seat).to_string(),
         ),
         ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
+            Ok(b) if lumap_core::project::owner_only_address(&b.address) => reply(
+                403,
+                "application/json",
+                serde_json::json!({ "error": lumap_core::project::owner_only_refusal(&b.address) })
+                    .to_string(),
+            ),
             Ok(b) => {
                 if b.address == "/game/difficulty"
                     && super::batch6_routes::difficulty_blocked_while_running(
@@ -179,7 +195,7 @@ fn parse_routes(
         ("POST", "/api/cue/go") => {
             match serde_json::from_str::<CueBody>(if body.trim().is_empty() { "{}" } else { body })
             {
-                Ok(b) => ok(vec![RemoteCommand::CueGo(b.id)]),
+                Ok(b) => ok(vec![b.go()]),
                 Err(e) => reply(
                     400,
                     "application/json",
@@ -187,7 +203,20 @@ fn parse_routes(
                 ),
             }
         }
+        ("POST", "/api/cue/back") => match serde_json::from_str::<BackBody>(body) {
+            Ok(b) => ok(vec![RemoteCommand::CueExpect {
+                back: true,
+                expect: b.expect,
+                skips: false,
+            }]),
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
         ("POST", "/api/cue/stop") => ok(vec![RemoteCommand::CueStop]),
+        ("POST", "/api/put-back") => ok(vec![RemoteCommand::PutBack]),
         ("POST", "/remote/assistant/stop") => ok(vec![RemoteCommand::AssistantStop]),
         ("POST", "/remote/assistant/undo") => ok(vec![RemoteCommand::AssistantUndo]),
         ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
@@ -196,6 +225,7 @@ fn parse_routes(
                 title: n.title,
                 body: n.body,
                 color: n.color,
+                written: n.written,
             }]),
             Ok(_) => reply(
                 400,
@@ -281,7 +311,7 @@ fn parse_routes(
             Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
         },
         ("POST", "/api/companion/tell") => match parse_companion_tell(body) {
-            Ok(text) => ok(vec![RemoteCommand::CompanionTell(text)]),
+            Ok(command) => ok(vec![command]),
             Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
         },
         ("POST", "/api/companion/hush") => ok(vec![RemoteCommand::CompanionHush]),
@@ -333,17 +363,19 @@ fn parse_routes(
             }
         }
         ("POST", "/api/pointer/phone") => match serde_json::from_str::<PhonePointerBody>(body) {
-            Ok(b) => match b.into_input() {
-                Ok(input) => {
-                    let game_on = state.game.as_ref().is_some_and(|g| g.active);
-                    if !role.runs_the_room() && !game_on {
-                        reply(403, "application/json", FORBIDDEN.into())
-                    } else {
-                        ok(vec![RemoteCommand::PhonePointer(input)])
-                    }
+            Ok(b) => {
+                let game_on = state.game.as_ref().is_some_and(|g| g.active);
+                let owner = b.owner(role, phone_id, seat_id);
+                match owner.filter(|_| role.runs_the_room() || game_on) {
+                    None => reply(403, "application/json", FORBIDDEN.into()),
+                    Some(owner) => match b.into_input(owner) {
+                        Ok(input) => ok(vec![RemoteCommand::PhonePointer(input)]),
+                        Err(why) => {
+                            reply(400, "application/json", format!("{{\"error\":{why:?}}}"))
+                        }
+                    },
                 }
-                Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
-            },
+            }
             Err(e) => reply(
                 400,
                 "application/json",
@@ -508,7 +540,11 @@ fn parse_routes(
             Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
         },
         _ => {
-            if let Some(res) = super::batch6_routes::parse_batch6_route(
+            if let Some(res) =
+                super::window_remote::parse_window_route(role, phone_id, method, url, body, state)
+            {
+                res
+            } else if let Some(res) = super::batch6_routes::parse_batch6_route(
                 role,
                 method,
                 path,
@@ -558,6 +594,7 @@ pub fn extract_action_id(path: &str, body: &str, header_id: Option<&str>) -> Opt
     if matches!(
         path,
         "/api/cue/go"
+            | "/api/cue/back"
             | "/api/room/edge"
             | "/remote/assistant/approve"
             | "/api/pins/dismiss"
@@ -615,7 +652,9 @@ pub(super) fn post_body_limit(path: &str) -> usize {
     match path {
         "/api/pair" | "/api/phones/invite/redeem" | "/api/phones/pending" => 1024,
         "/api/cue/go"
+        | "/api/cue/back"
         | "/api/cue/stop"
+        | "/api/put-back"
         | "/api/param"
         | "/api/light"
         | "/api/room/edge"
@@ -755,25 +794,71 @@ mod tests {
             active: true,
             ..Default::default()
         });
-        let guest_on = parse_request_as(
-            RemoteRole::Guest,
-            "POST",
-            "/api/pointer/phone",
-            ptr_body,
-            &st,
-        );
+        let as_seat = |seat: &str, body: &str| {
+            parse_request_with_seat(
+                RemoteRole::Guest,
+                Some(seat),
+                Some(1),
+                "POST",
+                "/api/pointer/phone",
+                body,
+                &st,
+            )
+        };
+        let guest_on = as_seat("seat-one", ptr_body);
         assert_eq!(guest_on.status, 200);
-        let guest_menu = parse_request_as(
-            RemoteRole::Guest,
-            "POST",
-            "/api/pointer/phone",
+        let guest_menu = as_seat(
+            "seat-one",
             r#"{"client_id":"phone-a","seq":8,"mode":"touchpad","action":"menu"}"#,
-            &st,
         );
         assert_eq!(guest_menu.status, 403);
 
         let bad_ptr = parse_request("POST", "/api/pointer/phone", r#"{"client_id":""}"#, &st);
         assert_eq!(bad_ptr.status, 400);
+    }
+
+    #[test]
+    fn a_player_cannot_press_wall_buttons_or_steer_another_phones_pointer() {
+        let st = RemoteState {
+            game: Some(super::super::RemoteGame {
+                active: true,
+                ..Default::default()
+            }),
+            ..RemoteState::default()
+        };
+        let press =
+            r#"{"client_id":"x","seq":1,"abs_x":0.3,"abs_y":0.4,"active":true,"action":"select"}"#;
+        for role in [RemoteRole::Guest, RemoteRole::Game] {
+            let res = parse_request_with_seat(
+                role,
+                Some("seat-two"),
+                Some(2),
+                "POST",
+                "/api/pointer/phone",
+                press,
+                &st,
+            );
+            assert_eq!(res.status, 403, "{role:?} pressed a wall button");
+        }
+        // A packet naming someone else's tag still moves only the caller's own pointer.
+        let steal = r#"{"client_id":"phone-a","seq":18446744073709551615,"active":true}"#;
+        let res = parse_request_with_seat(
+            RemoteRole::Guest,
+            Some("seat-two"),
+            Some(2),
+            "POST",
+            "/api/pointer/phone",
+            steal,
+            &st,
+        );
+        assert_eq!(res.status, 200, "{}", res.body);
+        assert!(matches!(
+            res.commands.as_slice(),
+            [RemoteCommand::PhonePointer(p)] if p.owner == "seat:seat-two"
+        ));
+        // A player with neither a seat nor a remembered phone has no pointer to move.
+        let anon = parse_request_as(RemoteRole::Guest, "POST", "/api/pointer/phone", steal, &st);
+        assert_eq!(anon.status, 403);
     }
 
     #[test]

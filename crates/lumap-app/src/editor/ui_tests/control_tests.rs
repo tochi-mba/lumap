@@ -488,26 +488,31 @@ fn wait_for_secure_door(h: &mut Harness<'static, LumapApp>) -> u16 {
 fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
     let _settings = settings_guard();
     let dir = config_dir();
-    let free = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
-    let settings = crate::settings::Settings {
-        midi_port: "no such midi port".into(),
-        osc_feedback: "127.0.0.1:1".into(),
-        remote_port: free,
-        remote_host: " 127.0.0.1 ".into(),
-        ..crate::settings::Settings::default()
-    };
-    let mut a = app(Editor::new(demo_project(), None));
-    a.apply_settings(settings);
+    // A port that was free can be taken by another program (or test) before the remote asks for
+    // it: a few are tried.
+    let (mut a, free) = (0..8)
+        .find_map(|_| {
+            let free = {
+                let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                l.local_addr().unwrap().port()
+            };
+            let mut a = app(Editor::new(demo_project(), None));
+            a.apply_settings(crate::settings::Settings {
+                midi_port: "no such midi port".into(),
+                osc_feedback: "127.0.0.1:1".into(),
+                remote_port: free,
+                remote_host: " 127.0.0.1 ".into(),
+                ..crate::settings::Settings::default()
+            });
+            a.editor.remote.is_some().then_some((a, free))
+        })
+        .unwrap();
     assert!(
         a.editor.midi.is_none(),
         "a missing port is logged, not fatal"
     );
     assert_eq!(a.panels.midi_port, "no such midi port");
     assert!(a.editor.feedback.is_some());
-    assert!(a.editor.remote.is_some());
     assert_eq!(a.panels.remote_port, free);
     // The network picked for the phone remote's links comes back with the settings.
     assert_eq!(
@@ -714,8 +719,7 @@ fn live_lock_remote_card_and_health_pill_hide_tokens_and_start_on_guest() {
         .remote
         .as_ref()
         .unwrap()
-        .role_token(lumap_control::web::RemoteRole::Guest)
-        .to_string();
+        .role_token(lumap_control::web::RemoteRole::Guest);
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
     assert!(h.query_by_label("LIVE LOCK").is_some());
@@ -877,8 +881,7 @@ fn mcp_refused_bus_command_returns_is_error_true() {
         .remote
         .as_ref()
         .unwrap()
-        .token()
-        .to_string();
+        .mcp_token(lumap_control::mcp::McpProfile::Show);
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     h.step();
 

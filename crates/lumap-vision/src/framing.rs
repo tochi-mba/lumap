@@ -1,7 +1,12 @@
 //! Is the camera framed well enough to scan? From two photos (the projector white, then black)
 //! it finds where the projector's light lands in the camera's view and says what to fix: the
-//! camera cannot see it, it runs off an edge of the picture, it is tiny, the room drowns it out,
-//! or something stands in it.
+//! camera cannot see it, it runs off an edge of the picture, it is tiny or far off, the room
+//! drowns it out, it comes out burnt (pure white, with nothing left to read), or something
+//! stands in it. Black bars in the camera's own picture are said too ([`bars()`]).
+
+mod bars;
+
+pub use bars::{bars, bars_of, Bars};
 
 use crate::image::Gray;
 
@@ -45,6 +50,16 @@ pub enum Problem {
     /// The room's light washes out this share of what the projector lights: pale surfaces
     /// in daylight, which the projector brightens too little for stripes to read.
     Washed(f64),
+    /// The projector's own light comes out pure white over this share of what it lights.
+    Burnt(f64),
+    /// The room's own light, a window or a lamp, comes out pure white over this share of the
+    /// place the projector lights, the projector black or not.
+    Overlit(f64),
+    /// The projection covers this share of the picture: enough to scan, but the camera could
+    /// come closer and see edges finer.
+    Far(f64),
+    /// Black bars take up part of the camera's own picture: a phone standing upright.
+    Bars(Bars),
 }
 
 impl Problem {
@@ -81,7 +96,32 @@ impl Problem {
                 "Daylight washes out about {:.0}% of what the projector lights: the pale surfaces there will not read. Close the curtains or scan after dark, or scan anyway: darker and shaded surfaces will read.",
                 share * 100.0
             ),
+            Self::Burnt(share) => format!(
+                "The projector's light comes out pure white over about {:.0}% of what it lights, \
+                 so nothing can be read there. Turn the camera's exposure down, or put a lamp on \
+                 so that the camera turns it down itself.",
+                share * 100.0
+            ),
+            Self::Overlit(share) => format!(
+                "The room's own light comes out pure white over about {:.0}% of the place the \
+                 projector lights, so nothing can be read there. Close the curtain or switch \
+                 the lamp off, or turn the camera's exposure down.",
+                share * 100.0
+            ),
+            Self::Far(share) => format!(
+                "Come closer: the light fills only {:.0}% of the picture, so edges come out \
+                 coarse. Move the camera closer, or zoom in, until the light fills most of the \
+                 picture.",
+                share * 100.0
+            ),
+            Self::Bars(found) => found.advice(),
         }
+    }
+
+    /// True when a scan stops before the stripes to say it. Being far off never stops one, nor
+    /// do black bars.
+    pub fn pauses(&self) -> bool {
+        !matches!(self, Self::Far(_) | Self::Bars(_))
     }
 
     /// True when scanning anyway would surely fail (rather than lose a little).
@@ -126,6 +166,42 @@ impl Framing {
             Light::Dark
         }
     }
+
+    /// True when nothing in the view should stop a scan (coming closer may still help).
+    pub fn good(&self) -> bool {
+        !self.problems.iter().any(Problem::pauses)
+    }
+
+    /// The share of what the projector lights that its own light burns, when that is too much.
+    pub fn burnt(&self) -> Option<f64> {
+        self.problems.iter().find_map(|p| match p {
+            Problem::Burnt(share) => Some(*share),
+            _ => None,
+        })
+    }
+
+    /// What to do when the camera is far off, in words.
+    pub fn far(&self) -> Option<String> {
+        self.problems
+            .iter()
+            .find(|p| matches!(p, Problem::Far(_)))
+            .map(Problem::advice)
+    }
+
+    /// What to do about black bars in the camera's picture, in words.
+    pub fn bars(&self) -> Option<String> {
+        self.problems
+            .iter()
+            .find(|p| matches!(p, Problem::Bars(_)))
+            .map(Problem::advice)
+    }
+
+    /// True when the projector's light hardly shows, or not at all.
+    pub fn faint(&self) -> bool {
+        self.problems
+            .iter()
+            .any(|p| matches!(p, Problem::Blind | Problem::Dim))
+    }
 }
 
 /// The room's light next to the projector's.
@@ -155,6 +231,68 @@ const DIM: u8 = 28;
 /// Share of the projection's outline that may be dark inside before it counts as blocked.
 const HOLES: f64 = 0.06;
 
+/// A camera level from which a place is burnt: pure white, with nothing left to read.
+pub const BURNT: u8 = 250;
+/// Share of what the projector lights that may be burnt before it is a problem. Glossy things
+/// burn a little in every scan, a good one too.
+pub const BURNT_SHARE: f64 = 0.15;
+/// A burnt place this bright with the projector black is burnt by the room.
+const ROOM_BURNS: u8 = 200;
+/// Share of the projection's place that is pure white with the projector black too before the
+/// room is what burns it. A television or a lamp in the light is less.
+const ROOM_SHARE: f64 = 0.25;
+/// Less of the picture than this is far off...
+const FAR: f64 = 0.30;
+/// ...unless the light already spans this much of its width or height: then there is no coming
+/// closer without cutting it off.
+const FAR_SPAN: f64 = 0.7;
+
+/// Whose light burns the picture, and over how much of the place the projector lights, from the
+/// photos as they were taken. The projection is `footprint`, inside `bounds`; a bright place
+/// that the projector only just makes pure white is its place too, though it gains too little
+/// to be in the footprint.
+fn burning(
+    white: &Gray,
+    black: &Gray,
+    footprint: &Gray,
+    [x0, y0, x1, y1]: [u32; 4],
+) -> Option<Problem> {
+    let (mut lit, mut burnt, mut by_room, mut always) = (0usize, 0usize, 0usize, 0usize);
+    for y in 0..white.height {
+        for x in 0..white.width {
+            let (w, b) = (white.get(x, y), black.get(x, y));
+            let inside = (x0..=x1).contains(&x) && (y0..=y1).contains(&y);
+            if footprint.get(x, y) > 0 {
+                lit += 1;
+                burnt += usize::from(w >= BURNT);
+                by_room += usize::from(w >= BURNT && b >= ROOM_BURNS);
+            } else {
+                let tipped = (ROOM_BURNS..=BURNT - 6).contains(&b);
+                always += usize::from(w >= BURNT && (tipped || (inside && b >= BURNT)));
+            }
+        }
+    }
+    let share = burnt as f64 / lit.max(1) as f64;
+    let room = (by_room + always) as f64 / (lit + always).max(1) as f64;
+    if room >= ROOM_SHARE {
+        Some(Problem::Overlit(room))
+    } else if share < BURNT_SHARE {
+        None
+    } else if by_room * 2 > burnt {
+        Some(Problem::Overlit(share))
+    } else {
+        Some(Problem::Burnt(share))
+    }
+}
+
+/// The room's light burning most of the picture with the projector black: nothing the projector
+/// adds can show.
+fn swamped(black: &Gray) -> Option<Problem> {
+    let burnt = black.data.iter().filter(|&&v| v >= BURNT).count();
+    let share = burnt as f64 / black.data.len().max(1) as f64;
+    (share >= 0.5).then_some(Problem::Overlit(share))
+}
+
 /// Checks a camera's framing from its photos of the projector white and black.
 /// When an unlit anchor is present, `white` is normalized against `black` in `f32` first so an
 /// exposure shift between the two photos does not make the projector look blind or dim.
@@ -165,8 +303,15 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
 
 /// Checks framing using explicit relative exposure gains `(white_gain, black_gain)` divided in
 /// `f32`, while testing highlight clipping on raw `white`.
-#[allow(clippy::too_many_lines)]
 pub fn check_with_gains(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Framing {
+    let mut found = the_light(white, black, white_gain, black_gain);
+    found.problems.extend(bars(white, black).map(Problem::Bars));
+    found
+}
+
+/// Where the projector's light lands, and what is wrong with it.
+#[allow(clippy::too_many_lines)]
+fn the_light(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Framing {
     let (w, h) = (white.width, white.height);
     let empty = Framing {
         problems: vec![Problem::Blind],
@@ -189,7 +334,8 @@ pub fn check_with_gains(white: &Gray, black: &Gray, white_gain: f64, black_gain:
     sorted.sort_by(f32::total_cmp);
     let p99 = sorted[sorted.len() * 99 / 100];
     if p99 < 15.0 {
-        return empty;
+        let problems = swamped(black).into_iter().chain([Problem::Blind]).collect();
+        return Framing { problems, ..empty };
     }
     let threshold = (f64::from(p99) * 0.35).max(12.0) as f32;
     let mut footprint = Gray::new(w, h);
@@ -331,6 +477,17 @@ pub fn check_with_gains(white: &Gray, black: &Gray, white_gain: f64, black_gain:
         .copied()
         .unwrap_or(0.0);
     let room_light = f64::from(room) / f64::from(brightening.unwrap_or(0.0).max(1.0));
+    problems.extend(burning(white, black, &footprint, [x0, y0, x1, y1]));
+    let spans = span_x >= f64::from(w) * FAR_SPAN || span_y >= f64::from(h) * FAR_SPAN;
+    let judged = problems.iter().any(|p| {
+        matches!(
+            p,
+            Problem::CutOff(_) | Problem::Small(_) | Problem::Washed(_) | Problem::Overlit(_)
+        )
+    });
+    if coverage < FAR && !spans && !judged {
+        problems.push(Problem::Far(coverage));
+    }
     Framing {
         problems,
         footprint,
@@ -509,6 +666,83 @@ mod tests {
         assert!(Problem::Blind.is_blocking() && !Problem::Dim.is_blocking());
         let mismatched = check(&Gray::new(4, 4), &Gray::new(2, 2));
         assert_eq!(mismatched.problems, vec![Problem::Blind]);
+    }
+
+    /// Paints `rect` of `photo` at `level`.
+    fn paint(photo: &mut Gray, rect: [u32; 4], level: u8) {
+        for y in rect[1]..rect[3] {
+            for x in rect[0]..rect[2] {
+                photo.set(x, y, level);
+            }
+        }
+    }
+
+    #[test]
+    fn a_projection_that_comes_out_pure_white_is_burnt() {
+        // 60 of the projection's 100 columns are pure white.
+        let (mut w, b) = scene([30, 15, 130, 75], None, 150);
+        paint(&mut w, [30, 15, 90, 75], 255);
+        let f = check(&w, &b);
+        assert_eq!(f.problems, vec![Problem::Burnt(0.6)]);
+        assert_eq!(f.burnt(), Some(0.6));
+        assert!(!f.good() && !Problem::Burnt(0.6).is_blocking());
+        let said = Problem::Burnt(0.6).advice();
+        assert!(said.contains("projector's light") && said.contains("60%"));
+        // A glossy thing burns a twentieth of every scan.
+        let (mut w, b) = scene([30, 15, 130, 75], None, 150);
+        paint(&mut w, [30, 15, 35, 75], 255);
+        let f = check(&w, &b);
+        assert!(f.problems.is_empty(), "{:?}", f.problems);
+        assert!(f.good());
+    }
+
+    #[test]
+    fn a_television_or_a_lamp_in_view_is_not_burnt() {
+        // Pure white in both photos: a television beside the light, a lamp in it.
+        for bright in [[2, 20, 24, 60], [60, 40, 66, 46]] {
+            let (mut w, mut b) = scene([30, 15, 130, 75], None, 150);
+            paint(&mut w, bright, 255);
+            paint(&mut b, bright, 255);
+            let f = check(&w, &b);
+            assert!(f.problems.is_empty(), "{bright:?}: {:?}", f.problems);
+        }
+    }
+
+    #[test]
+    fn the_room_burning_the_picture_is_told_from_the_projector_doing_it() {
+        // Daylight has the left half of the projection at 210 before the projector adds to it.
+        let (mut w, mut b) = scene([30, 15, 130, 75], None, 150);
+        paint(&mut w, [30, 15, 80, 75], 255);
+        paint(&mut b, [30, 15, 80, 75], 210);
+        let f = check(&w, &b);
+        assert!(f.burnt().is_none(), "{:?}", f.problems);
+        assert!(
+            f.problems.iter().any(|p| matches!(p, Problem::Overlit(_))),
+            "{:?}",
+            f.problems
+        );
+        assert!(Problem::Overlit(0.5).advice().contains("curtain"));
+        // A room pure white all over: the projector does not show, and why is said first.
+        let all = Gray::from_fn(160, 90, |_, _| 255);
+        let f = check(&all, &all);
+        assert_eq!(f.problems, vec![Problem::Overlit(1.0), Problem::Blind]);
+    }
+
+    #[test]
+    fn a_far_camera_is_told_to_come_closer_and_never_stopped() {
+        // 48 by 30 of 160 by 90: a tenth of the picture.
+        let (w, b) = scene([56, 30, 104, 60], None, 150);
+        let f = check(&w, &b);
+        assert_eq!(f.problems, vec![Problem::Far(0.1)]);
+        assert!(f.good());
+        assert!(f.far().is_some_and(|a| a.starts_with("Come closer")));
+        // Well framed, or a wide strip that already spans the picture: nothing to do.
+        for rect in [[30, 15, 130, 75], [20, 35, 140, 60]] {
+            let (w, b) = scene(rect, None, 150);
+            let f = check(&w, &b);
+            assert_eq!(f.far(), None, "{rect:?}");
+            assert!(f.problems.is_empty(), "{rect:?}: {:?}", f.problems);
+        }
     }
 
     #[test]

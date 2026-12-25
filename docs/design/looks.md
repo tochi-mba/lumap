@@ -1,35 +1,118 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [room-effects.md, library.md, ../ambient/atmospheres.md]
 ---
 # Looks
 
 Ready-made moving pictures you put on a surface with one click.
 
-57 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
-category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that hold from anywhere
-in the room), *Edges* (3), *Facade* (9), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
-and *Classic* (2).
+Looks are ready-made generators, each with a colour, speed and blend mode. They are grouped by
+category, in this order: *Scenes*, *Illusions* (optical illusions that hold from anywhere in the
+room), *Edges*, *Facade*, *Nature*, *Party*, *Romance*, *Seasonal* and *Classic*. `lumap looks`
+lists every one.
 
-- In the **Library**, the *Looks* filter shows every category; the *All* view shows the first
-  and *Show every look* unfolds the rest. Each tile has a small moving preview; hover for where
-  it works best. Search
-  finds a look by name, description or category.
+## Put a look on a surface
+
+**Before you start:** a [surface](surfaces.md) that fits the wall.
+
+1. In Design, select the surface.
+2. Open the **Library** and press *Looks* above the tiles. In the *All* view the library opens on
+   the best twelve, a few of every sort, and *Show every look* unfolds the rest.
+3. Hold the pointer over a tile to read where the look works best.
+4. Click the tile.
+
+**You should see:** the look on the surface, on the canvas and on the wall. One undo takes it off again.
+
+**If it goes wrong:**
+
+- The wall shows nothing: see [Nothing on the wall](../reference/troubleshooting.md#nothing-on-the-wall).
+- lumap says the look cannot go there: *Somebody's in there* needs a projector that reaches the wall
+  round the door. See [Light round a closed door](somebodys-in-there.md).
+- The search finds nothing: try another word. It finds a look by name, by category or by
+  [what it is for](#find-a-look-for-an-occasion).
+
+There are more ways in:
+
 - **On the welcome screen**, *Try a look* puts one on every surface.
 - **In the Ambient workspace**, *Ambient content* lists each as *Look: \<name>*.
 - **From the command line**, `lumap looks` prints every look with its category and one line on
   where it works; `lumap new FILE --look NAME` writes the demo with that look on every surface.
 
+## Make it yours
+
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
-any source. *+ Add* > *Generator* adds a plain generator by category instead:
-61 patterns in 9 groups.
+any source. *+ Add* > *Generator* adds a new one of its own by category, under the same names and
+with the look's own colour and speed: 70 patterns in 9 groups.
 
-## Use a look
+These settings are in the inspector's *Content* tab:
 
-**Looks** are ready-made generators with a colour, speed and blend mode: *Try a look* on the
-welcome screen puts one on every surface; a tile in Design's *Library* (filter *Looks*) puts one
-on the selected surfaces (one undo step either way); `lumap new FILE --look NAME` writes the demo with it;
-`lumap looks` lists them. Change the generator's tint or speed afterwards like any source.
+| Setting | What it does |
+|---|---|
+| *Animation speed* | How fast it moves. 0 holds it still. |
+| *Tint* | Its colour |
+| *Move with the music* | The look follows the songs and sounds that play: see [Looks and music](#looks-and-music) |
+| *Keep the song's beat* | A look with a pulse keeps time with the song |
+| *Reset this look* | Gives it its own colour, speed and answer to the music back. Grey while there is nothing to reset. |
+
+**What you set is kept.** The first time you choose a look it comes with its own colour, speed and
+answer to the music. After that it is yours: choose it again, or put it on a second surface, and
+it keeps what you set. Every surface that shows the look shows the same one, so a new tint
+changes on all of them. For a second copy with its own settings, press *Make unique*.
+
+A cue still puts back the values it was stored with.
+
+## Find a look for an occasion
+
+Type what the evening is for in the Library's search: *party*, *birthday*, *wedding*, *calm*,
+*sleep*, *kids*, *christmas*, *halloween*, *snow*, *winter*, *space*, *ocean* and more. It finds
+only looks and room effects that really suit the word. When nothing does, lumap says so and
+offers words that work; press one to search for it. The assistant understands the same words.
+
+## Looks and music
+
+These looks move with the music from the start, and keep the song's beat where they have one:
+*Edge chase*, *Neon outline*, *Scanner*, *Tetris*, *Wire cube*, *Bauhaus grid*, *CRT phosphor*,
+*Kaleido*, *Disco floor*, *Laser lissajous*, *Plasma* and *Somebody's in there*. With no music
+playing they run at their own speed. Untick *Move with the music* and the look takes no notice of it. A
+show saved before this keeps what it had.
+
+Every other look can move with the music too. Most dim a little between beats and come back to full on
+each one. A look answers at most three beats a second, and nothing changes while nothing plays. The
+address is `/source/<id>/audio_reactive`.
+
+## No look flashes too fast
+
+**Warning:** more than 3 flashes a second can trigger seizures in people with photosensitive epilepsy.
+lumap holds each look below that by itself. A film, a shared window, the picture of another program, or
+several looks laid over each other, can still flash faster. Look at the whole wall before you let people
+in.
+
+lumap never draws one look faster than that, whatever its speed is set to and wherever the speed comes
+from: the slider, a cue, a controller or another app. When the speed asks for more, a line under it says
+how fast the look would flash and the speed it is held at. `lumap validate` says it too. *Strobe*
+flashes 2.5 times a second at speed 1.
+
+| Pattern | Held at speed |
+|---|---|
+| Strobe | 1.2 |
+| Disco floor | 1.5 |
+| Barber pole | 2.7 |
+| Campfire | 3 |
+| Infinite shaft | 3.7 |
+| Waterfall drift | 4.9 |
+| Scanner | 5 |
+| Wire cube | 5 |
+
+Every other pattern is held only at a speed of 7.5 or more, past the end of the slider.
+
+A look that moves with the music answers at most three beats a second. In a faster song it takes every other beat.
+The light of some looks also follows how loud the music is, and that is not held yet: music with many short, loud
+hits and little between them can move it faster.
+
+## What the wall gets
+
+What a look does not light is true black, so the projector throws nothing there. A look is drawn at the
+shape of the surface that shows it. A scene painted from a tall photograph keeps the photograph's shape.
 
 ## Scenes and illusions
 
@@ -38,9 +121,10 @@ on the selected surfaces (one undo step either way); `lumap new FILE --look NAME
 *Water caustics*, *Cartographer compass*, *Abyssal hallway*, *Orbital airlock*,
 *Escher stairwell*, *Bioluminescent jelly*, *Monolith rift*, *Floating Saturn*,
 *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
-*Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
+*Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*,
+*Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+bringing dozens of ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
 ## Edges, walls, nature and the rest
 
@@ -49,23 +133,25 @@ bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag *
 | Edge chase | A light that runs round the edge | A box, a door, a screen |
 | Neon outline | A neon border that breathes | One surface for each object |
 | Scanner | A bar of light that sweeps across, then down | The front of a building |
+| Somebody's in there | Light leaking out all round a closed door, feet going past under it, and a party with music; it adds a surface behind the door ([Light round a closed door](somebodys-in-there.md)) | A door, a cupboard |
 | Breathing bricks | A brick wall that moves in waves | A brick wall, with the courses lined up |
 | Night windows | Windows that light up and go dark | A building at night |
-| Tetris | Blocks that fall and stack up | A wall |
+| Tetris | Blocks that fall and stack up; *Start again* runs it from its first blocks | A wall |
 | Wire cube | A turning cube of lines | A flat, square surface |
 | Topo contours | The height lines of a map, slowly moving | A wall, a floor |
 | Bauhaus grid | Coloured circles and quarter discs that turn in a grid | Tiles, panels |
-| Sun shafts | Warm light from above with dust in it | A tall wall, a stairwell |
+| Sun shafts | Warm light from above with dust in it, leaning the way the real sun does at that hour | A tall wall, a stairwell |
+| Window light | Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour; street light and a passing car at night | A plain wall with no window |
 | CRT phosphor | An old green screen with lines | A box, a frame |
 | Kinetic moire | Two sets of fine rings that slide past each other | A flat surface in sharp focus |
-| Rain on glass | Rings that spread where drops land | A window, a table |
+| Rain on glass | Faint blue rings that spread on the dark, like rain on still water | A wall, a floor |
 | Campfire | Flames that rise | A wall, a column |
 | Northern lights | Slow curtains of light | A ceiling, a dome |
-| Starfield | Stars that twinkle and drift | Any dark surface |
+| Starfield | Stars that twinkle and drift; *How many stars* fills or empties the sky | Any dark surface |
 | Hearth embers | Glowing coals and sparks | A fireplace, a low wall |
 | Solar nebula | A cloud of gas round a bright star | A ceiling, a round surface |
 | Ink flow | Glowing ink that sinks through black water | A wall |
-| Disco floor | Tiles that flash twice a second | A floor |
+| Disco floor | Coloured tiles that change twice a second, or on the beat of the song | A floor |
 | Kaleido | A turning kaleidoscope | A round surface, centred on it |
 | Laser lissajous | Laser ribbons over a fan of rays | A party wall, with the music |
 | Anniversary | Soft hearts that drift up | A first dance |

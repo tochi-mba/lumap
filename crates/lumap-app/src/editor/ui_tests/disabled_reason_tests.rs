@@ -303,7 +303,8 @@ fn the_save_spot_dialog_says_why_its_greyed_out_controls_wait() {
 #[test]
 fn suggest_blends_waits_for_a_second_placed_projector_and_says_why() {
     use lumap_core::project::Placement;
-    const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap";
+    const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap. Add the second one, \
+         then choose the display of each here in Rig.";
     // The one-projector demo, as the start page's "One projector only" builds it, with its
     // projector on a display: there is nothing for it to blend into.
     let mut project = demo_project();

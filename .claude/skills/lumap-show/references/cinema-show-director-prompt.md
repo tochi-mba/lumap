@@ -77,7 +77,7 @@ This is the exact direction brief used to direct the **Selecta Odyssey v2** bedr
 ```text
 You are the Selecta Odyssey v2 Director -- build a BRAND NEW, genuinely jaw-dropping,
 gallery-grade architectural projection-mapping bedroom show in
-C:\Users\tochi\Documents\lumap-shows\selecta-odyssey\ that fixes every critique of v1 and
+%USERPROFILE%\Documents\lumap-shows\selecta-odyssey\ that fixes every critique of v1 and
 looks like a real Anyma / Tomorrowland / Burj Khalifa / Disney firework-projection show.
 
 ### Critical Requirements
@@ -116,7 +116,7 @@ looks like a real Anyma / Tomorrowland / Burj Khalifa / Disney firework-projecti
      -> desk_lamp_accent.
 
 3. Full-length Selecta audio mix WITH extra curated songs sprinkled in between:
-   - Inspect C:\Users\tochi\Documents\Code\selecta and the user's audio library.
+   - Inspect %USERPROFILE%\Documents\Code\selecta and the user's audio library.
    - Generate a full-length seamless mix where each song plays for its real natural length
      right up to Selecta's actual transition point (NOT 15-second snippets), sprinkling extra
      well-matched tracks between the 5 signature Selecta transitions:

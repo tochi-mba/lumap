@@ -3,7 +3,9 @@
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss
 )]
-use super::tests::{editor_with, half, scan_through, session, CH, CW, STEADY_ERROR};
+use super::tests::{
+    editor_with, half, run_scan, run_scan_with, scan_through, session, CH, CW, STEADY_ERROR,
+};
 use super::*;
 use crate::camera::fakes::{eventually, Slow};
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FrameFn};
@@ -44,6 +46,70 @@ fn a_scan_through_a_camera_that_freezes_and_runs_seconds_behind_reads_every_stri
         "error {error:.2} px over {read:.2} of the picture; {:?}",
         session.tally
     );
+}
+
+#[test]
+fn a_camera_that_changes_its_picture_size_mid_scan_ends_that_scan_and_says_so() {
+    // After white, black and a few stripes the camera's picture becomes half as big again:
+    // the photos after cannot be read with the ones before.
+    let dir = tempfile::tempdir().unwrap();
+    let (session, editor) = run_scan("resizing phone (scan test)", 0, |n| n, 8, dir.path());
+    let said = session_tick::camera_resized("p");
+    assert!(
+        session.problems().contains(&said),
+        "{:?} {:?}",
+        session.phase(),
+        session.problems()
+    );
+    assert_eq!(session.phase(), &Phase::Failed(said));
+    assert!(
+        editor.scans.get("p").is_none(),
+        "no scan was made from half the photos"
+    );
+    assert!(!dir
+        .path()
+        .join("show.scan")
+        .join("p")
+        .join("scan.toml")
+        .exists());
+}
+
+#[test]
+fn blackout_during_the_stripes_ends_the_scan_and_keeps_the_saved_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let saved = dir.path().join("show.scan").join("p");
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::write(saved.join("scan.toml"), "the scan that worked").unwrap();
+    std::fs::write(saved.join("map.png"), b"its map").unwrap();
+    let mut stripes = 0;
+    let (session, editor) = run_scan_with(
+        "blackout mid-scan (scan test)",
+        0,
+        |n| n,
+        usize::MAX,
+        dir.path(),
+        |s, e| {
+            // Past white, black and a few stripes, Blackout goes on.
+            if s.frame >= 4 && s.phase() == &Phase::Showing {
+                stripes = s.frame;
+                e.project.blackout = true;
+            }
+        },
+    );
+    assert!(stripes >= 4, "the scan reached the stripes");
+    assert_eq!(
+        session.phase(),
+        &Phase::Failed(session_tick::BLACKOUT_STOPPED.into())
+    );
+    assert!(editor.scan_pattern.is_none(), "the projector is given back");
+    assert!(editor.scans.get("p").is_none(), "nothing was decoded");
+    assert_eq!(
+        std::fs::read_to_string(saved.join("scan.toml")).unwrap(),
+        "the scan that worked"
+    );
+    assert_eq!(std::fs::read(saved.join("map.png")).unwrap(), b"its map");
+    let left: Vec<_> = std::fs::read_dir(&saved).unwrap().collect();
+    assert_eq!(left.len(), 2, "nothing else was written beside it");
 }
 
 #[test]
@@ -365,7 +431,7 @@ fn decode_saved_captures() {
     );
     eprintln!("find {:?} ({} found)", t.elapsed(), found.len());
     let t = Instant::now();
-    let _ = lumap_vision::snap::SnapIndex::build(&eye);
+    let _ = lumap_vision::snap::SnapIndex::build(&eye, None);
     eprintln!("snap {:?}", t.elapsed());
     image::RgbaImage::from_raw(eye.width, eye.height, eye.data)
         .unwrap()
@@ -410,4 +476,79 @@ fn straight_screen_on_a_saved_scan() {
         let screen = lumap_vision::screen::straight(&scan.corr, aspect, cover);
         eprintln!("{cover:?}: {:?}", screen.map(|s| s.in_camera));
     }
+}
+
+#[test]
+fn a_pair_taken_again_tells_the_person_why_until_it_is_accepted() {
+    use super::story::RepeatReason;
+    let mut s = session(Instant::now());
+    let white = Gray::from_fn(CW, CH, |x, _| if x >= CW / 4 { 200 } else { 10 });
+    let black = Gray::from_fn(CW, CH, |_, _| 10);
+    s.framing = Some(lumap_vision::framing::check(&white, &black));
+    s.white_gray = Some(white);
+    s.black_gray = Some(black);
+    let stripes = |width: u32, inverted: bool| {
+        Gray::from_fn(CW, CH, |x, _| {
+            if x >= CW / 4 && (x / width).is_multiple_of(2) != inverted {
+                200
+            } else {
+                10
+            }
+        })
+    };
+    let inverse = |bit: u32| PatternFrame::Bit {
+        axis: Axis::X,
+        bit,
+        inverted: true,
+    };
+    assert_eq!(s.retaking(), None);
+    s.last_pattern = Some(stripes(16, false));
+    assert!(!s.late_pair("p", inverse(5), &stripes(16, true)));
+    assert_eq!(s.retaking(), None);
+    assert_eq!(s.pairs()[0].repeat_reason, None);
+    // The inverse came out the same as the pattern: a late frame. The sheet says so at once.
+    s.last_pattern = Some(stripes(8, false));
+    assert!(s.late_pair("p", inverse(4), &stripes(8, false)));
+    assert_eq!(s.retaking(), Some(RepeatReason::Late));
+    let note = RepeatReason::Late.retake_note();
+    assert!(
+        note.starts_with("Taking photos again: a late camera frame."),
+        "{note}"
+    );
+    assert!(note.is_ascii() && !note.contains("--"), "{note}");
+    // The retake is accepted: the note goes, and the pair remembers why it was taken twice.
+    assert!(!s.late_pair("p", inverse(4), &stripes(8, false)));
+    assert_eq!(s.retaking(), None);
+    let last = s.pairs().last().unwrap();
+    assert!(last.reshot);
+    assert_eq!(last.repeat_reason, Some(RepeatReason::Late));
+}
+
+#[test]
+fn every_reason_to_take_photos_again_says_what_to_do_in_plain_words() {
+    use super::story::RepeatReason;
+    for why in [
+        RepeatReason::Late,
+        RepeatReason::MovedObject,
+        RepeatReason::CameraMoved,
+        RepeatReason::Daylight,
+    ] {
+        let note = why.retake_note();
+        assert!(note.is_ascii(), "{note}");
+        assert!(note.contains(why.advice()), "{note}");
+        assert!(note.ends_with('.'), "{note}");
+        assert!(!note.contains('\u{2014}') && !note.contains("--"), "{note}");
+    }
+    // Starting the stripes over (the camera moved more than 4 px) keeps the reason on the
+    // sheet until the next pair is accepted; everything else about the projector starts over.
+    let mut s = session(Instant::now());
+    s.story.retake = Some(RepeatReason::CameraMoved);
+    s.story.reset();
+    assert_eq!(s.retaking(), Some(RepeatReason::CameraMoved));
+    assert!(s.pairs().is_empty());
+    assert_eq!(
+        RepeatReason::MovedObject.retake_note(),
+        "Taking photos again: something moved in the light. Stay out of the light until the \
+         scan is done."
+    );
 }

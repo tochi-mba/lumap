@@ -6,7 +6,10 @@
 use super::data::ScanData;
 use lumap_core::geom::Vec2;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
+use lumap_vision::expect::ScanView;
 use lumap_vision::Gray;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 /// What one camera knows of one projector from the scan.
 #[derive(Clone, Copy)]
@@ -46,10 +49,23 @@ impl Eye<'_> {
     }
 }
 
+/// The views of a scan that are out with somebody, by camera (see [`ScanData::share_eye`]).
+/// It only remembers them: a view goes when the last one who holds it lets it go, so a scan
+/// kept for an undo, or one no camera watches, takes no more memory than itself.
+#[derive(Debug, Default)]
+pub(super) struct SharedEyes(Mutex<HashMap<String, SharedEye>>);
+
+#[derive(Debug)]
+struct SharedEye {
+    corr: Weak<Correspondence>,
+    white: Weak<Gray>,
+    black: Weak<Gray>,
+}
+
 /// Whether the camera a scan wrote down as `saved` is the one the hub opens by `key`. An
 /// action camera's key also says which Wi-Fi adapter it is reached through, which an older
 /// scan, and a second camera's, left out.
-fn is_camera(saved: &str, key: &str) -> bool {
+pub(super) fn is_camera(saved: &str, key: &str) -> bool {
     let plain = |name: &str| {
         let name = name.strip_prefix("actioncam://").unwrap_or(name);
         let name = name.split_once('?').map_or(name, |(address, _)| address);
@@ -91,6 +107,44 @@ impl ScanData {
                 black: &v.black,
                 main: false,
             })
+    }
+
+    /// What [`Self::eye`] gives, to hold on to: for the camera's worker, which reads it on a
+    /// thread of its own. The pictures and the map are copied when nobody holds them yet, and
+    /// everybody who asks while somebody does gets those same ones, so asking many times a
+    /// second costs nothing. Whoever compares them by address sees one scan as one scan.
+    #[must_use]
+    pub fn share_eye(&self, camera: &str) -> Option<ScanView> {
+        let eye = self.eye(camera)?;
+        let mut out = self
+            .shared_eyes
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let held = out.get(camera).and_then(|e| {
+            Some(ScanView {
+                corr: e.corr.upgrade()?,
+                white: e.white.upgrade()?,
+                black: e.black.upgrade()?,
+            })
+        });
+        if held.is_some() {
+            return held;
+        }
+        let view = ScanView {
+            corr: Arc::new(eye.corr.clone()),
+            white: Arc::new(eye.white.clone()),
+            black: Arc::new(eye.black.clone()),
+        };
+        out.insert(
+            camera.to_string(),
+            SharedEye {
+                corr: Arc::downgrade(&view.corr),
+                white: Arc::downgrade(&view.white),
+                black: Arc::downgrade(&view.black),
+            },
+        );
+        Some(view)
     }
 }
 
@@ -145,6 +199,31 @@ mod tests {
         assert!(scan.eye(SIDE).is_none());
         lumap_sources::live_input::camera::set_view(SIDE, CameraView::default());
         assert!(scan.eye(SIDE).is_some());
+    }
+
+    #[test]
+    fn a_shared_eye_is_copied_once_while_somebody_holds_it() {
+        // A name of its own: the test above turns the other one's picture for a moment.
+        let side_camera = "Side camera (share test)";
+        let mut scan = scan();
+        scan.views.get_mut("side").unwrap().stats.camera = side_camera.into();
+        let first = scan.share_eye("cam").unwrap();
+        let again = scan.share_eye("cam").unwrap();
+        assert!(Arc::ptr_eq(&first.corr, &again.corr));
+        assert!(Arc::ptr_eq(&first.white, &again.white));
+        assert!(Arc::ptr_eq(&first.black, &again.black));
+        assert_eq!(first.white.data, scan.white.data);
+        assert_eq!(first.black.data, scan.black.data);
+        assert_eq!(first.corr.confidence, scan.corr.confidence);
+        // Another camera has pictures of its own, and one the scan does not know has none.
+        let side = scan.share_eye(side_camera).unwrap();
+        assert!(!Arc::ptr_eq(&first.white, &side.white));
+        assert!(scan.share_eye("Another webcam").is_none());
+        // Nobody holds them any more: the scan keeps no second copy alive.
+        let gone = Arc::downgrade(&first.white);
+        drop((first, again));
+        assert!(gone.upgrade().is_none());
+        assert_eq!(scan.share_eye("cam").unwrap().white.data, scan.white.data);
     }
 
     #[test]

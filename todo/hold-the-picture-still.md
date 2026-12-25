@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/shift.rs, crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/workers.rs, crates/lumap-session/src/scan/data.rs]
-depends: [read-the-greys, scan-tape]
+depends: []
 added: 2026-12-15
 ---
 
@@ -38,7 +38,7 @@ How:
 
 Files: new `crates/lumap-vision/src/steady.rs`; `shift.rs` (the finer step); `graycode.rs`;
 `scan/workers.rs`; the size of each field in `scan.toml` (`data.rs`).
-Needs: `read-the-greys` in a loop, stage one's gains. Gives stages five and eight aligned sums for
+Needs: `read-the-greys` (done) in a loop, stage one's gains. Gives stages five and eight aligned sums for
 their clean photo: **one shift for the whole picture is not enough** (it did not lower the error).
 Risk and fallback: a real fold or step taken for a slide: use only points at least 8 camera px
 from a jump, and judge by pairs left out of the fit. If the left-out error does not fall by 10 %,
@@ -70,6 +70,22 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Detail added 2026-12-22 (checked against the code by grep, nothing run).
+
+**In plain words:** while lumap scans, the phone's picture slides by about half a pixel from one photo to the next (stabilisation or the video codec). That is the biggest error in two of the saved scans. Measure the slide for every photo pair and take it out before reading the stripes.
+
+**Where it lives:** crates/lumap-vision/src/shift.rs, graycode.rs, crates/lumap-session/src/scan/workers.rs and scan/data.rs; `steady.rs` does not exist. `read-the-greys` is no longer on the list; crates/lumap-vision/src/graycode_softread.rs looks like its result. The bench is crates/lumap-vision/examples/scan_bench.rs.
+
+**UI/UX:** no new control and no new step in a scan.
+- What a person notices: outlines land where the real edges are, and scanning the same still room twice gives the same sides.
+- The scan must not take noticeably longer: measure the scan's working time before and after on the bench and give both; over 2 s more needs a word in the progress line ("Steadying the picture").
+- When the field is not used (the left-out pairs did not get 10 % better), the scan's details say one line: "The camera's picture was steady: nothing to correct" or "The picture slid, but lumap could not measure it safely". That line is for the curious and for a helper; it is not a warning.
+- Nothing changes during a live show.
+
+**Done looks like, besides the numbers above:** the bench test with a smooth random slide (under 0.15 camera px left) and the no-slide test (under 0.02 changed) run in CI; the saved-scan check (correlation under 0.2) run by hand on the two tapes and on two new ones, with the numbers in the pull request, because the plan rests on two scans; docs/rig/scan-details.md says the line above; CHANGELOG.md: "Scans are sharper when the phone's picture slides between photos."
+
+**Split when taken:** 1. `steady.rs` with evidence A (stripe edges) and the bench. 2. Evidence B (the room's own texture). 3. The loop with the reading, tied to the white photo, and the size saved in scan.toml.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -81,6 +97,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-hold-the-picture-still.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

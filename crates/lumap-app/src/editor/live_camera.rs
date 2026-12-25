@@ -8,9 +8,8 @@ use super::{panels, LumapApp};
 mod live_camera_osc;
 use eframe::egui;
 use live_camera_osc::floats_text;
-use lumap_core::cammap::{CamEvent, CamKey, Gesture, PRESS_AT};
+use lumap_core::cammap::{CamEvent, CamKey, PRESS_AT};
 use lumap_core::geom::Vec2;
-use lumap_core::project::{CameraRole, SourceKind};
 use lumap_core::warp::WarpKind;
 use lumap_session::state::game_dev::OscDir;
 use lumap_vision::Gray;
@@ -32,7 +31,6 @@ fn afterglow(now: &mut Gray, before: &Gray) {
         *n = (*n).max((f32::from(*b) * 0.9) as u8);
     }
 }
-const GRAB: f64 = 0.04;
 
 /// How old the vision worker's last report may be and still say who is in the room. A camera
 /// that froze or went quiet says nothing either ([`super::camera::CameraHub::seeing`]), so the
@@ -68,6 +66,11 @@ impl LumapApp {
     fn ensure_game_osc(&mut self, require_vision_stream: bool) -> bool {
         let game = &self.editor.project.game;
         if !game.enabled || game.osc_port == 0 || (require_vision_stream && !game.stream_vision) {
+            return false;
+        }
+        // Before the name is even looked up: a show may name any computer.
+        if !self.editor.game_messages_may_go() {
+            self.live.game_osc = None;
             return false;
         }
         let host = game.osc_host.clone();
@@ -252,7 +255,7 @@ impl LumapApp {
         out
     }
 
-    /// Zones and gestures: learn the next one when asked, otherwise send what changed.
+    /// Zones and gestures: while one is taught it is only counted, otherwise what changed is sent.
     pub(super) fn camera_events(&mut self, seen: &vision::Seen) {
         let mut events: Vec<CamEvent> = seen
             .zones
@@ -262,56 +265,26 @@ impl LumapApp {
                 value: *v,
             })
             .collect();
-        events.extend(seen.gestures.iter().map(|g| CamEvent {
-            key: CamKey::Gesture { gesture: g.gesture },
-            value: g.value,
-        }));
-        if let Some((address, mode)) = self.editor.cam_learn.clone() {
-            if let Some(e) = events.iter().find(|e| e.value >= 0.5) {
-                let key = e.key.clone();
-                let label = key.label();
-                self.editor
-                    .edit(move |p| p.camera.map.learn(key, &address, mode));
-                self.editor.status = format!("Learned: {label}");
-                self.editor.cam_learn = None;
+        events.extend(self.signs(seen, Instant::now()));
+        // Heard while something is taught too: a sign still held at its end is not pressed anew.
+        let pressed = self.live.presses.tick(&events, &seen.staying);
+        if self.editor.show_mode {
+            // A live show answers people; the card that ends the teaching is not on the screen.
+            self.editor.cam_learn = None;
+        }
+        if let Some(learn) = &mut self.editor.cam_learn {
+            let picture = self.live.hands.picture(seen, Instant::now());
+            if learn.hear(&pressed, picture) {
+                self.editor.status = panels::steps::camera_learn::ASKS.into();
             }
             self.live.previous = events;
             return;
         }
         let clock = self.editor.sources.time();
         // The automations hear of every press, tied to something with Camera learn or not.
-        let pressed = self.live.presses.tick(&events, &seen.staying);
         self.editor.dispatch_camera_rules(&pressed, clock);
         self.editor.note_room_levels(&events, clock);
         self.send_camera_patches(&events, &pressed, clock);
-        // A fist clears hand-drawn paint.
-        let was_fist = self.live.previous.iter().any(|e| {
-            e.key
-                == CamKey::Gesture {
-                    gesture: Gesture::Fist,
-                }
-                && e.value >= 0.5
-        });
-        let fist = events.iter().any(|e| {
-            e.key
-                == CamKey::Gesture {
-                    gesture: Gesture::Fist,
-                }
-                && e.value >= 0.5
-        });
-        if fist && !was_fist {
-            for s in &self.editor.project.sources {
-                if matches!(
-                    s.kind,
-                    SourceKind::Paint {
-                        input: lumap_core::project::PaintInput::Hand,
-                        ..
-                    }
-                ) {
-                    super::room::clear_paint(&s.id);
-                }
-            }
-        }
         self.live.previous = events;
     }
 
@@ -328,6 +301,7 @@ impl LumapApp {
     /// last report, emptied here.
     pub(super) fn let_go(&mut self, seen: &mut vision::Seen) {
         seen.let_go();
+        self.live.hands.camera_gone(&seen.camera);
         let held = self.live.previous.iter().any(|e| e.value >= PRESS_AT);
         let nothing: Vec<CamEvent> = (self.live.previous.iter())
             .map(|e| CamEvent {
@@ -358,69 +332,6 @@ impl LumapApp {
         self.live.previous.clear();
     }
 
-    /// Where the hand points on each scanned projector, and grabbing corners with a pinch.
-    pub(super) fn hand_cursor(&mut self, seen: &vision::Seen) {
-        self.editor.hand_cursor.clear();
-        if !self.allow_hand_cursor(seen) {
-            self.release_grab();
-            return;
-        }
-        let Some(hand) = seen.hands.first() else {
-            self.release_grab();
-            return;
-        };
-        let pinching = seen
-            .gestures
-            .iter()
-            .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
-        let tip = lumap_vision::gestures::pinch_point(hand);
-        // A camera the show keeps for drawing is the whole wall, mirrored: somebody said so.
-        let draws = !seen.camera.is_empty()
-            && self
-                .editor
-                .project
-                .camera
-                .camera_for(CameraRole::Drawing)
-                .and_then(|d| self.camera.resolve(&d))
-                .is_some_and(|d| d == seen.camera);
-        let mut on: Option<(String, Vec2)> = None;
-        for scan in self.editor.scans.ready() {
-            if let Some(n) = super::room::map_hand_to_projector(&scan, seen, tip, draws) {
-                self.editor
-                    .hand_cursor
-                    .insert(scan.projector.clone(), (n, pinching));
-                on = Some((scan.projector.clone(), n));
-            }
-        }
-        if !(self.canvas.hands_map && self.editor.edit_on_wall_active()) {
-            return;
-        }
-        let Some((projector, n)) = on else {
-            self.release_grab();
-            return;
-        };
-        if !pinching {
-            self.release_grab();
-            return;
-        }
-        if self.live.grab.is_none() {
-            self.live.grab = nearest_corner(&self.editor, &projector, n);
-        }
-        if let Some((sid, corner)) = self.live.grab.clone() {
-            let warp = self.editor.project.surface(&sid).map(|s| s.warp.clone());
-            if let Some(WarpKind::Quad(mut q)) = warp {
-                q.set_corner(corner, n);
-                self.editor.set_warp(&sid, WarpKind::Quad(q));
-            }
-        }
-    }
-
-    fn release_grab(&mut self) {
-        if self.live.grab.take().is_some() {
-            self.editor.commit();
-        }
-    }
-
     /// Attaches the HTTP lab server if requested by `--lab` and ticks `LabCore` each frame.
     pub(crate) fn tick_lab(&mut self, ctx: &egui::Context, now: Instant) {
         if !self.lab.has_server() {
@@ -439,6 +350,8 @@ impl LumapApp {
     /// Carries out what the panels asked of the scan: start one, or play its reveal again.
     pub(crate) fn run_scan_action(&mut self, actions: &panels::Actions, now: Instant) {
         self.run_sees_actions(actions, now);
+        self.run_spot_test(actions.spot_test, now);
+        self.run_tape_action(actions, now);
         if actions.scan_reveal {
             self.start_reveal(now);
         }
@@ -471,7 +384,8 @@ impl LumapApp {
         }
         if let Some(start) = actions.locate_controller {
             if start {
-                if self.optical_scan_active() {
+                self.editor.exit_tool_stage();
+                if self.optical_scan_active() || self.live.put_back.busy() {
                     self.live.pending_controller_scan = true;
                     self.editor.status =
                         "Will locate controller right after the scan finishes.".into();
@@ -487,8 +401,13 @@ impl LumapApp {
                 self.live.beacon_dark_hold = self.panels.scan_sheet;
             }
         }
+        if actions.place_lamps && self.editor.start_placing_all() {
+            // The canvas is where the ring is.
+            (self.panels.scan_sheet, self.panels.home) = (false, false);
+        }
         if let Some(id) = &actions.locate_lamp {
-            if self.optical_scan_active() {
+            self.editor.exit_tool_stage();
+            if self.optical_scan_active() || self.live.put_back.busy() {
                 self.editor.status = "The camera is busy: locate the lamp when it is done.".into();
             } else {
                 self.start_locating(vec![id.clone()], now);
@@ -520,6 +439,7 @@ impl LumapApp {
 
     /// Starts finding the controllers `lamps` by their light bars, one after another.
     fn start_locating(&mut self, lamps: Vec<String>, now: Instant) {
+        self.editor.stop_placing();
         self.live.beacon_dark_hold = false;
         self.live.beacon = Some(scan::beacon::BeaconScan::start(lamps, now));
     }
@@ -527,21 +447,6 @@ impl LumapApp {
     /// The scan in progress or just finished.
     pub(crate) fn scan_session(&self) -> Option<&ScanSession> {
         self.scan.as_ref()
-    }
-
-    /// Stops a running scan.
-    pub(crate) fn cancel_scan(&mut self) {
-        if let Some(s) = &mut self.scan {
-            s.cancel(&mut self.editor);
-        }
-    }
-
-    /// Closes the scan sheet and forgets the finished session.
-    pub(crate) fn close_scan(&mut self) {
-        if self.scan.as_ref().is_none_or(ScanSession::finished) {
-            self.scan = None;
-        }
-        self.panels.scan_sheet = false;
     }
 
     /// Puts measured blend widths from the scans on every overlapping projector.
@@ -586,6 +491,13 @@ impl LumapApp {
         self.panels.design_tab = panels::DesignTab::Surfaces;
         self.canvas.wall_photo = true;
         self.canvas.show_found = true;
+        self.close_scan();
+    }
+
+    /// Goes to the Library, where a pick goes on every selected surface.
+    pub(crate) fn dress_mapped(&mut self) {
+        self.panels.workspace = panels::shell::Workspace::Design;
+        self.panels.design_tab = panels::DesignTab::Library;
         self.close_scan();
     }
 
@@ -704,25 +616,6 @@ pub(super) fn surface_projector_box(
     ))
 }
 
-/// The nearest quad corner of a surface on `projector` to `n` (normalised), within reach.
-fn nearest_corner(editor: &super::Editor, projector: &str, n: Vec2) -> Option<(String, usize)> {
-    let mut best: Option<(String, usize, f64)> = None;
-    for s in editor.project.surfaces_for_output(projector) {
-        if editor.is_locked(&s.id) {
-            continue;
-        }
-        if let WarpKind::Quad(q) = &s.warp {
-            for (i, c) in q.corners.iter().enumerate() {
-                let d = c.distance(n);
-                if d < GRAB && best.as_ref().is_none_or(|b| d < b.2) {
-                    best = Some((s.id.clone(), i, d));
-                }
-            }
-        }
-    }
-    best.map(|(s, i, _)| (s, i))
-}
-
 fn pick_delayed_shadow(
     shadows: &mut std::collections::HashMap<String, (Instant, ShadowInput)>,
     kept: &str,
@@ -774,6 +667,7 @@ mod tests {
     use crate::editor::Editor;
     use lumap_core::game::{ControllerLocation, LampMode};
     use lumap_core::project::demo_project;
+    use lumap_core::project::SourceKind;
     use lumap_session::state::lamps::Lighting;
 
     #[test]
@@ -821,6 +715,7 @@ mod tests {
             stage_pos: [0.6, 0.5],
             surface_id: None,
             confidence: 0.95,
+            by_hand: false,
         });
 
         // 1. Projector scan active -> forces controller completely dark even in Manual lamp mode.
@@ -871,6 +766,8 @@ mod tests {
             landmarks: [at; 21],
             handedness: 1.0,
             score: 1.0,
+            track: 1,
+            carried: false,
         };
         let mut seen = vision::Seen {
             hands: vec![hand],
@@ -935,6 +832,8 @@ mod tests {
             landmarks: [Vec2::new(80.0, 45.0); 21],
             handedness: 1.0,
             score: 1.0,
+            track: 1,
+            carried: false,
         };
         let mut seen = vision::Seen {
             camera: "Wall camera (dot test)".into(),

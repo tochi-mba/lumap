@@ -5,7 +5,7 @@ use super::*;
 use crate::image::{Gray, Rgba};
 use crate::lens::LensDistortion;
 use lumap_core::mask::Mask;
-use lumap_core::project::{BlendMode, Crop, Surface};
+use lumap_core::project::{BlendMode, Crop, Fit, Surface};
 use lumap_core::warp::{BezierMesh, Quad, WarpKind};
 
 /// Grey of the wall and of the object in the plain photo.
@@ -85,6 +85,7 @@ fn surface(warp: WarpKind, masks: Vec<Mask>) -> Surface {
         pins: Vec::new(),
         blend_mode: BlendMode::default(),
         crop: Crop::default(),
+        fit: Fit::default(),
         warp,
         masks,
         locked: false,
@@ -92,6 +93,7 @@ fn surface(warp: WarpKind, masks: Vec<Mask>) -> Surface {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     }
 }
 
@@ -313,7 +315,7 @@ fn the_nudge_converges_onto_the_object() {
                 .fold(0.0, f64::max),
         );
         let moves = shifts(&checks, &|_| Some(slope));
-        if let Some((warp, masks)) = apply(&s, &outline, &moves, FRAME) {
+        if let Some((warp, masks)) = apply(&s, &outline, &moves, FRAME).unwrap() {
             s.warp = warp;
             s.masks = masks;
         }
@@ -364,7 +366,7 @@ fn a_curved_outline_is_measured_point_by_point() {
     }
     // Moving every point in by what was measured brings the outline onto the disc.
     let moves = shifts(&checks, &|_| Some([[1.0, 0.0], [0.0, 1.0]]));
-    let (_, masks) = apply(&s, &outline, &moves, CAMERA).unwrap();
+    let (_, masks) = apply(&s, &outline, &moves, CAMERA).unwrap().unwrap();
     for p in &masks[0].points {
         let px = Vec2::new(p.x * f64::from(CAMERA.0), p.y * f64::from(CAMERA.1));
         assert!((px.distance(c) - r).abs() < 0.5, "{}", px.distance(c));
@@ -503,7 +505,7 @@ fn a_mesh_boundary_moves_with_its_sides() {
         at: vec![(0.0, Vec2::new(0.0, 4.8)), (1.0, Vec2::new(0.0, 4.8))],
     };
     let moves = [down, Shift::default(), Shift::default(), Shift::default()];
-    let (warp, _) = apply(&s, &outline, &moves, FRAME).unwrap();
+    let (warp, _) = apply(&s, &outline, &moves, FRAME).unwrap().unwrap();
     let WarpKind::Bezier(moved) = warp else {
         panic!("still a mesh")
     };
@@ -517,7 +519,7 @@ fn a_mesh_boundary_moves_with_its_sides() {
     assert!((corner.y - dy / 2.0).abs() < 1e-12);
     // Nothing moves when no side does.
     let still: [Shift; 4] = Default::default();
-    assert!(apply(&s, &outline, &still, FRAME).is_none());
+    assert_eq!(apply(&s, &outline, &still, FRAME), Ok(None));
 }
 
 #[test]
@@ -539,7 +541,9 @@ fn a_few_point_mask_on_a_mesh_has_curved_sides_and_moves_back_through_the_mesh()
     let right = Shift {
         at: vec![(0.0, Vec2::new(6.4, 0.0)), (1.0, Vec2::new(6.4, 0.0))],
     };
-    let (_, masks) = apply(&s, &outline, &[right.clone(), right.clone(), right], FRAME).unwrap();
+    let (_, masks) = apply(&s, &outline, &[right.clone(), right.clone(), right], FRAME)
+        .unwrap()
+        .unwrap();
     assert!(
         (masks[0].points[0].x - 0.21).abs() < 1e-6,
         "{:?}",
@@ -580,4 +584,103 @@ fn edge_reach_falls_back_to_eight_pixels_when_four_misses() {
         .reading()
         .unwrap_or_else(|| panic!("expected 8px fallback to find top edge: {:?}", checks[0]));
     assert!((r.median - 6.0).abs() < 0.6, "median {} vs 6.0", r.median);
+}
+
+/// A window mask of `n` points round a circle, on a full-frame quad.
+fn ring_mask(n: u32) -> Mask {
+    Mask::window(
+        (0..n)
+            .map(|i| {
+                let a = f64::from(i) / f64::from(n) * std::f64::consts::TAU;
+                Vec2::new(0.5 + 0.3 * a.cos(), 0.5 + 0.3 * a.sin())
+            })
+            .collect(),
+    )
+}
+
+/// A move of 3 px to the right along a whole side.
+fn three_right() -> Shift {
+    Shift {
+        at: vec![(0.0, Vec2::new(3.0, 0.0)), (1.0, Vec2::new(3.0, 0.0))],
+    }
+}
+
+#[test]
+fn corrections_for_a_mask_that_lost_points_are_refused_not_applied() {
+    // Six points: straight sides, one per point; then the mask is cut to four.
+    let checked = surface(WarpKind::default(), vec![ring_mask(6)]);
+    let outline = outline_of(&checked, FRAME).unwrap();
+    let moves = vec![three_right(); outline.sides.len()];
+    let now = surface(WarpKind::default(), vec![ring_mask(4)]);
+    assert_eq!(apply(&now, &outline, &moves, FRAME), Err(Mismatch::Changed));
+    // Forty points: curved sides in runs; then the mask is cut to twenty.
+    let checked = surface(WarpKind::default(), vec![ring_mask(40)]);
+    let outline = outline_of(&checked, FRAME).unwrap();
+    let moves = vec![three_right(); outline.sides.len()];
+    let now = surface(WarpKind::default(), vec![ring_mask(20)]);
+    assert_eq!(apply(&now, &outline, &moves, FRAME), Err(Mismatch::Changed));
+}
+
+#[test]
+fn corrections_for_a_mask_that_gained_points_are_refused() {
+    for (was, is) in [(4, 6), (6, 8), (20, 40)] {
+        let checked = surface(WarpKind::default(), vec![ring_mask(was)]);
+        let outline = outline_of(&checked, FRAME).unwrap();
+        let moves = vec![three_right(); outline.sides.len()];
+        let now = surface(WarpKind::default(), vec![ring_mask(is)]);
+        assert_eq!(
+            apply(&now, &outline, &moves, FRAME),
+            Err(Mismatch::Changed),
+            "{was} points checked, {is} now"
+        );
+    }
+}
+
+#[test]
+fn corrections_from_an_unrelated_outline_are_refused() {
+    let mesh = surface(
+        WarpKind::Bezier(BezierMesh::flat(2, 1).unwrap()),
+        Vec::new(),
+    );
+    let window = surface(WarpKind::default(), vec![ring_mask(6)]);
+    let quad = surface(WarpKind::default(), Vec::new());
+    let shapes = [&mesh, &window, &quad];
+    for from in shapes {
+        let outline = outline_of(from, FRAME).unwrap();
+        let moves = vec![three_right(); outline.sides.len()];
+        for to in shapes {
+            let got = apply(to, &outline, &moves, FRAME);
+            if std::ptr::eq(from, to) {
+                assert!(matches!(got, Ok(Some(_))), "{got:?}");
+            } else {
+                assert_eq!(got, Err(Mismatch::Changed));
+            }
+        }
+    }
+    // A mask whose points moved, with as many as before, is another outline too.
+    let mut moved = window.clone();
+    moved.masks[0].points[2].x += 0.05;
+    let outline = outline_of(&window, FRAME).unwrap();
+    let moves = vec![three_right(); outline.sides.len()];
+    assert_eq!(
+        apply(&moved, &outline, &moves, FRAME),
+        Err(Mismatch::Changed)
+    );
+}
+
+#[test]
+fn corrections_with_the_wrong_number_of_moves_are_refused() {
+    let s = surface(WarpKind::default(), vec![ring_mask(6)]);
+    let outline = outline_of(&s, FRAME).unwrap();
+    for count in [1, 5, 7, 12] {
+        let moves = vec![three_right(); count];
+        assert_eq!(
+            apply(&s, &outline, &moves, FRAME),
+            Err(Mismatch::Shifts {
+                sides: 6,
+                shifts: count
+            })
+        );
+    }
+    assert!(Mismatch::Changed.to_string().ends_with('.'));
 }

@@ -4,10 +4,15 @@
 //! One token gives everything (the default link, and what the PIN pairs to). Each scoped
 //! [`RemoteRole`] has a token of its own, so a link handed to a guest proves only that role:
 //! the server reads the role from the token, never from what the page says it is.
+//!
+//! Each MCP profile ([`McpProfile`]) has a key of its own too, and that key opens the MCP
+//! endpoint and nothing else: what an outside AI may do is read from the key it presents.
 
 use super::roles::RemoteRole;
-use std::collections::HashSet;
-use std::sync::Mutex;
+use crate::mcp_tools::McpProfile;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const TOKEN_BYTES: usize = 16;
@@ -15,20 +20,115 @@ const PAIR_WINDOW: Duration = Duration::from_secs(30);
 const MAX_PAIR_FAILURES: usize = 5;
 const SESSION_COOKIE: &str = "lumap_session";
 const SEAT_COOKIE: &str = "lumap_seat";
+/// Most guests' seat codes kept. One is made for each phone that joins a game without one;
+/// a party never brings 4096 phones, only a flood of joins does. At the cap the oldest code
+/// goes (its phone, long gone, gets a new one if it comes back), never the owner's.
 const MAX_SEAT_CODES: usize = 4096;
+/// Most seat codes kept for the owner's own link: one per browser the owner plays from.
+const MAX_OWNER_SEAT_CODES: usize = 64;
+
+/// How many times the owner has said **Party's over**. The [`super::phones::PhoneStore`] counts
+/// it; the [`RemoteAuth`] that follows the same count makes the tokens of the links handed out
+/// at a party ([`RemoteRole::ends_at_party`]) new, so a phone holding an old one is let in no
+/// more, and an event stream opened with one ends.
+#[derive(Debug, Clone, Default)]
+pub struct PartyCount(Arc<AtomicU64>);
+
+impl PartyCount {
+    /// One more **Party's over**.
+    pub fn bump(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// How many there have been.
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
 
 /// Session credentials held by a running [`super::RemoteServer`].
 pub struct RemoteAuth {
     token: String,
-    role_tokens: [(RemoteRole, String); 4],
+    role_tokens: Mutex<RoleTokens>,
+    mcp_tokens: [(McpProfile, String); 3],
+    party: PartyCount,
     pairing: Mutex<Pairing>,
-    seat_codes: Mutex<HashSet<String>>,
+    seat_codes: Mutex<SeatCodes>,
+}
+
+/// The seat codes handed out, each with when it was last issued or presented: the guests' and
+/// the owner's link's apart, so a guests' flood never pushes out the owner's. At a kind's cap
+/// the code used longest ago goes, so a seated player, whose phone presents its code many
+/// times a second, keeps it however many new phones join.
+///
+/// Presenting a code is one hash lookup and one stamp under the lock, O(1); only issuing a new
+/// code at the cap looks through that kind's codes (O(n), n at most 4096) for the oldest. The
+/// map's hash is keyed at random per map, so how long a lookup takes says nothing about how
+/// close a guessed code is.
+#[derive(Default)]
+struct SeatCodes {
+    guests: HashMap<String, u64>,
+    owners: HashMap<String, u64>,
+    clock: u64,
+}
+
+impl SeatCodes {
+    fn contains(&self, code: &str) -> bool {
+        self.guests.contains_key(code) || self.owners.contains_key(code)
+    }
+
+    fn tick(&mut self) -> u64 {
+        self.clock += 1;
+        self.clock
+    }
+
+    /// Keeps `code`, letting go of the least recently used of its kind past that kind's cap.
+    fn keep(&mut self, code: String, owner: bool) {
+        let now = self.tick();
+        let (map, cap) = if owner {
+            (&mut self.owners, MAX_OWNER_SEAT_CODES)
+        } else {
+            (&mut self.guests, MAX_SEAT_CODES)
+        };
+        map.insert(code, now);
+        while map.len() > cap {
+            let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, at)| **at)
+                .map(|(c, _)| c.clone())
+            else {
+                break;
+            };
+            map.remove(&oldest);
+        }
+    }
+
+    /// Notes that `code` was just presented; whether it is one of ours.
+    fn touch(&mut self, code: &str) -> bool {
+        let now = self.tick();
+        if let Some(at) = self.guests.get_mut(code) {
+            *at = now;
+            return true;
+        }
+        if let Some(at) = self.owners.get_mut(code) {
+            *at = now;
+            return true;
+        }
+        false
+    }
+}
+
+/// The scoped roles' tokens, as they were made after the `after_party`th **Party's over**.
+struct RoleTokens {
+    tokens: [(RemoteRole, String); 4],
+    after_party: u64,
 }
 
 struct Pairing {
     pin: String,
     total: usize,
-    phones: std::collections::HashMap<std::net::IpAddr, Attempts>,
+    phones: HashMap<std::net::IpAddr, Attempts>,
 }
 
 struct Attempts {
@@ -66,11 +166,24 @@ fn fresh_token(salt: u128) -> String {
     hex_lower(&bytes)
 }
 
+/// A fresh random 128-bit secret as 32 hex characters, for a new inbound webhook.
+#[must_use]
+pub fn fresh_secret() -> String {
+    fresh_token(0x686f_6f6b)
+}
+
 impl RemoteAuth {
     /// Generates a fresh 128-bit cryptographic bearer token, one more for each scoped role,
     /// and a 6-digit PIN.
     #[must_use]
     pub fn new() -> Self {
+        Self::following(PartyCount::default())
+    }
+
+    /// [`Self::new`], whose guest and game tokens are made new at each **Party's over** that
+    /// `party` counts.
+    #[must_use]
+    pub fn following(party: PartyCount) -> Self {
         let token = fresh_token(0);
         let role_tokens = [
             (RemoteRole::Show, fresh_token(1)),
@@ -84,15 +197,25 @@ impl RemoteAuth {
             pin_bytes = [t[0], t[1], t[2], t[3]];
         }
         let pin = format!("{:06}", u32::from_le_bytes(pin_bytes) % 1_000_000);
+        let after_party = party.get();
         Self {
             token,
-            role_tokens,
+            role_tokens: Mutex::new(RoleTokens {
+                tokens: role_tokens,
+                after_party,
+            }),
+            mcp_tokens: [
+                (McpProfile::Companion, fresh_token(6)),
+                (McpProfile::Show, fresh_token(7)),
+                (McpProfile::Studio, fresh_token(8)),
+            ],
+            party,
             pairing: Mutex::new(Pairing {
                 pin,
                 total: 0,
-                phones: std::collections::HashMap::new(),
+                phones: HashMap::new(),
             }),
-            seat_codes: Mutex::new(HashSet::new()),
+            seat_codes: Mutex::new(SeatCodes::default()),
         }
     }
 
@@ -102,13 +225,34 @@ impl RemoteAuth {
         &self.token
     }
 
-    /// The token a link for `role` carries. The full role's is [`Self::token`].
+    /// The scoped tokens, the party ones made new first if there has been a **Party's over**
+    /// since they were made.
+    fn role_tokens(&self) -> MutexGuard<'_, RoleTokens> {
+        let mut held = self
+            .role_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let parties = self.party.get();
+        if held.after_party != parties {
+            for (i, (role, token)) in held.tokens.iter_mut().enumerate() {
+                if role.ends_at_party() {
+                    *token = fresh_token((u128::from(parties) << 8) | i as u128);
+                }
+            }
+            held.after_party = parties;
+        }
+        held
+    }
+
+    /// The token a link for `role` carries now. The full role's is [`Self::token`]; the guest
+    /// and game links' change at each **Party's over**.
     #[must_use]
-    pub fn token_for(&self, role: RemoteRole) -> &str {
-        self.role_tokens
+    pub fn token_for(&self, role: RemoteRole) -> String {
+        self.role_tokens()
+            .tokens
             .iter()
             .find(|(r, _)| *r == role)
-            .map_or(self.token.as_str(), |(_, t)| t.as_str())
+            .map_or_else(|| self.token.clone(), |(_, t)| t.clone())
     }
 
     /// The role `candidate` proves, if it is one of this session's tokens. Every token is
@@ -117,9 +261,33 @@ impl RemoteAuth {
     pub fn role_of_token(&self, candidate: &str) -> Option<RemoteRole> {
         let candidate = candidate.trim().as_bytes();
         let mut found = ct_eq(candidate, self.token.as_bytes()).then_some(RemoteRole::Full);
-        for (role, token) in &self.role_tokens {
+        for (role, token) in &self.role_tokens().tokens {
             if ct_eq(candidate, token.as_bytes()) {
                 found = Some(*role);
+            }
+        }
+        found
+    }
+
+    /// The key an outside AI is given for `profile`. It opens the MCP endpoint with that
+    /// profile's tools at most, and no other route.
+    #[must_use]
+    pub fn mcp_token(&self, profile: McpProfile) -> &str {
+        self.mcp_tokens
+            .iter()
+            .find(|(p, _)| *p == profile)
+            .map_or("", |(_, t)| t.as_str())
+    }
+
+    /// The MCP profile `candidate` is the key of, if any. Every key is compared, in constant
+    /// time each. A phone-remote token, the full one included, is the key of no profile.
+    #[must_use]
+    pub fn mcp_profile_of_token(&self, candidate: &str) -> Option<McpProfile> {
+        let candidate = candidate.trim().as_bytes();
+        let mut found = None;
+        for (profile, token) in &self.mcp_tokens {
+            if ct_eq(candidate, token.as_bytes()) {
+                found = Some(*profile);
             }
         }
         found
@@ -130,7 +298,7 @@ impl RemoteAuth {
     pub fn pin(&self) -> String {
         self.pairing
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .pin
             .clone()
     }
@@ -207,42 +375,6 @@ impl RemoteAuth {
         Ok(false)
     }
 
-    /// True when the request includes a matching session cookie, `Authorization: Bearer`,
-    /// `X-Lumap-Token`, or `?token=` query parameter, for any role.
-    #[must_use]
-    pub fn is_authorized(&self, headers: &[(String, String)], url: &str) -> bool {
-        self.role_for(headers, url).is_some()
-    }
-
-    /// The role a request proves: the first valid token among `?token=`, `Authorization:
-    /// Bearer`, `X-Lumap-Token` and the session cookie. `None` when it carries no valid token.
-    #[must_use]
-    pub fn role_for(&self, headers: &[(String, String)], url: &str) -> Option<RemoteRole> {
-        if let Some(role) = self.query_role(url) {
-            return Some(role);
-        }
-        for (k, v) in headers {
-            let role = if k.eq_ignore_ascii_case("Authorization") {
-                v.get(..7)
-                    .filter(|scheme| scheme.eq_ignore_ascii_case("bearer "))
-                    .and_then(|_| self.role_of_token(&v[7..]))
-            } else if k.eq_ignore_ascii_case("X-Lumap-Token") {
-                self.role_of_token(v)
-            } else if k.eq_ignore_ascii_case("Cookie") {
-                v.split(';')
-                    .filter_map(|part| part.trim().split_once('='))
-                    .filter(|(name, _)| name.trim() == SESSION_COOKIE)
-                    .find_map(|(_, value)| self.role_of_token(value))
-            } else {
-                None
-            };
-            if role.is_some() {
-                return role;
-            }
-        }
-        None
-    }
-
     /// The role a URL's `?token=` proves (used on `GET /` to set that role's cookie).
     #[must_use]
     pub fn query_role(&self, url: &str) -> Option<RemoteRole> {
@@ -265,17 +397,21 @@ impl RemoteAuth {
     /// `(seat_code, set_cookie_header)`.
     #[must_use]
     pub fn issue_seat_code(&self) -> (String, String) {
+        self.issue_seat_code_for(false)
+    }
+
+    /// [`Self::issue_seat_code`], kept with the owner's link's codes when `owner`: those are
+    /// never let go to make room for a guest's.
+    #[must_use]
+    pub fn issue_seat_code_for(&self, owner: bool) -> (String, String) {
         let mut salt = 5_u128;
         let code = if let Ok(mut guard) = self.seat_codes.lock() {
-            if guard.len() >= MAX_SEAT_CODES {
-                guard.clear();
-            }
             let mut candidate = fresh_token(salt);
             while guard.contains(&candidate) {
                 salt = salt.wrapping_add(1);
                 candidate = fresh_token(salt);
             }
-            guard.insert(candidate.clone());
+            guard.keep(candidate.clone(), owner);
             candidate
         } else {
             fresh_token(salt)
@@ -291,17 +427,10 @@ impl RemoteAuth {
         if trimmed.is_empty() {
             return false;
         }
-        let Ok(guard) = self.seat_codes.lock() else {
+        let Ok(mut guard) = self.seat_codes.lock() else {
             return false;
         };
-        let cand_bytes = trimmed.as_bytes();
-        let mut matched = false;
-        for known in guard.iter() {
-            if ct_eq(cand_bytes, known.as_bytes()) {
-                matched = true;
-            }
-        }
-        matched
+        guard.touch(trimmed)
     }
 
     /// Extracts and validates the per-phone `lumap_seat` `HttpOnly` cookie from `headers`.
@@ -330,10 +459,20 @@ impl RemoteAuth {
     /// random seat code with its `Set-Cookie` header for `POST /api/game/join`.
     #[must_use]
     pub fn get_or_issue_seat_code(&self, headers: &[(String, String)]) -> (String, Option<String>) {
+        self.get_or_issue_seat_code_for(headers, false)
+    }
+
+    /// [`Self::get_or_issue_seat_code`] for a request sent with the owner's link when `owner`.
+    #[must_use]
+    pub fn get_or_issue_seat_code_for(
+        &self,
+        headers: &[(String, String)],
+        owner: bool,
+    ) -> (String, Option<String>) {
         if let Some(existing) = self.seat_code_from_headers(headers) {
             return (existing, None);
         }
-        let (code, header) = self.issue_seat_code();
+        let (code, header) = self.issue_seat_code_for(owner);
         (code, Some(header))
     }
 }
@@ -445,30 +584,87 @@ mod tests {
         for role in RemoteRole::ALL {
             let token = auth.token_for(role);
             assert_eq!(token.len(), 32);
-            assert!(seen.insert(token.to_string()), "{role:?} shares a token");
-            assert_eq!(auth.role_of_token(token), Some(role));
+            assert!(seen.insert(token.clone()), "{role:?} shares a token");
+            assert_eq!(auth.role_of_token(&token), Some(role));
             assert_eq!(auth.role_of_token(&format!(" {token} ")), Some(role));
-            assert!(auth.session_cookie_for(role).contains(token));
+            assert!(auth.session_cookie_for(role).contains(&token));
         }
         assert_eq!(auth.token_for(RemoteRole::Full), auth.token());
         assert!(auth.set_session_cookie_header().contains(auth.token()));
         assert_eq!(auth.role_of_token("nope"), None);
         assert_eq!(auth.role_of_token(""), None);
         // Only the full token is "the" token: a guest's never passes for it.
-        assert!(!auth.verify_token(auth.token_for(RemoteRole::Guest)));
+        assert!(!auth.verify_token(&auth.token_for(RemoteRole::Guest)));
         assert_ne!(fresh_token(1), fresh_token(1));
     }
 
     #[test]
-    fn a_request_proves_the_role_of_the_token_it_carries() {
+    fn each_mcp_profile_has_a_key_that_is_no_phone_token() {
+        let party = PartyCount::default();
+        let auth = RemoteAuth::following(party.clone());
+        let profiles = [McpProfile::Companion, McpProfile::Show, McpProfile::Studio];
+        let mut seen: std::collections::BTreeSet<String> =
+            RemoteRole::ALL.iter().map(|&r| auth.token_for(r)).collect();
+        for profile in profiles {
+            let key = auth.mcp_token(profile).to_string();
+            assert_eq!(key.len(), 32);
+            assert!(seen.insert(key.clone()), "{profile:?} shares a token");
+            assert_eq!(auth.mcp_profile_of_token(&key), Some(profile));
+            assert_eq!(
+                auth.mcp_profile_of_token(&format!(" {key} ")),
+                Some(profile)
+            );
+            assert_eq!(auth.role_of_token(&key), None, "{profile:?} opens a role");
+        }
+        for role in RemoteRole::ALL {
+            assert_eq!(auth.mcp_profile_of_token(&auth.token_for(role)), None);
+        }
+        assert_eq!(auth.mcp_profile_of_token(""), None);
+        // Party's over is for guests: an AI's key stays.
+        let studio = auth.mcp_token(McpProfile::Studio).to_string();
+        party.bump();
+        assert_eq!(auth.mcp_profile_of_token(&studio), Some(McpProfile::Studio));
+    }
+
+    #[test]
+    fn partys_over_makes_the_guest_and_game_tokens_new_and_keeps_the_rest() {
+        let party = PartyCount::default();
+        let auth = RemoteAuth::following(party.clone());
+        let before: Vec<(RemoteRole, String)> = RemoteRole::ALL
+            .iter()
+            .map(|&role| (role, auth.token_for(role)))
+            .collect();
+        party.bump();
+        for (role, old) in &before {
+            let now = auth.token_for(*role);
+            assert_eq!(auth.role_of_token(&now), Some(*role));
+            if role.ends_at_party() {
+                assert_ne!(&now, old, "{role:?} keeps its token");
+                assert_eq!(
+                    auth.role_of_token(old),
+                    None,
+                    "{role:?}'s old token still works"
+                );
+            } else {
+                assert_eq!(&now, old, "{role:?} lost its token");
+            }
+        }
+        assert_ne!(
+            auth.token_for(RemoteRole::Guest),
+            auth.token_for(RemoteRole::Game)
+        );
+    }
+
+    #[test]
+    fn a_link_proves_the_role_of_the_token_it_carries() {
+        // The headers a request carries are read by the live resolver,
+        // `batch7_routes::resolve_caller`, tested in `web/phones_owner_tests.rs`.
         let auth = RemoteAuth::new();
-        let guest = auth.token_for(RemoteRole::Guest).to_string();
+        let guest = auth.token_for(RemoteRole::Guest);
         let full = auth.token().to_string();
-        let none: Vec<(String, String)> = Vec::new();
-        assert_eq!(auth.role_for(&none, "/api/state"), None);
-        assert!(!auth.is_authorized(&none, "/api/state"));
+        assert_eq!(auth.query_role("/api/state"), None);
         assert_eq!(
-            auth.role_for(&none, &format!("/?role=show&token={guest}")),
+            auth.query_role(&format!("/?role=show&token={guest}")),
             Some(RemoteRole::Guest),
             "the token decides, not the role the link names"
         );
@@ -478,28 +674,6 @@ mod tests {
         );
         assert!(auth.matches_query_token(&format!("/?token={full}")));
         assert!(!auth.matches_query_token(&format!("/?token={guest}")));
-        for (name, value) in [
-            ("Authorization", format!("Bearer {guest}")),
-            ("authorization", format!("bearer {guest}")),
-            ("X-Lumap-Token", guest.clone()),
-            ("Cookie", format!("theme=dark; lumap_session={guest}")),
-        ] {
-            assert_eq!(
-                auth.role_for(&header(name, &value), "/api/state"),
-                Some(RemoteRole::Guest),
-                "{name}"
-            );
-        }
-        for (name, value) in [
-            ("Authorization", format!("Basic {guest}")),
-            ("Authorization", "Bear".to_string()),
-            ("Cookie", format!("other={guest}")),
-            ("X-Lumap-Token", "wrong".to_string()),
-            ("Accept", guest.clone()),
-        ] {
-            assert_eq!(auth.role_for(&header(name, &value), "/api/state"), None);
-        }
-        assert!(auth.is_authorized(&header("X-Lumap-Token", &full), "/api/state"));
     }
 
     #[test]
@@ -514,7 +688,7 @@ mod tests {
     #[test]
     fn each_joining_phone_gets_its_own_httponly_seat_cookie_even_on_shared_qr_link() {
         let auth = RemoteAuth::new();
-        let game_token = auth.token_for(RemoteRole::Game).to_string();
+        let game_token = auth.token_for(RemoteRole::Game);
         let qr_headers = header("Cookie", &format!("lumap_session={game_token}"));
 
         // Phone 1 and Phone 2 share the exact same Game QR link, yet receive distinct cookies.
@@ -550,5 +724,64 @@ mod tests {
         let (fresh, fresh_hdr) = auth.get_or_issue_seat_code(&forged);
         assert_ne!(fresh, "forged123");
         assert!(fresh_hdr.is_some());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_seated_players_code_survives_a_flood_of_joins_because_it_keeps_being_presented() {
+        let auth = RemoteAuth::new();
+        let none: Vec<(String, String)> = Vec::new();
+        let (seated, _) = auth.get_or_issue_seat_code_for(&none, false);
+        let (left_early, _) = auth.get_or_issue_seat_code_for(&none, false);
+        let playing = header("Cookie", &format!("lumap_seat={seated}"));
+        // One guest link joins 4096 times with no cookie while the player keeps playing.
+        for i in 0..(MAX_SEAT_CODES + 500) {
+            let (code, set) = auth.get_or_issue_seat_code_for(&none, false);
+            assert!(set.is_some() && code != seated);
+            if i % 50 == 0 {
+                assert_eq!(
+                    auth.get_or_issue_seat_code_for(&playing, false),
+                    (seated.clone(), None),
+                    "the player's cookie is still read back after {i} joins"
+                );
+            }
+        }
+        assert!(auth.is_valid_seat_code(&seated));
+        assert!(!auth.is_valid_seat_code(&left_early), "an unused code went");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_flood_of_joins_keeps_the_seat_codes_at_the_cap_and_never_drops_the_owners() {
+        let auth = RemoteAuth::new();
+        let none: Vec<(String, String)> = Vec::new();
+        let (owner, _) = auth.get_or_issue_seat_code_for(&none, true);
+        let (first_guest, _) = auth.get_or_issue_seat_code_for(&none, false);
+        for _ in 0..(MAX_SEAT_CODES + 10) {
+            let _ = auth.get_or_issue_seat_code_for(&none, false);
+        }
+        let held = auth.seat_codes.lock().unwrap();
+        assert_eq!(held.guests.len(), MAX_SEAT_CODES);
+        assert_eq!(held.owners.len(), 1);
+        drop(held);
+        assert!(
+            auth.is_valid_seat_code(&owner),
+            "the owner keeps their seat code"
+        );
+        assert!(
+            !auth.is_valid_seat_code(&first_guest),
+            "the oldest guest's code went"
+        );
+        // The owner's returning cookie is read back as it was.
+        let back = header("Cookie", &format!("lumap_seat={owner}"));
+        assert_eq!(auth.get_or_issue_seat_code_for(&back, true), (owner, None));
+        // The owner's own codes are kept to a cap of their own.
+        for _ in 0..(MAX_OWNER_SEAT_CODES + 3) {
+            let _ = auth.issue_seat_code_for(true);
+        }
+        assert_eq!(
+            auth.seat_codes.lock().unwrap().owners.len(),
+            MAX_OWNER_SEAT_CODES
+        );
     }
 }

@@ -1,8 +1,13 @@
 //! Session state for Phone Cast & Aim-and-Flick media/link casting, sandboxed temporary
-//! upload cache, customizable Surface Drop conflict execution, 5 s Undo, and temporary overlays.
+//! upload cache, customizable Surface Drop conflict execution and temporary overlays.
+//! Taking one off again is in `cast_undo.rs`.
+
+#[path = "cast_undo.rs"]
+mod undo;
 
 use super::ambient::{Content, Put};
 use super::Editor;
+use lumap_control::web::cast::cast_upload_dir;
 use lumap_core::ambient::zones::Zone;
 use lumap_core::cast_rules::{
     compute_side_by_side_zones, pick_free_neighbor_wall, read_cast_rules_config,
@@ -14,7 +19,7 @@ use lumap_core::project::{Playback, SourceKind, WidgetConfig, WidgetKind};
 use lumap_core::spatial_grab::SpatialSoundEvent;
 use lumap_core::widget_controls::WallTransportHud;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 /// Request to cast a URL, uploaded image/video, text note, or ambient preset onto a surface.
@@ -74,18 +79,17 @@ pub enum CastOutcome {
 struct TemporaryCastEntry {
     cast_id: String,
     piece_id: String,
-    _surface_id: String,
-    pinned: bool,
-    cached_file: Option<PathBuf>,
+    surface_id: String,
     expires_at_s: Option<f64>,
     previous_piece_id: Option<String>,
+    /// What taking it off again needs; the newest casts keep it.
+    change: Option<undo::CastChange>,
 }
 
 #[derive(Debug, Default)]
 struct CastSessionStore {
     entries: Vec<TemporaryCastEntry>,
     queues: HashMap<String, Vec<String>>,
-    last_cast_undo_available: bool,
     seq: u64,
 }
 
@@ -190,44 +194,76 @@ impl Editor {
         Ok((dest, validated))
     }
 
-    /// Promotes a temporary cast item (`"Keep in room"`) so session cleanup leaves it intact.
+    /// Promotes a temporary cast item (`"Keep in room"`): it no longer expires, and a photo or
+    /// film sent from a phone is copied out of the temp folder (see [`Self::keep_cast_file`]).
     pub fn pin_cast_to_room(&mut self, cast_id: &str) -> bool {
-        let found = with_cast_mut(self.session_id, |st| {
-            if let Some(entry) = st.entries.iter_mut().find(|e| e.cast_id == cast_id) {
-                entry.pinned = true;
-                entry.expires_at_s = None;
-                return true;
-            }
-            false
+        let stands = self.cast_stands(cast_id);
+        let piece = with_cast_mut(self.session_id, |st| {
+            st.entries
+                .iter_mut()
+                .find(|e| e.cast_id == cast_id)
+                .map(|entry| {
+                    entry.expires_at_s = None;
+                    entry.piece_id.clone()
+                })
         });
-        if found {
-            self.keep_room_ambient();
+        let Some(piece_id) = piece else {
+            return false;
+        };
+        self.keep_cast_file(&piece_id);
+        if stands {
+            self.note_cast_kept(cast_id);
         }
-        found
+        self.keep_room_ambient();
+        true
     }
 
-    /// Removes unpinned temporary cast pieces and their sandboxed cache files.
-    pub fn cleanup_unpinned_casts(&mut self) -> usize {
-        let removed: Vec<TemporaryCastEntry> = with_cast_mut(self.session_id, |st| {
-            let mut gone = Vec::new();
-            let mut keep = Vec::new();
-            for e in st.entries.drain(..) {
-                if e.pinned {
-                    keep.push(e);
-                } else {
-                    gone.push(e);
+    /// The folder kept casts are copied into: `kept-casts` beside the room file, or beside the
+    /// show file when there is no room file.
+    #[must_use]
+    pub fn kept_casts_dir(&self) -> Option<PathBuf> {
+        let home = self.room_file.as_deref().or(self.path.as_deref())?;
+        Some(home.parent()?.join("kept-casts"))
+    }
+
+    /// A kept cast's photo or film still lives in the temp folder, which the system may clean:
+    /// copy it into [`Self::kept_casts_dir`] and point the piece's source at the copy. Returns
+    /// the copy, or `None` when nothing needed copying or it could not be (said in the status).
+    pub fn keep_cast_file(&mut self, piece_id: &str) -> Option<PathBuf> {
+        let source_id = self.project.ambient.piece(piece_id)?.source.clone();
+        let from = match &self.project.source(&source_id)?.kind {
+            SourceKind::Image { path } | SourceKind::Video { path, .. } => PathBuf::from(path),
+            _ => return None,
+        };
+        let temp = [cast_upload_dir(), self.cast_cache_dir()];
+        if !temp.iter().any(|d| from.starts_with(d)) {
+            return None;
+        }
+        let Some(dir) = self.kept_casts_dir() else {
+            self.status = "The kept cast stays in the temp folder until the show is saved, \
+                           because there is no room or show file to keep it beside."
+                .into();
+            return None;
+        };
+        let to = dir.join(from.file_name()?);
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(&from, &to)) {
+            self.status = format!(
+                "The kept cast could not be copied beside the room file, so a temp clean-up \
+                 may remove it: {e}"
+            );
+            return None;
+        }
+        let kept = to.to_string_lossy().into_owned();
+        self.edit_ambient_named("Keep cast in room", move |p| {
+            if let Some(source) = p.sources.iter_mut().find(|s| s.id == source_id) {
+                if let SourceKind::Image { path } | SourceKind::Video { path, .. } =
+                    &mut source.kind
+                {
+                    *path = kept;
                 }
             }
-            st.entries = keep;
-            gone
         });
-        for e in &removed {
-            let _ = self.ambient_remove(&e.piece_id);
-            if let Some(path) = &e.cached_file {
-                let _ = std::fs::remove_file(path);
-            }
-        }
-        removed.len()
+        Some(to)
     }
 
     /// Executes a Phone Cast or Aim-and-Flick request against `self.cast_rules()`.
@@ -235,7 +271,8 @@ impl Editor {
         if self.project.surface(&req.surface_id).is_none() {
             return Err(format!("Unknown surface \"{}\".", req.surface_id));
         }
-        let validated_payload = validate_cast_payload(req.kind, &req.payload)?;
+        let upload_dirs = [cast_upload_dir(), self.cast_cache_dir()];
+        let validated_payload = validate_cast_payload(req.kind, &req.payload, &upload_dirs)?;
         let occupants = self.cast_surface_occupants(&req.surface_id);
         let filters: Vec<TargetWidgetFilter> = occupants.iter().map(|(_, f)| *f).collect();
         let (resolved_policy, overlay_secs) =
@@ -268,15 +305,16 @@ impl Editor {
             });
         }
 
+        let (before, was_on) = (
+            self.project.ambient.pieces.clone(),
+            self.project.ambient.enabled,
+        );
         let (bumped_to, target_zone, prev_piece) =
             self.apply_cast_conflict_policy(policy, &req.surface_id, &occupants);
 
-        let seq = with_cast_mut(self.session_id, |st| {
-            st.seq += 1;
-            st.seq
-        });
-        let cast_id = req.cast_id.unwrap_or_else(|| format!("cast-{seq}"));
-        let piece_id = format!("cast-{}-{seq}", req.kind.slug());
+        let (seq, piece_id) = self.fresh_cast_piece(req.kind);
+        // Never the shape of the web door's ids (`cast-7`), so no phone's cast is mistaken for it.
+        let cast_id = req.cast_id.unwrap_or_else(|| format!("here-{seq}"));
         let content = build_cast_content(req.kind, &validated_payload, req.title.as_deref());
         let put = Put {
             id: piece_id,
@@ -290,21 +328,19 @@ impl Editor {
         let placed_id = self.ambient_put_at(put, target_zone)?;
         self.edit_ambient(|p| p.ambient.enabled = true);
 
-        let cached_file = matches!(req.kind, CastKind::Image | CastKind::Video)
-            .then(|| PathBuf::from(&validated_payload));
         let expires_at_s = (policy == ConflictPolicy::TemporaryOverlay)
             .then(|| req.now_s + f64::from(overlay_secs.max(5)));
+        let change = undo::CastChange::made(before, was_on, &self.project, &placed_id);
         with_cast_mut(self.session_id, |st| {
-            st.last_cast_undo_available = true;
             st.entries.push(TemporaryCastEntry {
                 cast_id: cast_id.clone(),
                 piece_id: placed_id,
-                _surface_id: req.surface_id.clone(),
-                pinned: false,
-                cached_file,
+                surface_id: req.surface_id.clone(),
                 expires_at_s,
                 previous_piece_id: prev_piece,
+                change: Some(change),
             });
+            undo::keep_newest(st);
         });
 
         self.play_cast_landing_cue(&req.surface_id, &format!("Cast {}", req.kind.label()));
@@ -315,6 +351,18 @@ impl Editor {
             bumped_to_surface: bumped_to,
             undo_available: true,
         })
+    }
+
+    /// The next cast's number and its piece's id: one no piece in the room has, since the
+    /// numbers start again with lumap and a cast kept in the room keeps its id.
+    fn fresh_cast_piece(&mut self, kind: CastKind) -> (u64, String) {
+        let named = |seq: u64| format!("cast-{}-{seq}", kind.slug());
+        let mut seq = with_cast(self.session_id, |st| st.seq) + 1;
+        while self.project.ambient.piece(&named(seq)).is_some() {
+            seq += 1;
+        }
+        with_cast_mut(self.session_id, |st| st.seq = seq);
+        (seq, named(seq))
     }
 
     fn apply_cast_conflict_policy(
@@ -382,23 +430,6 @@ impl Editor {
         (bumped_to, target_zone, prev_piece)
     }
 
-    /// Reverts the most recent cast placement (5 s Undo toast on phone & desktop).
-    pub fn undo_last_cast(&mut self) -> bool {
-        let can = with_cast(self.session_id, |st| st.last_cast_undo_available);
-        if !can {
-            return false;
-        }
-        let undone = self.undo();
-        if undone {
-            with_cast_mut(self.session_id, |st| {
-                st.last_cast_undo_available = false;
-                let _ = st.entries.pop();
-            });
-            self.remote_dirty = true;
-        }
-        undone
-    }
-
     /// Expires finished `TemporaryOverlay` casts and restores their underlying wall piece.
     pub fn tick_cast_overlays(&mut self, now_s: f64) -> usize {
         let expired: Vec<TemporaryCastEntry> = with_cast_mut(self.session_id, |st| {
@@ -437,7 +468,8 @@ impl Editor {
             self.night_status().active,
             self.is_focus_active(),
         );
-        self.status = format!("Cast: {label} -> {surface_id}");
+        let held = self.cast_held_words();
+        self.status = format!("Cast: {label} -> {surface_id}{held}");
     }
 
     /// Executes a validated Phone Cast HTTP route action on session state.
@@ -474,7 +506,7 @@ impl Editor {
                 }
             }
             CastRouteAction::PinCast { cast_id } => Ok(self.pin_cast_to_room(&cast_id)),
-            CastRouteAction::UndoCast => Ok(self.undo_last_cast()),
+            CastRouteAction::UndoCast { cast_id } => self.take_back_cast(&cast_id).map(|()| true),
             CastRouteAction::UpdateRules { rules } => {
                 Ok(self.edit_cast_rules("Update Phone Cast drop rules", |c| {
                     *c = rules.clone();
@@ -484,7 +516,34 @@ impl Editor {
     }
 }
 
-fn validate_cast_payload(kind: CastKind, raw: &str) -> Result<String, String> {
+/// `raw` when it names a file inside one of `dirs` (the folders phone uploads are written to),
+/// or why not. The name is checked as written before anything on the disk is touched, so a path
+/// to another computer is never opened; then the file and the folder are resolved (links and
+/// `..` followed) and compared again.
+fn uploaded_file(raw: &str, dirs: &[PathBuf]) -> Result<String, String> {
+    const REFUSED: &str = "Only a photo or film sent from a phone can be cast.";
+    let path = Path::new(raw);
+    let lexically_inside = !path.components().any(|c| matches!(c, Component::ParentDir))
+        && dirs.iter().any(|d| path.starts_with(d));
+    if !lexically_inside {
+        return Err(REFUSED.into());
+    }
+    let real = std::fs::canonicalize(path).map_err(|_| REFUSED.to_string())?;
+    let inside = dirs
+        .iter()
+        .any(|d| std::fs::canonicalize(d).is_ok_and(|real_dir| real.starts_with(real_dir)));
+    if inside && real.is_file() {
+        Ok(raw.to_string())
+    } else {
+        Err(REFUSED.into())
+    }
+}
+
+fn validate_cast_payload(
+    kind: CastKind,
+    raw: &str,
+    upload_dirs: &[PathBuf],
+) -> Result<String, String> {
     match kind {
         CastKind::Url => validate_cast_url(raw),
         CastKind::TextNote => {
@@ -497,7 +556,8 @@ fn validate_cast_payload(kind: CastKind, raw: &str) -> Result<String, String> {
             }
             Ok(trimmed.to_string())
         }
-        CastKind::Image | CastKind::Video | CastKind::AmbientPreset => {
+        CastKind::Image | CastKind::Video => uploaded_file(raw.trim(), upload_dirs),
+        CastKind::AmbientPreset => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
                 return Err("Cast payload cannot be empty.".into());
@@ -518,13 +578,18 @@ fn build_cast_content(kind: CastKind, payload: &str, title: Option<&str>) -> Con
         }),
         CastKind::TextNote => {
             let mut w = WidgetConfig::preset(WidgetKind::MessageBoard);
-            w.title = title.unwrap_or("CAST NOTE").to_string();
+            w.title = title.unwrap_or_default().to_string();
             w.text = payload.to_string();
             Content::Kind(SourceKind::Widget(w))
         }
         CastKind::Url => {
+            if let Some(path) = super::cast_qr::qr_picture(payload) {
+                return Content::Kind(SourceKind::Image {
+                    path: path.to_string_lossy().into_owned(),
+                });
+            }
             let mut w = WidgetConfig::preset(WidgetKind::MessageBoard);
-            w.title = title.unwrap_or("WEB LINK").to_string();
+            w.title = title.unwrap_or_default().to_string();
             w.text = payload.to_string();
             Content::Kind(SourceKind::Widget(w))
         }
@@ -603,6 +668,97 @@ mod tests {
             .zone
             .is_some());
         assert!(ed.pin_cast_to_room(&cast_id));
-        assert!(ed.undo_last_cast());
+        assert_eq!(ed.take_back_cast(&cast_id), Ok(()));
+        let clock = ed.project.ambient.piece("desk-clock").unwrap();
+        assert!(clock.zone.is_none(), "the clock has its whole wall again");
+        assert_eq!(ed.project.ambient.pieces.len(), 1);
+    }
+
+    #[test]
+    fn a_cast_opens_only_a_file_in_the_upload_folder() {
+        use lumap_control::web::cast::CastRouteAction;
+        use lumap_control::web::RemoteCommand;
+        let mut ed = Editor::new(demo_project(), None);
+        let wall = ed.project.surfaces[0].id.clone();
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let outside_dir =
+            std::env::temp_dir().join(format!("lumap-not-uploads-{}", std::process::id()));
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        let outside = outside_dir.join("private.png");
+        std::fs::write(&outside, png).unwrap();
+        let inside_dir = cast_upload_dir();
+        std::fs::create_dir_all(&inside_dir).unwrap();
+        let inside = inside_dir.join(format!("cast-test-{}.png", std::process::id()));
+        std::fs::write(&inside, png).unwrap();
+        let escape = inside_dir
+            .join("..")
+            .join(outside_dir.file_name().unwrap())
+            .join("private.png");
+        let cast = |path: &Path| {
+            RemoteCommand::Cast(CastRouteAction::CastItem {
+                cast_id: None,
+                kind: CastKind::Image,
+                surface_id: wall.clone(),
+                payload: path.to_string_lossy().into_owned(),
+                title: None,
+                policy_override: Some(ConflictPolicy::AutoReplaceExisting),
+                via_flick: false,
+            })
+        };
+        assert!(ed.run_remote_command(cast(&outside), 1.0).is_err());
+        assert!(ed.run_remote_command(cast(&escape), 1.0).is_err());
+        assert!(ed
+            .run_remote_command(cast(Path::new(r"\\192.168.1.77\share\a.png")), 1.0)
+            .is_err());
+        assert_eq!(ed.run_remote_command(cast(&inside), 2.0), Ok(true));
+        let _ = std::fs::remove_file(&inside);
+        let _ = std::fs::remove_dir_all(&outside_dir);
+    }
+
+    #[test]
+    fn keeping_a_cast_copies_its_file_beside_the_room_file() {
+        use lumap_control::web::cast::CastRouteAction;
+        use lumap_control::web::RemoteCommand;
+        let home = tempfile::tempdir().unwrap();
+        let mut ed = Editor::new(demo_project(), None);
+        ed.room_file = Some(home.path().join("ambient-room.toml"));
+        let wall = ed.project.surfaces[0].id.clone();
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 7];
+        let uploads = cast_upload_dir();
+        std::fs::create_dir_all(&uploads).unwrap();
+        let sent = uploads.join(format!("cast-keep-{}.png", std::process::id()));
+        std::fs::write(&sent, png).unwrap();
+        let cast = RemoteCommand::Cast(CastRouteAction::CastItem {
+            cast_id: Some("cast-keep".into()),
+            kind: CastKind::Image,
+            surface_id: wall,
+            payload: sent.to_string_lossy().into_owned(),
+            title: None,
+            policy_override: Some(ConflictPolicy::TemporaryOverlay),
+            via_flick: false,
+        });
+        assert_eq!(ed.run_remote_command(cast, 1.0), Ok(true));
+        let pin = RemoteCommand::Cast(CastRouteAction::PinCast {
+            cast_id: "cast-keep".into(),
+        });
+        assert_eq!(ed.run_remote_command(pin, 2.0), Ok(true));
+
+        let kept = home
+            .path()
+            .join("kept-casts")
+            .join(sent.file_name().unwrap());
+        assert_eq!(std::fs::read(&kept).unwrap(), png);
+        let shows_kept = ed.project.sources.iter().any(
+            |s| matches!(&s.kind, SourceKind::Image { path } if Path::new(path) == kept.as_path()),
+        );
+        assert!(shows_kept, "the piece still shows the temp file");
+        // The temp folder can be cleaned now: the room keeps its copy.
+        std::fs::remove_file(&sent).unwrap();
+        assert!(kept.is_file());
+        // The kept piece no longer expires.
+        assert_eq!(ed.tick_cast_overlays(1.0e9), 0);
+        // Keeping it changed nothing on the wall, so it can still be taken off again.
+        assert_eq!(ed.take_back_cast("cast-keep"), Ok(()));
+        assert!(ed.project.ambient.pieces.is_empty());
     }
 }

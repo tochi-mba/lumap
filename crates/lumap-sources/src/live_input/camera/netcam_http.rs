@@ -5,10 +5,7 @@ use super::super::netcam_wakeup::{
     basic_auth_header, read_http_head, resolve_socket_addr, HttpResponseHead, ParsedHttpUrl,
 };
 use super::super::{lock, Slot};
-use super::{
-    CameraCredentials, MetadataEntry, NetCamConfig, AUTH_REQUIRED_MSG, MAX_DIM_PIXELS,
-    MAX_FRAME_BYTES,
-};
+use super::{CameraCredentials, MetadataEntry, NetCamConfig, AUTH_REQUIRED_MSG, MAX_FRAME_BYTES};
 use crate::Frame;
 use std::fmt::Write as _;
 use std::io::{ErrorKind, Read, Write};
@@ -82,6 +79,14 @@ pub(super) fn is_mjpeg_content_type(ct: Option<&str>) -> bool {
     lower.contains("multipart/x-mixed-replace") || lower.contains("mjpeg")
 }
 
+/// True for the kinds of answer that are a list of other addresses (HLS, DASH).
+pub(super) fn is_playlist_content_type(ct: Option<&str>) -> bool {
+    ct.is_some_and(|ct| {
+        let lower = ct.to_ascii_lowercase();
+        lower.contains("mpegurl") || lower.contains("dash+xml")
+    })
+}
+
 pub(super) fn is_jpeg_content_type(ct: Option<&str>) -> bool {
     let Some(ct) = ct else {
         return false;
@@ -91,13 +96,8 @@ pub(super) fn is_jpeg_content_type(ct: Option<&str>) -> bool {
 }
 
 pub(super) fn decode_jpeg_to_frame(jpeg: &[u8]) -> Result<Arc<Frame>, String> {
-    let img = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg)
-        .map_err(|e| format!("invalid JPEG frame: {e}"))?;
-    let rgba = img.to_rgba8();
+    let rgba = super::decode_capped_jpeg(jpeg)?;
     let (width, height) = rgba.dimensions();
-    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_DIM_PIXELS {
-        return Err(format!("invalid JPEG frame dimensions {width}x{height}"));
-    }
     Ok(Arc::new(Frame {
         width,
         height,

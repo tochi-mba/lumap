@@ -205,6 +205,8 @@ fn look_source(name: &str, speed: f32) -> SourceKind {
             color: [0.5, 0.8, 1.0, 1.0],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
         Look::source_kind,
     )
@@ -389,7 +391,15 @@ fn pick_theme(prompt: &str, projector: &str) -> (&'static str, Vec<SourceKind>) 
         ),
         None if !named.is_empty() => ("Your pick", Vec::new()),
         None => {
-            let blurbs = blurb_looks(&words);
+            // What suits the occasion comes before a word a description happens to share. The
+            // light round a door needs a door of its own, which a design does not choose.
+            let mut suited = looks::occasions::suited(prompt);
+            suited.retain(|l| l.kind != GeneratorKind::SomebodysInThere);
+            let blurbs = if suited.is_empty() {
+                blurb_looks(&words)
+            } else {
+                suited.into_iter().take(2).collect()
+            };
             if blurbs.is_empty() {
                 (
                     "Atmospheric Gallery",
@@ -412,7 +422,7 @@ fn pick_theme(prompt: &str, projector: &str) -> (&'static str, Vec<SourceKind>) 
             SourceKind::Room {
                 projector: projector.into(),
                 effect: RoomEffect::Snow,
-                color: [0.82, 0.92, 1.0, 1.0],
+                color: RoomEffect::Snow.default_color(),
                 speed: 0.8,
                 text: String::new(),
                 tuning: lumap_core::project::RoomTuning::default(),
@@ -462,6 +472,7 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
         }
         for (i, surf) in p.surfaces.iter_mut().enumerate() {
             surf.source.clone_from(&src_ids[i % src_ids.len()]);
+            surf.fit = lumap_core::project::Fit::default();
             surf.visible = true;
             surf.opacity = 1.0;
             surf_count += 1;
@@ -551,6 +562,17 @@ mod tests {
     use lumap_core::geom::Homography;
     use lumap_core::project::demo_project;
     use lumap_vision::{correspondence::Correspondence, graycode::ScanStats, Gray, Rgba};
+
+    #[test]
+    fn an_occasion_with_no_theme_gets_looks_that_suit_it() {
+        let (_, picked) = pick_theme("something for halloween", "left");
+        assert_eq!(
+            picked[0],
+            looks::find("Nocturnal alley").unwrap().source_kind()
+        );
+        let (theme, _) = pick_theme("christmas", "left");
+        assert_eq!(theme, "Winter Drift", "a theme of its own goes first");
+    }
 
     #[test]
     fn preflight_snap_design_and_show_notes_all_work_end_to_end() {

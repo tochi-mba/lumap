@@ -109,6 +109,9 @@ struct Kept {
     shown_on: String,
     /// What stood still in the picture.
     still: Vec<Option<u8>>,
+    /// How many of the camera's pixels the projector's light fills.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    light: Option<f64>,
 }
 
 impl Kept {
@@ -120,6 +123,25 @@ impl Kept {
             Said::Unsure => Sees::Unsure,
         }
     }
+}
+
+/// How many pixels of a camera's picture, `size` across and down, the light it was found to
+/// see fills. A camera with more of them reads the wall finer.
+fn light_px(said: &Sighting, size: (u32, u32)) -> Option<f64> {
+    if !matches!(said.answer, Answer::All | Answer::Part) {
+        return None;
+    }
+    let (w, h) = (f64::from(size.0), f64::from(size.1));
+    let corners = said
+        .corners?
+        .map(|c| (c.x.clamp(0.0, 1.0) * w, c.y.clamp(0.0, 1.0) * h));
+    let doubled: f64 = (0..4)
+        .map(|i| {
+            let ((ax, ay), (bx, by)) = (corners[i], corners[(i + 1) % 4]);
+            ax * by - bx * ay
+        })
+        .sum();
+    Some(doubled.abs() / 2.0)
 }
 
 /// How a camera stands next to where it was checked.
@@ -292,6 +314,29 @@ impl Editor {
         } else {
             Sees::No
         }
+    }
+
+    /// Of the cameras opened by `keys`, the one the projectors' light fills the most pixels of,
+    /// once at least two of them have been checked where they stand and one sees the light.
+    pub fn widest_camera(&self, keys: &[String]) -> Option<String> {
+        let checked: Vec<&String> = keys
+            .iter()
+            .filter(|key| self.sees_wall(key) != Sees::NotChecked)
+            .collect();
+        if checked.len() < 2 {
+            return None;
+        }
+        let light = |key: &str| -> f64 {
+            let on = self.project.outputs.iter().filter(|o| o.enabled);
+            on.filter_map(|o| self.kept_sighting(key, &o.id)?.light)
+                .sum()
+        };
+        checked
+            .into_iter()
+            .map(|key| (light(key), key))
+            .filter(|(px, _)| *px > 0.0)
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, key)| key.clone())
     }
 
     /// How far behind the check found the camera opened by `key`, while its answer counts.
@@ -561,6 +606,7 @@ impl Check {
                 size: camera.size,
                 shown_on: output.clone(),
                 still: camera.judge.still().spots,
+                light: light_px(&said, camera.size),
                 camera: camera.key.clone(),
                 projector: id.to_string(),
             });

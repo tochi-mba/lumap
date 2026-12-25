@@ -1,12 +1,14 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [../perform/control.md, cli.md]
 ---
 # OSC addresses
 
 Every message lumap answers and sends. Switch OSC on in **Perform > Control**, on the **Control from other apps (OSC)** card: choose a port (9000 at first) and press **Start listening**.
 
-Each message has one value, the first argument. `<id>` is the name of a surface, projector, cue or piece of content, as the app shows it. `<number>` is a lamp's, under **More** on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. "In cues" says whether a cue stores the value, so GO can fade it.
+Each message has one value, the first argument. `<id>` is the name of a surface, projector, cue or piece of content, as the app shows it. `<number>` is a lamp's, under **More** on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. Messages may come in bundles; bundles inside bundles count up to 8 deep, and a packet that nests them deeper than 32 is thrown away whole. "In cues" says whether a cue stores the value, so GO can fade it.
+
+A button on a control surface often sends 1 when it is pressed and 0 when it is let go. lumap hears the 0 and does nothing with it, so letting go of a GO, Back, Pause or Resume button never fires it a second time. A cue message with no argument, or with a single Nil argument (some senders bang a trigger that way), is a press. A GO of one cue while the pre-show countdown runs ends the countdown, and the show stays on that cue.
 
 To copy the address of something on screen, right-click its slider and choose **Copy OSC path**. Widgets, clocks and pets have more addresses than this page lists; that menu shows them.
 
@@ -14,9 +16,9 @@ To copy the address of something on screen, right-click its slider and choose **
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
-| `/cue/go` | GO the next cue | nothing | `/cue/go` | no |
-| `/cue/<id>/go` | GO one cue | nothing | `/cue/opening/go` | no |
-| `/cue/back` | Back to the cue before | nothing | `/cue/back` | no |
+| `/cue/go` | GO the next cue | nothing, or 1; 0 is ignored | `/cue/go` | no |
+| `/cue/<id>/go` | GO one cue | nothing, or 1; 0 is ignored | `/cue/opening/go` | no |
+| `/cue/back` | Back to the cue before | nothing, or 1; 0 is ignored | `/cue/back` | no |
 | `/cue/stop` | Stop the fade, the list and the music | nothing | `/cue/stop` | no |
 | `/cue/pause` | Hold the show: fade, next cue, music | nothing, or 1; 0 is ignored | `/cue/pause 1` | no |
 | `/cue/resume` | Let a paused show run on | nothing, or 1; 0 is ignored | `/cue/resume 1` | no |
@@ -29,12 +31,14 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/show/blackout` | Every projector black | 0 or 1 | `/show/blackout 1` | no |
 | `/show/master` | Brightness of the whole show | 0 to 1 | `/show/master 0.8` | no |
 | `/show/go_guard` | Seconds a doubled GO is ignored | 0 to 5 | `/show/go_guard 0.5` | no |
+| `/show/moment` | Every room effect on the wall does its big moment now | nothing, or 1; 0 is ignored | `/show/moment 1` | no |
 
 ## /music
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
 | `/music/volume` | How loud the songs are | 0 to 1 | `/music/volume 0.7` | no |
+| `/music/outside` | Move the music looks with music other apps play | 0 or 1 | `/music/outside 1` | no |
 
 ## /record
 
@@ -55,7 +59,18 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/override` | Take the room over from its own rules, or hand it back | 0 or 1 | `/ambient/override 1` | no |
 | `/ambient/resume` | Hand the room back to its own rules | nothing, or 1; 0 is ignored | `/ambient/resume 1` | no |
 | `/ambient/night` | Toggle Evening wind-down warm-amber filter and brightness ceiling | 0 or 1 | `/ambient/night 1` | no |
+| `/ambient/quiet` | 0 lifts the quiet hours for tonight, 1 keeps them again | 0 or 1 | `/ambient/quiet 0` | no |
+| `/ambient/friends` | 1 says friends are here: only names of apps on the wall; only a person at the computer or on the phone turns it off | 1 | `/ambient/friends 1` | no |
 | `/ambient/follower/pin` | Pin all follower screens onto their current wall, or unpin to resume following | 0 or 1 | `/ambient/follower/pin 1` | no |
+| `/ambient/follower/<id>/pin` | Pin one follower screen onto its current wall, or unpin it | 0 or 1; nothing toggles | `/ambient/follower/reading/pin 1` | no |
+| `/ambient/follower/zone` | Switch the follower screens to a zone's layout, or leave it | a zone's name; empty or 0 leaves | `/ambient/follower/zone "desk"` | no |
+| `/ambient/focus` | Focus / Do Not Disturb on or off | 0 or 1; nothing toggles | `/ambient/focus 1` | no |
+| `/ambient/path_light` | Start the night Path Light glow; 0 ends it | 1 or 0 | `/ambient/path_light 1` | no |
+| `/ambient/last_light/wake` | When Last Light is all the way up in the morning; anything but a number turns it off | minutes after midnight, 0 to 1439 | `/ambient/last_light/wake 420` | no |
+| `/ambient/last_light/bedtime` | When Last Light is dark, in minutes after midnight; turns Real sunset off | 0 to 1439 | `/ambient/last_light/bedtime 1380` | no |
+| `/ambient/last_light/real_sunset` | Last Light starts to go down when the sun sets outside | 0 or 1 | `/ambient/last_light/real_sunset 1` | no |
+| `/ambient/last_light/takes` | How many minutes Last Light takes to go down, and to come up | 5 to 90 | `/ambient/last_light/takes 30` | no |
+| `/ambient/last_light/glow` | How bright its night glow is, in percent | 0 to 15 | `/ambient/last_light/glow 12` | no |
 | `/ambient/grab` | Enable or disable room grab-and-snap movement | 0 or 1 | `/ambient/grab 1` | no |
 | `/ambient/active` | Only sent back: 1 while the scene is on the wall | not answered | `/ambient/active 1` | no |
 | `/ambient/enabled` | Comes on between shows by itself | 0 or 1 | `/ambient/enabled 1` | no |
@@ -84,6 +99,9 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/surface/<id>/crop/y` | Top edge of that part | 0 to 0.99 | `/surface/wall/crop/y 0.25` | no |
 | `/surface/<id>/crop/w` | Width of that part | 0.01 to 1 | `/surface/wall/crop/w 0.5` | no |
 | `/surface/<id>/crop/h` | Height of that part | 0.01 to 1 | `/surface/wall/crop/h 0.5` | no |
+| `/surface/<id>/fit` | The picture's shape: 0 is Stretch, 1 is Fill, 2 is Whole picture, and between them it is part way | 0 to 2 | `/surface/wall/fit 1` | no |
+| `/surface/<id>/focus/x` | The point Fill keeps in view, across the picture | 0 to 1 | `/surface/wall/focus/x 0.5` | no |
+| `/surface/<id>/focus/y` | The same point, down the picture | 0 to 1 | `/surface/wall/focus/y 0.42` | no |
 
 ## /output
 
@@ -108,9 +126,15 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/play` | A film plays or is held | 0 or 1 | `/source/clip/play 1` | yes |
 | `/source/<id>/loop` | A film starts again at its end | 0 or 1 | `/source/clip/loop 1` | yes |
 | `/source/<id>/speed` | How fast it plays; 1 is as filmed | 0 to 16 | `/source/clip/speed 0.5` | yes |
-| `/source/<id>/restart` | A film from its start | nothing, or any value | `/source/clip/restart` | no |
+| `/source/<id>/restart` | A film from its start; a look with a beginning starts again | nothing, or any value | `/source/clip/restart` | no |
+| `/source/<id>/moment` | A room effect does its big moment now | nothing, or 1; 0 is ignored | `/source/arcs/moment 1` | no |
 | `/source/<id>/audio_reactive` | A look moves with the music | 0 or 1 | `/source/look/audio_reactive 1` | no |
 | `/source/<id>/beats_per_cycle` | A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed | 0 to 64 | `/source/look/beats_per_cycle 4` | no |
+| `/source/<id>/dial` | A look with a dial of its own sets it, such as how many stars the night sky has | 0 to 1 | `/source/sky/dial 0.75` | no |
+| `/source/<id>/brightness` | How bright a light looks | 0 to 1 | `/source/lamplight/brightness 0.4` | yes |
+| `/source/<id>/warmth` | How warm a light burns, in kelvin; lower is redder | 1800 to 6500 | `/source/lamplight/warmth 2200` | yes |
+| `/source/<id>/softness` | How gently a light fades | 0 to 1 | `/source/lamplight/softness 0.7` | yes |
+| `/source/<id>/match_controllers` | The controllers glow as this light does | 0 or 1 | `/source/lamplight/match_controllers 1` | no |
 
 ## /paint
 
@@ -129,6 +153,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/game/vibration_percent` | How strongly they vibrate | 0 to 100 | `/game/vibration_percent 70` | no |
 | `/game/rumble` | Vibrate the player's controller | 0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz | `/game/rumble heartbeat` | no |
 | `/game/hello` | A game's answer to `/lumap/hello`: it hears lumap | 1 | `/game/hello 1` | no |
+| `/game/sound/place` | Play a game sound from a place in the room on the room's speakers | text: sound, x, y (0 to 1) and gain | `/game/sound/place "brick 0.2 0.5 1"` | no |
 | `/game/lightbar` | The controller's light while a game runs; release hands it back | a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release | `/game/lightbar #E86F2C` | no |
 | `/game/lamp/<number>/rgb` | One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again | text | `/game/lamp/2/rgb #FF8428` | no |
 | `/game/lamp/<number>/follow` | That lamp glows with the room's colour | 0 or 1 | `/game/lamp/2/follow 1` | no |
@@ -146,6 +171,19 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/lightbar/brightness` | Room lamp brightness | 0 to 1 | `/lightbar/brightness 0.6` | yes |
 | `/lightbar/mode` | What drives it: show, ambient, manual or off | text | `/lightbar/mode ambient` | no |
 | `/lightbar/effect` | How it moves: solid, breathe, candle or pulse | text | `/lightbar/effect candle` | no |
+
+## /tool_stage
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/tool_stage/button` | Take the Set up tool off the wall | back | `/tool_stage/button back` | no |
+
+## /lumap
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/lumap/stage/audio/sfx_at` | Play a game sound from a point on a surface; lumap answers the game with `/lumap/stage/audio/mix` | text: sound, surface, u, v (0 to 1), then volume and pitch if you like | `/lumap/stage/audio/sfx_at "brick wall 0.5 0.5"` | no |
+| `/lumap/stage/audio/emitter_pos` | Say where a sound of the game is in the room; lumap answers the game with its mix | text: id, x, y, z, then radius if you like | `/lumap/stage/audio/emitter_pos "engine 1.0 0.5 2.0"` | no |
 
 ## /notify
 
@@ -178,9 +216,12 @@ While Game Mode is on, lumap sends what the camera sees, the players and the pho
 | `/lumap/zone/<id>` | Movement or presence in a camera zone | 0 to 1 | `/lumap/zone/door 0.8` |
 | `/lumap/stage/point/0` | A light the camera sees, where it is on the stage, as in `stage.json` | across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone) | `/lumap/stage/point/0 0.42 0.61 0.9 1` |
 | `/lumap/stage/hand/<n>` | Tracked hand n (0 to 11), where it is on the stage, as in stage.json | x, y (0 to 1), pinch (0 or 1), seen (1 while seen, 0 once when gone), depth z_m (0 if 2D), confidence (0 to 1) | `/lumap/stage/hand/0 0.42 0.61 0 1 0.0 0.95` |
-| `/lumap/stage/touch/<id>` | Wall touch on the stage from dwell buttons, shadow touch, two-camera touch or a depth bridge | x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released) | `/lumap/stage/touch/wall 0.50 0.40 0.015 1` |
-| `/lumap/stage/viewer/0` | Smoothed viewer eye position and head aim on the stage | x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost) | `/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1` |
+| `/lumap/stage/touch/<id>` | Somebody staying in a camera zone, sent as a touch at the middle of the stage (x and y are 0.5) | x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released) | `/lumap/stage/touch/door 0.50 0.50 0.8 1` |
+| `/lumap/stage/viewer/0` | Planned, not sent yet: a viewer's eye position and head aim from a depth sensor | x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost) | `/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1` |
 | `/lumap/stage/pointer/<n>` | Gyro controller pointer n (0 to 7) on the stage with trigger state and player lightbar colour | x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1) | `/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17` |
+| `/lumap/stage/audio/beat` | The beat of the song that plays, when lumap has listened to that song | 1 on the beat, down to 0 in a quarter of a second | `/lumap/stage/audio/beat 0.8` |
+| `/lumap/stage/audio/energy` | How loud the show's songs or the ambient sound are now | 0 to 1 | `/lumap/stage/audio/energy 0.6` |
+| `/lumap/stage/audio/bands` | How loud the low, middle and high notes are now | low, middle, high, each 0 to 1 | `/lumap/stage/audio/bands 0.8 0.5 0.3` |
 | `/lumap/player/<seat>/here` | A controller took that player's seat, or left it | 1 or 0 | `/lumap/player/2/here 1` |
 | `/lumap/player/<seat>/colour` | That player's colour | red, green, blue, each 0 to 1 | `/lumap/player/1/colour 0.91 0.44 0.17` |
 | `/lumap/player/<seat>/move` | Their left stick, when it changes | across and up, each -1 to 1 | `/lumap/player/2/move 0.5 -1` |
@@ -188,7 +229,7 @@ While Game Mode is on, lumap sends what the camera sees, the players and the pho
 | `/lumap/hello` | Once a second; answer with `/game/hello` on lumap's own port | 1 | `/lumap/hello 1` |
 | `/lumap/point/0` | The brightest moving spot the camera sees, such as a torch | across and down the camera's picture, and strength, each 0 to 1 | `/lumap/point/0 0.42 0.61 0.9` |
 | `/lumap/hand/<n>` | Tracked hand n (0 to 11) in the camera's picture; first 3 numbers match /lumap/hand/0 | x, y (0 to 1), pinch (0 or 1), seen (0 or 1), depth z_m (0 if 2D), confidence (0 to 1) | `/lumap/hand/0 0.42 0.61 1 1 0.0 0.95` |
-| `/lumap/stage/body/<id>/joint/<idx>` | External depth-bridge 3D skeleton joint position when a Kinect sensor streams bodies | x, y, z_m, confidence (0 to 1) | `/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0` |
+| `/lumap/stage/body/<id>/joint/<idx>` | Planned, not sent yet: a skeleton joint from a depth sensor such as a Kinect | x, y, z_m, confidence (0 to 1) | `/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0` |
 | `/lumap/gamepad/steer` | The phone game pad's stick | -1 to 1 | `/lumap/gamepad/steer -0.4` |
 | `/lumap/gamepad/pointer` | Where a finger is across the phone game pad | 0 to 1 | `/lumap/gamepad/pointer 0.5` |
 | `/lumap/gamepad/launch` | The phone game pad's launch button | 1 | `/lumap/gamepad/launch 1` |

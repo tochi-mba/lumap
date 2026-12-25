@@ -5,6 +5,14 @@
 
 use super::Editor;
 use lumap_core::beatmap::SongBeat;
+use lumap_core::cues::{part_of, start_times};
+use lumap_sources::audio::listen::{Heard, HeardDetail};
+
+mod hearing;
+mod strip;
+
+pub use hearing::{Listening, Unheard};
+pub use strip::{TapGo, ONE_STEP};
 
 impl Editor {
     /// What was heard in song `track` of the soundtrack, when it has been listened to.
@@ -72,26 +80,33 @@ impl Editor {
         if self.show_mode || track >= self.project.soundtrack.tracks.len() {
             return false;
         }
-        let kept =
-            self.project
-                .soundtrack
-                .tracks
-                .iter()
-                .map(|t| {
-                    self.project.beatmap.song(&t.path).map(|b| {
-                        lumap_sources::audio::listen::Heard {
-                            bpm: b.bpm,
-                            beats: Vec::new(),
-                            bars: b.bars.clone(),
-                            energy: b.energy.clone(),
-                        }
-                    })
-                })
-                .collect();
+        let kept = self.kept_of_songs();
         let base = self.base_dir();
         self.maker
             .listen_one(&self.project.soundtrack, &base, seconds, track, kept);
         true
+    }
+
+    /// What was heard in each song before, by its place in the music, as the show maker takes it.
+    pub(super) fn kept_of_songs(&self) -> Vec<Option<HeardDetail>> {
+        let beatmap = &self.project.beatmap;
+        let kept = |b: &SongBeat| HeardDetail {
+            heard: Heard {
+                bpm: b.bpm,
+                beats: b.beats.clone(),
+                bars: b.bars.clone(),
+                energy: b.energy.clone(),
+            },
+            per_bar: b.per_bar,
+            sure: b.sure.unwrap_or(0.0),
+            parts: b.parts.clone(),
+            loudness: b.loudness,
+        };
+        let tracks = &self.project.soundtrack.tracks;
+        tracks
+            .iter()
+            .map(|t| beatmap.song(&t.path).map(kept))
+            .collect()
     }
 
     /// Plays the music from `at` seconds on its timeline, to hear that place: the beat strip's
@@ -105,6 +120,34 @@ impl Editor {
         }
         let at = at.clamp(0.0, self.project.soundtrack.seconds());
         self.jukebox.play(at, now);
+        true
+    }
+
+    /// Plays the show from `at` seconds on its timeline, cues and music together: the song
+    /// strip under the Storyboard. Cues that run (or a paused show) are moved there, as
+    /// [`Self::play_music_from`] does. Cues that are stopped start at the moment `at` falls in,
+    /// so that moment is the current one and the wall shows it, even while the music played by
+    /// itself. A list with no timeline (its first cue waits for GO) only plays the music. One GO
+    /// and at most one seek: nothing here waits on a source. False without songs.
+    pub fn play_show_from(&mut self, at: f64, now: f64) -> bool {
+        if !at.is_finite() || self.project.soundtrack.is_empty() {
+            return false;
+        }
+        let times = start_times(&self.project.cues);
+        let cues_run = self.cues.is_running(&self.project.cues) || self.show_paused();
+        if cues_run || times.is_empty() {
+            return self.play_music_from(at, now);
+        }
+        let at = at.clamp(0.0, self.project.soundtrack.seconds());
+        let index = times.iter().rposition(|start| *start <= at).unwrap_or(0);
+        // A hit only flashes: the show starts from the moment it belongs to.
+        let part = part_of(&self.project.cues, index).unwrap_or(index);
+        if !self.cue_go(part, now) {
+            return false;
+        }
+        if (at - times[part]).abs() > 1e-3 {
+            self.seek_show(at, now);
+        }
         true
     }
 }

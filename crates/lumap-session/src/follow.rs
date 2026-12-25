@@ -8,6 +8,7 @@
 //! moves unless the projector did: somebody in the light is waited for, and after three checks
 //! in a row lumap asks ([`LightNotice`]).
 
+use super::scan::text_bands::measure_face;
 use super::scan::ScanData;
 use super::Editor;
 use lumap_core::geom::{Homography, Vec2};
@@ -22,9 +23,11 @@ use std::time::{Duration, Instant};
 
 mod realign;
 pub use realign::{
-    apply_homography_refit, fallen_faces_homography, realign_after_bump,
-    realign_after_bump_white_black, restore_bumped_realign, select_guard_spots_for_editor,
-    BumpedRealignBackup, BumpedRealignReport,
+    apply_homography_refit, apply_put_back, apply_put_back_reviving, backup_scan,
+    fallen_faces_homography, guard_spots_for_put_back, realign_after_bump,
+    realign_after_bump_white_black, restore_bumped_realign, restore_with_scan,
+    select_guard_spots_for_editor, solve_put_back, solve_put_back_of, BumpedRealignBackup,
+    BumpedRealignReport, PutBackSolved,
 };
 
 /// How long the scene plays between two checks lumap starts by itself.
@@ -164,18 +167,11 @@ impl Editor {
     /// A check somebody asks for (*Check position*, the go-live check) does not come here.
     #[must_use]
     pub fn check_waits(&self) -> Option<&'static str> {
-        use lumap_core::presence::PresenceState;
         if !self.project.ambient.check_position {
             return Some("it is switched off");
         }
-        if self.project.blackout {
-            return Some("the wall is blacked out");
-        }
-        if matches!(
-            self.presence_state(),
-            PresenceState::Resting | PresenceState::Dark
-        ) {
-            return Some("the room rests");
+        if let Some(why) = self.white_check_held_by() {
+            return Some(why);
         }
         // The clock on the wall, not an hour that is only being looked at.
         let Some(hour) = self.known_hour() else {
@@ -201,11 +197,14 @@ impl Editor {
         // Every five minutes of the next day, on the clock's own marks.
         let first = (self.known_hour()? * 12.0).floor();
         let night = lumap_core::project::day_part("night")?.hours;
+        let quiet = self.quiet_hours();
         let sun = self.today_sun();
         (1..=288)
             .map(|step| ((first + f64::from(step)) / 12.0).rem_euclid(24.0))
             .find(|hour| {
-                !night.holds(*hour) && self.project.ambient_drawable_at_with_sun(Some(*hour), sun)
+                !night.holds(*hour)
+                    && !quiet.holds(Some(*hour))
+                    && self.project.ambient_drawable_at_with_sun(Some(*hour), sun)
             })
             .map(|hour| (hour + WATCH_EVERY.as_secs_f64() / 3600.0).rem_euclid(24.0))
     }
@@ -274,11 +273,14 @@ pub enum FollowOutcome {
     Alerted(MovedAlert),
 }
 
-/// Extracts ranked [`CandidateFace`]s from a projector's scan suggestions and focus data.
+/// The faces a scan found, as places for a fallen piece: each with the focus and flatness the
+/// scan measured on it, or none where it did not. A face with other than four corners offers the
+/// largest upright rectangle that lies on it, never the box around it.
 #[must_use]
 pub fn candidates_from_scan(scan: &ScanData) -> Vec<CandidateFace> {
     let pw = f64::from(scan.photo.width.max(1));
     let ph = f64::from(scan.photo.height.max(1));
+    let share = |c: [Vec2; 4]| c.map(|p| Vec2::new(p.x / pw, p.y / ph));
     scan.found
         .iter()
         .enumerate()
@@ -286,42 +288,18 @@ pub fn candidates_from_scan(scan: &ScanData) -> Vec<CandidateFace> {
             if sug.points.len() < 3 {
                 return None;
             }
-            let proj_quad = if sug.points.len() == 4 {
-                [
-                    Vec2::new(sug.points[0].x / pw, sug.points[0].y / ph),
-                    Vec2::new(sug.points[1].x / pw, sug.points[1].y / ph),
-                    Vec2::new(sug.points[2].x / pw, sug.points[2].y / ph),
-                    Vec2::new(sug.points[3].x / pw, sug.points[3].y / ph),
-                ]
-            } else {
-                let mut min_x = f64::INFINITY;
-                let mut min_y = f64::INFINITY;
-                let mut max_x = f64::NEG_INFINITY;
-                let mut max_y = f64::NEG_INFINITY;
-                for p in &sug.points {
-                    min_x = min_x.min(p.x);
-                    min_y = min_y.min(p.y);
-                    max_x = max_x.max(p.x);
-                    max_y = max_y.max(p.y);
-                }
-                [
-                    Vec2::new(min_x / pw, min_y / ph),
-                    Vec2::new(max_x / pw, min_y / ph),
-                    Vec2::new(max_x / pw, max_y / ph),
-                    Vec2::new(min_x / pw, max_y / ph),
-                ]
-            };
-            let area = surface_area_norm(&proj_quad).clamp(0.01, 1.0);
+            let face = measure_face(scan, &sug.points);
+            let corners = <[Vec2; 4]>::try_from(sug.points.as_slice()).ok();
+            let proj_quad = share(corners.or(face.rectangle)?);
+            // The projector's light grazing a face spoils it as a bend in it does.
+            let grazed = scan.stretch.get(i).copied().flatten();
+            let evenly = grazed.map_or(1.0, |st| (1.0 / st.max(1.0)).clamp(0.1, 1.0));
             Some(CandidateFace {
                 name: format!("face-{}", i + 1),
                 proj_quad,
-                area,
-                sharpness: 0.85,
-                flatness: scan
-                    .stretch
-                    .get(i)
-                    .and_then(|s| *s)
-                    .map_or(0.9, |st| (1.0 / st.max(1.0)).clamp(0.1, 1.0)),
+                area: surface_area_norm(&proj_quad).clamp(0.01, 1.0),
+                sharpness: face.sharp,
+                flatness: face.flat.map(|flat| flat * evenly),
             })
         })
         .collect()
@@ -463,7 +441,7 @@ pub fn evaluate_slide(
                 wizard_open: false,
             };
             editor.status = format!(
-                "Projector {} moved {:.0} px: Re-fit, Redesign or Ignore",
+                "{} was bumped {:.0} px. Put the picture back?",
                 alert.projector, alert.px
             );
             FollowOutcome::Alerted(alert)
@@ -505,7 +483,7 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
     editor.status = format!("Re-fitted {} ambient surfaces", alert.projector);
 }
 
-fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
+pub(crate) fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
     let pw = f64::from(scan.map.proj_w.max(1));
     let ph = f64::from(scan.map.proj_h.max(1));
     let cw = f64::from(scan.corr.cam_w.max(1));

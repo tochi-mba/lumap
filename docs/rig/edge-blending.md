@@ -1,27 +1,59 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [test-patterns.md, colour.md, stage-view.md]
 ---
 # Edge blending
 
 Hide the seam where two projectors overlap.
 
-Where two projectors overlap, each must fade out across the overlap so the light adds up to
-one projector's worth.
+Where two projectors overlap the wall gets their light twice. Each one has to fade out across the overlap,
+so that together they give one projector's worth.
 
-1. Place both projectors ([Projectors and displays](projectors.md)) so their rectangles overlap on the desktop by the amount
-   the projectors actually overlap on the wall.
-2. Press **Suggest blends** in Rig's right panel (with no projector selected). lumap sets
-   left/right (or top/bottom) blend widths from the overlap. Until two projectors are placed the
-   button is greyed out, and hovering it says why: "Blends need two projectors that overlap".
-   With one projector the projector's *Edge blending* starts folded away.
-3. In each projector's *Calibration*, set **Test pattern** to *Blend check (white)*: flat
-   white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
-   is invisible. The graph under the sliders has two lines across the overlap: *This projector, fading out* and
-   *Its neighbour, fading in*. The line along the top is full brightness.
-4. **Match the greys**: press *Match the greys* on both projectors (the grey steps pattern), then press
-   `Alt+[` or `Alt+]` on the output shown in the canvas until the steps match across the seam.
-   Press *Match the greys* again to take the steps away. The blend gamma is the projector's gamma; 2.2 is typical.
+**Before you start:**
 
-**From the scans.** Once two projectors are scanned, *Use measured blends* sets the widths for you: lumap
-knows from the scans where the light of both lands on the wall.
+- Two projectors in Rig, each on its display ([Projectors and displays](projectors.md)).
+- Their pictures overlap on the wall. As a rule of thumb, a tenth of the picture or
+  more is easiest.
+
+## Blend two projectors
+
+1. In Rig, click an empty place so that no projector is selected.
+2. Press **Suggest blends** in the right rail. lumap sets how wide each projector fades. If both are scanned,
+   press **Use measured blends** instead: lumap then knows where both land on the wall.
+3. Click the first projector. Under **Calibration**, set **Test pattern** to **Blend check (white)**. Do
+   the same for the second.
+4. Open **Edge blending**, and change the width of the edge that overlaps until the bright band is gone. If a
+   band stays, try another curve beside the width: "Smooth", "Straight" or
+   "Soft".
+5. Press **Match the greys** on both projectors. Grey steps go up.
+6. Press `Alt+[` or `Alt+]` until the steps match across the seam. The keys change the projector shown in
+   the canvas.
+7. Press **Take it away** on both projectors.
+
+**You should see:** flat white across both projectors, with no band and no dark line.
+
+The graph under the widths has two lines across the overlap: **This projector, fading out** and
+**Its neighbour, fading in**. The line along the top is full brightness.
+
+| Setting | Range | Start with |
+| --- | --- | --- |
+| Width of an edge | 0 to 0.5 of the picture | What **Suggest blends** gives |
+| **Blend gamma** | 1 to 3 | 2.2 |
+
+**If it goes wrong:**
+
+- **Suggest blends** is greyed out: it needs two projectors, each on a display. Hover over it to read why.
+- The **Edge blending** section is folded: with one projector it starts that way. Click its heading.
+- [A seam shows where two projectors overlap](../reference/troubleshooting.md#a-seam-shows-where-two-projectors-overlap)
+
+<details>
+<summary>How it works</summary>
+
+**Suggest blends** goes by how the projectors lie in [Stage view](stage-view.md). Where their pictures
+overlap there, the width is that overlap. Where two displays stand edge to edge, each gets a soft edge of
+12 % on the side that faces the other. **Use measured blends** goes by the scans, and so by where the light
+really lands.
+
+The blend gamma is the projector's own gamma, the way it turns a number into light.
+
+</details>

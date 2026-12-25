@@ -188,9 +188,14 @@ mod tests {
                 "/remote/assistant/approve",
                 r#"{"id":"req-1","allow":false}"#
             ),
-            vec![RemoteCommand::AssistantApprove {
-                id: "req-1".into(),
-                allow: false
+            // The answer goes on with who gave it: the full link with no paired phone.
+            vec![RemoteCommand::Asked {
+                asker: lumap_core::companion::rights::CompanionAsker::OutsideAi,
+                who: None,
+                command: Box::new(RemoteCommand::AssistantApprove {
+                    id: "req-1".into(),
+                    allow: false
+                }),
             }]
         );
 

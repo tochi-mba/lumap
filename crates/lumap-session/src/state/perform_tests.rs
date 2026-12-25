@@ -280,3 +280,130 @@ fn the_last_control_change_is_kept_in_plain_words() {
     assert_eq!(e.last_patch.as_deref(), Some("/show/master = 0.00"));
     assert_eq!(e.last_midi.map(|m| m.value), Some(0));
 }
+
+/// A controller's value for `address`, the way OSC brings it: through the command bus.
+fn osc(e: &mut Editor, address: &str, value: ParamValue, now: f64) -> bool {
+    use lumap_core::command::{Actor, Command, CommandEnvelope};
+    let cmd = Command::SetParam {
+        address: address.into(),
+        value,
+    };
+    e.dispatch(CommandEnvelope::new(Actor::Osc, cmd), now)
+        .is_ok_and(|o| o.changed)
+}
+
+#[test]
+fn letting_go_of_a_go_button_does_not_fire_again() {
+    let mut e = editor();
+    for name in ["one", "two", "three"] {
+        e.store_cue(name, 0.0);
+    }
+    let third = format!("/cue/{}/go", e.project.cues[2].id);
+    assert!(osc(&mut e, "/cue/go", ParamValue::Number(1.0), 10.0));
+    assert_eq!(e.cues.current, Some(0));
+    // A button sends 1 when pressed and 0 when let go: the letting go is heard, not obeyed.
+    assert!(osc(&mut e, "/cue/go", ParamValue::Number(0.0), 10.1));
+    assert!(osc(&mut e, "/cue/go", ParamValue::Bool(false), 10.2));
+    assert_eq!(
+        e.cues.current,
+        Some(0),
+        "the release did not GO the second cue"
+    );
+    assert!(osc(&mut e, "/cue/go", ParamValue::Bool(true), 11.0));
+    assert_eq!(e.cues.current, Some(1));
+    assert!(osc(&mut e, "/cue/back", ParamValue::Number(0.0), 11.1));
+    assert_eq!(e.cues.current, Some(1), "the release did not go back");
+    assert!(osc(&mut e, &third, ParamValue::Number(0.0), 11.2));
+    assert_eq!(
+        e.cues.current,
+        Some(1),
+        "the release did not GO the cue by name"
+    );
+    assert!(osc(&mut e, &third, ParamValue::Number(1.0), 11.3));
+    assert_eq!(e.cues.current, Some(2), "the press did");
+}
+
+#[test]
+fn go_by_name_during_the_countdown_ends_it_and_keeps_the_cue() {
+    use lumap_core::command::{Actor, Command, CommandEnvelope};
+    let mut e = editor();
+    for name in ["one", "two", "three"] {
+        e.store_cue(name, 0.0);
+    }
+    e.project.countdown.enabled = true;
+    e.project.countdown.seconds = 5.0;
+    let third = e.project.cues[2].id.clone();
+    let second = e.project.cues[1].id.clone();
+    // GO arms the countdown to cue 1.
+    let go = CommandEnvelope::new(Actor::Palette, Command::GoCue { id: None });
+    assert!(e.dispatch(go, 10.0).is_ok());
+    assert!(e.countdown.is_some() && e.cues.current.is_none());
+    // GO the third cue by name before zero: it goes, and the countdown is over.
+    let by_name = CommandEnvelope::new(Actor::Palette, Command::GoCue { id: Some(third) });
+    assert!(e.dispatch(by_name, 11.0).is_ok());
+    assert_eq!(e.cues.current, Some(2));
+    assert!(e.countdown.is_none() && e.countdown_remaining(12.0).is_none());
+    // Where zero would have been, the show stays on the cue that was asked for.
+    e.tick_cues(15.5);
+    assert_eq!(
+        e.cues.current,
+        Some(2),
+        "the countdown did not jump back to cue 1"
+    );
+
+    // The same from a controller's /cue/<id>/go.
+    e.cue_stop();
+    e.cues.current = None;
+    assert!(osc(&mut e, "/cue/go", ParamValue::Number(1.0), 20.0));
+    assert!(e.countdown.is_some());
+    assert!(osc(
+        &mut e,
+        &format!("/cue/{second}/go"),
+        ParamValue::Number(1.0),
+        21.0
+    ));
+    assert!(e.countdown.is_none());
+    e.tick_cues(25.5);
+    assert_eq!(e.cues.current, Some(1));
+}
+
+#[test]
+fn midi_learn_left_armed_does_not_eat_the_first_press_of_the_show() {
+    let mut e = editor();
+    e.store_cue("one", 0.0);
+    let pad = MidiEvent {
+        key: MidiKey::Note {
+            channel: 0,
+            note: 36,
+        },
+        value: 100,
+    };
+    e.arm_midi_learn("/cue/go", MidiMode::Button);
+    e.handle_midi_event(pad, 0.0);
+    // Learning armed for another control and forgotten when the show goes live.
+    e.arm_midi_learn("/show/blackout", MidiMode::Switch);
+    e.enter_show_mode();
+    assert_eq!(e.handle_midi_event(pad, 1.0), 1, "the first press is GO");
+    assert_eq!(e.cues.current, Some(0));
+    assert!(e.midi_learn.is_none() && e.midi_learn_range.is_none());
+    assert_eq!(e.project.midi.mappings.len(), 1, "nothing was learned");
+}
+
+#[test]
+fn a_go_banged_with_a_nil_argument_over_osc_fires_the_next_cue() {
+    let mut e = editor();
+    for name in ["one", "two"] {
+        e.store_cue(name, 0.0);
+    }
+    // `/cue/go` with one Nil argument, as some senders bang a trigger, straight off the wire.
+    let datagram = b"/cue/go\0,N\0\0";
+    let patches = lumap_control::patches_from_datagram(datagram).unwrap();
+    assert_eq!(patches.len(), 1);
+    let p = &patches[0];
+    assert!(osc(&mut e, &p.address.to_string(), p.value.clone(), 10.0));
+    assert_eq!(
+        e.cues.current,
+        Some(0),
+        "the Nil bang was taken for a release"
+    );
+}

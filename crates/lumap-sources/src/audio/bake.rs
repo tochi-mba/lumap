@@ -20,6 +20,9 @@ pub struct Bake<'a> {
 /// Each loop starts and ends with this short a fade, so the seam never clicks.
 pub const SEAM: f64 = 0.03;
 
+/// The longest making one sound ready may take before ffmpeg is stopped.
+pub const BAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(2);
+
 /// The arguments `ffmpeg` gets, run from the made file's folder.
 #[must_use]
 pub fn arguments(bake: &Bake<'_>) -> Vec<String> {
@@ -31,6 +34,7 @@ pub fn arguments(bake: &Bake<'_>) -> Vec<String> {
     if length.is_some() {
         out.extend(["-stream_loop".into(), "-1".into()]);
     }
+    out.extend(crate::local_path::ONLY_FILES.map(String::from));
     out.extend(["-i".into(), bake.input.to_string_lossy().into_owned()]);
     let mut chain = vec![
         "aformat=channel_layouts=stereo".to_string(),
@@ -69,20 +73,20 @@ pub fn bake(tools: &Tools, bake: &Bake<'_>) -> Result<(), String> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
+    crate::local_path::check_file(bake.input)?;
     std::fs::create_dir_all(folder).map_err(|e| {
         format!(
             "The ambient sound has nowhere to go ({}): {e}",
             folder.display()
         )
     })?;
-    let made = crate::live_input::background(&tools.ffmpeg)
+    let mut command = crate::live_input::background(&tools.ffmpeg);
+    command
         .args(arguments(bake))
         .current_dir(folder)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("ffmpeg would not start to make the ambient sound: {e}"))?;
+        .stdin(Stdio::null());
+    let made = super::run_limited(&mut command, BAKE_TIMEOUT, bake.input, &tools.ffmpeg)
+        .map_err(|e| format!("ffmpeg could not make the ambient sound ready: {e}"))?;
     if made.status.success() {
         Ok(())
     } else {
@@ -108,8 +112,9 @@ mod tests {
         })
         .join(" ");
         assert_eq!(
-            args,
-            "-hide_banner -loglevel error -y -stream_loop -1 -i C:/sounds/birds.ogg -t 48.000 \
+            args.replace(&crate::local_path::ONLY_FILES.join(" "), "ONLY_FILES"),
+            "-hide_banner -loglevel error -y -stream_loop -1 ONLY_FILES \
+             -i C:/sounds/birds.ogg -t 48.000 \
              -af aformat=channel_layouts=stereo,afade=t=in:st=0:d=0.03,\
              afade=t=out:st=47.970:d=0.03 -ar 48000 -c:a pcm_s16le ab12.wav"
         );

@@ -152,7 +152,8 @@ fn selection_chip(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState
 
 /// Why the Projectors rail's "Suggest blends" is greyed out with fewer than two projectors
 /// placed on displays.
-const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap";
+const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap. Add the second one, then \
+     choose the display of each here in Rig.";
 
 /// Workspace-level right rail when no selection takes over in Rig/Design, or always in
 fn rig_inspector(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
@@ -303,7 +304,8 @@ fn source_inspector(
         return;
     };
     ui.label(RichText::new(describe(&source.kind)).weak());
-    if let Some(frame) = editor.sources.frame(id).cloned() {
+    let trouble = editor.trouble_with(id);
+    if let Some(frame) = crate::editor::trouble_marks::preview(editor, id) {
         let (tex, size) = state.thumbs.get(ui.ctx(), id, &frame);
         let max_w = ui.available_width().min(280.0);
         let aspect = size.1 as f32 / size.0.max(1) as f32;
@@ -314,11 +316,16 @@ fn source_inspector(
             (max_w, max_w * aspect)
         };
         ui.add(egui::Image::new((tex, egui::Vec2::new(w, h))));
-        ui.label(
-            RichText::new(format!("{} × {} px", frame.width, frame.height))
-                .weak()
-                .small(),
-        );
+        if trouble.is_none() {
+            ui.label(
+                RichText::new(format!("{} × {} px", frame.width, frame.height))
+                    .weak()
+                    .small(),
+            );
+        }
+    }
+    if let Some(trouble) = &trouble {
+        ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
     }
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     if lumap_session::room::whole::is_hidden_strip_source(&editor.project, id) {
@@ -415,6 +422,20 @@ pub fn crop_outside(outer: egui::Rect, inner: egui::Rect) -> [egui::Rect; 4] {
     ]
 }
 
+/// Dims what of the preview `outer` lies outside `inner`.
+pub(in crate::editor::panels) fn paint_left_out(
+    ui: &egui::Ui,
+    outer: egui::Rect,
+    inner: egui::Rect,
+) {
+    for band in crop_outside(outer, inner) {
+        if band.is_positive() {
+            ui.painter()
+                .rect_filled(band, 0.0, Color32::from_black_alpha(CROP_DIM));
+        }
+    }
+}
+
 /// Draws the crop over the preview `rect`: what it leaves out dimmed, the box and its corner
 /// handles in signal. Returns the box on screen.
 fn paint_crop_box(ui: &egui::Ui, rect: egui::Rect, c: lumap_core::project::Crop) -> egui::Rect {
@@ -425,12 +446,7 @@ fn paint_crop_box(ui: &egui::Ui, rect: egui::Rect, c: lumap_core::project::Crop)
         )
     };
     let box_rect = egui::Rect::from_min_max(to_screen(c.x, c.y), to_screen(c.x + c.w, c.y + c.h));
-    for band in crop_outside(rect, box_rect) {
-        if band.is_positive() {
-            ui.painter()
-                .rect_filled(band, 0.0, Color32::from_black_alpha(CROP_DIM));
-        }
-    }
+    paint_left_out(ui, rect, box_rect);
     ui.painter().rect_stroke(
         box_rect,
         0.0,
@@ -473,7 +489,8 @@ pub(in crate::editor::panels) fn crop_preview(
 ) {
     let c = surface.crop;
     let Some(frame) = editor.sources.frame(&surface.source).cloned() else {
-        ui.label(RichText::new("(no frame yet)").weak());
+        let why = editor.trouble_with(&surface.source).map(|t| t.said());
+        ui.label(RichText::new(why.unwrap_or_else(|| "(no frame yet)".into())).weak());
         crop_footer(ui, editor, id, c);
         return;
     };

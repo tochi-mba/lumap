@@ -9,7 +9,7 @@ use crate::warp::WarpKind;
 /// has, and far from `i32`'s limits, so moving a layer above or below it never overflows.
 const Z_LIMIT: f64 = 100_000.0;
 /// The smallest share of a source a crop shows, each way.
-const MIN_CROP: f64 = 0.01;
+pub(super) const MIN_CROP: f64 = 0.01;
 
 impl Project {
     /// Reads the value at a parameter address, if it exists.
@@ -31,6 +31,7 @@ impl Project {
             ["show", "go_guard"] => Some(Number(self.go_guard)),
             ["music", "volume"] => Some(Number(self.music_volume)),
             ["music", "outside"] => Some(Bool(self.outside_music)),
+            ["ambient", "last_light", what] => crate::last_light::address::param(self, what),
             ["ambient", rest @ ..] => self.ambient.param(rest),
             ["game", rest @ ..] => self.game.param(rest),
             ["lightbar", rest @ ..] => self.game.lightbar.param(rest),
@@ -48,6 +49,9 @@ impl Project {
                         "h" => s.crop.h,
                         _ => return None,
                     })),
+                    ["fit"] => Some(Number(s.fit.number())),
+                    ["focus", "x"] => Some(Number(s.fit.focus.x)),
+                    ["focus", "y"] => Some(Number(s.fit.focus.y)),
                     ["corner", n, axis] => {
                         let WarpKind::Quad(q) = &s.warp else {
                             return None;
@@ -90,6 +94,9 @@ impl Project {
                         return Some(val);
                     }
                 }
+                if let Some(val) = crate::lamps::light_param(self, id, rest) {
+                    return Some(val);
+                }
                 if matches!(s.kind, SourceKind::Clock { .. }) {
                     return super::clockface::clock_param(&s.kind, rest);
                 }
@@ -113,6 +120,10 @@ impl Project {
                             beats_per_cycle, ..
                         },
                     ) => Some(Number(beats_per_cycle.unwrap_or(0.0))),
+                    (["dial"], SourceKind::Generator { pattern, dial, .. }) => pattern
+                        .dial()
+                        .map(|d| Number(f64::from(dial.unwrap_or(d.default)))),
+                    (["restart"], SourceKind::Generator { .. }) => Some(Bool(false)),
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
                     }
@@ -227,6 +238,13 @@ impl Project {
             ["show", "go_guard"] => self.go_guard = num()?.clamp(0.0, super::MAX_GO_GUARD),
             ["music", "volume"] => self.music_volume = num()?.clamp(0.0, 1.0),
             ["music", "outside"] => self.outside_music = boolean()?,
+            ["ambient", "last_light", what] => {
+                match crate::last_light::address::apply(self, what, &patch.value) {
+                    Some(true) => {}
+                    Some(false) => return Err(bad()),
+                    None => return Err(unknown()),
+                }
+            }
             ["ambient", rest @ ..] => match self.ambient.apply(rest, &patch.value) {
                 Some(true) => {}
                 Some(false) => return Err(bad()),
@@ -255,6 +273,18 @@ impl Project {
                             return Err(unknown());
                         }
                     }
+                    ["fit"] => {
+                        let named = super::FitMode::ALL.into_iter().find(|m| {
+                            matches!(&patch.value, ParamValue::Text(t)
+                                if t.trim().eq_ignore_ascii_case(m.name()))
+                        });
+                        match named {
+                            Some(mode) => (s.fit.mode, s.fit.toward_next) = (mode, 0.0),
+                            None => s.fit.set_number(num()?),
+                        }
+                    }
+                    ["focus", "x"] => s.fit.focus.x = num()?.clamp(0.0, 1.0),
+                    ["focus", "y"] => s.fit.focus.y = num()?.clamp(0.0, 1.0),
                     ["corner", n, axis] => {
                         let v = num()?;
                         let WarpKind::Quad(q) = &mut s.warp else {
@@ -283,6 +313,15 @@ impl Project {
                         }
                         return Err(bad());
                     }
+                }
+                // An old cue may still carry the white the stand-in used to be.
+                if matches!(rest, ["color", ..]) && crate::stand_in::is_app_drawn(self, id) {
+                    return Ok(());
+                }
+                match crate::lamps::apply_light(self, id, rest, &patch.value) {
+                    Some(true) => return Ok(()),
+                    Some(false) => return Err(bad()),
+                    None => {}
                 }
                 let s = self
                     .sources
@@ -323,6 +362,9 @@ impl Project {
                     };
                 }
                 if let SourceKind::Widget(w) = &mut s.kind {
+                    if super::widget::owner_only(rest) {
+                        return Err(ProjectError::OwnerOnly(patch.address.to_string()));
+                    }
                     return match w.apply(rest, &patch.value) {
                         Some(true) => Ok(()),
                         Some(false) => Err(bad()),
@@ -377,6 +419,20 @@ impl Project {
                 {
                     let beats = num()?;
                     *beats_per_cycle = (beats > 0.0).then(|| beats.clamp(0.25, 64.0));
+                    return Ok(());
+                }
+                if let (["dial"], SourceKind::Generator { pattern, dial, .. }) = (rest, &mut s.kind)
+                {
+                    if pattern.dial().is_none() {
+                        return Err(unknown());
+                    }
+                    *dial = Some(num()?.clamp(0.0, 1.0) as f32);
+                    return Ok(());
+                }
+                if let (["restart"], SourceKind::Generator { restart_token, .. }) =
+                    (rest, &mut s.kind)
+                {
+                    *restart_token = restart_token.wrapping_add(1);
                     return Ok(());
                 }
                 if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {
@@ -537,8 +593,10 @@ impl super::Crop {
                 self.y = v.clamp(0.0, 1.0 - MIN_CROP);
                 self.h = self.h.min(1.0 - self.y);
             }
-            "w" => self.w = v.clamp(MIN_CROP, 1.0 - self.x),
-            "h" => self.h = v.clamp(MIN_CROP, 1.0 - self.y),
+            // `max` keeps the upper bound a number at or above the lower one even when the
+            // other side came from a file as NaN or past 1: `clamp` would end the program.
+            "w" => self.w = v.clamp(MIN_CROP, (1.0 - self.x).max(MIN_CROP)),
+            "h" => self.h = v.clamp(MIN_CROP, (1.0 - self.y).max(MIN_CROP)),
             _ => return false,
         }
         true

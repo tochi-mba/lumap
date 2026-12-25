@@ -1,11 +1,16 @@
 // lumap phone remote: live sync, roles, tabs, the thumb bar and the Show and Room tabs.
-// remote-companion.js (the Companion and Game tabs) loads after this file, then remote-ask.js,
-// which adds the Ask tab and starts the page with boot().
+// remote-live.js (how an update meets a person's hands), remote-link.js and remote-invite.js (how a
+// phone is let in, or not), remote-companion.js (the Companion and Game tabs), remote-window.js (web
+// pages and shared windows), remote-photo.js (a photo for a wall) and remote-home.js (what the Room
+// tab shows first) load after this file, then
+// remote-ask.js, which adds the Ask tab and starts the page with boot().
 // No framework and no build step: lumap-control serves this file as it is.
 'use strict';
 
 const THROTTLE_MS = 60; // a dragged control sends at most this often, and always its last value
 const HOLD_MS = 600; // how long Blackout must be held
+const HOLD_SLIP_PX = 10; // a finger on a hold that moves further than this is scrolling
+const BLACKOUT_SLIP_PX = 40; // Blackout is in the fixed bar, where nothing scrolls: a shaky thumb is fine
 const DRAG_HOLD_MS = 1500; // a control being dragged ignores the server this long after it last moved
 const DRAG_GRACE_MS = 300; // and this long after it was let go
 const STALE_MS = 8000; // lumap pings every 3 s; this long without a word is a dead link
@@ -24,16 +29,23 @@ const ROLE_TABS = {
 const ROLE_NAMES = { show: 'Show operator', room: 'Room', guest: 'Guest', game: 'Game pad' };
 const STREAMS = typeof EventSource === 'function';
 
-const state = {
+// What the page knows before lumap has said anything, and after it was locked out.
+const blankState = () => ({
   role: 'full', name: '', output_names: {}, surface_names: {}, has_lamp: undefined,
-  params: {}, cues: [], current: null, recording: false,
+  params: {}, cues: [], current: null, go: undefined, recording: false,
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
-  memory_pins: null,
+  moments: null,
+  memory_pins: null, window: null,
   secure_port: null, wall: '',
-};
+  room_surfaces: [], wall_items: [], phone_pointers: [],
+  sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
+  allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false,
+});
+const state = blankState();
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
-  heardAt: 0, askSince: 0, clientId: null,
+  heardAt: 0, askSince: 0, clientId: null, party: null,
+  lostAt: null, lostTimer: null, wakeTimer: null, waking: false, refused: false,
 };
 let activeTab = 'show';
 let lastLampMode = 'ambient';
@@ -42,7 +54,8 @@ let wakeLockPending = false;
 let lightSensor = null;
 let lastLux = null;
 
-const $ = id => document.getElementById(id);
+let parked = null; // the page itself while it is locked (remote-link.js): off the document, not forgotten
+const $ = id => document.getElementById(id) || (parked && parked.querySelector(`#${id}`));
 const knownRole = role => Object.prototype.hasOwnProperty.call(ROLE_TABS, role);
 
 function formatPct(value) {
@@ -66,7 +79,13 @@ function buzz(pattern) {
 
 const recentToasts = new Map();
 
+const unsaid = new Map(); // what came up while nobody could see the page
+
 function toast(text, kind) {
+  if (document.hidden) {
+    unsaid.set(text, kind);
+    return;
+  }
   const now = Date.now();
   const last = recentToasts.get(text);
   // A dragged slider that cannot send says so once, not sixteen times a second.
@@ -82,23 +101,47 @@ function toast(text, kind) {
   setTimeout(() => el.remove(), TOAST_MS);
 }
 
+function sayUnsaid() {
+  const waiting = [...unsaid];
+  unsaid.clear();
+  if (!sync.locked) waiting.forEach(([text, kind]) => toast(text, kind));
+}
+
 // ---- sending --------------------------------------------------------------------------
+
+// Everything a guest's or player's page asks says which party it belongs to: the count the
+// event stream gave this page (only a party's stream gives one). lumap drops a request from
+// before the last Party's over, so a tap queued just before it does nothing for a guest sent
+// home. The sketchpad, the crowd pad and the player pad send it the same way.
+function withParty(body) {
+  if (sync.party === null || !body || typeof body !== 'object' || Array.isArray(body)) return body;
+  return { ...body, party: sync.party };
+}
 
 // Sends one request and says so when it did not work. Resolves to whether it did.
 async function post(url, body, quiet, target) {
+  if (!mayAsk(body)) {
+    if (!quiet && !sync.locked) toast(NOT_ASKED, 'bad');
+    return false;
+  }
   const tap = target ? beginTap(url, body, target, quiet) : null;
   const headers = { 'content-type': 'application/json', ...(tap ? tap.headers : {}) };
+  const drop = droppable(body);
   let res;
   try {
     res = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify((tap ? tap.body : body) ?? {}),
+      body: JSON.stringify(withParty((tap ? tap.body : body) ?? {})),
+      ...(drop ? { signal: drop.signal } : {}),
     });
   } catch (e) {
     if (tap) finishTap(tap);
-    if (!quiet) toast('Not sent: lumap cannot be reached', 'bad');
+    if (quiet || sync.locked) return false;
+    toast((drop && drop.why) || notReached(body), 'bad');
     return false;
+  } finally {
+    answered(drop);
   }
   if (tap) {
     if (res.status === 202) {
@@ -109,7 +152,7 @@ async function post(url, body, quiet, target) {
   }
   if (res.ok) return true;
   if (res.status === 401) {
-    lock();
+    if (!sync.locked) lock();
     return false;
   }
   if (quiet) return false;
@@ -223,7 +266,8 @@ function showRange(id, pctId, address, value) {
 function onTap(el, act, strength) {
   el.addEventListener('click', event => {
     buzz(strength || 8);
-    act(event);
+    if (el.dataset.off) toast(el.dataset.off);
+    else act(event);
   });
 }
 
@@ -237,37 +281,15 @@ function closeStream() {
   if (sync.retryTimer !== null) clearTimeout(sync.retryTimer);
   if (sync.watchdog !== null) clearInterval(sync.watchdog);
   sync.retryTimer = null;
+  if (sync.wakeTimer !== null) clearTimeout(sync.wakeTimer);
+  sync.wakeTimer = null;
   sync.watchdog = null;
   sync.clientId = null;
   if (typeof clearPendingTaps === 'function') clearPendingTaps();
 }
 
-function online() {
-  sync.online = true;
-  sync.retry = 0;
-  $('net-banner').hidden = true;
-  $('pin-overlay').hidden = true;
-}
-
-function offline(text) {
-  sync.online = false;
-  const banner = $('net-banner');
-  banner.textContent = text;
-  banner.hidden = false;
-  setStatus('offline');
-}
-
-// The link is not let in (any more): ask for the PIN and stop trying until it is given.
-function lock() {
-  closeStream();
-  sync.locked = true;
-  sync.online = false;
-  $('net-banner').hidden = true;
-  $('pin-overlay').hidden = false;
-  setStatus('locked - enter PIN');
-}
-
 function lost(text) {
+  dropInFlight();
   closeStream();
   offline(text);
   probe();
@@ -345,9 +367,8 @@ function connect() {
   on('bye', event => {
     let reason = '';
     try { reason = JSON.parse((event && event.data) || '{}').reason || ''; } catch (_e) {}
-    lost(reason === 'revoked'
-      ? 'This phone was removed. Ask the operator to Allow it again.'
-      : 'lumap stopped the remote. Waiting for it...');
+    if (reason === 'revoked') lock('removed');
+    else lost('lumap stopped the remote. Waiting for it...');
   });
   es.onerror = () => {
     if (sync.es === es) lost('Reconnecting...');
@@ -358,7 +379,10 @@ function connect() {
 }
 
 function applyState(s) {
+  if (sync.locked) return;
   sync.clientId = s.client || null;
+  // Only the event stream's first state says it (a plain /api/state read does not).
+  if (typeof s.party === 'number') sync.party = s.party;
   state.name = s.name || '';
   state.output_names = s.output_names || {};
   state.surface_names = s.surface_names || {};
@@ -366,6 +390,7 @@ function applyState(s) {
   state.params = s.params || {};
   state.cues = s.cues || [];
   state.current = s.current ?? null;
+  state.go = s.go;
   state.recording = !!s.recording;
   state.transport = s.transport || null;
   state.ambient = s.ambient || null;
@@ -374,10 +399,24 @@ function applyState(s) {
   state.assistant = s.assistant || null;
   state.style_packs = s.style_packs || null;
   state.room_edges = s.room_edges || null;
+  state.moments = s.moments || null;
   state.memory_pins = s.memory_pins || null;
+  state.window = s.window || null;
   state.secure_port = s.secure_port || null;
   state.wall = s.wall || '';
+  state.room_surfaces = s.room_surfaces || [];
+  state.wall_items = s.wall_items || [];
+  state.phone_pointers = s.phone_pointers || [];
+  state.sketch = s.sketch || null;
+  state.soundboard = s.soundboard || null;
+  state.shortcuts = s.shortcuts || null;
+  state.private_inbox = s.private_inbox || null;
+  state.screens = s.screens || [];
+  state.allow_phone_pointer = !!s.allow_phone_pointer;
+  state.allow_remote_keyboard = !!s.allow_remote_keyboard;
+  state.auto_locked = !!s.auto_locked;
   applyRole(s.role);
+  playFromState(state.game);
   watchRoomLight();
   render();
 }
@@ -427,11 +466,10 @@ function switchTab(tab) {
   document.querySelectorAll('.tab-panel').forEach(panel => {
     panel.hidden = panel.id !== `tab-${tab}`;
   });
-  // The thumb bar follows the tab: its own actions, and blackout wherever a show is run.
+  // The thumb bar follows the tab: its own actions, and blackout (renderChrome).
   document.querySelectorAll('.thumb-set').forEach(set => {
     set.hidden = set.dataset.for !== tab;
   });
-  $('blackout').hidden = tab === 'game';
   stopSteer();
   cancelAllHolds();
   render();
@@ -517,59 +555,14 @@ function syncControlsList(container, entries) {
   });
 }
 
-function syncCueList(container, cues, currentIndex) {
-  const byId = new Map();
-  Array.from(container.children).forEach(el => {
-    if (el.dataset.cueId) byId.set(el.dataset.cueId, el);
-  });
-  const wanted = new Set(cues.map(c => c.id));
-  byId.forEach((el, id) => {
-    if (!wanted.has(id)) {
-      el.remove();
-      byId.delete(id);
-    }
-  });
-  cues.forEach((c, i) => {
-    let row = byId.get(c.id);
-    if (!row) {
-      row = document.createElement('div');
-      row.className = 'cue';
-      row.dataset.cueId = c.id;
-      const meta = document.createElement('div');
-      meta.className = 'cue-meta';
-      const title = document.createElement('span');
-      title.className = 'cue-title';
-      const fade = document.createElement('small');
-      fade.className = 'cue-fade';
-      meta.append(title, fade);
-      const goBtn = document.createElement('button');
-      goBtn.textContent = 'GO';
-      goBtn.className = 'chip';
-      onTap(goBtn, () => post('/api/cue/go', { id: c.id }, false, goBtn), 20);
-      row.append(meta, goBtn);
-      byId.set(c.id, row);
-    }
-    const isCurrent = i === currentIndex;
-    row.classList.toggle('current', isCurrent);
-    if (isCurrent) row.setAttribute('aria-current', 'step');
-    else row.removeAttribute('aria-current');
-    const titleEl = row.children[0].children[0];
-    const fadeEl = row.children[0].children[1];
-    const nextTitle = `${i + 1}. ${c.name || c.id}`;
-    const nextFade = `${c.fade}s`;
-    if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
-    if (fadeEl.textContent !== nextFade) fadeEl.textContent = nextFade;
-    row.children[1].setAttribute('aria-label', `GO ${c.name || c.id}`);
-    const expectedAt = container.children[i];
-    if (expectedAt !== row) container.insertBefore(row, expectedAt || null);
-  });
-}
-
 function renderChrome() {
   const dark = !!state.params['/show/blackout'];
   const bo = $('blackout');
   bo.classList.toggle('live', dark);
   bo.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  // A game is played with both thumbs, so Blackout is not under them there, but whoever finds
+  // the wall black can always end it.
+  bo.hidden = activeTab === 'game' && !dark;
   setButtonText(bo, dark ? 'BLACKOUT ON - hold to release' : 'Hold to Blackout');
   const rec = $('record');
   rec.classList.toggle('live', state.recording);
@@ -609,49 +602,28 @@ function renderShow() {
   syncCueList($('cues'), cues, state.current);
 }
 
-// Seconds as the show clock reads them: 1:05, or 1:02:05 past an hour.
-function formatClock(seconds) {
-  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
-  const two = n => String(n).padStart(2, '0');
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
-}
-
-// A running show's place: Pause or Resume, and the bar to scrub it with.
-function renderTransport() {
-  const t = state.transport;
-  setButtonText($('thumb-pause'), t?.paused ? 'Resume show' : 'Pause show');
-  $('transport-card').hidden = !t;
-  if (!t) return;
-  const pause = $('transport-pause');
-  setButtonText(pause, t.paused ? 'Resume show' : 'Pause show');
-  setLit(pause, t.paused);
-  const bar = $('transport-position');
-  const length = Number.isFinite(t.length) && t.length > 0 ? t.length : null;
-  bar.disabled = length === null;
-  $('transport-length').textContent = length === null ? '' : formatClock(length);
-  if (held('transport')) return;
-  bar.max = String(length ?? 1);
-  bar.value = String(Math.min(t.position || 0, length ?? 0));
-  $('transport-time').textContent = formatClock(t.position);
-}
-
 // Room, board, ambient, edge and lamp renderers live in remote-companion.js alongside
 // tap tracking and bindRoom().
 
 function render() {
+  if (sync.locked) return;
+  settlePress();
   renderChrome();
   renderShow();
+  renderGo();
   renderTransport();
   renderBoards();
   renderAmbient();
   if (typeof renderPins === 'function') renderPins();
   renderEdges();
+  renderMoments();
   renderLamp();
   renderCompanion();
   renderGame();
+  renderWindow();
   if (typeof renderAsk === 'function') renderAsk();
+  renderPhoto();
+  renderHome(); // last: it goes by what the others left to see
 }
 
 // ---- blackout: held, never brushed ---------------------------------------------------
@@ -667,8 +639,11 @@ function cancelAllHolds() {
   Array.from($('outputs').children).forEach(row => row.cancelHold?.(true));
 }
 
-function bindHold(btn, action, question, hint, shouldHold = () => true) {
+// A finger that moves further than `slip` pixels is scrolling, or has slid off: the hold ends and
+// nothing happens. Only the fixed bar's Blackout says so, since nothing scrolls there.
+function bindHold(btn, action, question, hint, shouldHold = () => true, slip = HOLD_SLIP_PX) {
   let timer = null;
+  let from = null;
   let touchedAt = -Infinity;
   function cancel(silent) {
     if (timer === null) return;
@@ -683,6 +658,11 @@ function bindHold(btn, action, question, hint, shouldHold = () => true) {
     event.preventDefault();
     touchedAt = Date.now();
     buzz(10);
+    if (btn.dataset.off) {
+      toast(btn.dataset.off);
+      return;
+    }
+    from = { x: event.clientX, y: event.clientY, id: event.pointerId };
     btn.classList.add('holding');
     timer = setTimeout(() => {
       cancel(true);
@@ -696,6 +676,10 @@ function bindHold(btn, action, question, hint, shouldHold = () => true) {
     cancel(false);
   }
   btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointermove', event => {
+    if (timer === null || event.pointerId !== from.id) return;
+    if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > slip) cancel(slip === HOLD_SLIP_PX);
+  });
   btn.addEventListener('pointerup', release);
   for (const name of ['pointerleave', 'pointercancel', 'blur']) {
     btn.addEventListener(name, () => cancel(true));
@@ -712,6 +696,7 @@ function bindHold(btn, action, question, hint, shouldHold = () => true) {
     release();
   });
   btn.addEventListener('click', event => {
+    if (btn.dataset.off) return;
     if (shouldHold() && !event.detail && Date.now() - touchedAt >= 1000 && confirm(question())) action();
   });
   return (remove) => {
@@ -734,7 +719,7 @@ const AWAKE_CLIP = [
 ];
 let awakeClip = null;
 function keepAwake(event) {
-  if (document.hidden) return;
+  if (document.hidden || sync.locked) return;
   if (navigator.wakeLock) lockScreen(!!event);
   else playClip(!!event);
 }
@@ -779,6 +764,14 @@ function playClip(tapped) {
   if (awakeClip && awakeClip.paused) Promise.resolve(awakeClip.play()).catch(() => {}).then(showAwake);
   else showAwake();
 }
+// Lets the screen go dark: the page is hidden, or locked and has nothing to show.
+function letSleep() {
+  if (awakeClip) awakeClip.pause();
+  const active = wakeLock;
+  wakeLock = null;
+  if (active && typeof active.release === 'function') Promise.resolve(active.release()).catch(() => {});
+  showAwake();
+}
 function showAwake() {
   const on = !!wakeLock || !!(awakeClip && !awakeClip.paused);
   $('awake').textContent = on ? 'Screen stays on' : 'Tap once to keep the screen on';
@@ -803,84 +796,46 @@ function watchRoomLight() {
   } catch (e) { /* no permission */ }
 }
 
-// ---- pairing --------------------------------------------------------------------------
-
-async function submitPin() {
-  const input = $('pin-input');
-  const error = $('pin-error');
-  error.textContent = '';
-  let res;
-  try {
-    res = await fetch('/api/pair', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ pin: input.value.trim() }),
-    });
-  } catch (e) {
-    error.textContent = 'lumap cannot be reached';
-    return;
-  }
-  if (res.ok) {
-    input.value = '';
-    sync.locked = false;
-    $('pin-overlay').hidden = true;
-    connect();
-    return;
-  }
-  let why = '';
-  try { why = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
-  error.textContent = why || 'Incorrect PIN';
-}
-
 // ---- wiring ---------------------------------------------------------------------------
 
 function bindShow() {
   document.querySelectorAll('.tab').forEach(btn => onTap(btn, () => switchTab(btn.dataset.tab)));
-  onTap($('go'), () => post('/api/cue/go', {}, false, $('go')), 20);
-  cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}, false, $('stop-show')),
-    () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
-  onTap($('thumb-pause'), () => setParam(state.transport?.paused ? '/cue/resume' : '/cue/pause', true, $('thumb-pause')), 12);
+  bindCues();
+  onTap($('put-back'), () => post('/api/put-back', {}, false, $('put-back')));
   onTap($('record'), () => {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording, $('record'));
   });
   bindRange($('master'), '/show/master', $('master-pct'));
-  onTap($('transport-pause'), () => {
-    const paused = !!(state.transport && state.transport.paused);
-    setParam(paused ? '/cue/resume' : '/cue/pause', true, $('transport-pause'));
-  }, 12);
-  // The bar shows the finger's place while it moves and seeks once, where it is let go.
-  const bar = $('transport-position');
-  bar.addEventListener('input', () => {
-    hold('transport', DRAG_HOLD_MS);
-    $('transport-time').textContent = formatClock(parseFloat(bar.value));
-  });
-  bar.addEventListener('change', () => {
-    setParam('/cue/seek', parseFloat(bar.value));
-    release('transport');
-  });
-  $('board-pick').addEventListener('change', () => { boardSeen.clear(); renderBoards(); });
-  onTap($('board-send'), () => setParam(`/source/${$('board-pick').value}/text`, $('board-text').value, $('board-send')));
-  $('pin-submit').addEventListener('click', submitPin);
-  $('pin-input').addEventListener('keydown', event => {
-    if (event.key === 'Enter') submitPin();
+  $('board-pick').addEventListener('change', renderBoards);
+  onTap($('board-send'), () => {
+    sentField($('board-text'));
+    setParam(`/source/${$('board-pick').value}/text`, $('board-text').value, $('board-send'));
   });
 }
 
 function bindPage() {
+  bindLive();
+  bindLink();
+  document.addEventListener('keydown', sheetKeys);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (awakeClip) { awakeClip.pause(); showAwake(); }
-      if (wakeLock && typeof wakeLock.release === 'function') {
-        const active = wakeLock;
-        wakeLock = null;
-        Promise.resolve(active.release()).catch(() => {});
-      }
+      letSleep();
+      dropInFlight(OUT_OF_SIGHT); // it would land when nobody looks
       closeStream();
-      stopSteer();
+      stopWaiting();
+      stopFollowing();
+      restPlay();
       cancelAllHolds();
     } else {
+      sayUnsaid();
       sync.retry = 0;
+      sync.waking = !sync.locked; // until the first state is here
       connect();
+      // What the page shows is from before it slept: say so if lumap does not answer soon.
+      sync.wakeTimer = setTimeout(() => {
+        sync.wakeTimer = null;
+        if (!sync.locked) offline('Reconnecting...');
+      }, WAKE_MS);
       keepAwake();
     }
     syncViewTimer();
@@ -901,13 +856,17 @@ function boot() {
   bindRoom();
   bindCompanion();
   bindGame();
+  bindWindow();
   cancelBlackoutHold = bindHold($('blackout'),
     () => setParam('/show/blackout', !state.params['/show/blackout'], $('blackout')),
     () => state.params['/show/blackout'] ? 'Release the blackout?' : 'Black out the show?',
-    () => state.params['/show/blackout'] ? 'Keep holding to release the blackout' : 'Keep holding to black out');
+    () => state.params['/show/blackout'] ? 'Keep holding to release the blackout' : 'Keep holding to black out',
+    undefined, BLACKOUT_SLIP_PX);
   bindPage();
+  const invited = takeInvite();
   applyRole(readLink());
   switchTab(activeTab);
-  connect();
+  if (invited) joinByInvite();
+  else connect();
   keepAwake();
 }

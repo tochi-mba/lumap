@@ -1,12 +1,14 @@
 //! `MediaPipe` palm detection and hand landmarks through pure-Rust `tract` inference.
 //!
-//! Two models: one finds palms in the whole picture, the other finds the 21 points of a hand in
-//! a piece cut out round a palm. Both want what they were trained on, as the published
+//! Two models: one finds palms in a picture or a piece of it, the other finds the 21 points of
+//! a hand in a piece cut out round a palm, or round where the hand was in the picture before
+//! (`hand_track` says where to look). Both want what they were trained on, as the published
 //! reference code feeds it: colours from 0 to 1, the picture's own shape (black beside it, never
 //! squashed), and the hand upright, fingers up, about three palms big.
 
 use crate::gestures::HandPose;
-use crate::Rgba;
+use crate::hand_track::{Cut, Follower, LookForHands, Palm, MOST_HANDS};
+use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 use std::path::Path;
 use std::sync::Arc;
@@ -26,84 +28,14 @@ const PALM_SURE: f32 = 0.5;
 const HAND_SURE: f32 = 0.5;
 /// Two palms sharing more than this of their boxes are one.
 const SAME_PALM: f32 = 0.3;
-/// The most hands followed in one picture.
-const MOST_HANDS: usize = 2;
-/// How far the cut-out moves from the palm towards the fingers, in palm lengths...
-const TOWARDS_FINGERS: f32 = 0.4;
-/// ...and how large it is, in palms.
-const PALMS_WIDE: f32 = 3.0;
+/// The most palms taken from one look: more than there may be hands, so that the ones followed
+/// already do not hide a new one.
+const MOST_PALMS: usize = 4;
 /// The hand model's answers, in order: the 21 points in its picture, whether it is a hand, left
 /// or right, and the same points again in metres (which say nothing of where they are).
 const ANSWERS: [usize; 4] = [63, 1, 1, 63];
 
-/// A palm as the finder gives it, in picture pixels.
-#[derive(Debug, Clone, Copy)]
-struct Palm {
-    centre: [f32; 2],
-    size: [f32; 2],
-    /// The wrist, the knuckles of the index, middle, ring and little fingers, and two points of
-    /// the thumb.
-    points: [[f32; 2]; 7],
-    score: f32,
-}
-
-/// A square of the picture, turned any way: what a model is shown.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Cut {
-    centre: [f32; 2],
-    /// Which way the square's right and down go in the picture, each of length one.
-    across: [f32; 2],
-    down: [f32; 2],
-    side: f32,
-}
-
 impl Cut {
-    /// The whole picture, with what it lacks of a square left empty beside it.
-    fn whole(frame: &Rgba) -> Self {
-        Self {
-            centre: [frame.width as f32 / 2.0, frame.height as f32 / 2.0],
-            across: [1.0, 0.0],
-            down: [0.0, 1.0],
-            side: frame.width.max(frame.height) as f32,
-        }
-    }
-
-    /// The hand `palm` belongs to: upright (the middle finger's knuckle above the wrist), moved
-    /// towards the fingers and three palms wide. `None` when the palm has no length.
-    fn hand(palm: &Palm) -> Option<Self> {
-        let [wrist, _, middle, ..] = palm.points;
-        let along = [wrist[0] - middle[0], wrist[1] - middle[1]];
-        let length = along[0].hypot(along[1]);
-        if !length.is_finite() || length < 1.0 {
-            return None;
-        }
-        let down = along.map(|v| v / length);
-        let across = [down[1], -down[0]];
-        let along = |axis: [f32; 2]| {
-            let seen = palm.points.map(|p| p[0] * axis[0] + p[1] * axis[1]);
-            let low = seen.iter().copied().fold(f32::INFINITY, f32::min);
-            let high = seen.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-            (f32::midpoint(low, high), high - low)
-        };
-        let ((x, wide), (y, tall)) = (along(across), along(down));
-        let y = y - TOWARDS_FINGERS * tall;
-        Some(Self {
-            centre: [across[0] * x + down[0] * y, across[1] * x + down[1] * y],
-            across,
-            down,
-            side: PALMS_WIDE * wide.max(tall),
-        })
-    }
-
-    /// Where in the picture the place `(u, v)` of the square is, both 0 to 1.
-    fn at(&self, u: f32, v: f32) -> [f32; 2] {
-        let (x, y) = ((u - 0.5) * self.side, (v - 0.5) * self.side);
-        [
-            self.centre[0] + self.across[0] * x + self.down[0] * y,
-            self.centre[1] + self.across[1] * x + self.down[1] * y,
-        ]
-    }
-
     /// What is in the square, `size` pixels across and down, colours 0 to 1 and black outside
     /// the picture. Each pixel is the mean of what it covers, so a thin finger in a large
     /// picture is not stepped over.
@@ -185,21 +117,47 @@ impl HandTracker {
         })
     }
 
-    /// Tracks up to two hands in one camera frame, the surest palm first.
+    /// The hands in one picture, looked at once as a whole and as if it were the first: up to
+    /// two, the surest palm first. A camera's hands are followed with [`HandTracker::follow`].
     pub fn track(&mut self, frame: &Rgba) -> Vec<HandPose> {
-        self.palms(frame)
+        let whole = Cut::whole((frame.width, frame.height));
+        self.palms(&whole, frame)
             .iter()
-            .filter_map(|p| {
-                let cut = Cut::hand(p)?;
-                let answers = run(&self.landmark, cut.tensor(frame, HAND_SIZE)?)?;
-                read_hand(&cut, &answers)
-            })
+            .take(MOST_HANDS)
+            .filter_map(|p| self.points(&Cut::hand(p)?, frame))
             .collect()
     }
 
-    fn palms(&self, frame: &Rgba) -> Vec<Palm> {
-        let whole = Cut::whole(frame);
-        let answers = whole
+    /// The hands in the next picture of a camera, `frame`, taken at `t` seconds, followed from
+    /// the ones before (see [`Follower::follow`]). New hands are looked for in `search`: the
+    /// same picture, without what is known to be the projector's own. A hand that was found is
+    /// read in `frame`, so nothing of it is ever missing. They are looked for near `people` too:
+    /// masks as large as the picture, with anything but black where somebody is.
+    pub fn follow(
+        &self,
+        follower: &mut Follower,
+        frame: &Rgba,
+        search: &Rgba,
+        people: &[&Gray],
+        t: f64,
+    ) -> Vec<HandPose> {
+        if !follower.full() {
+            follower.notice(search);
+            for mask in people {
+                follower.see_people(mask);
+            }
+        }
+        let mut look = Looking {
+            models: self,
+            frame,
+            search,
+        };
+        follower.follow(&mut look, (frame.width, frame.height), t)
+    }
+
+    /// The palms in the piece `cut` of `frame`, the surest first.
+    fn palms(&self, cut: &Cut, frame: &Rgba) -> Vec<Palm> {
+        let answers = cut
             .tensor(frame, PALM_SIZE)
             .and_then(|t| run(&self.palm, t));
         let Some([boxes, scores]) = answers.as_deref() else {
@@ -212,17 +170,40 @@ impl HandTracker {
             .zip(boxes.chunks_exact(PER_PLACE))
             .filter_map(|((place, score), b)| {
                 let score = sigmoid(*score);
-                (score >= PALM_SURE).then(|| read_palm(&whole, *place, score, b))
+                (score >= PALM_SURE).then(|| read_palm(cut, *place, score, b))
             })
             .collect();
         palms.sort_by(|a, b| b.score.total_cmp(&a.score));
         let mut kept: Vec<Palm> = Vec::new();
         for p in palms {
-            if kept.len() < MOST_HANDS && kept.iter().all(|q| shared(&p, q) < SAME_PALM) {
+            if kept.len() < MOST_PALMS && kept.iter().all(|q| p.shared(q) < SAME_PALM) {
                 kept.push(p);
             }
         }
         kept
+    }
+
+    /// The hand `cut` is round in `frame`.
+    fn points(&self, cut: &Cut, frame: &Rgba) -> Option<HandPose> {
+        let answers = run(&self.landmark, cut.tensor(frame, HAND_SIZE)?)?;
+        read_hand(cut, &answers)
+    }
+}
+
+/// The models on one picture, as [`Follower`] asks for them.
+struct Looking<'a> {
+    models: &'a HandTracker,
+    frame: &'a Rgba,
+    search: &'a Rgba,
+}
+
+impl LookForHands for Looking<'_> {
+    fn palms(&mut self, cut: &Cut) -> Vec<Palm> {
+        self.models.palms(cut, self.search)
+    }
+
+    fn points(&mut self, cut: &Cut) -> Option<HandPose> {
+        self.models.points(cut, self.frame)
     }
 }
 
@@ -239,12 +220,12 @@ fn run(model: &Plan, input: Tensor) -> Option<Vec<Vec<f32>>> {
 
 /// One palm out of the finder's numbers for one place: a middle, a size and seven points, all
 /// measured from the place.
-fn read_palm(whole: &Cut, place: [f32; 2], score: f32, b: &[f32]) -> Palm {
+fn read_palm(cut: &Cut, place: [f32; 2], score: f32, b: &[f32]) -> Palm {
     let size = PALM_SIZE as f32;
-    let at = |i: usize| whole.at(place[0] + b[i] / size, place[1] + b[i + 1] / size);
+    let at = |i: usize| cut.at(place[0] + b[i] / size, place[1] + b[i + 1] / size);
     Palm {
         centre: at(0),
-        size: [b[2], b[3]].map(|v| v.abs() / size * whole.side),
+        size: [b[2], b[3]].map(|v| v.abs() / size * cut.side),
         points: std::array::from_fn(|k| at(4 + 2 * k)),
         score,
     }
@@ -270,22 +251,13 @@ fn read_hand(cut: &Cut, answers: &[Vec<f32>]) -> Option<HandPose> {
         landmarks,
         handedness: f64::from(side.first().copied().unwrap_or(0.5)),
         score: f64::from(sure),
+        track: 0,
+        carried: false,
     })
 }
 
 fn sigmoid(v: f32) -> f32 {
     1.0 / (1.0 + (-v).exp())
-}
-
-/// How much of two palms' boxes is shared, 0 to 1.
-fn shared(a: &Palm, b: &Palm) -> f32 {
-    let along = |k: usize| {
-        let low = (a.centre[k] - a.size[k] / 2.0).max(b.centre[k] - b.size[k] / 2.0);
-        let high = (a.centre[k] + a.size[k] / 2.0).min(b.centre[k] + b.size[k] / 2.0);
-        (high - low).max(0.0)
-    };
-    let both = along(0) * along(1);
-    both / (a.size[0] * a.size[1] + b.size[0] * b.size[1] - both).max(1e-6)
 }
 
 /// Where the palm finder looks: two places per cell of a fine grid, six of a coarse one.
@@ -364,7 +336,7 @@ mod tests {
             32,
             |x, _| if x < 32 { [255; 4] } else { [0, 0, 0, 255] },
         );
-        let pixels = Cut::whole(&frame).pixels(&frame, 16);
+        let pixels = Cut::whole((64, 32)).pixels(&frame, 16);
         let at = |x: usize, y: usize| pixels[(y * 16 + x) * 3];
         // Black above and below, the picture across the middle.
         assert_eq!((at(2, 0), at(2, 3), at(2, 12)), (0.0, 0.0, 0.0));
@@ -395,9 +367,9 @@ mod tests {
     #[test]
     fn two_boxes_on_one_palm_are_one_palm() {
         let (a, mut b) = (palm([0.0, -1.0]), palm([0.0, -1.0]));
-        assert!((shared(&a, &b) - 1.0).abs() < 1e-6);
+        assert!((a.shared(&b) - 1.0).abs() < 1e-6);
         b.centre[0] += 60.0;
-        assert!(shared(&a, &b) < 1e-6);
+        assert!(a.shared(&b) < 1e-6);
         assert_eq!(places().len(), 2016);
     }
 }

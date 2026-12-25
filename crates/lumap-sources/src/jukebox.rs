@@ -11,6 +11,7 @@
 //! While someone takes note ([`Jukebox::note`], the recorder does), it also keeps what was
 //! heard and when ([`Heard`]), so a film of the show can be given the same music afterwards.
 
+use crate::audio::delay::LONGEST;
 use crate::audio::mixer::MixedAudioOut;
 use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
 use lumap_core::soundtrack::{Segment, Soundtrack};
@@ -50,6 +51,9 @@ struct Sounding {
     /// Where it said it was the last time it was asked, to tell a song that plays from one
     /// that stands still.
     seen: Option<f64>,
+    /// How far behind the cues it would be heard if its player took no time at all: the
+    /// speaker's part of it, which is not the player's lead.
+    due: f64,
 }
 
 /// A stretch of the music as it was heard in the room: from one start of the music to its
@@ -112,7 +116,13 @@ pub struct Jukebox {
     done: Vec<usize>,
     /// The clock time at which the music's timeline is at zero, while it plays.
     origin: Option<f64>,
+    /// How long the player takes, without the speaker after it ([`Jukebox::set_delay`]).
     lead: f64,
+    /// How much later the room hears a sound than it sees a picture sent at the same moment,
+    /// in seconds; negative when the projector is the slower one.
+    delay: f64,
+    /// A change of `delay` the cues have not taken up yet.
+    owed: f64,
     /// Whether the player is there, once asked.
     able: OnceLock<bool>,
     /// Why the music does not play, when it should.
@@ -142,6 +152,10 @@ pub struct Jukebox {
 
 impl Default for Jukebox {
     fn default() -> Self {
+        // Whether ffplay is there is asked now, aside, so the first song never waits for it.
+        if !cfg!(test) {
+            crate::audio::player_check::ask_early(&crate::video::Tools::from_env());
+        }
         Self::with(Player::System(OnceLock::new()))
     }
 }
@@ -159,6 +173,8 @@ impl Jukebox {
             done: Vec::new(),
             origin: None,
             lead: LEAD,
+            delay: 0.0,
+            owed: 0.0,
             able: OnceLock::new(),
             trouble: None,
             span: None,
@@ -181,6 +197,42 @@ impl Jukebox {
             Player::Given(out) => out,
             Player::System(made) => made.get_or_init(system_player),
         }
+    }
+
+    /// The player, when it has been made: asking it something must not make it.
+    fn made_out(&self) -> Option<&Arc<dyn AudioOut>> {
+        match &self.player {
+            Player::Given(out) => Some(out),
+            Player::System(made) => made.get(),
+        }
+    }
+
+    /// Says how much later the room hears a sound than it sees a picture sent at the same
+    /// moment, in seconds: what the speaker adds after the player, less what the projector adds
+    /// ([`crate::audio::delay::light_waits`]). The player cannot know it. From then on every
+    /// place this jukebox gives is what the room hears while it sees the picture made now, and
+    /// songs are asked for that much earlier. Music that plays is put right at the next
+    /// [`Jukebox::tick`]. At most [`LONGEST`] either way; not-a-number is none.
+    pub fn set_delay(&mut self, seconds: f64) {
+        let delay = if seconds.is_finite() {
+            seconds.clamp(-LONGEST, LONGEST)
+        } else {
+            0.0
+        };
+        let change = delay - self.delay;
+        if change.abs() < 1e-9 {
+            return;
+        }
+        self.delay = delay;
+        self.owed += change;
+        for s in self.sounding.iter_mut().filter(|s| !s.checked) {
+            s.due += change;
+        }
+    }
+
+    /// The delay set with [`Jukebox::set_delay`], in seconds.
+    pub fn delay(&self) -> f64 {
+        self.delay
     }
 
     /// How loud songs play, 0 to 1.
@@ -367,7 +419,10 @@ impl Jukebox {
             && self.sounding.iter().any(|s| s.voice.is_buffering())
     }
 
-    /// Authoritative timeline position reported directly by the newest active voice, if any.
+    /// Authoritative timeline position reported directly by the newest active voice, if any,
+    /// less the speaker's delay ([`Jukebox::set_delay`]). `None` while the first of the music is
+    /// still on its way to the room: told as the beginning, it would have the audio and video
+    /// lock start the timeline too soon, and the cues made to wait a second time.
     #[must_use]
     pub fn authoritative_position(&self) -> Option<f64> {
         if self.origin.is_none() || self.paused.is_some() {
@@ -378,7 +433,18 @@ impl Jukebox {
         if pos + NEAR_END >= leader.segment.end {
             return None;
         }
-        Some((leader.segment.start + pos).max(0.0))
+        let at = leader.segment.start + pos - self.delay;
+        if self.delay > 0.0 && at < 0.0 {
+            return None;
+        }
+        Some(at.max(0.0))
+    }
+
+    /// How far the song that sounds has played on since the last [`Jukebox::tick`], in seconds.
+    /// `None` while the music is held and before any song is heard.
+    #[must_use]
+    pub fn heard_past_last_tick(&self) -> Option<f64> {
+        Some(self.authoritative_position()? - (self.last - self.origin?))
     }
 
     /// Snaps the jukebox timeline origin so `position(now)` equals `audio_pos`.
@@ -417,7 +483,10 @@ impl Jukebox {
     pub fn song_place(&self) -> Option<(usize, f64)> {
         let at = self.last - self.origin?;
         let at = self.paused.unwrap_or(at);
-        let song = self.sounding.iter().rev().find(|s| s.checked)?;
+        // With a late speaker the song coming in plays before the room hears it.
+        let on_its_way = |s: &Sounding| self.delay > 0.0 && at < s.segment.start;
+        let mut songs = self.sounding.iter().rev();
+        let song = songs.find(|s| s.checked && !on_its_way(s))?;
         let into = at - song.segment.start;
         (0.0..song.segment.end)
             .contains(&into)
@@ -457,6 +526,7 @@ impl Jukebox {
         self.origin = None;
         self.paused = None;
         self.soft_paused = false;
+        self.owed = 0.0;
     }
 
     /// Holds the music where it is at clock time `now`. Songs stay as they are when the player
@@ -594,11 +664,11 @@ impl Jukebox {
                     && (seg.fade_in - s.segment.fade_in).abs() < 1e-9
             });
             if let Some(seg) = shifted {
-                let place = (at - seg.start).max(0.0);
-                if s.voice.seek(place) {
+                let (from, due) = asked(at - seg.start, self.delay);
+                if s.voice.seek(from) {
                     claimed.push(seg.track);
                     s.segment = *seg;
-                    (s.checked, s.early, s.seen) = (false, false, None);
+                    (s.checked, s.early, s.seen, s.due) = (false, false, None, due);
                     kept.push(s);
                 }
             }
@@ -671,12 +741,14 @@ impl Jukebox {
         self.close_span();
         self.trouble = None;
         self.done.clear();
+        let delay = self.delay;
         self.sounding.retain_mut(|s| {
             let place = at - s.segment.start;
             let sounds = place >= 0.0 && place < s.segment.end;
-            if sounds && s.voice.seek(place) {
+            let (from, due) = asked(place, delay);
+            if sounds && s.voice.seek(from) {
                 // Heard anew: compared with the cues again when it says where it is.
-                (s.checked, s.early, s.seen) = (false, false, None);
+                (s.checked, s.early, s.seen, s.due) = (false, false, None, due);
                 true
             } else {
                 false
@@ -750,16 +822,34 @@ impl Jukebox {
         }
         self.reap(soundtrack);
         self.start_wanted(soundtrack, &segments, base, t);
+        // What the player found out after the fact: its sound stopped reaching the speakers.
+        // The player has logged it already.
+        if let Some(why) = self.made_out().and_then(|out| out.take_trouble()) {
+            self.trouble = Some(why);
+        }
         let over = segments.last().is_none_or(|s| t >= s.start + s.end);
         if over && self.sounding.is_empty() {
             self.stop();
             return None;
         }
-        let wait = self.first_heard(t).or_else(|| self.drift(t));
+        // A song heard for the first time is compared with the new delay already; a song that
+        // was in step is moved by what the delay changed, however little that is.
+        let owed = std::mem::take(&mut self.owed);
+        let before = self.compared();
+        let mut wait = self.first_heard(t);
+        if wait.is_none() && before > 0 && self.compared() == before && owed.abs() > 1e-9 {
+            wait = Some(owed);
+        }
+        let wait = wait.or_else(|| self.drift(t));
         if let (Some(wait), Some(origin)) = (wait, &mut self.origin) {
             *origin += wait;
         }
         wait
+    }
+
+    /// How many of the sounding songs have been compared with the cues.
+    fn compared(&self) -> usize {
+        self.sounding.iter().filter(|s| s.checked).count()
     }
 
     /// Lets go of the songs that have played out, and says which ended without a sound.
@@ -787,7 +877,8 @@ impl Jukebox {
     /// Starts every song that should sound at `t` on the timeline and does not.
     fn start_wanted(&mut self, soundtrack: &Soundtrack, segments: &[Segment], base: &Path, t: f64) {
         for segment in segments {
-            let wanted = t >= segment.start - self.lead && t < segment.start + segment.end;
+            let lead = self.lead + self.delay;
+            let wanted = t >= segment.start - lead && t < segment.start + segment.end;
             let known = self.done.contains(&segment.track)
                 || self
                     .sounding
@@ -800,15 +891,17 @@ impl Jukebox {
                 continue;
             };
             let level = self.level();
+            let (from, due) = asked(t - segment.start, self.delay);
             let play = Play {
-                from: (t - segment.start).max(0.0),
+                from,
                 end: segment.end,
                 fade_in: segment.fade_in,
                 fade_out: segment.fade_out,
                 looping: false,
                 volume: level,
             };
-            let started = self.out().start(&crate::resolve(&track.path, base), &play);
+            let started = crate::local_path::check_song(&track.path)
+                .and_then(|()| self.out().start(&crate::resolve(&track.path, base), &play));
             match started {
                 Ok(voice) => self.sounding.push(Sounding {
                     segment: *segment,
@@ -817,6 +910,7 @@ impl Jukebox {
                     early: t < segment.start,
                     volume: level,
                     seen: None,
+                    due,
                 }),
                 Err(why) => {
                     log::warn!("soundtrack: {why}");
@@ -831,6 +925,7 @@ impl Jukebox {
     /// The first time a song says where it is, compares it with where the cues are: how far
     /// the sound is behind them, when that is more than a player's unevenness.
     fn first_heard(&mut self, t: f64) -> Option<f64> {
+        let longest = LONGEST_LEAD + self.delay.abs();
         let mut wait = None;
         for s in &mut self.sounding {
             if s.checked {
@@ -841,11 +936,12 @@ impl Jukebox {
             };
             s.checked = true;
             s.seen = Some(position);
-            let behind = t - (s.segment.start + position);
-            if !s.early && (0.0..=LONGEST_LEAD).contains(&behind) {
-                self.lead = behind;
+            let behind = t - (s.segment.start + position - self.delay);
+            let took = behind - s.due;
+            if !s.early && (0.0..=LONGEST_LEAD).contains(&took) {
+                self.lead = took;
             }
-            if behind.abs() > IN_STEP && behind.abs() <= LONGEST_LEAD && wait.is_none() {
+            if behind.abs() > IN_STEP && behind.abs() <= longest && wait.is_none() {
                 wait = Some(behind);
             }
         }
@@ -864,7 +960,7 @@ impl Jukebox {
         if !moved || position + NEAR_END >= leader.segment.end {
             return None;
         }
-        let behind = t - (leader.segment.start + position);
+        let behind = t - (leader.segment.start + position - self.delay);
         let threshold = if self.strict_sync {
             STRICT_DRIFT
         } else {
@@ -872,6 +968,15 @@ impl Jukebox {
         };
         (behind.abs() > threshold && behind.abs() <= LONGEST_LEAD).then_some(behind)
     }
+}
+
+/// Where in its file a song is asked for when the cues are `place` seconds into it, and how far
+/// behind them it is then due to be heard with the `delay` of [`Jukebox::set_delay`]. A late
+/// speaker makes the cues wait, so nothing of the song is skipped; a projector later than the
+/// sound shows the picture of a moment ago, so the song starts from there.
+fn asked(place: f64, delay: f64) -> (f64, f64) {
+    let from = (place + delay.min(0.0)).max(0.0);
+    (from, place - from + delay)
 }
 
 #[cfg(test)]

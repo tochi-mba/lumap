@@ -88,7 +88,8 @@ pub struct AimSession {
     asked: Option<Instant>,
     began: Option<Instant>,
     got_it_since: Option<Instant>,
-    last_draw: Option<(i32, u64)>,
+    /// The shade, the answer and whether the wall was left bare of it when last drawn.
+    last_draw: Option<(i32, u64, bool)>,
     level: u8,
     watching: Vec<AimWatching>,
     open_before: Vec<String>,
@@ -216,11 +217,23 @@ impl AimSession {
         self.sync_status(now);
 
         let primary_guide = &self.status.primary;
-        if self.last_draw != Some((shade, self.status.change_seq)) {
-            self.last_draw = Some((shade, self.status.change_seq));
-            let overlay = primary_guide.kind != AimKind::Searching;
+        // The words are the first camera's, so it says when they have to go.
+        let bare = self
+            .watching
+            .first()
+            .is_some_and(|w| w.judge.wants_bare_wall());
+        let drawing = (shade, self.status.change_seq, bare);
+        if self.last_draw != Some(drawing) {
+            let redrawn = self
+                .last_draw
+                .is_some_and(|(_, seq, was_bare)| (seq, was_bare) != (drawing.1, bare));
+            self.last_draw = Some(drawing);
+            let overlay = primary_guide.kind != AimKind::Searching && !bare;
             for w in &mut self.watching {
                 w.judge.set_overlay_active(overlay);
+                if redrawn {
+                    w.judge.redrawn(at);
+                }
             }
             show_aim(
                 editor,
@@ -369,6 +382,7 @@ impl AimSession {
                 size: w.size,
                 shown_on: output.clone(),
                 still: w.judge.still().spots,
+                light: super::light_px(&said, w.size),
                 camera: w.key.clone(),
                 projector: id.to_string(),
             });
@@ -434,9 +448,10 @@ impl AimWatching {
                     if let Some(g) = res.guide {
                         self.guide = g;
                     }
-                    // Preserve any frames pushed on the main thread while the worker ran by
-                    // carrying over only the worker's verdict judgement.
-                    let _ = res.judge;
+                    // What it learned, the camera's delay first of all: without it every look
+                    // would be the slow first one again. The pictures added here while it
+                    // worked stay.
+                    self.judge.learn(res.judge);
                 }
                 Err(TryRecvError::Empty) => {
                     self.thinking = Some(rx);
@@ -576,9 +591,13 @@ impl Editor {
         &mut self,
         cameras: Vec<String>,
         projectors: &[String],
-        open_before: Vec<String>,
+        mut open_before: Vec<String>,
         now: Instant,
     ) {
+        // A Set up tool gives the wall back first, and the window that was opened for it.
+        if self.exit_tool_stage() {
+            open_before.retain(|o| self.open_outputs.contains(o));
+        }
         let outputs = self.project.outputs.clone();
         self.sightings
             .start_aim(open_before, projectors, cameras, &outputs, now);

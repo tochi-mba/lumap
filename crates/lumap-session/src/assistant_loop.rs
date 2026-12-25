@@ -4,11 +4,15 @@
 //! [`super::assistant_anthropic::AnthropicClient`], tests use [`FakeModelClient`].
 
 use super::assistant::{AssistantEvent, DiffLine, GhostShape};
+use super::assistant_request_size as request_size;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
 pub use super::assistant_eval::{run_eval_suite, FakeModelClient, FakeToolExecutor};
+pub use super::assistant_prices::{
+    estimate_cost_usd, estimate_cost_usd_detailed, model_price, price_per_million, ModelPrice,
+};
 
 /// Embedded canonical show-making skill used to generate and verify the assistant prompt.
 pub const SKILL_MD: &str = include_str!("../../../.claude/skills/lumap-show/SKILL.md");
@@ -117,6 +121,9 @@ pub struct LoopConfig {
     pub read_only: bool,
     /// Optional `<show>.assistant/notes.md` path (also inferred from project path when passed).
     pub notes_file: Option<PathBuf>,
+    /// The settings folder keeping the hashes of the notes this computer wrote (see
+    /// [`super::assistant_notes`]); `None` trusts no notes file.
+    pub notes_book: Option<PathBuf>,
     /// Optional override for maximum turns per run (`None` uses `effort.max_turns()`).
     pub max_turns: Option<usize>,
     /// Optional override for per-turn output token ceiling (`None` uses `MAX_TOKENS`).
@@ -136,6 +143,7 @@ impl Default for LoopConfig {
             allow_photos: false,
             read_only: false,
             notes_file: None,
+            notes_book: None,
             max_turns: None,
             max_tokens: None,
             system_prompt: None,
@@ -172,9 +180,11 @@ fn extract_section(skill_md: &str, start_heading: &str, stop_marker: &str) -> St
     tail[..end].trim().to_string()
 }
 
-/// Builds a compact system prompt directly from `.claude/skills/lumap-show/SKILL.md`.
+/// Builds a compact system prompt directly from `.claude/skills/lumap-show/SKILL.md`. Saved
+/// show notes never go here: they are data, sent in the person's turn (see
+/// [`super::assistant_notes`]).
 #[must_use]
-pub fn build_system_prompt(skill_md: &str, mode: PromptMode, notes: &str) -> String {
+pub fn build_system_prompt(skill_md: &str, mode: PromptMode) -> String {
     let digest = fnv1a_64(skill_md.as_bytes());
     let checklist = extract_section(
         skill_md,
@@ -193,22 +203,16 @@ pub fn build_system_prompt(skill_md: &str, mode: PromptMode, notes: &str) -> Str
         }
         PromptMode::Eval => "Mode: eval - deterministic offline verification suite.",
     };
-    let mut out = format!(
+    format!(
         "{PROMPT_MARKER}\n<!-- skill-digest: {digest:016x} -->\n\
          You are Lumap Co-Pilot, the projection-mapping assistant inside the lumap editor.\n\
          You act only through your tools: `lumap_query` reads the show, `lumap_command` runs one \
          command on the same command bus the editor, the lab and the phone use. Every change is \
          previewed to the person, who approves or denies it; a denied step is final. Where the \
          checklist below names `lq.py` steps, use the matching tool or ask the person to do it.\n\
-         {mode_guidance}\n\n{checklist}\n"
-    );
-    let trimmed_notes = notes.trim();
-    if !trimmed_notes.is_empty() {
-        out.push_str("\n## Show Notes\n");
-        out.push_str(trimmed_notes);
-        out.push('\n');
-    }
-    out
+         {notes}\n{mode_guidance}\n\n{checklist}\n",
+        notes = super::assistant_notes::SYSTEM_SENTENCE
+    )
 }
 
 /// Verifies that `prompt` matches the current `skill_md` (digest, checklist, and safety rules).
@@ -235,58 +239,6 @@ pub fn check_prompt_sync(skill_md: &str, prompt: &str) -> Result<(), Vec<String>
     } else {
         Err(errors)
     }
-}
-
-/// USD per million (input, output) tokens for a Claude model id (first-party API rates).
-#[must_use]
-pub fn price_per_million(model: &str) -> (f64, f64) {
-    let m = model.to_ascii_lowercase();
-    if m.contains("fable-5-2") || m.contains("mythos-5-2") {
-        (8.0, 40.0)
-    } else if m.contains("fable") || m.contains("mythos") {
-        (10.0, 50.0)
-    } else if m.contains("opus-5-5") {
-        (4.0, 20.0)
-    } else if m.contains("opus-4-1") || m.contains("opus-4-0") || m.ends_with("opus-4") {
-        (15.0, 75.0)
-    } else if m.contains("opus") {
-        (5.0, 25.0)
-    } else if m.contains("haiku-5") {
-        (0.10, 0.50)
-    } else if m.contains("haiku") {
-        (1.0, 5.0)
-    } else if m.contains("sonnet-5") {
-        (2.0, 10.0)
-    } else {
-        (3.0, 15.0)
-    }
-}
-
-/// Prompt-cache write multiplier over uncached input tokens (ephemeral cache creation).
-pub const CACHE_WRITE_MULTIPLIER: f64 = 1.25;
-/// Prompt-cache read multiplier over uncached input tokens (one twentieth of full input price).
-pub const CACHE_READ_MULTIPLIER: f64 = 0.05;
-
-/// Estimates USD API cost from detailed token counts (uncached input, cache write, cache read, output).
-#[must_use]
-pub fn estimate_cost_usd_detailed(
-    model: &str,
-    input_tokens: u64,
-    cache_creation_input_tokens: u64,
-    cache_read_input_tokens: u64,
-    output_tokens: u64,
-) -> f64 {
-    let (in_per_m, out_per_m) = price_per_million(model);
-    let weighted_in = input_tokens as f64
-        + cache_creation_input_tokens as f64 * CACHE_WRITE_MULTIPLIER
-        + cache_read_input_tokens as f64 * CACHE_READ_MULTIPLIER;
-    (weighted_in * in_per_m + output_tokens as f64 * out_per_m) / 1_000_000.0
-}
-
-/// Estimates USD API cost from token counts for Anthropic Claude models.
-#[must_use]
-pub fn estimate_cost_usd(model: &str, input_tokens: u64, output_tokens: u64) -> f64 {
-    estimate_cost_usd_detailed(model, input_tokens, 0, 0, output_tokens)
 }
 
 /// Base64 encoder for PNG attachments without pulling extra crate dependencies.
@@ -472,6 +424,16 @@ pub trait ModelClient {
         messages: &[TurnMessage],
         tools: &[Value],
     ) -> Result<ModelTurn, String>;
+
+    /// Hands the client the run's stop flag: once it is set, a request in flight ends (the
+    /// connection is closed) instead of streaming on. Clients that cannot stop ignore it.
+    fn set_cancel(&mut self, _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) {}
+
+    /// What the last failed or stopped [`Self::step`] was billed before it ended (its tokens
+    /// so far), taken once, so a stopped turn's cost is still counted.
+    fn take_spent(&mut self) -> Option<ModelTurn> {
+        None
+    }
 }
 
 /// What a tool call would do, shown on its approval card before it runs.
@@ -529,7 +491,7 @@ pub struct LoopOutcome {
 pub fn save_note_tool() -> Value {
     json!({
         "name": "save_note",
-        "description": "Remember one short fact about this show for next time (stored in <show>.assistant/notes.md).",
+        "description": "Remember one short fact about this show for next time (stored in <show>.assistant/notes.md). The person approves each note; at most 280 characters; refused while the show is live.",
         "input_schema": {
             "type": "object",
             "properties": {"note": {"type": "string", "description": "One sentence."}},
@@ -617,13 +579,30 @@ impl AgentLoop {
         if mode == PromptMode::Companion {
             return super::assistant_companion::companion_system_prompt("Companion", true);
         }
-        let notes = self
-            .config
-            .notes_file
-            .as_deref()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .unwrap_or_default();
-        build_system_prompt(SKILL_MD, mode, &notes)
+        build_system_prompt(SKILL_MD, mode)
+    }
+
+    /// The saved show notes as a user turn of data, when this computer wrote them; notes it did
+    /// not write are left out and said so once in the run's steps.
+    fn notes_turn(&self, mode: PromptMode, t: &mut Tally<'_>) -> Option<TurnMessage> {
+        use super::assistant_notes::{as_user_turn, read, Notes, FOREIGN_SENTENCE};
+        if self.config.system_prompt.is_some() || mode == PromptMode::Companion {
+            return None;
+        }
+        match read(
+            self.config.notes_file.as_deref(),
+            self.config.notes_book.as_deref(),
+        ) {
+            Notes::None => None,
+            Notes::Mine(text) => Some(TurnMessage::user(&as_user_turn(&text))),
+            Notes::Foreign => {
+                t.emit(AssistantEvent::Step {
+                    title: "Show notes ignored".into(),
+                    detail: FOREIGN_SENTENCE.into(),
+                });
+                None
+            }
+        }
     }
 
     /// Runs the multi-turn loop until `EndTurn`, turn limit, error, or budget exceeded, handing
@@ -647,8 +626,6 @@ impl AgentLoop {
         if mode != PromptMode::Companion {
             tools.push(save_note_tool());
         }
-        let mut messages = self.config.history.clone();
-        messages.push(TurnMessage::user(user_prompt));
         let mut t = Tally {
             events: Vec::new(),
             sink: on_event,
@@ -657,36 +634,49 @@ impl AgentLoop {
             total_cache_read: 0,
             total_out: 0,
         };
+        let mut messages = self.config.history.clone();
+        messages.extend(self.notes_turn(mode, &mut t));
+        messages.push(TurnMessage::user(user_prompt));
         let mut final_text = String::new();
         let max_turns = self.config.effective_max_turns();
 
+        let mut cost = 0.0;
+        let mut sized = self.config.clone();
         for turn_idx in 0..max_turns {
-            let turn = match client.step(&system_prompt, &self.config, &messages, &tools) {
+            // The budget is checked before a request is sent, never after: an answer already
+            // paid for is always shown, and the request that would go over is the one refused.
+            if cost >= self.config.max_budget_usd {
+                let msg = budget_sentence(mode, cost, self.config.max_budget_usd);
+                t.emit(AssistantEvent::Error(msg.clone()));
+                return self.outcome(msg, turn_idx, true, t);
+            }
+            // And the request is sized so that even its worst case fits what is left.
+            match self.size_request(mode, cost, &system_prompt, &messages, &tools) {
+                Ok(max_tokens) => sized.max_tokens = Some(max_tokens),
+                Err(msg) => {
+                    t.emit(AssistantEvent::Error(msg.clone()));
+                    return self.outcome(msg, turn_idx, true, t);
+                }
+            }
+            let turn = match client.step(&system_prompt, &sized, &messages, &tools) {
                 Ok(turn) => turn,
                 Err(e) => {
+                    // A stopped or broken turn was still billed for what streamed before it
+                    // ended: count it before saying why the run ended.
+                    if let Some(spent) = client.take_spent() {
+                        t.record_turn(&self.config.model, &spent);
+                    }
                     t.emit(AssistantEvent::Error(e.clone()));
                     return self.outcome(e, turn_idx, false, t);
                 }
             };
-            let cost = t.record_turn(&self.config.model, &turn);
+            cost = t.record_turn(&self.config.model, &turn);
             if !turn.text.is_empty() {
                 final_text.clone_from(&turn.text);
                 t.emit(AssistantEvent::Step {
                     title: format!("Turn {}", turn_idx + 1),
                     detail: turn.text.clone(),
                 });
-            }
-            if cost > self.config.max_budget_usd {
-                let msg = if mode == PromptMode::Companion {
-                    "I have reached today's Claude spending limit. Raise it in Settings or try again tomorrow.".to_string()
-                } else {
-                    format!(
-                        "Budget limit reached (${cost:.4} > ${:.4}).",
-                        self.config.max_budget_usd
-                    )
-                };
-                t.emit(AssistantEvent::Error(msg.clone()));
-                return self.outcome(msg, turn_idx + 1, true, t);
             }
             if turn.stop_reason == StopReason::Refusal {
                 let msg = "Claude declined this request.".to_string();
@@ -725,6 +715,34 @@ impl AgentLoop {
         let limit_msg = format!("Reached turn limit ({max_turns}) without finishing.");
         t.emit(AssistantEvent::Error(limit_msg.clone()));
         self.outcome(limit_msg, max_turns, false, t)
+    }
+
+    /// The `max_tokens` for the next request, with `cost` spent so far, so that its worst case
+    /// fits what is left of the budget (see `assistant_request_size`); why it is not sent
+    /// otherwise.
+    fn size_request(
+        &self,
+        mode: PromptMode,
+        cost: f64,
+        system_prompt: &str,
+        messages: &[TurnMessage],
+        tools: &[Value],
+    ) -> Result<u32, String> {
+        let left = self.config.max_budget_usd - cost;
+        let input = request_size::input_tokens(system_prompt, messages, tools);
+        let configured = self
+            .config
+            .max_tokens
+            .unwrap_or(super::assistant_anthropic::MAX_TOKENS);
+        request_size::sized_max_tokens(&self.config.model, configured, input, left).ok_or_else(
+            || {
+                if mode == PromptMode::Companion {
+                    budget_sentence(mode, cost, self.config.max_budget_usd)
+                } else {
+                    request_size::too_little_sentence(left)
+                }
+            },
+        )
     }
 
     fn outcome(&self, text: String, turns: usize, over: bool, t: Tally<'_>) -> LoopOutcome {
@@ -771,12 +789,8 @@ impl AgentLoop {
                 call.name
             ));
         }
-        if call.name == "save_note" {
-            let note = call.input["note"].as_str().unwrap_or("");
-            let reply = persist_note_direct(self.config.notes_file.as_deref(), note);
-            return TurnMessage::tool_result(&call.id, reply, false, Vec::new());
-        }
-        if self.config.read_only && executor.is_mutating(call) {
+        let is_note = call.name == "save_note";
+        if self.config.read_only && (is_note || executor.is_mutating(call)) {
             let denied = format!(
                 "Blocked tool {:?}: the show is live, so the Co-Pilot is read-only.",
                 call.name
@@ -786,6 +800,9 @@ impl AgentLoop {
                 detail: denied.clone(),
             });
             return refuse(denied);
+        }
+        if is_note {
+            return self.answer_save_note(call, approve_fn, t);
         }
         let preview = executor.preview(call);
         if let Some(why) = preview.refused {
@@ -823,31 +840,63 @@ impl AgentLoop {
         }
         TurnMessage::tool_result(&call.id, content, res.is_error, attachments)
     }
-}
 
-fn persist_note_direct(notes_file: Option<&std::path::Path>, note: &str) -> String {
-    let Some(path) = notes_file else {
-        return "Skipped save_note: no show notes path configured.".to_string();
-    };
-    let trimmed = note.trim();
-    if trimmed.is_empty() {
-        return "Skipped save_note: empty note.".to_string();
-    }
-    if let Some(parent) = path.parent() {
-        if let Err(e) = std::fs::create_dir_all(parent) {
-            return format!("Failed to create notes dir: {e}");
+    /// `save_note`: asked like any other change, then appended to the show's notes and kept as
+    /// written by this computer.
+    fn answer_save_note<A>(
+        &self,
+        call: &ToolCall,
+        approve_fn: &mut A,
+        t: &mut Tally<'_>,
+    ) -> TurnMessage
+    where
+        A: FnMut(&str, &str, bool) -> bool,
+    {
+        use super::assistant_notes::{append, tidy};
+        let refuse = |msg: String| TurnMessage::tool_result(&call.id, msg, true, Vec::new());
+        let Some(file) = self.config.notes_file.as_deref() else {
+            return refuse(
+                "Skipped save_note: save the show first so notes can be kept beside it.".into(),
+            );
+        };
+        let note = match tidy(call.input["note"].as_str().unwrap_or("")) {
+            Ok(note) => note,
+            Err(why) => return refuse(why),
+        };
+        let summary = format!("Remember for next time: {note}");
+        t.emit(AssistantEvent::ApprovalNeeded {
+            id: call.id.clone(),
+            action: call.name.clone(),
+            summary: summary.clone(),
+            uses_photo: false,
+            diff: Vec::new(),
+            ghost: Vec::new(),
+        });
+        if !approve_fn(&call.name, &summary, false) {
+            return refuse(format!(
+                "The person denied {:?}. Do not retry it.",
+                call.name
+            ));
+        }
+        match append(file, &note, self.config.notes_book.as_deref()) {
+            Ok(()) => TurnMessage::tool_result(
+                &call.id,
+                format!("Saved the note to {}", file.display()),
+                false,
+                Vec::new(),
+            ),
+            Err(why) => refuse(why),
         }
     }
-    let mut existing = std::fs::read_to_string(path).unwrap_or_default();
-    if !existing.is_empty() && !existing.ends_with('\n') {
-        existing.push('\n');
-    }
-    existing.push_str("- ");
-    existing.push_str(trimmed);
-    existing.push('\n');
-    match std::fs::write(path, existing) {
-        Ok(()) => format!("Saved note to {}", path.display()),
-        Err(e) => format!("Failed to save note: {e}"),
+}
+
+/// Why a run stopped before its next request: the companion's day limit, or a run's budget.
+fn budget_sentence(mode: PromptMode, cost: f64, budget: f64) -> String {
+    if mode == PromptMode::Companion {
+        "I have reached today's Claude spending limit. Raise it in Settings or try again tomorrow."
+            .to_string()
+    } else {
+        format!("Budget limit reached (${cost:.4} of ${budget:.4} spent), so I stopped before asking Claude again.")
     }
 }
 

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 /// The editor on Perform with a show called Dream whose one song has been listened to (six
 /// bars of two seconds: quiet, loud, loud, quiet, loud, quiet), and one take of it in a folder
 /// of the test's own, recorded while that song played from 2.3 s into the film.
-fn studio() -> (
+pub(super) fn studio() -> (
     Harness<'static, LumapApp>,
     FakeEncoders,
     tempfile::TempDir,
@@ -38,6 +38,7 @@ fn studio() -> (
         bpm: 120.0,
         bars: vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
         energy: vec![0.1, 0.8, 0.9, 0.2, 0.7, 0.1],
+        ..Default::default()
     });
     let film = dir.path().join("Dream - take 01.mp4");
     std::fs::write(&film, b"film").unwrap();
@@ -73,12 +74,30 @@ fn studio() -> (
     (h, fake, dir, film)
 }
 
-/// Runs frames until the cut under way is over, for up to ten seconds: it is made on a thread
-/// of its own.
+/// Runs frames until the cut under way is over and the takes have been listed again with it,
+/// for up to ten seconds: the cut is made on a thread of its own, and its end starts another
+/// that reads the recording folders (`tick_cut`), whose list the panel shows only once it has
+/// returned.
 fn until_made(h: &mut Harness<'static, LumapApp>) {
     let deadline = Instant::now() + Duration::from_secs(10);
-    while h.state().panels.cut.busy() || h.state().montage.is_some() {
+    while h.state().panels.cut.busy()
+        || h.state().beat_cut.montage.is_some()
+        || h.state().beat_cut.scanning()
+    {
         assert!(Instant::now() < deadline, "the cut never ended");
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    settle(h);
+}
+
+/// Runs frames until the thread that reads the recording folders has returned and its takes
+/// are listed, for up to ten seconds.
+pub(super) fn until_listed(h: &mut Harness<'static, LumapApp>) {
+    settle(h);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while h.state().beat_cut.scanning() {
+        assert!(Instant::now() < deadline, "the takes were never listed");
         std::thread::sleep(Duration::from_millis(5));
         h.run_steps(1);
     }
@@ -89,7 +108,7 @@ fn until_made(h: &mut Harness<'static, LumapApp>) {
 fn a_take_is_listed_planned_over_the_bars_and_cut_to_the_beat() {
     let (mut h, fake, dir, film) = studio();
     click(&mut h, HEADER);
-    settle(&mut h);
+    until_listed(&mut h);
     // The take is found and chosen; with one camera its film is the wide one.
     // (The take's name is the Take menu's value, not a label; its camera row shows it was found.)
     assert!(h.query_by_role_and_label(Role::ComboBox, "Take").is_some());
@@ -131,7 +150,7 @@ fn a_take_is_listed_planned_over_the_bars_and_cut_to_the_beat() {
 fn a_cut_under_way_can_be_cancelled_and_leaves_nothing() {
     let (mut h, fake, dir, _) = studio();
     click(&mut h, HEADER);
-    settle(&mut h);
+    until_listed(&mut h);
     fake.cut_stalls(true);
     click(&mut h, MAKE);
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -168,7 +187,7 @@ fn a_take_is_deleted_only_after_the_dialog_is_confirmed() {
     use crate::editor::panels::steps::{music_menus, record_cut};
     let (mut h, _fake, dir, film) = studio();
     click(&mut h, HEADER);
-    settle(&mut h);
+    until_listed(&mut h);
     let line = record_cut::film_label(&film);
     let open_menu = |h: &mut Harness<'static, LumapApp>| {
         h.get_by_label(&line).scroll_to_me();
@@ -195,7 +214,8 @@ fn a_take_is_deleted_only_after_the_dialog_is_confirmed() {
     // Confirmed, the film and its beat map go and the takes list is read again.
     open_menu(&mut h);
     click(&mut h, confirm_delete::DELETE);
-    settle(&mut h);
+    // The files are removed, and the takes listed again, on the thread that reads the folders.
+    until_listed(&mut h);
     assert!(!film.is_file());
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     assert!(h.state().panels.cut.takes.is_empty());
@@ -227,7 +247,7 @@ fn the_wide_camera_of_a_two_camera_take_is_chosen_and_each_camera_is_cut_at_its_
     .write(&side)
     .unwrap();
     click(&mut h, HEADER);
-    settle(&mut h);
+    until_listed(&mut h);
     // Each camera with its tick and how it lines up.
     assert!(h.query_by_label("Wide: main").is_some());
     assert!(h.query_by_label("Wide: Side").is_some());

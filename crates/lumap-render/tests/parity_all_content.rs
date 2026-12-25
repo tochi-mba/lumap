@@ -8,7 +8,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::looks::LOOKS;
 use lumap_core::optics::{BlurField, RoomOptics};
 use lumap_core::project::{
-    BlendMode, ColorAdjust, Crop, GeneratorCategory, GeneratorKind, Output, Project, Source,
+    BlendMode, ColorAdjust, Crop, Fit, GeneratorCategory, GeneratorKind, Output, Project, Source,
     SourceKind, Surface,
 };
 use lumap_core::warp::{Quad, WarpKind};
@@ -55,6 +55,7 @@ fn single_surface_project(source: Source) -> Project {
         placement: None,
         overlay: None,
         scan: None,
+        display: None,
     });
     let sid = source.id.clone();
     project.sources.push(source);
@@ -69,6 +70,7 @@ fn single_surface_project(source: Source) -> Project {
         source_quad: None,
         blend_mode: BlendMode::Normal,
         crop: Crop::default(),
+        fit: Fit::default(),
         warp: WarpKind::Quad(Quad {
             corners: [
                 Vec2::new(0.08, 0.08),
@@ -84,6 +86,7 @@ fn single_surface_project(source: Source) -> Project {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
     project
 }
@@ -149,6 +152,8 @@ fn all_21_scenes_and_7_illusions_render_nonblank_and_match_gpu() {
                 color: [1.0, 1.0, 1.0, 1.0],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         let a = render_soft_and_optional_gpu(&project, 96, 54, gpu.as_mut());

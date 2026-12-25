@@ -3,7 +3,8 @@
 //! + Save current room as moment, and a calm 3-step starter for new shows.
 
 use super::{countdown_settings, title, CueDrag};
-use crate::editor::panels::steps::cue_menu;
+use crate::editor::panels::missing::{self, Step};
+use crate::editor::panels::steps::{beat_strip, cue_menu};
 use crate::editor::panels::{draft_field, Actions, PanelState};
 use crate::editor::Editor;
 use crate::theme::icons::{paint_icon, Icon};
@@ -44,7 +45,8 @@ pub fn transition_label(fade_seconds: f64) -> String {
     }
 }
 
-/// Plain-English timing pill text for moment `i`.
+/// Plain-English timing pill text for moment `i`, which starts `at` seconds into the show. On a
+/// show made on a song it is when the moment starts and the part of the song it is on.
 #[must_use]
 pub fn timing_label(editor: &Editor, i: usize, at: Option<f64>) -> String {
     let cues = &editor.project.cues;
@@ -56,14 +58,27 @@ pub fn timing_label(editor: &Editor, i: usize, at: Option<f64>) -> String {
     }
     let has_music = !editor.project.soundtrack.is_empty();
     let has_next_part = part_after(cues, i).is_some();
-    if has_music && is_made(&cue.id) && at.is_some() && has_next_part {
-        return "Until next song part".to_string();
+    if let Some(at) = at.filter(|_| has_music && is_made(&cue.id) && has_next_part) {
+        // A moment starts on the bar nearest its part, which can be a little before the part
+        // does: the part it is on is the one half way through it.
+        let middle = at + editor.cue_wait(i).unwrap_or(0.0) / 2.0;
+        let start = clock(at);
+        return match beat_strip::part_name_at(editor, middle) {
+            Some(part) => format!("At {start} - {part}"),
+            None => format!("At {start}"),
+        };
     }
     match editor.cue_wait(i) {
         Some(wait) if (wait - wait.round()).abs() < 0.05 => format!("Stay for {wait:.0} s"),
         Some(wait) => format!("Stay for {wait:.1} s"),
         None => "Wait for my click".to_string(),
     }
+}
+
+/// `m:ss.t` for a number of seconds: the pill's time to a tenth, for its hover text.
+fn clock_to_a_tenth(seconds: f64) -> String {
+    let tenths = (seconds.max(0.0) * 10.0).round() as u64;
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
 }
 
 /// Renders Perform's Storyboard view.
@@ -159,7 +174,7 @@ fn starter_card(
                 {
                     actions.add_songs = true;
                 }
-                let can_make = !editor.maker.busy() && !editor.project.surfaces.is_empty();
+                let can_make = !editor.maker.making() && !editor.project.surfaces.is_empty();
                 let secs = if editor.project.soundtrack.is_empty() || !state.show_to_music {
                     state.show_minutes * 60.0
                 } else {
@@ -171,12 +186,20 @@ fn starter_card(
                         egui::Button::new("Quick-make from song").min_size(egui::vec2(0.0, TARGET)),
                     )
                     .on_hover_text("Generate a complete storyboard with looks and beat flashes")
-                    .on_disabled_hover_text("Add at least one surface in Design first")
+                    .on_disabled_hover_text(if editor.maker.busy() {
+                        "lumap is making the show now."
+                    } else {
+                        "Add at least one surface in Design first"
+                    })
                     .clicked()
                 {
                     editor.make_show(secs);
                 }
             });
+            if editor.project.surfaces.is_empty() {
+                let step = Step::for_surface(editor);
+                missing::row(ui, editor, step, "make a show for it", Vec::new());
+            }
             ui.add_space(4.0);
             ui.label(
                 RichText::new(
@@ -358,6 +381,12 @@ fn moment_card(
         frame.response.scroll_to_me(Some(egui::Align::Center));
         state.cue_scrolled = Some(i);
     }
+    // The song strip is dragged over this moment: its card comes into view as it passes.
+    let peek = beat_strip::peek_id();
+    if ui.data(|d| d.get_temp::<usize>(peek)) == Some(i) {
+        frame.response.scroll_to_me(Some(egui::Align::Center));
+        ui.data_mut(|d| d.remove::<usize>(peek));
+    }
     if !locked {
         handle_card_dnd(ui, editor, frame.response.rect, i);
     }
@@ -437,7 +466,7 @@ fn timing_pill(ui: &mut egui::Ui, editor: &mut Editor, c: &CardInfo<'_>) {
         PillTone::Neutral
     };
     let hover = match c.at {
-        Some(t) => format!("Starts at {} - click to change timing", clock(t)),
+        Some(t) => format!("Starts at {} - click to change timing", clock_to_a_tenth(t)),
         None => "Click to choose when the next moment begins".to_string(),
     };
     if c.locked {
@@ -832,154 +861,5 @@ fn surface_cue_color(project: &Project, cue: &Cue, surf: &Surface) -> Color32 {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::editor::ui_tests::app;
-    use crate::editor::LumapApp;
-    use egui_kittest::kittest::{NodeT as _, Queryable};
-    use egui_kittest::Harness;
-    use lumap_core::project::demo_project;
-
-    fn settle(h: &mut Harness<'static, LumapApp>) {
-        h.run_steps(4);
-    }
-
-    fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
-        h.get_by_label(label).scroll_to_me();
-        settle(h);
-        h.get_by_label(label).click();
-        settle(h);
-    }
-
-    fn perform_harness(editor: Editor) -> Harness<'static, LumapApp> {
-        let mut h = Harness::builder()
-            .with_size(egui::Vec2::new(1400.0, 900.0))
-            .build_ui_state(|ui, a: &mut LumapApp| a.frame(ui), app(editor));
-        crate::theme::apply(&h.ctx);
-        settle(&mut h);
-        click(&mut h, "Perform");
-        h
-    }
-
-    #[test]
-    fn plain_english_transition_and_timing_labels_match_presets() {
-        assert_eq!(transition_label(0.0), "Snap on the beat");
-        assert_eq!(transition_label(0.15), "Flash blackout");
-        assert_eq!(transition_label(1.0), "Smooth fade (1 s)");
-        assert_eq!(transition_label(3.0), "Slow melt (3 s)");
-        assert_eq!(transition_label(5.0), "Smooth fade (5.0 s)");
-
-        let mut e = Editor::new(demo_project(), None);
-        e.store_moment();
-        assert_eq!(timing_label(&e, 0, None), "Wait for my click");
-        assert!(e.set_cue_stay_seconds(0, 10.0));
-        assert_eq!(timing_label(&e, 0, Some(0.0)), "Stay for 10 s");
-    }
-
-    #[test]
-    fn storyboard_starter_captures_moments_presets_remixes_and_switches_views() {
-        let mut h = perform_harness(Editor::new(demo_project(), None));
-        assert!(h.query_by_label("Storyboard").is_some());
-        assert!(h.query_by_label("Cue list").is_some());
-        assert!(h.query_by_label("Start your show in 3 steps").is_some());
-
-        click(&mut h, "Preview in Practice Wall");
-        assert!(h.state().wall_sim.open);
-        h.state_mut().wall_sim.open = false;
-        settle(&mut h);
-
-        click(&mut h, SAVE_MOMENT_CTA);
-        assert_eq!(h.state().editor.project.cues.len(), 1);
-        assert_eq!(h.state().editor.project.cues[0].name, "Moment 1");
-        assert!(h.query_by_label("Room preview for Moment 1").is_some());
-        assert!(h.query_by_label("Start your show in 3 steps").is_some());
-
-        click(&mut h, SAVE_MOMENT_CTA);
-        assert_eq!(h.state().editor.project.cues.len(), 2);
-        assert!(h.query_by_label("Start your show in 3 steps").is_none());
-
-        let before = h.state().editor.project.cues[0].values.clone();
-        click(&mut h, "Remix look for Moment 1");
-        assert_ne!(h.state().editor.project.cues[0].values, before);
-
-        click(&mut h, "Timing for Moment 1: Wait for my click");
-        click(&mut h, "Stay for 10 s");
-        assert!(h
-            .query_by_label("Timing for Moment 1: Stay for 10 s")
-            .is_some());
-
-        click(&mut h, "Transition for Moment 1: Smooth fade (1 s)");
-        click(&mut h, "Snap on the beat");
-        assert!(
-            h.state().editor.project.cues[0].fade_seconds.abs() < 1e-9,
-            "transition preset sets fade"
-        );
-
-        click(&mut h, "Duplicate Moment 1");
-        assert_eq!(h.state().editor.project.cues.len(), 3);
-        click(&mut h, "Delete Moment 1 copy");
-        assert_eq!(h.state().editor.project.cues.len(), 2);
-
-        click(&mut h, "Cue list");
-        assert!(h.query_by_label("Running order").is_some());
-        click(&mut h, "Storyboard");
-        assert!(h.query_by_label(SAVE_MOMENT_CTA).is_some());
-    }
-
-    #[test]
-    fn storyboard_tucks_hits_behind_beat_flashes_badge() {
-        let mut editor = Editor::new(demo_project(), None);
-        editor.make_show(60.0);
-        let mut h = perform_harness(editor);
-        assert!(h.query_by_label("GO Hit").is_none());
-        let first_badge = h
-            .query_all_by_label_contains("Beat flashes for ")
-            .next()
-            .unwrap()
-            .accesskit_node()
-            .label()
-            .unwrap()
-            .clone();
-        assert!(first_badge.ends_with(": On"), "{first_badge}");
-        click(&mut h, &first_badge);
-        let off_label = first_badge.replace(": On", ": Off");
-        assert!(h.query_by_label(&off_label).is_some());
-    }
-
-    #[test]
-    fn storyboard_capture_shot_when_requested() {
-        let Some(out) = std::env::var_os("LUMAP_STORYBOARD_SHOT") else {
-            return;
-        };
-        let mut editor = Editor::new(demo_project(), None);
-        editor.store_moment();
-        editor.remix_cue(0);
-        editor.store_moment();
-        editor.remix_cue(1);
-        editor.remix_cue(1);
-        editor.store_moment();
-        editor.rename_cue(0, "Verse - Warm gold");
-        editor.rename_cue(1, "Chorus - Ocean cyan");
-        editor.rename_cue(2, "Bridge - Sunset coral");
-        editor.set_cue_stay_seconds(0, 10.0);
-        editor.set_cue_fade(1, 0.0);
-        editor.cue_go(0, 0.0);
-
-        let mut h = Harness::builder()
-            .with_size(egui::Vec2::new(1400.0, 900.0))
-            .renderer(egui_kittest::wgpu::WgpuTestRenderer::default())
-            .build_ui_state(|ui, a: &mut LumapApp| a.frame(ui), app(editor));
-        crate::theme::apply(&h.ctx);
-        settle(&mut h);
-        click(&mut h, "Perform");
-        h.state_mut().wall_sim.open = true;
-        settle(&mut h);
-        let img = h.render().unwrap();
-        let path = std::path::PathBuf::from(out);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        img.save(path).unwrap();
-    }
-}
+#[path = "storyboard_tests.rs"]
+mod tests;

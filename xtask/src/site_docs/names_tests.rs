@@ -116,8 +116,11 @@ fn the_real_app_has_names_and_its_tests_have_none() {
     let names = of_the_app(root).unwrap();
     assert!(names.contains_key("blackout"));
     assert!(names.len() > 500, "{}", names.len());
+    // Not "no file with test in its name": `test_shot.rs` is a card of the app, and is read.
+    let of_a_test = |file: &str| file.split('/').any(crate::docs::labels::is_for_tests);
     assert!(
-        names.values().all(|(_, file)| !file.contains("test")),
+        names.values().all(|(_, file)| !of_a_test(file)),
         "{names:?}"
     );
+    assert!(names.contains_key("test shot"));
 }

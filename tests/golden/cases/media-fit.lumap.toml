@@ -1,0 +1,82 @@
+schema_version = 2
+name = "Square pictures on surfaces of other shapes: Fill, Whole picture and half way between"
+
+# Both patterns are 1024 by 1024. What each surface shows, by hand, is in
+# crates/lumap-render/tests/media_fit.rs.
+
+[[sources]]
+id = "ramp"
+kind = "test_pattern"
+pattern = "ramp"
+
+[[sources]]
+id = "bars"
+kind = "test_pattern"
+pattern = "bars"
+
+[[sources]]
+id = "checker"
+kind = "test_pattern"
+pattern = "checker"
+
+[[outputs]]
+id = "main"
+width = 1280
+height = 720
+
+[[surfaces]]
+id = "back"
+output = "main"
+source = "ramp"
+z = 0
+
+[[surfaces]]
+id = "wide-fill"
+output = "main"
+source = "checker"
+z = 1
+fit = { mode = "fill" }
+warp = { kind = "quad", corners = [{ x = 0.02, y = 0.04 }, { x = 0.48, y = 0.04 }, { x = 0.48, y = 0.30 }, { x = 0.02, y = 0.30 }] }
+
+[[surfaces]]
+id = "wide-whole"
+output = "main"
+source = "checker"
+z = 1
+fit = { mode = "whole" }
+warp = { kind = "quad", corners = [{ x = 0.52, y = 0.04 }, { x = 0.98, y = 0.04 }, { x = 0.98, y = 0.30 }, { x = 0.52, y = 0.30 }] }
+
+[[surfaces]]
+id = "leaning-whole-clear"
+output = "main"
+source = "bars"
+z = 1
+blend_mode = "screen"
+fit = { mode = "whole" }
+warp = { kind = "quad", corners = [{ x = 0.04, y = 0.38 }, { x = 0.36, y = 0.44 }, { x = 0.36, y = 0.86 }, { x = 0.04, y = 0.96 }] }
+
+[[surfaces]]
+id = "door-fill-focus"
+output = "main"
+source = "bars"
+z = 1
+fit = { mode = "fill", focus = { x = 1.0, y = 0.42 } }
+warp = { kind = "quad", corners = [{ x = 0.42, y = 0.36 }, { x = 0.52, y = 0.36 }, { x = 0.52, y = 0.96 }, { x = 0.42, y = 0.96 }] }
+
+[[surfaces]]
+id = "half-way-cropped"
+output = "main"
+source = "bars"
+z = 1
+crop = { x = 0.25, y = 0.0, w = 0.5, h = 1.0 }
+fit = { mode = "fill", focus = { x = 0.5, y = 0.42 }, toward_next = 0.5 }
+warp = { kind = "quad", corners = [{ x = 0.58, y = 0.36 }, { x = 0.96, y = 0.36 }, { x = 0.96, y = 0.62 }, { x = 0.58, y = 0.62 }] }
+
+[[surfaces]]
+id = "window-whole"
+output = "main"
+source = "checker"
+z = 1
+fit = { mode = "whole" }
+warp = { kind = "quad", corners = [{ x = 0.58, y = 0.68 }, { x = 0.96, y = 0.68 }, { x = 0.96, y = 0.96 }, { x = 0.58, y = 0.96 }] }
+masks = [{ points = [{ x = 0.5, y = 0.0 }, { x = 1.0, y = 0.0 }, { x = 1.0, y = 1.0 }, { x = 0.5, y = 1.0 }], subtract = false }]

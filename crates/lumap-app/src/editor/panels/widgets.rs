@@ -2,7 +2,7 @@
 
 use super::super::Editor;
 use super::PanelState;
-use eframe::egui::{self, Color32};
+use eframe::egui;
 use lumap_core::project::{SourceKind, TestPattern};
 
 pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
@@ -56,6 +56,7 @@ pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
         SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
         SourceKind::Screen(s) => format!("screen {}", s.called),
         SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
+        SourceKind::Turns(t) => format!("one after another: {}", t.of.join(", ")),
     }
 }
 
@@ -108,6 +109,10 @@ fn draft_edit(
     } else {
         egui::TextEdit::singleline(&mut text)
     };
+    // The field's id comes from its key alone, not from its place among the panel's widgets:
+    // a preview that arrives, or a line that appears above it, while the person types would
+    // otherwise give the field a new id, take the focus away and lose what was typed.
+    let edit = edit.id(egui::Id::unique(("lumap-draft-field", key)));
     let r = ui.add(edit.desired_width(w).hint_text(hint));
     if r.changed() {
         *draft = Some((key.to_string(), text.clone()));
@@ -185,6 +190,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("A", "Show or hide the ambient scene"),
             ("M", "Ambient sound on and off"),
             ("R", "Record the show (twice to stop when live)"),
+            ("E", "Big moment now: every room effect on the wall"),
             ("? / F1", "This list"),
         ],
     ),
@@ -205,7 +211,11 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             (
                 "Drag handle / body",
-                "Move a corner, control point, cut-out point, or whole surface",
+                "Move a corner, side, control point, cut-out point, or whole surface",
+            ),
+            (
+                "Alt+drag",
+                "Move freely: nothing catches, and a side goes any way, not only out and in",
             ),
             (
                 "Shift+click / Ctrl+click",
@@ -217,7 +227,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Arrows / Tab",
-                "Nudge active handle by 1 px (Shift ×10, Alt ×0.1); Tab cycles corners",
+                "Nudge active handle by 1 px (Shift ×10, Alt ×0.1); Tab goes round corners, then sides; Escape lets go",
             ),
             (
                 "Scroll / Space+drag / middle-drag",
@@ -233,6 +243,10 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             ("L", "Lock or unlock the selected surface"),
             (
+                "Ctrl+V",
+                "Put a copied picture or copied files on the selected surface",
+            ),
+            (
                 "Ctrl+[ / Ctrl+]",
                 "Send surface backward / bring forward (Shift: back / front)",
             ),
@@ -240,6 +254,10 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             (
                 "Delete / Backspace",
                 "Delete the selection (or active mask vertex)",
+            ),
+            (
+                "Escape",
+                "Take a Set up pattern off the wall; then let go of the selection",
             ),
         ],
     ),
@@ -283,13 +301,6 @@ pub(in crate::editor) fn term_description(term: &str) -> Option<&'static str> {
     super::dialogs::help_topics::summary(term)
 }
 
-/// Returns the canonical docs target (`goes_to`) for `term` from `docs/terms.json`, if known.
-#[must_use]
-#[allow(dead_code)]
-pub(in crate::editor) fn term_goes_to(term: &str) -> Option<&'static str> {
-    super::dialogs::help_topics::goes_to(term)
-}
-
 fn with_description_text(response: egui::Response, desc: &str) -> egui::Response {
     let r = response.on_hover_text(desc);
     r.ctx
@@ -327,7 +338,6 @@ pub(in crate::editor) fn with_term_extra(
 
 /// Draws `term` as a label with its canonical `docs/terms.json` sentence as hover text and
 /// accessible description. If `term` is unknown, draws the plain label.
-#[allow(dead_code)]
 pub(in crate::editor) fn term_label(ui: &mut egui::Ui, term: &str) -> egui::Response {
     with_term_description(ui.label(term), term)
 }
@@ -342,28 +352,26 @@ pub(in crate::editor) fn term_rich_label(
     with_term_description(ui.label(text), term)
 }
 
-/// Overlay while files hover over the window.
-pub fn drop_overlay(ctx: &egui::Context) {
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Foreground,
-        egui::Id::unique("drop-overlay"),
-    ));
-    let rect = ctx.content_rect();
-    painter.rect_filled(rect, 0.0, Color32::from_black_alpha(140));
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "Drop to add to the show",
-        egui::FontId::new(28.0, crate::theme::strong_family()),
-        crate::theme::TEXT,
-    );
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use super::super::dialogs::help_topics::goes_to;
     use super::*;
     use egui_kittest::kittest::{NodeT, Queryable};
+
+    #[test]
+    fn shortcuts_help_lists_all_required_keys() {
+        let joined: Vec<&str> = SHORTCUTS
+            .iter()
+            .flat_map(|(_, items)| items.iter().map(|(k, _)| *k))
+            .collect();
+        for required in ["A", "F1", "Backspace", "Ctrl+Shift+S", "Ctrl+Shift+Z"] {
+            assert!(
+                joined.iter().any(|k| k.contains(required)),
+                "SHORTCUTS help is missing {required}: {joined:?}"
+            );
+        }
+    }
 
     #[test]
     fn term_label_sets_canonical_description_and_falls_back_when_unknown() {
@@ -383,10 +391,10 @@ mod tests {
             known.accesskit_node().description().as_deref(),
             Some(expected)
         );
-        assert!(term_goes_to("Light Bridge").is_some());
+        assert!(goes_to("Light Bridge").is_some());
 
         let unknown = h.get_by_label("Unknown widget term");
         assert_eq!(unknown.accesskit_node().description().as_deref(), None);
-        assert!(term_goes_to("Unknown widget term").is_none());
+        assert!(goes_to("Unknown widget term").is_none());
     }
 }

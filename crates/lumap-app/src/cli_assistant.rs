@@ -102,7 +102,7 @@ pub fn assistant(args: &AssistantArgs) -> anyhow::Result<ExitCode> {
 
 fn prompts(check: bool, mode: &str) -> anyhow::Result<ExitCode> {
     let parsed_mode = PromptMode::parse_mode(mode).map_err(anyhow::Error::msg)?;
-    let generated = build_system_prompt(SKILL_MD, parsed_mode, "");
+    let generated = build_system_prompt(SKILL_MD, parsed_mode);
     if !check {
         println!("{generated}");
         return Ok(ExitCode::SUCCESS);
@@ -221,6 +221,7 @@ pub fn run_chat(
         allow_photos: run.allow_photos,
         read_only: run.read_only,
         notes_file: notes_path(run.project.as_deref()),
+        notes_book: lumap_session::consents::default_dir(),
         ..LoopConfig::default()
     };
     let mut ledger: Vec<AssistantEdit> = Vec::new();
@@ -389,7 +390,7 @@ mod tests {
         assert!((saved.surface("logo").unwrap().opacity - 0.3).abs() < 1e-9);
         let sent = &client.transport.bodies;
         assert_eq!(sent.len(), 3);
-        assert!(sent[0].0.contains("\"model\":\"claude-opus-5-5\""));
+        assert!(sent[0].0.contains("\"model\":\"claude-opus-5-6\""));
         assert!(sent[2].0.contains("denied"));
 
         // --yes approves without asking; without a path nothing is written.

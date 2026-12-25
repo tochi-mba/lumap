@@ -25,7 +25,7 @@ from `map_views::aux_only_hatch_boxes` grown to "which cameras", 16 x 9 boxes, w
 scan.
 **Files:** `panels/steps/map_views.rs`, `room_canvas.rs`, `panels/steps/camera_slots.rs`, new
 `panels/steps/who_sees.rs`.
-**Needs:** `every-camera-earns-its-say` for the words; `one-room-many-eyes` for people. The
+**Needs:** `every-camera-earns-its-say` (not on the list: done or renamed) for the words; `one-room-many-eyes` for people. The
 coverage half needs neither and can be built now.
 **Risk and fallback:** Busy with three cameras: point at one camera's name to see only its part.
 **Done when:** UI tests read "Left third: no camera sees this" and "Person 1, seen by the webcam";
@@ -75,6 +75,37 @@ on. Read from the code on 2026-12-15. The numbers come from a drawn room in a sc
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
+Where it lives, checked 2026-12-22: `aux_only_hatch_boxes(scan)` and the *Whole room* view are
+in crates/lumap-app/src/editor/panels/steps/map_views.rs; the camera rows are
+crates/lumap-app/src/editor/panels/steps/camera_slots.rs; the room canvas is
+crates/lumap-app/src/editor/room_canvas.rs; `who_sees.rs` is new. UI tests:
+crates/lumap-app/src/editor/ui_tests/multicam_map_tests.rs. `every-camera-earns-its-say` is no
+longer on the list; `one-room-many-eyes` is still open. Guide: docs/rig/several-cameras.md and
+docs/design/whole-room.md.
+
+UI/UX, added to the screen above (which already covers one camera, no scan, a moved camera,
+somebody in the beam, a live show, a narrow window, keyboard and screen reader, and the words to
+use and avoid):
+- Nothing here is destructive; there is nothing to confirm or undo. The switch **Who sees what**
+  is remembered with the window, not with the show.
+- Failures with a next step: a camera that stopped sending ("The phone stopped sending pictures
+  12 s ago. Its part is shown empty." with *Check it*); a scan from before a camera was added
+  ("lumap does not know what the webcam sees yet. Scan once with it.").
+- The map is editor UI: it is never drawn on the projector. *Show me where to put one* may light
+  the unseen part of the wall as a tool does (one click on, one click or Escape off, off by
+  itself, never in a live show).
+- Phone remote: only the words ("2 cameras, 1 person"), as the screen above says.
+- CHANGELOG under Added.
+
+Done looks like, added: the two UI tests above live in multicam_map_tests.rs and find the lines
+by accessible name; a test that with the switch on nothing is added to any output's draw list.
+
+Split when taken:
+1. Coverage only (needs just the scan): which camera sees which part, the map on the Camera card
+   and in *Whole room*, the words for one camera, no scan and no camera.
+2. People as numbered dots, after `one-room-many-eyes`.
+3. *Show me where to put one*.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -87,6 +118,6 @@ and the sums behind this are in docs/plans/people-and-cameras.md.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

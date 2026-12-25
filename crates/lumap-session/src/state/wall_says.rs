@@ -34,6 +34,10 @@ pub enum WallFix {
     TurnUp,
     /// The calibration patterns come off.
     TakeOffPatterns,
+    /// The Set up tool comes off.
+    TakeOffTool,
+    /// The blackout ends.
+    EndBlackout,
 }
 
 impl WallFix {
@@ -42,6 +46,8 @@ impl WallFix {
         match self {
             Self::TurnUp => "Turn up Master",
             Self::TakeOffPatterns => "Take the pattern off",
+            Self::TakeOffTool => "Take it off",
+            Self::EndBlackout => "End blackout",
         }
     }
 }
@@ -57,6 +63,8 @@ pub struct WallSays {
     pub tone: WallTone,
     /// What can be done about it with one press.
     pub fix: Option<WallFix>,
+    /// What else can be: a Set up tool can come off whatever else is in the way.
+    pub also: Option<WallFix>,
 }
 
 impl WallSays {
@@ -114,15 +122,20 @@ fn troubles(editor: &Editor, monitors: &[MonitorInfo]) -> Vec<Trouble> {
             "",
         ));
     }
+    // A Set up tool is drawn over a held wall and at full light, whatever Master says.
+    let tool = editor.tool_stage_active();
     if project.blackout {
-        all.push(Trouble::new("The wall is black.", "Blackout is on."));
-    } else if editor.stage.wall_held {
+        all.push(Trouble {
+            fix: tool.then_some(WallFix::EndBlackout),
+            ..Trouble::new("The wall is black.", "Blackout is on.")
+        });
+    } else if editor.stage.wall_held && !tool {
         all.push(Trouble::new(
             "The wall is held.",
             "It shows what was there when it was held, not your changes.",
         ));
     }
-    if project.master < TOO_DARK {
+    if project.master < TOO_DARK && !tool {
         all.push(Trouble {
             fix: Some(WallFix::TurnUp),
             ..Trouble::new(
@@ -155,10 +168,24 @@ fn picture(editor: &Editor) -> WallSays {
         line,
         why: why.into(),
         tone,
-        fix: None,
+        ..WallSays::default()
     };
     let on = |what: &str| format!("On the wall: {what}.");
     match editor.stage_state().owner {
+        WallOwner::Tool => {
+            let tool = editor.tool_up().map_or_else(
+                || "a Set up tool".into(),
+                |up| format!("{}, on projector {}", up.kind.label(), up.projector),
+            );
+            WallSays {
+                fix: Some(WallFix::TakeOffTool),
+                ..says(
+                    on(&tool),
+                    "Your show comes back when you take it off.",
+                    WallTone::Notice,
+                )
+            }
+        }
         WallOwner::Scan => says(
             on("the stripes of a scan"),
             "The show returns when the camera is done.",
@@ -221,7 +248,7 @@ fn show(editor: &Editor) -> WallSays {
             line: "The wall is black.".into(),
             why: "No surface has anything to show.".into(),
             tone: WallTone::Notice,
-            fix: None,
+            ..WallSays::default()
         };
     }
     let surfaces = count(lit, "surface");
@@ -243,7 +270,7 @@ fn show(editor: &Editor) -> WallSays {
         line,
         why: why.into(),
         tone: WallTone::Fine,
-        fix: None,
+        ..WallSays::default()
     }
 }
 
@@ -263,6 +290,11 @@ pub fn wall_says(editor: &Editor, monitors: &[MonitorInfo]) -> WallSays {
             format!("{why} {more}")
         };
     }
+    let tool = editor.tool_up();
+    if let Some(up) = tool {
+        let up = format!("{} is on projector {}.", up.kind.label(), up.projector);
+        why = format!("{why} {up}").trim_start().to_string();
+    }
     WallSays {
         line: first.line,
         why,
@@ -272,6 +304,7 @@ pub fn wall_says(editor: &Editor, monitors: &[MonitorInfo]) -> WallSays {
             WallTone::Notice
         },
         fix: first.fix,
+        also: tool.map(|_| WallFix::TakeOffTool),
     }
 }
 
@@ -296,6 +329,15 @@ impl Editor {
                     let value = lumap_core::params::ParamValue::Number(1.0);
                     let full = lumap_core::params::ParamPatch { address, value };
                     self.handle_control(&full, now);
+                }
+            }
+            WallFix::TakeOffTool => {
+                self.exit_tool_stage();
+            }
+            WallFix::EndBlackout => {
+                if self.project.blackout {
+                    let now = self.sources.time();
+                    self.toggle_blackout(now);
                 }
             }
             WallFix::TakeOffPatterns => {

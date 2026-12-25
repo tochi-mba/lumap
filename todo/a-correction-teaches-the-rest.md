@@ -34,7 +34,7 @@ How:
 Files: new `crates/lumap-session/src/scan/teach.rs`;
 `crates/lumap-vision/src/room_model/solve.rs`; `crates/lumap-app/src/editor/handles.rs`,
 `canvas.rs`.
-Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room`; rival edges from the edge stage.
+Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room` (done); rival edges from the edge stage.
 Risk and fallback: something the user liked moves. So neighbours move only by the shared line,
 changes are drawn before release, and Escape or Undo takes it all back. Locked surfaces never
 move.
@@ -49,6 +49,41 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): dragging is in `crates/lumap-app/src/editor/handles.rs` and
+`handles/` (`sides.rs` has `shifted`); `canvas.rs` draws. `scan/teach.rs` and
+`room_model/solve.rs` do not exist yet: they come with `one-solve-for-the-whole-room`.
+`one-model-of-the-room` is no longer on the list (done or renamed).
+
+Done looks like, added: a UI test in `ui_tests/handle_drag_tests.rs` drags one side of a
+surface that shares a line with two others and sees all three move, then presses Ctrl+Z once
+and sees all three back. A second holds the key for "this one alone" and sees only one move. A
+locked surface in the same test never moves.
+
+UI/UX:
+- Found on the canvas in Design, on the handles a person already drags. No new button to
+  learn: neighbours follow by default.
+- While dragging, the neighbours that will move are drawn in outline before the mouse is let
+  go, so nothing moves unseen. After the drop, a status line: "Moved 3 surfaces that share
+  this edge. Undo (Ctrl+Z) puts them all back."
+- The key for moving one alone must be shown where the drag happens (the hint line under the
+  canvas), not only in the shortcut list. Name the key in this task when it is chosen and add
+  it to `docs/reference/shortcuts.md`.
+- "no longer square" is jargon for a beginner: say "This corner is no longer a right angle"
+  on the surface's row, with *Make it square again*.
+- "Everything seems 2 px to the left. Move all?" has two buttons, *Move all* and *Leave it*;
+  *Leave it* is remembered for this show. One undo takes *Move all* back.
+- Snapping to the other edge: say which ("Snapped to the door's frame") and keep Alt as the
+  way to drop without snapping, as the handles do today (check in `handles.rs`).
+- Keyboard: arrow-key nudges count as corrections too, after 1 s of rest, so a keyboard user
+  gets the same help.
+- In a show: handles are not on the projector; a drag during show mode moves only the
+  dragged surface and teaches nothing, so the wall never jumps in front of guests.
+
+Split when taken: 1. a drag re-solves and neighbours follow, with undo; 2. the other edge and
+twins; 3. "everything is off the same way"; 4. `[[edit]]` replayed over a rebuilt model.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -59,6 +94,6 @@ on it. Found on 2026-12-15.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -10,33 +10,12 @@ use lumap_core::project::SourceKind;
 use std::path::PathBuf;
 use std::time::Instant;
 
+mod choices;
+pub use choices::{LiveCloseAnswer, PendingChoice};
 mod dialogs_io;
 #[cfg(test)]
 pub use dialogs_io::FakeDialogs;
 pub use dialogs_io::{FileDialogs, NativeDialogs};
-
-/// The user's explicit choice when an unsaved project blocks an action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PendingChoice {
-    /// Save first; proceed only if writing succeeds.
-    Save,
-    /// Proceed without saving.
-    Discard,
-    /// Keep editing; do not proceed.
-    Cancel,
-}
-
-/// The user's choice in the live-show close confirmation modal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LiveCloseAnswer {
-    /// Keep the live show running.
-    KeepRunning,
-    /// Stop the show and continue closing (optionally remembering not to ask again).
-    StopAndClose {
-        /// Persist `allow_close_during_show = true` when checked.
-        dont_ask_again: bool,
-    },
-}
 
 /// Things the panels ask the app to do; the app runs them after the frame.
 #[derive(Debug, Default)]
@@ -56,6 +35,10 @@ pub struct Actions {
     pub new_keep_outputs: bool,
     /// Check position on a single scanned projector.
     pub check_placed_one: Option<String>,
+    /// *Put it back*: the bumped projectors' pictures back on the room (`put_back.rs`).
+    pub put_back: bool,
+    /// *Re-align*: the same, now or not at all; *Scan again* is offered when it cannot tell.
+    pub realign: bool,
     /// Toggle keeping the camera open between photos.
     pub camera_hold_toggle: bool,
     /// Toggle marking the camera busy / held off.
@@ -70,6 +53,8 @@ pub struct Actions {
     pub add_media: bool,
     /// Add an image-sequence folder through the dialog.
     pub add_folder: bool,
+    /// Put what was copied in another program on the selected surface.
+    pub paste: bool,
     /// Add songs to the show's music through the dialog.
     pub add_songs: bool,
     /// Create outputs for the detected monitors.
@@ -86,6 +71,8 @@ pub struct Actions {
     pub live_close_answer: Option<LiveCloseAnswer>,
     /// Leave the start page for the editor.
     pub leave_home: bool,
+    /// Begin first light, or go on with the one that was closed in the middle.
+    pub first_light: bool,
     /// New ffmpeg path to remember and use.
     pub ffmpeg_path: Option<String>,
     /// MIDI input port to open (empty closes it).
@@ -113,6 +100,8 @@ pub struct Actions {
     pub scan: Option<(crate::editor::scan::Kind, Option<String>)>,
     /// That scan is careful (slower, for daylight), whatever the checkbox says.
     pub scan_careful: bool,
+    /// Read a scan's kept photos again, or delete them.
+    pub tape: Option<scan::tape_ui::Ask>,
     /// Stop the running scan.
     pub scan_cancel: bool,
     /// Close the scan sheet.
@@ -125,6 +114,8 @@ pub struct Actions {
     pub measured_blends: bool,
     /// Go to Map with the wall photo and the found surfaces showing.
     pub review_found: bool,
+    /// Go to the Library to put something on the surfaces a scan was mapped to.
+    pub dress_mapped: bool,
     /// Play what the scan found on the real wall.
     pub scan_reveal: bool,
     /// Enable the unreached-shadow overlay on the canvas.
@@ -141,6 +132,8 @@ pub struct Actions {
     pub scan_closeups: Option<bool>,
     /// Check the camera before each scan, or not (the setting).
     pub prove_camera: Option<bool>,
+    /// Set the camera for each scan, or not (the setting).
+    pub set_camera_for_scan: Option<bool>,
     /// Check whether the camera opened by this key sees the projectors.
     pub check_sees: Option<String>,
     /// What the camera opened by this key is meant to look at.
@@ -159,6 +152,12 @@ pub struct Actions {
     pub delete_room: Option<crate::mappings::SavedMapping>,
     /// Bring back the saved spot deleted last.
     pub bring_back_room: bool,
+    /// List the show's unused scans, or move the ones the person agreed to.
+    pub unused_scans: Option<unused_scans::Do>,
+    /// List the show's earlier versions, put one back or undo that.
+    pub versions: Option<versions::Do>,
+    /// What to do with a show a newer lumap made, instead of saving over it.
+    pub newer_file: Option<newer_file::Answer>,
     /// Export current mapping via a file dialog.
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
@@ -177,6 +176,8 @@ pub struct Actions {
     pub locate_controller: Option<bool>,
     /// Locate one lamp alone, by the controller's id.
     pub locate_lamp: Option<String>,
+    /// Put the lamps in their places by hand, one after another.
+    pub place_lamps: bool,
     /// Pick an audio file for this ambient piece id.
     pub ambient_sound_pick: Option<String>,
     /// Pick an optional JSON track file for this ambient piece id.
@@ -211,6 +212,8 @@ pub struct Actions {
     pub quick_room_effect: Option<lumap_core::project::RoomEffect>,
     /// Show this room effect on the wall without putting it in the show, or take it off again.
     pub try_effect: Option<lumap_core::project::RoomEffect>,
+    /// Test the walkaround spot the camera stands in (`Some(true)`), or stop the test.
+    pub spot_test: Option<bool>,
     /// Run the white/black projector footprint check against saved scans.
     pub check_placed: bool,
     /// Setlist action (add/remove/reorder/play/skip/stop).
@@ -229,7 +232,8 @@ pub struct Actions {
     pub light_scan_again: bool,
     /// The light notice was answered: what is in the light stays there.
     pub light_stays: bool,
-    /// Moved-projector actions from `follow_wizard`: re-fit anchored pieces.
+    /// Moved-projector bar's *Put it back*: two photos, and its projector's picture back on
+    /// the room (`put_back.rs`).
     pub follow_refit: bool,
     /// Open Redesign wizard dialog from the moved-projector banner.
     pub follow_open_wizard: bool,
@@ -255,6 +259,8 @@ pub struct Actions {
     pub claude_key_forget: bool,
     /// Auto-open placed projector windows if none are open yet (e.g. when launching a game).
     pub open_placed_outputs: bool,
+    /// `open_path` is last night's show: open it and put last night back.
+    pub continue_last_night: bool,
     /// Quick-launch Room Breaker from Welcome / Command Palette.
     pub quick_play_game: bool,
     /// Jump straight to Ambient setup (Step 4 -> Room).
@@ -303,6 +309,8 @@ pub struct Actions {
     pub proof_apply_fix: Option<lumap_control::lab::Action>,
     /// Dismiss the latest proof sheet card.
     pub proof_dismiss: bool,
+    /// *Party now*: ask what the room dances to.
+    pub party: bool,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
@@ -349,6 +357,10 @@ pub struct PanelState {
     pub workspace: shell::Workspace,
     /// Sub-tab inside `Workspace::Design`'s unified left rail.
     pub design_tab: DesignTab,
+    /// What somebody wanted before a step that was missing, offered again when it is done.
+    pub missing: Option<missing::Waiting>,
+    /// First light, the guided first run, while its pages are up.
+    pub first_light: Option<Box<first_light::Run>>,
     /// Hidden Design rails. Other workspaces keep their own panels.
     pub hide_library_rail: bool,
     /// Hide the properties rail without losing selection or panel width.
@@ -371,6 +383,8 @@ pub struct PanelState {
     pub settings_open: bool,
     /// Messages in the corner.
     pub toasts: Vec<shell::Toast>,
+    /// Help, Save a report, while it is being saved on its thread.
+    pub report: Option<crate::editor::flight::ReportJob>,
     /// The editor status last turned into a toast.
     pub last_status: String,
     /// The first status has been seen (it is not shown: it is the one lumap starts with).
@@ -444,6 +458,8 @@ pub struct PanelState {
     pub scan_sheet: bool,
     /// Scans are careful (slower, for daylight) whatever the room.
     pub scan_careful: bool,
+    /// Whether the next scan keeps its photos, and what is kept.
+    pub tapes: scan::tape_ui::Tapes,
     /// Automatically locate a connected controller's lightbar when a room scan finishes.
     pub locate_after_scan: bool,
     /// Setup's camera card shows the live picture.
@@ -521,6 +537,12 @@ pub struct PanelState {
     pub output_popover_open: bool,
     /// The saved room the person is asked about before it is deleted.
     pub ask_delete_room: Option<crate::mappings::SavedMapping>,
+    /// The window about the show's unused scans, while it is open.
+    pub unused_scans: Option<unused_scans::Ask>,
+    /// The window with the show's earlier versions, while it is open.
+    pub versions: Option<versions::Open>,
+    /// The question before a show made with a newer lumap is saved over.
+    pub newer_file: Option<newer_file::Ask>,
     /// The saved room deleted last in this session, which can be brought back.
     pub deleted_room: Option<crate::mappings::SavedMapping>,
     /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
@@ -547,6 +569,8 @@ pub struct PanelState {
     pub light_notice: Option<crate::editor::follow::LightNotice>,
     /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
     pub moved_alert: Option<crate::editor::follow::MovedAlert>,
+    /// A finished scan waits for its review until the show is over.
+    pub scan_waits: bool,
     /// Multi-camera Add/Rename card UI state on Setup's Camera card.
     pub cameras_ui: steps::camera::CamerasUiState,
     /// Guided 1-camera walkaround mode state & 3D orbit room preview.
@@ -589,6 +613,8 @@ pub struct PanelState {
     pub live_close_dont_ask: bool,
     /// State of the "It looks wrong" diagnostic helper window.
     pub looks_wrong: looks_wrong::LooksWrongState,
+    /// The "Try your hands" window, and what the camera sees of a hand.
+    pub try_hand: steps::try_hand::TryHand,
 }
 
 impl Default for PanelState {
@@ -604,6 +630,8 @@ impl Default for PanelState {
             home: false,
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),
+            missing: None,
+            first_light: None,
             hide_library_rail: false,
             hide_inspector: false,
             layout_revision: 0,
@@ -615,6 +643,7 @@ impl Default for PanelState {
             info_hint: None,
             settings_open: false,
             toasts: Vec::new(),
+            report: None,
             last_status: String::new(),
             status_seen: false,
             help: false,
@@ -651,6 +680,7 @@ impl Default for PanelState {
             library: steps::content::LibraryState::default(),
             scan_sheet: false,
             scan_careful: false,
+            tapes: scan::tape_ui::Tapes::default(),
             locate_after_scan: true,
             camera_preview: false,
             camera_tex: None,
@@ -689,6 +719,9 @@ impl Default for PanelState {
             lab: crate::editor::lab::activity::LabUiState::default(),
             output_popover_open: false,
             ask_delete_room: None,
+            unused_scans: None,
+            versions: None,
+            newer_file: None,
             deleted_room: None,
             leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
@@ -702,6 +735,7 @@ impl Default for PanelState {
             glare_reports: std::collections::HashMap::new(),
             light_notice: None,
             moved_alert: None,
+            scan_waits: false,
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),
             walk_depth: scan::WalkDepth::default(),
@@ -723,6 +757,7 @@ impl Default for PanelState {
             live_close_open: false,
             live_close_dont_ask: false,
             looks_wrong: looks_wrong::LooksWrongState::default(),
+            try_hand: steps::try_hand::TryHand::default(),
         }
     }
 }
@@ -857,12 +892,11 @@ pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
-pub use widgets::{drop_overlay, KEYS_WHILE_TYPING, SHORTCUTS};
 #[allow(unused_imports)]
 pub(in crate::editor) use widgets::{
-    term_description, term_goes_to, term_label, term_rich_label, with_term_description,
-    with_term_extra,
+    term_description, term_label, term_rich_label, with_term_description, with_term_extra,
 };
+pub use widgets::{KEYS_WHILE_TYPING, SHORTCUTS};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
 /// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.
@@ -929,6 +963,7 @@ pub(in crate::editor::panels) fn midi_learn_button(
 pub mod assistant;
 pub mod camera_pill;
 pub mod command_palette;
+pub mod first_light;
 pub mod follow_wizard;
 pub mod golive;
 mod inspectors;
@@ -936,6 +971,7 @@ mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
 pub mod looks_wrong;
+pub mod missing;
 pub mod output_pill;
 pub mod param_menu;
 pub mod scan;
@@ -954,24 +990,9 @@ pub use start::{start_page, StartPageCtx};
 pub mod confirm_delete;
 pub mod delete_room;
 pub mod dialogs;
+pub mod file_sheet;
+pub mod newer_file;
 mod show_mode;
 mod status_bar;
-
-#[cfg(test)]
-mod shortcuts_tests {
-    use super::SHORTCUTS;
-
-    #[test]
-    fn shortcuts_help_lists_all_required_keys() {
-        let joined: Vec<&str> = SHORTCUTS
-            .iter()
-            .flat_map(|(_, items)| items.iter().map(|(k, _)| *k))
-            .collect();
-        for required in ["A", "F1", "Backspace", "Ctrl+Shift+S", "Ctrl+Shift+Z"] {
-            assert!(
-                joined.iter().any(|k| k.contains(required)),
-                "SHORTCUTS help is missing {required}: {joined:?}"
-            );
-        }
-    }
-}
+pub mod unused_scans;
+pub mod versions;

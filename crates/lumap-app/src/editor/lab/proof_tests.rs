@@ -83,6 +83,7 @@ fn make_surface(id: &str, output: &str, source: &str, warp: WarpKind) -> Surface
         source_quad: None,
         blend_mode: lumap_core::project::BlendMode::default(),
         crop: lumap_core::project::Crop::default(),
+        fit: lumap_core::project::Fit::default(),
         warp,
         masks: Vec::new(),
         locked: false,
@@ -91,6 +92,7 @@ fn make_surface(id: &str, output: &str, source: &str, warp: WarpKind) -> Surface
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     }
 }
 
@@ -106,6 +108,7 @@ fn make_test_project(cw: u32, ch: u32) -> lumap_core::project::Project {
         color: lumap_core::project::ColorAdjust::default(),
         overlay: None,
         scan: None,
+        display: None,
     }];
     proj.sources = vec![Source {
         id: "white".into(),

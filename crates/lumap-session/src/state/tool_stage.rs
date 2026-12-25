@@ -1,23 +1,25 @@
-//! Tool stage: pixel-for-pixel calibration overlays shown over a running show via
-//! `Editor::scan_pattern` without modifying the show or entering `show_mode`.
+//! Tool stage: a Set up pattern shown pixel for pixel on one projector, over the show, through
+//! `Editor::scan_pattern`. The show underneath, its undo history and `show_mode` are untouched.
 //!
-//! A tool goes up with one click on a Set up tile, takes controller/keyboard/phone remote button
-//! navigation, hands back at most one saved result as a single undo step, and comes down on a
-//! second click leaving the show unchanged.
+//! One click on a tile puts a tool up; a second click, Escape or *Take it off* takes it down.
+//! Whatever else needs the projector (a scan, a check, the show going live) takes it down
+//! first, and it comes down by itself when nobody has been at the controls for [`LEFT_ALONE`].
 
+use super::stage::WallOwner;
 use super::Editor;
+use lumap_core::command::Actor;
 use lumap_core::project::TestPattern;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use lumap_sources::Frame;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-/// Key under `Project::extra` storing saved tool-stage alignment results.
-pub const TOOL_STAGE_EXTRA_KEY: &str = "tool_stage_results";
-const CURSOR_STEP: f32 = 0.025;
+/// How long a tool stays up with nobody at the controls.
+pub const LEFT_ALONE: Duration = Duration::from_mins(20);
 
 /// Which calibration tool currently holds the tool stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolKind {
-    /// A Set up test pattern drawn pixel-for-pixel at the projector's native resolution.
+    /// A Set up test pattern drawn pixel for pixel at the projector's native resolution.
     Pattern(TestPattern),
 }
 
@@ -34,103 +36,55 @@ impl ToolKind {
     }
 }
 
-/// Button events from a controller, keyboard, or phone remote while the tool stage is active.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolButton {
-    /// Move tool cursor up.
-    Up,
-    /// Move tool cursor down.
-    Down,
-    /// Move tool cursor left.
-    Left,
-    /// Move tool cursor right.
-    Right,
-    /// Save the current tool reading as one undo step.
-    Select,
-    /// Dismiss the tool stage without changing the show.
-    Back,
-}
-
-/// Saved calibration result handed back from the tool stage as one undo step.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ToolResult {
-    /// Tool that produced the result.
+/// The tool on the wall: which one, and on which projector.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolUp {
+    /// The tool.
     pub kind: ToolKind,
-    /// Target projector id.
+    /// The projector's id.
     pub projector: String,
-    /// Normalised `[x, y]` cursor position recorded by the user.
-    pub cursor: [f32; 2],
 }
 
-/// Read-only snapshot of the active tool stage for UI badges and overlays.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ToolStageSnapshot {
-    /// True while a tool is on the wall.
-    pub active: bool,
-    /// Active tool kind.
-    pub kind: Option<ToolKind>,
-    /// Target projector id.
-    pub projector: Option<String>,
-    /// Normalised cursor position in `[0.0, 1.0]^2`.
-    pub cursor: [f32; 2],
-}
-
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct ActiveTool {
-    kind: ToolKind,
-    projector: String,
-    cursor: [f32; 2],
+    up: ToolUp,
+    /// The picture put up. The tool is up only while this very picture is on the wall.
+    frame: Arc<Frame>,
+    /// The projector's window was closed, and was opened for the tool.
+    opened: bool,
+    /// When somebody was last at the controls. Set on the first tick.
+    last_hand: Option<Instant>,
+    /// The last command on the bus that was looked at for a hand.
+    seen_command: u64,
 }
 
-fn tool_store() -> &'static Mutex<HashMap<u64, ActiveTool>> {
-    static STORE: OnceLock<Mutex<HashMap<u64, ActiveTool>>> = OnceLock::new();
-    STORE.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn read_tool<R>(session_id: u64, f: impl FnOnce(Option<&ActiveTool>) -> R) -> R {
-    let Ok(guard) = tool_store().lock() else {
-        return f(None);
-    };
-    f(guard.get(&session_id))
-}
-
-fn write_tool<R>(_session_id: u64, f: impl FnOnce(&mut HashMap<u64, ActiveTool>) -> R) -> R {
-    let Ok(mut guard) = tool_store().lock() else {
-        let mut fallback = HashMap::new();
-        return f(&mut fallback);
-    };
-    f(&mut guard)
+/// The tool stage of one editor.
+#[derive(Debug, Default)]
+pub struct ToolStage {
+    active: Option<ActiveTool>,
+    /// What to tell whoever comes back after a tool came off by itself.
+    note: Option<String>,
 }
 
 impl Editor {
-    /// True when the calibration tool stage is currently displayed over the wall.
+    /// The tool on the wall. `None` as soon as anything else has the wall, whoever put it there.
+    #[must_use]
+    pub fn tool_up(&self) -> Option<&ToolUp> {
+        let tool = self.tool.active.as_ref()?;
+        let (_, showing) = self.scan_pattern.as_ref()?;
+        Arc::ptr_eq(showing, &tool.frame).then_some(&tool.up)
+    }
+
+    /// True while a tool is on the wall.
     #[must_use]
     pub fn tool_stage_active(&self) -> bool {
-        read_tool(self.session_id, |t| t.is_some()) && self.scan_pattern.is_some()
+        self.tool_up().is_some()
     }
 
-    /// Snapshot of the current tool stage state.
-    #[must_use]
-    pub fn tool_stage_snapshot(&self) -> ToolStageSnapshot {
-        read_tool(self.session_id, |tool| match tool {
-            Some(t) if self.scan_pattern.is_some() => ToolStageSnapshot {
-                active: true,
-                kind: Some(t.kind),
-                projector: Some(t.projector.clone()),
-                cursor: t.cursor,
-            },
-            _ => ToolStageSnapshot {
-                active: false,
-                kind: None,
-                projector: None,
-                cursor: [0.5, 0.5],
-            },
-        })
-    }
-
-    /// Opens `kind` pixel-for-pixel on `projector` via `scan_pattern` without modifying the show.
-    /// Always refused in `show_mode`.
+    /// Puts `kind` on `projector`, opening its window when it is closed. Refused in show mode
+    /// and while a scan or a check has the wall.
     pub fn enter_tool_stage(&mut self, projector: &str, kind: ToolKind) -> bool {
+        let name = kind.label();
         if self.show_mode {
             self.problem("Leave show mode before opening a Set up tool.");
             return false;
@@ -139,54 +93,107 @@ impl Editor {
             self.problem(format!("No projector {projector}."));
             return false;
         };
+        let (width, height) = (output.width.max(1), output.height.max(1));
+        if matches!(
+            self.stage_state().owner,
+            WallOwner::Scan | WallOwner::Beacon | WallOwner::Reveal
+        ) {
+            self.problem(format!(
+                "{name} was not opened: a scan or a check has the projector. Wait for it to end, \
+                 or choose Off under Test pattern in Rig."
+            ));
+            return false;
+        }
+        // Another tool on this projector hands its window on; one elsewhere gives its own back.
+        let hands_on = self
+            .tool_up()
+            .is_some_and(|up| up.projector == projector && self.window_open(projector))
+            && self.tool.active.as_ref().is_some_and(|t| t.opened);
+        if !hands_on {
+            self.exit_tool_stage();
+        }
+        let opened = hands_on || !self.window_open(projector);
+        if !self.window_open(projector) {
+            self.open_outputs.push(projector.to_string());
+        }
         let ToolKind::Pattern(pattern) = kind;
-        let frame = Arc::new(lumap_sources::pattern::generate(
-            pattern,
-            output.width.max(1),
-            output.height.max(1),
-        ));
-        write_tool(self.session_id, |map| {
-            map.insert(
-                self.session_id,
-                ActiveTool {
+        let frame = Arc::new(lumap_sources::pattern::generate(pattern, width, height));
+        self.tool = ToolStage {
+            active: Some(ActiveTool {
+                up: ToolUp {
                     kind,
                     projector: projector.to_string(),
-                    cursor: [0.5, 0.5],
                 },
-            );
-        });
+                frame: Arc::clone(&frame),
+                opened,
+                last_hand: None,
+                seen_command: self.last_command_seq(),
+            }),
+            note: None,
+        };
         self.scan_pattern = Some((projector.to_string(), frame));
         self.scan_generation = self.scan_generation.saturating_add(1);
-        self.status = format!(
-            "{} on {projector} (pixel-for-pixel tool stage; click again to return to show)",
-            kind.label()
-        );
+        let floating = self
+            .project
+            .output(projector)
+            .is_some_and(|o| o.placement.is_none());
+        let unplaced = self
+            .unplaced_projectors(&self.screens.monitors)
+            .iter()
+            .any(|id| id == projector);
+        self.status = if self.project.blackout {
+            format!(
+                "{name} is on projector {projector}, but Blackout is on, so the wall stays \
+                 black. End the blackout to see it."
+            )
+        } else if unplaced && floating {
+            format!(
+                "{name} is in a window on this screen: projector {projector} has no display yet. \
+                 Pick its Display in Rig."
+            )
+        } else if unplaced {
+            format!(
+                "The display of projector {projector} is not plugged in, so {name} cannot be \
+                 seen yet."
+            )
+        } else {
+            format!("{name} is on projector {projector}. Press Esc to take it off.")
+        };
         true
     }
 
-    /// Dismisses the tool stage, leaving the show and undo history completely unchanged.
+    /// Takes the tool off and closes the window that was opened for it. The show and the undo
+    /// history are as they were. Says whether a tool was up.
     pub fn exit_tool_stage(&mut self) -> bool {
-        let removed = write_tool(self.session_id, |map| map.remove(&self.session_id));
-        let Some(prev) = removed else {
+        let was_up = self.tool_stage_active();
+        let Some(tool) = self.tool.active.take() else {
             return false;
         };
-        if self
-            .scan_pattern
-            .as_ref()
-            .is_some_and(|(p, _)| p == &prev.projector)
-        {
+        if was_up {
             self.scan_pattern = None;
+            // What the window drew was the tool: nobody else's picture has been seen yet.
+            self.scan_shown = None;
         }
-        self.status = format!("{} taken off: show unchanged.", prev.kind.label());
-        true
+        // Something else's picture may need the window by now.
+        if tool.opened && self.scan_pattern.is_none() && !self.show_mode {
+            self.open_outputs.retain(|o| *o != tool.up.projector);
+        }
+        if was_up {
+            self.status = format!(
+                "{} is off projector {}. Your show is as it was.",
+                tool.up.kind.label(),
+                tool.up.projector
+            );
+        }
+        was_up
     }
 
-    /// Toggles `kind` on `projector`: first click opens over the running show, second click
-    /// removes it and restores the show unchanged. Returns `true` if now active.
+    /// Puts `kind` on `projector`, or takes it off when it is there. Returns `true` when it is
+    /// up now.
     pub fn toggle_tool_stage(&mut self, projector: &str, kind: ToolKind) -> bool {
-        let same = read_tool(self.session_id, |tool| {
-            tool.is_some_and(|t| t.kind == kind && t.projector == projector)
-        }) && self.scan_pattern.is_some();
+        let same = self
+            .tool_up()
+            .is_some_and(|up| up.kind == kind && up.projector == projector);
         if same {
             self.exit_tool_stage();
             false
@@ -195,138 +202,85 @@ impl Editor {
         }
     }
 
-    /// Handles controller, keyboard, or phone remote navigation for the active tool stage.
-    pub fn tool_stage_button(&mut self, button: ToolButton) -> bool {
-        if !self.tool_stage_active() {
-            return false;
+    /// Looks after the tool once a frame. `hand` is when somebody last touched the mouse, the
+    /// keys or a controller, as far as the app knows; what a phone or a MIDI controller asked
+    /// for counts too, and nothing a program, a rule or the camera did.
+    pub fn tick_tool_stage(&mut self, now: Instant, hand: Option<Instant>) {
+        let up = self.tool_stage_active();
+        let latest = self.last_command_seq();
+        let Some(tool) = &self.tool.active else {
+            return;
+        };
+        let projector = &tool.up.projector;
+        if !up || !self.window_open(projector) || self.project.output(projector).is_none() {
+            self.exit_tool_stage();
+            return;
         }
-        match button {
-            ToolButton::Back => return self.exit_tool_stage(),
-            ToolButton::Select => {
-                let snap = self.tool_stage_snapshot();
-                if let (Some(kind), Some(projector)) = (snap.kind, snap.projector) {
-                    return self.commit_tool_stage_result(&ToolResult {
-                        kind,
-                        projector,
-                        cursor: snap.cursor,
-                    });
-                }
-                return false;
-            }
-            ToolButton::Up | ToolButton::Down | ToolButton::Left | ToolButton::Right => {}
+        let asked = self.hand_on_the_bus(tool.seen_command);
+        let Some(tool) = &mut self.tool.active else {
+            return;
+        };
+        tool.seen_command = latest;
+        let hand = if asked { Some(now) } else { hand };
+        let last = tool.last_hand.unwrap_or(now);
+        let last = hand.map_or(last, |at| at.max(last));
+        tool.last_hand = Some(last);
+        if now.saturating_duration_since(last) < LEFT_ALONE {
+            return;
         }
-        write_tool(self.session_id, |map| {
-            let Some(tool) = map.get_mut(&self.session_id) else {
-                return false;
-            };
-            match button {
-                ToolButton::Up => tool.cursor[1] = (tool.cursor[1] - CURSOR_STEP).clamp(0.0, 1.0),
-                ToolButton::Down => tool.cursor[1] = (tool.cursor[1] + CURSOR_STEP).clamp(0.0, 1.0),
-                ToolButton::Left => tool.cursor[0] = (tool.cursor[0] - CURSOR_STEP).clamp(0.0, 1.0),
-                ToolButton::Right => {
-                    tool.cursor[0] = (tool.cursor[0] + CURSOR_STEP).clamp(0.0, 1.0);
-                }
-                ToolButton::Select | ToolButton::Back => {}
-            }
-            true
-        })
+        let said = format!(
+            "{} came off projector {} by itself: nobody was at the controls for {} minutes.",
+            tool.up.kind.label(),
+            tool.up.projector,
+            LEFT_ALONE.as_secs() / 60
+        );
+        self.exit_tool_stage();
+        log::info!("{said}");
+        self.status.clone_from(&said);
+        self.tool.note = Some(said);
     }
 
-    /// Commits one saved tool-stage result into `Project::extra` as a single undo step and
-    /// brings the tool stage down.
-    pub fn commit_tool_stage_result(&mut self, result: &ToolResult) -> bool {
-        if self.show_mode {
-            return false;
+    /// Somebody touched a projector's window at `now`.
+    pub fn tool_touched(&mut self, now: Instant) {
+        if let Some(tool) = &mut self.tool.active {
+            tool.last_hand = Some(now);
         }
-        let label = format!(
-            "Save {} alignment on {}",
-            result.kind.label(),
-            result.projector
-        );
-        self.history.commit();
-        let changed = self.edit_named(label, |p| {
-            let root = p
-                .extra
-                .entry(TOOL_STAGE_EXTRA_KEY.to_string())
-                .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-            if !root.is_table() {
-                *root = toml::Value::Table(toml::Table::new());
-            }
-            if let Some(tbl) = root.as_table_mut() {
-                let mut entry = toml::Table::new();
-                entry.insert(
-                    "tool".to_string(),
-                    toml::Value::String(result.kind.label().to_string()),
-                );
-                entry.insert(
-                    "cursor_x".to_string(),
-                    toml::Value::Float(f64::from(result.cursor[0])),
-                );
-                entry.insert(
-                    "cursor_y".to_string(),
-                    toml::Value::Float(f64::from(result.cursor[1])),
-                );
-                tbl.insert(result.projector.clone(), toml::Value::Table(entry));
-            }
-        });
-        self.history.commit();
-        let _ = self.exit_tool_stage();
-        changed
+    }
+
+    /// What to tell whoever is back at the controls about a tool that came off by itself, once.
+    pub fn take_tool_note(&mut self) -> Option<String> {
+        self.tool.note.take()
+    }
+
+    fn window_open(&self, projector: &str) -> bool {
+        self.open_outputs.iter().any(|o| o == projector)
+    }
+
+    fn last_command_seq(&self) -> u64 {
+        self.bus.audit.back().map_or(0, |entry| entry.seq)
+    }
+
+    /// True when a person asked for something since command `seen`.
+    fn hand_on_the_bus(&self, seen: u64) -> bool {
+        self.bus
+            .audit
+            .iter()
+            .rev()
+            .take_while(|entry| entry.seq > seen)
+            .any(|entry| {
+                matches!(
+                    entry.actor,
+                    Actor::Person
+                        | Actor::Palette
+                        | Actor::Shortcut
+                        | Actor::PhoneRemote
+                        | Actor::Midi
+                )
+            })
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-
-    #[test]
-    fn tool_stage_shows_pixel_for_pixel_over_show_and_second_click_restores_unchanged() {
-        let mut e = Editor::new(demo_project(), None);
-        let before_sources = e.project.sources.clone();
-        let before_surfaces = e.project.surfaces.clone();
-        let before_undo = e.history.undo_len();
-
-        let out = e.project.outputs[0].clone();
-        assert!(e.toggle_tool_stage(&out.id, ToolKind::Pattern(TestPattern::Grid)));
-        assert!(e.tool_stage_active());
-        let (pid, frame) = e.scan_pattern.as_ref().unwrap();
-        assert_eq!(pid, &out.id);
-        assert_eq!((frame.width, frame.height), (out.width, out.height));
-        // Show itself is untouched.
-        assert_eq!(e.project.sources, before_sources);
-        assert_eq!(e.project.surfaces, before_surfaces);
-        assert_eq!(e.history.undo_len(), before_undo);
-
-        // Second click removes tool stage cleanly.
-        assert!(!e.toggle_tool_stage(&out.id, ToolKind::Pattern(TestPattern::Grid)));
-        assert!(!e.tool_stage_active());
-        assert!(e.scan_pattern.is_none());
-        assert_eq!(e.project.sources, before_sources);
-        assert_eq!(e.project.surfaces, before_surfaces);
-        assert_eq!(e.history.undo_len(), before_undo);
-    }
-
-    #[test]
-    fn tool_stage_refuses_show_mode_and_saves_one_undo_step_on_select() {
-        let mut e = Editor::new(demo_project(), None);
-        let out_id = e.project.outputs[0].id.clone();
-        e.show_mode = true;
-        assert!(!e.toggle_tool_stage(&out_id, ToolKind::Pattern(TestPattern::Bars)));
-        assert!(!e.tool_stage_active());
-        e.show_mode = false;
-
-        assert!(e.toggle_tool_stage(&out_id, ToolKind::Pattern(TestPattern::Checker)));
-        let before_undo = e.history.undo_len();
-        assert!(e.tool_stage_button(ToolButton::Right));
-        assert!(e.tool_stage_button(ToolButton::Down));
-        let snap = e.tool_stage_snapshot();
-        assert!(snap.cursor[0] > 0.5 && snap.cursor[1] > 0.5);
-
-        assert!(e.tool_stage_button(ToolButton::Select));
-        assert!(!e.tool_stage_active());
-        assert_eq!(e.history.undo_len(), before_undo + 1);
-        assert!(e.project.extra.contains_key(TOOL_STAGE_EXTRA_KEY));
-    }
-}
+#[path = "tool_stage_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod tests;

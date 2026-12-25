@@ -4,25 +4,32 @@
 //! from a clock here, so a generator given the same pulse draws the same picture.
 
 /// What the music is doing this frame, every part `0..=1`. [`AudioPulse::QUIET`] (all zero)
-/// while nothing plays, and a look given it draws exactly what it draws without music.
+/// once nothing has played for a few seconds, and a look given it draws exactly what it draws
+/// without music.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AudioPulse {
-    /// How loud the sound is right now.
+    /// How loud the sound is right now. It jumps with the sound, as often as the sound does: a
+    /// look whose light follows it can flash.
     pub env: f32,
     /// The slow body of the sound: how loud the last bar or so has been, as a share of the
     /// loudest it has lately been. lumap meters levels, not frequency bands, so this swells
-    /// with the bass line and the kick rather than following them exactly.
+    /// with the bass line and the kick rather than following them exactly. It never steps: it
+    /// takes about a second to get anywhere, also down to 0 when the sound stops.
     pub bass: f32,
     /// How far through the beat the music is: 0 on the beat, rising towards 1 as the next is
     /// due. 0 until a tempo is known.
     pub beat_phase: f32,
-    /// 1 on a beat, dying away after (to about a third in 0.15 s).
+    /// 1 on a beat, dying away after (to about a third in 0.15 s). It rises at most three times
+    /// a second, whatever plays.
     pub beat_hit: f32,
 }
 
 /// How much of a reactive look's light the music can take away between beats: it dips by at
 /// most this share while music plays and comes back to full on each beat.
 const PUMP_DEPTH: f32 = 0.3;
+
+/// How much of the pump is left when the music is heard softly ([`AudioPulse::softened`]).
+const SOFT: f32 = 0.15;
 
 impl AudioPulse {
     /// Nothing playing.
@@ -68,6 +75,18 @@ impl AudioPulse {
         let p = self.clamped();
         let presence = (2.0 * p.env.max(p.bass)).min(1.0);
         1.0 - PUMP_DEPTH * presence * (1.0 - p.beat_hit)
+    }
+
+    /// The same music heard softly, for a look that flashes by itself: its light dips by under
+    /// a tenth between beats ([`AudioPulse::pump`]), too little to be a flash of its own.
+    #[must_use]
+    pub fn softened(self) -> Self {
+        let p = self.clamped();
+        Self {
+            env: p.env.min(0.5) * SOFT,
+            bass: p.bass.min(0.5) * SOFT,
+            ..p
+        }
     }
 
     /// Brightness and reach multipliers `(brightness, reach)` in `(0..=1]` for subtle LED
@@ -141,6 +160,22 @@ mod tests {
             };
             assert!((0.7..=1.0).contains(&p.pump()));
         }
+    }
+
+    #[test]
+    fn softened_the_pump_dips_too_little_to_be_a_flash() {
+        for level in [0.05, 0.4, 1.0] {
+            let between = AudioPulse {
+                env: level,
+                bass: level,
+                beat_phase: 0.5,
+                beat_hit: 0.0,
+            };
+            let soft = between.softened();
+            assert!(soft.pump() > 0.95 && soft.pump() < 1.0, "{}", soft.pump());
+            assert_eq!((soft.beat_phase, soft.beat_hit), (0.5, 0.0));
+        }
+        assert!(AudioPulse::QUIET.softened().is_quiet());
     }
 
     #[test]

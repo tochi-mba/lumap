@@ -16,6 +16,8 @@ pub enum CameraFreeFix {
     ResumeWall,
     /// Take calibration patterns off every projector.
     TakeOffPatterns,
+    /// Take the Set up tool off the wall.
+    TakeOffTool,
     /// Relink a missing media file for this source id.
     RelinkSource(String),
     /// Open Practice wall when a projector is unplugged.
@@ -113,7 +115,9 @@ impl Editor {
                 CameraFreeFix::Readiness(Fix::BlackoutOff),
             );
         }
-        if self.project.master < 0.05 {
+        // A Set up tool is drawn over a held wall and at full light, whatever Master says.
+        let tool = self.tool_stage_active();
+        if self.project.master < 0.05 && !tool {
             let sentence = if self.project.master <= 0.0 {
                 "Master is at 0, so nothing reaches the wall."
             } else {
@@ -125,7 +129,7 @@ impl Editor {
                 CameraFreeFix::Readiness(Fix::MasterFull),
             );
         }
-        if self.stage.wall_held {
+        if self.stage.wall_held && !tool {
             push(
                 "wall_held",
                 "The wall is held, so your latest changes are not on the projector yet.".into(),
@@ -133,6 +137,19 @@ impl Editor {
             );
         }
         match self.stage_state().owner {
+            WallOwner::Tool => {
+                if let Some(up) = self.tool_up() {
+                    push(
+                        "tool",
+                        format!(
+                            "{} is on projector {} instead of your show.",
+                            up.kind.label(),
+                            up.projector
+                        ),
+                        CameraFreeFix::TakeOffTool,
+                    );
+                }
+            }
             WallOwner::Overlay => push(
                 "overlay",
                 "A calibration pattern is covering the show.".into(),
@@ -208,20 +225,23 @@ impl Editor {
                     );
                     break;
                 }
+                if let Some(trouble) = self.trouble_with(&src.id) {
+                    push(
+                        "broken_file",
+                        trouble.said(),
+                        CameraFreeFix::RelinkSource(src.id.clone()),
+                    );
+                    break;
+                }
             }
         }
         if let Some(missing) = self.scan_missing() {
             push("scan_error", missing, CameraFreeFix::Readiness(Fix::Rescan));
-        } else if self
-            .project
-            .outputs
-            .iter()
-            .any(|o| self.scans.error(&o.id).is_some_and(|w| w == scan::TURNED))
-        {
+        } else if let Some((why, fix)) = self.scan_unfit() {
             push(
                 "scan_turned",
-                scan::TURNED.into(),
-                CameraFreeFix::Readiness(Fix::Rescan),
+                why.told().into(),
+                CameraFreeFix::Readiness(fix),
             );
         } else if scan::home::waits(&self.project) {
             push(

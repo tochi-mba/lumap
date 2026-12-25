@@ -13,9 +13,11 @@ use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
 use lumap_core::project::BlendMode;
 use lumap_sources::Frame;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+pub mod looks;
 
 pub use crate::gpu_context::{
     instance_descriptor, preferred_backends, preferred_backends_for, GpuContext, GpuError,
@@ -41,6 +43,15 @@ pub(super) struct SurfaceUniforms {
     pub(super) linear_light: f32,
     /// The source map's rows, each padded to four.
     pub(super) map: [[f32; 4]; 3],
+    /// What each channel is multiplied by before it is decoded; the fourth is not used.
+    pub(super) tint: [f32; 4],
+    /// The part of the source that is picture, when bars show beside it.
+    pub(super) part: [f32; 4],
+    /// How far past it the picture fades out, across and down in the source.
+    pub(super) soft: [f32; 2],
+    /// 0 with no bars, 1 with clear ones, 2 with black ones.
+    pub(super) bars: f32,
+    pub(super) pad: f32,
 }
 
 #[repr(C)]
@@ -93,7 +104,7 @@ impl PostUniforms {
             params2: [
                 post.master as f32,
                 if post.blackout { 1.0 } else { 0.0 },
-                post.color.sharpen.clamp(0.0, 2.0) as f32,
+                post.sharpen() as f32,
                 if linear { 1.0 } else { 0.0 },
             ],
             gain: [
@@ -203,8 +214,24 @@ pub struct GpuRenderer {
     /// Keys whose picture is another key's composite, and that key.
     pub(super) shared: HashMap<String, String>,
     pub(super) clock: UseClock,
+    pub(super) card: crate::gpu_time::CardTimer,
     /// How many composite passes have been drawn.
     passes: u64,
+    /// Sources whose picture was too big for a texture and that the log has been told of.
+    pub(super) oversized_told: HashSet<String>,
+}
+
+/// Makes an error the device would otherwise panic over (wgpu's default, and a release build
+/// aborts on panic) a line in the log, so one refused texture or a full graphics memory never
+/// ends a show. The first ten are told, then one in a thousand.
+fn log_uncaptured_errors(device: &wgpu::Device) {
+    let seen = std::sync::atomic::AtomicU64::new(0);
+    device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+        let n = seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 10 || n.is_multiple_of(1000) {
+            log::error!("graphics error {}, carrying on: {e}", n + 1);
+        }
+    }));
 }
 
 pub(super) enum TextureUpdate {
@@ -225,6 +252,7 @@ impl GpuRenderer {
     /// Builds pipelines on a device.
     #[allow(clippy::too_many_lines)]
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        log_uncaptured_errors(&device);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("lumap linear clamp"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -375,6 +403,7 @@ impl GpuRenderer {
         );
         let clear_beam_view = clear_beam.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
+            card: crate::gpu_time::CardTimer::new(&device, &queue),
             device,
             queue,
             sampler,
@@ -398,6 +427,7 @@ impl GpuRenderer {
             shared: HashMap::new(),
             clock: UseClock::default(),
             passes: 0,
+            oversized_told: HashSet::new(),
         }
     }
 
@@ -475,6 +505,7 @@ impl GpuRenderer {
             .and_then(|c| c.scene.as_ref())
             .is_none_or(|held| !held.same_draws(scene));
         if redraw {
+            self.card.wanted = !shrink;
             self.composite(key, scene, linear);
         }
         self.touch(key, scene);
@@ -534,6 +565,7 @@ impl GpuRenderer {
         let Some(composite) = self.composites.get(key) else {
             return;
         };
+        let timing = self.card.begin(&self.device);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lumap composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -551,7 +583,7 @@ impl GpuRenderer {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: None,
+            timestamp_writes: timing.writes(),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -563,7 +595,9 @@ impl GpuRenderer {
             pass.draw_indexed(0..*count, 0, 0..1);
         }
         drop(pass);
+        timing.resolve(&mut encoder);
         self.queue.submit(Some(encoder.finish()));
+        timing.sent(&self.queue);
         self.passes += 1;
     }
 

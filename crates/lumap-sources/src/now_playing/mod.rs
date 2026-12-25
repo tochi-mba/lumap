@@ -56,7 +56,6 @@ pub fn outside_level(reading: &MediaReading) -> Option<f32> {
 pub struct NowPlayingSource {
     look: NowPlaying,
     feed: Box<dyn MediaFeed>,
-    custom_feed: bool,
     reading: MediaReading,
     seen: Option<u64>,
     audio_env: f32,
@@ -76,20 +75,15 @@ impl NowPlayingSource {
     /// Creates a panel polling the active OS media session and volume.
     #[must_use]
     pub fn new(look: NowPlaying) -> Self {
-        Self::new_inner(look, Box::new(SystemMediaFeed::default()), false)
+        Self::with_feed(look, Box::new(SystemMediaFeed::default()))
     }
 
     /// Creates a panel backed by a custom [`MediaFeed`] (used in tests).
     #[must_use]
     pub fn with_feed(look: NowPlaying, feed: Box<dyn MediaFeed>) -> Self {
-        Self::new_inner(look, feed, true)
-    }
-
-    fn new_inner(look: NowPlaying, feed: Box<dyn MediaFeed>, custom_feed: bool) -> Self {
         Self {
             look,
             feed,
-            custom_feed,
             reading: MediaReading::default(),
             seen: None,
             audio_env: 0.0,
@@ -126,12 +120,9 @@ impl NowPlayingSource {
         self.levels.copy_within(0..17, 1);
         self.levels[0] = self.audio_env;
 
-        let active_bands = self.heard_bands.or_else(|| {
-            (!self.custom_feed && self.reading.volume.is_none_or(|v| !v.muted))
-                .then(outside::shared_live_bands)
-                .flatten()
-        });
-        self.bands = active_bands.map(|target_b| {
+        // Only what the editor hands over: a panel never opens the computer's sound itself, for
+        // the Music card promises lumap listens only while its switch is on.
+        self.bands = self.heard_bands.map(|target_b| {
             let prev = self.bands.unwrap_or([0.0; BANDS]);
             std::array::from_fn(|i| {
                 let t = if target_b[i].is_finite() {

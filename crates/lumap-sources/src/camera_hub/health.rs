@@ -7,6 +7,9 @@ use crate::live_input::camera::actioncam::{
     needs_restart, out_of_reach, ACTIONCAM_AWAY_MSG, ACTIONCAM_BUSY_MSG, ACTIONCAM_SPENT_ADVICE,
     CARD_IN_USE,
 };
+use crate::live_input::camera::{
+    AUTH_REQUIRED_MSG, PASSWORD_REFUSED_MSG, STORE_SILENT_MSG, WAITING_FOR_YOU,
+};
 
 /// Said of a camera another program holds.
 pub(crate) const HELD: &str = "it is connected, but another program is using the camera. Close \
@@ -71,6 +74,12 @@ pub enum Reason {
     ActionCameraTaken,
     /// An action camera whose card lumap is reading.
     CardInUse,
+    /// Nobody at this computer has said yes to calling its address.
+    WaitingForYou,
+    /// It asks for a password lumap has not got, or did not take the one lumap has.
+    WantsPassword,
+    /// This computer remembers its password, and the store that has it did not give it.
+    PasswordNotGiven,
     /// Something lumap has no name for: its own words say it.
     Other,
 }
@@ -87,6 +96,10 @@ impl Reason {
             return Self::OutOfReach;
         }
         [
+            (WAITING_FOR_YOU, Self::WaitingForYou),
+            (AUTH_REQUIRED_MSG, Self::WantsPassword),
+            (PASSWORD_REFUSED_MSG, Self::WantsPassword),
+            (STORE_SILENT_MSG, Self::PasswordNotGiven),
             (CARD_IN_USE, Self::CardInUse),
             (ACTIONCAM_BUSY_MSG, Self::ActionCameraTaken),
             (WENT_PAUSED, Self::PhonePaused),
@@ -128,6 +141,8 @@ impl Reason {
             Self::NeedsRestart => "needs restarting",
             Self::OutOfReach => "out of reach",
             Self::CardInUse => "copying a film",
+            Self::WaitingForYou => "Waiting for you",
+            Self::WantsPassword | Self::PasswordNotGiven => "needs its password",
             Self::Other => "problem",
         }
     }
@@ -154,6 +169,9 @@ impl Reason {
             Self::OutOfReach => "The action camera cannot be reached",
             Self::ActionCameraTaken => "The action camera is in use",
             Self::CardInUse => "The action camera's card is being read",
+            Self::WaitingForYou => "The camera waits for your yes",
+            Self::WantsPassword => "The camera wants its password",
+            Self::PasswordNotGiven => "The camera's password did not come",
         }
     }
 
@@ -210,6 +228,21 @@ impl Reason {
             Self::CardInUse => {
                 "lumap is copying a film off its card. It gives no picture meanwhile."
             }
+            Self::WaitingForYou => {
+                "The show names this camera's address, and nobody at this computer has allowed \
+                 lumap to call it. Nothing was sent. Answer when lumap asks, or allow it under \
+                 Smart Home & Webhooks."
+            }
+            Self::WantsPassword => {
+                "It asks for a username and password, or did not take the ones lumap has. lumap \
+                 does not try them again by itself, because many cameras lock after a few wrong \
+                 ones. Type them on the camera's row, on Rig's Camera card."
+            }
+            Self::PasswordNotGiven => {
+                "This computer remembers its password, but its password store did not give it to \
+                 lumap. lumap asks again by itself. You can also type it on the camera's row, on \
+                 Rig's Camera card."
+            }
             Self::Other => "",
         }
         .to_string()
@@ -227,7 +260,11 @@ impl Reason {
     /// True when opening the camera again now can help.
     #[must_use]
     pub const fn retry_helps(self) -> bool {
-        self.is_trouble() && !matches!(self, Self::NeedsRestart)
+        self.is_trouble()
+            && !matches!(
+                self,
+                Self::NeedsRestart | Self::WaitingForYou | Self::WantsPassword
+            )
     }
 }
 
@@ -275,7 +312,7 @@ mod tests {
     use crate::live_input::camera::actioncam::{ACTIONCAM_COST, ACTIONCAM_KEEP};
     use crate::live_input::camera::camera_error;
 
-    const ALL: [Reason; 19] = [
+    const ALL: [Reason; 22] = [
         Reason::Idle,
         Reason::Lent,
         Reason::Starting,
@@ -294,6 +331,9 @@ mod tests {
         Reason::OutOfReach,
         Reason::ActionCameraTaken,
         Reason::CardInUse,
+        Reason::WaitingForYou,
+        Reason::WantsPassword,
+        Reason::PasswordNotGiven,
         Reason::Other,
     ];
 
@@ -354,6 +394,10 @@ mod tests {
             Reason::ActionCameraTaken,
         );
         says(CARD_IN_USE, Reason::CardInUse);
+        says(WAITING_FOR_YOU, Reason::WaitingForYou);
+        says(AUTH_REQUIRED_MSG, Reason::WantsPassword);
+        says(PASSWORD_REFUSED_MSG, Reason::WantsPassword);
+        says(STORE_SILENT_MSG, Reason::PasswordNotGiven);
         // Advice is no fault.
         for advice in [ACTIONCAM_COST, ACTIONCAM_KEEP] {
             assert_eq!(Reason::of(advice), Reason::Other);
@@ -378,6 +422,7 @@ mod tests {
             (odd.reason, odd.say().as_str()),
             (Reason::Other, "no such mode")
         );
-        assert!(!Reason::NeedsRestart.retry_helps() && Reason::Gone.retry_helps());
+        assert!(!Reason::NeedsRestart.retry_helps() && !Reason::WantsPassword.retry_helps());
+        assert!(Reason::PasswordNotGiven.retry_helps() && Reason::Gone.retry_helps());
     }
 }

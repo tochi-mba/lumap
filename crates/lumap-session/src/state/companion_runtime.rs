@@ -16,10 +16,9 @@ use lumap_core::presence::PresenceState;
 use lumap_sources::companion::CompanionRenderState;
 use lumap_vision::room_features::FeatureKind;
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
 #[path = "companion_runtime_life.rs"]
@@ -42,9 +41,22 @@ impl Editor {
             .suppress_bubble
     }
 
+    /// Says once, on the status line, that the companion's voice no longer reaches the speakers.
+    fn say_lost_voice(&mut self) {
+        if let Some(why) = self.companion.voice.take_trouble() {
+            self.problem(why);
+        }
+    }
+
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
         self.companion.turn_clock = now_secs;
+        // The camera view never starts on a yes that was not ticked.
+        self.only_ticks_turn_on();
+        // A withdrawn permission (an undo, the lab, a consent), or the end of the time a person's
+        // ask gave the camera's picture, takes the picture down at once.
+        self.withdraw_companion_view_unless_allowed(now_inst);
+        self.expire_companion_ask(now_secs);
         self.tick_companion_open_hand_hush(now_secs, seen);
         self.tick_memory_pins_from_seen(seen);
         {
@@ -81,6 +93,7 @@ impl Editor {
         );
         self.companion.voice.set_place(v_place, v_lp);
         self.companion.voice_tick = self.companion.voice.tick();
+        self.say_lost_voice();
         let duck = self.companion.voice.ducking();
         self.jukebox.set_voice_duck(duck);
         self.ambient_sound.set_voice_duck(duck);
@@ -311,9 +324,7 @@ impl Editor {
                         .filter(|n| (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y))
                         .map(|n| [n.x as f32, n.y as f32])
                 };
-                hand_pos = seen
-                    .hands
-                    .first()
+                hand_pos = lumap_vision::pointer::main_hand(&seen.hands)
                     .map(lumap_vision::gestures::pinch_point)
                     .and_then(to_norm);
                 if let Some(shadow) = out_id.and_then(|id| seen.shadows.get(id)) {
@@ -722,6 +733,10 @@ impl Editor {
                 "focus_active": self.is_focus_active(),
             })),
             "turns": self.companion.tell.recent_turns(4),
+            "question": self.bus.companion_ask.as_ref().map(|ask| json!({
+                "id": ask.id,
+                "text": ask.asks(),
+            })),
             "listener_line": self.companion_listener_line(),
             "quiet": self.companion.tell.is_quiet(),
             "ambient_showing": self.ambient.showing(),
@@ -771,6 +786,7 @@ impl Editor {
 
     pub(super) fn companion_voice_silenced(&self, now_secs: f64) -> bool {
         self.focus_should_mute_voice()
+            || self.is_silent(lumap_core::quiet::RoomKind::Voice)
             || self.companion.tell.is_quiet()
             || self.companion.tell.focus_mode
             || with_manners(self.session_id, |m| {
@@ -813,137 +829,11 @@ pub use kit::mcp_kit_files;
 pub(super) use kit::{analyze_shadow_mask, clean_f32, surface_norm_rect};
 pub(crate) use kit::{norm_outline_rect, surface_shape};
 
-/// Category of a note routed strictly to `Full`/`Room` phones in Private Second Screen mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PhonePrivateKind {
-    /// Personal notification held off projected walls.
-    Notification,
-    /// Full AI Companion reply held off projected walls.
-    CompanionReply,
-}
-
-/// One personal note in the owner's Private Second Screen phone inbox.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PhonePrivateNote {
-    /// Stable note identifier.
-    pub id: String,
-    /// Monotonic sequence number.
-    pub seq: u64,
-    /// Category of private note.
-    pub kind: PhonePrivateKind,
-    /// Source topic or category label.
-    pub topic: String,
-    /// Short headline.
-    pub title: String,
-    /// Full private message body.
-    pub body: String,
-    /// Capture timestamp in seconds.
-    pub at_secs: u64,
-}
-
-#[derive(Debug, Default)]
-struct SecondScreenInbox {
-    keep_personal: bool,
-    notes: VecDeque<PhonePrivateNote>,
-    next_seq: u64,
-}
-
-fn ss_with_mut<R>(sid: u64, f: impl FnOnce(&mut SecondScreenInbox) -> R) -> R {
-    static STORE: OnceLock<Mutex<HashMap<u64, SecondScreenInbox>>> = OnceLock::new();
-    let store = STORE.get_or_init(|| Mutex::new(HashMap::new()));
-    match store.lock() {
-        Ok(mut g) => f(g.entry(sid).or_default()),
-        Err(_) => f(&mut SecondScreenInbox::default()),
-    }
-}
+#[path = "companion_runtime_inbox.rs"]
+mod inbox;
+pub use inbox::{PhonePrivateKind, ReplyNote};
 
 impl Editor {
-    /// True when `"Keep personal on phone"` is enabled.
-    #[must_use]
-    pub fn keep_personal_on_phone(&self) -> bool {
-        ss_with_mut(self.session_id, |s| s.keep_personal)
-    }
-
-    /// Enables or disables Private Second Screen mode (`"Keep personal on phone"`).
-    pub fn set_keep_personal_on_phone(&mut self, enabled: bool) -> bool {
-        let changed = ss_with_mut(self.session_id, |s| {
-            std::mem::replace(&mut s.keep_personal, enabled) != enabled
-        });
-        if changed {
-            self.push_companion_render_state(self.companion.turn_clock);
-            self.remote_dirty = true;
-            self.invalidate_frame_scenes();
-        }
-        changed
-    }
-
-    /// Appends a personal note or full Companion reply to the private `Full`/`Room` phone inbox.
-    pub fn record_private_phone_note(
-        &mut self,
-        kind: PhonePrivateKind,
-        topic: &str,
-        title: &str,
-        body: &str,
-        at_secs: u64,
-    ) {
-        ss_with_mut(self.session_id, |s| {
-            s.next_seq = s.next_seq.saturating_add(1);
-            while s.notes.len() >= 48 {
-                s.notes.pop_back();
-            }
-            s.notes.push_front(PhonePrivateNote {
-                id: format!("priv-{}", s.next_seq),
-                seq: s.next_seq,
-                kind,
-                topic: topic.into(),
-                title: title.into(),
-                body: body.into(),
-                at_secs,
-            });
-        });
-        self.push_companion_render_state(self.companion.turn_clock);
-        self.remote_dirty = true;
-    }
-
-    /// Routes a full Companion reply to the private phone inbox when Private Second Screen is on.
-    pub fn route_companion_reply_to_phone(&mut self, title: &str, reply: &str, at_secs: u64) {
-        if self.keep_personal_on_phone() && !reply.trim().is_empty() {
-            self.record_private_phone_note(
-                PhonePrivateKind::CompanionReply,
-                "companion",
-                title,
-                reply,
-                at_secs,
-            );
-        }
-    }
-
-    /// Snapshot of private phone inbox notes (for `Full` / `Room` roles only).
-    #[must_use]
-    pub fn private_phone_inbox(&self) -> Vec<PhonePrivateNote> {
-        ss_with_mut(self.session_id, |s| s.notes.iter().cloned().collect())
-    }
-
-    /// Clears all private inbox notes and any wall badge.
-    pub fn clear_private_phone_inbox(&mut self) {
-        ss_with_mut(self.session_id, |s| s.notes.clear());
-        self.push_companion_render_state(self.companion.turn_clock);
-        self.remote_dirty = true;
-    }
-
-    /// Calm neutral wall badge (`"1 private note on phone"`), or `None` during Focus or when empty.
-    #[must_use]
-    pub fn wall_private_badge(&self) -> Option<String> {
-        if !self.keep_personal_on_phone() || self.is_focus_active() {
-            return None;
-        }
-        match ss_with_mut(self.session_id, |s| s.notes.len()) {
-            0 => None,
-            1 => Some("1 private note on phone".into()),
-            n => Some(format!("{n} private notes on phone")),
-        }
-    }
-
     /// Unified room-ask entry point for natural phrases (`"keep away from the light switch"`,
     /// `"point at the shelf"`, `"pin grab keys on the door"`).
     pub fn companion_ask_room(&mut self, phrase: &str) -> Result<String, Unclear> {

@@ -2,6 +2,8 @@
 use crate::{correspondence::Correspondence, Gray};
 #[path = "graycode_direct.rs"]
 mod direct;
+#[path = "graycode_error.rs"]
+mod error;
 #[path = "graycode_softread.rs"]
 pub(crate) mod softread;
 /// Stripe axis.
@@ -101,6 +103,10 @@ impl GrayCode {
     pub fn full_bits(&self) -> (u32, u32) {
         (self.bx + self.sx, self.by + self.sy)
     }
+    /// The photo at which the stripe pairs of each axis start, after white and black.
+    pub(crate) fn axes(&self) -> [usize; 2] {
+        [2, 2 + 2 * self.bx as usize]
+    }
     /// Renders into an existing buffer.
     pub fn render_into(&self, frame: &PatternFrame, out: &mut Gray) {
         *out = Gray::from_fn(self.w, self.h, |x, y| match *frame {
@@ -173,9 +179,10 @@ pub struct ScanStats {
 pub struct Scan {
     /// Decoded camera-to-projector correspondence map.
     pub correspondence: Correspondence,
-    /// Exposure-normalized camera image under solid white projection.
+    /// Camera image under solid white projection, at one exposure with `black` (see
+    /// [`crate::exposure::at_one_exposure`]).
     pub white: Gray,
-    /// Exposure-normalized camera image under solid black projection.
+    /// Camera image under solid black projection, at one exposure with `white`.
     pub black: Gray,
     /// Raw camera image under solid white projection (for highlight clipping checks).
     pub raw_white: Gray,
@@ -199,6 +206,9 @@ pub struct Scan {
     pub glow: Gray,
     /// Estimated per-frame sensor noise level in exposure-normalized brightness units.
     pub noise: f32,
+    /// How far off each reading may be: one [`crate::reading_error::ReadingError::encode`] per
+    /// camera pixel, zeros where there is no reading (see [`crate::reading_error`]).
+    pub error: crate::Rgba,
 }
 /// Collects camera photographs.
 pub struct Decoder {
@@ -217,9 +227,14 @@ impl Decoder {
             photos: vec![None; code.frames.len()],
         }
     }
-    /// Adds a frame in any order.
+    /// Whether `p` is the size every photo of this decoder must be: [`Decoder::add`] leaves
+    /// out one that is not, and the decode is then not [complete](Decoder::is_complete).
+    pub fn fits(&self, p: &Gray) -> bool {
+        (p.width, p.height) == (self.cw, self.ch)
+    }
+    /// Adds a frame in any order. A photo that does not [fit](Decoder::fits) is left out.
     pub fn add(&mut self, i: usize, p: &Gray) {
-        if i < self.photos.len() && p.width == self.cw && p.height == self.ch {
+        if i < self.photos.len() && self.fits(p) {
             self.photos[i] = Some(p.clone());
         }
     }
@@ -263,27 +278,14 @@ impl Decoder {
                 slot += 2;
             }
         }
-        let exposure = crate::exposure::solve(&self.photos, &balanced);
+        let exposure = crate::exposure::solve(&self.photos, &balanced, &self.code.axes());
         let g_white = exposure.gains.first().copied().unwrap_or(1.0);
         let g_black = exposure.gains.get(1).copied().unwrap_or(1.0);
         let white_f32 = crate::exposure::divide_f32(&raw_white, g_white);
         let black_f32 = crate::exposure::divide_f32(&raw_black, g_black);
-        let white = Gray {
-            width: raw_white.width,
-            height: raw_white.height,
-            data: white_f32
-                .iter()
-                .map(|&v| v.round().clamp(0.0, 255.0) as u8)
-                .collect(),
-        };
-        let black = Gray {
-            width: raw_black.width,
-            height: raw_black.height,
-            data: black_f32
-                .iter()
-                .map(|&v| v.round().clamp(0.0, 255.0) as u8)
-                .collect(),
-        };
+        // The levels above are what is decoded, never cut. These two are the pictures kept.
+        let (white, black) =
+            crate::exposure::at_one_exposure(&raw_white, &raw_black, g_white, g_black);
         let photos_f32: Vec<Option<Vec<f32>>> = self
             .photos
             .iter()
@@ -449,8 +451,9 @@ impl Decoder {
                 valid = valid.saturating_sub(1);
             }
         }
-        self.refine_subpixel(
+        let reading_error = self.refine_subpixel(
             &photos_f32,
+            [&white_f32, &black_f32],
             &tile_contrast,
             &rough_readings,
             &direct_f32,
@@ -490,13 +493,15 @@ impl Decoder {
             indirect: indirect_img,
             glow,
             noise,
+            error: reading_error,
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     fn refine_subpixel(
         &self,
         photos_f32: &[Option<Vec<f32>>],
+        [white_f32, black_f32]: [&[f32]; 2],
         tile_contrast: &crate::focus::TileContrast,
         rough_readings: &[Option<[AxisReading; 2]>],
         direct_f32: &[f32],
@@ -506,12 +511,12 @@ impl Decoder {
         proj: &mut [[f32; 2]],
         band: &mut [u8],
         unread: &mut [u8],
-    ) {
+    ) -> crate::Rgba {
         let cols = tile_contrast.cols();
         let rows = tile_contrast.rows();
         let n_tiles = cols as usize * rows as usize;
         if n_tiles == 0 || self.cw == 0 || self.ch == 0 {
-            return;
+            return crate::Rgba::default();
         }
         let (slopes_x, slopes_y) =
             softread::estimate_tile_slopes(proj, self.cw, self.ch, self.code.w, self.code.h);
@@ -542,6 +547,7 @@ impl Decoder {
         let inv_var = 1.0 / (noise * noise).max(0.25);
         let mut pairs_buf = Vec::with_capacity(x_axis.count.max(y_axis.count) as usize);
         let mut scores_buf = Vec::with_capacity(128);
+        let (mut vars_buf, mut work) = (Vec::new(), error::Work::new(self.cw, self.ch));
         for (i, reading_pair) in rough_readings.iter().enumerate() {
             let Some([rx, ry]) = *reading_pair else {
                 continue;
@@ -552,14 +558,15 @@ impl Decoder {
                 ((cy / crate::focus::BLUR_TILE) * cols + (cx / crate::focus::BLUR_TILE)) as usize;
             let mut coarsest = 0u32;
             let mut missed = 0u32;
-            for (axis_idx, (layout, rough, axis_size, prof_key)) in [
-                (x_axis, rx, self.code.w, tx_prof[tidx]),
-                (y_axis, ry, self.code.h, ty_prof[tidx]),
+            for (axis_idx, (layout, rough, axis_size, prof_key, slope)) in [
+                (x_axis, rx, self.code.w, tx_prof[tidx], slopes_x[tidx]),
+                (y_axis, ry, self.code.h, ty_prof[tidx], slopes_y[tidx]),
             ]
             .into_iter()
             .enumerate()
             {
                 pairs_buf.clear();
+                vars_buf.clear();
                 for step in 0..layout.count as usize {
                     let slot = layout.slot(step);
                     let raw_ok = self
@@ -571,6 +578,8 @@ impl Decoder {
                             ra.data[i] < softread::CLIPPED && rb.data[i] < softread::CLIPPED
                         });
                     let (pa, pb) = direct::pair_at(photos_f32, slot, i);
+                    let wb = white_f32[i] + black_f32[i];
+                    vars_buf.push(error::pair_variance(noise, pa, pb, wb));
                     pairs_buf.push(softread::PairObs {
                         bit: layout.bit(step),
                         obs: pa - pb,
@@ -586,18 +595,32 @@ impl Decoder {
                     axis_size,
                     direct: direct_f32[i],
                 };
-                if let Some(refined) =
-                    softread::refine_axis(profile, query, &pairs_buf, &mut scores_buf)
-                {
-                    proj[i][axis_idx] = refined;
+                let refined =
+                    softread::refine_axis_scored(profile, query, &pairs_buf, &mut scores_buf);
+                if let Some(r) = refined {
+                    proj[i][axis_idx] = r.coord;
                 } else {
                     coarsest = coarsest.max(rough.unknown);
                     missed = missed.max(rough.unknown - layout.start);
                 }
+                let input = error::AxisInput {
+                    profile,
+                    pairs: &pairs_buf,
+                    vars: &vars_buf,
+                    refined,
+                    coord: proj[i][axis_idx],
+                    unknown: rough.unknown,
+                    on_edge: rough.on_edge,
+                    slope,
+                    axis_size,
+                    direct: direct_f32[i],
+                };
+                work.set(i, axis_idx, error::axis_error(&input));
             }
             band[i] = coarsest.min(254) as u8;
             unread[i] = missed.min(254) as u8;
         }
+        work.finish(proj, (&slopes_x, &slopes_y))
     }
 }
 

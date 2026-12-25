@@ -69,6 +69,7 @@ impl LumapApp {
 
     /// What is asked of the cameras now.
     fn asked(&mut self, presence: bool) -> Asked {
+        self.editor.hands.trying = self.only_trying();
         let (spot, hand_paint, shadows) = self.room.needs_camera();
         let setup = &self.editor.project.camera;
         let main = self.camera.resolve(&setup.main_camera());
@@ -107,13 +108,18 @@ impl LumapApp {
         let companion = &self.editor.project.companion;
         let companion_vision = companion.enabled
             && companion.follow_camera != lumap_core::companion::FollowCameraMode::Off;
-        let hands = (hand_paint && desk.is_none())
-            || gesture_mapped
-            || self.canvas.hands_map
-            || learning
-            || game_camera
-            || companion_vision
-            || self.editor.rules_need_hands();
+        // Switched off, no camera looks for hands, whatever would use them.
+        let off = self.editor.hands.off;
+        let desk = desk.filter(|_| !off);
+        let trying = self.panels.try_hand.open && desk.is_none();
+        let signs = gesture_mapped || learning || self.editor.rules_need_hands();
+        let points = game_camera || companion_vision;
+        let draws = hand_paint || self.canvas.hands_map;
+        self.live.hands.wall_matters = draws || !(signs || points);
+        let hands =
+            (hand_paint && desk.is_none()) || trying || self.canvas.hands_map || signs || points;
+        let hands = hands && !off;
+        self.live.hands.wanted = hands || desk.is_some();
         let spot = spot || game_vision || companion_vision;
         let presence = presence && people.is_none();
         let zones_used =
@@ -145,6 +151,9 @@ impl LumapApp {
             self.desk_cursor(now);
             self.stream_game_vision(&vision::Seen::default());
         }
+        self.end_unwatched_hands();
+        self.watch_fist(now);
+        self.set_the_camera_for_hands(now);
         elsewhere.or(here)
     }
 
@@ -163,10 +172,12 @@ impl LumapApp {
         let Some(desk) = &self.live.desk else {
             return;
         };
-        let (seen, delay) = (desk.seen(), desk.shared().delay());
-        if !seen.stale(now, delay) {
-            self.hand_cursor(&seen);
+        let (mut seen, delay) = (desk.seen(), desk.shared().delay());
+        if seen.stale(now, delay) {
+            seen.let_go();
+            self.live.hands.camera_gone(&seen.camera);
         }
+        self.hand_cursor(&seen);
     }
 
     /// Who is in the room, through the camera that is there for the people.
@@ -225,10 +236,11 @@ impl LumapApp {
             self.camera_events(&seen);
         }
         self.hand_cursor(&seen);
-        if seen.hands.is_empty() {
+        if self.editor.hand_cursor.is_empty() || self.desk_holds_a_corner() {
             self.desk_cursor(now);
         }
-        self.stream_game_vision(&seen);
+        let heard = self.for_the_show(&seen);
+        self.stream_game_vision(&heard);
         super::live_camera::presence_reading(&seen, presence, now)
     }
 }

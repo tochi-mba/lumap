@@ -1,7 +1,9 @@
 //! Per-user settings: recent projects and preferences that are not part of a show.
 //!
 //! Stored as TOML under the platform config directory (`LUMAP_CONFIG_DIR` overrides it, which
-//! the tests use). Missing or unreadable settings fall back to defaults; saving is best effort.
+//! the tests use). Missing settings fall back to defaults; a value that cannot be read falls
+//! back alone (see [`salvage`]), to the cautious side where it has one (see [`cautious`]);
+//! saving is best effort.
 
 use crate::state::pad_book::PadBook;
 use serde::{Deserialize, Serialize};
@@ -9,6 +11,12 @@ use std::path::{Path, PathBuf};
 
 /// Maximum entries in the recent list.
 pub const MAX_RECENT: usize = 10;
+
+/// How many times a settings file the system refuses is read before lumap gives up for this run.
+const READ_TRIES: u32 = 5;
+
+/// The pause between those reads (about a second in all).
+const READ_PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// User preferences.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -28,6 +36,8 @@ pub struct Settings {
     pub show_grid: bool,
     /// Snap handles to the grid, edges and centre.
     pub snap: bool,
+    /// Show a magnifier beside the pointer while a corner or a side is dragged on the canvas.
+    pub magnifier: bool,
     /// Grid divisions per axis.
     pub grid_divisions: u32,
     /// Seconds between autosaves.
@@ -66,12 +76,21 @@ pub struct Settings {
     /// A small dot on every projector while lumap uses a camera.
     #[serde(default)]
     pub camera_dot: bool,
+    /// Phones that may always open web pages on the wall, by id (**Always let this phone open
+    /// web pages**).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub window_phones: Vec<String>,
     /// Folder for recordings; empty means `recordings` beside the show.
     pub record_folder: String,
     /// After a scan, read the places it is unsure of again close up.
     pub scan_closeups: bool,
     /// Before a scan, check that the camera sees the projectors' light.
     pub prove_camera: bool,
+    /// For a scan, hold a webcam's focus and exposure, and put its own settings back after it.
+    pub set_camera_for_scan: bool,
+    /// While hands are followed, have a webcam take shorter pictures, and put its own settings
+    /// back after it.
+    pub set_camera_for_hands: bool,
     /// Power, battery, and OS Energy Saver efficiency preferences.
     pub power: PowerSettings,
     /// AI Assistant panel, budget, model, and photo-sending consent preferences.
@@ -97,10 +116,16 @@ pub struct Settings {
     /// The setlist saved or opened last, offered as "Open last setlist".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_setlist: Option<PathBuf>,
+    /// The show a guided first run was closed in the middle of, to go on with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_light: Option<PathBuf>,
     /// Where each controller's sticks rest on this machine (`[lx, ly, rx, ry]`), by pad id
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
+    /// What each camera of this computer is set to while it films the show, by its name here.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub film_cameras: std::collections::BTreeMap<String, crate::film_camera::FilmCamera>,
     /// The built-in games' best scores, sound and rounds.
     #[serde(default)]
     pub games: crate::state::game_scores::RoomGameSettings,
@@ -117,6 +142,14 @@ pub struct Settings {
     /// Last night's show, open windows, and room state for one-click welcome resume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_night: Option<crate::recover::LastNight>,
+    /// How late each sound output is heard, in thousandths of a second, by the output's name
+    /// (the empty name is the computer's default output). Read through
+    /// [`lumap_sources::audio::delay::light_waits`].
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sound_delays_ms: std::collections::BTreeMap<String, u32>,
+    /// How late the projector shows a picture, in thousandths of a second.
+    #[serde(default)]
+    pub projector_delay_ms: u32,
 }
 
 /// Which shows are recorded without anyone pressing *Record now*.
@@ -360,6 +393,11 @@ pub struct AssistantSettings {
     pub enabled: bool,
     /// Preferred Claude model identifier.
     pub model: String,
+    /// True once [`Self::move_old_default_model`] has looked at [`Self::model`]. Settings saved
+    /// before the default changed lack it, which is how an untouched old default is told from
+    /// the same model chosen by hand afterwards.
+    #[serde(default)]
+    pub model_default_moved: bool,
     /// Soft session spend limit in USD before prompting/halting.
     pub max_budget_usd: f64,
     /// Explicit user consent to send captured room photos or views to Claude.
@@ -385,6 +423,7 @@ impl Default for AssistantSettings {
         Self {
             enabled: true,
             model: crate::assistant_anthropic::DEFAULT_MODEL.into(),
+            model_default_moved: true,
             max_budget_usd: 1.00,
             allow_photos: false,
             auto_approve_read_only: true,
@@ -636,6 +675,7 @@ impl Default for Settings {
             edit_on_wall: true,
             show_grid: false,
             snap: true,
+            magnifier: true,
             grid_divisions: 10,
             autosave_seconds: 10,
             skip_welcome: false,
@@ -650,9 +690,12 @@ impl Default for Settings {
             record_cameras: Vec::new(),
             record_flash: false,
             camera_dot: false,
+            window_phones: Vec::new(),
             record_folder: String::new(),
             scan_closeups: true,
             prove_camera: true,
+            set_camera_for_scan: true,
+            set_camera_for_hands: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
@@ -662,17 +705,22 @@ impl Default for Settings {
             text_size: TextSize::Normal,
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
+            first_light: None,
             stick_rests: std::collections::BTreeMap::new(),
+            film_cameras: std::collections::BTreeMap::new(),
             games: crate::state::game_scores::RoomGameSettings::default(),
             pads: PadBook::default(),
             utc_offset: None,
             window: None,
             last_night: None,
+            sound_delays_ms: std::collections::BTreeMap::new(),
+            projector_delay_ms: 0,
         }
     }
 }
 
-/// Where settings live: `LUMAP_CONFIG_DIR` when set, else the platform config directory.
+/// Where settings live: `LUMAP_CONFIG_DIR` when set, else the platform config directory (a
+/// temporary folder in a test build, see [`crate::folders`]).
 pub fn settings_path() -> Option<PathBuf> {
     settings_path_in(std::env::var_os("LUMAP_CONFIG_DIR"))
 }
@@ -680,51 +728,14 @@ pub fn settings_path() -> Option<PathBuf> {
 /// [`settings_path`] with the override passed in, so it is testable without touching the
 /// process environment (which tests running in parallel share).
 pub fn settings_path_in(override_dir: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let dir = match override_dir {
-        Some(d) => PathBuf::from(d),
-        None => dirs::config_dir()?.join("lumap"),
-    };
-    Some(dir.join("settings.toml"))
+    Some(crate::folders::config_dir_in(override_dir)?.join("settings.toml"))
 }
 
 /// Writes `text` to `path` whole or not at all (`temp -> sync_all -> rename`), creating its
 /// folder.
 pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
-    use std::io::Write;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("settings.toml");
-    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp)
-        .map_err(|e| e.to_string())?;
-    if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    drop(f);
-    if let Err(err) = std::fs::rename(&tmp, path) {
-        if err.kind() == std::io::ErrorKind::AlreadyExists
-            || err.kind() == std::io::ErrorKind::PermissionDenied
-        {
-            let _ = std::fs::remove_file(path);
-            if let Err(err2) = std::fs::rename(&tmp, path) {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(err2.to_string());
-            }
-        } else {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(err.to_string());
-        }
-    }
-    Ok(())
+    let tmp = spend::write_temp(path, text)?;
+    spend::place(&tmp, path)
 }
 
 impl Settings {
@@ -736,38 +747,181 @@ impl Settings {
     /// Loads settings, with a sentence for the user when there were some that cannot be read.
     /// That file is set aside, or the next change would be saved over it.
     pub fn load_saying() -> (Self, Option<String>) {
-        settings_path().map_or_else(|| (Self::default(), None), |p| Self::load_or_set_aside(&p))
+        settings_path().map_or_else(
+            || (Self::default(), None),
+            |p| {
+                let (mut settings, said) = Self::load_or_set_aside(&p);
+                // A run that could not save its settings kept the day's spend beside them.
+                let today = crate::assistant_day::current_epoch_day_or(settings.utc_offset);
+                spend::take_side(&mut settings, &p, today);
+                (settings, said)
+            },
+        )
     }
 
     /// [`Self::load_saying`] for the file at `path`. Only a file that was read and makes no
-    /// sense is moved; one that is missing is a first start.
+    /// sense is moved; one that is missing is a first start, and one the system will not let
+    /// lumap read is left exactly as it is (see `read_patiently`). A setting that is
+    /// there but cannot be read, and a whole file that cannot be, take the cautious side (see
+    /// [`cautious`]).
     pub fn load_or_set_aside(path: &Path) -> (Self, Option<String>) {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
+        let bytes = match Self::read_patiently(path) {
+            Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Self::default(), None),
+            Err(e) => return Self::cautious_for_now(path, &e),
+        };
+        let (text, replaced) = salvage::decode(&bytes);
+        if !replaced {
+            if let Ok(settings) = toml::from_str(&text) {
+                return Self::with_current_model(settings, path);
+            }
+        }
+        let mut table = match toml::from_str::<toml::Table>(&text) {
+            Ok(table) => table,
+            Err(e) => return Self::start_cautious(path, &e.to_string()),
+        };
+        let mut dropped = Vec::new();
+        // Only bytes that were not text leave the mark: one a person typed stays.
+        if replaced {
+            salvage::drop_replaced(&mut table, "", &mut dropped);
+        }
+        let (mut settings, unreadable) = salvage::keep_readable(table);
+        dropped.extend(unreadable);
+        if dropped.is_empty() {
+            return (settings, None);
+        }
+        log::warn!(
+            "settings {} could not all be read; dropped {dropped:?}",
+            path.display()
+        );
+        let today = crate::assistant_day::current_epoch_day_or(settings.utc_offset);
+        let careful = cautious::after_dropping(&mut settings, &dropped, today);
+        let what = Self::dropped_says(&dropped, &careful);
+        let moved = settings.assistant.move_old_default_model();
+        let moved = moved.map(|said| format!(" {said}")).unwrap_or_default();
+        let kept = match salvage::set_aside(path, salvage::Aside::Copy) {
+            Ok(aside) => {
+                if let Err(e) = settings.save_to(path) {
+                    log::warn!("cannot rewrite the settings {}: {e}", path.display());
+                }
+                format!(" The old file is kept beside it as {aside}.")
+            }
             Err(e) => {
-                log::warn!("cannot read the settings {}: {e}", path.display());
-                let said = format!("Your settings could not be read, so lumap uses its own: {e}");
-                return (Self::default(), Some(said));
+                log::warn!("cannot keep a copy of the settings {}: {e}", path.display());
+                salvage::hold(path);
+                " A copy of the old file could not be kept, so lumap leaves it as it is.".into()
             }
         };
-        match toml::from_str(&text) {
-            Ok(settings) => (settings, None),
-            Err(e) => {
-                let aside = path.with_file_name("settings.bad.toml");
-                let moved = std::fs::rename(path, &aside);
-                log::warn!(
-                    "the settings make no sense and are set aside in {} ({moved:?}): {e}",
-                    aside.display()
-                );
-                let said = "Your settings file is damaged, so lumap starts with its own settings. \
-                            The old file is kept beside it as settings.bad.toml.";
-                (Self::default(), Some(said.into()))
+        (settings, Some(format!("{what}{kept}{moved}")))
+    }
+
+    /// Reads `path`, trying again for about a second while the system refuses (an antivirus
+    /// or a backup holding the file at start). A missing file is said at once.
+    fn read_patiently(path: &Path) -> std::io::Result<Vec<u8>> {
+        let mut tries = 1;
+        loop {
+            match std::fs::read(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound && tries < READ_TRIES => {
+                    log::warn!("cannot read the settings {} yet: {e}", path.display());
+                    tries += 1;
+                    std::thread::sleep(READ_PAUSE);
+                }
+                read => return read,
             }
         }
     }
 
-    /// Loads from a specific file.
+    /// The settings for this run only when the file at `path` is there but the system will not
+    /// let lumap read it: nothing is moved or written, and the file is never saved over in this
+    /// run, so the next start reads it again.
+    fn cautious_for_now(path: &Path, error: &std::io::Error) -> (Self, Option<String>) {
+        log::warn!("cannot read the settings {}: {error}", path.display());
+        salvage::hold(path);
+        let careful = cautious::WHOLE_FILE_SAYS;
+        let said = format!(
+            "Your settings file could not be opened ({error}), so lumap uses cautious settings \
+             until it is started again. {careful} The file is left as it is and nothing is saved \
+             over it."
+        );
+        (
+            Self::cautious(crate::assistant_day::current_epoch_day()),
+            Some(said),
+        )
+    }
+
+    /// The sentences naming the settings that were dropped, and those of them that were set to
+    /// the cautious choice instead of lumap's own.
+    fn dropped_says(dropped: &[String], careful: &[String]) -> String {
+        let own: Vec<String> = dropped
+            .iter()
+            .filter(|d| !careful.iter().any(|c| c == *d))
+            .cloned()
+            .collect();
+        let mut said = Vec::new();
+        if !own.is_empty() {
+            let keys = salvage::and_list(&own);
+            said.push(if own.len() == 1 {
+                format!("The setting {keys} could not be read and is back to lumap's own.")
+            } else {
+                format!("The settings {keys} could not be read and are back to lumap's own.")
+            });
+        }
+        if !careful.is_empty() {
+            let keys = salvage::and_list(careful);
+            said.push(if careful.len() == 1 {
+                format!(
+                    "The setting {keys} could not be read, so it is set to the cautious choice."
+                )
+            } else {
+                format!(
+                    "The settings {keys} could not be read, so they are set to the cautious choice."
+                )
+            });
+        }
+        said.join(" ")
+    }
+
+    /// lumap's own settings with every caution taken: what a file that cannot be read at all
+    /// starts from.
+    #[must_use]
+    pub fn cautious(today: u64) -> Self {
+        let mut settings = Self::default();
+        cautious::all(&mut settings, today);
+        settings
+    }
+
+    /// Starts from [`Self::cautious`] because the file at `path` was read but makes no sense
+    /// at all (`error`): the file is set aside whole and the cautious settings are written in its
+    /// place, so the next start reads them and says nothing. A file that cannot be moved is left
+    /// as it is and never written over.
+    fn start_cautious(path: &Path, error: &str) -> (Self, Option<String>) {
+        let settings = Self::cautious(crate::assistant_day::current_epoch_day());
+        let careful = cautious::WHOLE_FILE_SAYS;
+        let said = match salvage::set_aside(path, salvage::Aside::Move) {
+            Ok(aside) => {
+                log::warn!("the settings cannot be read and are set aside as {aside}: {error}");
+                if let Err(e) = settings.save_to(path) {
+                    log::warn!("cannot write the settings {}: {e}", path.display());
+                }
+                format!(
+                    "Your settings file could not be read, so lumap starts with its own, \
+                     cautious settings. {careful} The old file is kept beside it as {aside}."
+                )
+            }
+            Err(e) => {
+                log::warn!("the settings cannot be read nor set aside ({e}): {error}");
+                salvage::hold(path);
+                format!(
+                    "Your settings file could not be read, so lumap starts with its own, \
+                     cautious settings. {careful} The old file could not be kept aside, so \
+                     lumap leaves it as it is and does not save over it."
+                )
+            }
+        };
+        (settings, Some(said))
+    }
+
+    /// Loads from a specific file, as it is (nothing is moved on or written).
     pub fn load_from(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         toml::from_str(&text).map_err(|e| e.to_string())
@@ -784,8 +938,23 @@ impl Settings {
 
     /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.
     pub fn save_to(&self, path: &Path) -> Result<(), String> {
+        if salvage::held(path) {
+            return Err(
+                "the old settings file could not be set aside, so it is kept as it is".into(),
+            );
+        }
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        write_whole(path, &text)
+        // Written outside the gate; only looking again and the rename wait for the spend
+        // writer (see [`spend`]).
+        let tmp = spend::write_temp(path, &text)?;
+        let _gate = spend::gate();
+        if salvage::held(path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(
+                "the old settings file could not be set aside, so it is kept as it is".into(),
+            );
+        }
+        spend::place(&tmp, path)
     }
 
     /// Moves `path` to the front of the recent list, dropping duplicates and the overflow.
@@ -810,6 +979,18 @@ impl Settings {
         crate::recover::resolve_last_night(self.last_night.as_ref())
     }
 }
+
+#[path = "settings_salvage.rs"]
+pub mod salvage;
+
+#[path = "settings_cautious.rs"]
+pub mod cautious;
+
+#[path = "settings_spend.rs"]
+pub mod spend;
+
+#[path = "settings_model.rs"]
+mod model;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

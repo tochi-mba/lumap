@@ -6,6 +6,7 @@
 //! `crate::recover`). This cannot fix a hung GPU driver, but it does turn a silent frozen
 //! projector into a logged event and a show that comes back.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -13,6 +14,10 @@ use std::time::{Duration, Instant};
 
 /// How long a live show may stand still in one part of a frame before lumap starts again.
 pub const LIVE_LIMIT: Duration = Duration::from_secs(20);
+/// How long a frame may stand still in one part before the log says so (`run.hang`): well under
+/// the five seconds after which Windows itself calls an app hung, and long enough that an
+/// ordinary slow frame is not one.
+pub const HANG: Duration = Duration::from_secs(2);
 /// Checks in a row that must find the app stuck, so a computer that slept in the middle of a
 /// frame is not taken for one that hangs.
 const IN_A_ROW: u32 = 2;
@@ -61,7 +66,12 @@ pub struct Heartbeat {
     last_ms: Arc<AtomicU64>,
     /// The part of the frame under way, and since when.
     doing: Arc<Mutex<(&'static str, Instant)>>,
+    /// The last parts begun, oldest first (at most [`TRAIL`]).
+    trail: Arc<Mutex<VecDeque<&'static str>>>,
 }
+
+/// How many of the last parts begun a [`Heartbeat`] remembers: about one frame's worth.
+pub const TRAIL: usize = 32;
 
 impl Default for Heartbeat {
     fn default() -> Self {
@@ -76,7 +86,20 @@ impl Heartbeat {
             start: Instant::now(),
             last_ms: Arc::new(AtomicU64::new(0)),
             doing: Arc::new(Mutex::new(("", Instant::now()))),
+            trail: Arc::new(Mutex::new(VecDeque::with_capacity(TRAIL))),
         }
+    }
+
+    /// The last parts of frames begun, oldest first: the way a frame came to the part it hangs
+    /// in, for the freeze log.
+    #[must_use]
+    pub fn trail(&self) -> Vec<&'static str> {
+        self.trail
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .copied()
+            .collect()
     }
 
     /// Says what the frame is doing from here on; empty between frames, when an editor with
@@ -89,6 +112,17 @@ impl Heartbeat {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (ended, since) = std::mem::replace(&mut *doing, (what, now));
+        drop(doing);
+        if !what.is_empty() {
+            let mut trail = self
+                .trail
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if trail.len() == TRAIL {
+                trail.pop_front();
+            }
+            trail.push_back(what);
+        }
         (ended, now.saturating_duration_since(since))
     }
 
@@ -118,6 +152,55 @@ impl Heartbeat {
 /// True when `since_last` exceeds the limit.
 pub fn stalled(since_last: Duration, limit: Duration) -> bool {
     since_last > limit
+}
+
+/// What the hang watch has to tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hang {
+    /// A frame has stood still in `part` for `since`.
+    Began {
+        /// The part of the frame it is in.
+        part: &'static str,
+        /// How long since the frame loop last beat.
+        since: Duration,
+    },
+    /// The frame came back after standing still for about `lasted`.
+    Ended {
+        /// The part it was first found stuck in.
+        part: &'static str,
+        /// How long it stood still, as far as the checks saw.
+        lasted: Duration,
+    },
+}
+
+/// Tells a hang's beginning and its end apart from what each check finds.
+#[derive(Debug, Default)]
+pub struct HangWatch {
+    /// The part the frame was found stuck in, and how long it has stood still as last seen.
+    hung: Option<(&'static str, Duration)>,
+}
+
+impl HangWatch {
+    /// One check: `stuck` is the part a frame is stuck in (none when it is not), `since` how
+    /// long ago the frame loop last beat. Says something once when a hang begins and once
+    /// when it ends.
+    pub fn check(&mut self, stuck: Option<&'static str>, since: Duration) -> Option<Hang> {
+        match (stuck, self.hung) {
+            (Some(part), None) => {
+                self.hung = Some((part, since));
+                Some(Hang::Began { part, since })
+            }
+            (Some(_), Some((part, seen))) => {
+                self.hung = Some((part, seen.max(since)));
+                None
+            }
+            (None, Some((part, lasted))) => {
+                self.hung = None;
+                Some(Hang::Ended { part, lasted })
+            }
+            (None, None) => None,
+        }
+    }
 }
 
 /// Background checker.
@@ -166,6 +249,33 @@ impl Watchdog {
             seen = seen.saturating_add(1);
             if seen == IN_A_ROW {
                 on_stuck(part);
+            }
+        })
+    }
+
+    /// Tells `on` when a frame has stood still in one part for longer than `limit`, and again
+    /// when it has come back. Unlike [`Watchdog::guard`] it does nothing about it: it is the
+    /// evidence. An app that rests between frames, or waits for a person in a file box, does
+    /// not hang.
+    pub fn hang(heartbeat: Heartbeat, limit: Duration, on: impl Fn(Hang) + Send + 'static) -> Self {
+        Self::hang_unless(heartbeat, limit, for_a_person, on)
+    }
+
+    /// [`Watchdog::hang`] with what says a person is being waited for passed in, so a test is
+    /// not at the mercy of another test's file box (the real one is process-wide).
+    fn hang_unless(
+        heartbeat: Heartbeat,
+        limit: Duration,
+        waiting_for_a_person: impl Fn(Duration) -> bool + Send + 'static,
+        on: impl Fn(Hang) + Send + 'static,
+    ) -> Self {
+        let mut watch = HangWatch::default();
+        Self::every(limit / 4, move || {
+            let stuck = heartbeat
+                .stuck_in(limit)
+                .filter(|_| !waiting_for_a_person(limit));
+            if let Some(hang) = watch.check(stuck, heartbeat.since_last()) {
+                on(hang);
             }
         })
     }
@@ -223,6 +333,35 @@ impl Drop for Watchdog {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn a_heartbeat_remembers_the_last_parts_begun_but_not_the_rests_between_frames() {
+        let hb = Heartbeat::new();
+        assert!(hb.trail().is_empty());
+        hb.doing("the Co-Pilot's steps");
+        hb.doing("the companion's answer and its voice");
+        hb.doing("");
+        assert_eq!(
+            hb.trail(),
+            [
+                "the Co-Pilot's steps",
+                "the companion's answer and its voice"
+            ]
+        );
+        let names: Vec<&'static str> = (0..TRAIL + 5)
+            .map(|i| if i % 2 == 0 { "even" } else { "odd" })
+            .collect();
+        for name in &names {
+            hb.clone().doing(name);
+        }
+        let trail = hb.trail();
+        assert_eq!(
+            trail.len(),
+            TRAIL,
+            "kept to its length, and shared by clones"
+        );
+        assert_eq!(trail.last(), names.last());
+    }
 
     #[test]
     fn stall_rule() {
@@ -322,6 +461,105 @@ mod tests {
         drop(open);
         std::thread::sleep(wait);
         assert_eq!(*fired.lock().unwrap(), ["the panels"], "once");
+    }
+
+    #[test]
+    fn a_hang_is_told_once_when_it_begins_and_once_when_it_ends() {
+        let s = Duration::from_secs;
+        let mut watch = HangWatch::default();
+        assert_eq!(watch.check(None, s(0)), None, "nothing stuck");
+        assert_eq!(
+            watch.check(Some("the panels"), s(2)),
+            Some(Hang::Began {
+                part: "the panels",
+                since: s(2)
+            })
+        );
+        assert_eq!(
+            watch.check(Some("the panels"), s(3)),
+            None,
+            "still the same hang"
+        );
+        // The frame moved on to another part without ending: one hang, not two.
+        assert_eq!(watch.check(Some("the projector windows"), s(86)), None);
+        assert_eq!(
+            watch.check(None, s(0)),
+            Some(Hang::Ended {
+                part: "the panels",
+                lasted: s(86)
+            })
+        );
+        assert_eq!(watch.check(None, s(0)), None);
+        assert!(matches!(
+            watch.check(Some("the show"), s(2)),
+            Some(Hang::Began { .. })
+        ));
+    }
+
+    /// Waits up to `bound` for `done`, looking every 10 ms.
+    fn until(bound: Duration, done: impl Fn() -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < bound {
+            if done() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        done()
+    }
+
+    #[test]
+    fn the_hang_watch_tells_of_a_stuck_frame_and_not_of_a_file_box() {
+        let limit = Duration::from_millis(100);
+        let hb = Heartbeat::new();
+        hb.beat();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        // Whether a file box is open is this test's own, not the process-wide one another
+        // test may hold at the same time.
+        let file_box = Arc::new(AtomicBool::new(false));
+        let sink = Arc::clone(&told);
+        let open = Arc::clone(&file_box);
+        let _dog = Watchdog::hang_unless(
+            hb.clone(),
+            limit,
+            move |_| open.load(Ordering::Relaxed),
+            move |hang| sink.lock().unwrap().push(hang),
+        );
+        // Four times the limit (sixteen checks): an app resting between frames never hangs.
+        std::thread::sleep(limit * 4);
+        assert!(told.lock().unwrap().is_empty(), "resting between frames");
+        // Stuck behind a file box: a person is being waited for, not a hang.
+        file_box.store(true, Ordering::Relaxed);
+        hb.doing("the panels");
+        std::thread::sleep(limit * 4);
+        assert!(told.lock().unwrap().is_empty(), "a file box");
+        file_box.store(false, Ordering::Relaxed);
+        assert!(
+            until(Duration::from_secs(10), || !told.lock().unwrap().is_empty()),
+            "the hang was never told"
+        );
+        {
+            let told = told.lock().unwrap();
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert!(matches!(told[0], Hang::Began { part: "the panels", since } if since > limit));
+        }
+        hb.beat();
+        hb.doing("");
+        assert!(
+            until(Duration::from_secs(10), || told.lock().unwrap().len() >= 2),
+            "its end was never told"
+        );
+        // Told once each: a few more checks say nothing new.
+        std::thread::sleep(limit);
+        let told = told.lock().unwrap();
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert!(matches!(
+            told[1],
+            Hang::Ended {
+                part: "the panels",
+                ..
+            }
+        ));
     }
 
     #[test]

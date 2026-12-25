@@ -344,6 +344,16 @@ pub enum Command {
         /// Target projector output id.
         output: String,
     },
+    /// Make a surface on every place a scan found and the show has no surface on yet, in one
+    /// undo step. Places the scan would leave out, or a person switched off, stay out.
+    MapRoom {
+        /// Projector output id; every projector with a scan when absent.
+        #[serde(default)]
+        projector: Option<String>,
+        /// Names of places to leave out as well.
+        #[serde(default)]
+        leave_out: Vec<String>,
+    },
     /// Rename an existing surface across cues, rules, and ambient pieces.
     RenameSurface {
         /// Existing surface id.

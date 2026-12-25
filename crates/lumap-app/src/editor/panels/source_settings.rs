@@ -5,6 +5,7 @@ use super::super::{camera::CameraHub, Editor};
 use super::param_menu::{colour_menu, param_menu, plain};
 use super::{apply_source_drag, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
+use lumap_core::looks;
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{GeneratorKind, SourceKind, TestPattern};
 
@@ -68,7 +69,7 @@ fn source_transport(
                     p.restart_token = p.restart_token.wrapping_add(1);
                 }
             });
-            editor.sources.sync(&editor.project);
+            editor.sync_live_sources();
         }
         let mut looping = pb.looping;
         if ui.checkbox(&mut looping, "Loop").changed() {
@@ -132,6 +133,8 @@ pub(in crate::editor::panels) fn source_settings(
             color,
             audio_reactive,
             beats_per_cycle,
+            dial,
+            ..
         } => {
             generator_controls(
                 ui,
@@ -141,6 +144,9 @@ pub(in crate::editor::panels) fn source_settings(
                 state.ui_mode.is_studio(),
             );
             beat_toggle(ui, editor, id, *pattern, *beats_per_cycle);
+            look_dial(ui, editor, id, *pattern, *dial);
+            start_again(ui, editor, id, *pattern);
+            reset_look(ui, editor, id, kind);
         }
         SourceKind::Sequence { fps, path, .. } => {
             sequence_controls(ui, editor, id, actions, *fps, path);
@@ -161,6 +167,8 @@ pub(in crate::editor::panels) fn source_settings(
                 });
             }
         }
+        // Its colour is a stand-in: what it shows is set in its own card.
+        SourceKind::Solid { .. } if lumap_core::stand_in::is_app_drawn(&editor.project, id) => {}
         SourceKind::Solid { color } => solid_controls(ui, editor, id, *color),
         SourceKind::TestPattern { pattern } => test_pattern_controls(ui, editor, id, *pattern),
         SourceKind::Spout { sender } => spout_controls(ui, editor, id, state, sender),
@@ -196,6 +204,7 @@ pub(in crate::editor::panels) fn source_settings(
         SourceKind::Screen(share) => {
             super::steps::screens_picker::screen_controls(ui, editor, id, share, state);
         }
+        SourceKind::Turns(turns) => super::steps::turns::controls(ui, editor, id, turns),
     }
 }
 
@@ -216,11 +225,7 @@ fn generator_controls(
             }
         });
     if chosen != pattern {
-        editor.edit_source(id, |k| {
-            if let SourceKind::Generator { pattern, .. } = k {
-                *pattern = chosen;
-            }
-        });
+        editor.edit_source(id, |k| *k = looks::with_pattern(k, chosen));
     }
     let mut sp = speed;
     ui.horizontal(|ui| {
@@ -304,6 +309,95 @@ fn beat_toggle(
     param_menu(&r, editor, &address, None, plain);
 }
 
+/// A look's one dial, under its own name and over its own measure ("How many stars", 0 to
+/// 240), kept as 0 to 1 at `/source/<id>/dial`; nothing for a look without one.
+fn look_dial(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    pattern: GeneratorKind,
+    dial: Option<f32>,
+) {
+    let Some(d) = pattern.dial() else {
+        return;
+    };
+    let address = format!("/source/{id}/dial");
+    let mut value = d.value(dial);
+    let (low, high) = d.range;
+    ui.horizontal(|ui| {
+        let mut slider = egui::Slider::new(&mut value, low..=high).text(d.label);
+        if d.whole {
+            slider = slider.integer();
+        }
+        let r = ui
+            .add(slider)
+            .on_hover_text(format!("OSC: {address} (0 to 1)"));
+        param_menu(&r, editor, &address, Some((0.0, 1.0)), plain);
+        apply_source_drag(editor, id, &r, |k| {
+            if let SourceKind::Generator { dial, .. } = k {
+                *dial = Some(d.at(value));
+            }
+        });
+    });
+}
+
+/// The button that runs a look with a beginning from that beginning.
+pub const START_AGAIN: &str = "Start again";
+
+/// Start again, for a look with a beginning (`/source/<id>/restart`); nothing for any other.
+fn start_again(ui: &mut egui::Ui, editor: &mut Editor, id: &str, pattern: GeneratorKind) {
+    if !pattern.has_beginning() {
+        return;
+    }
+    if ui
+        .button(START_AGAIN)
+        .on_hover_text(format!(
+            "Runs the look from its beginning, here and on the wall. OSC: /source/{id}/restart"
+        ))
+        .clicked()
+    {
+        editor.edit_source(id, |k| {
+            if let SourceKind::Generator { restart_token, .. } = k {
+                *restart_token = restart_token.wrapping_add(1);
+            }
+        });
+        editor.sync_live_sources();
+    }
+}
+
+/// The button that gives a look its own colour, speed and answer to the music again.
+pub const RESET_LOOK: &str = "Reset this look";
+
+/// Reset this look: one undo step, for every surface that shows it. Nothing for a generator
+/// that draws no look; greyed out, with the reason, while the look is as it comes.
+fn reset_look(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
+    let Some(own) = looks::reset(kind) else {
+        return;
+    };
+    let shown = editor
+        .project
+        .surfaces
+        .iter()
+        .filter(|s| s.source == id)
+        .count();
+    let wherever = if shown > 1 {
+        format!(" It changes on all {shown} surfaces that show it.")
+    } else {
+        String::new()
+    };
+    if ui
+        .add_enabled(own != *kind, egui::Button::new(RESET_LOOK))
+        .on_hover_text(format!(
+            "Its own colour, speed and answer to the music again.{wherever}"
+        ))
+        .on_disabled_hover_text("It has its own colour, speed and answer to the music now.")
+        .clicked()
+        && editor.edit_source(id, |k| *k = own)
+    {
+        editor.status = "The look is as it comes again. Undo brings your settings back.".into();
+    }
+}
+
 /// The label of a generator's `audio_reactive` switch.
 pub const MOVE_WITH_MUSIC: &str = "Move with the music";
 
@@ -374,6 +468,7 @@ fn solid_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
         finish_drag(editor, &cr);
         colour_menu(&cr, editor, id);
     });
+    super::steps::lights_ui::card(ui, editor, id);
 }
 
 fn test_pattern_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, pattern: TestPattern) {

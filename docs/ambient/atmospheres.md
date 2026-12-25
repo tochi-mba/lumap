@@ -1,43 +1,67 @@
 ---
-updated: 2026-12-15
-related: [room-switch.md, ../design/style-packs.md, room-lamp.md]
+updated: 2026-12-22
+related: [first-evening.md, room-switch.md, ../design/style-packs.md, room-lamp.md]
 ---
 # Atmospheres
 
 Whole scenes in one click: a look, a clock, a lamp and a sound.
 
-- **Atmospheres.** *Warm room*, *Desk focus*, *Calm night* and *Rainy day* are whole scenes in
-  one click: a look behind everything (a *Backdrop*, which clears behind clocks and panels),
-  a few widgets (a clock, what is playing, the room's devices), a style pack, the room lamp
-  held at the atmosphere's shade, and a built-in sound (a fire, rain on the window, a night
-  garden, a focus hum) that lumap makes itself, with no file to find. On a room mapped as one
-  surface the widgets each get their own part of it, never overlapping, placed where the
-  projector is sharp (from its scan); with more surfaces they go onto the others. An
-  atmosphere replaces the scene as one undo step and works live, from the LIVE LOCK console
-  and Perform's *Room ambient* too, with the scene's *Style* and brightness. Every
-  atmosphere is also in the command palette (`Ctrl+K`, *Ambient preset: ...*).
-- **Living-room suites.** Five more atmospheres move with the room:
-  - *Sunlit loft*: *Sun shafts* from sunrise to sunset and *Solar nebula* through the night
-    (two backdrops kept by the parts of the day, morning to golden hour and dusk to dawn; the
-    loft turns the scene's schedule to *Follow real sun*, so they move with each day's sunrise
-    and sunset), a *Sun horizon* clock and the *Day agenda*, the *Gallery* style, the room lamp
-    following the time of day, and *Morning wind* (a breeze that gusts and settles, and birds
-    now and then).
-  - *Vinyl listening room*: *Ink flow* behind a turning *Vinyl platter* (*Audio scope*), the
-    *Kinetic lyrics* and a clock with hands, the *Horology* style, and the lamp's *Music glow*:
-    it swells with the music lumap plays, smoothed so it never moves faster than three times a
-    second, and keeps a low ember in a quiet room. It has no sound of its own, so the record
-    plays alone.
-  - *Breath and sanctuary*: a dim *Solar nebula* behind a *Words* clock and a *Breath pacer*
-    (coherent, 5.5 s in and 5.5 s out), the *Organic* style, the lamp's *Paced breath*
-    breathing with the pacer, with *Feel each breath* on (a faint swell of the controller's
-    heavy motor at each turn, only while the ambient scene has the lamp;
-    `/lightbar/breath_rumble`), and *Tanpura drone* (four strings plucked in turn, ringing into
-    each other).
-  - *Studio telemetry*: dim *Topo contours* behind a *Bauhaus* clock, the *System HUD* and the
-    *Status tiles*, the *Synthwave* style, a cool steady desk lamp and the focus hum.
-  - *Fireside and seasons*: *Hearth embers* with the season drifting over them as a layer
-    (*Cherry blossoms* in spring, *Sky lanterns* in summer and autumn, *Frost crystal* in
-    winter, the other way round south of the equator by the room's location), a *Split flap*
-    clock, the *Habit grid* and what is playing, the *Cinema* style, a candle-flicker lamp and
-    the fire.
+**Before you start:** open the **Ambient** workspace. It helps to have
+[scanned the room](../rig/scan.md) first, so that lumap knows where the picture is sharp.
+
+## Pick one
+
+1. In the left panel, find the **Atmosphere** cards.
+2. Press one.
+3. If you do not like it, undo (`Ctrl+Z`) brings back the scene you had.
+
+You should see it on the wall at once, unless a show is running: then it waits until the room is quiet.
+
+An atmosphere replaces the whole scene. You can also press one in Perform, under **Room ambient**, and find
+them all with `Ctrl+K`.
+
+## The nine
+
+| Atmosphere | On the wall | Sound |
+|---|---|---|
+| *Warm room* | Candlelight, a clock with hands, what is playing | A fire |
+| *Desk focus* | Slow northern lights, a clock with digits, music and devices | A focus hum |
+| *Calm night* | Stars and a clock, dim | A night garden |
+| *Rainy day* | Rain on glass, a clock with digits, devices | Rain on the window |
+| *Sunlit loft* | Sun shafts by day, a slow nebula by night, a sun clock and the day's agenda | *Morning wind*: a breeze, and birds now and then |
+| *Vinyl listening room* | Ink behind a turning record, the words of the song, a clock with hands | None, so that the record plays alone |
+| *Breath and sanctuary* | A dim nebula, a clock in words and a breath pacer | *Tanpura drone*: four strings plucked in turn |
+| *Studio telemetry* | Map lines, a clock, gauges and the status tiles | A focus hum |
+| *Fireside and seasons* | Embers with the season drifting over them, a split-flap clock, your habits | A fire |
+
+lumap makes these sounds itself, so there is no file to find.
+
+## What comes with it
+
+- **The clock and panels.** They go where the projector is sharp, and never over each other. With more
+  than one mapped surface, they spread over them.
+- **A style pack.** It decides how clocks and panels are drawn. Change it with *Style pack* under
+  **Timing, style & daylight**.
+- **The room lamp.** It needs a controller with a light. In *Vinyl listening room* it swells
+  with the music. In *Breath and sanctuary* it breathes with the pacer, and the controller gives a
+  faint swell at each breath. See [The room lamp](room-lamp.md).
+- **The time of day.** *Sunlit loft* switches the scene to *Follow real sun*, so that day and night
+  change with the sun where you live.
+
+## Change it afterwards
+
+An atmosphere is only a start. Each part is a piece you can move, swap or turn off: see
+[Pieces and the room canvas](pieces.md). To keep your version under a name, see
+[Save the room as it is](room-behaviors.md#save-the-room-as-it-is).
+
+## If it goes wrong
+
+- **It says to map a surface first:** you are live with nothing mapped. Leave show mode, then
+  [map a surface](../design/surfaces.md).
+- **No sound:** press `M`, then see [Ambient sound](sound.md).
+- **Too bright:** lower *Scene brightness* under **Timing, style & daylight**.
+
+## Related
+
+- [Make the room look good when nothing is on](first-evening.md)
+- [Parts of the day](day-parts.md)

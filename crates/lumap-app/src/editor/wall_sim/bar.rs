@@ -3,6 +3,7 @@
 //! picture's right-click menu is built here too, from the same items.
 
 use super::super::canvas::CanvasState;
+use super::super::panels::missing;
 use super::super::panels::steps::map_views::SeenFrom;
 use super::super::Editor;
 use super::{pin_virtual_controller, WallSimState, WallSimView};
@@ -35,6 +36,20 @@ const BLUR_HELP: &str = "Add the soft focus, the shadows objects cast and the ro
 const GLOW_LABEL: &str = "Controller glow";
 const GLOW_HELP: &str = "Show the light of the game controller on the wall where it is pinned \
                          (right-click the picture to pin it).";
+
+/// The step the touch simulator waits for. These two only change this window, never the wall,
+/// so they work during a show too.
+const TO_SIMULATED: (&str, &str, &str) = (
+    "A drag in Side by side moves the divider.",
+    "Switch to Simulated",
+    "Shows the simulated wall, where a drag in the picture touches it.",
+);
+/// The step the divider's direction waits for.
+const TO_SIDE_BY_SIDE: (&str, &str, &str) = (
+    "Only Side by side has a divider.",
+    "Switch to Side by side",
+    "Shows the bare wall beside the projection, with a divider between them.",
+);
 
 /// A view mode's short button label.
 pub(super) const fn mode_label(mode: WallSimModeSetting) -> &'static str {
@@ -112,6 +127,12 @@ pub(super) fn bottom_micro_bar(
             changed = true;
         }
         touch_sim_button(ui, state, cfg.mode);
+        if !touch_sim_available(cfg.mode)
+            && missing::fix_button(ui, false, TO_SIMULATED, "use the touch simulator")
+        {
+            cfg.mode = WallSimModeSetting::SimulatedWall;
+            changed = true;
+        }
         let menu = ui.menu_button("Room and light", |ui| options_items(ui, editor, state, cfg));
         changed |= menu.inner.unwrap_or(false);
         menu.response.on_hover_text(
@@ -308,6 +329,11 @@ fn options_items(
         .clicked()
     {
         state.split_vertical = !state.split_vertical;
+        ui.close();
+    }
+    if !wipe && missing::fix_button(ui, false, TO_SIDE_BY_SIDE, "turn its divider") {
+        cfg.mode = WallSimModeSetting::SplitWipeCompare;
+        changed = true;
         ui.close();
     }
     for (value, label, help) in [

@@ -379,6 +379,7 @@ mod tests {
             stage_pos: [0.72, 0.44],
             surface_id: None,
             confidence: 0.9,
+            by_hand: false,
         };
         assert_eq!(controller_on_projector(&mapped, "main"), Some([0.72, 0.44]));
         assert_eq!(controller_on_projector(&mapped, "other"), None);
@@ -391,6 +392,7 @@ mod tests {
             stage_pos: [0.35, 0.6],
             surface_id: None,
             confidence: 0.85,
+            by_hand: false,
         };
         assert!((controller_reveal_x(&cam_only, &rev, &scans).unwrap() - 0.35).abs() < 1e-4);
     }

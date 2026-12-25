@@ -2,6 +2,8 @@
 
 pub mod build;
 pub mod model;
+mod round;
+mod touching;
 pub mod validate;
 
 pub use build::{build_model, from_scan_inputs, CandidateFace, EdgeHint};
@@ -10,6 +12,10 @@ pub use model::{
     RoomPlane, RoomRule, INFERRED_FOURTH_SIDE, REBUILT_NOTICE, ROOM_MODEL_VERSION,
 };
 pub use validate::validate;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod build_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

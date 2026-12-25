@@ -24,11 +24,14 @@
 //!
 //! The room's edges for room-view content come from the scan's photo with the projector dark
 //! ([`edges`]), with the lit photo's edges and the room's depth steps laid over it
-//! ([`blended_edges`]): a dark room's photo shows next to nothing by itself.
+//! ([`blended_edges`]): a dark room's photo shows next to nothing by itself. A projector that
+//! shows black still leaks light, so its own rectangle stands out in that photo; the edges
+//! fade to nothing before it, as every room effect does ([`crate::reach`]).
 
 use crate::correspondence::{Correspondence, ProjectorMap};
 use crate::depth::{Steps, JUMP};
 use crate::features::{blur, canny};
+use crate::reach::Reach;
 use crate::Gray;
 use lumap_core::geom::Vec2;
 use lumap_core::warp::WarpMesh;
@@ -267,6 +270,25 @@ pub fn edges(black: &Gray) -> Gray {
     })
 }
 
+/// What [`edges`] finds in the dark photo, faded to nothing before the border of the light the
+/// projector leaks when it shows black. `reach` is [`Reach::in_photo`]; one of another size
+/// than the photo fades nothing.
+#[must_use]
+pub fn room_edges(black: &Gray, reach: &Reach) -> Gray {
+    let mut out = edges(black);
+    fade(&mut out, reach);
+    out
+}
+
+/// Takes `lines` down by the fade of `reach`, when it is of their size.
+fn fade(lines: &mut Gray, reach: &Reach) {
+    if (reach.width, reach.height) == (lines.width, lines.height) {
+        for (v, f) in lines.data.iter_mut().zip(&reach.fade.data) {
+            *v = (f32::from(*v) * f).round() as u8;
+        }
+    }
+}
+
 /// How many spots in from each side of a step's band its middle starts. The planes compared
 /// lie three spots apart, so the band around a step is about six spots wide; what is left two
 /// spots in from every side of it lies along the step itself.
@@ -280,6 +302,7 @@ const STEP_LIGHT: u8 = 170;
 /// thin edge map in projector pixels, reached through `corr`; left out when it is not the
 /// size `corr` maps to), and so do the places where the room steps back (`steps`), which are
 /// edges even where a white box stands in front of a white wall and no photo shows a line.
+/// All of it fades to nothing before the border of the projector's light, which is no edge.
 pub fn blended_edges(black: &Gray, lit: &Gray, corr: &Correspondence, steps: &Steps) -> Gray {
     let mut out = edges(black);
     let crest = crests(steps);
@@ -300,6 +323,7 @@ pub fn blended_edges(black: &Gray, lit: &Gray, corr: &Correspondence, steps: &St
             out.set(x, y, v);
         }
     }
+    fade(&mut out, &Reach::in_photo(corr));
     out
 }
 

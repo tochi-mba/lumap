@@ -10,7 +10,7 @@ use lumap_core::game::{
     GAME_SOURCE_ID,
 };
 use lumap_core::haptics::{
-    apply_power_dim, gate_light_bridge, resolve_lamp_moving, HapticClip, LampMotion,
+    apply_power_dim, gate_light_bridge, resolve_lamp_moving, HapticClip, LampEval, LampMotion,
     DEFAULT_LIGHTBAR_RGB,
 };
 use lumap_core::params::ParamValue;
@@ -86,6 +86,9 @@ pub(super) use super::room_games::ArcadeFrameSource;
 pub struct GameRuntime {
     /// Sender name currently bound to [`GAME_SOURCE_ID`] in `Editor::sources`.
     pub bound_sender: Option<String>,
+    /// While Game Mode was switched during the show: what the show itself says (see
+    /// `game_switch.rs`). `None` when the show's own setting is in force.
+    pub live_saved: Option<bool>,
     /// Last directory a Stage Kit was exported to.
     pub last_export: Option<PathBuf>,
     /// Number of vision OSC packets sent in Game Mode.
@@ -154,6 +157,8 @@ pub struct GameRuntime {
     pub lamp_owner: &'static str,
     /// Temporary reactive game-hit colour override `(rgb, expiry)` that yields when finished.
     pub game_reactive_rgb: Option<([u8; 3], Instant)>,
+    /// The controllers glowing as a light on the wall does.
+    pub light_match: crate::room_lights::LightMatch,
     /// Live snapshot of a running/failed optical controller location scan.
     pub beacon_view: Option<crate::scan::beacon::BeaconView>,
     /// Phone remote touch gamepad steer (`-1.0..=1.0`).
@@ -209,6 +214,7 @@ impl Default for GameRuntime {
     fn default() -> Self {
         Self {
             bound_sender: None,
+            live_saved: None,
             last_export: None,
             osc_sent: 0,
             arcade: None,
@@ -241,6 +247,7 @@ impl Default for GameRuntime {
             custom_hz: 0.0,
             lamp_owner: "Show Cue",
             game_reactive_rgb: None,
+            light_match: crate::room_lights::LightMatch::default(),
             beacon_view: None,
             phone_steer: 0.0,
             phone_pointer_x: None,
@@ -362,8 +369,11 @@ impl Editor {
         if self.game.arcade.is_some() {
             self.stop_builtin_game_runtime();
         }
-        if self.project.game.enabled {
+        // A game the show itself has on stays on during the show.
+        if self.game_mode_yields_to_stage() {
             self.toggle_game_mode(false);
+        } else {
+            self.sync_game_source();
         }
         self.invalidate_frame_scenes();
         true
@@ -459,6 +469,9 @@ impl Editor {
             .map_or(1.0 / 60.0, |p| now.duration_since(p).as_secs_f32())
             .clamp(0.001, 0.05);
         self.game.last_tick = Some(now);
+        // Before the pause: a game paused for a quiet phone must still see it give its seat
+        // back, or it would wait for that phone for good.
+        self.check_phone_heartbeats(now);
         if self.game.paused {
             // Held still: nothing queued while paused is played when it goes on.
             (
@@ -469,7 +482,6 @@ impl Editor {
             return;
         }
         self.game.ticks += 1;
-        self.check_phone_heartbeats(now);
         let mut input = self
             .game
             .queued_input
@@ -595,7 +607,7 @@ impl Editor {
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
         use lumap_core::game::BridgeReadiness as BR;
         let lamps = self.room_lamps();
-        let each = || lamps.iter().map(|l| BR::of(l.here, l.place.as_ref()));
+        let each = || lamps.iter().map(|l| BR::of(l.here, l.at.as_ref()));
         each()
             .find(BR::is_ready)
             .or_else(|| each().find(|r| *r == BR::OutsideBeam))
@@ -640,6 +652,17 @@ impl Editor {
             .map(|(c, _)| c);
         if reactive.is_none() {
             self.game.game_reactive_rgb = None;
+            if let Some(rgb) = self.matched_lamp(time_s) {
+                let raw = LampEval {
+                    rgb: at_brightness(rgb, br),
+                    flash_on: 0,
+                    flash_off: 0,
+                    owner: "Wall light",
+                };
+                let eval = apply_power_dim(raw, self.room_dim());
+                self.breathe_with_lamp(time_s, eval.owner);
+                return self.set_lamp_state(eval.rgb, (0, 0), eval.owner);
+            }
         }
         let lamp = gate_light_bridge(
             self.project.game.lightbar,
@@ -802,29 +825,6 @@ impl Editor {
         (self.game.prev_south, self.game.prev_start) = (south, start);
     }
 
-    /// Switches Game Mode on or off and binds the Spout receiver when enabled.
-    pub fn toggle_game_mode(&mut self, enabled: bool) -> bool {
-        if enabled {
-            self.request_stage_owner(super::stage::StageTarget::SpoutGame, "Game Mode (Spout)");
-        } else {
-            self.stop_builtin_game_runtime();
-            // The game is gone: its light bar goes back to the Room Lamp.
-            self.game.dev.osc_lightbar = None;
-            self.game.dev.feed.reset();
-        }
-        let changed = self.game_settings(|g| g.enabled = enabled);
-        if enabled {
-            self.sync_game_source();
-            self.status = format!(
-                "Game Mode on: waiting for Spout sender {:?}",
-                self.project.game.spout_sender
-            );
-        } else if changed {
-            self.status = "Game Mode off".to_string();
-        }
-        changed
-    }
-
     /// Updates Game Mode settings in one undoable edit and rebinds the Spout receiver if needed.
     pub fn game_settings(&mut self, f: impl FnOnce(&mut GameConfig)) -> bool {
         self.game_settings_live(true, f)
@@ -893,6 +893,9 @@ impl Editor {
         build_live_audio_features(lv, j.bands(), beat, j.playing())
     }
 }
+
+#[path = "game_switch.rs"]
+pub mod switch;
 
 #[cfg(test)]
 #[path = "game_tests.rs"]

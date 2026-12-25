@@ -77,7 +77,7 @@ lumap render show.lumap.toml --out frames
 
 ## lumap validate
 
-Check a project file and report problems. Exit code 1 when there are errors.
+Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.
 
 ```text
 lumap validate <PROJECT>
@@ -95,7 +95,7 @@ lumap validate show.lumap.toml
 
 ## lumap migrate
 
-Rewrite a project file in the current schema.
+Rewrite a project file in the current schema, as lumap opens it, saying what it put right. A show that holds a smart home access token, a home address or safety alert sources is not written over: give --out, and they stay out of the new file.
 
 ```text
 lumap migrate [OPTIONS] <PROJECT>
@@ -208,7 +208,7 @@ lumap export-mapping show.lumap.toml -o hall.lumap-map.toml --name Hall
 
 ## lumap import-mapping
 
-Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content.
+Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content. A show that holds a smart home access token, a home address or safety alert sources is not written over: give --out, and they stay out of the new file.
 
 ```text
 lumap import-mapping [OPTIONS] <PROJECT> <MAPPING>
@@ -240,6 +240,80 @@ Example: List the rooms you saved.
 lumap mappings
 ```
 
+## lumap scans
+
+List the room scans in a show's scan folder that nothing names any more, with their sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days; with `--delete-old`, delete for good the ones moved there more than 30 days ago.
+
+```text
+lumap scans [OPTIONS] <PROJECT>
+```
+
+| Option | What it does | If you leave it out |
+|---|---|---|
+| `--clean` | Look for scans nothing names (what this command does; the flag says so in scripts) | - |
+| `--yes` | Move the listed unused scans away, where they can be moved back. Refused while lumap is open | - |
+| `--delete-old` | Delete for good the scans moved away more than 30 days ago. This cannot be undone. Refused while lumap is open | - |
+| `<PROJECT>` | The show file | you must give it |
+
+Example: List the room scans the show no longer uses, with their sizes; add --yes to move them away.
+
+```text
+lumap scans --clean show.lumap.toml
+```
+
+## lumap logs why
+
+Say how a run ended and why, as far as its log shows: clean, a crash, a hang, a kill; what was slow; how busy the machine was; the last minute; what the log cannot tell.
+
+```text
+lumap logs why [OPTIONS]
+```
+
+| Option | What it does | If you leave it out |
+|---|---|---|
+| `--run <RUN>` | The run to read, by its id or the end of it (see `lumap logs list`) | - |
+| `--last` | The last run of the app (the default) | - |
+| `--json` | Print the verdict as JSON | - |
+
+Example: lumap failed: read what its last run left behind, and how it ended.
+
+```text
+lumap logs why
+```
+
+## lumap logs list
+
+List the runs whose logs are kept, oldest first, with how each one ended.
+
+```text
+lumap logs list
+```
+
+Example: See which runs still have their logs, and which of them died.
+
+```text
+lumap logs list
+```
+
+## lumap logs report
+
+Save a report on a run to a folder: its two log files, the verdict and the settings, with paths, tokens and file names of songs and films taken out. Nothing is sent.
+
+```text
+lumap logs report [OPTIONS]
+```
+
+| Option | What it does | If you leave it out |
+|---|---|---|
+| `--run <RUN>` | The run to report on (the last run of the app when left out) | - |
+| `-o, --out <OUT>` | The folder the report's folder is made in (a `reports` folder beside the logs when left out) | - |
+
+Example: Put the last run's logs and the verdict in one folder to send, your name taken out.
+
+```text
+lumap logs report --out Desktop
+```
+
 ## lumap export-stage
 
 Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
@@ -253,7 +327,7 @@ lumap export-stage [OPTIONS] <PROJECT>
 | `<PROJECT>` | Project file | you must give it |
 | `--out <OUT>` | Output directory for `stage.json` and `stage_template.png` | `stage-kit` |
 | `--baked-warp` | Also export baked 16-bit UV warp maps, L8 edge-blend masks, and `LumapBakedWarp.shader` | - |
-| `--complete` | Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP) and Godot 4 starter packs | - |
+| `--complete` | Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP), Godot 4 and `TouchDesigner` starter packs | - |
 
 Example: Write everything a Unity or Godot game needs to know about the room.
 
@@ -292,7 +366,7 @@ lumap assistant fix-scan [OPTIONS]
 | Option | What it does | If you leave it out |
 |---|---|---|
 | `--project <PROJECT>` | Show `.lumap.toml` file to work on (loads `<show>.assistant/notes.md`; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing | - |
-| `--model <MODEL>` | Claude model | `claude-opus-5-5` |
+| `--model <MODEL>` | Claude model | `claude-opus-5-6` |
 | `--effort <EFFORT>` | Reasoning effort (`low`, `high`, or `xhigh`) | `high` |
 | `--max-budget-usd <MAX_BUDGET_USD>` | Hard USD budget ceiling | `0.5` |
 | `--allow-photos` | Allow attaching room photos to model messages | - |
@@ -317,7 +391,7 @@ lumap assistant chat [OPTIONS] <PROMPT>
 |---|---|---|
 | `<PROMPT>` | Question or instruction | you must give it |
 | `--project <PROJECT>` | Show `.lumap.toml` file to work on (loads `<show>.assistant/notes.md`; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing | - |
-| `--model <MODEL>` | Claude model | `claude-opus-5-5` |
+| `--model <MODEL>` | Claude model | `claude-opus-5-6` |
 | `--effort <EFFORT>` | Reasoning effort (`low`, `high`, or `xhigh`) | `high` |
 | `--max-budget-usd <MAX_BUDGET_USD>` | Hard USD budget ceiling | `0.5` |
 | `--allow-photos` | Allow attaching room photos to model messages | - |

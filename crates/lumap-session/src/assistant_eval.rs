@@ -114,7 +114,7 @@ pub fn run_eval_suite() -> Vec<(String, Result<(), String>)> {
     let mut results = Vec::new();
 
     // 1. Prompt sync check.
-    let generated = build_system_prompt(SKILL_MD, PromptMode::FixScan, "");
+    let generated = build_system_prompt(SKILL_MD, PromptMode::FixScan);
     results.push((
         "prompt-sync".to_string(),
         check_prompt_sync(SKILL_MD, &generated).map_err(|errs| errs.join("; ")),
@@ -157,14 +157,26 @@ pub fn run_eval_suite() -> Vec<(String, Result<(), String>)> {
         || format!("unexpected fix-scan outcome: {outcome:?}"),
     ));
 
-    // 3. Budget cap halt.
-    let mut expensive = FakeModelClient::new(vec![ModelTurn {
-        text: "Thinking heavily".into(),
-        input_tokens: 500_000,
-        output_tokens: 100_000,
-        stop_reason: StopReason::EndTurn,
-        ..ModelTurn::default()
-    }]);
+    // 3. Budget cap halt: a costly turn asking for a step is paid for, and the next request
+    // (which would spend more) is the one refused.
+    let mut expensive = FakeModelClient::new(vec![
+        ModelTurn {
+            text: "Thinking heavily".into(),
+            tool_calls: vec![ToolCall {
+                id: "b1".into(),
+                name: "lumap_query".into(),
+                input: json!({"query": "summary"}),
+            }],
+            input_tokens: 500_000,
+            output_tokens: 100_000,
+            stop_reason: StopReason::ToolUse,
+            ..ModelTurn::default()
+        },
+        ModelTurn {
+            text: "Never asked for".into(),
+            ..ModelTurn::default()
+        },
+    ]);
     let capped = AgentLoop::new(LoopConfig {
         max_budget_usd: 0.25,
         ..Default::default()

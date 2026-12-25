@@ -104,6 +104,14 @@ path = "clip.mp4"
 id = "look"
 kind = "generator"
 pattern = "plasma"
+[[sources]]
+id = "sky"
+kind = "generator"
+pattern = "stars"
+[[sources]]
+id = "lamplight"
+kind = "solid"
+color = [1.0, 1.0, 1.0, 1.0]
 [[outputs]]
 id = "left"
 width = 1920
@@ -119,6 +127,10 @@ id = "shelf"
 id = "moon"
 surface = "wall"
 source = "look"
+[solid_light.lamplight]
+shape = "lamplight"
+warmth_k = 2700.0
+soft_edge_pct = 20.0
 "#,
     )
     .context("the sample show")
@@ -128,6 +140,13 @@ source = "look"
 fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
     let source = if pattern.ends_with("audio_reactive") || pattern.ends_with("beats_per_cycle") {
         "look"
+    } else if pattern.ends_with("/dial") {
+        "sky"
+    } else if ["brightness", "warmth", "softness", "match_controllers"]
+        .iter()
+        .any(|p| pattern.ends_with(p))
+    {
+        "lamplight"
     } else {
         "clip"
     };
@@ -195,8 +214,16 @@ fn osc_page() -> anyhow::Result<String> {
         "Each message has one value, the first argument. `<id>` is the name of a surface, ",
         "projector, cue or piece of content, as the app shows it. `<number>` is a lamp's, under ",
         "**More** on its controller's card. A message without a value ",
-        "counts as 1. A number past its range is set to the nearest end. \"In cues\" says whether ",
+        "counts as 1. A number past its range is set to the nearest end. Messages may come in ",
+        "bundles; bundles inside bundles count up to 8 deep, and a packet that nests them deeper ",
+        "than 32 is thrown away whole. \"In cues\" says whether ",
         "a cue stores the value, so GO can fade it.\n\n",
+        "A button on a control surface often sends 1 when it is pressed and 0 when it is let ",
+        "go. lumap hears the 0 and does nothing with it, so letting go of a GO, Back, Pause or ",
+        "Resume button never fires it a second time. A cue message with no argument, or with ",
+        "a single Nil argument (some senders bang a trigger that way), is a press. ",
+        "A GO of one cue while the pre-show ",
+        "countdown runs ends the countdown, and the show stays on that cue.\n\n",
         "To copy the address of something on screen, right-click its slider and choose ",
         "**Copy OSC path**. Widgets, clocks and pets have more addresses than this page lists; ",
         "that menu shows them.\n",
@@ -410,6 +437,62 @@ mod tests {
             for (w, g) in want.iter().zip(&got) {
                 assert!(w.starts_with('<') || w == g, "{}", osc.example);
             }
+        }
+    }
+
+    /// The `TouchDesigner` starter's script.
+    const TOUCHDESIGNER: &str =
+        include_str!("../../../../examples/touchdesigner-starter/lumap_touchdesigner.py");
+
+    #[test]
+    fn the_touchdesigner_script_hears_what_lumap_sends_number_for_number() {
+        let heard: Vec<(&str, usize)> = TOUCHDESIGNER
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("'/lumap/"))
+            .filter_map(|l| l.strip_suffix("',")?.split_once("': '"))
+            .map(|(address, names)| (address, names.split_whitespace().count()))
+            .collect();
+        assert!(heard.len() >= 17, "{heard:?}");
+        for (address, names) in heard {
+            let address = format!("/lumap/{address}");
+            let sent = VISION_OSC
+                .iter()
+                .find(|o| o.address == address)
+                .unwrap_or_else(|| panic!("lumap sends no {address}"));
+            assert!(!sent.what.starts_with("Planned"), "{address}");
+            let numbers = sent.example.split_whitespace().count() - 1;
+            assert_eq!(names, numbers, "{address}");
+        }
+    }
+
+    #[test]
+    fn the_touchdesigner_script_and_its_guide_send_what_lumap_answers() {
+        let guide = include_str!("../../../../docs/developers/touchdesigner.md");
+        for (text, least) in [(TOUCHDESIGNER, 1), (guide, 2)] {
+            let sent: Vec<&str> = text
+                .split("sendOSC('")
+                .skip(1)
+                .filter_map(|rest| rest.split('\'').next())
+                .collect();
+            assert!(sent.len() >= least, "{sent:?}");
+            for address in sent {
+                assert!(
+                    OSC_ADDRESSES.iter().any(|o| o.address == address),
+                    "lumap answers no {address}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_touchdesigner_script_starts_from_the_same_name_and_ports() {
+        use lumap_core::game::{DEFAULT_OSC_PORT, DEFAULT_SPOUT_SENDER};
+        for said in [
+            format!("or '{DEFAULT_SPOUT_SENDER}'"),
+            format!("or {DEFAULT_OSC_PORT})"),
+            "port=9000".to_string(),
+        ] {
+            assert!(TOUCHDESIGNER.contains(&said), "{said}");
         }
     }
 

@@ -166,7 +166,7 @@ mod tests {
     use crate::editor::camera::fakes::{eventually, listed};
     use crate::editor::camera::CameraHub;
     use crate::editor::panels::shell::Workspace;
-    use crate::editor::ui_tests::app;
+    use crate::editor::ui_tests::{app, click};
     use crate::editor::Editor;
     use eframe::egui;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -176,6 +176,7 @@ mod tests {
     };
     use lumap_sources::SourceError;
     use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     struct DynamicFakeRig {
         scope: u64,
@@ -299,11 +300,20 @@ mod tests {
         h.state_mut().panels.workspace = Workspace::Rig;
         h.run_steps(3);
 
-        h.get_by_label("Use my phone").click();
-        h.run_steps(2);
-        h.get_by_label("Android").click();
-        h.run_steps(2);
+        // The camera's card stands under the projectors: each control is scrolled to first.
+        click(&mut h, "Use my phone");
+        click(&mut h, "Android");
         assert!(h.query_by_label_contains("Waiting for a camera.").is_some());
+
+        // The guide also looks by itself, and a phone it finds takes the button's place. Its
+        // first look is over before the phone comes and its next is an hour away, so the look
+        // that finds the phone is the button's.
+        assert!(eventually(|| {
+            h.run_steps(1);
+            !h.state().camera.looking()
+        }));
+        h.state_mut().panels.cameras_ui.phone_guide.last_refresh =
+            Some(Instant::now() + Duration::from_hours(1));
 
         // Phone arrives as a new OS camera device.
         let phone_name = "Phone Link Virtual Camera (phone ui test)";
@@ -313,17 +323,16 @@ mod tests {
             36,
             [180, 180, 180, 255],
         )));
-        h.get_by_label("Check for phone camera").click();
+        click(&mut h, "Check for phone camera");
         assert!(eventually(|| {
             h.run_steps(1);
             h.query_by_label_contains("Found a new camera: Phone Link Virtual Camera")
                 .is_some()
         }));
 
-        let use_btn = h.get_by_label("Use this phone camera");
-        assert!(!use_btn.accesskit_node().is_disabled());
-        use_btn.click();
-        h.run_steps(2);
+        let use_it = "Use this phone camera";
+        assert!(!h.get_by_label(use_it).accesskit_node().is_disabled());
+        click(&mut h, use_it);
         assert_eq!(h.state().editor.project.camera.main_camera(), phone_name);
     }
 }

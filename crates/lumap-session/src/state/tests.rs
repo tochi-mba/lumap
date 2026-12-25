@@ -312,7 +312,98 @@ fn osc_patches_apply_live() {
         .starts_with("/show/blackout"));
 }
 
-fn rosc_packet(addr: &str, v: f32) -> Vec<u8> {
+/// An editor with a real OSC server on a free port, and a socket to send to it from.
+fn osc_editor() -> (Editor, std::net::UdpSocket, std::net::SocketAddr) {
+    let mut e = editor();
+    e.osc = Some(OscServer::bind("127.0.0.1:0").unwrap());
+    let addr = e.osc.as_ref().unwrap().local_addr();
+    (e, std::net::UdpSocket::bind("127.0.0.1:0").unwrap(), addr)
+}
+
+#[test]
+fn only_a_command_from_the_companion_copies_the_whole_show() {
+    use lumap_core::command::{Actor, Command, CommandEnvelope};
+    use lumap_core::companion::rights::CompanionAsker;
+    let (mut e, client, addr) = osc_editor();
+    e.project.companion.enabled = true;
+    e.project.companion.speak_audio = false;
+    // OSC, the real way in: a message on the socket, run by the frame's poll.
+    client
+        .send_to(&rosc_packet("/show/blackout", 1.0), addr)
+        .unwrap();
+    let mut applied = 0;
+    for _ in 0..50 {
+        applied += e.poll_osc();
+        if applied > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(applied, 1);
+    assert!(e.project.blackout);
+    // MIDI and the phone remote send the same command through the same bus.
+    for (actor, level) in [(Actor::Midi, 0.4), (Actor::PhoneRemote, 0.6)] {
+        let cmd = Command::SetParam {
+            address: "/show/master".into(),
+            value: ParamValue::Number(level),
+        };
+        let out = e.dispatch(CommandEnvelope::new(actor, cmd), 1.0).unwrap();
+        assert!(out.changed, "{actor:?}");
+    }
+    assert_eq!(e.bus.show_copies(), 0, "no copy for OSC, MIDI or the phone");
+    // The companion's change is kept to undo tonight, so it alone is copied.
+    e.dispatch(
+        CommandEnvelope::new(
+            Actor::Companion(CompanionAsker::Phone),
+            Command::CompanionMood {
+                mood: lumap_core::companion::CompanionMood::Happy,
+            },
+        ),
+        1.0,
+    )
+    .unwrap();
+    assert_eq!(e.bus.show_copies(), 1);
+    assert_eq!(e.tonight_entries_newest_first().len(), 1, "still undoable");
+}
+
+#[test]
+fn a_flood_of_osc_runs_a_bounded_number_each_frame_and_keeps_the_rest_in_order() {
+    use super::editor_ops::OSC_PER_FRAME;
+    let (mut e, client, addr) = osc_editor();
+    let sent = 200_u16;
+    for i in 1..=sent {
+        let level = f32::from(i) / 1000.0;
+        client
+            .send_to(&rosc_packet("/show/master", level), addr)
+            .unwrap();
+    }
+    // Let the server's thread take them off the socket; what is asserted is counts, not time.
+    std::thread::sleep(Duration::from_millis(300));
+    let first = e.poll_osc();
+    assert!(first <= OSC_PER_FRAME, "one frame ran {first}");
+    assert!(e.bus.osc_waiting() > 0, "the rest wait for the next frame");
+    let mut total = first;
+    for _ in 0..100 {
+        let ran = e.poll_osc();
+        assert!(ran <= OSC_PER_FRAME, "one frame ran {ran}");
+        total += ran;
+        if total >= usize::from(sent) {
+            break;
+        }
+        if ran == 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    assert_eq!(total, usize::from(sent));
+    assert_eq!(e.bus.osc_waiting(), 0);
+    // In order: the last message sent is the one that stays.
+    let Some(ParamValue::Number(master)) = e.get_param("/show/master") else {
+        panic!("no master");
+    };
+    assert!((master - 0.2).abs() < 1e-6, "{master}");
+}
+
+pub(super) fn rosc_packet(addr: &str, v: f32) -> Vec<u8> {
     // Hand-encode a float OSC message so the test does not need the rosc crate.
     fn pad(mut s: Vec<u8>) -> Vec<u8> {
         s.push(0);
@@ -586,8 +677,10 @@ fn files_become_sources_and_pending_actions() {
     let mut e = editor();
     e.path = Some(dir.path().join("show.lumap.toml"));
     e.selection = Selection::Output("right".into());
-    assert_eq!(e.add_files(&[img.clone(), dir.path().join("notes.txt")]), 1);
-    assert!(e.status.contains("unsupported") || e.status.contains("Added"));
+    let (place, how) = (dropped::Place::Selected, dropped::Several::OneAfterAnother);
+    let files = [img.clone(), dir.path().join("notes.txt")];
+    assert_eq!(e.put_files(&files, &place, how), 1);
+    assert!(e.status.contains("photo-surface"), "{}", e.status);
     let src = e.project.source("photo").unwrap();
     assert_eq!(
         src.kind,
@@ -604,6 +697,12 @@ fn files_become_sources_and_pending_actions() {
         }
     );
     assert_eq!(e.project.surface("photo-surface").unwrap().output, "right");
+    // The photo decodes on a thread of its own: its picture arrives a few frames later.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while e.sources.frame("photo").is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+        e.sources.poll_now();
+    }
     assert!(e.sources.frame("photo").is_some());
     assert!(matches!(
         source_kind_for(Path::new("x.mov")),
@@ -623,10 +722,17 @@ fn files_become_sources_and_pending_actions() {
     assert!(source_kind_for(Path::new("x.txt")).is_none());
     assert!(source_kind_for(Path::new("noext")).is_none());
     let mut empty = Editor::new(Project::default(), None);
-    assert_eq!(empty.add_files(&[img]), 1, "no output: source only");
+    assert_eq!(
+        empty.put_files(&[img], &place, how),
+        1,
+        "no output: source only"
+    );
     assert!(empty.project.surfaces.is_empty());
 
-    assert!(!e.request(Pending::Close), "add_files dirtied the project");
+    assert!(
+        !e.request(Pending::Close),
+        "the new files dirtied the project"
+    );
     e.pending = None;
     e.dirty = false;
     assert!(e.request(Pending::New));
@@ -698,7 +804,7 @@ fn output_window_toggle_and_misc() {
     assert_eq!(e.open_outputs, ["left"]);
     e.toggle_output_window("left");
     assert!(e.open_outputs.is_empty());
-    assert_eq!(e.base_dir(), PathBuf::from("."));
+    assert!(e.base_dir().is_absolute(), "{}", e.base_dir().display());
     e.exit_show_mode();
     assert_eq!(e.status, "editing");
     assert_eq!(e.title(), "untitled - lumap");

@@ -265,11 +265,11 @@ test('controls-phone: names, holds, aria-pressed on all lit toggles, Say recover
 
   // HTML labels reflect plain copy.
   assert.ok(HTML.includes('>Style</label>'));
-  assert.ok(HTML.includes('About (alert, doorbell...)'));
+  assert.ok(HTML.includes('About, such as doorbell'));
   assert.ok(HTML.includes('>Show a message on the wall</button>'));
 });
 
-test('non-slider taps send an id, show "sent" until done, show refusal reasons, and say "lumap is busy" after 2 s', async () => {
+test('non-slider taps send an id, show "sent" until done, show refusal reasons, and say when no answer came', async () => {
   const h = load();
   await h.push('state', showState({ client: 's1' }));
   h.net.replies.set('/api/cue/go', { status: 202, body: { id: 'pending' } });
@@ -292,6 +292,7 @@ test('non-slider taps send an id, show "sent" until done, show refusal reasons, 
   assert.ok(!go.classList.contains('sent'));
   assert.deepEqual(h.toasts(), []);
 
+  await h.clock.advance(400);
   // 2. Tap GO when refused -> SSE done { ok: false, error: 'No next cue' } displays refusal sentence.
   h.tap(go);
   await settle();
@@ -303,7 +304,7 @@ test('non-slider taps send an id, show "sent" until done, show refusal reasons, 
   assert.ok(!go.classList.contains('sent'));
   assert.deepEqual(h.toasts(), ['No next cue']);
 
-  // 3. No done within 2 s -> restores button and shows "lumap is busy".
+  // 3. No done within 2 s -> restores button and says the result is unknown.
   await h.clock.advance(4000);
   const pause = h.$('thumb-pause');
   h.tap(pause);
@@ -317,5 +318,10 @@ test('non-slider taps send an id, show "sent" until done, show refusal reasons, 
   await h.clock.advance(1);
   assert.equal(pause.textContent, 'Pause show');
   assert.ok(!pause.classList.contains('sent'));
-  assert.deepEqual(h.toasts(), ['lumap is busy']);
+  assert.deepEqual(h.toasts(), ['No answer yet. Look at the wall before you press it again.']);
+  // It went through after all: the page says so, once.
+  await h.push('done', { id: pauseId, ok: true });
+  assert.equal(h.toasts().at(-1), '"Pause show" went through.');
+  await h.push('done', { id: pauseId, ok: true });
+  assert.equal(h.toasts().length, 2);
 });

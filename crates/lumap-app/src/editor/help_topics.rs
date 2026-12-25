@@ -5,18 +5,13 @@
 use crate::editor::panels::shell::Workspace;
 use crate::editor::Editor;
 use eframe::egui::{self, Color32, RichText};
-use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
-/// Canonical online docs root.
-pub const DOCS_SITE_ROOT: &str = "https://tochi-mba.github.io/lumap/";
-/// Canonical online docs pages root.
-pub const DOCS_BASE_URL: &str = "https://tochi-mba.github.io/lumap/docs/";
+pub use lumap_core::terms::DOCS_SITE_ROOT;
 /// Main documentation entry page (`docs/nav.json`).
 pub const DOCUMENTATION_TARGET: &str = "get-started/window.md";
-/// First-show walkthrough entry (`docs/get-started/window.md#the-welcome-screen`).
-pub const FIRST_SHOW_TARGET: &str = "get-started/window.md#the-welcome-screen";
+/// Where a new person starts: the guide's page for **Light up my wall**.
+pub const FIRST_SHOW_TARGET: &str = crate::editor::panels::first_light::GUIDE;
 /// Troubleshooting reference page (`docs/reference/troubleshooting.md`).
 pub const TROUBLESHOOTING_TARGET: &str = "reference/troubleshooting.md";
 /// Explanation shown when help links are disabled under LIVE LOCK (`show_mode`).
@@ -25,42 +20,13 @@ pub const DISABLED_IN_SHOW_MODE: &str =
 /// Note pointing to newer online docs when local HTML docs are bundled.
 pub const NEWER_DOCS_ONLINE: &str = "newer docs online";
 
-const TERMS_JSON: &str = include_str!("../../../../docs/terms.json");
-
-/// One glossary / help entry loaded directly from `docs/terms.json`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct TermEntry {
-    /// Canonical term name.
-    pub name: String,
-    /// Alternate spellings.
-    #[serde(default)]
-    pub also: Vec<String>,
-    /// Target docs path (`page.md` or `page.md#heading`).
-    pub goes_to: String,
-    /// Short plain-English explanation.
-    pub says: String,
-}
-
-static TERMS: OnceLock<Vec<TermEntry>> = OnceLock::new();
-
-fn terms() -> &'static [TermEntry] {
-    TERMS
-        .get_or_init(|| serde_json::from_str(TERMS_JSON).unwrap_or_default())
-        .as_slice()
-}
+/// One glossary / help entry of `docs/terms.json` (read once, in `lumap-core`).
+pub use lumap_core::terms::Term as TermEntry;
 
 /// Looks up a term entry in `docs/terms.json` by `name` or `also` (case-insensitive).
 #[must_use]
 pub fn lookup_term(query: &str) -> Option<&'static TermEntry> {
-    let q = query.trim();
-    terms()
-        .iter()
-        .find(|t| t.name.eq_ignore_ascii_case(q))
-        .or_else(|| {
-            terms()
-                .iter()
-                .find(|t| t.also.iter().any(|a| a.eq_ignore_ascii_case(q)))
-        })
+    lumap_core::terms::lookup(query)
 }
 
 /// Resolves a term's `goes_to` target directly from `docs/terms.json`.
@@ -183,6 +149,8 @@ pub fn go_live_topic(check_text: &str) -> &'static str {
         "reference/troubleshooting.md#a-projector-was-bumped"
     } else if lower.contains("blackout is on") || lower.contains("master is at 0") {
         "reference/troubleshooting.md#nothing-on-the-wall"
+    } else if lower.contains("cannot be shown") {
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show"
     } else if lower.contains("missing on the disk") {
         "reference/troubleshooting.md#media-moved"
     } else if lower.contains("osc is not listening") {
@@ -214,6 +182,7 @@ pub fn param_topic(address: &str) -> Option<(&'static str, &'static str)> {
         ["surface", _, "opacity"] => "opacity",
         ["surface", _, "blend_mode"] => "blend mode",
         ["surface", _, "crop", ..] => "crop",
+        ["surface", _, "fit" | "focus", ..] => "picture shape",
         ["surface", ..] => "surface",
         ["show", "master"] => "master",
         ["show", "blackout"] => "blackout",
@@ -222,6 +191,7 @@ pub fn param_topic(address: &str) -> Option<(&'static str, &'static str)> {
         ["ambient", ..] => "ambient scene",
         ["room", ..] => "room effect",
         ["source", _, "speed"] => "generator",
+        ["source", _, "warmth"] => "warmth",
         _ => return None,
     };
     let entry = lookup_term(term_key)?;
@@ -231,41 +201,16 @@ pub fn param_topic(address: &str) -> Option<(&'static str, &'static str)> {
 /// Converts a docs target (`page.md` or `page.md#heading`) into its online `.html` URL.
 #[must_use]
 pub fn online_url(target: &str) -> String {
-    if target.starts_with("https://") || target.starts_with("http://") {
-        return target.to_string();
-    }
-    let (page, frag) = split_target(target);
-    let html_page = if let Some(stem) = page.strip_suffix(".md") {
-        format!("{stem}.html")
-    } else if Path::new(page)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
-    {
-        page.to_string()
-    } else {
-        format!("{page}.html")
-    };
-    let mut url = if html_page == "docs.html" {
-        format!("{DOCS_SITE_ROOT}docs.html")
-    } else {
-        format!("{DOCS_BASE_URL}{html_page}")
-    };
-    if let Some(f) = frag {
-        url.push('#');
-        url.push_str(f);
-    }
-    url
-}
-
-fn split_target(target: &str) -> (&str, Option<&str>) {
-    target
-        .split_once('#')
-        .map_or((target, None), |(p, f)| (p, (!f.is_empty()).then_some(f)))
+    lumap_core::terms::online_url(target)
 }
 
 /// Returns the installed local HTML `docs` directory beside `lumap.exe`, when present.
 #[must_use]
 pub fn local_docs_dir() -> Option<PathBuf> {
+    // A test never starts a browser, whatever folder stands beside the test program.
+    if cfg!(test) {
+        return None;
+    }
     let exe = std::env::current_exe().ok()?;
     let docs = exe.parent()?.join("docs");
     docs.is_dir().then_some(docs)
@@ -274,17 +219,8 @@ pub fn local_docs_dir() -> Option<PathBuf> {
 /// Resolves a docs target (`page.md#heading`) inside `docs_dir` if the generated `.html` exists.
 #[must_use]
 pub fn resolve_local_in(docs_dir: &Path, target: &str) -> Option<(PathBuf, Option<String>)> {
-    let (page, frag) = split_target(target);
-    let rel = if let Some(stem) = page.strip_suffix(".md") {
-        format!("{stem}.html")
-    } else if Path::new(page)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
-    {
-        page.to_string()
-    } else {
-        format!("{page}.html")
-    };
+    let (page, frag) = lumap_core::terms::split_target(target);
+    let rel = lumap_core::terms::html_page(page);
     let candidate = if rel == "docs.html" {
         let root_index = docs_dir.parent().map(|p| p.join("docs.html"));
         root_index
@@ -632,6 +568,8 @@ fn paint_qr(ui: &mut egui::Ui, url: &str) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use lumap_core::terms::split_target;
+    use serde::Deserialize;
     use std::collections::BTreeSet;
 
     #[derive(Deserialize)]
@@ -736,11 +674,13 @@ mod tests {
             .flat_map(|s| s.pages.into_iter().map(|p| p.file))
             .collect();
 
-        for term in terms() {
+        for term in lumap_core::terms::all() {
             assert_valid_target(&root, &nav_pages, &term.name, &term.goes_to);
         }
         assert_valid_target(&root, &nav_pages, "Documentation", DOCUMENTATION_TARGET);
         assert_valid_target(&root, &nav_pages, "First show", FIRST_SHOW_TARGET);
+        let guide = crate::editor::panels::first_light::GUIDE;
+        assert_valid_target(&root, &nav_pages, "Light up my wall", guide);
         assert_valid_target(&root, &nav_pages, "Troubleshooting", TROUBLESHOOTING_TARGET);
     }
 
@@ -786,6 +726,7 @@ mod tests {
             "Blackout is on: the wall stays dark until it is lifted",
             "The master is at 0: nothing will be seen",
             "Missing on the disk: clip.mp4",
+            "Cannot be shown: clip.mp4 (clip): it is not a film",
             "An ambient sound has lost its file: rain.wav",
             "OSC is not listening: port 9000",
             "The MIDI port did not open: Launchpad",
@@ -808,6 +749,8 @@ mod tests {
             "/surface/wall/opacity",
             "/surface/wall/blend_mode",
             "/surface/wall/crop/left",
+            "/surface/wall/fit",
+            "/surface/wall/focus/x",
             "/show/master",
             "/show/blackout",
             "/music/crossfade",
@@ -900,6 +843,46 @@ mod tests {
         assert!(!is_sheet_open(&h2.ctx));
     }
 
+    /// The page a new person is sent to, written out so that a changed constant is noticed.
+    const FIRST_LIGHT_PAGE: &str = "docs/get-started/first-light.html";
+
+    /// A new person has no projector window open, so the link asks for the web page itself. The
+    /// harness keeps what the app asked for and opens nothing. A click is three events and
+    /// `step` runs a frame for each, so what is read is the frame of the release.
+    #[test]
+    fn the_newcomers_link_asks_for_the_first_light_page() {
+        use crate::editor::ui_tests::app;
+        use egui_kittest::kittest::Queryable;
+        use lumap_core::project::demo_project;
+
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::Vec2::new(1400.0, 900.0))
+            .build_ui_state(
+                |ui, app: &mut crate::editor::LumapApp| app.frame(ui),
+                app(Editor::new(demo_project(), None)),
+            );
+        crate::theme::apply(&h.ctx);
+        h.state_mut().panels.home = true;
+        h.run_steps(3);
+        h.get_by_label("New here? Follow the first show")
+            .scroll_to_me();
+        h.run_steps(6);
+        h.get_by_label("New here? Follow the first show").click();
+        h.step();
+        let asked: Vec<String> = h
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked, [format!("{DOCS_SITE_ROOT}{FIRST_LIGHT_PAGE}")]);
+        assert!(!is_sheet_open(&h.ctx));
+    }
+
     #[test]
     fn palette_start_and_settings_help_entries_obey_projector_safety() {
         use crate::editor::ui_tests::app;
@@ -917,9 +900,20 @@ mod tests {
         h.state_mut().panels.home = true;
         h.run_steps(3);
 
+        // The welcome page is longer than the window since Party now and First light joined
+        // it: the link is under the fold until the page is scrolled to it.
+        h.get_by_label("New here? Follow the first show")
+            .scroll_to_me();
+        h.run_steps(20);
         h.get_by_label("New here? Follow the first show").click();
         h.run_steps(2);
         assert!(is_sheet_open(&h.ctx));
+        assert!(
+            h.query_all_by_label_contains(FIRST_LIGHT_PAGE)
+                .next()
+                .is_some(),
+            "the welcome link leads to the page about lighting up the wall"
+        );
         h.key_press(egui::Key::Escape);
         h.run_steps(2);
         assert!(!is_sheet_open(&h.ctx));
@@ -938,10 +932,10 @@ mod tests {
         h.run_steps(2);
         h.state_mut().panels.settings_open = false;
 
-        for query in [
-            "Open the documentation",
-            "Open the first-show tutorial",
-            "Troubleshooting",
+        for (query, page) in [
+            ("Open the documentation", "docs/get-started/window.html"),
+            ("Open the first-show tutorial", FIRST_LIGHT_PAGE),
+            ("Troubleshooting", "docs/reference/troubleshooting.html"),
         ] {
             h.state_mut().panels.palette.open_fresh();
             h.state_mut().panels.palette.query = query.into();
@@ -950,6 +944,10 @@ mod tests {
             h.key_press(egui::Key::Enter);
             h.run_steps(2);
             assert!(is_sheet_open(&h.ctx), "{query} should open QR sheet");
+            assert!(
+                h.query_all_by_label_contains(page).next().is_some(),
+                "{query} should lead to {page}"
+            );
             h.get_by_label("Close").click();
             h.run_steps(2);
         }

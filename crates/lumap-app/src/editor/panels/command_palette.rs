@@ -3,11 +3,15 @@
 
 use super::super::canvas::CanvasState;
 use super::super::{Editor, Selection};
+use super::missing::{self, Step, Want};
 use super::shell::Workspace;
 use super::steps::controllers::ShowTab;
 use super::{Actions, DesignTab, PanelState};
 use eframe::egui::{self, RichText};
 use std::path::PathBuf;
+
+mod acts;
+use acts::{apply_order_selected, execute_bus, execute_canvas_toggle, group_selected_surfaces};
 
 /// State of the `Ctrl+K` command palette modal.
 #[derive(Debug, Default, Clone)]
@@ -61,11 +65,13 @@ enum CommandOp {
     ToggleFocusPreview,
     ToggleDeadZones,
     ApplySpot(PathBuf),
+    FirstLight,
     OpenSettings,
     OpenHelp,
     OpenDocs(&'static str, &'static str),
     OpenSaveSpot,
     GoLive,
+    PartyNow,
     ToggleProjectors,
     ToggleWallSim,
     WallSimToggleHost,
@@ -145,6 +151,25 @@ impl CommandItem {
     fn disabled_when(mut self, reason: Option<String>) -> Self {
         self.disabled_reason = reason;
         self
+    }
+}
+
+/// The step a greyed `item` waits for when lumap can do it, the end of its button's name, and
+/// what is offered after it.
+fn missing_step(item: &CommandItem, editor: &Editor) -> Option<(Step, &'static str, Vec<Want>)> {
+    item.disabled_reason.as_ref()?;
+    match &item.op {
+        CommandOp::ReviewScanWithCopilot(_) => Some((
+            Step::for_scan(editor, None),
+            "review it with Co-Pilot",
+            vec![Want::ReviewWithCopilot],
+        )),
+        CommandOp::ScanAll => Some((Step::AddProjector, "scan with it", vec![Want::ScanRoom])),
+        CommandOp::GoLive => Some((Step::AddProjector, "go live", Vec::new())),
+        CommandOp::Bus(lumap_core::command::Command::Identify) => {
+            Some((Step::AddProjector, "flash its name", Vec::new()))
+        }
+        _ => None,
     }
 }
 
@@ -347,9 +372,10 @@ fn collect_items(
     let docs_locked = editor
         .show_mode
         .then(|| super::dialogs::help_topics::DISABLED_IN_SHOW_MODE.into());
-    let no_undo = (!editor.history.can_undo()).then(|| super::shell::NOTHING_TO_UNDO.into());
+    let no_undo = (!editor.can_undo()).then(|| super::shell::NOTHING_TO_UNDO.into());
     let no_redo = (!editor.history.can_redo()).then(|| super::shell::NOTHING_TO_REDO.into());
     let not_held = (!editor.stage.wall_held).then(|| "Press Hold the wall first".into());
+    let no_party = editor.party_refused().map(Into::into);
     let no_game = (!editor.builtin_game_active()).then(|| "No room game is running".into());
     macro_rules! actions {
         ($($lbl:expr, $kw:expr, $sc:expr, $off:expr => $op:expr;)*) => {
@@ -368,7 +394,9 @@ fn collect_items(
         "Scan the room (every projector)", "scan room every projector", None, no_out.clone() => ScanAll;
         "Open Room Calibration Studio", "room calibration studio scan", None, None => OpenCalibrationStudio;
         "Check projector drift / alignment", "drift alignment check", None, no_surf => AlignCheck;
+        super::first_light::words::START, "first light guided first run new show projector", None, None => CommandOp::FirstLight;
         "Go live (Show Mode)", "go live show mode", Some("F10"), no_out.clone() => GoLive;
+        crate::editor::party::PARTY_NOW, "party now dance music guests", None, no_party => CommandOp::PartyNow;
         "Flash the names", "identify projectors flash names", Some("I"), no_out => Bus(C::Identify);
         "Send to the wall", "send to the wall push canvas edits held", None, not_held => Bus(C::PushToWall);
         "Practice wall: Pop out / dock", "wall sim pop out dock mini window", None, None => WallSimToggleHost;
@@ -526,29 +554,12 @@ fn room_effect_items(editor: &Editor, items: &mut Vec<CommandItem>) {
     }
 }
 
-fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &mut PanelState) {
-    if let lumap_core::command::Command::SelectSurface { .. } = &cmd {
-        if state.workspace != Workspace::Design {
-            state.workspace = Workspace::Design;
-        }
-    } else if let lumap_core::command::Command::GoCue { .. } = &cmd {
-        state.workspace = Workspace::Perform;
-        state.show_tab = ShowTab::Show;
-    }
-    let now = editor.sources.time();
-    if let Err(why) = editor.dispatch(
-        lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Palette, cmd),
-        now,
-    ) {
-        editor.problem(why);
-    }
-}
-
 /// Whether the start page shows what `op` does; anything else would seem to do nothing there.
 fn stays_on_the_start_page(op: &CommandOp) -> bool {
     matches!(
         op,
-        CommandOp::OpenSettings
+        CommandOp::FirstLight
+            | CommandOp::OpenSettings
             | CommandOp::OpenHelp
             | CommandOp::OpenDocs(_, _)
             | CommandOp::OpenSaveSpot
@@ -583,6 +594,7 @@ fn execute(
             editor.selection = Selection::None;
             editor.extra_selected.clear();
         }
+        CommandOp::FirstLight => actions.first_light = true,
         CommandOp::ToggleCopilot => actions.assistant_toggle = true,
         CommandOp::ReviewScanWithCopilot(proj) => {
             if let Some(id) = proj {
@@ -674,66 +686,13 @@ fn execute_action(
         }
         CommandOp::ApplyRoomEffect(effect) => actions.quick_room_effect = Some(*effect),
         CommandOp::RescanDisplays => actions.rescan_displays = true,
+        CommandOp::PartyNow => actions.party = true,
         CommandOp::OrderSelected { forward, extreme } => {
             apply_order_selected(editor, *forward, *extreme);
         }
         CommandOp::GroupSelectedSurfaces => group_selected_surfaces(editor),
         _ => {}
     }
-}
-
-fn execute_canvas_toggle(op: &CommandOp, canvas: &mut CanvasState) {
-    if let Some(flag) = match op {
-        CommandOp::ToggleGrid => Some(&mut canvas.show_grid),
-        CommandOp::ToggleWallPhoto => Some(&mut canvas.wall_photo),
-        CommandOp::ToggleFound => Some(&mut canvas.show_found),
-        CommandOp::ToggleUnreached => Some(&mut canvas.show_unreached),
-        CommandOp::ToggleFeatures => Some(&mut canvas.show_features),
-        CommandOp::ToggleFocusMap => Some(&mut canvas.focus.map),
-        CommandOp::ToggleFocusPreview => Some(&mut canvas.focus.preview),
-        CommandOp::ToggleDeadZones => Some(&mut canvas.companion.show_dead_zones),
-        _ => None,
-    } {
-        *flag = !*flag;
-    }
-}
-
-fn apply_order_selected(editor: &mut Editor, forward: bool, extreme: bool) {
-    if let Selection::Surface { id, .. } = editor.selection.clone() {
-        if extreme {
-            editor.send_surface(&id, forward);
-        } else {
-            editor.move_surface(&id, if forward { 1 } else { -1 });
-        }
-    }
-}
-
-fn group_selected_surfaces(editor: &mut Editor) {
-    let selected = editor.selected_surfaces();
-    let Some(output) = selected
-        .first()
-        .and_then(|id| editor.project.surface(id))
-        .map(|s| s.output.clone())
-    else {
-        return;
-    };
-    let members: Vec<String> = selected
-        .into_iter()
-        .filter(|id| {
-            editor
-                .project
-                .surface(id)
-                .is_some_and(|s| s.output == output)
-        })
-        .collect();
-    let n = editor
-        .project
-        .groups
-        .iter()
-        .filter(|g| g.output == output)
-        .count()
-        + 1;
-    editor.create_group(&output, &format!("Group {n}"), &members);
 }
 
 /// Renders the global `Ctrl+K` command palette modal when open.
@@ -859,7 +818,14 @@ pub fn palette_modal(
                                                 if let Some(sc) = item.shortcut {
                                                     crate::theme::keycap(ui, sc);
                                                 }
-                                                if let Some(reason) = disabled {
+                                                if let Some((step, aim, wants)) =
+                                                    missing_step(item, editor)
+                                                {
+                                                    // The button says it; the reason is on it.
+                                                    close |= missing::row_button(
+                                                        ui, editor, step, aim, wants,
+                                                    );
+                                                } else if let Some(reason) = disabled {
                                                     ui.label(
                                                         RichText::new(reason)
                                                             .small()

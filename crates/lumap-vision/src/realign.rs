@@ -2,6 +2,8 @@
 //! unimproved or obscured captures cleanly.
 
 mod dots;
+mod fit;
+mod room_vote;
 mod warp;
 
 pub use dots::{detect_dot_matches, dot_patterns, select_guard_spots};
@@ -9,13 +11,13 @@ pub use warp::{warp_correspondence, warp_projector_map, warp_room_model};
 
 use crate::{
     correspondence::{Correspondence, ProjectorMap},
-    framing, homography,
+    framing,
     shift::{self, EccSettings},
     sides::{self, Answer},
     Gray,
 };
+use fit::CameraMove;
 use lumap_core::geom::{Homography, Vec2};
-use std::collections::HashMap;
 
 /// Drift summary in projector pixels.
 #[derive(Debug, Clone, Copy, Default)]
@@ -267,16 +269,20 @@ pub fn realign_from_dot_photos(
     }
     let room_now = blend_mid(plus_now, minus_now);
     let cam = match estimate_camera_move(
-        scan_white, scan_black, &room_now, &room_now, scan_corr, settings,
+        scan_white,
+        scan_black,
+        NowPhotos::Mid(&room_now),
+        scan_corr,
+        settings,
     ) {
-        Ok(ok) => ok,
+        Ok(cam) => cam,
         Err(reason) => return RealignVerdict::ScanAgain { reason },
     };
     let matches = detect_dot_matches(
         plus_now,
         minus_now,
         spots,
-        &cam.0,
+        &cam.homography,
         proj_per_cam(scan_corr),
         settings.reach_cam,
     );
@@ -296,7 +302,7 @@ pub fn realign_from_dot_photos(
     );
     for m in &matches {
         if let Some(p_old) = cam
-            .0
+            .homography
             .unmap(m.cam_now)
             .and_then(|c| sample_corr_bilinear(scan_corr, c))
         {
@@ -311,134 +317,21 @@ pub fn realign_from_dot_photos(
             reason: "Too many matched spots landed outside the scanned map; scan again.".into(),
         };
     }
-    evaluate_projector_fit(
+    let face_spots: Vec<(Vec2, &str)> = spots
+        .iter()
+        .filter_map(|s| s.face_id.as_deref().map(|f| (s.proj, f)))
+        .collect();
+    fit::evaluate_projector_fit(
         &pairs,
-        &tags,
-        spots.len(),
-        matches.len(),
+        &fit::Tags {
+            per_pair: &tags,
+            face_spots: &face_spots,
+        },
+        (spots.len(), matches.len()),
         scan_corr,
         cam,
         settings,
     )
-}
-
-fn evaluate_projector_fit(
-    pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
-    total_spots: usize,
-    matched_spots: usize,
-    corr: &Correspondence,
-    (cam_move, camera_score, camera_shift_px): (Homography, f64, f64),
-    settings: &RealignSettings,
-) -> RealignVerdict {
-    let ppc = proj_per_cam(corr);
-    let rms_all = rms_for_mask(pairs, &vec![true; pairs.len()], &Homography::identity());
-    let mut res = RealignResult {
-        subject: MovedSubject::None,
-        camera_move: Homography::identity(),
-        projector_move: Homography::identity(),
-        camera_score,
-        camera_shift_px,
-        projector_shift_px: 0.0,
-        matched_spots,
-        total_spots,
-        inliers: pairs.len(),
-        rms_proj_px: rms_all,
-        rms_cam_px: rms_all / ppc,
-        rms_before_proj_px: rms_all,
-    };
-    if camera_shift_px < settings.still_cam_px && rms_all / ppc < settings.still_cam_px {
-        return RealignVerdict::Unchanged(res);
-    }
-    let Some((proj_move, mask)) = homography::ransac(
-        pairs,
-        &homography::RansacSettings {
-            threshold: (2.8 * ppc).max(3.5),
-            iterations: 450,
-            seed: 1,
-        },
-    ) else {
-        return RealignVerdict::ScanAgain {
-            reason: "Could not fit a consistent realignment homography; scan again.".into(),
-        };
-    };
-    let inliers = mask.iter().filter(|&&k| k).count();
-    let max_r = corr.proj_w.max(corr.proj_h);
-    if inliers < settings.min_spots
-        || inliers * 2 < pairs.len()
-        || !shift::is_sane_homography(&proj_move, corr.proj_w, corr.proj_h, max_r)
-    {
-        return RealignVerdict::ScanAgain {
-            reason: "Too few spots agreed on a valid projective move; scan again.".into(),
-        };
-    }
-    let (rms_after, rms_before) = (
-        rms_for_mask(pairs, &mask, &proj_move),
-        rms_for_mask(pairs, &mask, &Homography::identity()),
-    );
-    let (rms_cam, proj_shift) = (
-        rms_after / ppc,
-        shift::measure_shifts(&proj_move, corr.proj_w, corr.proj_h).0,
-    );
-    if rms_cam > settings.max_fit_rms_cam_px
-        || (proj_shift >= settings.still_cam_px * ppc && rms_after >= rms_before * 0.90)
-    {
-        let reason = format!(
-            "Realignment fit did not improve accuracy ({rms_cam:.1} camera px); scan again."
-        );
-        return RealignVerdict::ScanAgain { reason };
-    }
-    res.camera_move = cam_move;
-    res.inliers = inliers;
-    res.rms_proj_px = rms_after;
-    res.rms_cam_px = rms_cam;
-    res.rms_before_proj_px = rms_before;
-    if let Some(faces) = detect_moved_objects(pairs, tags, &mask, &proj_move, ppc) {
-        res.projector_move = proj_move;
-        res.projector_shift_px = proj_shift;
-        res.subject = MovedSubject::Object { faces };
-        return RealignVerdict::ObjectMoved(res);
-    }
-    if proj_shift < settings.still_cam_px * ppc {
-        res.subject = MovedSubject::Camera;
-    } else {
-        res.subject = MovedSubject::Projector;
-        res.projector_move = proj_move;
-        res.projector_shift_px = proj_shift;
-    }
-    RealignVerdict::Repaired(res)
-}
-
-fn detect_moved_objects(
-    pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
-    mask: &[bool],
-    h: &Homography,
-    ppc: f64,
-) -> Option<Vec<String>> {
-    let min_err = 3.5 * ppc;
-    let (mut by_face, mut total, mut untagged) = (HashMap::<&str, usize>::new(), 0usize, 0usize);
-    for ((&(old_p, new_p), &inlier), tag) in pairs.iter().zip(mask).zip(tags) {
-        if inlier || h.map(old_p).map_or(f64::INFINITY, |q| q.distance(new_p)) < min_err {
-            continue;
-        }
-        total += 1;
-        if let Some(f) = tag {
-            *by_face.entry(f).or_insert(0) += 1;
-        } else {
-            untagged += 1;
-        }
-    }
-    if total < 2 || untagged * 2 > total {
-        return None;
-    }
-    let mut faces: Vec<String> = by_face
-        .into_iter()
-        .filter(|&(_, c)| c >= 2)
-        .map(|(id, _)| id.to_string())
-        .collect();
-    faces.sort();
-    (!faces.is_empty()).then_some(faces)
 }
 
 /// Fallback two-photo realignment from plain `white` and `black` photos when dot patterns were not captured.
@@ -456,12 +349,16 @@ pub fn realign_from_white_black(
         return RealignVerdict::ScanAgain { reason };
     }
     let cam = match estimate_camera_move(
-        scan_white, scan_black, now_white, now_black, scan_corr, settings,
+        scan_white,
+        scan_black,
+        NowPhotos::WhiteBlack(now_white, now_black),
+        scan_corr,
+        settings,
     ) {
-        Ok(ok) => ok,
+        Ok(cam) => cam,
         Err(reason) => return RealignVerdict::ScanAgain { reason },
     };
-    let Ok(cam_inv) = Homography::from_matrix(*cam.0.inverse_matrix()) else {
+    let Ok(cam_inv) = Homography::from_matrix(*cam.homography.inverse_matrix()) else {
         return RealignVerdict::ScanAgain {
             reason: "Camera homography was singular; scan again.".into(),
         };
@@ -498,18 +395,23 @@ pub fn realign_from_white_black(
     finish_white_black(scan_corr, cam, then_c, now_c, settings)
 }
 
+/// The verdict from the projector's footprint corners in the scan (`then_c`) and now (`now_c`,
+/// the camera's move taken out), under the same guards as the dots: a camera move that is not
+/// believed (or not measured) leaves only "unchanged", and a footprint move no knock gives a
+/// projector is "scan again".
 fn finish_white_black(
     corr: &Correspondence,
-    (cam_move, camera_score, camera_shift_px): (Homography, f64, f64),
+    cam: CameraMove,
     then_c: [Vec2; 4],
     now_c: [Vec2; 4],
     settings: &RealignSettings,
 ) -> RealignVerdict {
+    let (cam_move, camera_shift_px) = (cam.homography, cam.shift_px);
     let mut res = RealignResult {
         subject: MovedSubject::None,
         camera_move: Homography::identity(),
         projector_move: Homography::identity(),
-        camera_score,
+        camera_score: cam.score,
         camera_shift_px,
         projector_shift_px: 0.0,
         matched_spots: 4,
@@ -532,6 +434,11 @@ fn finish_white_black(
         res.subject = MovedSubject::Camera;
         res.camera_move = cam_move;
         return RealignVerdict::Repaired(res);
+    }
+    if !cam.trusted {
+        return RealignVerdict::ScanAgain {
+            reason: cam.why_not_trusted(),
+        };
     }
     let pc = shift::image_corners(corr.proj_w, corr.proj_h);
     let (Ok(ho), Ok(hn)) = (
@@ -556,6 +463,13 @@ fn finish_white_black(
     ) {
         return RealignVerdict::ScanAgain {
             reason: "Footprint homography was ill-conditioned; scan again.".into(),
+        };
+    }
+    if !fit::plausible_bump(&proj_move, corr.proj_w, corr.proj_h) {
+        return RealignVerdict::ScanAgain {
+            reason: "The projector's fitted move is larger or more slanted than a bump gives; \
+                     scan again."
+                .into(),
         };
     }
     let ps = shift::measure_shifts(&proj_move, corr.proj_w, corr.proj_h).0;
@@ -686,52 +600,137 @@ fn blend_mid(a: &Gray, b: &Gray) -> Gray {
     }
 }
 
+/// The photos taken now that the camera's move is measured on.
+#[derive(Clone, Copy)]
+enum NowPhotos<'a> {
+    /// A white and a black photo, as the scan took them.
+    WhiteBlack(&'a Gray, &'a Gray),
+    /// The mean of the two dot photos: the room under the projector's mid grey.
+    Mid(&'a Gray),
+}
+
 fn estimate_camera_move(
     sw: &Gray,
     sb: &Gray,
-    nw: &Gray,
-    nb: &Gray,
+    now: NowPhotos<'_>,
     corr: &Correspondence,
     settings: &RealignSettings,
-) -> Result<(Homography, f64, f64), String> {
-    let (pw, ph) = (f64::from(corr.proj_w.max(1)), f64::from(corr.proj_h.max(1)));
-    let (mut mask, mut cnt) = (
-        vec![false; corr.cam_w as usize * corr.cam_h as usize],
-        0usize,
-    );
-    for y in 0..corr.cam_h {
-        for x in 0..corr.cam_w {
-            if corr.get(x, y).is_some_and(|p| {
-                (0.08 * pw..=0.92 * pw).contains(&p.x) && (0.08 * ph..=0.92 * ph).contains(&p.y)
-            }) {
-                mask[y as usize * corr.cam_w as usize + x as usize] = true;
-                cnt += 1;
-            }
-        }
-    }
-    let res = if has_texture(sb) {
-        shift::ecc_homography(sb, nb, &settings.ecc)
-    } else {
-        None
-    }
-    .or_else(|| {
-        let room_scan = blend_mid(sw, sb);
+) -> Result<CameraMove, String> {
+    let (mask, cnt) = camera_mask(corr);
+    let room_scan = blend_mid(sw, sb);
+    let masked = |photo: &Gray| {
         (cnt >= 128)
-            .then(|| shift::ecc_homography_masked(&room_scan, nw, Some(&mask), &settings.ecc))
+            .then(|| shift::ecc_homography_masked(&room_scan, photo, Some(&mask), &settings.ecc))
             .flatten()
-    });
-    if let Some(res) = res {
-        let h = if res.moved(settings.still_cam_px) {
+    };
+    // The measure, and the two photos and the mask it was made on.
+    let res = match now {
+        NowPhotos::WhiteBlack(nw, nb) => if has_texture(sb) {
+            shift::ecc_homography(sb, nb, &settings.ecc)
+        } else {
+            None
+        }
+        .map(|r| (r, sb, nb, None))
+        .or_else(|| masked(nw).map(|r| (r, &room_scan, nw, Some(mask.as_slice())))),
+        // Like with like: the room under mid grey against the scan's mean of white and black
+        // (the room under half light), never against the black photo alone, which lacks the
+        // projector's light (its footprint, the shadows things cast) and was pulled by it a
+        // camera pixel off in rooms that had not moved.
+        NowPhotos::Mid(mid) => masked(mid).map(|r| (r, &room_scan, mid, Some(mask.as_slice()))),
+    };
+    if let Some((res, scan, photo, mask)) = res {
+        let moved = res.moved(settings.still_cam_px);
+        // A move of under a camera pixel is taken as none, which is right in a dim or plain room
+        // whatever its correlation. But a thing that moved can also leave the measure there, with
+        // a low correlation, so the room is then asked as well.
+        if (moved || res.score < fit::CAMERA_TRUST)
+            && !room_vote::room_moved_with(
+                scan,
+                photo,
+                mask,
+                &res.homography,
+                settings.ecc.min_signal,
+            )
+        {
+            return Ok(CameraMove::not_believed(res.score));
+        }
+        let h = if moved {
             res.homography
         } else {
             Homography::identity()
         };
-        return Ok((h, res.score, res.max_corner_shift));
+        let measure = (h, res.score, res.max_corner_shift);
+        return Ok(CameraMove::from_measure(measure, settings));
     }
-    if !has_texture(sb) && !has_texture(sw) {
-        return Ok((Homography::identity(), 1.0, 0.0));
+    // No answer comes both when the scan's photos have too little texture to measure anything
+    // (a bare wall: the camera is taken as still) and when they have enough and the photo now
+    // does not match them (somebody in most of the picture, a blank photo): only the first may
+    // be taken as a still camera, and even that is a guess no repair may rest on.
+    let measurable =
+        has_texture(sb) || (cnt >= 128 && ecc_can_measure(&room_scan, &mask, &settings.ecc));
+    if !measurable {
+        return Ok(CameraMove::unmeasured());
     }
     Err("Camera view did not match the scan room photo (blocked, blank, or moved too far); scan again.".into())
+}
+
+/// The camera pixels the camera's move is measured on: those the scan mapped inside the
+/// projector's picture away from its edges and, when enough are left, away from every pixel it
+/// did not map by the reach of the measure's high-pass (`shift::high_pass`'s radius, plus one).
+/// The edges of the projector's light (its footprint, the shadows things cast) move with the
+/// projector and with the things, not with the camera, and would pull the measure. A stray
+/// unread pixel is not such an edge: up to one in fifty around a pixel is let by.
+fn camera_mask(corr: &Correspondence) -> (Vec<bool>, usize) {
+    let (w, h) = (corr.cam_w as usize, corr.cam_h as usize);
+    let (pw, ph) = (f64::from(corr.proj_w.max(1)), f64::from(corr.proj_h.max(1)));
+    let r = (corr.cam_w.max(corr.cam_h) / 36).clamp(3, 12) as usize + 1;
+    let mut sat = vec![0u32; (w + 1) * (h + 1)];
+    for (y, cy) in (0..corr.cam_h).enumerate() {
+        let mut row = 0u32;
+        for (x, cx) in (0..corr.cam_w).enumerate() {
+            row += u32::from(corr.get(cx, cy).is_none());
+            sat[(y + 1) * (w + 1) + x + 1] = sat[y * (w + 1) + x + 1] + row;
+        }
+    }
+    let (mut inner, mut away) = (vec![false; w * h], vec![false; w * h]);
+    let (mut n_inner, mut n_away) = (0usize, 0usize);
+    for (y, cy) in (0..corr.cam_h).enumerate() {
+        for (x, cx) in (0..corr.cam_w).enumerate() {
+            if !corr.get(cx, cy).is_some_and(|p| {
+                (0.08 * pw..=0.92 * pw).contains(&p.x) && (0.08 * ph..=0.92 * ph).contains(&p.y)
+            }) {
+                continue;
+            }
+            inner[y * w + x] = true;
+            n_inner += 1;
+            let (x0, y0, x1, y1) = (
+                x.saturating_sub(r),
+                y.saturating_sub(r),
+                (x + r + 1).min(w),
+                (y + r + 1).min(h),
+            );
+            let unmapped = sat[y1 * (w + 1) + x1] + sat[y0 * (w + 1) + x0]
+                - sat[y0 * (w + 1) + x1]
+                - sat[y1 * (w + 1) + x0];
+            if unmapped as usize * 50 <= (x1 - x0) * (y1 - y0) {
+                away[y * w + x] = true;
+                n_away += 1;
+            }
+        }
+    }
+    if n_away >= 128 {
+        (away, n_away)
+    } else {
+        (inner, n_inner)
+    }
+}
+
+/// Whether `scan` has, where `mask` lets, the texture `shift::ecc_homography_masked` needs to
+/// measure a move at all (its own test of the scan's photo): when it has, no answer from it
+/// means the photo now did not match.
+fn ecc_can_measure(scan: &Gray, mask: &[bool], ecc: &EccSettings) -> bool {
+    let t: Vec<f32> = scan.data.iter().map(|&v| f32::from(v)).collect();
+    shift::signal_rms(&shift::high_pass(&t, scan.width, scan.height), Some(mask)) >= ecc.min_signal
 }
 
 fn has_texture(g: &Gray) -> bool {
@@ -758,23 +757,10 @@ pub(crate) fn proj_per_cam(corr: &Correspondence) -> f64 {
         .max(0.5)
 }
 
-fn rms_for_mask(pairs: &[(Vec2, Vec2)], mask: &[bool], h: &Homography) -> f64 {
-    let (mut ss, mut c) = (0.0, 0usize);
-    for (&(a, b), &k) in pairs.iter().zip(mask) {
-        if k {
-            if let Some(m) = h.map(a) {
-                ss += m.distance(b).powi(2);
-                c += 1;
-            }
-        }
-    }
-    if c == 0 {
-        f64::INFINITY
-    } else {
-        (ss / c as f64).sqrt()
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rates_tests;

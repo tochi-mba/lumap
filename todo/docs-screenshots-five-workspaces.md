@@ -4,11 +4,10 @@ title: Docs screenshots show the app as it is: five workspaces, a table of named
 status: open
 priority: 2
 area: docs
-files: [crates/lumap-app/src/editor/ui_tests/mod.rs, site/index.html, README.md, CLAUDE.md, docs/images/steps/setup.png, docs/images/steps/map.png, docs/images/steps/content.png, docs/images/steps/show.png, site/images/steps/setup.png, site/images/steps/map.png, site/images/steps/content.png, site/images/steps/show.png]
+files: [crates/lumap-app/src/editor/ui_tests/mod.rs, site/index.html, README.md, CLAUDE.md, docs/images/steps/setup.png, docs/images/steps/map.png, docs/images/steps/content.png, docs/images/steps/show.png]
 depends: []
 added: 2026-12-14
 ---
-
 From the docs review of 2026-12-14.
 
 What is wrong:
@@ -84,6 +83,10 @@ Note (2026-12-15, doc-links): 2026-12-15: read in full, none of the 91 docs page
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, lumap-todos): 2026-12-22: the site's front page was rewritten and no longer shows the old steps pictures. Left: new pictures of the five workspaces, welcome.png (it says a scan takes 20 seconds) and docs/images/looks (hearts, windows).
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U4: art-clock-thumbnails-and-content-presets was folded in here: when the screenshots are rerun, at least one shows an art clock tile or an art clock on the wall (docs/images/steps/library-widgets.png). Item 2 of overhaul-p9-docs-site-installer-sync is the same run.

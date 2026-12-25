@@ -8,6 +8,7 @@ use super::super::super::room::whole::{
 };
 use super::super::super::room_view::{laid_over_room, lay_over_room, take_off_room};
 use super::super::super::{Editor, Selection};
+use super::super::missing::{self, Step, Want};
 use eframe::egui::{self, RichText};
 use lumap_core::project::SourceKind;
 
@@ -120,10 +121,15 @@ pub fn library_section(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         } else if ui
             .add_enabled(scanned, egui::Button::new(PUT_OVER))
-            .on_disabled_hover_text("Scan the room in Rig first")
+            .on_disabled_hover_text("Scan the room first: it is laid over what the camera saw.")
             .clicked()
         {
             lay(editor, &pick);
+        }
+        if !scanned {
+            let step = Step::for_scan(editor, None);
+            let wants = vec![Want::LayOverRoom(pick.clone())];
+            missing::row(ui, editor, step, "put it over the room", wants);
         }
     });
     ui.data_mut(|d| d.insert_temp(key, pick));
@@ -278,7 +284,7 @@ pub(in crate::editor::panels) fn hidden_strip_controls(ui: &mut egui::Ui, editor
         editor.edit_named("Edit Hidden Strip Lights", |p| {
             write_hidden_strip(p, &source_id, next.clone());
         });
-        editor.sources.sync(&editor.project);
+        editor.sync_live_sources();
     }
     if done_drag {
         editor.commit();
@@ -367,69 +373,6 @@ fn hidden_strip_fields_ui(
     if crate::theme::toggle(ui, &mut cfg.audio_reactive, "Swell with music").changed() {
         *changed = true;
     }
-}
-
-/// Settings card for soft-edged warm solid lights (White, Warm amber, Candlelight, Daylight).
-pub(super) fn solid_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
-    use lumap_sources::last_light_src::is_last_light_source;
-    use lumap_sources::solid_soft::{
-        SolidLightSettings, MAX_SOFT_EDGE_PCT, MAX_WARMTH_K, MIN_SOFT_EDGE_PCT, MIN_WARMTH_K,
-    };
-    let sid = match &editor.selection {
-        Selection::Surface { id, .. } => editor
-            .project
-            .surface(id)
-            .map(|s| s.source.clone())
-            .filter(|src_id| {
-                !is_last_light_source(&editor.project, src_id)
-                    && !super::super::super::room::whole::is_hidden_strip_source(
-                        &editor.project,
-                        src_id,
-                    )
-                    && !lumap_core::snow_dome::is_snow_dome_source(&editor.project, src_id)
-                    && editor
-                        .project
-                        .source(src_id)
-                        .is_some_and(|s| matches!(s.kind, SourceKind::Solid { .. }))
-            }),
-        _ => None,
-    };
-    let Some(source_id) = sid else {
-        return;
-    };
-    let current =
-        SolidLightSettings::read_from_project(&editor.project, &source_id).unwrap_or_default();
-    let mut warmth = current.warmth_k;
-    let mut soft = current.soft_edge_pct;
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.label(
-            RichText::new(format!("Light settings ({source_id})"))
-                .small()
-                .strong(),
-        );
-        let wr = ui
-            .add(egui::Slider::new(&mut warmth, MIN_WARMTH_K..=MAX_WARMTH_K).text("Warmth (K)"))
-            .on_hover_text("1800 K candle amber to 6500 K neutral daylight");
-        let sr = ui
-            .add(
-                egui::Slider::new(&mut soft, MIN_SOFT_EDGE_PCT..=MAX_SOFT_EDGE_PCT)
-                    .text("Soft edge (%)"),
-            )
-            .on_hover_text("Feathers smoothly to #000000 before reaching the edge");
-        if wr.changed() || sr.changed() {
-            let next = SolidLightSettings {
-                warmth_k: warmth,
-                soft_edge_pct: soft,
-            };
-            editor.edit_named("Adjust Light solid", |p| {
-                SolidLightSettings::write_to_project(p, &source_id, next);
-            });
-            editor.sources.sync(&editor.project);
-        }
-        crate::editor::panels::finish_drag(editor, &wr);
-        crate::editor::panels::finish_drag(editor, &sr);
-    });
-    ui.add_space(4.0);
 }
 
 #[cfg(test)]

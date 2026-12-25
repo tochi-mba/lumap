@@ -83,6 +83,12 @@ pub trait AudioOut: Send + Sync {
     /// True when songs can be played at all (the player is there). Asked before a show, so the
     /// check before going live can say so while there is still time to put it right.
     fn available(&self) -> bool;
+    /// Why a sound started earlier cannot be heard after all, once: what `start` could not
+    /// know yet because the sound is made ready after it returns (a clip decoded on a thread
+    /// of its own). `None` when there is nothing new to say.
+    fn take_trouble(&self) -> Option<String> {
+        None
+    }
     /// How loud what it plays is right now: the peak on the left and on the right, 0 to 1.
     /// `None` when it cannot tell, as with a player that runs outside lumap and reports no
     /// levels.
@@ -171,13 +177,8 @@ impl AudioOut for Ffplay {
     }
 
     fn available(&self) -> bool {
-        crate::live_input::background(super::ffplay(&Tools::from_env()))
-            .arg("-version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        // Asked once a run for each ffplay, aside from start-up on (see `player_check`).
+        super::player_check::answer(&Tools::from_env())
     }
 
     fn output_devices(&self) -> Vec<String> {
@@ -192,6 +193,7 @@ impl AudioOut for Ffplay {
 /// One `ffplay` playing `path`, on the output called `device` when there is one (the SDL
 /// inside ffplay reads `SDL_AUDIO_DEVICE_NAME`), else on the default output.
 fn start_ffplay(path: &Path, play: &Play, device: Option<&str>) -> Result<Box<dyn Voice>, String> {
+    crate::local_path::check_file(path)?;
     let program = super::ffplay(&Tools::from_env());
     let mut command = crate::live_input::background(&program);
     if let Some(device) = device {
@@ -199,7 +201,8 @@ fn start_ffplay(path: &Path, play: &Play, device: Option<&str>) -> Result<Box<dy
     }
     let mut child = command
         .args(arguments(play))
-        .arg(path)
+        .args(crate::local_path::ONLY_FILES)
+        .arg(crate::local_path::as_argument(path))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -352,6 +355,7 @@ struct FakeState {
     places: Vec<Place>,
     lowpasses: Vec<f64>,
     levels: Option<[f32; 2]>,
+    trouble: Option<String>,
 }
 
 /// A player for tests: it plays nothing, keeps a list of what it was asked to play, and its
@@ -502,6 +506,12 @@ impl FakeOut {
     pub fn set_levels(&self, levels: Option<[f32; 2]>) {
         self.state().levels = levels;
     }
+
+    /// Makes the fake say `why` once ([`AudioOut::take_trouble`]), as the mixer does when its
+    /// sound stopped reaching the speakers.
+    pub fn tell_trouble(&self, why: &str) {
+        self.state().trouble = Some(why.to_string());
+    }
 }
 
 struct FakeVoice {
@@ -535,6 +545,10 @@ impl AudioOut for FakeOut {
 
     fn available(&self) -> bool {
         self.broken.is_none()
+    }
+
+    fn take_trouble(&self) -> Option<String> {
+        self.state().trouble.take()
     }
 
     fn levels(&self) -> Option<[f32; 2]> {

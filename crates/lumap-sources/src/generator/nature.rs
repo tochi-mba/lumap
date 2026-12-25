@@ -12,10 +12,14 @@ use std::sync::Arc;
 /// The square of a star's radius, in the square measure (the picture's short side is 1).
 const STAR_REACH: f64 = 0.0002;
 
-/// The stars of the night sky: where each is (`0..1` across and down), how fast it twinkles
-/// and where in its twinkle it starts.
-fn stars() -> [(f64, f64, f64, f64); 120] {
-    std::array::from_fn(|i| {
+/// How many stars the night sky has unless its dial says otherwise.
+pub(super) const STARS: usize = 120;
+
+/// The first `count` stars of the night sky: where each is (`0..1` across and down), how fast
+/// it twinkles and where in its twinkle it starts. A star is the same whatever the count, so
+/// more stars add to the sky and fewer take some away.
+fn stars(count: usize) -> impl Iterator<Item = (f64, f64, f64, f64)> {
+    (0..count).map(|i| {
         let k = i as i64;
         (
             hash(k, 21, 1),
@@ -43,14 +47,14 @@ fn starlight(c: &Canvas, u: f64, v: f64, sx: f64, sy: f64, drift: f64) -> f64 {
 /// The brightness of every pixel of the night sky at time `t`, row by row. Each star is drawn
 /// into the pixels around it. Asking every pixel about every star gives the same picture a
 /// hundred times slower, and a look is drawn again on every frame of a show.
-fn night_sky(t: f64, c: &Canvas) -> Vec<f64> {
+fn night_sky(t: f64, c: &Canvas, count: usize) -> Vec<f64> {
     let (fw, fh) = (f64::from(c.w), f64::from(c.h));
     let (wide, last) = (c.w as usize, i64::from(c.h) - 1);
     let drift = t * 0.004;
     // How many pixels a star's disc reaches from the pixel its middle is in, and two to spare.
     let reach = (STAR_REACH.sqrt() / c.px).ceil() as i64 + 2;
     let mut sky = c.layer();
-    for (sx, sy, rate, phase) in stars() {
+    for (sx, sy, rate, phase) in stars(count) {
         let twinkle = (t * rate + phase).sin().mul_add(0.4, 0.6);
         let (cx, cy) = (((sx + drift).rem_euclid(1.0) * fw) as i64, (sy * fh) as i64);
         for y in (cy - reach).max(0)..=(cy + reach).min(last) {
@@ -118,6 +122,18 @@ fn flicker(t: f64) -> (f64, f64, f64) {
     let lean = 0.030 * (t * 1.7).sin() + 0.012 * (t * 4.3 + 0.7).sin();
     let burn = 0.90 + 0.06 * (t * 3.1 + 0.4).sin() + 0.04 * (t * 7.7 + 2.0).sin();
     (tall, lean, burn)
+}
+
+/// The night sky at time `t` with `count` stars, tinted with `color`.
+pub(super) fn starry(t: f64, c: &Canvas, color: [f32; 4], count: usize) -> Frame {
+    let sky = Arc::new(night_sky(t, c, count));
+    let wide = c.w as usize;
+    let drawn = {
+        let sky = Arc::clone(&sky);
+        c.shade(color, move |x, y| sky[y as usize * wide + x as usize])
+    };
+    super::scratch::give_layer(sky);
+    drawn
 }
 
 /// Renders one of the nature generators, or `None` for a kind this module does not draw.
@@ -219,16 +235,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 ]
             })
         }
-        GeneratorKind::Stars => {
-            let sky = Arc::new(night_sky(t, &c));
-            let wide = c.w as usize;
-            let drawn = {
-                let sky = Arc::clone(&sky);
-                c.shade(color, move |x, y| sky[y as usize * wide + x as usize])
-            };
-            super::scratch::give_layer(sky);
-            drawn
-        }
+        GeneratorKind::Stars => starry(t, &c, color, STARS),
         _ => return None,
     };
     Some(frame)
@@ -248,7 +255,7 @@ mod tests {
             for x in 0..c.w {
                 let (u, v) = c.uv(x, y);
                 let mut best: f64 = 0.0;
-                for (sx, sy, rate, phase) in stars() {
+                for (sx, sy, rate, phase) in stars(STARS) {
                     let twinkle = (t * rate + phase).sin().mul_add(0.4, 0.6);
                     best = best.max(starlight(c, u, v, sx, sy, drift) * twinkle);
                 }
@@ -274,13 +281,13 @@ mod tests {
             let c = Canvas::new(w, h);
             for t in [0.0, 1.0, 37.5, 249.9, 612.3, -80.0, 12_345.6] {
                 assert_eq!(
-                    night_sky(t, &c),
+                    night_sky(t, &c, STARS),
                     every_pixel_asks_every_star(t, &c),
                     "{w}x{h} at {t} s"
                 );
             }
         }
-        let sky = night_sky(1.0, &Canvas::new(256, 256));
+        let sky = night_sky(1.0, &Canvas::new(256, 256), STARS);
         assert!(sky.iter().any(|v| *v > 0.5), "there are stars");
         assert!(
             sky.iter().filter(|v| **v == 0.0).count() > sky.len() / 2,

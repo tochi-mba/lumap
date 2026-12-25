@@ -13,7 +13,9 @@
 //! parabola through the best three steps. Ambiguous, low-score, or rough-bit-disagreeing fits are
 //! rejected so the rough reading stays intact.
 
-use crate::focus::{BLUR_SIGMAS, BLUR_TILE};
+use std::cell::OnceCell;
+
+use crate::focus::{BLUR_LEVELS, BLUR_SIGMAS, BLUR_TILE};
 
 /// Step size in projector pixels for the template lookup tables and search grid.
 const STEP: f32 = 0.25;
@@ -107,8 +109,24 @@ pub(crate) struct BlurProfile {
     step: Vec<f32>,
     /// Index in `step` corresponding to offset `0.0`.
     step_half_idx: usize,
-    /// Expected 80th-percentile `|m_b|` for `focus::WIDTHS = [4, 8, 16, 32]` (bits `1..=4`).
-    expected_p80: [f32; 4],
+}
+
+/// Expected 80th-percentile `|m_b|` for `focus::WIDTHS = [4, 8, 16, 32]` (bits `1..=4`) over a
+/// [`BlurProfile`]'s quarter-pixel samples.
+///
+/// `|m_b|` only grows from a stripe's edge to its middle, so the percentile is its value at one
+/// distance from an edge, and no table has to be built to know it.
+fn expected_p80(sigma: f32, box_w: f32) -> [f32; 4] {
+    std::array::from_fn(|k| {
+        let bit = k as u32 + 1;
+        let half = 1usize << bit;
+        // A period is four half stripes. In order of size, its samples are two on an edge, then
+        // four at each quarter pixel from it.
+        let rank = ((4 * half * STEPS_PER_PX - 1) * 4) / 5;
+        let from_edge = (rank + 2) / 4;
+        let p = half as f64 + from_edge as f64 / STEPS_PER_PX as f64;
+        periodic_wave(p, bit, f64::from(sigma), f64::from(box_w)).abs() as f32
+    })
 }
 
 impl BlurProfile {
@@ -133,18 +151,10 @@ impl BlurProfile {
                 step_box_gauss(d, sig, bw) as f32
             })
             .collect();
-        // Bits 1..=4 correspond to focus::WIDTHS = [4, 8, 16, 32].
-        let expected_p80: [f32; 4] = std::array::from_fn(|k| {
-            let mut mags: Vec<f32> = periodic[k + 1].iter().map(|v| v.abs()).collect();
-            let idx = ((mags.len() - 1) * 4) / 5;
-            let (_, &mut v, _) = mags.select_nth_unstable_by(idx, f32::total_cmp);
-            v
-        });
         Self {
             periodic,
             step,
             step_half_idx,
-            expected_p80,
         }
     }
 
@@ -161,6 +171,19 @@ impl BlurProfile {
         } else {
             self.step[idx_f.round() as usize]
         }
+    }
+
+    /// [`Self::eval`] read linearly between its quarter-pixel samples. The search only ever asks
+    /// at a sample, but a refined coordinate lies between them, and on a sharp stripe an eighth
+    /// of a pixel moves the expected value by a tenth of its swing: a remainder the reading's
+    /// error must not take for misfit (`graycode_error`).
+    pub(crate) fn eval_between(&self, bit: u32, p: f32) -> f32 {
+        let q = p * STEPS_PER_PX as f32;
+        let lo = q.floor();
+        let t = q - lo;
+        let a = self.eval(bit, lo / STEPS_PER_PX as f32);
+        let b = self.eval(bit, (lo + 1.0) / STEPS_PER_PX as f32);
+        a + (b - a) * t
     }
 
     /// Evaluates the expected stripe value in `[-1, 1]` for `bit` at projector coordinate `p`.
@@ -195,22 +218,23 @@ impl BlurProfile {
     }
 }
 
-/// All eight [`BLUR_SIGMAS`] profiles built for one quantized camera-pixel width `box_w`.
-pub(crate) struct BlurTableSet {
-    /// Profiles indexed by `0..8`.
-    pub profiles: [BlurProfile; 8],
+/// Every [`BLUR_SIGMAS`] level for one quantized camera-pixel width `box_w`. A level's profile is
+/// built when a tile first uses it: most of them never are.
+struct BlurTableSet {
+    /// The camera-pixel width, projector pixels.
+    box_w: f32,
+    /// Profiles indexed as [`BLUR_SIGMAS`].
+    profiles: Vec<OnceCell<BlurProfile>>,
     /// Expected 80th-percentile contrasts per blur level for `focus::WIDTHS`.
-    pub expected_p80: [[f32; 4]; 8],
+    expected_p80: [[f32; 4]; BLUR_LEVELS],
 }
 
 impl BlurTableSet {
-    pub(crate) fn build(box_w: f32) -> Self {
-        let profiles: [BlurProfile; 8] =
-            std::array::from_fn(|s| BlurProfile::build(BLUR_SIGMAS[s], box_w));
-        let expected_p80: [[f32; 4]; 8] = std::array::from_fn(|s| profiles[s].expected_p80);
+    fn new(box_w: f32) -> Self {
         Self {
-            profiles,
-            expected_p80,
+            box_w,
+            profiles: (0..BLUR_LEVELS).map(|_| OnceCell::new()).collect(),
+            expected_p80: BLUR_SIGMAS.map(|sigma| expected_p80(sigma, box_w)),
         }
     }
 }
@@ -222,13 +246,13 @@ pub(crate) struct ProfileCache {
 }
 
 impl ProfileCache {
-    pub(crate) fn get_or_build_indexed(&mut self, box_w: f32) -> (usize, &[[f32; 4]; 8]) {
+    pub(crate) fn get_or_build_indexed(&mut self, box_w: f32) -> (usize, &[[f32; 4]]) {
         let key = (box_w.clamp(0.5, 16.0) * 2.0).round() as u32;
         let idx = if let Some(pos) = self.entries.iter().position(|(k, _)| *k == key) {
             pos
         } else {
             let bw = key as f32 * 0.5;
-            self.entries.push((key, BlurTableSet::build(bw)));
+            self.entries.push((key, BlurTableSet::new(bw)));
             self.entries.len() - 1
         };
         (idx, &self.entries[idx].1.expected_p80)
@@ -236,7 +260,9 @@ impl ProfileCache {
 
     #[inline]
     pub(crate) fn profile(&self, cache_idx: usize, sigma_idx: usize) -> &BlurProfile {
-        &self.entries[cache_idx].1.profiles[sigma_idx]
+        let set = &self.entries[cache_idx].1;
+        set.profiles[sigma_idx]
+            .get_or_init(|| BlurProfile::build(BLUR_SIGMAS[sigma_idx], set.box_w))
     }
 }
 
@@ -279,6 +305,33 @@ pub(crate) fn refine_axis(
     pairs: &[PairObs],
     scores: &mut Vec<f32>,
 ) -> Option<f32> {
+    refine_axis_scored(profile, query, pairs, scores).map(|r| r.coord)
+}
+
+/// Projector pixels from the peak beyond which the fit's posterior counts as "elsewhere".
+const FAR_PX: f32 = 2.0;
+
+/// A refined axis with what its fit says about being elsewhere (see `graycode_error`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Refined {
+    /// The refined projector coordinate.
+    pub coord: f32,
+    /// The fit's posterior chance that the true place is over [`FAR_PX`] from its peak, over
+    /// the search window, with a flat prior: each step weighs `exp(-chi2 / 2)`, where a step's
+    /// `chi2` above the peak's is `oo (c_peak^2 - c^2) / 2` (`oo = sum(w o^2)` with
+    /// `w = 1 / noise^2` a photo; a pair's difference carries twice that variance).
+    pub far: f32,
+    /// Half the search window, projector pixels: places nearer than this are weighed by `far`.
+    pub window: f32,
+}
+
+/// [`refine_axis`], also returning what the fit says about being elsewhere.
+pub(crate) fn refine_axis_scored(
+    profile: &BlurProfile,
+    query: AxisQuery,
+    pairs: &[PairObs],
+    scores: &mut Vec<f32>,
+) -> Option<Refined> {
     if query.axis_size < 2 || pairs.is_empty() || !query.rough_coord.is_finite() {
         return None;
     }
@@ -338,6 +391,18 @@ pub(crate) fn refine_axis(
             return None;
         }
     }
+    let far_steps = (FAR_PX * STEPS_PER_PX as f32).round() as usize;
+    let (mut near_mass, mut far_mass) = (0.0f64, 0.0f64);
+    for (i, &c) in scores.iter().enumerate() {
+        let d_chi2 = f64::from(oo) * f64::from(best_c * best_c - c * c).max(0.0) / 2.0;
+        let mass = (-d_chi2 / 2.0).exp();
+        if i.abs_diff(best_i) > far_steps {
+            far_mass += mass;
+        } else {
+            near_mass += mass;
+        }
+    }
+    let far = (far_mass / (near_mass + far_mass).max(1e-300)) as f32;
 
     let mut refined = (k_lo + best_i as i64) as f32 * STEP;
     if best_i > 0 && best_i + 1 < scores.len() {
@@ -353,7 +418,11 @@ pub(crate) fn refine_axis(
     let refined = refined.clamp(0.5, max_p);
 
     let (agree_lo, agree_hi) = agreement_bounds(query, band_w);
-    (refined >= agree_lo && refined <= agree_hi).then_some(refined)
+    (refined >= agree_lo && refined <= agree_hi).then_some(Refined {
+        coord: refined,
+        far,
+        window: half_search,
+    })
 }
 
 type ActivePairs = ([(u32, f32, f32); 20], usize, f32, bool);
@@ -514,6 +583,7 @@ pub(crate) fn estimate_tile_slopes(
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+    use crate::focus::{bit_of, pixel, TileContrast};
     use crate::graycode::{Axis, DecodeSettings, Decoder, GrayCode, PatternFrame};
     use crate::Gray;
 
@@ -531,6 +601,56 @@ mod tests {
         assert!(periodic_wave(2.0, 0, 0.5, 0.5) > 0.7);
         assert!(periodic_wave(4.0, 0, 0.5, 0.5) < -0.7);
         assert!(periodic_wave(2.0, 1, 0.5, 0.5).abs() < 1e-4);
+    }
+
+    /// The blur level the readers choose for one tile's axis, as `refine_subpixel` does.
+    fn chosen_sigma(observed: [Option<f32>; 4], slope: f32) -> f32 {
+        let mut cache = ProfileCache::default();
+        let (_, expected) = cache.get_or_build_indexed(slope);
+        BLUR_SIGMAS[TileContrast::best_sigma_index(observed, [None; 4], expected)]
+    }
+
+    #[test]
+    fn a_blur_between_the_old_levels_is_read_as_itself() {
+        // One 32 px tile, 1.6 px of blur across and 2.5 px down: about halfway between the old
+        // levels (1.25, 2 and 3 px), and read as one of those when there were no others.
+        let kept = |cam: u32, blur: f64| {
+            let p = 10.3 + 1.03 * f64::from(cam);
+            pixel(
+                |width| Some(100.0 * periodic_wave(p, bit_of(width), blur, 1.03).abs()),
+                10.0,
+            )
+        };
+        let mut tiles = TileContrast::new(BLUR_TILE, BLUR_TILE);
+        for y in 0..BLUR_TILE {
+            for x in 0..BLUR_TILE {
+                tiles.push_pixel(x, y, kept(x, 1.6), kept(y, 2.5));
+            }
+        }
+        for (is_y, blur) in [(false, 1.6f32), (true, 2.5)] {
+            let got = chosen_sigma(tiles.tile_p80(0, 0, is_y), 1.03);
+            assert!((got - blur).abs() <= 0.1, "{blur} px of blur read as {got}");
+        }
+    }
+
+    #[test]
+    fn a_blur_on_an_old_level_keeps_its_level() {
+        for box_w in [1.0f32, 2.0, 4.0] {
+            for sigma in [0.25f32, 0.75, 1.25, 2.0, 3.0, 4.5, 7.0, 11.0] {
+                // The percentile taken the long way, over the profile's own samples.
+                let profile = BlurProfile::build(sigma, box_w);
+                let sampled: [f32; 4] = std::array::from_fn(|k| {
+                    let mut mags: Vec<f32> =
+                        profile.periodic[k + 1].iter().map(|v| v.abs()).collect();
+                    mags.sort_by(f32::total_cmp);
+                    mags[((mags.len() - 1) * 4) / 5]
+                });
+                for (a, b) in sampled.iter().zip(expected_p80(sigma, box_w)) {
+                    assert!((a - b).abs() < 1e-5, "{sigma} px, box {box_w}: {a} {b}");
+                }
+                assert_eq!(chosen_sigma(sampled.map(Some), box_w), sigma);
+            }
+        }
     }
 
     #[test]

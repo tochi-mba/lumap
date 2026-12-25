@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/depth.rs, crates/lumap-session/src/scan/data.rs]
-depends: [hold-the-picture-still, honest-error-on-every-reading]
+depends: [hold-the-picture-still, one-sided-stripe-pair-gets-its-true-exposure]
 added: 2026-12-15
 ---
 
@@ -52,7 +52,7 @@ How:
 
 Files: new `crates/lumap-vision/src/step_edge.rs`; `depth.rs` (`steps` uses the list where there
 is one); `scan/data.rs`.
-Needs: `read-the-greys`, `hold-the-picture-still`, `honest-error-on-every-reading`. Gives stage
+Needs: `read-the-greys` (done), `hold-the-picture-still`, the error of a reading (built, ADR 0013; nothing builds on it before the bench passes: `one-sided-stripe-pair-gets-its-true-exposure`). Gives stage
 five measured steps, so a side can be right with no edge in the photo.
 Risk and fallback: steps under about 8 projector px, or no pair that tells the sides apart: no
 answer, photo edge as today. A soft cushion is not a step: the shares then fit badly, and it says
@@ -75,6 +75,26 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Where it lives (checked by grep): `steps` is in `crates/lumap-vision/src/depth.rs` (about
+line 92); `step_edge.rs` does not exist yet. `read-the-greys` is no longer on the list (done
+or renamed). `outline-from-the-shadow` is named and is on the list.
+
+Done looks like, added: the bench number and the saved-photo number are printed by a test
+that anybody can run again (name it in the pull request), beside today's numbers from the
+same run. The rule at the top stands: if the saved photos do not get straighter by a third,
+nothing ships and this file is deleted with a line in `docs/plans/one-scan.md` saying it was
+tried and why it lost.
+
+UI/UX: no new control. What a person sees: after a scan, light ends at a box's side with no
+strip on the wall behind. Where the method gives no answer, the edge is the photo's as
+today, and nothing is said. The scan must not get slower by more than 1 s on the bench room:
+measure and write it down. If a "soft, not a step" reading reaches the surface list, say it
+in the words the list already uses for unsure edges, not a new term.
+
+Size: medium, one change once `hold-the-picture-still` is in.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -85,6 +105,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-a-step-is-placed-by-its-shares.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

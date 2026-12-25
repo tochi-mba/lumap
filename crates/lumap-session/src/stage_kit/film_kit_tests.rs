@@ -28,6 +28,7 @@ mod film_kit_tests {
             placement: None,
             overlay: None,
             scan: None,
+            display: None,
         }];
         let door_surf = Surface {
             id: "door_upper".into(),
@@ -40,6 +41,7 @@ mod film_kit_tests {
             source_quad: None,
             blend_mode: BlendMode::Normal,
             crop: lumap_core::project::Crop::default(),
+            fit: lumap_core::project::Fit::default(),
             warp: WarpKind::Quad(Quad {
                 corners: [
                     Vec2::new(0.40, 0.12),
@@ -60,6 +62,7 @@ mod film_kit_tests {
             nicknames: vec!["Upper doorway".into()],
             room_edge: None,
             made_from: None,
+            guessed: None,
         };
         let mut wall_surf = door_surf.clone();
         wall_surf.id = "left_wall".into();
@@ -100,6 +103,7 @@ mod film_kit_tests {
             bpm: 120.0,
             bars: vec![0.0, 2.0, 4.0, 6.0],
             energy: vec![0.4, 0.7, 0.9, 0.6],
+            ..Default::default()
         });
         p.cues = vec![
             Cue {

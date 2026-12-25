@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/sessi
 depends: []
 added: 2026-12-15
 ---
-
 Two studies wrote a shot list. Where they differ the second wins: 4 photos that complete the
 quarter shift in place of the 8 shifted ones, and 4 px stripes tried and not dropped blindly. They
 placed about a third of the readings in one saved scan and next to none in two others.
@@ -41,7 +40,7 @@ for. Relief from slanting light is not available, because the projector does not
 Files: `graycode.rs` (`PatternFrame` gains `Level`, `Colour`, `Shifted`), `session.rs`,
 `session_tick.rs`, `story.rs` (time left), `data.rs` (optional `room.png`, `level-*.png`,
 `colour-*.png`; optional fields, so old scans still open), `docs/vision.md`.
-Needs: `one-exposure-for-all-photos` to compare them. Feeds every later stage. The colour photos
+Needs: `one-exposure-for-all-photos` (not on the list: done or renamed) to compare them. Feeds every later stage. The colour photos
 also serve item `two-brightnesses-for-what-clips` of `todo/scan-sets-up-several-projectors.md`.
 Risk and fallback: the new photos are extras. If one fails it is left out and the scan stands as
 today. Skip the steps and colours when the careful scan is chosen for daylight: the signal is too
@@ -74,7 +73,7 @@ How:
 
 Files: `graycode.rs` (`PatternFrame`, `GrayCode::new`), `session.rs`, `session_tick.rs`,
 `story.rs`, `focus.rs`.
-Needs: `read-the-greys` to use it. Stage one's shot list asks this stage to choose: **take this in
+Needs: `read-the-greys` (done) to use it. Stage one's shot list asks this stage to choose: **take this in
 place of its `stripes-all-the-right-width` shifted photos**; it costs 4.
 Risk and fallback: the limits are wrong: what was shown is still decoded, so the worst case is 4
 photos too many or a band twice as wide.
@@ -97,6 +96,26 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+
+## Paths (checked by grep 2026-12-22)
+
+`crates/lumap-vision/src/graycode.rs`; `crates/lumap-session/src/scan/session.rs`, `session_tick.rs`, `story.rs`, `data.rs`, `how_long.rs`; `docs/vision.md`. `focus.rs` is `crates/lumap-vision/src/focus.rs`. The line "item `two-brightnesses-for-what-clips` of `todo/scan-sets-up-several-projectors.md`" is wrong: `two-brightnesses-for-what-clips` is a task of its own.
+
+## UI/UX
+
+- No new control. The person sees a scan that shows a few new pictures (grey, red, green, blue, the room with the projector dark) and takes about 25 s longer. Say so, or it looks broken: the progress line names what it is doing in plain words: "Looking at the room without the projector", "Reading colours", "Checking nothing moved". The time promised before the scan (`how_long.rs`) is the new one.
+- Full red, green and blue fields and the white and black pairs are flashes on a whole wall. Keep each up at least a third of a second and never more than 3 changes a second; the room-light photo means the wall goes fully dark for a moment: say "The wall goes dark for a moment" before it.
+- When time is short or the careful daylight scan is chosen, the extras are left out, and the results say which: "Colours and grey steps were skipped (daylight scan)."
+- When an extra photo fails, the scan stands as today and nothing is asked.
+- `scan.toml` lists which stripe widths were shown and why it stopped; the Details fold of scan-says-if-it-is-good-enough is where a person can read that.
+- Old scans still open (the new files are optional): test with a scan folder saved before the change.
+- Nothing here runs during a live show. Guide: `docs/rig/scan.md` (what you see on the wall during a scan, and how long), `docs/rig/scan-details.md`. CHANGELOG under Changed.
+
+## Split when taken
+
+The file holds two plans. (1) "One more pair each way, and no blind ones" (small, sure 5): try 4 px, show 2 px only to cameras that can see them, add the one pair an axis. (2) "A shot list that earns its photos": the room photo, grey steps, colours and the closing pair, each as optional files. Do (1) first; (2) says to take (1) in place of its 8 shifted photos.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -108,6 +127,8 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-scan-shot-list.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C26: this to-do is where the one budget line belongs (photos and seconds per pass, today 55 to 59 photos and about 2 min 20 s), counting what-the-wall-gives-back (6), proof-light-with-a-code (8), dark-parts-you-can-see (10), a-second-full-look (about 40) and the dim set of two-brightnesses-for-what-clips, against scan-at-a-steady-beat's 'under half of today's time'. It and two-brightnesses-for-what-clips each need the other in words; neither is in the other's depends (it would be a cycle): this one comes first.

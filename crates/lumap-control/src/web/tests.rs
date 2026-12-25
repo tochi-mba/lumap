@@ -125,8 +125,19 @@ fn routing_is_pure() {
             title: "Front Door".into(),
             body: String::new(),
             color: None,
+            written: false,
         }]
     );
+    // The page's own form says that somebody typed it for the wall.
+    let sent = commands(
+        "POST",
+        "/api/notify",
+        r#"{"topic":"alert","title":"Dinner","written":true}"#,
+    );
+    assert!(matches!(
+        sent.as_slice(),
+        [RemoteCommand::Notify { written: true, .. }]
+    ));
 }
 
 #[test]
@@ -309,6 +320,14 @@ fn page_never_builds_markup_from_names() {
         ("remote.html", PAGE),
         ("remote.js", PAGE_JS),
         ("remote-companion.js", PAGE_COMPANION_JS),
+        ("remote-live.js", assets::PAGE_LIVE_JS),
+        ("remote-link.js", assets::PAGE_LINK_JS),
+        ("remote-invite.js", assets::PAGE_INVITE_JS),
+        ("remote-show.js", assets::PAGE_SHOW_JS),
+        ("remote-play.js", assets::PAGE_PLAY_JS),
+        ("remote-window.js", assets::PAGE_WINDOW_JS),
+        ("remote-photo.js", assets::PAGE_PHOTO_JS),
+        ("remote-home.js", assets::PAGE_HOME_JS),
         ("remote-pointer.js", assets::PAGE_POINTER_JS),
         ("remote-wall.js", assets::PAGE_WALL_JS),
         ("remote-cast.js", assets::PAGE_CAST_JS),
@@ -321,6 +340,7 @@ fn page_never_builds_markup_from_names() {
         ("remote-trackpad.js", assets::PAGE_TRACKPAD_JS),
         ("remote-room-walk.js", assets::PAGE_ROOM_WALK_JS),
         ("remote-crowd.js", assets::PAGE_CROWD_JS),
+        ("remote-terms.js", assets::PAGE_TERMS_JS),
         ("remote-ask.js", PAGE_ASK_JS),
     ] {
         for unsafe_sink in [
@@ -333,7 +353,7 @@ fn page_never_builds_markup_from_names() {
         }
     }
     // Nothing runs inline, so the page's scripts are only its external files.
-    assert_eq!(PAGE.matches("<script").count(), 14);
+    assert_eq!(PAGE.matches("<script").count(), 23);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 
@@ -902,4 +922,25 @@ fn second_screen_clear_and_seat_scoped_wire_enforce_role_and_seat() {
     let missing_hand = wire_state_for_seat(&state, RemoteRole::Guest, Some(2));
     assert_eq!(missing_hand["game"]["self_seat"], 2);
     assert!(missing_hand["game"]["private_hand"].is_null());
+}
+
+#[test]
+fn put_it_back_is_asked_by_a_show_link_and_never_by_a_guest() {
+    let state = RemoteState::default();
+    assert_eq!(route("POST", "/api/put-back", "{}", &state).0, 200);
+    assert_eq!(
+        commands("POST", "/api/put-back", "{}"),
+        vec![RemoteCommand::PutBack]
+    );
+    for (role, may) in [
+        (RemoteRole::Full, true),
+        (RemoteRole::Show, true),
+        (RemoteRole::Room, false),
+        (RemoteRole::Guest, false),
+        (RemoteRole::Game, false),
+    ] {
+        assert_eq!(role.permits(&RemoteCommand::PutBack), may, "{role:?}");
+        let status = parse_request_as(role, "POST", "/api/put-back", "{}", &state).status;
+        assert_eq!(status == 200, may, "{role:?}: {status}");
+    }
 }

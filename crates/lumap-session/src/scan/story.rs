@@ -44,6 +44,21 @@ impl RepeatReason {
             Self::Daylight => "the room's light changed",
         }
     }
+
+    /// What the person can do about it while the scan takes the photos again.
+    pub fn advice(self) -> &'static str {
+        match self {
+            Self::Late => "Nothing to do: lumap waits longer for the camera from here on.",
+            Self::MovedObject => "Stay out of the light until the scan is done.",
+            Self::CameraMoved => "Leave the camera where it is and do not touch it.",
+            Self::Daylight => "Keep the room's lights and curtains as they are now.",
+        }
+    }
+
+    /// The sentence the scan sheet shows while a pair is being photographed again.
+    pub fn retake_note(self) -> String {
+        format!("Taking photos again: {}. {}", self.words(), self.advice())
+    }
 }
 
 /// A stripe pair that still failed the sum-rule check after its allowed repeats.
@@ -124,15 +139,19 @@ pub struct Story {
     aims: u64,
     /// Per-pair sum-rule verification state for this projector.
     pub(super) verify: super::verify::VerifyState,
+    /// Why the pair being photographed now is a retake, until it is accepted.
+    pub(super) retake: Option<RepeatReason>,
 }
 
 impl Story {
     /// Starts over for a projector, or for the same one photographed again from white. The
     /// automatic re-check stays used, or a view that looks right live and wrong in the photos
-    /// would check again for ever.
+    /// would check again for ever. A retake's reason stays too: stripes started over because
+    /// the camera moved still say so until the next pair is accepted.
     pub(super) fn reset(&mut self) {
         *self = Self {
             auto_checked: self.auto_checked,
+            retake: self.retake,
             ..Self::default()
         };
     }
@@ -147,6 +166,12 @@ impl ScanSession {
     /// The stripe pairs photographed so far for this projector.
     pub fn pairs(&self) -> &[Pair] {
         &self.story.pairs
+    }
+
+    /// Why the scan is photographing a pair (or white and black, or all the stripes) again
+    /// right now, from the moment the check finds it until the retake is accepted.
+    pub fn retaking(&self) -> Option<RepeatReason> {
+        self.story.retake
     }
 
     /// Stripe pairs that remained suspect after their allowed repeats, for the next stage.
@@ -295,6 +320,7 @@ impl ScanSession {
         let Some(stream) = hub.ensure(&self.camera, now) else {
             return;
         };
+        let stream = self.watched(stream);
         let due = self
             .story
             .aimed_at
@@ -312,7 +338,7 @@ impl ScanSession {
             return;
         }
         let view = framing::check(&live, black);
-        let good = view.problems.is_empty();
+        let good = view.good();
         self.story.aim = Some(view);
         self.story.aims += 1;
         if !good {
@@ -331,11 +357,13 @@ impl ScanSession {
 
 /// Converts live [`Framing`] into an [`AimGuide`] with camera-perspective arrow and short words.
 fn guide_from_framing(view: &Framing) -> AimGuide {
-    if view.problems.is_empty() {
+    if view.good() {
         return AimGuide {
             kind: AimKind::GotIt,
             words: "Got it".into(),
-            detail: "Every projector edge is inside the camera's view.".into(),
+            detail: view
+                .far()
+                .unwrap_or_else(|| "Every projector edge is inside the camera's view.".to_string()),
             arrow: AimArrow::None,
             border_signal: true,
             squares: None,
@@ -346,7 +374,7 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
             doubt: None,
         };
     }
-    let Some(first) = view.problems.first() else {
+    let Some(first) = view.problems.iter().find(|p| p.pauses()) else {
         return AimGuide::searching();
     };
     let (kind, arrow, words) = match first {
@@ -372,12 +400,22 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
                 }
             }
         }
-        Problem::Small(_) => (AimKind::Guided, AimArrow::None, "Move closer".to_string()),
+        Problem::Bars(_) => (
+            AimKind::Guided,
+            AimArrow::None,
+            "Turn the phone".to_string(),
+        ),
+        Problem::Small(_) | Problem::Far(_) => {
+            (AimKind::Guided, AimArrow::None, "Move closer".to_string())
+        }
         Problem::Blocked(_) => (
             AimKind::Guided,
             AimArrow::None,
             "Something in the light".to_string(),
         ),
+        Problem::Burnt(_) | Problem::Overlit(_) => {
+            (AimKind::Unsure, AimArrow::None, "Too bright".to_string())
+        }
         Problem::Dim | Problem::Washed(_) => {
             (AimKind::Unsure, AimArrow::None, "Cannot tell".to_string())
         }

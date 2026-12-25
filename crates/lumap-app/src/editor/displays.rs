@@ -4,14 +4,19 @@
 //! computer it is there, so the display a projector window was placed on can be missing when
 //! lumap starts. Live, lumap looks for the displays again every few seconds while a projector
 //! window's display is missing, and moves the window onto it the moment it arrives.
+//!
+//! Names are not enough for that: Windows numbers its displays afresh. Which monitor each one is
+//! is read on a thread (`lumap_sources::live_input::display_id`), and
+//! `Editor::settle_displays` keeps every projector on its own.
 
 use super::outputs::OutputUiState;
 use super::LumapApp;
+use eframe::egui;
 use lumap_core::project::Project;
 use lumap_core::words::count;
 pub use lumap_session::displays::{missing, placed_on, placed_on_index, MonitorInfo, LOOK_EVERY};
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Takes a new list of displays. The windows of `waiting` (outputs whose display was missing)
 /// start counting their frames again, so each goes fullscreen on its display once it has moved
@@ -43,6 +48,11 @@ pub fn arrived(
 pub(crate) fn detect_monitors_with_editor(
     window: &winit::window::Window,
 ) -> (Vec<MonitorInfo>, Option<String>) {
+    super::flight::displays_listed(
+        window
+            .available_monitors()
+            .map(|m| (m.name().unwrap_or_default(), m.refresh_rate_millihertz())),
+    );
     let list = window
         .available_monitors()
         .map(|m| MonitorInfo {
@@ -62,25 +72,6 @@ pub(crate) fn detect_monitors_with_editor(
 }
 
 impl LumapApp {
-    /// Opens every enabled projector that is already placed on a connected display. Returns the
-    /// number of placed windows opened.
-    pub(crate) fn open_placed_output_windows(&mut self) -> usize {
-        let ids: Vec<String> = self
-            .editor
-            .project
-            .outputs
-            .iter()
-            .filter(|o| o.enabled && placed_on(o, &self.monitors).is_some())
-            .map(|o| o.id.clone())
-            .collect();
-        for id in &ids {
-            if !self.editor.open_outputs.contains(id) {
-                self.editor.open_outputs.push(id.clone());
-            }
-        }
-        ids.len()
-    }
-
     /// Handles the top-bar "Show on wall / Projector on" button cleanly, auto-placing any
     /// unplaced or stale-display outputs and reporting clear display/Win+P guidance.
     pub(crate) fn toggle_projector_outputs(&mut self) {
@@ -101,16 +92,12 @@ impl LumapApp {
             } else {
                 self.editor.add_output();
             }
-        } else if !self.editor.unplaced_projectors(&self.monitors).is_empty()
-            && !self
-                .editor
-                .free_displays_excluding(&self.monitors, self.editor_monitor.as_deref())
-                .is_empty()
-        {
+        } else {
+            // Not one whose own display lumap knows and cannot find: that one waits for it.
             self.editor
-                .place_on_free_displays_excluding(&self.monitors, self.editor_monitor.as_deref());
+                .place_new_projectors(&self.monitors, self.editor_monitor.as_deref());
         }
-        let placed = self.open_placed_output_windows();
+        let placed = super::frame_actions::open_placed_outputs(&mut self.editor, &self.monitors);
         if placed == 0 {
             let ids: Vec<String> = self
                 .editor
@@ -146,6 +133,11 @@ impl LumapApp {
                 "Showing live fullscreen on {projectors}.",
                 projectors = count(n, "projector")
             )
+        } else if let Some(waits) = self.waits_for_its_display() {
+            format!(
+                "{waits} waits for its own display. Turn the projector on: its picture starts \
+                 there by itself."
+            )
         } else if self.monitors.len() <= 1 {
             "Opened floating preview - only 1 display detected. Plug in your projector and set \
              Windows to Extend (Win+P)."
@@ -155,9 +147,63 @@ impl LumapApp {
         };
     }
 
+    /// An open projector whose own display is known not to be there.
+    fn waits_for_its_display(&self) -> Option<String> {
+        self.editor
+            .open_outputs
+            .iter()
+            .find(|id| {
+                self.editor.project.output(id).is_some_and(|o| {
+                    lumap_session::displays::in_doubt(o) && placed_on(o, &self.monitors).is_none()
+                })
+            })
+            .cloned()
+    }
+
+    /// Lists the displays now, because somebody asked for it, and puts new projectors on the
+    /// free ones.
+    pub(crate) fn rescan(&mut self, frame: &eframe::Frame) {
+        let Some(window) = frame.winit_window() else {
+            return;
+        };
+        let (detected, editor_mon) = detect_monitors_with_editor(window);
+        if editor_mon.is_some() {
+            self.editor_monitor = editor_mon;
+        }
+        if detected.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        if self.take_displays(detected) {
+            self.editor.screens.displays.ask(now);
+        }
+        if !self.editor.open_outputs.is_empty()
+            && self
+                .editor
+                .place_new_projectors(&self.monitors, self.editor_monitor.as_deref())
+                > 0
+        {
+            self.wall.clear();
+        }
+        self.editor.status = format!(
+            "{displays} detected.",
+            displays = count(self.monitors.len(), "display")
+        );
+    }
+
     /// Periodically refreshes connected displays in both editor and show mode so hotplugged or
-    /// late-waking projectors are detected automatically and moved onto their display.
-    pub(crate) fn look_for_displays(&mut self, frame: &eframe::Frame, now: Instant) {
+    /// late-waking projectors are detected automatically and moved onto their display. The
+    /// first time, and whenever they change, the system is asked which monitor each one is.
+    pub(crate) fn look_for_displays(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &eframe::Frame,
+        now: Instant,
+    ) {
+        if self.editor.screens.displays.looking(now) {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        self.say_displays(now);
         if self.displays_listed.is_some_and(|at| now < at + LOOK_EVERY) {
             return;
         }
@@ -169,32 +215,105 @@ impl LumapApp {
         if editor_mon.is_some() {
             self.editor_monitor = editor_mon;
         }
-        self.take_displays(listed);
+        if self.take_displays(listed) || !self.editor.screens.displays.in_use() {
+            self.editor.screens.displays.ask(now);
+        }
     }
 
     /// Takes a new list of displays: windows move onto a display that came, and the status
-    /// says when an open projector's display went or came back.
-    pub(crate) fn take_displays(&mut self, listed: Vec<MonitorInfo>) {
+    /// says when an open projector's display went or came back (once lumap knows which display
+    /// is which). Returns true when the list is another one than before.
+    pub(crate) fn take_displays(&mut self, listed: Vec<MonitorInfo>) -> bool {
         if listed.is_empty() || listed == self.monitors {
-            return;
+            return false;
         }
+        let now = Instant::now();
         let waiting = missing(
             &self.editor.project,
             &self.editor.open_outputs,
             &self.monitors,
         );
-        if !waiting.is_empty() {
-            let came = arrived(&self.editor.project, &waiting, &listed, &mut self.wall);
-            if !came.is_empty() {
-                let came = came.join(", ");
-                log::info!("the display of {came} is here: moving its window");
-                self.editor.status =
-                    format!("The display of projector {came} is back, and its picture with it.");
+        let before = self.where_open_ones_are();
+        let old = std::mem::replace(&mut self.monitors, listed);
+        self.editor
+            .screens
+            .displays
+            .changed(&old, &self.monitors, now);
+        self.editor.settle_displays(&self.monitors, now);
+        let came = arrived(
+            &self.editor.project,
+            &waiting,
+            &self.monitors,
+            &mut self.wall,
+        );
+        if !came.is_empty() {
+            log::info!(
+                "the display of {} is here: moving its window",
+                came.join(", ")
+            );
+        }
+        for ((id, was), (_, is)) in before.into_iter().zip(self.where_open_ones_are()) {
+            if was != is {
+                self.wall.remove(&id);
             }
         }
-        let gone: Vec<String> = missing(&self.editor.project, &self.editor.open_outputs, &listed)
-            .into_iter()
+        self.editor.screens.displays.remember_missing(waiting);
+        self.say_displays(now);
+        true
+    }
+
+    /// The display each open projector is on, by its place in the list and its name.
+    fn where_open_ones_are(&self) -> Vec<(String, Option<(usize, String)>)> {
+        self.editor
+            .open_outputs
+            .iter()
+            .map(|id| {
+                let on = self
+                    .editor
+                    .project
+                    .output(id)
+                    .and_then(|o| placed_on_index(o, &self.monitors))
+                    .map(|(i, m)| (i, m.name.clone()));
+                (id.clone(), on)
+            })
+            .collect()
+    }
+
+    /// Says in the status what a change of displays did to the open projectors, once it is
+    /// known which display is which.
+    fn say_displays(&mut self, now: Instant) {
+        if self.editor.screens.displays.looking(now) {
+            return;
+        }
+        self.editor.settle_displays(&self.monitors, now);
+        for (id, (width, height)) in self.editor.screens.displays.take_resized() {
+            self.editor.status = format!(
+                "The display of projector {id} is {width}×{height} now. Everything still fits."
+            );
+        }
+        let Some(waiting) = self.editor.screens.displays.take_missing(now) else {
+            return;
+        };
+        let missing_now = missing(
+            &self.editor.project,
+            &self.editor.open_outputs,
+            &self.monitors,
+        );
+        let came: Vec<&str> = waiting
+            .iter()
+            .filter(|id| self.editor.open_outputs.contains(id) && !missing_now.contains(id))
+            .map(String::as_str)
+            .collect();
+        if !came.is_empty() {
+            self.editor.status = format!(
+                "The display of projector {} is back, and its picture with it.",
+                came.join(", ")
+            );
+        }
+        let gone: Vec<&str> = missing_now
+            .iter()
             .filter(|id| !waiting.contains(id))
+            .map(String::as_str)
             .collect();
         if !gone.is_empty() {
             self.editor.status = format!(
@@ -203,16 +322,6 @@ impl LumapApp {
                 gone.join(", ")
             );
         }
-        for id in &self.editor.open_outputs {
-            if let Some(o) = self.editor.project.output(id) {
-                let before = placed_on_index(o, &self.monitors).map(|(i, m)| (i, m.name.as_str()));
-                let after = placed_on_index(o, &listed).map(|(i, m)| (i, m.name.as_str()));
-                if before != after {
-                    self.wall.remove(id);
-                }
-            }
-        }
-        self.monitors = listed;
     }
 }
 

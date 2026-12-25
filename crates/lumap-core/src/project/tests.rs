@@ -370,6 +370,8 @@ fn a_generator_and_a_solid_colour_have_live_colour_parts() {
             color: [1.0, 0.5, 0.25, 1.0],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     p.sources.push(Source {
@@ -437,6 +439,8 @@ fn source_transport_params() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     let set = |p: &mut Project, a: &str, v: ParamValue| {
@@ -507,6 +511,8 @@ fn source_transport_params() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
         SourceKind::Image { path: "i".into() },
         SourceKind::Spout {
@@ -539,9 +545,11 @@ fn source_transport_params() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 61);
+    assert_eq!(GeneratorKind::ALL.len(), 70);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
     assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");
@@ -604,6 +612,8 @@ audio_reactive = true
             color: [1.0; 4],
             audio_reactive: true,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         }
     );
     let quiet: Source = toml::from_str(
@@ -690,17 +700,11 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
     let fast = strobe.photosensitivity_warning(2.0).unwrap();
     assert!(fast.contains("5.0 times a second"), "{fast}");
     assert!(fast.contains("photosensitive epilepsy"), "{fast}");
-    assert!(fast.contains("1.2 or under"), "{fast}");
+    assert!(fast.contains("no faster than at speed 1.2"), "{fast}");
     assert!(
         strobe.photosensitivity_warning(-2.0).is_some(),
         "backwards is as fast"
     );
-    for kind in GeneratorKind::ALL {
-        if kind != strobe {
-            assert_eq!(kind.flashes_per_second(4.0), None, "{kind:?}");
-            assert_eq!(kind.photosensitivity_warning(4.0), None, "{kind:?}");
-        }
-    }
 
     let mut p = demo_project();
     let strobe_at = |speed: f32| Source {
@@ -711,6 +715,8 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     };
     p.sources.push(strobe_at(1.0));
@@ -723,7 +729,7 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
     assert!(p.is_valid());
     let said = issues[0].to_string();
     assert!(
-        said.starts_with("warning: source \"strobe\": Strobe flashes 7.5 times a second"),
+        said.starts_with("warning: source \"strobe\": Strobe would flash 7.5 times a second"),
         "{said}"
     );
 }

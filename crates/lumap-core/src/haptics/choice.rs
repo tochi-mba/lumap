@@ -8,44 +8,6 @@
 //! [`LampChoice::from_config`] reads it, [`LampChoice::apply`] writes it.
 
 use super::{AmbientLampMode, LampMode, LightbarConfig};
-use serde::Deserialize;
-use std::sync::OnceLock;
-
-const TERMS_JSON: &str = include_str!("../../../../docs/terms.json");
-
-#[derive(Deserialize)]
-struct TermEntry {
-    name: String,
-    #[serde(default)]
-    also: Vec<String>,
-    says: String,
-}
-
-static TILE_HELP: OnceLock<[String; 4]> = OnceLock::new();
-
-fn tile_help_table() -> &'static [String; 4] {
-    TILE_HELP.get_or_init(|| {
-        let entries: Vec<TermEntry> = serde_json::from_str(TERMS_JSON).unwrap_or_default();
-        let find = |label: &str| -> String {
-            entries
-                .iter()
-                .find(|t| t.name.eq_ignore_ascii_case(label))
-                .or_else(|| {
-                    entries
-                        .iter()
-                        .find(|t| t.also.iter().any(|a| a.eq_ignore_ascii_case(label)))
-                })
-                .map(|t| t.says.clone())
-                .unwrap_or_default()
-        };
-        [
-            find(LampTile::FollowShow.label()),
-            find(LampTile::AmbientGlow.label()),
-            find(LampTile::LightBridge.label()),
-            find(LampTile::Off.label()),
-        ]
-    })
-}
 
 /// The four tiles of the Controller Lamp card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,14 +45,7 @@ impl LampTile {
     /// One sentence under the tile from `docs/terms.json`: what the lamp does when it is chosen.
     #[must_use]
     pub fn help(self) -> &'static str {
-        let table = tile_help_table();
-        let idx = match self {
-            Self::FollowShow => 0,
-            Self::AmbientGlow => 1,
-            Self::LightBridge => 2,
-            Self::Off => 3,
-        };
-        &table[idx]
+        crate::terms::says(self.label()).unwrap_or_default()
     }
 }
 
@@ -205,10 +160,11 @@ impl LampChoice {
 }
 
 /// Who may take the controller lamp, strongest first: the hoverable priority badge's text.
-pub const LAMP_PRIORITY: [&str; 6] = [
+pub const LAMP_PRIORITY: [&str; 7] = [
     "Blackout",
     "Game",
     "Notification",
+    "Wall light",
     "Show",
     "Ambient",
     "Manual",
@@ -400,11 +356,11 @@ mod tests {
     #[test]
     fn the_priority_badge_names_every_owner_in_order() {
         let text = priority_text();
-        assert!(text.contains("Blackout > Game > Notification > Show > Ambient > Manual"));
-        let entries: Vec<TermEntry> =
-            serde_json::from_str(TERMS_JSON).unwrap_or_else(|e| panic!("invalid terms: {e}"));
+        assert!(
+            text.contains("Blackout > Game > Notification > Wall light > Show > Ambient > Manual")
+        );
         for tile in LampTile::ALL {
-            let expected = entries
+            let expected = crate::terms::all()
                 .iter()
                 .find(|t| t.name.eq_ignore_ascii_case(tile.label()))
                 .unwrap_or_else(|| panic!("missing {} in docs/terms.json", tile.label()));

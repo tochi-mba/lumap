@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Read what a run of lumap left behind: how it ended, what was slow and what used the processor.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="The logs - lumap docs - REX Technologies">
+  <meta property="og:description" content="Read what a run of lumap left behind: how it ended, what was slow and what used the processor.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/developers/logs.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/developers/logs.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>The logs - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
+            <li><a href="companion.html">The companion API</a></li>
+            <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="mcp.html">MCP</a></li>
+            <li><a href="lab.html">The lab</a></li>
+            <li><a href="logs.html" aria-current="page">The logs</a></li>
+            <li><a href="shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#ask-lumap-what-happened">Ask lumap what happened</a></li>
+          <li class="level-2"><a href="#where-the-files-are">Where the files are</a></li>
+          <li class="level-3"><a href="#a-run-that-lasts-for-days">A run that lasts for days</a></li>
+          <li class="level-2"><a href="#what-a-line-holds">What a line holds</a></li>
+          <li class="level-2"><a href="#the-events">The events</a></li>
+          <li class="level-3"><a href="#the-heartbeat">The heartbeat</a></li>
+          <li class="level-3"><a href="#the-graphics-cards-time">The graphics card's time</a></li>
+          <li class="level-3"><a href="#missed-pictures">Missed pictures</a></li>
+          <li class="level-2"><a href="#what-the-logs-do-not-have">What the logs do not have</a></li>
+          <li class="level-2"><a href="#add-to-the-logs">Add to the logs</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">The logs</li></ol></nav>
+<h1 id="the-logs">The logs</h1>
+<p>Read what a run of lumap left behind: how it ended, what was slow and what used the processor.</p>
+<p>Every run of lumap writes two files to its log folder: one for people to read and one for
+programs. Nothing in them leaves the computer. This page says what is in them, how to ask lumap
+what they show, and how to add to them when you change lumap.</p>
+<h2 id="ask-lumap-what-happened">Ask lumap what happened <a class="heading-link" href="#ask-lumap-what-happened" aria-label="Link to: Ask lumap what happened"><span aria-hidden="true">#</span></a></h2>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs why">Copy</button><pre tabindex="0"><code class="language-sh">lumap logs why</code></pre></div>
+<p>reads the last run of the app and prints a verdict: how the run ended, the first error with the
+five lines before it, what was slow, what the processor and the memory were doing in the last ten
+seconds, and the last minute of lines. It ends with what the file cannot tell, so nobody guesses.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Ask lumap what happened"><table class="api-table">
+<thead><tr><th scope="col">Command</th><th scope="col">What you get</th></tr></thead>
+<tbody>
+<tr><td><code>lumap logs why</code></td><td>The verdict on the last run of the app</td></tr>
+<tr><td><code>lumap logs why --run 20261220-032000-4711</code></td><td>The verdict on one run (the end of its id is enough)</td></tr>
+<tr><td><code>lumap logs why --json</code></td><td>The same verdict as <a class="term" data-term="json" href="lab.html">JSON</a>, for a script</td></tr>
+<tr><td><code>lumap logs list</code></td><td>Every run that is kept, with how each ended</td></tr>
+<tr><td><code>lumap logs report --out &lt;folder&gt;</code></td><td>A folder with both files of a run, the verdict and the settings</td></tr>
+</tbody></table></div>
+<p>While lumap runs with <code>--lab</code>, <code>GET /lab/why</code> gives the same verdict for the run before this one, and
+<code>GET /lab/why?run=&lt;id&gt;</code> for another (<a href="lab.html">The lab</a>). It is read on a thread of its own, never
+on the frame loop, so asking during a show does not stall the projectors.</p>
+<p>The verdict names one of these endings:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Ask lumap what happened"><table class="api-table">
+<thead><tr><th scope="col">Ending</th><th scope="col">What it means</th></tr></thead>
+<tbody>
+<tr><td>ended cleanly</td><td>lumap was closed the usual way</td></tr>
+<tr><td>ended with an error</td><td>A command stopped and said why</td></tr>
+<tr><td>crashed (a panic)</td><td>lumap's own code gave up; the verdict has the message and the place</td></tr>
+<tr><td>restarted itself</td><td>The guard for a stuck live show, or a restart you asked for, started lumap again: <code>run.restarting</code> is the run's last line. When the new lumap could not be started, the run went on and is judged by how it ended later</td></tr>
+<tr><td>hung, then was killed</td><td>The window stood still and never came back; the verdict names the part of the frame and what each thread was doing</td></tr>
+<tr><td>was killed or lost power</td><td>The file stops without a word: Task Manager, a power cut, or Windows ending it</td></tr>
+<tr><td>is still running</td><td>Another lumap holds this run's marker</td></tr>
+</tbody></table></div>
+<p>After lumap starts itself again, the new run says at its start that the run before it did not end
+the way it should (<code>run.previous_ended_unclean</code>): a restart leaves the marker behind. Its verdict
+still says &quot;restarted itself&quot;. <code>lumap logs list</code> points at a run by its verdict, never by a
+<code>.died</code> file alone.</p>
+<p>A report is a folder, not a zip file, so you can read it before you send it. Your user name, the
+names of media files, <a class="term" data-term="token" href="lab.html">tokens</a> and keys (also as JSON fields such as <code>&quot;token&quot;:&quot;...&quot;</code>) are taken out
+of it, and every path is cut to its file name: a show at <code>D:\Clients\&lt;client&gt;\friday.lumap.toml</code>
+is <code>friday.lumap.toml</code> in the report. Of the settings only the plain choices are kept. Song titles that are not file names can still be in
+the text of a line: read the folder before you share it. In the app, <strong>Menu &gt; Help &gt;
+Save a report</strong> writes the same folder beside the log folder, on a thread of its own, and opens it;
+a message says so when it is done.</p>
+<h2 id="where-the-files-are">Where the files are <a class="heading-link" href="#where-the-files-are" aria-label="Link to: Where the files are"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Where the files are"><table class="api-table">
+<thead><tr><th scope="col">System</th><th scope="col">Folder</th></tr></thead>
+<tbody>
+<tr><td>Windows</td><td><code>%LOCALAPPDATA%\lumap\logs</code></td></tr>
+<tr><td>macOS</td><td><code>~/Library/Application Support/lumap/logs</code></td></tr>
+<tr><td>Linux</td><td><code>~/.local/share/lumap/logs</code></td></tr>
+</tbody></table></div>
+<p>Set <code>LUMAP_LOG_DIR</code> to put them somewhere else. A run has an id made of the date, the time (UTC)
+and the process number, for example <code>20261220-032000-4711</code>, and these files:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Where the files are"><table class="api-table">
+<thead><tr><th scope="col">File</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>lumap-&lt;id&gt;.log</code></td><td>The lines as text, as before</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.jsonl</code></td><td>The same lines as <a class="term" data-term="json" href="lab.html">JSON</a>, one object a line, plus the heartbeat</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.running</code></td><td>A marker held while the run lives; removed when it ends cleanly</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.died</code></td><td>Left in place of the marker when the next run finds that this one died; a run that ends cleanly removes its own</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.part-0001.jsonl</code>, <code>.part-0001.log</code></td><td>The newest lines of a long run, once the first file is full (see below)</td></tr>
+</tbody></table></div>
+<p><code>LUMAP_LOG</code> sets how much is written, in the usual <code>env_logger</code> form (<code>warn</code>,
+<code>info,lumap::editor::scan=trace</code>). Whatever it says, the events a verdict is read from reach the
+JSON file: <code>run.started</code>, <code>run.machine</code>, <code>run.gpu</code>, <code>run.previous_ended_unclean</code>, <code>run.panic</code>,
+<code>run.hang</code>, <code>run.hang_ended</code>, <code>run.restarting</code>, <code>run.ended</code>, <code>show.opened</code>, <code>show.started</code> and
+<code>show.ended</code>. The filter still decides what reaches the text file and the terminal. The heartbeat
+is a debug line, so a quiet filter leaves the verdict without the load and frame times, and it says
+so.</p>
+<p>The newest 20 runs are kept. A run that died is kept apart from that count, up to ten of them, so
+the evidence of a crash is not pushed out by the runs after it. <code>lumap logs</code> commands write no
+files of their own.</p>
+<h3 id="a-run-that-lasts-for-days">A run that lasts for days <a class="heading-link" href="#a-run-that-lasts-for-days" aria-label="Link to: A run that lasts for days"><span aria-hidden="true">#</span></a></h3>
+<p>A room that plays by itself for a week would write about 45 MB of heartbeats a day. So a run's
+files stop at a size, and keep its start and its end:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: A run that lasts for days"><table class="api-table">
+<thead><tr><th scope="col">File</th><th scope="col">Its share</th><th scope="col">What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>lumap-&lt;id&gt;.jsonl</code></td><td>4 MB</td><td>How the run started: the version, the computer, the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>, the show, then the first hours</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.part-&lt;n&gt;.jsonl</code></td><td>Two of 10 MB</td><td>The newest lines. When one is full, the one before it is deleted and the next is started</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.log</code> and its parts</td><td>2 MB and two of 3 MB</td><td>The same for the text</td></tr>
+</tbody></table></div>
+<p>A run's files never hold more than 32 MB together. What lies between the first file and the
+oldest part kept is dropped, and the first file says so at its end: a <code>log.middle_dropped</code> line
+with the times on either side of the gap (<code>from</code>, <code>to</code>) and how much went (<code>dropped_lines</code>,
+<code>dropped_bytes</code>). Each part starts with a <code>log.part</code> line that counts the lines before it.</p>
+<p><code>lumap logs why</code>, <code>GET /lab/why</code> and a report read the first file and the parts as one. The verdict
+names when the run started and when it ended, says that the middle is missing and between which
+times, and adds it to what the file cannot tell: the errors and slow frames it counts are those of
+the start and the end. A report has the first file and the parts joined into one file each.</p>
+<p>Nothing is ever rewritten: the files are only added to, and moving on to the next part is one
+delete and one new file, on the thread that writes the log. lumap can stop at any moment and leave
+files that read: the first file and one or two parts, never three, and a part cut off in the
+middle of a line reads like any other file cut off by a crash. What is dropped is read from the
+parts on disk, not from the first file's last words about it.</p>
+<p>On top of the 20 runs, when lumap starts it deletes the oldest runs while all of them together
+hold more than 224 MB, so that with the run that starts the folder stays under 256 MB. It never
+deletes a run that is going on, nor the ten newest runs that died: nothing marks a crash as read
+yet, so those stay whatever their size.</p>
+<h2 id="what-a-line-holds">What a line holds <a class="heading-link" href="#what-a-line-holds" aria-label="Link to: What a line holds"><span aria-hidden="true">#</span></a></h2>
+<p>Every <a class="term" data-term="json" href="lab.html">JSON</a> line has the same first nine fields, in this order:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What a line holds"><table class="api-table">
+<thead><tr><th scope="col">Field</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>t</code></td><td>The time, UTC, to the millisecond</td></tr>
+<tr><td><code>run</code></td><td>The run's id</td></tr>
+<tr><td><code>ms</code></td><td>Milliseconds since the run began, on a clock that never goes back</td></tr>
+<tr><td><code>frame</code></td><td>The number of the frame under way (0 before the first)</td></tr>
+<tr><td><code>level</code></td><td><code>ERROR</code>, <code>WARN</code>, <code>INFO</code>, <code>DEBUG</code> or <code>TRACE</code></td></tr>
+<tr><td><code>part</code></td><td>The part of lumap that wrote the line (a module, or a part of the frame)</td></tr>
+<tr><td><code>thread</code></td><td>The thread's name</td></tr>
+<tr><td><code>event</code></td><td>The event's name from the list below; <code>log</code> for a line of free text</td></tr>
+<tr><td><code>msg</code></td><td>The line as a person reads it</td></tr>
+</tbody></table></div>
+<p>After them come the event's own values. Read with any JSON tool, for example
+<code>jq 'select(.event == &quot;frame.slow&quot;)' lumap-&lt;id&gt;.jsonl</code>.</p>
+<h2 id="the-events">The events <a class="heading-link" href="#the-events" aria-label="Link to: The events"><span aria-hidden="true">#</span></a></h2>
+<p>The names are in one list, <code>EVENTS</code> in <code>crates/lumap-core/src/flight.rs</code>. Add a name there before
+you use it.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The events"><table class="api-table">
+<thead><tr><th scope="col">Event</th><th scope="col">When</th><th scope="col">Its values</th></tr></thead>
+<tbody>
+<tr><td><code>log</code></td><td>A line of free text</td><td>none</td></tr>
+<tr><td><code>log.dropped</code></td><td>The writer could not keep up and lines were dropped</td><td><code>dropped</code></td></tr>
+<tr><td><code>log.part</code></td><td>The first line of each part of a long run's file</td><td><code>number</code>, <code>before_bytes</code>, <code>before_lines</code></td></tr>
+<tr><td><code>log.middle_dropped</code></td><td>The middle of a long run's file was dropped to keep it small</td><td><code>from</code>, <code>to</code>, <code>dropped_bytes</code>, <code>dropped_lines</code></td></tr>
+<tr><td><code>run.started</code></td><td>The run began</td><td><code>version</code>, <code>kind</code> (<code>editor</code> or the command), <code>os</code>, <code>arch</code>, <code>cpus</code>, <code>pid</code>, <code>debug_build</code></td></tr>
+<tr><td><code>run.machine</code></td><td>The app knows the computer it is on</td><td><code>os_version</code>, <code>cpus</code>, <code>memory_mb</code></td></tr>
+<tr><td><code>run.gpu</code></td><td>The window has its <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a></td><td><code>adapter</code>, <code>backend</code>, <code>device_type</code>, <code>driver</code>, <code>driver_info</code></td></tr>
+<tr><td><code>run.ended</code></td><td>The run ended the way it should</td><td><code>ok</code>, <code>lasted_ms</code></td></tr>
+<tr><td><code>run.previous_ended_unclean</code></td><td>An earlier run left its marker: it died</td><td><code>previous_run</code>, <code>text_file</code>, <code>json_file</code></td></tr>
+<tr><td><code>run.panic</code></td><td>A thread panicked; on disk before the process ends</td><td><code>panicked_thread</code>, <code>place</code>, <code>threads</code></td></tr>
+<tr><td><code>run.hang</code></td><td>A frame has stood still for 2 seconds; on disk at once</td><td><code>part</code>, <code>for_ms</code>, <code>threads</code></td></tr>
+<tr><td><code>run.hang_ended</code></td><td>That frame came back</td><td><code>part</code>, <code>lasted_ms</code></td></tr>
+<tr><td><code>log</code> <em>lumap has stopped answering</em></td><td>A frame has stood still for 5 seconds: the part it is in, then the four parts it came through. Once the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> was told something, its answer has parts of its own: <em>the Co-Pilot's steps</em>, <em>the companion's answer and its voice</em>, <em>saving what the Co-Pilot spent today</em> (which only hands the spend to the thread <code>lumap-spend-keep</code> that writes it, so the frame never waits for the disk there)</td><td>none</td></tr>
+<tr><td><code>run.restarting</code></td><td>lumap starts itself again</td><td><code>why</code>, <code>stuck_in</code></td></tr>
+<tr><td><code>heartbeat</code></td><td>Once a second (<a class="term" data-term="json" href="lab.html">JSON</a> file only)</td><td>see below</td></tr>
+<tr><td><code>frame.slow</code></td><td>A frame took more than two refreshes of the display; at most one line a second</td><td><code>part</code>, <code>part_ms</code>, <code>took_ms</code>, <code>budget_ms</code>, <code>work_ms</code>, the parts in ms, <code>gpu_ms</code> and <code>gpu_by</code> (the last picture the graphics card is known to have finished, often the one before the slow frame's), <code>source1</code> to <code>source3</code> with <code>_ms</code>, <code>passed_over</code>, <code>on_air</code></td></tr>
+<tr><td><code>show.opened</code></td><td>A show file is open</td><td><code>show</code> (the file's name), <code>projectors</code>, <code>surfaces</code>, <code>sources</code>, <code>cues</code></td></tr>
+<tr><td><code>show.started</code> / <code>show.ended</code></td><td><a class="term" data-term="show-mode" href="../perform/go-live.html">Show mode</a> began or ended</td><td><code>projectors</code> at the start; <code>missed</code>, <code>longest_gap_ms</code> at the end</td></tr>
+<tr><td><code>cue.go</code></td><td>A <a class="term" data-term="cue" href="../perform/cues.html">cue</a> started</td><td><code>cue</code> (its number), <code>of</code></td></tr>
+<tr><td><code>camera.lost</code> / <code>camera.found</code></td><td>The camera stopped or sends pictures again</td><td><code>why</code></td></tr>
+<tr><td><code>source.failed</code></td><td>A source could not be opened, or stopped working</td><td><code>source</code> (its id)</td></tr>
+<tr><td><code>gpu.device_lost</code></td><td>The graphics card stopped answering</td><td><code>reason</code>, <code>said</code></td></tr>
+<tr><td><code>autosave.saved</code> / <code>autosave.failed</code></td><td>The show was saved by itself, or could not be</td><td><code>draft</code>, <code>why</code></td></tr>
+<tr><td><code>update.decided</code></td><td>What the updater checked and what was asked of it</td><td><code>what</code>, <code>asked</code>, <code>offered</code></td></tr>
+<tr><td><code>report.saved</code></td><td>A report folder was written</td><td><code>reported_run</code></td></tr>
+</tbody></table></div>
+<h3 id="the-heartbeat">The heartbeat <a class="heading-link" href="#the-heartbeat" aria-label="Link to: The heartbeat"><span aria-hidden="true">#</span></a></h3>
+<p>Once a second, a thread of its own writes where the time went. It keeps writing while the window
+stands still, which is how a hang shows.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The heartbeat"><table class="api-table">
+<thead><tr><th scope="col">Value</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>frames</code></td><td>Frames in that second</td></tr>
+<tr><td><code>frame_ms</code>, <code>slowest_ms</code></td><td>The median frame and the slowest, in milliseconds</td></tr>
+<tr><td><code>part</code>, <code>part_ms</code></td><td>The part of the frame that cost the most, and how much a frame</td></tr>
+<tr><td><code>gpu_ms</code>, <code>gpu_slowest_ms</code></td><td>How long the graphics card took to put a projector's picture together: the average and the slowest, in milliseconds. <code>null</code> when nothing was measured, never zero</td></tr>
+<tr><td><code>gpu_by</code></td><td>How that is known: <code>card</code>, <code>wait</code> or <code>none</code> (see below)</td></tr>
+<tr><td><code>on_air</code></td><td>True in show mode</td></tr>
+<tr><td><code>slow_frames</code></td><td>Frames over their budget</td></tr>
+<tr><td><code>missed</code>, <code>missed_by</code></td><td>Pictures the projectors did not get, in all and by projector</td></tr>
+<tr><td><code>cpu</code>, <code>machine_cpu</code>, <code>others_cpu</code></td><td>Processor use in percent of the whole computer: lumap, everything, everything else</td></tr>
+<tr><td><code>mem_mb</code>, <code>free_mb</code></td><td>lumap's memory and the computer's free memory</td></tr>
+<tr><td><code>q_content</code></td><td>Pictures the content thread still owes</td></tr>
+<tr><td><code>log_dropped</code></td><td>Log lines dropped so far</td></tr>
+<tr><td><code>stuck_part</code>, <code>stuck_ms</code></td><td>The part of the frame under way when no frame ended, and for how long</td></tr>
+</tbody></table></div>
+<p>With nothing on a wall and no show running, only every tenth heartbeat is written.</p>
+<h3 id="the-graphics-cards-time">The graphics card's time <a class="heading-link" href="#the-graphics-cards-time" aria-label="Link to: The graphics card's time"><span aria-hidden="true">#</span></a></h3>
+<p><code>gpu_by</code> says which clock <code>gpu_ms</code> was taken by:</p>
+<ul>
+<li><code>card</code>: the graphics card's own clock, around the pass that lays the surfaces together. This
+needs a device made with wgpu's <code>TIMESTAMP_QUERY</code>. The app does not ask for that yet, so its log
+does not say <code>card</code> today.</li>
+<li><code>wait</code>: the computer's clock, from handing the picture to the card until lumap found it done.
+The card took no longer than this, but may have taken much less: lumap looks when it next hands
+the card work, which is up to a frame later, and longer when lumap itself is held up. It is
+written only during a show, because an editor at rest looks too seldom.</li>
+<li><code>none</code>: nothing was measured: no new projector picture was drawn, or no show is on.</li>
+</ul>
+<p>Previews, the edge blend and colour pass, and the editor's own panels are not in it. With <code>wait</code>, a
+number well over a frame while <code>part_ms</code> is small points at the card; a small number clears it.</p>
+<h3 id="missed-pictures">Missed pictures <a class="heading-link" href="#missed-pictures" aria-label="Link to: Missed pictures"><span aria-hidden="true">#</span></a></h3>
+<p>A projector asks for a picture at each refresh of its display. When one comes late, the wall
+shows the last picture again. lumap counts those: the time between two pictures, divided by the
+display's refresh time, minus one. Gaps of 16, 17, 50 and 16 ms on a 60 Hz projector are 2
+missed pictures. The show screen says <em>Smooth</em>, or how many were missed in the last minute and
+what is heavy; hover it for the numbers. <code>/lab/state</code> has them under <code>missed</code>.</p>
+<h2 id="what-the-logs-do-not-have">What the logs do not have <a class="heading-link" href="#what-the-logs-do-not-have" aria-label="Link to: What the logs do not have"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>The stack of a thread that hangs. lumap has no unsafe code and does not ask the system for
+another thread's stack. <code>threads</code> says what each thread last said it was doing, which names the
+wait in most cases.</li>
+<li>All the time spent on the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>. The parts are lumap's own time on the processor, and
+<code>gpu_ms</code> is only the pass that lays a projector's surfaces together.</li>
+<li>Anything after a power cut or a kill. The heartbeat is on disk within a second, so the last
+line is at most a second older than the end.</li>
+</ul>
+<h2 id="add-to-the-logs">Add to the logs <a class="heading-link" href="#add-to-the-logs" aria-label="Link to: Add to the logs"><span aria-hidden="true">#</span></a></h2>
+<p>Use the <code>log</code> macros. A line becomes a named event when it carries <code>event</code>:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="log::warn!(&#10;    event = lumap_core::flight::SOURCE_FAILED,&#10;    source = id.as_str();&#10;    &quot;source {id}: {why}&quot;&#10;);">Copy</button><pre tabindex="0"><code class="language-rust">log::warn!(
+    event = lumap_core::flight::SOURCE_FAILED,
+    source = id.as_str();
+    &quot;source {id}: {why}&quot;
+);</code></pre></div>
+<ul>
+<li>Add the name to <code>EVENTS</code> and to the table on this page (a test fails when the page lacks one).</li>
+<li>Never write a full path, a song title, a camera's name or a <a class="term" data-term="token" href="lab.html">token</a>. Write a file's name, a number
+or an id.</li>
+<li>Nothing may write to a file on the frame thread. A line goes into a queue of 4096 and a thread
+writes it; when the queue is full the line is dropped and counted. Only <code>run.panic</code>, <code>run.hang</code>,
+<code>run.hang_ended</code>, <code>run.restarting</code> and <code>run.ended</code> are written by the thread that says them.</li>
+<li>Do not print. <code>cargo xtask check-prints</code> (part of <code>cargo xtask ci</code>) refuses <code>println!</code> and
+<code>eprintln!</code> outside the command line. The terminal gets its copy of the text lines last, from a
+thread of its own: a terminal nobody reads, or a closed one, loses its copy and never holds up
+the files.</li>
+<li>A thread that can wait on something outside lumap says what it is doing:
+<code>let doing = lumap_core::flight::thread(&quot;camera reader&quot;, &quot;starting&quot;);</code> and then
+<code>doing.now(&quot;waiting for a picture&quot;);</code>. A hang's <code>threads</code> value is made from these.</li>
+</ul>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a href="lab.html">The lab</a></li>
+<li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+<li><a href="../reference/cli.html">The command line</a></li>
+</ul>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="lab.html">The lab</a><span>Drive the whole editor from a script on the same computer.</span></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+            <li><a href="../reference/cli.html">Command line</a><span>Everything lumap does without its window, and the options for starting it.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="lab.html"><span>Previous</span>The lab</a>
+            <a class="next" rel="next" href="shelf.html"><span>Next</span>The Shelf</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/logs.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20logs&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flogs.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

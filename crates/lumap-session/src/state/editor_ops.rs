@@ -7,7 +7,30 @@ use lumap_core::project::{Crop, SourceKind};
 use lumap_core::undo::SetValue;
 use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+/// The most OSC messages one frame runs; the rest wait for the next frames.
+pub const OSC_PER_FRAME: usize = 64;
+
+/// The most OSC messages kept waiting; past this the oldest are let go.
+pub const OSC_WAITING_MAX: usize = 4_096;
+
+/// The status line for content that failed to open: how many pieces, then the sentence of each
+/// one the show was refused (a path that is not a file on this computer), so the person hears
+/// which source and why.
+pub(crate) fn failed_to_open(errors: &[lumap_sources::SourceError]) -> String {
+    let pieces = count(errors.len(), "piece");
+    let refused: Vec<String> = errors
+        .iter()
+        .filter(|e| matches!(e, lumap_sources::SourceError::NotLocal { .. }))
+        .map(ToString::to_string)
+        .collect();
+    if refused.is_empty() {
+        format!("{pieces} of content failed to open")
+    } else {
+        format!("{pieces} of content failed to open. {}", refused.join(" "))
+    }
+}
 
 impl Editor {
     /// Clears any per-frame scene cache entries after an edit or action.
@@ -18,18 +41,18 @@ impl Editor {
         self.remote_dirty = true;
     }
 
-    /// Folder relative paths resolve against.
+    /// Folder relative paths resolve against: the show file's folder, or the folder lumap was
+    /// started in for a show not saved yet. Made absolute (when the working folder can be read),
+    /// so a show opened by its bare file name never turns a media path into something `ffmpeg`
+    /// reads as an address or an option.
     pub fn base_dir(&self) -> PathBuf {
-        self.path
-            .as_deref()
-            .and_then(Path::parent)
-            .unwrap_or(Path::new("."))
-            .to_path_buf()
+        super::folder_of(self.path.as_deref())
     }
 
     /// Incrementally updates opened sources (after sources were added, removed or edited).
     /// Unchanged sources (including running cameras, videos, generators, and widgets) keep running.
     pub fn reload_sources(&mut self) {
+        self.only_ticks_turn_on();
         let errors = self
             .sources
             .reload_diff(&self.project, &self.base_dir(), &self.cameras);
@@ -40,10 +63,7 @@ impl Editor {
         self.sync_game_source();
         self.jukebox.forget();
         if !errors.is_empty() {
-            self.status = format!(
-                "{pieces} of content failed to open",
-                pieces = count(errors.len(), "piece")
-            );
+            self.status = failed_to_open(&errors);
         }
     }
 
@@ -66,7 +86,13 @@ impl Editor {
     }
 
     fn poll_sources_with(&mut self, everything: bool, wait: bool) {
+        // Nothing fetches on a yes that was not ticked.
+        if self.only_ticks_turn_on() {
+            self.sources.sync(&self.project);
+        }
         self.hear_music(std::time::Instant::now());
+        self.sources.set_hour(Some(self.show_hour()));
+        self.tell_lights();
         if everything {
             if wait {
                 self.sources.poll_now();
@@ -88,6 +114,8 @@ impl Editor {
                     .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
                 shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
             }
+            let arriving = self.ambient_arriving_sources();
+            shown.extend(arriving.iter().map(String::as_str));
             let xf_sources: Vec<String> = self
                 .snapshot_crossfaded_pieces()
                 .map(|v| v.into_iter().map(|p| p.source).collect())
@@ -127,6 +155,14 @@ impl Editor {
                     }
                 }
             }
+            // Pictures that take turns show the one that is up, and the next gets ready.
+            for s in &self.project.sources {
+                if matches!(s.kind, SourceKind::Turns(_)) && shown.contains(s.id.as_str()) {
+                    let turn = self.project.turn_at(&s.id, self.sources.time());
+                    shown.insert(turn.now);
+                    shown.extend(turn.next);
+                }
+            }
             if wait {
                 self.sources.poll_shown_now(|id| shown.contains(id));
             } else {
@@ -135,11 +171,10 @@ impl Editor {
         }
         let errors = self.sources.take_open_errors();
         if !errors.is_empty() {
-            self.status = format!(
-                "{pieces} of content failed to open",
-                pieces = count(errors.len(), "piece")
-            );
+            self.status = failed_to_open(&errors);
         }
+        self.settle_arriving();
+        self.watch_content_trouble(std::time::Instant::now());
     }
 
     /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
@@ -246,10 +281,20 @@ impl Editor {
         let _ = self.set_osc_port_with_bind(port, false);
     }
 
-    /// Applies pending OSC patches directly (no undo: live control is not an edit).
+    /// Applies pending OSC patches directly (no undo: live control is not an edit). A frame
+    /// runs at most `OSC_PER_FRAME` of them; the rest wait, in order, for the next frames
+    /// (see [`super::command_bus::CommandBus::osc_waiting`]), so a flood from a controller cannot hold a
+    /// frame up. Past `OSC_WAITING_MAX` waiting, the oldest are let go.
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
-        let patches = osc.drain();
+        self.bus.osc_waiting.extend(osc.drain());
+        let extra = self.bus.osc_waiting.len().saturating_sub(OSC_WAITING_MAX);
+        if extra > 0 {
+            self.bus.osc_waiting.drain(..extra);
+            log::warn!("OSC came in faster than lumap could run it: let {extra} old messages go");
+        }
+        let take = self.bus.osc_waiting.len().min(OSC_PER_FRAME);
+        let patches: Vec<ParamPatch> = self.bus.osc_waiting.drain(..take).collect();
         let now = self.sources.time();
         patches
             .into_iter()
@@ -283,9 +328,18 @@ impl Editor {
         if self.show_mode {
             return false;
         }
+        // Game Mode is switched whole, the receiver and the wall with the flag.
+        if address == super::game::switch::ENABLED {
+            return self.game_enabled_control(&value, true);
+        }
         let Ok(addr) = ParamAddress::parse(address) else {
             return false;
         };
+        // A widget's file, folder or place is set in its inspector, never as a value: the
+        // project refuses the patch, so no undo step that changes nothing is left behind.
+        if lumap_core::project::owner_only_address(address) {
+            return false;
+        }
         let Some(before) = self.project.get_param(&addr) else {
             return false;
         };
@@ -435,7 +489,7 @@ impl Editor {
         if reopen {
             self.reload_sources();
         } else {
-            self.sources.sync(&self.project);
+            self.sync_live_sources();
         }
         if self.show_mode {
             self.autosave_now();
@@ -596,10 +650,7 @@ pub fn measure_white_balance_gain_from_scan(scan: &crate::scan::ScanData) -> Opt
             let Some(cam_pt) = scan.map.get(px, py) else {
                 continue;
             };
-            let (cx, cy) = (
-                (cam_pt.x.round() as i64).clamp(0, i64::from(cw) - 1) as u32,
-                (cam_pt.y.round() as i64).clamp(0, i64::from(ch) - 1) as u32,
-            );
+            let (cx, cy) = lumap_vision::correspondence::pixel_near(cam_pt, cw, ch);
             if framing.footprint.get(cx, cy) == 0 {
                 continue;
             }
@@ -709,6 +760,53 @@ mod tests {
             e.outside_music_notice(),
             Some(lumap_sources::now_playing::PROTECTED_STREAM_NOTICE)
         );
+    }
+
+    #[test]
+    fn music_from_other_apps_never_beats_the_looks_faster_than_three_a_second() {
+        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
+        use std::f64::consts::TAU;
+
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let sound = FakeSystemSound::new(48_000);
+        assert!(e.set_outside_music(true));
+        e.sources.listen_outside_sound(Box::new(sound.clone()));
+
+        // A kick drum over a hum, 60 frames a second: ten seconds at 179 beats a minute, where
+        // a beat is a hair over a third of a second, then ten at 128.
+        let t0 = std::time::Instant::now();
+        let mut since_kick = 0.0_f64;
+        let mut was = 0.0;
+        let mut hits = Vec::new();
+        for k in 0..1200u32 {
+            let period = 60.0 / if k < 600 { 179.0 } else { 128.0 };
+            let chunk: Vec<f32> = (0..800)
+                .map(|_| {
+                    let kick = 0.8 * (TAU * 60.0 * since_kick).sin() * (-since_kick / 0.06).exp();
+                    let hum = 0.02 * (TAU * 220.0 * since_kick).sin();
+                    since_kick += 1.0 / 48_000.0;
+                    if since_kick >= period {
+                        since_kick -= period;
+                    }
+                    (kick + hum) as f32
+                })
+                .collect();
+            sound.push(&chunk, SoundState::Playing);
+            let secs = f64::from(k) / 60.0;
+            e.hear_music(t0 + std::time::Duration::from_secs_f64(secs));
+            let hit = e.sources.audio_pulse().beat_hit;
+            if hit > was + 1e-4 {
+                hits.push(secs);
+            }
+            was = hit;
+        }
+        assert!(hits.len() >= 15, "the ear found the beat: {hits:?}");
+        for pair in hits.windows(2) {
+            assert!(
+                pair[1] - pair[0] >= crate::pulse::BEAT_GAP_LEAST - 1e-5,
+                "{hits:?}"
+            );
+        }
     }
 
     #[test]

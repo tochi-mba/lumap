@@ -4,6 +4,8 @@
 
 use crate::project::{BlendMode, GeneratorCategory, GeneratorKind, Project, Source, SourceKind};
 
+pub mod occasions;
+
 /// One ready-made look.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
@@ -29,31 +31,54 @@ impl Look {
         self.kind.category()
     }
 
-    /// The source id the look's generator gets in a project.
+    /// The source id the look's generator gets in a project: its name in lower case, words
+    /// joined by `-`, anything but letters, digits and `-` left out ("Somebody's in there" is
+    /// `look-somebodys-in-there`).
     pub fn source_id(&self) -> String {
-        format!("look-{}", self.name.to_lowercase().replace(' ', "-"))
+        let name: String = self
+            .name
+            .to_lowercase()
+            .replace(' ', "-")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect();
+        format!("look-{name}")
     }
 
-    /// The source kind for this look.
+    /// The source kind for this look as it comes: its own colour, speed and answer to the
+    /// music. One that moves with the music and has a pulse keeps the beat too.
     pub fn source_kind(&self) -> SourceKind {
         SourceKind::Generator {
             pattern: self.kind,
             speed: self.speed,
             color: self.color,
             audio_reactive: self.audio_reactive,
-            beats_per_cycle: None,
+            beats_per_cycle: self
+                .kind
+                .cycle()
+                .filter(|_| self.audio_reactive)
+                .map(|(_, beats)| beats),
+            dial: None,
+            restart_token: 0,
         }
     }
 
-    /// Puts the look on a surface: adds (or refreshes) its generator source, points the surface
-    /// at it and sets the blend mode. Returns false when there is no such surface. Applying the
-    /// same look twice leaves the project as it was after the first time.
-    pub fn apply(&self, project: &mut Project, surface: &str) -> bool {
-        if project.surface(surface).is_none() {
-            return false;
-        }
+    /// What draws the look where `now` drew until now: `now` itself when it is this look
+    /// already, so the colour, speed and music somebody gave it are kept when it is chosen
+    /// again, and otherwise the look as it comes.
+    #[must_use]
+    pub fn in_place_of(&self, now: Option<&SourceKind>) -> SourceKind {
+        now.filter(|k| pattern(k) == Some(self.kind))
+            .cloned()
+            .unwrap_or_else(|| self.source_kind())
+    }
+
+    /// Sees that `project` holds the look's generator, with the settings it has there already
+    /// or as it comes ([`Look::in_place_of`]), and returns its id. Every surface that shows
+    /// the look shows this one.
+    pub fn put_source(&self, project: &mut Project) -> String {
         let id = self.source_id();
-        let kind = self.source_kind();
+        let kind = self.in_place_of(project.source(&id).map(|s| &s.kind));
         match project.sources.iter_mut().find(|s| s.id == id) {
             Some(existing) => existing.kind = kind,
             None => project.sources.push(Source {
@@ -61,16 +86,116 @@ impl Look {
                 kind,
             }),
         }
-        if let Some(s) = project.surface_mut(surface) {
-            s.source = id;
-            s.blend_mode = self.blend;
+        id
+    }
+
+    /// Puts the look on a surface: adds its generator source or uses the one that is there
+    /// ([`Look::put_source`]), points the surface at it and, on a surface that showed something
+    /// else, sets the blend mode. Returns false when there is no such surface. Applying the
+    /// same look twice leaves the project as it was after the first time. A look that lights
+    /// round a door ([`crate::behind_door`]) grows a surface behind it and blacks the door.
+    pub fn apply(&self, project: &mut Project, surface: &str) -> bool {
+        if self.kind == GeneratorKind::SomebodysInThere {
+            return crate::behind_door::place(self, project, surface);
+        }
+        let Some(shown) = project.surface(surface).map(|s| s.source.clone()) else {
+            return false;
+        };
+        let id = self.put_source(project);
+        project.put_on(surface, &id);
+        if shown != id {
+            if let Some(s) = project.surface_mut(surface) {
+                s.blend_mode = self.blend;
+            }
         }
         true
     }
 }
 
+/// The generator `kind` draws with, if it is one.
+fn pattern(kind: &SourceKind) -> Option<GeneratorKind> {
+    match kind {
+        SourceKind::Generator { pattern, .. } => Some(*pattern),
+        _ => None,
+    }
+}
+
+/// The look a generator draws, if it has one: every kind has one but the plainest four.
+#[must_use]
+pub fn for_kind(kind: GeneratorKind) -> Option<&'static Look> {
+    LOOKS.iter().find(|l| l.kind == kind)
+}
+
+/// A new generator of this kind as it is best shown: its look's own colour, speed and answer
+/// to the music, or plain white at speed 1 for a kind with no look.
+#[must_use]
+pub fn defaults_for(kind: GeneratorKind) -> SourceKind {
+    for_kind(kind).map_or(
+        SourceKind::Generator {
+            pattern: kind,
+            speed: 1.0,
+            color: WHITE,
+            audio_reactive: false,
+            beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
+        },
+        Look::source_kind,
+    )
+}
+
+/// The generator `pattern` as it comes, having started again as often as `like` has: changing
+/// what is drawn is not starting again.
+fn as_it_comes(pattern: GeneratorKind, like: &SourceKind) -> SourceKind {
+    let mut fresh = defaults_for(pattern);
+    if let (
+        SourceKind::Generator { restart_token, .. },
+        SourceKind::Generator {
+            restart_token: seen,
+            ..
+        },
+    ) = (&mut fresh, like)
+    {
+        *restart_token = *seen;
+    }
+    fresh
+}
+
+/// What `kind` becomes when its look is reset: the look's own colour, speed, answer to the
+/// music and dial, without starting it again. `None` for a kind that draws no look.
+#[must_use]
+pub fn reset(kind: &SourceKind) -> Option<SourceKind> {
+    let look = for_kind(pattern(kind)?)?;
+    Some(as_it_comes(look.kind, kind))
+}
+
+/// `kind` drawing `chosen` instead of what it drew. One whose look was still as it comes gets
+/// the new look as that comes; one that was given a colour, a speed or the music keeps them.
+#[must_use]
+pub fn with_pattern(kind: &SourceKind, chosen: GeneratorKind) -> SourceKind {
+    let mut after = kind.clone();
+    if pattern(kind).is_some_and(|was| as_it_comes(was, kind) == *kind) {
+        return as_it_comes(chosen, kind);
+    }
+    if let SourceKind::Generator {
+        pattern,
+        beats_per_cycle,
+        ..
+    } = &mut after
+    {
+        *pattern = chosen;
+        // It keeps the beat as before, by a cycle that suits what it draws now.
+        if let (Some(beats), Some((_, suits))) = (beats_per_cycle, chosen.cycle()) {
+            *beats = suits;
+        }
+    }
+    after
+}
+
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const SIGNAL: [f32; 4] = [0.84, 1.0, 0.25, 1.0];
+/// The warm yellow of a lamp in the next room.
+const LAMP: [f32; 4] = [1.0, 0.78, 0.46, 1.0];
 
 /// Every built-in look, grouped by category in menu order.
 pub const LOOKS: &[Look] = &[
@@ -88,7 +213,7 @@ pub const LOOKS: &[Look] = &[
         color: WHITE,
         speed: 1.0,
         blend: BlendMode::Normal, audio_reactive: false,
-        blurb: "Recessed dark-bronze midnight garden window with falling rain streaks and warm lantern bokeh.",
+        blurb: "Misty blue hills and still water behind a dark window lattice, a soft light low in the sky. For a plain wall or a frame.",
     },
     Look {
         name: "Cathedral corridor",
@@ -96,7 +221,7 @@ pub const LOOKS: &[Look] = &[
         color: WHITE,
         speed: 1.0,
         blend: BlendMode::Normal, audio_reactive: false,
-        blurb: "Receding obsidian and brushed-gold Art-Deco arches for tall narrow doors and panels.",
+        blurb: "Glowing magenta arches one behind another, going back into the dark. For tall narrow doors and panels.",
     },
     Look {
         name: "Kintsugi moon",
@@ -112,7 +237,7 @@ pub const LOOKS: &[Look] = &[
         color: [1.0, 0.85, 0.56, 1.0],
         speed: 1.0,
         blend: BlendMode::Add, audio_reactive: false,
-        blurb: "Dual warm gold and cyan light filaments tracing a dark recessed frame perimeter.",
+        blurb: "Two warm gold lights running round a dark frame. For the edge of a panel, a cove or a ceiling.",
     },
     Look {
         name: "Water caustics",
@@ -208,7 +333,7 @@ pub const LOOKS: &[Look] = &[
         color: WHITE,
         speed: 1.0,
         blend: BlendMode::Normal, audio_reactive: false,
-        blurb: "Graphic-novel ink & halftone midnight subway arch bursting with cyan-and-magenta energy.",
+        blurb: "An astronaut bursting through a neon frame in ink and halftone, a band of light sweeping past. For a tall wall or a door.",
     },
     Look {
         name: "Paper-cut forest",
@@ -299,11 +424,27 @@ pub const LOOKS: &[Look] = &[
         blurb: "Flowing indigo ripples that pause beside an amber dot to trigger an upward motion aftereffect.",
     },
     Look {
+        name: "Wheels that turn",
+        kind: GeneratorKind::WheelsThatTurn,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "Still wheels that seem to turn until you look straight at them. Film it: the film stands still.",
+    },
+    Look {
+        name: "Colours you made up",
+        kind: GeneratorKind::ColoursYouMadeUp,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "Stare at the dot. Then a grey picture turns to colour that is not there. For a plain pale wall.",
+    },
+    Look {
         name: "Edge chase",
         kind: GeneratorKind::EdgeChase,
         color: SIGNAL,
         speed: 1.0,
-        blend: BlendMode::Add, audio_reactive: false,
+        blend: BlendMode::Add, audio_reactive: true,
         blurb: "A light running round the edge of a box, a door or a screen.",
     },
     Look {
@@ -311,7 +452,7 @@ pub const LOOKS: &[Look] = &[
         kind: GeneratorKind::Outline,
         color: [1.0, 0.2, 0.75, 1.0],
         speed: 1.0,
-        blend: BlendMode::Add, audio_reactive: false,
+        blend: BlendMode::Add, audio_reactive: true,
         blurb: "A breathing neon border. Map one surface per object.",
     },
     Look {
@@ -319,8 +460,16 @@ pub const LOOKS: &[Look] = &[
         kind: GeneratorKind::Scan,
         color: [0.3, 0.85, 1.0, 1.0],
         speed: 1.0,
-        blend: BlendMode::Screen, audio_reactive: false,
+        blend: BlendMode::Screen, audio_reactive: true,
         blurb: "A light bar sweeping across, then down. Good on a façade.",
+    },
+    Look {
+        name: "Somebody's in there",
+        kind: GeneratorKind::SomebodysInThere,
+        color: LAMP,
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "Warm light leaking out all round a closed door, and feet going past under it. With music, a party. Put it on a door's surface.",
     },
     Look {
         name: "Breathing bricks",
@@ -343,7 +492,7 @@ pub const LOOKS: &[Look] = &[
         kind: GeneratorKind::Blocks,
         color: [0.45, 0.9, 1.0, 1.0],
         speed: 1.0,
-        blend: BlendMode::Normal, audio_reactive: false,
+        blend: BlendMode::Normal, audio_reactive: true,
         blurb: "Blocks falling and stacking up a wall.",
     },
     Look {
@@ -351,7 +500,7 @@ pub const LOOKS: &[Look] = &[
         kind: GeneratorKind::Wireframe,
         color: WHITE,
         speed: 1.0,
-        blend: BlendMode::Add, audio_reactive: false,
+        blend: BlendMode::Add, audio_reactive: true,
         blurb: "A rotating wireframe cube. Best on a flat, square surface.",
     },
     Look {
@@ -367,7 +516,7 @@ pub const LOOKS: &[Look] = &[
         kind: GeneratorKind::BauhausGrid,
         color: WHITE,
         speed: 1.0,
-        blend: BlendMode::Normal, audio_reactive: false,
+        blend: BlendMode::Normal, audio_reactive: true,
         blurb: "Primary-coloured circles, quarter discs and frames turning in a grid. Line the cells up with tiles or panels.",
     },
     Look {
@@ -379,11 +528,19 @@ pub const LOOKS: &[Look] = &[
         blurb: "Warm shafts of light fanning down from above, dust drifting in them. For a tall wall or a stairwell.",
     },
     Look {
+        name: "Window light",
+        kind: GeneratorKind::WindowLight,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: false,
+        blurb: "Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour. For a plain wall where no window is.",
+    },
+    Look {
         name: "CRT phosphor",
         kind: GeneratorKind::CrtPhosphor,
         color: [0.55, 1.0, 0.6, 1.0],
         speed: 1.0,
-        blend: BlendMode::Normal, audio_reactive: false,
+        blend: BlendMode::Normal, audio_reactive: true,
         blurb: "An old green screen with scanlines and a rolling band. Put it on a box, a frame or a monitor-sized panel.",
     },
     Look {
@@ -395,12 +552,20 @@ pub const LOOKS: &[Look] = &[
         blurb: "Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.",
     },
     Look {
+        name: "The lift",
+        kind: GeneratorKind::TheLift,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "A lift whose doors open on somewhere else every time. For a door or a tall panel; a wide one gets a goods lift. Now and then somebody in a hat is already standing there, which may startle.",
+    },
+    Look {
         name: "Rain on glass",
         kind: GeneratorKind::Water,
         color: [0.35, 0.7, 1.0, 1.0],
         speed: 1.0,
         blend: BlendMode::Screen, audio_reactive: false,
-        blurb: "Ripples spreading across the surface.",
+        blurb: "Faint blue rings spreading on the dark, as if rain fell on still water. Calm on a wall or a floor.",
     },
     Look {
         name: "Campfire",
@@ -451,19 +616,27 @@ pub const LOOKS: &[Look] = &[
         blurb: "Luminous tendrils of ink unfurling and sinking slowly through black water.",
     },
     Look {
+        name: "Two birds on a wire",
+        kind: GeneratorKind::TwoBirds,
+        color: [1.0, 0.88, 0.68, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: true,
+        blurb: "Two birds on a wire, far apart at dusk and asleep on each other later. Leave it on all evening. For the top of a panel or a window.",
+    },
+    Look {
         name: "Disco floor",
         kind: GeneratorKind::Disco,
         color: [1.0, 0.3, 0.8, 1.0],
         speed: 1.0,
         blend: BlendMode::Normal, audio_reactive: true,
-        blurb: "Tiles flashing on the beat, two per second.",
+        blurb: "Coloured tiles that change twice a second, or on the beat of the song that plays.",
     },
     Look {
         name: "Kaleido",
         kind: GeneratorKind::Kaleidoscope,
         color: [0.7, 0.5, 1.0, 1.0],
         speed: 0.8,
-        blend: BlendMode::Screen, audio_reactive: false,
+        blend: BlendMode::Screen, audio_reactive: true,
         blurb: "A turning kaleidoscope. Centre it on a round surface.",
     },
     Look {
@@ -474,8 +647,25 @@ pub const LOOKS: &[Look] = &[
         blend: BlendMode::Add, audio_reactive: true,
         blurb: "Laser ribbons tracing turning Lissajous figures over a fan of rays that flares on the beat when it moves with the music.",
     },
+    Look {
+        name: "Mirror ball spots",
+        kind: GeneratorKind::MirrorBallSpots,
+        color: [1.0, 0.86, 0.66, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "What a turning mirror ball throws: soft spots of warm light sweeping slowly over a wall or a door.",
+    },
+    Look {
+        name: "The door is a loudspeaker",
+        kind: GeneratorKind::LoudspeakerDoor,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: true,
+        blurb: "The door turns into a stack of speakers and the cones move with the bass. For a door or a cupboard front.",
+    },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, audio_reactive: false, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
     Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, audio_reactive: false, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
+    Look { name: "Written in the steam", kind: GeneratorKind::WrittenInTheSteam, color: [0.86, 0.95, 1.0, 1.0], speed: 1.0, blend: BlendMode::Normal, audio_reactive: false, blurb: "A finger nobody has draws a heart, a smile and a flower on fogged glass. For a mirror, a window or a door." },
     Look {
         name: "Cherry blossoms",
         kind: GeneratorKind::CherryDrift,
@@ -525,6 +715,23 @@ pub fn find(name: &str) -> Option<&'static Look> {
         .find(|l| l.name.eq_ignore_ascii_case(name.trim()))
 }
 
+/// Twelve of the best, a few of every sort, for whoever opens the library and has not chosen
+/// yet: what a room can do, before the whole shelf.
+pub const BEST: [&str; 12] = [
+    "Kintsugi moon",
+    "Neon outline",
+    "Window light",
+    "Infinite shaft",
+    "Somebody's in there",
+    "Northern lights",
+    "Laser lissajous",
+    "Lantern attic village",
+    "Bauhaus grid",
+    "Candlelight",
+    "Paper-cut forest",
+    "Sky lanterns",
+];
+
 /// The looks shown on the welcome screen: flagship scenes, illusions, and classics.
 pub const FEATURED: [&str; 8] = [
     "Astrolabe vault",
@@ -539,84 +746,5 @@ pub const FEATURED: [&str; 8] = [
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::project::demo_project;
-
-    #[test]
-    fn looks_are_unique_named_and_cover_every_new_generator() {
-        let mut names: Vec<_> = LOOKS.iter().map(|l| l.name.to_lowercase()).collect();
-        names.sort();
-        names.dedup();
-        assert_eq!(names.len(), LOOKS.len(), "names are unique");
-        for kind in GeneratorKind::ALL {
-            if kind.category() != GeneratorCategory::Classic {
-                assert!(LOOKS.iter().any(|l| l.kind == kind), "{kind:?} has a look");
-            }
-        }
-        for l in LOOKS {
-            assert!(
-                l.speed > 0.0
-                    && !l.blurb.is_empty()
-                    && l.color.iter().all(|c| (0.0..=1.0).contains(c))
-            );
-        }
-        for name in FEATURED {
-            assert!(find(name).is_some(), "{name} is a look");
-        }
-        assert_eq!(find("  campFIRE ").unwrap().kind, GeneratorKind::Fire);
-        assert!(find("nope").is_none());
-        assert_eq!(
-            find("Wire cube").unwrap().category(),
-            GeneratorCategory::Facade
-        );
-    }
-
-    #[test]
-    fn the_party_looks_place_generators_that_move_with_the_music() {
-        let dancing: Vec<&str> = LOOKS
-            .iter()
-            .filter(|l| l.audio_reactive)
-            .map(|l| l.name)
-            .collect();
-        assert_eq!(dancing, vec!["Disco floor", "Laser lissajous", "Plasma"]);
-        let mut p = demo_project();
-        assert!(find("Plasma").unwrap().apply(&mut p, "wall-left"));
-        assert!(find("Campfire").unwrap().apply(&mut p, "wall-right"));
-        let reactive = |id: &str| match &p.source(id).unwrap().kind {
-            SourceKind::Generator { audio_reactive, .. } => *audio_reactive,
-            other => panic!("{other:?}"),
-        };
-        assert!(reactive("look-plasma"));
-        assert!(!reactive("look-campfire"), "a still look stays still");
-    }
-
-    #[test]
-    fn applying_a_look_points_the_surface_at_it_and_is_idempotent() {
-        let mut p = demo_project();
-        let look = find("Campfire").unwrap();
-        let before = p.sources.len();
-        assert!(look.apply(&mut p, "wall-left"));
-        let s = p.surface("wall-left").unwrap();
-        assert_eq!(s.source, "look-campfire");
-        assert_eq!(s.blend_mode, BlendMode::Add);
-        assert_eq!(p.sources.len(), before + 1);
-        let once = p.clone();
-        assert!(look.apply(&mut p, "wall-left"));
-        assert_eq!(p, once, "applying twice changes nothing");
-        assert!(look.apply(&mut p, "wall-right"));
-        assert_eq!(p.sources.len(), before + 1, "the source is shared");
-        assert!(!look.apply(&mut p, "missing"));
-        assert!(p
-            .validate()
-            .iter()
-            .all(|i| !i.to_string().contains("look-campfire")));
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn the_docs_count_the_looks_right() {
-    // README, the manual and the website say "fifty-seven"; change them together with this list.
-    assert_eq!(LOOKS.len(), 57);
-}
+#[path = "looks_tests.rs"]
+mod tests;

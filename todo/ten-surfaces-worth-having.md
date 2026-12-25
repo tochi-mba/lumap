@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/scan/data.rs]
-depends: [one-solve-for-the-whole-room, object-tree]
+depends: [one-solve-for-the-whole-room, object-tree, surfaces-in-true-perspective]
 added: 2026-12-15
 ---
-
 A plain part of a wall counts as a full surface and its worth decides; the hand-made shows do use
 them.
 
@@ -41,7 +40,7 @@ How:
    feel. They are my starting guesses.
 Files: new `crates/lumap-vision/src/room_model/choose.rs`; `find/mod.rs` keeps its order when
 there is no model; `crates/lumap-session/src/scan/data.rs`.
-Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room`, `surfaces-in-true-perspective`;
+Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room` (done), `surfaces-in-true-perspective`;
 the object stage's kinds. Gives `the-room-appears-already-mapped` its list.
 Risk and fallback: it hides the one thing the user wanted. So "More found (7)" is always on the
 screen with outlines, and a tap on any place in the photo offers the best face there, chosen or
@@ -66,6 +65,40 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): the finder is crates/lumap-vision/src/find/mod.rs; what a
+scan found is kept in crates/lumap-session/src/scan/data.rs; the finish sheet that lists it is
+crates/lumap-app/src/editor/panels/scan/mapped.rs (*Use these N*, "Left out: ...", "Press a name,
+or the thing in the picture, to leave it out or use it.") over
+crates/lumap-session/src/scan/map_room.rs (`places`, `place_at`, `map_room`); its UI tests are
+crates/lumap-app/src/editor/ui_tests/map_room_tests.rs. The hand-over note on
+`the-finder-sees-every-face` says a new finder with a worth table (find/worth.rs) is on a local
+branch and "closes with it when merged: ... ten-surfaces-worth-having", and its later note says
+"keep ten-surfaces-worth-having". Read both notes before starting: part of this may already be
+written there. `one-model-of-the-room` is no longer on the list.
+
+UI/UX: the person sees this on the finish sheet after a scan.
+- The chosen ten are the list; the rest are under one line, **More found (7)**, always on screen,
+  which opens to the same kind of rows. A tap on any place in the photo offers the best face
+  there, chosen or not.
+- No scores, grades or percentages on screen. A face that was left out says why in a few plain
+  words when pointed at: "Too small to light", "Too slanted", "Almost the whole picture", "Mostly
+  the edge of the projector's light".
+- Whole or parts: the row for a door offers **Split** into its panels and panels offer **Join**;
+  one tap each, one undo step each.
+- Empty: "lumap found nothing worth lighting here." with what to try: "Turn the room light down
+  and scan again" and *Draw a surface myself*.
+- Every row has a spoken name ("Door, on"), is reachable by Tab and toggled with Space or Enter;
+  chosen and left out differ by a tick and the word, not by colour alone.
+- The phone remote shows the same list if it shows the finish sheet today; if not, leave it.
+- Never during a live show: the finish sheet is an editor screen.
+- Guide: docs/rig/scan.md and docs/design/picking-surfaces.md; CHANGELOG line.
+
+Done looks like, added: a UI test on a synthetic messy room reads at most ten chosen rows and
+"More found (N)", opens it, turns one on by name, and one Undo takes it back.
+
+Size: one change for the choosing (pure, on the bench) and the *More found* line. Split and Join
+belong to `the-room-appears-already-mapped`.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -75,6 +108,8 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-ten-surfaces-worth-having.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs surfaces-in-true-perspective; added to depends.

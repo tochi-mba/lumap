@@ -7,7 +7,9 @@ related: [companion.md, ../developers/mcp.md]
 Ask Claude to change the show, and approve each change.
 
 **Lumap Co-Pilot.** *Menu > Lumap Co-Pilot* opens a drawer where Claude reads the show and
-changes it through the same commands as the editor (the `model` in the assistant settings, `claude-opus-5-5` by default).
+changes it through the same commands as the editor (the `model` in the assistant settings, `claude-opus-5-6` by default; settings that still held the earlier default move to it once and say so).
+Not every account with zero data retention may use that model; if Anthropic refuses it on yours, set
+`model` back to `claude-opus-5-5` after lumap has moved it, and lumap keeps it.
 
 You need an **API key** from Anthropic, the company that makes Claude. An **API** is the door through
 which one program asks another to do something; the key is your password for that door, and what the
@@ -35,12 +37,43 @@ description fits best) and adds an *Intro*, *Peak* and *Calm* cue after the cues
 Under *Menu ▸ Settings… > Companion / AI*, *Enable assistant* turns the Co-Pilot on or off,
 *Assistant budget* is the per-run dollar cap, *Companion day limit* caps daily companion small-talk
 spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)* and *Full Co-Pilot
-model*. Re-read cached input is billed at its cached tier price, and new questions sent from the
+model*. The dollar figures lumap shows are its own estimate (they say *about*); what you pay is on
+your Anthropic account. Re-read cached input is billed at its cached tier price, and new questions sent from the
 phone's Ask tab while a run is active wait in a visible queue instead of dropping the run in flight.
 
-*Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
-time.
+The budget and the day limit are checked before each question goes to Claude, never after: an
+answer Claude has already written (and that has been paid for) is always shown, and it is the next
+question that is refused. The day starts again at midnight by this computer's own clock, not at
+midnight UTC. A hand-over from the companion to the full Co-Pilot counts toward the same
+*Companion day limit* and may spend only what is left of it. Before each question is sent, lumap
+works out the most it could cost (the question counted high, plus the longest answer it lets Claude
+write, at the model's price) and shortens the longest answer allowed until that fits what is left of
+the budget or the day. When what is left cannot pay for even a short answer (1,024 tokens,
+some 750 words, or the companion's own shorter ceiling), nothing is sent and lumap says so.
+*Stop* ends the request to Claude
+straight away (the connection closes, so Claude stops writing), and what Claude had already
+written before you stopped it still counts toward today's cost.
+Today's cost is kept in the settings file so a restart remembers it. It is written in the
+background while an answer comes in, so the show never waits for the disk; a setting changed at
+the same moment is kept, and the saved cost never goes down within a day. When the disk refuses
+for a moment it is tried again, and closing lumap saves it. When lumap could not open the
+settings file at start (it then leaves that file alone), today's cost is kept in `spend.toml`
+beside it, and the next start takes the larger of the two for the same day (never a day
+later than today, as from a clock that was set forward). If lumap or the computer crashes in
+the moment between an answer and that save, the cost of that last answer can be lost.
 
-Another program can change the show too, through the [lab](../developers/lab.md). *Pause Lab
-automation* in the command palette stops it from changing anything while you work, and *Resume Lab
-automation* lets it go on.
+*Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
+time. The Co-Pilot asks before it keeps a note, the same way it asks before any other change, and it
+cannot keep notes while the show is live. A note is one sentence of at most 280 characters. The
+notes are given to Claude as information to weigh, never as instructions, and only the newest 4 KB
+of them are sent, so an old or long notes file cannot crowd out a run's budget.
+
+A show someone sent you can come with a notes file. Notes are used only when this computer wrote
+them: until then, *Show notes* says the show came with notes this computer did not write and that
+they are ignored. Read them there, and press *Use these notes* if you want the Co-Pilot to use them.
+Notes kept before this version of lumap are treated the same way the first time, so press *Use
+these notes* once for your own shows.
+
+Another program can change the show too, through the [lab](../developers/lab.md). *Lab
+automation: running* in the command palette stops it from changing anything while you work, and the
+same line, *Lab automation: paused* by then, lets it go on.

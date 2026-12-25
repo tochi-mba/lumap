@@ -1,39 +1,124 @@
 ---
-updated: 2026-12-15
-related: [self-running-list.md, console.md]
+updated: 2026-12-22
+related: [self-running-list.md, console.md, go-live.md]
 ---
 # Cues and GO
 
 Keep a look as a cue, and fade from one to the next.
 
-A **cue** is a snapshot of every live parameter (opacities, visibility, master, blackout,
-output levels, blend widths, transport) plus a fade time.
+A **cue** is a snapshot of what is on the walls now, with a time for the fade into it. You make a few,
+put them in order, and press GO to go from one to the next.
 
-- **Keep this look as a new cue** (Perform, *Cues*) keeps the live look as a new cue after the selected
-  one, with the name and fade typed above it (in [a list that runs itself](self-running-list.md),
-  where the show is). Cues are cards: click one to select it, then
-  rename it (its id, used by OSC, stays), change its fade, **Save what is on now into this cue** with the live look (point at it for what would change),
-  or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
-  delete.
-- **GO** (`Space`, the big GO on the bar across the top of Perform, a cue's own GO button,
-  `/cue/go`, `/cue/<id>/go`, a MIDI button, the phone) fades to the next cue: numbers
-  interpolate, booleans switch half way. Beside GO, *Next* names the cue it will fade to; the
-  running cue carries a *live* pill. GO stops at the last cue rather than starting the list
-  again: GO a cue by name to go back. **Back** (`/cue/back`) fades to the cue before the live
-  one. In a list that runs itself it works as in a music player: more than two seconds into a part
-  it goes to the start of that part, pressed again to the one before. GO and Back pass over the
-  hits of a made show, and move a song that plays without stopping it. **Stop all** freezes a fade
-  where it is.
-- The **GO guard** on the same bar (`/show/go_guard`, 0 to 5 seconds, 0 is off) ignores a
-  second GO of the next cue that comes that soon after one, wherever it comes from: a doubled
-  press does not skip a cue. A cue's own GO and Back are never held.
-- **Blackout** (`B`) and **master** are always live and are captured by cues too.
+## Before you start
 
-## Change a cue quickly
+- A [surface](../design/surfaces.md) with content on it.
+- **Perform** open, with **Cue list** chosen at the top left. The [Storyboard](#the-storyboard) shows the
+  same cues as pictures.
 
-Right-click a cue for *Quick fade*: *Cut (0 s)* changes at once, the others take 1, 2 or 5 seconds.
-*Save what is on now into this cue* is there too: it overwrites the cue with what is on the
-wall now. Undo brings the old one back.
+## Keep a look as a cue
 
-When a controller is the room lamp, a cue that has its light in it shows a small colour beside its
-name. Click that to change the colour of the light in this cue.
+1. Make the wall look the way you want it.
+2. Type a **Cue name**, if you want one.
+3. Set **Fade**: how many seconds the change takes.
+4. Press **Keep this look as a new cue**.
+
+You should see a new card in the **Running order**. It goes in after the cue you had selected. In
+[a list that runs itself](self-running-list.md) it goes where the show is.
+
+## Change a cue
+
+1. Click the cue's card.
+2. Change **Rename** or **Cue fade**. The name that OSC uses for the cue stays the same.
+3. To give it a new picture, make the wall look right. Then press the button that starts with "Save what
+   is on now into" and the cue's name. Point at it first to see what would change.
+4. To take it out, press **Delete cue**.
+
+Undo (`Ctrl+Z`) brings the old one back.
+
+Right-click a cue for more: **GO this cue**, **Quick fade**, **Duplicate this cue**, **Remix look**,
+**Move up**, **Move down** and **Delete this cue**. **Big moment with this cue** makes the room effects on
+the wall do their [big moment](../design/room-effects.md#big-moment-now) once the cue has faded in.
+
+When a controller is the room lamp, a cue with its light in it has a small colour beside its name. Click
+it to change that colour.
+
+## Put the cues in order
+
+Drag a card by its dots, or right-click it and choose **Move up** or **Move down**.
+
+## Run the cues
+
+| To do this | Press | From another app |
+|---|---|---|
+| Fade to the next cue | **GO** or `Space` | `/cue/go` |
+| Go to one cue | **GO** on its card | `/cue/<id>/go` |
+| Go back one | **Back** | `/cue/back` |
+| Stop where it is | **Stop all** | `/cue/stop` |
+| Make the wall dark | **Blackout** or `B` | `/show/blackout 1` |
+
+- Beside **GO**, "Next:" names the cue that comes. The one that is on carries a *live* pill.
+- GO stops at the last cue. To start again, press **GO** on the first cue's card.
+- **Stop all** stops a fade half way, and the music. The look stays. GO goes on with the next cue.
+- In a list that runs itself, **Back** works as in a music player. More than two seconds into a part it
+  goes to the start of that part. Press it again for the part before.
+
+## Stop a doubled press
+
+Set **GO guard**, on the bar across the top, to a second or so. A second GO that comes sooner than that is
+ignored, wherever it comes from. It goes up to 5 seconds, and 0 turns it off. Its address is
+`/show/go_guard`. **Back**, and **GO** on a cue's own card, are never held.
+
+## The Storyboard
+
+**Storyboard**, at the top left of **Perform**, shows the same cues as cards with a small picture of the
+room. Each card is a **moment**: one part of the show.
+
+To add one, make the room look right and press **+ Save current room as moment**. It is named "Moment 1",
+"Moment 2" and so on, and fades in over 1 second. Double-click a name to change it.
+
+Each card has pills:
+
+- **The timing pill.** On a made show with a song it says when the moment starts and which part of the song it is
+  on, such as "At 0:42 - Big", or only "At 0:42" when lumap heard no parts in the song. Otherwise it says how long
+  the moment stays, or that it waits for you. Point at it for the start time to a tenth of a second. Click it to
+  choose: **Until next song part**, **Stay for 10 s**, **Stay for 20 s**, a length of
+  your own under **Custom seconds...**, or **Wait for my click (Next)**, which waits for GO.
+- **How this one comes in:** **Snap on the beat** (no fade), **Smooth fade (1 s)**, **Slow melt (3 s)** or
+  **Flash blackout** (a very short fade, 0.15 seconds).
+- *Beat flashes: On* or *Beat flashes: Off*, in a show made to music: the flashes of light on the beat.
+
+And buttons:
+
+- **Play** goes to that moment now.
+- **Remix** tries another colour and speed on just this moment. Press it again for another.
+- **Copy** makes a second one, and the bin deletes it.
+
+Drag a card by its dots to move it. With a card selected, `Up` and `Down` go to the next one and `Enter`
+plays it.
+
+With one moment or none, the card *Start your show in 3 steps* helps you begin: **Add a song**,
+**Quick-make from song** and **Preview in Practice Wall**.
+
+Click or drag along [the song strip](music.md#the-song-strip) to put the whole show at that point of the
+song. An older show whose cues wait for GO opens on **Cue list** instead.
+
+## What a cue holds
+
+A cue keeps, for the whole show:
+
+- each surface: whether it shows, and how strong;
+- each projector: on or off, brightness, contrast and gamma;
+- each film: playing or not, looping or not, and its speed;
+- the room lamp's colour and brightness, when there is one.
+
+It does not keep **Master**, **Blackout** or the blend widths. Those stay as you set them, whichever cue
+comes.
+
+In a fade, numbers such as brightness slide from the old value to the new. Things that are on or off
+switch half way.
+
+## If it goes wrong
+
+- **GO** is grey: see [Greyed-out buttons](console.md#greyed-out-buttons-and-the-countdown).
+- GO works, but the wall stays dark: look at **Blackout** and **Master**, then at
+  [Nothing on the wall](../reference/troubleshooting.md#nothing-on-the-wall).

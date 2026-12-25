@@ -8,7 +8,7 @@
 use super::canvas::{cover, off_line, smoothstep, Canvas};
 use super::{hash, value_noise};
 use crate::Frame;
-use lumap_core::project::GeneratorKind;
+use lumap_core::project::{GeneratorKind, DISCO_BEATS_PER_SECOND};
 use std::f64::consts::{PI, TAU};
 
 /// How many blocks wide the stack of blocks is, and how many high it can grow.
@@ -279,8 +279,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             })
         }
         GeneratorKind::Disco => {
-            let beat = (t * 2.0).floor() as i64;
-            let fade = 1.0 - (t * 2.0).rem_euclid(1.0) * 0.5;
+            let beats = t * DISCO_BEATS_PER_SECOND;
+            let beat = beats.floor() as i64;
+            let fade = 1.0 - beats.rem_euclid(1.0) * 0.5;
             c.shade(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
                 let (gu, gv) = (u * 8.0, v * 8.0);
@@ -365,6 +366,7 @@ mod tests {
             let elsewhere = super::super::architectural::render(kind, 1.0, c, [1.0; 4], quiet)
                 .or_else(|| super::super::hearth::render(kind, 1.0, c, [1.0; 4], quiet))
                 .or_else(|| super::super::seasonal::render(kind, 1.0, c, [1.0; 4], quiet))
+                .or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))
                 .is_some();
             assert_eq!(
                 drawn.is_some(),
@@ -551,7 +553,9 @@ fn render_look_previews() {
                 }
             }
         }
-        let name = kind.label().to_lowercase().replace(' ', "-");
+        // By the kind as the project file spells it ("edge_chase"), whatever it is called.
+        let name = serde_json::to_value(kind).unwrap();
+        let name = name.as_str().unwrap().replace('_', "-");
         img.save(out.join(format!("{name}.png"))).unwrap();
     }
 }

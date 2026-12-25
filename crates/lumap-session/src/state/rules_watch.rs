@@ -47,7 +47,16 @@ pub struct Watches {
     pub(super) last_music: (bool, String),
     prev_clock_mod: Option<i64>,
     last_hour: Option<f64>,
+    /// Since when a rule waits for the Wi-Fi and the computer has not said how it is.
+    wifi_unknown: Option<f64>,
+    /// That has lasted: `Wi-Fi lost` cannot fire.
+    pub(super) wifi_blind: bool,
+    /// What was wrong with the room's file at the start (`ambient_room.rs`).
+    pub(super) room_note: Option<String>,
 }
+
+/// The computer may take this long to say how its Wi-Fi is.
+const WIFI_SAYS_BY: f64 = 60.0;
 
 impl Editor {
     /// Current room snapshot evaluated against `IF` conditions and `run_during_show`.
@@ -331,6 +340,12 @@ impl Editor {
             Phone::Unknown | Phone::NotLinked => None,
         };
         let wifi = reading.wifi.as_ref().map(|w| w.connected);
+        let watch = &mut self.rules.watch;
+        if wifi.is_some() {
+            watch.wifi_unknown = None;
+        }
+        watch.wifi_blind =
+            wifi.is_none() && now_s - *watch.wifi_unknown.get_or_insert(now_s) >= WIFI_SAYS_BY;
         let first_battery = self.rules.watch.last_battery.is_none();
         self.rules.watch.last_battery = laptop.or(phone);
         let events = [
@@ -487,6 +502,8 @@ impl Editor {
     }
 
     /// Ends rule `rule_id`'s active hold and restores its prior values where nobody changed them since.
+    /// What it puts back is one named undo step when that changes the saved show, as the rule's
+    /// own change was (see `rule_steps.rs`).
     pub fn end_rule_hold(&mut self, rule_id: &str, now_s: f64) -> bool {
         self.sync_held_from_project_once();
         let restore = self.rules.held.end_rule(rule_id);
@@ -494,6 +511,21 @@ impl Editor {
             self.persist_held();
             return false;
         }
+        let name = self
+            .project
+            .rules
+            .iter()
+            .find(|r| r.id == rule_id)
+            .map_or_else(|| rule_id.to_string(), |r| r.name.clone());
+        self.as_automation(
+            rule_id,
+            || super::rule_steps::automation_end_step_name(&name),
+            |e| e.put_back_held(restore, now_s),
+        );
+        true
+    }
+
+    fn put_back_held(&mut self, restore: Vec<(HeldTarget, HeldValue, HeldValue)>, now_s: f64) {
         let was = std::mem::replace(&mut self.rules.dispatching, true);
         let mut notes = Vec::new();
         for (target, before, expected) in restore {
@@ -514,7 +546,8 @@ impl Editor {
                     self.rule_command(Command::ShowAmbient { on: value }, now_s, &mut notes);
                 }
                 (HeldTarget::LampMode, HeldValue::LampMode { mode }) => {
-                    self.game_settings(|g| g.lightbar.lamp_mode = mode);
+                    let mode = ParamValue::Text(mode.slug().to_string());
+                    self.rule_param("/lightbar/mode".into(), mode, now_s, &mut notes);
                 }
                 (HeldTarget::StylePack, HeldValue::StylePack { pack }) => {
                     let val = pack.map_or_else(String::new, |p| p.name().to_string());
@@ -562,7 +595,6 @@ impl Editor {
         }
         self.rules.dispatching = was;
         self.persist_held();
-        true
     }
 
     pub(super) fn end_rules_for_event(&mut self, event: &RuleEvent, now_s: f64) {

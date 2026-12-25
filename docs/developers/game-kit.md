@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-15
-related: [unity.md, ../interactive/game-mode.md]
+updated: 2026-12-22
+related: [unity.md, ../interactive/game-mode.md, film-kit.md]
 ---
 # The game kit
 
@@ -9,12 +9,16 @@ Make a game in Unity, Godot or another engine that plays on the room.
 For people making their own game (Unity, Godot or another engine) that plays on the room's
 mapped surfaces. Everything is under **Interactive -> Game Mode -> For game developers**.
 
+Making a film for the room instead? **Export Film & Story Kit...**, beside the game kit's button,
+writes the same surfaces, roles and room features for Blender and video editors: see
+[The film kit](film-kit.md).
+
 ## Export Complete Game Kit...
 
 The button opens a dialog:
 
 - **Packs**: *Baked warps for every projector*, *Unity Built-in pipeline*, *Unity URP*,
-  *Unity HDRP*, *Godot 4*. All are ticked to start with. **URP** and **HDRP** are Unity's two newer ways
+  *Unity HDRP*, *Godot 4*, *TouchDesigner*. All are ticked to start with. **URP** and **HDRP** are Unity's two newer ways
   of drawing a scene; you chose one, or the built-in one, when you made the Unity project.
 - **Surface roles**: a *Role of \<surface>* menu for each surface. *Auto (...)* keeps the role
   the surface's name suggests (a surface called `door-left` is a door); any other choice is kept
@@ -27,11 +31,11 @@ The button opens a dialog:
 | `stage.json` | The room for a game, version 2 (below). |
 | `stage_template.png` | Every surface to scale, to line a scene up on. |
 | `baked_warp.json`, `warp_<projector>.png`, `blend_<projector>.png` | Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running. |
-| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapSpout` (gives the picture and its name to KlakSpout's sender), `LumapInput` (keys and buttons with either of Unity's input systems), `LumapWarpOutput` (the baked warp on a camera of its own), `LumapVisionOsc` (camera, players and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
+| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapSpout` (gives the picture and its name to KlakSpout's sender), `LumapInput` (keys and buttons with either of Unity's input systems), `LumapWarpOutput` (the baked warp on a camera of its own), `LumapVisionOsc` (camera, players and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapSpatialAudio` (maps stage coordinates onto calibrated audio speakers), `LumapRoomBreaker`. |
 | `unity/builtin`, `unity/urp`, `unity/hdrp` | The baked warp shader for each pipeline. |
 | `godot/` | `lumap_stage.gd`, `lumap_osc.gd`, `lumap_audio.gd`, and `lumap_baked_warp.gdshader`. |
-| `unreal/` | `LumapStageAdapter.h` (C++ struct helper for `layout_profile` and `spatial_audio`). |
-| `unity/*.cs` | Also includes `LumapSpatialAudio.cs` (maps stage coordinates onto calibrated audio speakers). |
+| `touchdesigner/` | `lumap_touchdesigner.py`, a script that builds the network in TouchDesigner and knows this kit's folder: see [TouchDesigner, step by step](touchdesigner.md). |
+| `unreal/` | `LumapStageAdapter.h` (a C++ struct for `layout_profile` and `spatial_audio`). It comes with any Unity or Godot pack. |
 | `README.md` | What is in the kit, for this room: canvas size, Spout name, ports, each surface's role. |
 
 From the command line: `lumap export-stage <show> --out <folder> --complete`.
@@ -78,11 +82,12 @@ walls, or multi-projector wrap-around rooms without hardcoding surface IDs:
   solves 1..N viewport panes respecting `playable_bounds` and `min_aspect`; query helpers
   `get_primary_surface`, `get_surfaces_left_to_right`, `find_by_role_or_fallback`,
   `get_best_hud_position`, and `generate_ledge_colliders` provide safe single-wall fallbacks.
-- **Engine starter helpers (`lumap_core::game`):** Unity (`GetPrimarySurface()`,
+- **The same helpers for an engine:** the kit's scripts do not have them yet. `lumap_core::game` holds
+  their text to paste into your own script: `unity_adaptive_stage_helper()` for Unity (`GetPrimarySurface()`,
   `GetSurfacesLeftToRight()`, `FindByRoleOrFallback()`, `GetBestHudPosition()`,
-  `GenerateLedgeColliders()`), Godot 4 (`get_primary_surface()`, `get_surfaces_left_to_right()`,
-  `find_by_role_or_fallback()`, `get_best_hud_position()`, `generate_ledge_colliders()`), and Unreal
-  (`LumapStageAdapter.h`).
+  `GenerateLedgeColliders()`) and `godot_adaptive_stage_helper()` for Godot 4 (`get_primary_surface()`, `get_surfaces_left_to_right()`,
+  `find_by_role_or_fallback()`, `get_best_hud_position()`, `generate_ledge_colliders()`). For Unreal the
+  kit has only the struct in `LumapStageAdapter.h`.
 - **Synthetic room simulator fixtures:** `bundled_room_fixtures()` provides
   `single-wall-bedroom.stage.json`, `l-corner-desk.stage.json`, `wall-door-and-shelf.stage.json`,
   and `wide-dual-projector.stage.json` for testing room adaptation without owning multiple rooms.

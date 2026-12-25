@@ -72,33 +72,41 @@ impl StartWithComputer for SystemList {
         let Some(script) = script(self.0, Change::Read) else {
             return Ok(None);
         };
-        let out = run(&script)?;
+        let out = run(&script, None)?;
         let value = out.trim();
         Ok((!value.is_empty()).then(|| value.to_string()))
     }
 
     fn write(&self, command: Option<&str>) -> Result<(), String> {
-        let change = command.map_or(Change::Remove, Change::Set);
+        let change = if command.is_some() {
+            Change::Set
+        } else {
+            Change::Remove
+        };
         let script = script(self.0, change)
             .ok_or_else(|| "lumap cannot start with the computer on this system yet".to_string())?;
-        run(&script).map(|_| ())
+        run(&script, command).map(|_| ())
     }
 }
 
 /// What to do to the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Change<'a> {
+enum Change {
     Read,
-    Set(&'a str),
+    /// Writes the command [`run`] is given.
+    Set,
     Remove,
 }
 
+/// The environment variable the command being written reaches PowerShell through.
+const VALUE_VAR: &str = "LUMAP_START_COMMAND";
+
 /// The PowerShell that does `change` on Windows; `None` elsewhere.
 ///
-/// It holds no double quote, so it passes as one argument however the command line is quoted;
-/// a double quote in the value is made from `[char]34`, and a single quote is doubled, which
-/// is how a single-quoted PowerShell string holds one.
-fn script(system: System, change: Change<'_>) -> Option<String> {
+/// The command being written is never part of the script: PowerShell reads it from
+/// [`VALUE_VAR`], so no character in a program or show path (a quote of any kind, a `$`, a
+/// semicolon) can become code.
+fn script(system: System, change: Change) -> Option<String> {
     if system != System::Windows {
         return None;
     }
@@ -110,23 +118,21 @@ fn script(system: System, change: Change<'_>) -> Option<String> {
         Change::Remove => {
             format!("Remove-ItemProperty {target} -ErrorAction SilentlyContinue; exit 0")
         }
-        Change::Set(value) => {
-            let parts: Vec<String> = value
-                .split('"')
-                .map(|part| format!("'{}'", part.replace('\'', "''")))
-                .collect();
-            format!(
-                "$ErrorActionPreference = 'Stop'; New-Item -Path '{RUN_KEY}' -Force | Out-Null; \
-                 Set-ItemProperty {target} -Value ({})",
-                parts.join(" + [char]34 + ")
-            )
-        }
+        Change::Set => format!(
+            "$ErrorActionPreference = 'Stop'; New-Item -Path '{RUN_KEY}' -Force | Out-Null; \
+             Set-ItemProperty {target} -Value $env:{VALUE_VAR}"
+        ),
     })
 }
 
-/// Runs `script` and returns what it printed, or what went wrong.
-fn run(script: &str) -> Result<String, String> {
-    let out = super::background("powershell")
+/// Runs `script` with `value` in [`VALUE_VAR`] when there is one, and returns what it
+/// printed, or what went wrong.
+fn run(script: &str, value: Option<&str>) -> Result<String, String> {
+    let mut command = super::background("powershell");
+    if let Some(value) = value {
+        command.env(VALUE_VAR, value);
+    }
+    let out = command
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .stdin(Stdio::null())
         .output()
@@ -165,16 +171,13 @@ mod tests {
 
     #[test]
     fn windows_writes_its_run_key_and_other_systems_have_no_script() {
-        let line = r#""C:\lumap\lumap.exe" show "D:\Bob's room.toml" --start-up"#;
-        let set = script(System::Windows, Change::Set(line)).unwrap();
+        let set = script(System::Windows, Change::Set).unwrap();
         assert!(!set.contains('"'), "{set}");
         assert!(set.contains(r"'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'"));
         assert!(set.contains("-Name 'lumap'"), "{set}");
         assert!(
-            set.ends_with(
-                r"-Value ('' + [char]34 + 'C:\lumap\lumap.exe' + [char]34 + ' show ' + [char]34 + 'D:\Bob''s room.toml' + [char]34 + ' --start-up')"
-            ),
-            "{set}"
+            set.ends_with("-Value $env:LUMAP_START_COMMAND"),
+            "the command reaches PowerShell as data, never as script text: {set}"
         );
         assert!(set.starts_with("$ErrorActionPreference = 'Stop';"));
         let read = script(System::Windows, Change::Read).unwrap();

@@ -345,9 +345,11 @@ fn match_spots_to_blobs(
     cam_move: &Homography,
     reach: f64,
 ) -> Vec<DotMatch> {
+    let expected: Vec<Option<Vec2>> = spots.iter().map(|s| cam_move.map(s.cam)).collect();
+    let tol = offset_tolerance(&expected);
     let mut pairs = Vec::new();
-    for (si, s) in spots.iter().enumerate() {
-        let Some(exp) = cam_move.map(s.cam) else {
+    for (si, exp) in expected.iter().enumerate() {
+        let Some(exp) = *exp else {
             continue;
         };
         for (bi, &(pos, _)) in blobs.iter().enumerate() {
@@ -364,7 +366,7 @@ fn match_spots_to_blobs(
     for &(_, _, delta, _) in &pairs {
         let (mut c, mut sum) = (0usize, Vec2::ZERO);
         for &(_, _, o, _) in &pairs {
-            if delta.distance(o) <= 14.0 {
+            if delta.distance(o) <= tol {
                 c += 1;
                 sum = sum + o;
             }
@@ -397,4 +399,29 @@ fn match_spots_to_blobs(
         }
     }
     out
+}
+
+/// How close two dots' offsets must be to count as one move of the picture: 14 camera pixels,
+/// or a third of the usual distance between neighbouring dots where that is less (not under
+/// 2). With dots closer than 14 pixels apart, a dot paired with its neighbour's blob counted
+/// as the same move as its own, so the move was taken between the two and about half of the
+/// dots were then paired with a neighbour's blob, in rooms where nothing had moved.
+fn offset_tolerance(expected: &[Option<Vec2>]) -> f64 {
+    let pts: Vec<Vec2> = expected.iter().flatten().copied().collect();
+    let mut nearest: Vec<f64> = pts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            pts.iter()
+                .enumerate()
+                .filter(|&(j, _)| j != i)
+                .map(|(_, b)| a.distance(*b))
+                .min_by(f64::total_cmp)
+        })
+        .collect();
+    if nearest.is_empty() {
+        return 14.0;
+    }
+    nearest.sort_by(f64::total_cmp);
+    (nearest[nearest.len() / 2] / 3.0).clamp(2.0, 14.0)
 }

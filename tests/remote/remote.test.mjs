@@ -42,7 +42,15 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
     select(root, 'script').map(el => el.attrs.src),
     [
       '/remote.js',
+      '/remote-live.js',
+      '/remote-link.js',
+      '/remote-invite.js',
+      '/remote-show.js',
       '/remote-companion.js',
+      '/remote-play.js',
+      '/remote-window.js',
+      '/remote-photo.js',
+      '/remote-home.js',
       '/remote-pointer.js',
       '/remote-wall.js',
       '/remote-cast.js',
@@ -54,6 +62,7 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
       '/remote-trackpad.js',
       '/remote-room-walk.js',
       '/remote-crowd.js',
+      '/remote-terms.js',
       '/remote-ask.js',
     ],
   );
@@ -154,7 +163,7 @@ test('a lost link shows a slim banner, waits longer each time, and comes back', 
     await settle();
     assert.equal(h.stream.closed, true);
     assert.equal(h.$('net-banner').hidden, false);
-    assert.equal(h.$('net-banner').textContent, 'Reconnecting...');
+    assert.match(h.$('net-banner').textContent, /^Reconnecting\.\.\./);
     assert.equal(h.$('status').textContent, 'offline');
     let waited = 0;
     while (h.streams.length === open) {
@@ -347,6 +356,8 @@ test('taps go to lumap as the requests it expects', async () => {
   const h = load();
   await h.push('state', showState());
   h.tap(h.$('cues').children[1].children[1]);
+  await settle();
+  await h.clock.advance(400);
   h.tap(h.$('go'));
   h.tap(h.$('thumb-pause'));
   h.tap(h.$('surfaces').children[0].children[0]);
@@ -412,6 +423,17 @@ test('the thumb bar holds what the open tab needs, and blackout wherever a show 
     assert.equal(h.tab(tab).attrs['aria-selected'], 'true');
     assert.equal(h.$('blackout').hidden, tab === 'game', 'a game is played with both thumbs');
   });
+
+  // But whoever finds the wall black can end it from any tab, the game's too.
+  await h.push('patch', { params: { '/show/blackout': true } });
+  TABS.forEach(tab => {
+    h.tap(h.tab(tab));
+    assert.equal(h.$('blackout').hidden, false, `no release on ${tab}`);
+  });
+  h.tap(h.tab('game'));
+  fire(h.$('blackout'), 'pointerdown');
+  await h.clock.advance(600);
+  assert.deepEqual(tapless(h.posts()), [['/api/param', { address: '/show/blackout', value: false }]]);
 });
 
 test('Blackout has to be held', async () => {
@@ -605,8 +627,9 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
   await h.push('state', showState());
   h.tap(h.tab('room'));
   assert.equal(h.$('ambient').textContent, 'Scene comes back in 12 s: now');
-  assert.equal(h.$('ambient-state').textContent, 'idle');
-  assert.equal(h.$('ambient-sound').textContent, 'Ambient sound: On');
+  assert.equal(h.$('ambient-state').textContent, 'off');
+  assert.equal(h.$('ambient-sound').textContent, 'Mute');
+  assert.equal(h.$('ambient-sound').getAttribute('aria-pressed'), 'false', 'it sounds');
   assert.equal(h.$('ambient-sound-level-pct').textContent, '50%');
   assert.equal(h.$('ambient-style-pack').value, 'none');
   assert.equal(h.$('room-dot').hidden, true);
@@ -645,7 +668,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
     ['/api/param', { address: '/lightbar/effect', value: 'candle' }],
     ['/api/param', { address: '/lightbar/mode', value: 'off' }],
     ['/api/param', { address: '/lightbar/mode', value: 'manual' }],
-    ['/api/notify', { topic: 'alert', title: 'Doorbell', body: 'Delivery outside' }],
+    ['/api/notify', { topic: 'alert', title: 'Doorbell', body: 'Delivery outside', written: true }],
   ]);
 
   // The dot on the tab says ambient is on the wall; blackout says why the lamp is dark.
@@ -916,4 +939,43 @@ test('over plain http a silent clip started by the first tap keeps the screen on
   assert.equal(refused.seen.videos.length, 1);
   assert.equal(refused.seen.videos[0].paused, false);
   assert.equal(refused.$('awake').textContent, 'Screen stays on');
+});
+
+test('Put it back asks lumap for the two photos of a bumped projector, on a show link only', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.tap(h.$('put-back'));
+  await settle();
+  assert.deepEqual(tapless(h.posts()), [['/api/put-back', {}]]);
+  assert.equal(h.$('put-back-card').getAttribute('data-roles'), 'full show');
+});
+
+test('a game page sends back the Party\'s over count its event stream gave it', async () => {
+  // Only a guest's or player's stream says it, once, in its first state; a later patch and a
+  // plain /api/state read leave it as it was.
+  const h = load({ search: '?role=game' });
+  await h.push('state', { ...showState({ role: 'game' }), party: 4 });
+  h.tap(h.$('game-launch'));
+  await settle();
+  await h.push('patch', { set: { name: 'Later' } });
+  h.$('game-pad').value = '0.5';
+  fire(h.$('game-pad'), 'input');
+  await settle();
+  const game = h.posts().filter(([url]) => url === '/api/game/input');
+  assert.equal(game.length, 2, JSON.stringify(h.posts()));
+  assert.deepEqual(game.map(([, body]) => body.party), [4, 4]);
+  assert.equal(game[1][1].pointer_x, 0.5);
+  // Whatever else the page asks carries it too: lumap stamps every request of a party's link.
+  assert.ok(h.posts().every(([, body]) => body.party === 4), JSON.stringify(h.posts()));
+});
+
+test('a page given no Party\'s over count sends none', async () => {
+  // The owner's stream gives no count, so the owner's requests are never from an ended party.
+  const h = load({ search: '?role=game' });
+  await h.push('state', showState({ role: 'game' }));
+  h.tap(h.$('game-launch'));
+  await settle();
+  const game = h.posts().filter(([url]) => url === '/api/game/input');
+  assert.equal(game.length, 1, JSON.stringify(h.posts()));
+  assert.equal('party' in game[0][1], false);
 });

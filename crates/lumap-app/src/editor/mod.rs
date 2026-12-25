@@ -10,53 +10,71 @@ mod canvas_menu;
 mod chooser;
 mod comeback;
 mod copilot;
+mod display_ask;
 mod displays;
 pub mod docs_reference;
 #[cfg(test)]
 mod e2e_tests;
 mod event_loop;
+mod file_drop;
+mod first_light;
+mod flight;
 mod focus_view;
 mod follow_run;
 mod frame;
 mod frame_actions;
 mod ghost_overlay;
 mod gpu_caches;
+mod handed;
 mod handles;
 mod handles_draw;
 mod idle;
 mod journal;
 mod lab;
 pub(crate) mod lamp_marks;
+mod last_night;
 mod light_bridge;
 mod live;
 mod live_camera;
 mod live_gamepad;
+mod live_hands;
+mod missing_go;
 mod moved;
 mod outputs;
 mod outputs_paint;
 mod panels;
+pub(crate) mod party;
 mod placed_check;
 mod playlist;
 #[cfg(test)]
 mod prop_tests;
+mod put_back;
 mod record;
 pub(crate) mod room_canvas;
 mod rule_feeds;
 pub(crate) mod scan;
+mod scan_tapes;
 mod sees;
 mod setlist;
 mod shortcuts;
+mod spend_keep;
+mod spot_test;
 mod stage;
 mod startup;
 mod texture_hold;
 mod thumbs;
+mod tool;
+mod trouble_marks;
 #[cfg(test)]
 mod ui_tests;
+mod waking;
 mod wall;
 mod wall_sim;
 mod wall_sim_paint;
 mod watching;
+mod web_page_ui;
 mod window_size;
+mod windows_back_ui;
 
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{
@@ -67,7 +85,6 @@ pub use lumap_session::{
 use crate::watchdog::{Heartbeat, Watchdog};
 use eframe::egui;
 use lumap_core::project::{demo_project, Project};
-use lumap_core::words::count;
 use lumap_render::gpu::GpuRenderer;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -124,8 +141,7 @@ fn with_room_file(mut editor: Editor) -> Editor {
 fn untitled_show() -> Editor {
     let mut editor = Editor::new(demo_project(), None);
     if let Some(draft) = crate::autosave::recoverable_draft() {
-        editor.status = format!("autosave found: {}", draft.display());
-        editor.recovery = Some(draft);
+        editor.offer_recovery(draft);
     }
     editor
 }
@@ -142,8 +158,7 @@ fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
             Some(path) => {
                 let mut editor = Editor::open(path)?;
                 if let Some(auto) = crate::autosave::recoverable(path) {
-                    editor.status = format!("autosave found: {}", auto.display());
-                    editor.recovery = Some(auto);
+                    editor.offer_recovery(auto);
                 }
                 if let Some(resumed) = &launch.resumed {
                     resume(&mut editor, resumed);
@@ -166,13 +181,7 @@ fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
 
 /// Removes, on a thread, the scans of shows that were never saved and that nobody needs now.
 fn clean_unsaved_scans(settings: &Settings) {
-    let mut shows = settings.existing_recent();
-    let kept: Vec<PathBuf> = shows
-        .iter()
-        .map(|p| crate::autosave::autosave_path(p))
-        .collect();
-    shows.extend(kept);
-    shows.extend(crate::autosave::draft_autosave_path());
+    let shows = crate::autosave::with_autosaves(settings.existing_recent());
     std::thread::spawn(move || {
         let dir = scan::home::unsaved_dir();
         scan::home::clean_unsaved(&dir, &shows, std::time::SystemTime::now());
@@ -186,6 +195,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let told = Rc::new(RefCell::new(None));
     let tell = Rc::clone(&told);
     clean_unsaved_scans(&settings);
+    panels::settings::speakers_start::use_saved_speakers();
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
     launch_for_app.show &= editor.path.is_some();
@@ -238,11 +248,17 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             );
             app.editor_monitor = editor_monitor;
             app.guard(launch_for_app.restart_on_stall);
+            (app.flight).take_off(
+                &render_state.adapter.get_info(),
+                &render_state.device,
+                &app.heartbeat,
+            );
             *tell.borrow_mut() = Some(event_loop::Told {
                 heartbeat: app.heartbeat.clone(),
                 closing: Rc::clone(&app.closing),
             });
-            app.apply_settings(Settings::load());
+            // The settings read once at the start: a second read could tell another story.
+            app.apply_settings(settings);
             if let Some(settings) = crate::settings::settings_path() {
                 let times = settings.with_file_name(scan::times::FILE);
                 app.editor.scans.keep_times(&times);
@@ -259,9 +275,11 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             if launch_for_app.check_updates {
                 app.panels.settings_open = true;
+                let moment = app.update_moment(Instant::now());
                 if let Some(message) = app.updater.request(
                     &mut app.settings.update,
                     crate::update::Request::CheckNow,
+                    moment,
                     crate::update::now_unix(),
                 ) {
                     app.editor.status = message;
@@ -272,9 +290,6 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     )?;
     Ok(ExitCode::SUCCESS)
 }
-
-/// How long one frame may go on before the log says the app has frozen, and where.
-const FREEZE: Duration = Duration::from_secs(5);
 
 /// The eframe application.
 #[allow(clippy::struct_excessive_bools)]
@@ -294,10 +309,11 @@ pub struct LumapApp {
     /// This frame leaves lumap to be closed, as somebody asked.
     closing: Rc<Cell<bool>>,
     /// Writes to the log which part of a frame the app froze in.
-    _freeze_log: Watchdog,
+    _freeze_log: [Watchdog; 2],
     canvas: canvas::CanvasState,
     panels: panels::PanelState,
     pace: pace::Pace,
+    flight: flight::Flight,
     last_title: String,
     /// Per-output-window interaction state.
     wall: HashMap<String, outputs::OutputUiState>,
@@ -309,10 +325,12 @@ pub struct LumapApp {
     settings: Settings,
     /// Set once the user confirmed quitting with unsaved changes.
     close_confirmed: bool,
-    /// Files are being dragged over the window.
-    drop_hover: bool,
+    /// Files that are being dragged in, pasted or asked about.
+    files: file_drop::FileDrop,
     /// Frame clock origin.
     started: Instant,
+    /// Show time, which stands still while the computer sleeps.
+    show_clock: lumap_core::show_clock::ShowClock,
     /// Keeps lumap current, quietly.
     updater: crate::update::Updater,
     /// The theme (fonts included) has been applied to the context.
@@ -335,8 +353,8 @@ pub struct LumapApp {
     live: live::LiveState,
     /// Films the show through the camera.
     record: record::Recorder,
-    /// The beat cut being made, if one is.
-    montage: Option<record::montage::Montage>,
+    /// The beat cut being made and the thread that lists the takes.
+    beat_cut: record::BeatCut,
     /// Last user-visible and operational state written to the run journal.
     journal: journal::Journal,
     /// What runs when the computer starts.
@@ -362,6 +380,8 @@ pub struct LumapApp {
     settings_applied: bool,
     /// Offline Simulated Wall Mini-Window runtime state.
     pub(crate) wall_sim: wall_sim::WallSimState,
+    /// *Party now*: its question, and what it goes back to.
+    party: party::PartyUi,
 }
 
 impl LumapApp {
@@ -392,13 +412,9 @@ impl LumapApp {
         } else if launch.show {
             editor.enter_show_mode();
         }
+        editor.tell_what_waits_live();
         let heartbeat = Heartbeat::new();
-        let frozen = heartbeat.clone();
-        let freeze_log = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
-            if let Some(part) = frozen.stuck_in(FREEZE) {
-                log::error!("lumap has stopped answering: {since:?} in {part}");
-            }
-        });
+        let freeze_log = flight::freeze_log(&heartbeat);
         Self {
             editor,
             monitors,
@@ -413,14 +429,16 @@ impl LumapApp {
             canvas: canvas::CanvasState::default(),
             panels: panels::PanelState::default(),
             pace: pace::Pace::default(),
+            flight: flight::Flight::default(),
             last_title: String::new(),
             wall: HashMap::new(),
             textures: texture_hold::TextureHold::default(),
             window_size: window_size::SizeWatch::default(),
             settings: Settings::default(),
             close_confirmed: false,
-            drop_hover: false,
+            files: file_drop::FileDrop::default(),
             started: Instant::now(),
+            show_clock: lumap_core::show_clock::ShowClock::default(),
             updater: crate::update::Updater::new(),
             themed: false,
             arranged_for: None,
@@ -432,7 +450,7 @@ impl LumapApp {
             lab_port: launch.lab,
             live: live::LiveState::default(),
             record: record::Recorder::platform(),
-            montage: None,
+            beat_cut: record::BeatCut::default(),
             journal: journal::Journal::default(),
             start_up: startup::StartUp::new(lumap_sources::live_input::startup::platform()),
             displays_listed: None,
@@ -445,6 +463,7 @@ impl LumapApp {
             last_prune_key: (0, 0, 0, 0, false),
             settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
+            party: party::PartyUi::default(),
         }
         .on_initial_workspace()
     }
@@ -559,6 +578,7 @@ impl LumapApp {
         self.canvas.show_grid = settings.show_grid;
         self.canvas.grid_divisions = settings.grid_divisions.clamp(2, 64);
         self.canvas.handles.snap = settings.snap;
+        self.canvas.magnifier = settings.magnifier;
         self.editor.edit_on_wall = settings.edit_on_wall;
         self.editor.autosave =
             crate::autosave::Autosave::new(Duration::from_secs(settings.autosave_seconds.max(2)));
@@ -571,7 +591,7 @@ impl LumapApp {
             .clone_from(&settings.stick_rests);
         self.editor.restore_game_settings(&settings.games);
         self.editor.game.pads.book.clone_from(&settings.pads);
-        let today = assistant::current_epoch_day();
+        let today = assistant::current_epoch_day_or(settings.utc_offset);
         self.live
             .assistant
             .init_daily_spend_from(&settings.assistant, today);
@@ -589,6 +609,7 @@ impl LumapApp {
         self.keep_time_zone();
         let changed = self.settings.show_grid != self.canvas.show_grid
             || self.settings.snap != self.canvas.handles.snap
+            || self.settings.magnifier != self.canvas.magnifier
             || self.settings.edit_on_wall != self.editor.edit_on_wall
             || self.settings.stick_rests != self.editor.game.sticks.rests
             || self.settings.pads != self.editor.game.pads.book;
@@ -599,6 +620,7 @@ impl LumapApp {
             self.settings.pads.clone_from(&self.editor.game.pads.book);
             self.settings.show_grid = self.canvas.show_grid;
             self.settings.snap = self.canvas.handles.snap;
+            self.settings.magnifier = self.canvas.magnifier;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
             self.settings.save();
         }
@@ -638,6 +660,12 @@ impl LumapApp {
     /// Carries out an action the user confirmed (or that needed no confirmation). False when it
     /// could not be done and the open show is still there.
     pub fn perform(&mut self, action: Pending) -> bool {
+        if self.editor.party_on() {
+            // Whatever was decided was about the party's show. The one that waits behind it has
+            // edits of its own, which are asked about.
+            self.request(action);
+            return self.editor.pending.is_none() && !self.party.asks();
+        }
         match action {
             Pending::Close => {
                 self.leave_lights_on();
@@ -646,9 +674,11 @@ impl LumapApp {
                 true
             }
             Pending::InstallUpdate => {
+                let moment = self.update_moment(Instant::now());
                 if let Some(message) = self.updater.request(
                     &mut self.settings.update,
                     crate::update::Request::Install,
+                    moment,
                     crate::update::now_unix(),
                 ) {
                     self.editor.status = message;
@@ -687,6 +717,8 @@ impl LumapApp {
                 true
             }
             Pending::Playlist(entry) => self.play_playlist_from(entry, Instant::now()),
+            Pending::FirstLight => self.begin_first_light(),
+            Pending::ContinueLastNight(path) => self.continue_last_night(&path),
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();
@@ -713,6 +745,10 @@ impl LumapApp {
 
     /// Asks for an action, deferring it behind the unsaved-changes prompt when needed.
     pub fn request(&mut self, action: Pending) {
+        self.end_the_party();
+        if self.party_asks_before(&action) {
+            return;
+        }
         if self.editor.request(action.clone()) {
             self.perform(action);
         }
@@ -747,11 +783,11 @@ impl LumapApp {
     /// its autosave, or the next start would offer what they just gave up. If it has not gone
     /// after all (the other show would not open), the autosave stays with it.
     pub fn perform_without_saving(&mut self, action: Pending) {
-        let given_up = self.editor.autosaved.take();
-        if !self.perform(action) {
-            self.editor.autosaved = given_up;
-        } else if let Some(auto) = given_up.filter(|a| self.editor.recovery.as_ref() != Some(a)) {
-            crate::autosave::remove(&auto);
+        let given_up = self.editor.give_up_autosaves();
+        if self.perform(action) {
+            given_up.remove_unless_on_offer(self.editor.recovery.as_ref());
+        } else {
+            self.editor.autosaved = given_up.autosaved;
         }
     }
 
@@ -799,6 +835,9 @@ impl LumapApp {
         if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
             return;
         }
+        if self.party_holds_the_close(ctx) {
+            return;
+        }
         self.editor.write_kept(f64::INFINITY);
         if !self.editor.dirty {
             self.leave_lights_on();
@@ -815,51 +854,15 @@ impl LumapApp {
         }
     }
 
-    /// Files dropped onto any lumap window: songs join the music, a `.lumap-map.toml` applies a
-    /// room mapping, and everything else becomes a source.
-    fn handle_dropped_files(&mut self, ctx: &egui::Context) {
-        let dropped: Vec<PathBuf> = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .collect()
-        });
-        if dropped.is_empty() {
-            return;
-        }
-        let mut media = Vec::new();
-        for path in dropped {
-            if crate::mappings::is_mapping_file(&path) {
-                match self.editor.apply_mapping_file(&path) {
-                    Ok(_) => {
-                        self.panels.home = false;
-                        self.panels.workspace = panels::shell::Workspace::Design;
-                        self.panels.design_tab = panels::DesignTab::Surfaces;
-                    }
-                    Err(e) => self.panels.error = Some(e),
-                }
-            } else {
-                media.push(path);
-            }
-        }
-        if !media.is_empty() {
-            let (songs, _) = self.editor.add_dropped(&media);
-            self.panels.home = false;
-            if songs > 0 {
-                // The songs land on the Music card: show it.
-                self.panels.workspace = panels::shell::Workspace::Perform;
-                self.panels.show_tab = panels::steps::controllers::ShowTab::Show;
-            }
-        }
-    }
-
     fn fps(&self) -> f32 {
         self.pace.fps()
     }
 
     /// Save, or Save As when the project has no file yet.
     pub fn save(&mut self) {
+        if self.ask_about_newer_file() {
+            return;
+        }
         if self.editor.path.is_some() {
             match self.editor.save() {
                 Ok(()) => self.note_recent(),
@@ -875,24 +878,29 @@ impl LumapApp {
     /// Saves a live show that has no file yet under its own name, beside the show opened last
     /// or among the user's documents: a box that asks where would hold the wall still.
     fn save_live(&mut self) {
+        if let Some(path) = self.free_file(&self.editor.project.name) {
+            self.save_to(&path);
+        } else {
+            self.panels.error =
+                Some("There is no folder to save to. Leave the show, then press Ctrl+S.".into());
+        }
+    }
+
+    /// A file no show has yet for one called `name`: beside the show opened last, or among the
+    /// user's documents.
+    fn free_file(&self, name: &str) -> Option<PathBuf> {
         let recent = self.settings.existing_recent();
         let beside = recent
             .first()
             .and_then(|p| p.parent())
             .map(Path::to_path_buf);
-        let Some(folder) = beside.or_else(|| dirs::document_dir().map(|d| d.join("lumap"))) else {
-            self.panels.error =
-                Some("There is no folder to save to. Leave the show, then press Ctrl+S.".into());
-            return;
-        };
-        let name = record::files::clean_name(&self.editor.project.name);
+        let folder =
+            beside.or_else(|| lumap_session::folders::documents_dir().map(|d| d.join("lumap")))?;
+        let name = record::files::clean_name(name);
         let first = folder.join(format!("{name}.lumap.toml"));
-        let free = std::iter::once(first)
+        std::iter::once(first)
             .chain((2..1000).map(|n| folder.join(format!("{name} {n}.lumap.toml"))))
-            .find(|p| !p.exists());
-        if let Some(path) = free {
-            self.save_to(&path);
-        }
+            .find(|p| !p.exists())
     }
 
     /// Save under a new name through the file dialog.
@@ -938,14 +946,10 @@ impl LumapApp {
 
     /// Add media files through the file dialog.
     pub fn add_media_dialog(&mut self) {
-        self.choose(
-            |d| d.pick_media(),
-            |app, files| {
-                if !files.is_empty() {
-                    app.editor.add_files(&files);
-                }
-            },
-        );
+        if !self.editor.may_take_files() {
+            return;
+        }
+        self.choose(|d| d.pick_media(), |app, files| app.take_picked(&files));
     }
 }
 
@@ -953,36 +957,9 @@ impl eframe::App for LumapApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         if self.rescan_displays {
             self.rescan_displays = false;
-            if let Some(window) = frame.winit_window() {
-                let (detected, ed_mon) = displays::detect_monitors_with_editor(window);
-                if ed_mon.is_some() {
-                    self.editor_monitor = ed_mon;
-                }
-                if !detected.is_empty() {
-                    self.monitors = detected;
-                    if !self.editor.open_outputs.is_empty()
-                        && !self.editor.unplaced_projectors(&self.monitors).is_empty()
-                        && !self
-                            .editor
-                            .free_displays_excluding(&self.monitors, self.editor_monitor.as_deref())
-                            .is_empty()
-                    {
-                        let moved = self.editor.place_on_free_displays_excluding(
-                            &self.monitors,
-                            self.editor_monitor.as_deref(),
-                        );
-                        if moved > 0 {
-                            self.wall.clear();
-                        }
-                    }
-                    self.editor.status = format!(
-                        "{displays} detected.",
-                        displays = count(self.monitors.len(), "display")
-                    );
-                }
-            }
+            self.rescan(frame);
         }
-        self.look_for_displays(frame, Instant::now());
+        self.look_for_displays(ui.ctx(), frame, Instant::now());
         self.note_what_is_open();
         self.frame(ui);
         self.prune_gpu_caches(frame);

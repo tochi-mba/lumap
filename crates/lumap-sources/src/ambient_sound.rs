@@ -242,7 +242,13 @@ impl AmbientSound {
     /// Smoothly fades out active ambient sounds over `fade_secs` before dropping them.
     pub fn fade_out_all(&mut self, fade_secs: f64) {
         let now = Instant::now();
-        let dur = Duration::from_secs_f64(fade_secs.clamp(0.05, 5.0));
+        // A fade that is not a number would end lumap at `from_secs_f64`.
+        let secs = if fade_secs.is_finite() {
+            fade_secs
+        } else {
+            1.0
+        };
+        let dur = Duration::from_secs_f64(secs.clamp(0.05, 5.0));
         for mut s in self.sounding.drain(..) {
             if s.voice.set_volume_over(0.0, dur.as_secs_f64()) {
                 self.fading_out.push(FadingOut {
@@ -341,6 +347,10 @@ impl AmbientSound {
         let now = Instant::now();
         self.fading_out
             .retain_mut(|f| now < f.until && !f.voice.finished());
+        // A sound decoded on a thread of its own that could not be decoded says so now.
+        if let Some(why) = self.out.take_trouble() {
+            self.trouble = Some(why);
+        }
 
         let a = &project.ambient;
         let effective_mix = if blackout { 0.0 } else { mix.clamp(0.0, 1.0) };
@@ -435,7 +445,7 @@ impl AmbientSound {
             }
         }
         self.sounding = kept_sounding;
-        let fade_dur = Duration::from_secs_f64(fade_out_secs);
+        let fade_dur = Duration::try_from_secs_f64(fade_out_secs).unwrap_or(Duration::ZERO);
         for mut s in departing {
             if s.voice.set_volume_over(0.0, fade_out_secs) {
                 self.fading_out.push(FadingOut {

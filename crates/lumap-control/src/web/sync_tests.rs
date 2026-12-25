@@ -7,8 +7,42 @@ use serde_json::{json, Value};
 use std::io::Write;
 use std::net::TcpStream;
 
+#[path = "phones_owner_tests.rs"]
+mod phones_owner_tests;
+
 fn local(server: &RemoteServer) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], server.addr().port()))
+}
+
+/// The longest a test waits for anything from the server, all reads together. A fault in the
+/// server fails the test in seconds, saying what arrived, and never holds CI.
+const READ_DEADLINE: Duration = Duration::from_secs(20);
+
+/// Everything `s` sends until it closes, or a panic naming `what` and what had arrived when
+/// [`READ_DEADLINE`] passes, however the bytes trickle.
+fn read_all(s: &mut TcpStream, what: &str) -> Vec<u8> {
+    let end = Instant::now() + READ_DEADLINE;
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        assert!(
+            !left.is_zero(),
+            "{what}: no end after {READ_DEADLINE:?}; got {:?}",
+            String::from_utf8_lossy(&raw)
+        );
+        s.set_read_timeout(Some(left)).unwrap();
+        match s.read(&mut buf) {
+            Ok(0) => return raw,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => panic!(
+                "{what}: {e} after {:?}; got {:?}",
+                READ_DEADLINE.saturating_sub(left),
+                String::from_utf8_lossy(&raw)
+            ),
+        }
+    }
 }
 
 /// One request, read to the end: status, head and body.
@@ -20,15 +54,14 @@ fn http(
     body: &str,
 ) -> (u16, String, String) {
     let mut s = TcpStream::connect(addr).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    s.set_write_timeout(Some(READ_DEADLINE)).unwrap();
     write!(
         s,
         "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
     .unwrap();
-    let mut raw = Vec::new();
-    s.read_to_end(&mut raw).unwrap();
+    let raw = read_all(&mut s, &format!("the answer to {method} {path}"));
     let split = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -85,8 +118,8 @@ struct Events {
 impl Events {
     fn open(addr: SocketAddr, path: &str, headers: &str) -> Self {
         let mut sock = TcpStream::connect(addr).unwrap();
-        sock.set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
+        sock.set_read_timeout(Some(READ_DEADLINE)).unwrap();
+        sock.set_write_timeout(Some(READ_DEADLINE)).unwrap();
         write!(
             sock,
             "GET {path} HTTP/1.1\r\nHost: {addr}\r\nAccept: text/event-stream\r\n{headers}Connection: close\r\n\r\n"
@@ -100,8 +133,11 @@ impl Events {
     }
 
     /// Reads on until `needle` has arrived after everything matched before, and returns what
-    /// arrived since then, up to and including it.
+    /// arrived since then, up to and including it. Gives up after [`READ_DEADLINE`] in all:
+    /// a stream's pings every few seconds would otherwise keep a per-read timeout from ever
+    /// firing, and a wait for an event that never comes would hold CI for ever.
     fn until(&mut self, needle: &str) -> String {
+        let deadline = Instant::now() + READ_DEADLINE;
         loop {
             if let Some(at) = self.seen[self.from..].find(needle) {
                 let end = self.from + at + needle.len();
@@ -109,6 +145,13 @@ impl Events {
                 self.from = end;
                 return piece;
             }
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !left.is_zero(),
+                "{needle:?} did not come in {READ_DEADLINE:?}; since the last match got {:?}",
+                &self.seen[self.from..]
+            );
+            self.sock.set_read_timeout(Some(left)).unwrap();
             let mut buf = [0u8; 4096];
             let n = self
                 .sock
@@ -239,7 +282,7 @@ fn a_stream_is_held_to_its_role_and_resumes_the_assistant_feed() {
     server.publish(state);
 
     // A guest's stream: its role, the game, no cues, no assistant.
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     let mut events = Events::open(addr, "/api/v1/events?role=full", &bearer(&guest));
     let first = events.event("state");
     assert_eq!(first["role"], "guest");
@@ -271,7 +314,7 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
     server.publish(show("Roles", 1.0));
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     assert_ne!(guest, server.token());
 
     // Opening the link sets the guest's cookie, whatever role the link says it is.
@@ -360,6 +403,10 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(commands.len(), 3, "{commands:?}");
+    // Each carries its party (RemoteCommand::OfParty), so one sent before Party's over is dropped.
+    let stamped = |c: &RemoteCommand| matches!(c, RemoteCommand::OfParty { .. });
+    assert!(commands.iter().all(stamped), "{commands:?}");
+    let commands: Vec<_> = commands.iter().map(|c| c.without_party().clone()).collect();
     assert!(
         matches!(&commands[0], RemoteCommand::Param(p) if p.address.to_string() == "/lightbar/rgb")
     );
@@ -378,7 +425,7 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
 fn pairing_with_a_token_gives_its_role_and_the_pin_gives_everything() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
-    let show_token = server.role_token(RemoteRole::Show).to_string();
+    let show_token = server.role_token(RemoteRole::Show);
     let (status, head, body) = http(
         addr,
         "POST",
@@ -415,7 +462,7 @@ fn pairing_with_a_token_gives_its_role_and_the_pin_gives_everything() {
 fn a_guest_link_does_not_help_anyone_guess_the_pin() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     let wrong = if server.pin() == "000000" {
         "000001"
     } else {
@@ -441,12 +488,15 @@ fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
         ("/index.html", "text/html", "/remote.css"),
         ("/remote.css", "text/css", "--signal"),
         ("/remote.js", "text/javascript", "/api/v1/events"),
-        (
-            "/remote-companion.js",
-            "text/javascript",
-            "/api/companion/move",
-        ),
+        ("/remote-companion.js", "text/javascript", "askLumap"),
+        ("/remote-live.js", "text/javascript", "function showField"),
+        ("/remote-link.js", "text/javascript", "/api/pair"),
+        ("/remote-invite.js", "text/javascript", "takeInvite"),
+        ("/remote-show.js", "text/javascript", "/api/cue/go"),
+        ("/remote-play.js", "text/javascript", "/api/game/input"),
         ("/remote-ask.js", "text/javascript", "/remote/ask"),
+        ("/remote-terms.js", "text/javascript", "/remote-terms.json"),
+        ("/remote-terms.json", "application/json", "\"says\""),
         (
             "/manifest.webmanifest",
             "application/manifest+json",
@@ -477,8 +527,15 @@ fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
     for name in [
         "/remote.css",
         "/remote.js",
+        "/remote-live.js",
+        "/remote-link.js",
+        "/remote-invite.js",
+        "/remote-show.js",
         "/remote-companion.js",
+        "/remote-play.js",
+        "/remote-window.js",
         "/remote-ask.js",
+        "/remote-terms.js",
         "/manifest.webmanifest",
         "/icon.svg",
     ] {
@@ -587,10 +644,8 @@ fn a_preview_the_editor_has_not_answered_holds_up_no_other_request() {
     let auth = bearer(server.token());
     let call = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"lumap_preview","arguments":{"command":{"cmd":"toggle_blackout"}}}}"#;
     let waiting = {
-        let auth = auth.clone();
-        std::thread::spawn(move || {
-            http(addr, "POST", "/api/companion/mcp?profile=show", &auth, call)
-        })
+        let ai = bearer(&server.mcp_token(crate::mcp::McpProfile::Show));
+        std::thread::spawn(move || http(addr, "POST", "/api/companion/mcp", &ai, call))
     };
     // The preview reaches the editor's queue, and the editor (this test) sits on it.
     let mut held = None;
@@ -797,7 +852,7 @@ fn unauthenticated_stalled_upload_returns_401_drops_socket_and_never_delays_go_o
 fn twenty_guest_wrong_pin_requests_end_in_429_and_another_ip_still_pairs() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     let wrong = if server.pin() == "000000" {
         "000001"
     } else {

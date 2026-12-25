@@ -51,8 +51,15 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 theme::pill_tone(ui, &quiet, PillTone::Neutral).on_hover_text(
                     "The companion was hushed and stays silent until this time or until called.",
                 );
+            } else if let Some(quiet) = editor.voice_quiet_words() {
+                theme::pill_tone(ui, &quiet, PillTone::Neutral).on_hover_text(
+                    "The companion answers in writing for now. Lift it for tonight, under Room, \
+                     gives it its voice back.",
+                );
             }
         });
+
+        safety_sources_row(ui, editor, &cfg);
 
         if !cfg.enabled {
             ui.label(
@@ -104,6 +111,55 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                     editor.clear_focus_toast_indicator();
                 }
             });
+        }
+    });
+}
+
+/// Where safety alerts come from: the only notifications that break through Focus and *Keep
+/// personal on phone*. What a notification says never counts.
+fn safety_sources_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    cfg: &lumap_core::focus::FocusConfig,
+) {
+    let id = ui.make_persistent_id("focus-safety-sources");
+    let mut draft = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| cfg.safety_sources.join(", "));
+    let before = draft.clone();
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label("Safety alert sources");
+        let field = ui
+            .add(
+                egui::TextEdit::singleline(&mut draft)
+                    .hint_text("Smoke alarm, Doorbell")
+                    .desired_width(220.0),
+            )
+            .labelled_by(label.id)
+            .on_hover_text(
+                "The apps or topics your smoke alarm, carbon monoxide sensor or doorbell send \
+                 under, separated by commas. Only these reach the wall during Focus or with Keep \
+                 personal on phone on; the words in a notification never count. The list is kept \
+                 on this computer, for every show, and is never in a show you send.",
+            );
+        // The lab, or a phone that has the pointer, may not say what counts as a safety alert, as
+        // it may not answer about one.
+        if field.changed() {
+            if crate::editor::web_page_ui::refuse_all_but_a_person(ui.ctx()) {
+                // Nor leave words there for a person's next key to keep.
+                draft.clone_from(&before);
+            } else {
+                let sources = lumap_core::focus::FocusConfig::parse_safety_sources(&draft);
+                editor.type_safety_sources(sources);
+            }
+        }
+        if field.lost_focus() {
+            editor.keep_typed_safety_sources();
+        }
+        if field.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, draft));
+        } else {
+            ui.data_mut(|d| d.remove::<String>(id));
         }
     });
 }
@@ -170,7 +226,9 @@ mod tests {
 
     #[test]
     fn focus_card_toggles_progressive_disclosure_and_sub_toggles_with_unique_names() {
-        let ed = Editor::new(demo_project(), None);
+        let computer = tempfile::tempdir().unwrap();
+        let mut ed = Editor::new(demo_project(), None);
+        ed.use_this_computer_in(computer.path());
         let mut h = Harness::builder()
             .with_size(egui::vec2(520.0, 280.0))
             .build_ui_state(
@@ -220,5 +278,54 @@ mod tests {
         h.get_by_label("Clear quiet alert").click();
         h.run_steps(3);
         assert!(h.state().focus_toast_indicator().is_none());
+
+        // The owner marks where safety alerts come from; that list alone decides.
+        h.get_by_label("Safety alert sources").focus();
+        h.get_by_label("Safety alert sources")
+            .type_text("Smoke alarm, Doorbell");
+        h.run_steps(3);
+        assert_eq!(
+            h.state().focus_config().safety_sources,
+            vec!["Smoke alarm".to_string(), "Doorbell".to_string()]
+        );
+        assert!(h.state().focus_config().is_safety_source("doorbell"));
+        // Leaving the field keeps it on this computer; the show never holds it.
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        let kept = lumap_session::this_computer::ThisComputer::load(computer.path()).0;
+        assert_eq!(kept.safety_sources, ["Smoke alarm", "Doorbell"]);
+        let file = h.state().project.to_toml().unwrap();
+        assert!(!file.contains("Smoke alarm"), "{file}");
+    }
+
+    #[test]
+    fn the_lab_cannot_say_what_counts_as_a_safety_alert() {
+        use crate::editor::lab::plugin;
+        let computer = tempfile::tempdir().unwrap();
+        let mut ed = Editor::new(demo_project(), None);
+        ed.use_this_computer_in(computer.path());
+        assert!(ed.edit_focus("On", |c| c.enabled = true));
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 700.0))
+            .build_ui_state(|ui, editor: &mut Editor| card(ui, editor), ed);
+        theme::apply(&h.ctx);
+        let lab = std::sync::Arc::new(std::sync::Mutex::new(plugin::Shared::default()));
+        h.ctx
+            .add_plugin(plugin::LabPlugin::new(std::sync::Arc::clone(&lab)));
+        h.run_steps(3);
+        let field =
+            h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Safety alert sources");
+        let mut frames = plugin::click(field.rect().center());
+        frames.push(vec![egui::Event::Text("Messages".into())]);
+        lab.lock().unwrap().queue.extend(frames);
+        h.run_steps(8);
+        assert!(plugin::was_refused(&h.ctx));
+        assert!(h.state().focus_config().safety_sources.is_empty());
+        // Nor are its words left there for a person's next key to keep.
+        h.key_press(egui::Key::End);
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Safety alert sources")
+            .type_text("Bell");
+        h.run_steps(3);
+        assert_eq!(h.state().focus_config().safety_sources, ["Bell"]);
     }
 }

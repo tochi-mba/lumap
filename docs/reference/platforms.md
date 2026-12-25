@@ -6,7 +6,7 @@ related: [requirements.md]
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.
+Totals: windows: 43 supported, macos: 27 supported, linux: 27 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.
 | Live input from Spout senders | supported | n/a | n/a | `lifecycle` |
 | Live input from Syphon servers | n/a | planned | n/a | `` |
 | Webcam capture and Camera live input | supported | supported | supported | `crates/lumap-sources/src/live_input/camera` |
+| A webcam's focus and exposure held during a scan and put back after it | supported | planned | planned | `a_scan_sets_the_camera_and_hands_it_back_when_it_is_done` |
 | Show a window or a display live on a surface (gfxcapture) | supported | planned | planned | `crates/lumap-sources/src/live_input/screens` |
 | Action camera Wi-Fi adapter advisor and netsh join without dropping the main camera | supported | planned | planned | `advisor_picks_spare_adapter_and_refuses_main_camera_adapter` |
 | Structured-light room scan and measured projector overlap | supported | supported | supported | `crates/lumap-session/src/scan` |
@@ -34,6 +35,7 @@ Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.
 | Cues with crossfades | supported | supported | supported | `cue_cards_store_go_update_rename_reorder_and_delete` |
 | Locked show mode, autosave, crash recovery | supported | supported | supported | `show_mode_locks_edits_and_double_escape_exits` |
 | Render-loop watchdog that relaunches the show | supported | supported | supported | `crates/lumap-session/src/watchdog.rs` |
+| A projector found again as itself after a restart or on another connection, whatever number its display has | supported | planned | planned | `a_projector_keeps_its_own_display_when_the_names_move` |
 | Start with the computer, live: the ambient scene up, projectors on their displays, never waiting for the camera (the Run key on Windows) | supported | planned | planned | `starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera` |
 | Projector settings changed live (soft edges, colour) saved to the show by themselves | supported | supported | supported | `a_soft_edge_set_live_is_in_the_show_file_once_it_settles` |
 | Displays held on while a projector window is open | supported | supported | planned | `holding_runs_the_helper_until_it_is_let_go` |
@@ -48,6 +50,7 @@ Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.
 | Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live | supported | planned | planned | `windows_media_reader_matches_os_capabilities` |
 | React to any music this computer plays: live system audio in bands with its beat (WASAPI loopback on Windows) | supported | planned | planned | `tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start` |
 | Notifications banner: the computer's own notifications scroll across the wall as they arrive | supported | planned | planned | `only_windows_has_a_reader_and_it_ends_with_lumap` |
+| Paste a picture or files copied in another program onto a surface | supported | planned | planned | `what_the_reader_prints_is_files_a_picture_or_nothing` |
 | System HUD widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput) | supported | supported | supported | `crates/lumap-sources/src/live_input/telemetry.rs` |
 | System HUD temperature: the warmest thermal zone, read without administrator rights | supported | n/a | supported | `the_windows_line_reads_into_percentages_and_unknowns` |
 | Built and tested on every push | supported | supported | supported | `.github/workflows/ci.yml` |

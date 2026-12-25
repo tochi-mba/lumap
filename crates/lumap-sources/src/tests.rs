@@ -34,6 +34,28 @@ fn rows_shared_between_threads_make_the_same_picture() {
 }
 
 #[test]
+fn a_frame_with_no_pixels_or_a_short_buffer_reads_as_transparent_black() {
+    let empty = Frame {
+        width: 0,
+        height: 0,
+        rgba: Vec::new(),
+    };
+    assert_eq!(empty.pixel(0, 0), [0; 4]);
+    assert_eq!(empty.sample_bilinear(0.5, 0.5), [0.0; 4]);
+    let short = Frame {
+        width: 4,
+        height: 4,
+        rgba: vec![200; 4 * 4],
+    };
+    assert_eq!(short.pixel(0, 0), [200; 4], "what is there still reads");
+    assert_eq!(
+        short.pixel(3, 3),
+        [0; 4],
+        "past the buffer is transparent black"
+    );
+}
+
+#[test]
 fn bilinear_sampling_interpolates_and_clamps() {
     let f = Frame::from_fn(2, 1, |x, _| {
         if x == 0 {
@@ -151,6 +173,8 @@ fn new_kinds_open_and_playback_syncs() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     p.sources.push(Source {
@@ -216,11 +240,15 @@ fn source_set_falls_back_and_polls() {
     assert!(set.frame("ok").is_none(), "nothing cached before poll");
     set.poll();
     assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [0, 0, 255, 255]);
-    assert_eq!(
-        set.frame("bad").unwrap().pixel(0, 0),
-        [255, 0, 255, 255],
-        "magenta fallback"
+    assert!(
+        set.frame("bad").is_none(),
+        "nothing is drawn for a file that is not there"
     );
+    assert!(set
+        .trouble("bad")
+        .unwrap()
+        .contains("missing.png is missing"));
+    assert!(set.trouble("ok").is_none());
     assert!(set.frame("ghost").is_none());
     assert!(set.live_ids().is_empty());
     set.insert(
@@ -283,6 +311,8 @@ fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
                 color: [1.0; 4],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
     }
@@ -460,6 +490,8 @@ fn the_set_tells_every_source_what_the_music_does_and_only_a_reactive_one_answer
             color: [1.0; 4],
             audio_reactive,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     };
     let mut p = Project::default();
@@ -509,4 +541,201 @@ fn the_set_tells_every_source_what_the_music_does_and_only_a_reactive_one_answer
         set.frame("hears").unwrap(),
         "the same picture"
     );
+}
+
+#[test]
+fn the_set_tells_every_source_the_hour_and_a_source_put_in_later_hears_it_too() {
+    use lumap_core::project::GeneratorKind;
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "sun".into(),
+        kind: SourceKind::Generator {
+            pattern: GeneratorKind::SunShafts,
+            speed: 1.0,
+            color: [1.0; 4],
+            audio_reactive: false,
+            beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
+        },
+    });
+    let (mut set, errors) = SourceSet::open(&p, Path::new("."));
+    assert!(errors.is_empty());
+    set.poll_at(2.0);
+    let shafts = |t| generator::render_sized(GeneratorKind::SunShafts, t, [1.0; 4], 256, 256);
+    assert_eq!(**set.frame("sun").unwrap(), shafts(2.0), "told nothing");
+    set.set_hour(Some(ShowHour {
+        seconds: 7.0 * 3600.0,
+        date: (2026, 3, 20),
+        sun: timepiece::DEFAULT_SUN,
+    }));
+    set.poll_at(2.5);
+    assert_ne!(**set.frame("sun").unwrap(), shafts(2.5), "the morning sun");
+    set.insert(
+        "late".into(),
+        Box::new(generator::GeneratorSource::new(
+            GeneratorKind::SunShafts,
+            1.0,
+            [1.0; 4],
+        )),
+    );
+    set.poll_at(2.5);
+    assert_eq!(
+        set.frame("late").unwrap(),
+        set.frame("sun").unwrap(),
+        "the same morning"
+    );
+}
+
+/// A show file someone sent, naming pictures, films and frames that are not on this computer.
+const FAR_AWAY_SHOW: &str = r#"
+schema_version = 1
+name = "Sent to me"
+
+[[sources]]
+id = "web-film"
+kind = "video"
+path = "http://example.invalid/film.mp4"
+
+[[sources]]
+id = "stream"
+kind = "video"
+path = "rtsp://example.invalid/live"
+
+[[sources]]
+id = "joined"
+kind = "video"
+path = "concat:a.mp4|b.mp4"
+
+[[sources]]
+id = "share-film"
+kind = "video"
+path = '\\host\share\film.mp4'
+
+[[sources]]
+id = "slash-share"
+kind = "video"
+path = "//host/share/film.mp4"
+
+[[sources]]
+id = "long-share"
+kind = "image"
+path = '\\?\UNC\host\share\photo.png'
+
+[[sources]]
+id = "device"
+kind = "image"
+path = '\\.\pipe\photo'
+
+[[sources]]
+id = "web-photo"
+kind = "image"
+path = "https://example.invalid/photo.png"
+
+[[sources]]
+id = "share-frames"
+kind = "sequence"
+path = '\\host\share\frames'
+fps = 10.0
+"#;
+
+fn assert_refused_far_away(errors: &[SourceError], project: &Project) {
+    assert_eq!(errors.len(), project.sources.len(), "{errors:?}");
+    for (error, source) in errors.iter().zip(&project.sources) {
+        let SourceError::NotLocal { id, path, .. } = error else {
+            panic!("{} was opened instead of refused: {error}", source.id);
+        };
+        assert_eq!(id, &source.id);
+        assert_eq!(Some(path.as_str()), source.kind.path());
+        let said = error.to_string();
+        assert!(
+            said.starts_with(&format!("The show asks {:?}", source.id)),
+            "{said}"
+        );
+        assert!(said.contains("not a file on this computer"), "{said}");
+        assert!(said.ends_with("so lumap did not open it."), "{said}");
+    }
+}
+
+#[test]
+fn a_show_file_cannot_make_lumap_open_a_web_address_or_a_network_share() {
+    let project = Project::from_toml(FAR_AWAY_SHOW).unwrap();
+    assert_eq!(project.sources.len(), 9);
+    // A show opened by its bare file name has an empty folder: still nothing is opened.
+    for base in [Path::new(""), Path::new("/shows/lounge")] {
+        // Opening a show: every source is refused before it is read or a decoder is started
+        // (a started decoder or a read file would fail as a video or image error instead).
+        let (set, errors) = SourceSet::open(&project, base);
+        assert_refused_far_away(&errors, &project);
+        for source in &project.sources {
+            assert!(
+                set.contains(&source.id),
+                "{} shows the missing frame",
+                source.id
+            );
+        }
+        // Changing a running show: films and photos would open on a thread there, without
+        // an error; refused, they say why at once instead.
+        let (mut set, none) = SourceSet::open(&Project::default(), base);
+        assert!(none.is_empty());
+        let errors = set.reload_diff(&project, base, &live_input::camera::backend());
+        assert_refused_far_away(&errors, &project);
+    }
+}
+
+#[test]
+fn a_refused_path_resolves_to_no_file_and_a_local_one_still_opens() {
+    assert_eq!(
+        resolve(r"\\host\share\film.mp4", Path::new("/shows")),
+        Path::new("/shows").join(local_path::REFUSED)
+    );
+    let dir = tempfile::tempdir().unwrap();
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 0, 0, 255]))
+        .save(dir.path().join("here.png"))
+        .unwrap();
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "here".into(),
+        kind: SourceKind::Image {
+            path: "here.png".into(),
+        },
+    });
+    let (_, errors) = SourceSet::open(&p, dir.path());
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// A new light in the room is laid over a clock, not over a photo or a pattern: throwing those
+/// away as well decoded and uploaded every one of them again.
+#[test]
+fn another_room_light_draws_only_what_it_changes_again() {
+    use lumap_core::project::{WidgetConfig, WidgetKind};
+    let mut p = Project::default();
+    for (id, kind) in [
+        (
+            "wall",
+            SourceKind::Solid {
+                color: [0.0, 0.0, 1.0, 1.0],
+            },
+        ),
+        (
+            "quote",
+            SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
+        ),
+    ] {
+        p.sources.push(Source {
+            id: id.into(),
+            kind,
+        });
+    }
+    let (mut set, _) = SourceSet::open(&p, Path::new("."));
+    // The quote is the day's, so it is not drawn before the time zone is known.
+    assert!(live_input::localtime::wait_ready(
+        std::time::Duration::from_secs(10)
+    ));
+    set.poll();
+    let wall = Arc::clone(set.frame("wall").unwrap());
+    assert!(set.frame("quote").is_some());
+    set.set_room_light(Some(room_light::LightAdaptation::for_luma(0.9)));
+    assert!(Arc::ptr_eq(&wall, set.frame("wall").unwrap()));
+    assert!(set.frame("quote").is_none(), "drawn again at the next poll");
 }

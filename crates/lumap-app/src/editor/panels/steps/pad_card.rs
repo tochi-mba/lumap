@@ -2,16 +2,20 @@
 //! one or two things people do with it, and everything else behind More ([`super::pad_more`]).
 //! A press on the controller lights its card up, so five alike can be told apart by hand.
 
+use super::super::super::lamp_marks;
 use super::super::super::scan::beacon::BeaconView;
 use super::super::super::Editor;
 use super::super::Actions;
+use super::locate_ui::{PLACE_HELP, PLACING_NOW};
 use super::pad_more;
 use super::pads_ui::SHOW_RUNS;
 use crate::theme::{PillTone, LINE, MUTED, PANEL, SIGNAL, WARNING};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Stroke, Vec2};
 use lumap_core::game::ControllerLocation;
 use lumap_core::haptics::ControllerRole;
+use lumap_session::state::lamp_placing::Stands;
 use lumap_session::state::pad_book::known_by_itself;
+use lumap_session::state::pad_live::PadLive;
 use lumap_session::state::pads::PadView;
 use lumap_sources::live_input::gamepad::GamepadState;
 use std::time::{Duration, Instant};
@@ -23,21 +27,21 @@ pub const USE_AS_LAMP: &str = "Use as a lamp";
 /// Makes a lamp a controller to play with.
 pub const PLAY_WITH_IT: &str = "Play with it";
 /// Puts a lamp in its place by hand.
-pub const PLACE_BY_HAND: &str = "Place it by hand";
+pub const PLACE_IT: &str = "Place it";
+/// Forgets a lamp's place.
+pub const CLEAR_PLACE: &str = "Clear place";
 /// The pill on the card of a controller somebody is pressing something on.
 pub const PRESSED: &str = "Pressed";
 /// The pill of a lamp.
 pub const LAMP: &str = "Lamp";
 /// On the card of a lamp that has no place.
-pub const NOT_LOCATED: &str = "Not located yet: nothing on the wall knows where it stands.";
+pub const NOT_PLACED: &str = "Not placed yet: nothing on the wall knows where it stands.";
+/// On the card of a lamp that was pointed at its place and is still in a hand.
+pub const STAND_IT_THERE: &str = "Stand it there now.";
 /// On the card of a lamp whose light bar lumap cannot reach.
 pub const NO_LIGHT: &str = "lumap cannot reach a light on it (an Xbox controller has none, and \
      another app may be holding a PlayStation one), so it does not glow and the camera cannot \
-     find it. Placed by hand, it still lights the wall round it.";
-/// On the card of a lamp that was moved.
-pub const MOVED: &str = "It was moved since it was located: locate it again.";
-/// The same for a lamp with no light bar.
-pub const MOVED_DARK: &str = "It was moved since it was placed: place it again.";
+     find it. Once you place it, the wall lights up round it.";
 /// On the card of a controller whose battery is low.
 pub const LOW_BATTERY: &str = "Plug it in soon.";
 /// The same for a lamp.
@@ -79,7 +83,13 @@ pub fn locate_label(name: &str) -> String {
 /// The name of the button that places the lamp `name` by hand.
 #[must_use]
 pub fn place_label(name: &str) -> String {
-    format!("Place {name} by hand")
+    format!("Place {name}")
+}
+
+/// The name of the button that forgets the place of the lamp `name`.
+#[must_use]
+pub fn clear_label(name: &str) -> String {
+    format!("Clear the place of {name}")
 }
 
 /// The name of the button that opens or folds the rest of the card of `name`.
@@ -92,23 +102,59 @@ pub fn more_label(name: &str, open: bool) -> String {
     }
 }
 
-/// Where a lamp stands, in words: in which projector's light only where there are `several`.
+/// Where a lamp stands and how that is known, in words: in which projector's light only where
+/// there are `several`.
 #[must_use]
 pub fn place_words(place: &ControllerLocation, several: bool) -> String {
+    let how = if place.by_hand {
+        Stands::ByHand
+    } else {
+        Stands::Found
+    };
+    let how = how.words();
     match (&place.projector, &place.surface_id) {
         (Some(projector), surface) => {
             let at = surface.as_ref().map(|s| format!(" at {s}"));
             let light = several.then(|| format!(", in projector {projector}'s light"));
             format!(
-                "Located{}{}",
+                "{how}{}{}",
                 at.unwrap_or_default(),
                 light.unwrap_or_default()
             )
         }
-        (None, _) => "Stands outside every projector's light: it glows, and nothing is drawn \
-                      round it"
-            .into(),
+        (None, _) => format!(
+            "{how}, outside every projector's light: it glows, and nothing is drawn round it"
+        ),
     }
+}
+
+/// The line of a lamp's card that says what is known of where it stands.
+fn stands_row(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+    let place = editor.project.game.place_of(id);
+    let (stands, _) = editor.lamp_stands(id, place);
+    let several = editor.project.outputs.len() > 1;
+    let mut words = match (stands, place) {
+        (Stands::Found | Stands::ByHand, Some(place)) => place_words(place, several),
+        (Stands::NotPlaced, _) => NOT_PLACED.to_string(),
+        _ => stands.words().to_string(),
+    };
+    let live = editor.game.pads.live.get(id);
+    if stands == Stands::ByHand && live.is_some_and(PadLive::is_in_hand) {
+        words = format!("{words}. {STAND_IT_THERE}");
+    }
+    let colour = match stands {
+        Stands::Moved => WARNING,
+        Stands::Following => SIGNAL,
+        _ => MUTED,
+    };
+    ui.label(RichText::new(words).small().color(colour));
+}
+
+/// Whether the card of the lamp `id` shows "Place it" at once, not only behind More.
+pub(super) fn offers_place(editor: &Editor, id: &str) -> bool {
+    let (stands, _) = editor.lamp_stands(id, editor.project.game.place_of(id));
+    let live = editor.game.pads.live.get(id);
+    stands.needs_a_place() || live.is_some_and(|l| l.trouble.is_some())
 }
 
 /// What a role is called on the card, and how strongly it shows.
@@ -182,10 +228,7 @@ pub fn card(
             head(ui, pad, light, pressed);
             shows_itself(ui, editor, &pad.id);
             if pad.role == ControllerRole::RoomLamp {
-                let place = editor.project.game.place_of(&pad.id);
-                let several = editor.project.outputs.len() > 1;
-                let words = place.map_or_else(|| NOT_LOCATED.into(), |p| place_words(p, several));
-                ui.label(RichText::new(words).small().color(MUTED));
+                stands_row(ui, editor, &pad.id);
             }
             warnings(ui, editor, pad);
             buttons(ui, editor, actions, pad, alone);
@@ -275,36 +318,32 @@ fn warnings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
     let live = editor.game.pads.live.get(&pad.id);
     let trouble = live.and_then(|l| l.trouble.clone());
     let placed = editor.project.game.place_of(&pad.id).is_some();
-    let moved = editor.lamp_moved(&pad.id);
-    let place_it = if !has_light {
-        if moved {
-            warn(ui, MOVED_DARK);
-        } else if !placed {
-            warn(ui, NO_LIGHT);
-        }
-        moved || !placed
-    } else if let Some(why) = trouble {
+    if !has_light && !placed {
+        warn(ui, NO_LIGHT);
+    } else if let Some(why) = trouble.filter(|_| has_light) {
         warn(ui, &why);
-        true
-    } else {
-        if moved {
-            warn(ui, MOVED);
-        }
-        false
-    };
-    if place_it {
-        place_button(ui, editor, pad);
     }
 }
 
-/// "Place it by hand": the next click on the wall picture is where it stands.
-pub(super) fn place_button(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
-    let name = place_label(&pad.label);
-    if named_button(ui, show_runs(editor), PLACE_BY_HAND, &name)
-        .on_hover_text("Then click where it stands, on the picture of the wall")
+/// "Place it": point the lamp `id`, called `name`, at its spot, or click there on the canvas.
+pub(super) fn place_button(ui: &mut egui::Ui, editor: &mut Editor, id: &str, name: &str) {
+    let blocked = if lamp_marks::placing(editor).as_deref() == Some(id) {
+        Some(PLACING_NOW)
+    } else {
+        editor.placing_blocked()
+    };
+    if named_button(ui, blocked, PLACE_IT, &place_label(name))
+        .on_hover_text(PLACE_HELP)
         .clicked()
     {
-        editor.game.pads.placing = Some(pad.id.clone());
+        editor.start_placing(id);
+    }
+}
+
+/// Forgets the place of the lamp `id`, called `name`, and says how to get it back.
+pub(super) fn clear_place(editor: &mut Editor, id: &str, name: &str) {
+    if editor.unplace_lamp(id) {
+        editor.status = format!("{name} has no place now. Undo brings it back.");
     }
 }
 
@@ -357,6 +396,9 @@ fn buttons(
         // Close together, so a player's three stay on one line and a lamp's four on two.
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.spacing_mut().button_padding.x = 7.0;
+        if lamp && offers_place(editor, &pad.id) {
+            place_button(ui, editor, &pad.id, name);
+        }
         if lamp && editor.light_link(&pad.id).is_some() {
             locate_button(ui, editor, actions, pad);
         }
@@ -469,6 +511,9 @@ pub fn away(ui: &mut egui::Ui, editor: &mut Editor, id: &str, role: ControllerRo
                     .small()
                     .color(MUTED),
             );
+            if role == ControllerRole::RoomLamp && !placed {
+                place_button(ui, editor, id, &name);
+            }
             if !editor.has_chosen_part(id) {
                 // Only a player's seat is kept for it: there is nothing to forget.
                 if named_button(ui, None, GIVE_AWAY, &give_away_label(&name))
@@ -518,16 +563,20 @@ mod tests {
             stage_pos: [0.25, 0.5],
             surface_id: Some("shelf".into()),
             confidence: 1.0,
+            by_hand: false,
         };
-        let several = "Located at shelf, in projector left's light";
+        let several = "Found by the camera at shelf, in projector left's light";
         assert_eq!(place_words(&place, true), several);
-        assert_eq!(place_words(&place, false), "Located at shelf");
+        assert_eq!(place_words(&place, false), "Found by the camera at shelf");
         place.surface_id = None;
         assert_eq!(
             place_words(&place, true),
-            "Located, in projector left's light"
+            "Found by the camera, in projector left's light"
         );
-        assert_eq!(place_words(&place, false), "Located");
+        assert_eq!(place_words(&place, false), "Found by the camera");
+        // One a person put there never passes for one the camera found.
+        place.by_hand = true;
+        assert_eq!(place_words(&place, false), "Placed by you");
         place.projector = None;
         assert!(place_words(&place, true).contains("outside every projector"));
     }

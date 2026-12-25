@@ -88,7 +88,8 @@ impl SourceKind {
             | Self::Sequence { .. }
             | Self::Camera { .. }
             | Self::RoomView { .. }
-            | Self::Screen(_) => None,
+            | Self::Screen(_)
+            | Self::Turns(_) => None,
         }
     }
 
@@ -189,6 +190,8 @@ mod tests {
                     color: [0.5; 4],
                     audio_reactive: false,
                     beats_per_cycle: None,
+                    dial: None,
+                    restart_token: 0,
                 },
             ),
             (

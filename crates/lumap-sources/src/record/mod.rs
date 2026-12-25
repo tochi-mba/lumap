@@ -39,8 +39,9 @@ pub const PART_SUFFIX: &str = ".recording.mp4";
 const LOG_LINES: usize = 8;
 /// The size of the frames an encoder is tried on.
 const TRIAL_SIZE: (u32, u32) = (320, 240);
-/// How long an encoder's trial may take.
-const TRIAL_PATIENCE: Duration = Duration::from_secs(20);
+/// How long an encoder's trial may take, from ffmpeg's start to its end: one that takes longer
+/// is stopped and passed over, as one that fails is.
+pub const TRIAL_PATIENCE: Duration = Duration::from_secs(20);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -349,6 +350,8 @@ pub struct Ffmpeg {
     tools: Option<Tools>,
     /// The encoder that worked, per ffmpeg.
     known: Mutex<HashMap<PathBuf, Codec>>,
+    /// How long each encoder's trial may take; `None` is [`TRIAL_PATIENCE`].
+    trial_patience: Option<Duration>,
 }
 
 impl Ffmpeg {
@@ -358,7 +361,15 @@ impl Ffmpeg {
         Self {
             tools: Some(tools),
             known: Mutex::default(),
+            trial_patience: None,
         }
+    }
+
+    /// Gives each encoder's trial `patience` instead of [`TRIAL_PATIENCE`].
+    #[must_use]
+    pub fn trying_for(mut self, patience: Duration) -> Self {
+        self.trial_patience = Some(patience);
+        self
     }
 
     fn tools(&self) -> Tools {
@@ -367,22 +378,30 @@ impl Ffmpeg {
 
     /// The best encoder this ffmpeg really has: listed by it, and able to encode two frames
     /// here (a listed encoder may still be missing its half of the system, as Windows'
-    /// encoder is on editions without Media Foundation).
+    /// encoder is on editions without Media Foundation). Asked by the recording's own thread
+    /// when it opens its first file; each trial is stopped after its patience, and an encoder
+    /// whose trial fails or is stopped is passed over for the next (MPEG-4, in every ffmpeg,
+    /// last), the log saying why.
     pub fn codec(&self) -> Result<Codec, String> {
         let tools = self.tools();
         if let Some(codec) = lock(&self.known).get(&tools.ffmpeg) {
             return Ok(*codec);
         }
-        let listing = crate::live_input::background(&tools.ffmpeg)
+        // Stopped after a few seconds: an ffmpeg that hangs never holds up a recording's start.
+        let mut command = crate::live_input::background(&tools.ffmpeg);
+        command
             .args(["-hide_banner", "-encoders"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map_err(|e| format!("cannot run {}: {e}", tools.ffmpeg.display()))?;
+            .stdin(Stdio::null());
+        let listing = crate::audio::run_limited(
+            &mut command,
+            crate::video::PROBE_TIMEOUT,
+            Path::new(""),
+            &tools.ffmpeg,
+        )?;
         let offered = Codec::offered(&String::from_utf8_lossy(&listing.stdout));
         let mut why = String::from("it has no H.264 or MPEG-4 encoder");
         for codec in offered {
-            match trial(&tools, codec) {
+            match trial(&tools, codec, self.trial_patience.unwrap_or(TRIAL_PATIENCE)) {
                 Ok(()) => {
                     log::info!("recording with {}", codec.name());
                     lock(&self.known).insert(tools.ffmpeg.clone(), codec);
@@ -503,20 +522,43 @@ impl Run {
     }
 }
 
-/// Encodes two grey frames with `codec` and keeps nothing: `Ok` when this ffmpeg can.
-fn trial(tools: &Tools, codec: Codec) -> Result<(), String> {
+/// Encodes two grey frames with `codec` and keeps nothing: `Ok` when this ffmpeg can within
+/// `patience`. An ffmpeg that hangs, reading its frames or not, is stopped then.
+fn trial(tools: &Tools, codec: Codec, patience: Duration) -> Result<(), String> {
     let mut run = Run::start(tools, trial_args(codec))?;
     let frame = Frame::solid(TRIAL_SIZE.0, TRIAL_SIZE.1, [128, 128, 128, 255]);
-    if let Some(stdin) = &mut run.stdin {
-        for _ in 0..2 {
-            // An encoder that cannot start ends ffmpeg, which closes the pipe: what it said
-            // is the answer, not the write error.
-            if stdin.write_all(&frame.rgba).is_err() {
-                break;
-            }
+    // The frames are written on a thread of their own: a frame is larger than the pipe, so an
+    // ffmpeg that stops reading would hold a write here for ever. Stopping ffmpeg at the
+    // deadline closes the pipe, and the write ends.
+    let writer = run.stdin.take().and_then(|mut stdin| {
+        std::thread::Builder::new()
+            .name("lumap-record-trial".into())
+            .spawn(move || {
+                for _ in 0..2 {
+                    // An encoder that cannot start ends ffmpeg, which closes the pipe: what it
+                    // said is the answer, not the write error.
+                    if stdin.write_all(&frame.rgba).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok()
+    });
+    let ended = run.end(patience).map_err(|why| {
+        if why.starts_with("ffmpeg did not finish") {
+            format!(
+                "trying {} took longer than {} s and was stopped",
+                codec.name(),
+                patience.as_secs_f64()
+            )
+        } else {
+            why
         }
+    });
+    if let Some(writer) = writer {
+        let _ = writer.join();
     }
-    run.end(TRIAL_PATIENCE)
+    ended
 }
 
 /// A recording under way.

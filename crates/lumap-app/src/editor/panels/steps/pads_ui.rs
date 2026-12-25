@@ -33,12 +33,18 @@ pub const NOBODY_PLAYS: &str = "No controller is left to play with. The keyboard
 pub const SHOW_RUNS: &str = "The show is running: every controller keeps its part until it stops.";
 /// Over the list while a lamp has no place yet.
 pub const STAND_THEM: &str = "Stand the lamps where the camera sees their lights. lumap then \
-     lights one at a time and finds it.";
+     lights one at a time and finds it. Without a camera, press Place the lamps and point each \
+     one at its spot.";
 /// Over the list while nobody can tell which Xbox controller is which.
 pub const WHICH_IS_WHICH: &str = "Windows does not say which Xbox controller is which. Press a \
      button on each: if the wrong card lights up, swap them there.";
 /// Stops putting a lamp in its place by hand.
 pub const STOP_PLACING: &str = "Stop placing";
+/// The controller being placed points at the middle of the picture now.
+pub const RECENTRE: &str = "Recentre";
+/// Under the placing line while the gyro of the controller was never seen at rest.
+pub const STEADY_IT: &str = "If the ring drifts by itself, lay the controller down for two \
+     seconds.";
 /// Over the cards of the controllers that are not here.
 pub const AWAY: &str = "Not here now";
 
@@ -124,6 +130,8 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     }
     if several {
         now_and_next(ui, editor, actions, &pads);
+    } else {
+        placing_row(ui, editor);
     }
     for pad in &pads {
         pad_card::card(ui, editor, actions, pad, !several);
@@ -152,6 +160,42 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     }
 }
 
+/// What to do to place the lamp whose turn it is, with Recentre and Stop. `false`, and nothing
+/// drawn, while none is being placed.
+pub(super) fn placing_row(ui: &mut egui::Ui, editor: &mut Editor) -> bool {
+    let Some(hint) = editor.placing_hint() else {
+        return false;
+    };
+    ui.label(RichText::new(hint).color(SIGNAL));
+    let points = editor.placing_points();
+    let id = lamp_marks::placing(editor);
+    let mut pointers = editor.controller_pointers().into_iter();
+    if pointers.any(|p| Some(&p.id) == id.as_ref() && !p.calibrated) {
+        ui.label(RichText::new(STEADY_IT).small().color(MUTED));
+    }
+    ui.horizontal_wrapped(|ui| {
+        if points
+            && ui
+                .small_button(RECENTRE)
+                .on_hover_text(
+                    "Point the controller at the middle of the picture first: the ring goes \
+                     there. Pressing one of its sticks in does the same.",
+                )
+                .clicked()
+        {
+            editor.recentre_placing();
+        }
+        if ui
+            .small_button(STOP_PLACING)
+            .on_hover_text("Lamps that were placed already keep their places")
+            .clicked()
+        {
+            editor.stop_placing();
+        }
+    });
+    true
+}
+
 /// What the controllers are doing, then the one thing to do next.
 fn now_and_next(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, pads: &[PadView]) {
     if !pads.is_empty() {
@@ -164,13 +208,7 @@ fn now_and_next(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, p
     if pads.iter().any(|p| editor.pad_in_doubt(&p.id)) {
         ui.label(RichText::new(WHICH_IS_WHICH).small().color(WARNING));
     }
-    if let Some((_, name)) = lamp_marks::placing(editor) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(lamp_marks::placing_hint(&name)).color(SIGNAL));
-            if ui.small_button(STOP_PLACING).clicked() {
-                editor.game.pads.placing = None;
-            }
-        });
+    if placing_row(ui, editor) {
         return;
     }
     let running = matches!(editor.game.beacon_view, Some(BeaconView::Running(_)));

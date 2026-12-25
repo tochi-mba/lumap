@@ -5,6 +5,11 @@
 (function initLumapPocketAndPlayers(globalScope) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const POCKET_KEY = 'lumap.phone_pocket.v1';
   const DRAG_HZ_MS = 33; // 30 Hz max coalesced touch send rate
   const HEARTBEAT_MS = 500; // 2 Hz keepalive while playing
@@ -210,10 +215,14 @@
     if (!active.length) {
       const empty = doc.createElement('div');
       empty.className = 'empty';
-      empty.textContent = 'Phone Pocket is empty. Tap Take with me on any wall card or note.';
-      container.replaceChildren(empty);
+      empty.textContent = 'Nothing here yet. Open something on a wall and choose Take with me.';
+      redraw(container, 'none', () => [empty]);
       return;
     }
+    redraw(container, JSON.stringify(active), () => pocketNodes(doc, container, active, options));
+  }
+
+  function pocketNodes(doc, container, active, options) {
     const cards = active.map(item => {
       const card = doc.createElement('div');
       card.className = 'pocket-item';
@@ -264,7 +273,7 @@
       const updated = clearPocket(false, options.storage);
       renderPocket(container, updated, options);
     }));
-    container.replaceChildren(...cards, clearRow);
+    return [...cards, clearRow];
   }
 
   // ---- Private Second Screen rendering (owner inbox & per-seat player hand) --------------
@@ -287,8 +296,8 @@
       const empty = doc.createElement('div');
       empty.className = 'empty';
       empty.textContent = inboxData && inboxData.keep_personal
-        ? 'Private Second Screen is on. Personal notes and full replies appear here only.'
-        : 'Turn on Keep personal on phone to hold personal notices off shared walls.';
+        ? 'Personal messages and full answers appear here only, not on the walls.'
+        : 'Turn on Keep personal messages here, and they stay off the walls.';
       container.replaceChildren(empty);
       return;
     }
@@ -357,8 +366,21 @@
     const setInt = config.setInterval || globalScope.setInterval;
     const clearInt = config.clearInterval || globalScope.clearInterval;
     const nowFn = config.now || (() => Date.now());
+    // The Party's over count the page was given; sent with every join and packet so lumap
+    // drops one from a party that has ended.
+    const partyFn = typeof config.party === 'function' ? config.party : () => null;
+    const stamped = body => {
+      const party = partyFn();
+      return typeof party === 'number' ? { ...body, party } : body;
+    };
 
+    // lumap drops a packet numbered lower than the last. The clock keeps a page opened again, and
+    // a second tab of the same phone, counting on from there.
     let seq = 0;
+    const nextSeq = () => {
+      seq = Math.max(seq + 1, nowFn());
+      return seq;
+    };
     let lastDragAt = -Infinity;
     let dragTimer = null;
     let pendingDrag = null;
@@ -380,8 +402,7 @@
 
     async function sendPacket(payload) {
       if (typeof fetchFn !== 'function') return false;
-      seq += 1;
-      const packet = { ...payload, seq };
+      const packet = stamped({ ...payload, seq: nextSeq() });
       try {
         const res = await fetchFn('/api/game/input', {
           method: 'POST',
@@ -472,7 +493,7 @@
         fetchFn('/api/game/input', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ heartbeat: true }),
+          body: JSON.stringify(stamped({ heartbeat: true, seq: nextSeq() })),
         }).catch(() => {});
       }, HEARTBEAT_MS);
     }
@@ -489,7 +510,7 @@
       const res = await fetchFn('/api/game/join', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify(stamped({})),
       });
       if (!res || !res.ok) return null;
       const info = await res.json();
@@ -508,6 +529,7 @@
       stopHeartbeat,
       vibrate,
       getSeq: () => seq,
+      nextSeq,
       getSeat: () => activeSeat,
     };
   }

@@ -106,14 +106,18 @@ pub fn load(dir: &Path) -> Option<RemoteCertificate> {
     super::server_config(&found).is_ok().then_some(found)
 }
 
-/// Keeps `cert` in `dir`: the key's file is made owner-only before the key is written to it.
+/// Keeps `cert` in `dir`: the key's file is made new and owner-only before the key is in it.
 pub fn save(dir: &Path, cert: &RemoteCertificate) -> Result<(), String> {
     let fail = |what: &str, e: std::io::Error| format!("{what} in {}: {e}", dir.display());
     std::fs::create_dir_all(dir).map_err(|e| fail("cannot make the folder", e))?;
     let key = dir.join(KEY_FILE);
-    std::fs::write(&key, b"").map_err(|e| fail("cannot write the key", e))?;
-    crate::platform::restrict_owner_only(&key);
-    std::fs::write(&key, cert.key_pem.as_bytes()).map_err(|e| fail("cannot write the key", e))?;
+    // A new file, owner-only from the moment it exists, so nobody can have it open from before.
+    crate::platform::create_owner_only(&key)
+        .and_then(|mut f| {
+            use std::io::Write;
+            f.write_all(cert.key_pem.as_bytes())
+        })
+        .map_err(|e| fail("cannot write the key", e))?;
     std::fs::write(dir.join(CERT_FILE), cert.cert_pem.as_bytes())
         .map_err(|e| fail("cannot write the certificate", e))?;
     let info = serde_json::to_string_pretty(&cert.info).map_err(|e| e.to_string())?;

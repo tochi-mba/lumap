@@ -1,6 +1,7 @@
 //! The preview canvas: the selected output rendered live, with zoom, pan, grid and handles.
 
 use super::handles::{self, HandleState, Mapping};
+use super::panels::missing::{self, Step, Want};
 use super::{screen_scene_for, Editor, Selection};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2 as EVec2};
 use std::sync::Arc;
@@ -38,6 +39,10 @@ pub struct PressPreview {
 pub struct CanvasState {
     /// Handle interaction.
     pub handles: HandleState,
+    /// Show a magnifier beside the pointer while a corner or a side is dragged.
+    pub magnifier: bool,
+    /// Where the magnifier was drawn in the last frame.
+    pub magnified: Option<handles::lens::Lens>,
     /// Which output the canvas shows; defaults to the selection's output or the first.
     pub output: Option<String>,
     /// Screen rect of the (zoomed) output during the last frame; tests aim the pointer here.
@@ -87,8 +92,6 @@ pub struct CanvasState {
     pub wand_seed: Option<lumap_core::geom::Vec2>,
     /// The outline Pick Surface grew, waiting for a choice.
     pub picked: Option<lumap_vision::wand::Outline>,
-    /// The found surface clicked, waiting for a choice.
-    pub found_pick: Option<usize>,
     /// The wall photo's texture, keyed by the scan it came from.
     pub wall_tex: Option<(usize, egui::TextureHandle)>,
     /// Track hands so a pinch on the wall can grab a corner.
@@ -163,6 +166,8 @@ impl Default for CanvasState {
                 snap: true,
                 ..HandleState::default()
             },
+            magnifier: true,
+            magnified: None,
             output: None,
             last_rect: None,
             base_rect: None,
@@ -187,7 +192,6 @@ impl Default for CanvasState {
             wand_trim_px: 0.0,
             wand_seed: None,
             picked: None,
-            found_pick: None,
             wall_tex: None,
             hands_map: false,
             guard_edges: true,
@@ -323,11 +327,13 @@ pub fn view_rect(base: Rect, zoom: f32, pan: EVec2) -> Rect {
     Rect::from_center_size(base.center() + pan, base.size() * zoom)
 }
 
-/// What a handle is called in the readout: "Corner 2", "Cut-out point 3", "Whole surface".
+/// What a handle is called in the readout: "Point 2", "Cut-out point 3", "Top side", "Whole
+/// surface".
 pub fn handle_name(h: handles::Handle) -> String {
     match h {
         handles::Handle::Warp(i) => format!("Point {}", i + 1),
         handles::Handle::Mask(i) => format!("Cut-out point {}", i + 1),
+        handles::Handle::Side(i) => handles::sides::name(i).into(),
         handles::Handle::All => "Whole surface".into(),
     }
 }
@@ -356,6 +362,7 @@ pub fn show(
     format: wgpu::TextureFormat,
     actions: &mut super::panels::Actions,
 ) {
+    state.magnified = None;
     let selected_output = match &editor.selection {
         Selection::Output(id) => Some(id.clone()),
         Selection::Surface { id, .. } => editor.project.surface(id).map(|s| s.output.clone()),
@@ -386,8 +393,11 @@ pub fn show(
     }
     let Some(output_id) = state.output.clone() else {
         state.last_rect = None;
-        ui.centered_and_justified(|ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space((ui.available_height() * 0.5 - 30.0).max(0.0));
             ui.label("Add a projector to start mapping (or drop an image here).");
+            let wants = vec![Want::AddSurface];
+            missing::row_button(ui, editor, Step::AddProjector, "start mapping", wants);
         });
         return;
     };
@@ -482,12 +492,14 @@ pub fn show(
             if !consumed && !picked && state.tool == Tool::Edit {
                 state.readout =
                     handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
+                handles::lens::show(ui, editor, state, &map, avail, &output_id, format);
             }
         }
     }
     if response.double_clicked_by(egui::PointerButton::Middle) {
         state.reset_view();
     }
+    super::trouble_marks::on_canvas(&painter, &Mapping { rect }, editor, &output_id);
     if !editor.show_mode && !editor.builtin_game_active() && !companion_consumed {
         let map = Mapping { rect };
         super::canvas_menu::projector(

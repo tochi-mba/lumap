@@ -6,7 +6,7 @@ use super::super::super::state::ambient::Content;
 use super::super::super::Editor;
 use super::super::Actions;
 pub use super::ambient_inspectors::{clock_controls, notice_controls, notice_glow_controls};
-use super::ambient_sections::{add_row, ambient_tuning_section};
+use super::ambient_sections::{add_row, ambient_put, ambient_tuning_section};
 use eframe::egui;
 use lumap_core::ambient::Phase;
 use lumap_core::project::{
@@ -18,15 +18,19 @@ mod day_strip;
 mod focus;
 mod followers;
 mod grab;
+mod health;
 mod inspector;
 mod menu;
 mod night;
+pub mod notices;
 pub(super) mod piece_audio;
 pub mod piece_menu;
 mod pieces;
 mod presence;
+mod quiet;
 mod room_canvas;
 mod snapshots;
+mod sound_place;
 mod studio;
 pub(in crate::editor) use room_canvas::canvas_pick;
 pub use studio::{live_room, perform_room};
@@ -213,6 +217,10 @@ fn room_status_pills(ui: &mut egui::Ui, editor: &Editor) {
                 pill_tone(ui, "Warm wind-down on", PillTone::Warning)
                     .on_hover_text("Warm evening wind-down and softer sound levels are active.");
             }
+            NightPhase::WaitingForShow => {
+                pill_tone(ui, night.phase.label(), PillTone::Info)
+                    .on_hover_text("The live show plays as it was made. The room warms and dims again when the ambient scene is back on the wall.");
+            }
             NightPhase::Asleep => {
                 pill_tone(ui, "Room asleep", PillTone::Live)
                     .on_hover_text("Asleep phase is active: walls show only the calm orientation sliver.");
@@ -286,7 +294,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             },
         );
         studio::room_switch(ui, editor);
+        studio::first_piece(ui, editor);
+        notices::friends(ui, editor);
         room_status_pills(ui, editor);
+        health::line(ui, editor);
     });
     ui.add_space(4.0);
     day_strip::strip(ui, editor);
@@ -350,6 +361,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     night::card(ui, editor);
     ui.add_space(4.0);
     focus::card(ui, editor);
+    ui.add_space(4.0);
+    notices::card(ui, editor);
     ui.add_space(4.0);
     menu::section(ui, editor);
     ui.add_space(4.0);

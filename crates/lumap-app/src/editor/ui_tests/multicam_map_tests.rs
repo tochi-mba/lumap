@@ -1,6 +1,7 @@
 use super::super::canvas::CanvasView;
 use super::super::panels::steps::map_views::{
-    aux_only_hatch_boxes, drag_surface_corner_in_view, drag_surface_handle_in_view, SeenFrom,
+    aux_only_hatch_boxes, drag_surface_corner_in_view, drag_surface_handle_in_view, unplaced_words,
+    SeenFrom,
 };
 use super::super::scan::multicam::AuxScanView;
 use super::super::scan::{ScanData, ScanInfo};
@@ -11,7 +12,14 @@ use lumap_core::warp::WarpKind;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
 
+/// A show whose first projector was scanned by a main camera that read the left part of it, and
+/// by a second camera.
 fn mock_multicam_editor() -> (Editor, String, String) {
+    multicam_editor_reading((20, 24))
+}
+
+/// The same, with a main camera that read `read` pixels from the top left and nothing else.
+fn multicam_editor_reading(read: (u32, u32)) -> (Editor, String, String) {
     let mut editor = Editor::new(demo_project(), None);
     let out_id = editor.project.outputs[0].id.clone();
     let surf_id = editor.project.surfaces[0].id.clone();
@@ -20,8 +28,8 @@ fn mock_multicam_editor() -> (Editor, String, String) {
     // Side camera intentionally uses a wider aspect ratio (40x16 vs Main 32x24).
     let (sw, sh) = (40u32, 16u32);
     let mut main_proj = vec![[f32::NAN, f32::NAN]; (w * h) as usize];
-    for y in 0..h {
-        for x in 0..20 {
+    for y in 0..read.1 {
+        for x in 0..read.0 {
             main_proj[(y * w + x) as usize] = [x as f32, y as f32];
         }
     }
@@ -280,4 +288,70 @@ fn room_view_badge_converts_to_quad_and_add_surface_defaults_to_current_projecto
         before_right + 1,
         "empty Design inspector Add surface must target current_projector()"
     );
+}
+
+#[test]
+fn whole_room_has_a_handle_where_the_scan_read_nothing() {
+    // The main camera read the left part of the picture only.
+    let (editor, _, surf_id) = mock_multicam_editor();
+    let mut h = harness(editor);
+    design_surfaces(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "View").click();
+    settle(&mut h);
+    click(&mut h, "Whole room");
+    h.state_mut().editor.history.clear();
+    settle(&mut h);
+    assert!(h
+        .query_by_label(&format!("{surf_id} view corner 0"))
+        .is_some());
+    let name = format!("{surf_id} view corner 1, less exact");
+    let from = h.get_by_label(&name).rect().center();
+    let rect = h.state().canvas.last_rect.unwrap();
+    let corner = |h: &Harness<'static, LumapApp>| surface_warp(h, &surf_id).points()[1];
+    let before = corner(&h);
+    let seen = f64::from((from.x - rect.min.x) / rect.width());
+    assert!((seen - before.x).abs() < 0.04, "{seen} is not {}", before.x);
+
+    let by = -0.08 * rect.width();
+    drag(&mut h, from, from + egui::vec2(by, 0.0));
+    let after = corner(&h);
+    assert!(
+        (after.x - before.x + 0.08).abs() < 0.04,
+        "{after:?} from {before:?}"
+    );
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+}
+
+#[test]
+fn whole_room_says_which_surfaces_have_corners_it_cannot_show() {
+    // The main camera read four pixels: no place can be worked out from that.
+    let (editor, _, surf_id) = multicam_editor_reading((2, 2));
+    let mut h = harness(editor);
+    design_surfaces(&mut h);
+    let said = unplaced_words(std::slice::from_ref(&surf_id));
+    assert!(
+        h.query_by_label(&said).is_none(),
+        "the projector's own view"
+    );
+    h.get_by_role_and_label(Role::ComboBox, "View").click();
+    settle(&mut h);
+    click(&mut h, "Whole room");
+    let note = h.get_by_label(&said).rect();
+    assert!(note.bottom() <= h.ctx.content_rect().bottom(), "{note:?}");
+
+    // Where the camera read enough, a guessed corner has a handle and nothing is missing.
+    let (editor, _, _) = mock_multicam_editor();
+    let mut h = harness(editor);
+    design_surfaces(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "View").click();
+    settle(&mut h);
+    click(&mut h, "Whole room");
+    assert!(h.query_by_label_contains("Corners missing here").is_none());
+}
+
+#[test]
+fn many_surfaces_with_missing_corners_are_named_three_at_most() {
+    let ids = ["a", "b", "c", "d", "e"].map(String::from);
+    assert!(unplaced_words(&ids[..3]).starts_with("Corners missing here: a, b, c. "));
+    assert!(unplaced_words(&ids).starts_with("Corners missing here: a, b, c and 2 more. "));
 }

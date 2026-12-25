@@ -265,3 +265,44 @@ fn long_strokes_carry_on_and_clones_are_independent() {
     canvas.clear();
     assert_eq!(copy.strokes(), 2);
 }
+
+#[test]
+fn a_line_that_was_not_meant_is_taken_back_and_the_ones_before_stay() {
+    let mut canvas = canvas_with(Brush::Ink, [1.0; 4], 6.0);
+    line(&mut canvas, 0.0);
+    let before = canvas.mark();
+    canvas.pen(Some(Vec2::new(40.0, 20.0)), 1.0);
+    canvas.pen(Some(Vec2::new(44.0, 20.0)), 1.03);
+    assert_eq!(canvas.strokes(), 2);
+    canvas.take_back(before);
+    assert_eq!(canvas.strokes(), 1);
+    let mut out = Rgba::default();
+    canvas.render(&mut out, 0.0, 1.1);
+    assert_eq!(alpha_at(&out, 42, 20), 0);
+    assert!(alpha_at(&out, 70, 45) > 200);
+}
+
+#[test]
+fn what_a_wipe_took_comes_back_as_it_was() {
+    let mut canvas = canvas_with(Brush::Ink, [1.0; 4], 6.0);
+    line(&mut canvas, 0.0);
+    let (mut before, mut after) = (Rgba::default(), Rgba::default());
+    canvas.render(&mut before, 4.0, 1.0);
+    canvas.wipe(1.0);
+    assert_eq!(canvas.strokes(), 0);
+    // An empty canvas wiped again keeps what the first wipe took.
+    canvas.wipe(5.0);
+    canvas.pen(Some(Vec2::new(40.0, 20.0)), 6.0);
+    canvas.pen(None, 6.1);
+    // Ten seconds off the wall do not count as time to fade in four.
+    canvas.bring_back(11.0);
+    assert_eq!(canvas.strokes(), 2);
+    canvas.render(&mut after, 4.0, 11.0);
+    assert!(alpha_at(&before, 70, 45) > 100);
+    let (was, is) = (alpha_at(&before, 70, 45), alpha_at(&after, 70, 45));
+    assert!(was.abs_diff(is) <= 1, "{was} and {is}");
+    // It is back once.
+    canvas.clear();
+    canvas.bring_back(12.0);
+    assert_eq!(canvas.strokes(), 0);
+}

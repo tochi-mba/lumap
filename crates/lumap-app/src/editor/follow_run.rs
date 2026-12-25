@@ -42,6 +42,10 @@ impl LumapApp {
             && !self.live.align.busy()
             && self.live.beacon.is_none()
             && self.editor.scan_pattern.is_none()
+            // A put-back asked for has the wall next: its dots are not photographed under white.
+            && !self.live.put_back.busy()
+            // A ring somebody holds a thing in is read by its light.
+            && !self.editor.borrow.up()
             // Its full white would light whoever the dimming keeps out of the light.
             && self.editor.beams.is_empty()
             && self.camera_device().is_some()
@@ -70,7 +74,8 @@ impl LumapApp {
             }
             return;
         }
-        // An alert answered (Re-fit, Redesign or Ignore) settles the slide it was about.
+        // An alert answered (Put it back, Choose new places or Leave it) settles the slide it
+        // was about.
         if self.live.moved_alert.is_none() {
             if let Some((projector, scan_id, total)) = self.live.follow_watch.pending.take() {
                 self.live
@@ -559,6 +564,27 @@ mod tests {
     }
 
     #[test]
+    fn no_white_goes_up_while_a_put_back_is_asked_for_or_under_way() {
+        let mut r = room("Camera watching a put-back");
+        r.app.ask_put_back(Some("left".into()));
+        assert!(r.app.live.put_back.busy());
+        let now = Instant::now();
+        r.app.live.follow_watch.next_check = Some(now);
+        r.app.tick_follow(now);
+        assert!(r.app.live.follow_run.is_none() && r.app.editor.scan_pattern.is_none());
+        // Started, the camera still waking: its dots are not up yet, and no white goes up.
+        r.app.tick_put_back(now);
+        assert!(r.app.live.put_back.under_way());
+        assert!(r.app.editor.scan_pattern.is_none());
+        r.app.tick_follow(now + Duration::from_millis(100));
+        assert!(r.app.live.follow_run.is_none(), "the put-back has the wall");
+        // Without it, the check that was due starts.
+        r.app.live.put_back = crate::editor::put_back::PutBack::default();
+        r.app.tick_follow(now + Duration::from_millis(200));
+        assert!(r.app.live.follow_run.is_some());
+    }
+
+    #[test]
     fn a_big_slide_stops_the_pieces_and_asks_through_the_redesign_prompt() {
         let mut r = room("Camera watching a projector slide a lot");
         // Bumped 30 camera pixels right: 40 of its own pixels.
@@ -583,7 +609,7 @@ mod tests {
             .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), r.app);
         crate::theme::apply(&h.ctx);
         h.run_steps(3);
-        assert!(h.query_by_label("The projector moved").is_some());
+        assert!(h.query_by_label(crate::editor::put_back::BUMPED).is_some());
         assert!(h.query_by_label("Choose new places").is_some());
         // Ignored, the slide counts as answered: the next check does not ask again.
         h.get_by_label("Leave it where it is").click();

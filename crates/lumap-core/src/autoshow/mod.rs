@@ -1,25 +1,34 @@
 //! A whole show made from what is already mapped: every surface gets a stack of looks, every
 //! scanned projector the effects that follow its real room, and a cue list that runs itself
-//! brings them in and out. With music the list is a choreography: scenes change on the first
-//! beat of a phrase, quiet passages get slow fades and calm looks, loud ones get fast cuts and
-//! a hit of light on every bar, and looks with a pulse run at the song's tempo.
+//! brings them in and out. With music the list is a choreography: scenes change where the song
+//! goes into another part ([`crate::song_parts`]) and a part that comes back brings its scene
+//! back; in a song whose parts are not known they change on the first beat of a phrase. Quiet
+//! passages get slow fades and calm looks, loud ones get fast cuts and a hit of light on every
+//! bar, and looks with a pulse run at the song's tempo.
 //!
 //! Everything it makes carries the [`PREFIX`], so making the show again replaces the last one
 //! and leaves the surfaces, content and cues you made yourself alone. Pure: the songs arrive
 //! as a [`Score`] someone else listened for.
 
+mod cast;
 mod looks;
+mod own;
+mod parts;
+mod party;
 mod rebuild;
 
+pub use cast::{cast_surfaces, surface_cards, SurfaceCard, SurfacePart};
+pub(crate) use own::free_own_ids;
+pub use own::{own_id, OWN_PREFIX};
+pub use party::{build_party, PARTY_SECONDS};
 pub use rebuild::rebuild_song;
 
 use crate::cues::{Cue, CueRole};
 use crate::params::ParamValue;
-use crate::project::{BlendMode, Crop, Project, RoomEffect, Source, SourceKind, Surface};
+use crate::project::{BlendMode, Crop, Fit, Project, RoomEffect, Source, SourceKind, Surface};
+use crate::song_parts::SongPart;
 use crate::warp::{Quad, WarpKind};
-use looks::{
-    Ink, Scene, AURORA, CALM, CYAN, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING, SIGNAL, WHITE,
-};
+use looks::{Ink, Scene, AURORA, CALM, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING};
 use std::collections::BTreeMap;
 
 /// What every surface, content and cue of a made show starts with.
@@ -46,6 +55,13 @@ pub struct Song {
     pub bars: Vec<f64>,
     /// How loud and busy each bar is, `0..=1`; one per bar.
     pub energy: Vec<f64>,
+    /// How many beats make its bar as heard or set (`3` or `4`); `0` when not known, and then
+    /// told from the spacing of its bars.
+    pub per_bar: u8,
+    /// How loud its loud bars are, in decibels under full scale, when it was measured.
+    pub loudness: Option<f64>,
+    /// The parts of the song on the show's timeline; empty when they are not known.
+    pub parts: Vec<SongPart>,
 }
 
 impl Song {
@@ -55,10 +71,17 @@ impl Song {
         self.bpm.is_finite() && self.bpm > 0.0
     }
 
-    /// Beats per bar inferred from bar spacing and tempo (`3.0` for 3/4, `4.0` for 4/4).
+    /// Beats per bar (`3.0` for 3/4, `4.0` for 4/4): the known [`Song::per_bar`], else told
+    /// from bar spacing and tempo. `4.0` for a song with no clear beat.
     #[must_use]
     pub fn beats_per_bar(&self) -> f64 {
-        if !self.has_clear_beat() || self.bars.len() < 2 {
+        if !self.has_clear_beat() {
+            return 4.0;
+        }
+        if matches!(self.per_bar, 3 | 4) {
+            return f64::from(self.per_bar);
+        }
+        if self.bars.len() < 2 {
             return 4.0;
         }
         let mut gaps: Vec<f64> = self
@@ -141,6 +164,8 @@ impl Score {
                 bpm: 96.0,
                 bars,
                 energy,
+                per_bar: 4,
+                ..Song::default()
             }],
         }
     }
@@ -190,7 +215,7 @@ pub fn clear(project: &mut Project) -> usize {
 }
 
 /// How loud a stretch of music is, which decides how the show moves through it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Tier {
     Calm,
     Mid,
@@ -215,6 +240,9 @@ struct Moment {
     what: What,
     fade: f64,
     bpm: f64,
+    /// The song and the group of the part this scene opens: a part that comes back brings the
+    /// scene it had back. `None` takes the next scene there is.
+    part: Option<(usize, u16)>,
 }
 
 /// The quietest and loudest thirds of a song's bars, by rank: every song gets calm, middle and
@@ -270,21 +298,26 @@ fn tiers(song: &Song) -> Vec<Tier> {
 }
 
 /// Moments emitted for one song on the show's timeline.
-fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
+fn song_moments(song: &Song, song_index: usize, evening: f64, out: &mut Vec<Moment>) {
     let has_beat = song.has_clear_beat();
-    let tiers = tiers(song);
     let fallback_bpm = if has_beat { song.bpm } else { 100.0 };
+    // A song after the first comes in over one of its bars: three beats in a waltz.
     let opening_fade = if song_index == 0 {
         4.0
     } else {
-        (60.0 / fallback_bpm) * 4.0
+        (60.0 / fallback_bpm) * song.beats_per_bar()
     };
+    if parts::moments(song, song_index, evening, opening_fade, out) {
+        return;
+    }
+    let tiers = tiers(song);
     if tiers.is_empty() {
         out.push(Moment {
             at: song.start.max(0.0),
             what: What::Scene(Tier::Mid),
             fade: opening_fade,
             bpm: fallback_bpm,
+            part: None,
         });
         return;
     }
@@ -293,6 +326,7 @@ fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
         what: What::Hit,
         fade: local_beat,
         bpm: 60.0 / local_beat,
+        part: None,
     };
     let mut in_section = 0;
     for (g, &tier) in tiers.iter().enumerate() {
@@ -313,6 +347,7 @@ fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
             what: What::Scene(tier),
             fade,
             bpm,
+            part: None,
         };
         if has_beat {
             match tier {
@@ -371,6 +406,7 @@ fn push_mid_phrase_drop(song: &Song, bar_idx: usize, out: &mut Vec<Moment>) {
                 what: What::Scene(Tier::High),
                 fade: drop_beat * 0.5,
                 bpm: drop_bpm,
+                part: None,
             });
             for &b in &song.bars[(k + 1)..group_end] {
                 out.push(Moment {
@@ -378,6 +414,7 @@ fn push_mid_phrase_drop(song: &Song, bar_idx: usize, out: &mut Vec<Moment>) {
                     what: What::Hit,
                     fade: drop_beat,
                     bpm: drop_bpm,
+                    part: None,
                 });
             }
             break;
@@ -385,14 +422,16 @@ fn push_mid_phrase_drop(song: &Song, bar_idx: usize, out: &mut Vec<Moment>) {
     }
 }
 
-/// Every moment of the show, in order: scenes on the first bar of a phrase (or on loudness
-/// changes when a song has no clear beat), hits on the bars of loud stretches and drops, and
-/// the fade to dark at the end.
+/// Every moment of the show, in order: scenes where a song goes into another part (when its
+/// parts are known), else on the first bar of a phrase (or on loudness changes when a song has
+/// no clear beat), hits on the bars of loud stretches and drops, and the fade to dark at the
+/// end.
 fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
     let dark = (seconds - END_FADE).max(seconds / 2.0);
     let mut out: Vec<Moment> = Vec::new();
+    let evening = parts::loudest(score);
     for (n, song) in score.songs.iter().enumerate() {
-        song_moments(song, n, &mut out);
+        song_moments(song, n, evening, &mut out);
     }
     out.retain(|m| m.at.is_finite() && m.at >= 0.0 && m.at < dark - 1.0);
     out.sort_by(|a, b| a.at.total_cmp(&b.at));
@@ -416,6 +455,7 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
                     .first()
                     .filter(|s| s.has_clear_beat())
                     .map_or(100.0, |s| s.bpm),
+                part: None,
             },
         );
     }
@@ -424,6 +464,7 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
         what: What::Dark,
         fade: seconds - dark,
         bpm: 100.0,
+        part: None,
     });
     out
 }
@@ -433,12 +474,17 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
 struct Canvas {
     surface: Surface,
     main: bool,
+    /// What it plays: [`SurfacePart::KeepDark`] gets no looks and the Star waits for its moment.
+    part: SurfacePart,
+    /// As big as the main one or bigger: a hit is no brighter on it than on the main one.
+    big: bool,
     /// Out of the projector's focus: thin looks are swapped for broad ones.
     soft: bool,
 }
 
-/// The surfaces looks go on: per projector the biggest visible one as the main surface and up
-/// to six more as accents. Those named in `soft` are out of focus.
+/// The surfaces of the show: the biggest visible ones of each projector. The main one is its
+/// Stage; without one, the biggest that is not the Star; up to six more are accents. Those kept
+/// dark come on top of these, to be turned off. Those named in `soft` are out of focus.
 fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
     let area = |s: &Surface| {
         let pts = s.warp.points();
@@ -453,6 +499,8 @@ fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
             (hi.0 - lo.0) * (hi.1 - lo.1)
         }
     };
+    let parts = cast_surfaces(&surface_cards(project));
+    let part = |s: &Surface| parts.get(&s.id).copied().unwrap_or(SurfacePart::Spark);
     let mut out = Vec::new();
     for output in &project.outputs {
         let mut own: Vec<&Surface> = project
@@ -461,10 +509,23 @@ fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
             .filter(|s| s.output == output.id && s.visible && !is_made(&s.id))
             .collect();
         own.sort_by(|a, b| area(b).total_cmp(&area(a)));
-        for (i, s) in own.into_iter().take(1 + MAX_ACCENTS).enumerate() {
+        let mut lit = 0;
+        own.retain(|s| {
+            let dark = part(s) == SurfacePart::KeepDark;
+            lit += usize::from(!dark);
+            dark || lit <= 1 + MAX_ACCENTS
+        });
+        let first = |fits: fn(SurfacePart) -> bool| own.iter().position(|s| fits(part(s)));
+        let main = first(|p| p == SurfacePart::Stage)
+            .or_else(|| first(|p| !matches!(p, SurfacePart::KeepDark | SurfacePart::Star)))
+            .or_else(|| first(|p| p == SurfacePart::Star));
+        let main_area = main.map_or(0.0, |i| area(own[i]));
+        for (i, s) in own.into_iter().enumerate() {
             out.push(Canvas {
                 surface: s.clone(),
-                main: i == 0,
+                main: main == Some(i),
+                part: part(s),
+                big: area(s) >= main_area,
                 soft: soft.contains(&s.id),
             });
         }
@@ -491,14 +552,21 @@ fn room_slug(effect: RoomEffect) -> &'static str {
         RoomEffect::ShadowVines => "shadow-vines",
         RoomEffect::AcousticRipples => "acoustic-ripples",
         RoomEffect::Fireflies => "fireflies",
-    }
-}
-
-fn room_color(effect: RoomEffect) -> [f32; 4] {
-    match effect {
-        RoomEffect::Trace => SIGNAL,
-        RoomEffect::MarbleRun => CYAN,
-        _ => WHITE,
+        // The room wonders
+        RoomEffect::Tide => "tide",
+        RoomEffect::Blueprint => "blueprint",
+        RoomEffect::LaserSweep => "laser-sweep",
+        RoomEffect::Frost => "frost",
+        RoomEffect::WindowLight => "window-light",
+        RoomEffect::Lanterns => "lanterns",
+        RoomEffect::Peekaboo => "peekaboo",
+        RoomEffect::Cobwebs => "cobwebs",
+        RoomEffect::BlackHole => "black-hole",
+        RoomEffect::Thunderstorm => "thunderstorm",
+        // Festive
+        RoomEffect::ChristmasRoom => "christmas-room",
+        // The room itself
+        RoomEffect::RoomApart => "apart",
     }
 }
 
@@ -508,6 +576,8 @@ struct Stage<'a> {
     canvases: Vec<Canvas>,
     layers: Vec<String>,
     z: i32,
+    /// The first big part is still to come: the Star is dark until then.
+    star_waits: bool,
 }
 
 impl Stage<'_> {
@@ -550,6 +620,7 @@ impl Stage<'_> {
             opacity: 0.0,
             blend_mode: ink.blend,
             crop: Crop::default(),
+            fit: Fit::default(),
             locked: true,
             ..base.clone()
         };
@@ -565,7 +636,7 @@ impl Stage<'_> {
             kind: SourceKind::Room {
                 projector: output.to_string(),
                 effect,
-                color: room_color(effect),
+                color: effect.default_color(),
                 speed: 1.0,
                 text: String::new(),
                 tuning: crate::project::RoomTuning::default(),
@@ -583,6 +654,7 @@ impl Stage<'_> {
             pins: Vec::new(),
             blend_mode: BlendMode::Add,
             crop: Crop::default(),
+            fit: Fit::default(),
             warp: WarpKind::Quad(Quad::full_frame()),
             masks: Vec::new(),
             locked: true,
@@ -590,9 +662,20 @@ impl Stage<'_> {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         };
         self.add_source(source);
         self.add_layer(surface)
+    }
+
+    /// Whether canvas `c` gets light now. A Star that is all its projector has never waits.
+    fn is_lit(&self, c: usize) -> bool {
+        let canvas = &self.canvases[c];
+        match canvas.part {
+            SurfacePart::KeepDark => false,
+            SurfacePart::Star => canvas.main || !self.star_waits,
+            _ => true,
+        }
     }
 
     /// Which layers a scene lights, and how much.
@@ -603,8 +686,12 @@ impl Stage<'_> {
             *slot = slot.max(level);
         };
         for c in 0..self.canvases.len() {
+            if !self.is_lit(c) {
+                continue;
+            }
+            // By size, not by part: the biggest thing of a projector shows a scene's main looks.
             let (main, output) = (
-                self.canvases[c].main,
+                self.canvases[c].big,
                 self.canvases[c].surface.output.clone(),
             );
             if main {
@@ -613,10 +700,9 @@ impl Stage<'_> {
                     put(&mut lit, id, *level);
                 }
                 // A projector with one surface shows the accents on it, turned down.
-                let alone = !self
-                    .canvases
-                    .iter()
-                    .any(|o| !o.main && o.surface.output == output);
+                let alone = !self.canvases.iter().any(|o| {
+                    !o.main && o.part != SurfacePart::KeepDark && o.surface.output == output
+                });
                 if alone {
                     for (ink, level) in scene.accent {
                         let id = self.layer(c, ink, bpm);
@@ -649,9 +735,12 @@ impl Stage<'_> {
 
     /// The flash layers a hit lights.
     fn hit(&mut self) -> BTreeMap<String, f64> {
-        (0..self.canvases.len())
+        let lit: Vec<usize> = (0..self.canvases.len())
+            .filter(|c| self.is_lit(*c))
+            .collect();
+        lit.into_iter()
             .map(|c| {
-                let level = if self.canvases[c].main {
+                let level = if self.canvases[c].big {
                     HIT_MAIN
                 } else {
                     HIT_ACCENT
@@ -698,22 +787,29 @@ pub fn build_keeping(
     soft: &[String],
     keep_surfaces: bool,
 ) -> Result<Made, String> {
-    let mut draft = project.clone();
-    clear(&mut draft);
-    let canvases = canvases(&draft, soft);
-    if canvases.is_empty() {
-        return Err(
-            "There is nothing to put a show on yet. Add a surface in Design first: after a scan, \
-             Straight screen makes one in a click."
-                .into(),
-        );
-    }
     let limit = score.map_or(f64::INFINITY, Score::seconds);
     let seconds = if seconds.is_finite() {
         seconds.min(limit).clamp(MIN_SECONDS, MAX_SECONDS)
     } else {
         MIN_SECONDS
     };
+    make(project, seconds, score, soft, keep_surfaces)
+}
+
+/// [`build_keeping`], exactly `seconds` long: a party goes on past [`MAX_SECONDS`].
+fn make(
+    project: &mut Project,
+    seconds: f64,
+    score: Option<&Score>,
+    soft: &[String],
+    keep_surfaces: bool,
+) -> Result<Made, String> {
+    let mut draft = project.clone();
+    clear(&mut draft);
+    let canvases = canvases(&draft, soft);
+    if canvases.iter().all(|c| c.part == SurfacePart::KeepDark) {
+        return Err(cast::nothing_to_light(&draft));
+    }
     let silent;
     let score = match score {
         Some(s) if !s.songs.is_empty() => s,
@@ -722,13 +818,15 @@ pub fn build_keeping(
             &silent
         }
     };
-    let moments = moments(score, seconds);
+    let mut moments = moments(score, seconds);
+    party::ease_late(&mut moments);
     let z = draft.surfaces.iter().map(|s| s.z).max().unwrap_or(0) + 1;
     let mut stage = Stage {
         project: &mut draft,
         canvases,
         layers: Vec::new(),
         z,
+        star_waits: false,
     };
     // First what every cue lights, which also makes the layers; then the cues, once every
     // layer is known, so each scene can turn the others off.
@@ -760,13 +858,23 @@ type Lit = (String, BTreeMap<String, f64>);
 
 /// What each moment lights, in order. Lighting a scene makes the layers it needs.
 fn lighting(stage: &mut Stage<'_>, moments: &[Moment]) -> Vec<Lit> {
+    let big = |m: &Moment| m.what == What::Scene(Tier::High);
+    stage.star_waits = moments.iter().any(big);
     let (mut calm, mut mid, mut high) = (0, 0, 0);
     let mut last = "";
+    let mut shown: BTreeMap<(usize, u16, Tier), &'static Scene> = BTreeMap::new();
     let mut lit: Vec<Lit> = Vec::new();
     for (i, m) in moments.iter().enumerate() {
+        stage.star_waits &= !big(m);
         match m.what {
             What::Scene(tier) => {
-                let (pool, n): (&[Scene], &mut usize) = match tier {
+                let key = m.part.map(|(song, group)| (song, group, tier));
+                if let Some(scene) = key.and_then(|k| shown.get(&k)) {
+                    last = scene.name;
+                    lit.push((scene.name.to_string(), stage.light(scene, m.bpm)));
+                    continue;
+                }
+                let (pool, n): (&'static [Scene], &mut usize) = match tier {
                     Tier::Calm => (&CALM, &mut calm),
                     Tier::Mid => (&MID, &mut mid),
                     Tier::High => (&HIGH, &mut high),
@@ -781,6 +889,9 @@ fn lighting(stage: &mut Stage<'_>, moments: &[Moment]) -> Vec<Lit> {
                     if scene.name == last {
                         scene = &pool[*n % pool.len()];
                         *n += 1;
+                    }
+                    if let Some(key) = key {
+                        shown.insert(key, scene);
                     }
                 }
                 last = scene.name;

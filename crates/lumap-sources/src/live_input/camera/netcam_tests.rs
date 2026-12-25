@@ -262,3 +262,307 @@ fn loopback_http_snapshot_server_polls_and_reports_401_auth_error() {
     drop(stream);
     let _ = server2.join();
 }
+
+/// A one-request HTTP listener standing in for some host: answers `response` and hands back
+/// exactly what it was sent.
+fn one_shot_listener(response: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+        let mut buf = [0u8; 2048];
+        let n = sock.read(&mut buf).unwrap_or(0);
+        let _ = sock.write_all(response.as_bytes());
+        String::from_utf8_lossy(&buf[..n]).into_owned()
+    });
+    (port, handle)
+}
+
+/// A JPEG snapshot camera that answers only requests carrying `admin:secret-cam`.
+fn snapshot_camera_needing_password() -> (u16, Arc<AtomicBool>, std::thread::JoinHandle<()>) {
+    let jpeg = sample_jpeg([30, 60, 90, 255]);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_t = Arc::clone(&stop);
+    let expected = format!(
+        "Authorization: {}",
+        super::super::netcam_wakeup::basic_auth_header("admin", "secret-cam")
+    );
+    let handle = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+        let mut buf = [0u8; 1024];
+        while !stop_t.load(Ordering::Acquire) {
+            match sock.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if !String::from_utf8_lossy(&buf[..n]).contains(&expected) {
+                        let _ = sock
+                            .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+                        break;
+                    }
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
+                        jpeg.len()
+                    );
+                    if sock.write_all(head.as_bytes()).is_err() || sock.write_all(&jpeg).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    (port, stop, handle)
+}
+
+fn camera_password() -> CameraCredentials {
+    CameraCredentials {
+        username: "admin".into(),
+        password: "secret-cam".into(),
+    }
+}
+
+fn assert_no_password(req: &str) {
+    assert!(!req.is_empty(), "the other host was not asked at all");
+    assert!(!req.to_ascii_lowercase().contains("authorization"), "{req}");
+    assert!(!req.contains("secret-cam"), "{req}");
+    let basic = super::super::netcam_wakeup::basic_auth_header("admin", "secret-cam");
+    assert!(!req.contains(basic.trim_start_matches("Basic ")), "{req}");
+}
+
+#[test]
+fn a_wakeup_on_another_host_is_sent_without_the_camera_password() {
+    let (cam_port, stop, cam) = snapshot_camera_needing_password();
+    let (other_port, other) =
+        one_shot_listener("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+    let key = format!(
+        "wificam://open?url=http%3A%2F%2F127.0.0.1%3A{cam_port}%2Fshot.jpg&protocol=http_snapshot&wakeup=http%3A%2F%2F127.0.0.1%3A{other_port}%2Fwake&user=admin"
+    );
+    set_stream_credentials(&key, camera_password());
+
+    let stream = NetCamBackend::default()
+        .open(&key, &CaptureSettings::default())
+        .unwrap();
+    let woken = other.join().unwrap();
+    clear_stream_credentials(&key);
+    assert!(woken.starts_with("GET /wake "), "{woken}");
+    assert_no_password(&woken);
+    assert!(
+        stream.frames_seen() >= 1,
+        "the camera itself still got its password"
+    );
+    assert!(!stream.name().contains("secret-cam"));
+
+    stop.store(true, Ordering::Release);
+    stream.stop("done");
+    drop(stream);
+    let _ = cam.join();
+}
+
+#[test]
+fn a_wakeup_on_the_camera_carries_the_password_and_a_stream_elsewhere_is_ignored() {
+    use super::super::netcam_wakeup::maybe_wakeup;
+    let (port, wake) = one_shot_listener(
+        "HTTP/1.1 200 OK\r\nContent-Length: 42\r\nConnection: close\r\n\r\n{\"rtsp\":\"rtsp://192.0.2.7:554/live\",\"x\":0}",
+    );
+    let wakeup = format!("http://127.0.0.1:{port}/app/getmediainfo");
+    // An RTSP camera's HTTP wake-up on the same host is the same camera.
+    let outcome = maybe_wakeup(
+        Some(&wakeup),
+        "rtsp://127.0.0.1:5000/",
+        WifiCamProtocol::ViidureRtsp,
+        None,
+        Some(("admin", "secret-cam")),
+    )
+    .unwrap();
+    let req = wake.join().unwrap();
+    let basic = super::super::netcam_wakeup::basic_auth_header("admin", "secret-cam");
+    assert!(req.contains(&format!("Authorization: {basic}")), "{req}");
+    assert_eq!(outcome.status, Some(200));
+    assert_eq!(
+        outcome.discovered_rtsp_url, None,
+        "192.0.2.7 is not the camera"
+    );
+
+    let (port2, wake2) = one_shot_listener(
+        "HTTP/1.1 200 OK\r\nContent-Length: 39\r\nConnection: close\r\n\r\n{\"rtsp\":\"rtsp://127.0.0.1:5000/live\"}  ",
+    );
+    let outcome2 = maybe_wakeup(
+        Some(&format!("http://127.0.0.1:{port2}/app/getmediainfo")),
+        "rtsp://127.0.0.1:5000/",
+        WifiCamProtocol::ViidureRtsp,
+        None,
+        None,
+    )
+    .unwrap();
+    let _ = wake2.join();
+    assert_eq!(
+        outcome2.discovered_rtsp_url.as_deref(),
+        Some("rtsp://127.0.0.1:5000/live")
+    );
+}
+
+#[test]
+fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password() {
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    let redirect: &'static str = Box::leak(
+        format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/shot.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .into_boxed_str(),
+    );
+    let (cam_port, cam) = one_shot_listener(redirect);
+    let url = format!("http://127.0.0.1:{cam_port}/shot.jpg");
+    set_stream_credentials(&url, camera_password());
+    let err = NetCamBackend::default()
+        .open(&url, &CaptureSettings::default())
+        .err()
+        .expect("a redirect is not a picture")
+        .to_string();
+    clear_stream_credentials(&url);
+    let asked = cam.join().unwrap();
+    assert!(asked.contains("Authorization: Basic"), "{asked}");
+    assert!(err.contains("302"), "{err}");
+    assert!(!err.contains("secret-cam"), "{err}");
+    other.set_nonblocking(true).unwrap();
+    match other.accept() {
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        Ok((mut sock, _)) => {
+            let mut buf = [0u8; 1024];
+            let n = sock.read(&mut buf).unwrap_or(0);
+            assert_no_password(&String::from_utf8_lossy(&buf[..n]));
+        }
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// `jpeg` with the size in its frame header changed to `width` by `height`: a picture that
+/// claims to be far bigger than its data.
+fn claiming_size(mut jpeg: Vec<u8>, width: u16, height: u16) -> Vec<u8> {
+    let sof = jpeg
+        .windows(2)
+        .position(|w| w == [0xFF, 0xC0])
+        .expect("a baseline frame header");
+    jpeg[sof + 5..sof + 7].copy_from_slice(&height.to_be_bytes());
+    jpeg[sof + 7..sof + 9].copy_from_slice(&width.to_be_bytes());
+    jpeg
+}
+
+#[test]
+fn a_camera_picture_too_big_is_refused_from_its_header_before_it_is_decoded() {
+    let huge = claiming_size(sample_jpeg([10, 20, 30, 255]), 12_000, 12_000);
+    let started = Instant::now();
+    let why = decode_jpeg_to_frame(&huge).unwrap_err();
+    assert!(
+        why.contains("12000 by 12000 pixels, more than lumap takes from a camera"),
+        "{why}"
+    );
+    // Refused from its header: nothing near the 576 MB the picture would take was decoded. The
+    // bound is loose enough for a loaded Windows runner, and decoding that much takes longer.
+    assert!(started.elapsed() < Duration::from_secs(2));
+    // A picture within the limit still decodes.
+    let frame = decode_jpeg_to_frame(&sample_jpeg([10, 20, 30, 255])).unwrap();
+    assert_eq!((frame.width, frame.height), (16, 12));
+}
+
+/// A backend whose ffmpeg is not there: a camera handed to it fails with words that name it.
+fn without_ffmpeg() -> NetCamBackend {
+    let missing = std::path::PathBuf::from("lumap-test-no-such-ffmpeg");
+    NetCamBackend::with_tools(
+        NetCamConfig {
+            connect_timeout: Duration::from_millis(500),
+            start_timeout: Duration::from_millis(500),
+            ..NetCamConfig::default()
+        },
+        Tools {
+            ffmpeg: missing.clone(),
+            ffprobe: missing,
+        },
+    )
+}
+
+fn why_not(url: &str, protocol: WifiCamProtocol, wakeup: Option<String>) -> String {
+    let device = lumap_core::project::CameraKind::WifiCam {
+        url: url.into(),
+        protocol,
+        adapter: None,
+        wakeup_url: wakeup,
+        username: None,
+    }
+    .stream_key();
+    without_ffmpeg()
+        .open(&device, &CaptureSettings::default())
+        .err()
+        .expect("nothing here gives a picture")
+        .to_string()
+}
+
+#[test]
+fn a_camera_of_an_rtsp_kind_hands_ffmpeg_no_web_address() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // The wake-up names no other place for the picture.
+    let wakes = TcpListener::bind("127.0.0.1:0").unwrap();
+    let wakeup = format!("http://{}/wake", wakes.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut sock in wakes.incoming().flatten() {
+            let _ = sock.read(&mut [0; 1024]);
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+    });
+    for protocol in [
+        WifiCamProtocol::Rtsp,
+        WifiCamProtocol::NovatekRtsp,
+        WifiCamProtocol::ViidureRtsp,
+    ] {
+        for scheme in ["http", "https", "HTTP"] {
+            let url = format!("{scheme}://127.0.0.1:{port}/live");
+            let why = why_not(&url, protocol, Some(wakeup.clone()));
+            assert!(why.contains(NOT_RTSP_MSG), "{protocol:?} {url}: {why}");
+            assert!(listener.accept().is_err(), "{protocol:?} {url} was called");
+        }
+        // The kind's own address is ffmpeg's to open.
+        for scheme in ["rtsp", "rtsps"] {
+            let url = format!("{scheme}://127.0.0.1:{port}/live");
+            let why = why_not(&url, protocol, Some(wakeup.clone()));
+            assert!(why.contains("no-such-ffmpeg"), "{protocol:?} {url}: {why}");
+        }
+    }
+}
+
+#[test]
+fn a_camera_that_gives_a_playlist_says_so_and_what_to_do() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for (protocol, file) in [
+        (WifiCamProtocol::Auto, "live.m3u8"),
+        (WifiCamProtocol::Auto, "LIVE.M3U8?token=1"),
+        (WifiCamProtocol::HttpMjpeg, "live.mpd"),
+    ] {
+        let url = format!("http://127.0.0.1:{port}/{file}");
+        let why = why_not(&url, protocol, None);
+        assert!(why.contains(PLAYLIST_MSG), "{url}: {why}");
+        assert!(listener.accept().is_err(), "{url} was called for nothing");
+    }
+    // One whose address does not say so is known by its answer.
+    let (port, asked) = one_shot_listener(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: 8\r\nConnection: close\r\n\r\n#EXTM3U\n",
+    );
+    let why = why_not(
+        &format!("http://127.0.0.1:{port}/live"),
+        WifiCamProtocol::Auto,
+        None,
+    );
+    let _ = asked.join();
+    assert!(why.contains(PLAYLIST_MSG), "{why}");
+    // And one that says nothing true of itself, by what ffmpeg says.
+    let said = classify_ffmpeg_failure("[in#0] Format not on whitelist 'mov,mp3'", None);
+    assert_eq!(said, PLAYLIST_MSG);
+    assert!(said.contains("rtsp://") && said.contains("MJPEG"), "{said}");
+}

@@ -44,6 +44,11 @@ pub struct LooksWrongState {
     /// Cached expected 160x90 projector luma `(egui_time, projector_id, gray)` to avoid
     /// re-rendering on every frame.
     cached_expect: Option<(f64, String, Gray)>,
+    /// A two-photo put-back is asked for or under way (told every frame by `put_back.rs`).
+    pub putting_back: bool,
+    /// The projectors whose last put-back could not tell, each with what it said: *Scan again*
+    /// is offered for them (told every frame by `put_back.rs`).
+    pub scan_again: Vec<(String, String)>,
 }
 
 impl LooksWrongState {
@@ -102,6 +107,7 @@ pub fn window(
     let mut open = state.looks_wrong.open;
     let mut close_now = false;
     let mut fix_to_apply: Option<LooksWrongFix> = None;
+    let mut scan_again = false;
 
     let vp = ctx.content_rect();
     let width = (vp.width() - 48.0).clamp(320.0, 560.0);
@@ -112,6 +118,11 @@ pub fn window(
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
+            if state.looks_wrong.putting_back {
+                ui.label(crate::editor::put_back::PUT_BACK_BUSY);
+                return;
+            }
+            scan_again = scan_again_card(ui, &state.looks_wrong.scan_again);
             let show_free = !free_issues.is_empty()
                 && !state.looks_wrong.force_picker
                 && state.looks_wrong.selected.is_none();
@@ -234,6 +245,39 @@ pub fn window(
     if let Some(fix) = fix_to_apply {
         apply_fix(fix, editor, state, lctx, actions);
     }
+    if scan_again {
+        // A scan is of one projector or of every scanned one.
+        let projector = match state.looks_wrong.scan_again.as_slice() {
+            [(only, _)] => Some(only.clone()),
+            _ => None,
+        };
+        actions.scan = Some((Kind::Realign, projector));
+        state.looks_wrong.open = false;
+    }
+}
+
+/// What the two photos could not tell, and *Scan again* (the go-live check's words). True when
+/// it is pressed: nothing else starts that scan.
+fn scan_again_card(ui: &mut egui::Ui, said: &[(String, String)]) -> bool {
+    if said.is_empty() {
+        return false;
+    }
+    for (_, say) in said {
+        ui.add(egui::Label::new(RichText::new(say).color(TEXT)).wrap());
+    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(
+                "Scan again puts bright patterns on the wall: step out of the light first.",
+            )
+            .color(MUTED)
+            .small(),
+        )
+        .wrap(),
+    );
+    let pressed = crate::theme::primary_button(ui, Fix::Rescan.label()).clicked();
+    ui.separator();
+    pressed
 }
 
 struct CardOutcome {
@@ -399,8 +443,8 @@ fn apply_fix(
         }
         LooksWrongFix::FollowCamera((dx, dy)) => actions.follow_camera = Some((dx, dy)),
         LooksWrongFix::Realign => {
-            actions.scan = Some((Kind::Realign, None));
-            state.looks_wrong.open = false;
+            // The window stays: what the photos said comes in it.
+            actions.realign = true;
         }
         LooksWrongFix::CheckAlignment => {
             actions.align = Some(Ask::Start {
@@ -507,6 +551,10 @@ fn apply_free_fix(
             state.settings_open = true;
             state.looks_wrong.open = false;
         }
+        CameraFreeFix::Readiness(Fix::AnswerNow) => {
+            editor.ask_here_now();
+            state.looks_wrong.open = false;
+        }
         CameraFreeFix::Readiness(Fix::Save) => actions.save = true,
         CameraFreeFix::Readiness(Fix::StoreCue) => {
             editor.store_cue("", state.cue_fade);
@@ -516,12 +564,14 @@ fn apply_free_fix(
             state.looks_wrong.open = false;
         }
         CameraFreeFix::Readiness(Fix::Realign) => {
-            actions.scan = Some((Kind::Realign, None));
-            state.looks_wrong.open = false;
+            actions.realign = true;
         }
         CameraFreeFix::Readiness(Fix::Rescan) => {
             actions.scan = Some((Kind::Full, None));
             state.looks_wrong.open = false;
+        }
+        CameraFreeFix::Readiness(Fix::CutBars) => {
+            editor.cut_bars_again();
         }
         CameraFreeFix::Readiness(Fix::CheckPosition) => actions.check_placed = true,
         CameraFreeFix::Readiness(Fix::Control) => {
@@ -533,6 +583,9 @@ fn apply_free_fix(
         CameraFreeFix::ResumeWall => editor.set_wall_held(false),
         CameraFreeFix::TakeOffPatterns => {
             editor.fix_wall(crate::editor::state::wall_says::WallFix::TakeOffPatterns);
+        }
+        CameraFreeFix::TakeOffTool => {
+            editor.exit_tool_stage();
         }
         CameraFreeFix::RelinkSource(sid) => {
             actions.relink_source = Some(sid);

@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/scan/story.rs, crates/lumap-app/src/editor/pane
 depends: []
 added: 2026-12-15
 ---
-
 Second part of the owner's request. The check tells what the camera sees; this shows it on the
 wall, so that nobody walks back to the laptop.
 
@@ -72,6 +71,50 @@ Read from the code on 2026-12-15, before the camera worker's changes were merged
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
 
+Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+
+Most of this is in the code already (found by grep on 2026-12-22, read, not run):
+- *Aim it* is on the camera card: `crates/lumap-app/src/editor/panels/steps/camera_aim.rs`
+  (the button, why it is greyed in a blackout or with no projector, the "Aiming tick sound"
+  switch, the controller buzz, Escape, marks over the camera's picture, **Got it**).
+- The session side is `crates/lumap-session/src/sighting_aim.rs` (`tick_wall_aim`), and the
+  vision side is `crates/lumap-vision/src/sighting/` (`aim.rs`, `render.rs`, `words.rs`),
+  not the single `sighting.rs` named above. The sentences "Can you read this? Then turn the
+  camera towards it.", "Cannot tell", "It sees a reflection" and "Something is in the
+  light" are there.
+- `one-honest-camera-light` and `use-my-phone-as-a-camera` are no longer on the list.
+
+Not found by grep: "Aim it" in `CHANGELOG.md` or `docs/rig/camera-check.md`; a try-out card
+for it in `tryout/`; "Do you see light squares on the wall?" and *Bring the window to the
+front*; the aiming marks on the phone remote page (`crates/lumap-control/assets/remote.js`
+has no "aim").
+
+So what is left for whoever takes this: go through the bullets and the table of awkward
+cases above one by one against the code and tick each as there, or missing. Then finish the
+missing ones, write the guide and the changelog (neither may say it before the app does it),
+and write the try-out card for the rig. If nothing is missing but docs and the card, this is
+a small task.
+
+Done looks like, added: a table in the pull request, one row per bullet and per awkward
+case, with the test that proves it or "missing, now built". The UI test for keyboard and
+screen reader named in "Done when" exists and passes (check `camera_aim.rs`'s own tests
+first). The try-out card says what to do on the rig and is not ticked by an agent.
+
+UI/UX (check each in the app, fix what is not so):
+- Found from the **Camera** card in Rig; also from the command palette (Ctrl+K: "Aim the
+  camera").
+- The wall's words are at most four, large, and never the only signal: the dot or ring, the
+  arrow and the word say the same thing. The tick and the buzz can be switched off.
+- It can be started, followed and left without a mouse; a screen reader hears each change
+  once, not every frame.
+- It never starts or goes on in a live show, and ends at once when one starts. Blackout
+  wins over it: the wall goes dark and the card says why aiming stopped.
+- Every failure in the table has a next step in its words; none says only that something
+  failed.
+- Phone remote: the same marks on the phone page are wanted above; if they are left for
+  later, add a task and say so here.
+- Docs: `docs/rig/camera-check.md`, `docs/rig/phone-camera.md`; CHANGELOG.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -82,6 +125,8 @@ from real pictures.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-aim-a-camera-by-the-wall.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 4: this looks built (crates/lumap-session/src/sighting_aim.rs, crates/lumap-vision/src/sighting/aim.rs, aim_tests.rs). Check it against its done-list and close it; do not start it again.

@@ -8,16 +8,17 @@
 //! is asked to, fades in and out by its place in the file, and can be held, let go and moved
 //! while it plays.
 
-use super::feed::{frames_at, probe_audio_channels, ClipFeed, FfmpegFeed, PcmFeed, SongOpener};
+use super::feed::{frames_at, probe_audio_channels, ClipFeed, PcmFeed, SongOpener};
 use super::player::{AudioOut, Play, Voice};
 use super::sink::{synthesize_knock_mono, MixedVoice, SurroundBus};
 use crate::video::Tools;
 use lumap_core::room_sound::{Layout, Place, SpeakerSetup, SpeakerTopology};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+#[path = "mixer_aside.rs"]
+pub mod aside;
 #[path = "mixer_spatial.rs"]
 mod spatial;
 #[path = "mixer_sync.rs"]
@@ -228,6 +229,8 @@ impl MixerChannel {
     ) {
         let clip_frames = self.clip.frames();
         if clip_frames == 0 || self.finished {
+            // A clip still being decoded waits silently, unless nobody wants it any more.
+            self.finished |= self.remove_when_silent;
             return;
         }
         for f in 0..frames {
@@ -268,6 +271,7 @@ pub struct MixerEngine {
     scratch: Vec<f32>,
     meter: Option<Box<crate::bands::BandMeter>>,
     surround: SurroundBus,
+    decode_troubles: aside::DecodeTroubles,
 }
 
 impl Default for MixerEngine {
@@ -289,6 +293,7 @@ impl MixerEngine {
             scratch: Vec::new(),
             meter: None,
             surround: SurroundBus::default(),
+            decode_troubles: aside::DecodeTroubles::default(),
         }
     }
 
@@ -713,7 +718,10 @@ pub struct MixedAudioOut {
     engine: Arc<Mutex<MixerEngine>>,
     decoder: ClipDecoder,
     songs: Option<SongOpener>,
-    available: bool,
+    /// The `ffplay` the mix plays through; `None` for a headless mixer, always available.
+    ffplay: Option<PathBuf>,
+    /// Clips are decoded on a thread of their own (see `mixer_aside.rs`), not by `start`.
+    decode_aside: bool,
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
@@ -723,69 +731,62 @@ impl MixedAudioOut {
     #[must_use]
     pub fn open_system() -> Self {
         let tools = Tools::from_env();
-        let decoder: ClipDecoder = Arc::new(move |path| decode_ffmpeg(&tools, path));
+        Self::open_system_with(Arc::new(move |path| decode_ffmpeg(&tools, path)))
+    }
+
+    /// [`MixedAudioOut::open_system`] with its clips decoded by `decoder`. Never waits: whether
+    /// `ffplay` is there is asked aside (see [`super::player_check`]) and the mixer's thread
+    /// plays only once it has heard yes.
+    #[must_use]
+    pub fn open_system_with(decoder: ClipDecoder) -> Self {
         let engine = Arc::new(Mutex::new(MixerEngine::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let tools_bg = Tools::from_env();
-        let avail = crate::live_input::background(super::ffplay(&tools_bg))
-            .arg("-version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
-        let worker = avail
-            .then(|| {
-                let (eng, stp) = (Arc::clone(&engine), Arc::clone(&stop));
-                std::thread::Builder::new()
-                    .name("lumap-audio-mixer".into())
-                    .spawn(move || super::sink::pump_system_sink(&eng, &stp, &tools_bg))
-                    .ok()
+        let ffplay = super::ffplay(&tools_bg);
+        super::player_check::ask_early(&tools_bg);
+        let (eng, stp) = (Arc::clone(&engine), Arc::clone(&stop));
+        let worker = std::thread::Builder::new()
+            .name("lumap-audio-mixer".into())
+            .spawn(move || {
+                if super::player_check::answer(&tools_bg) {
+                    super::sink::pump_system_sink(&eng, &stp, &tools_bg);
+                }
             })
-            .flatten();
+            .ok();
         Self {
             engine,
             decoder,
             songs: None,
-            available: avail,
+            ffplay: Some(ffplay),
+            decode_aside: true,
             stop,
             worker,
         }
     }
 
-    /// [`MixedAudioOut::open_system`] for a show's songs decoded via [`FfmpegFeed`].
+    /// [`MixedAudioOut::open_system`] for a show's songs decoded via
+    /// [`super::feed::FfmpegFeed`]; a surround rig's songs are probed aside (see [`aside`]).
     #[must_use]
     pub fn open_system_songs() -> Self {
         let tools = Tools::from_env();
         let mut out = Self::open_system();
-        let eng = Arc::clone(&out.engine);
-        out.songs = Some(Arc::new(move |path: &Path, from: f64| {
-            let target_ch = eng
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .output_channels();
-            let feed_ch =
-                if target_ch > 2 && probe_audio_channels(&tools, path).is_some_and(|c| c > 2) {
-                    target_ch
-                } else {
-                    CHANNELS
-                };
-            Ok(
-                Box::new(FfmpegFeed::open_channels(&tools, path, from, feed_ch))
-                    as Box<dyn PcmFeed>,
-            )
-        }));
+        let probe_tools = tools.clone();
+        let probe: aside::ChannelProber =
+            Arc::new(move |path: &Path| probe_audio_channels(&probe_tools, path));
+        out.songs = Some(aside::songs_opener(tools, Arc::clone(&out.engine), probe));
         out
     }
 
-    /// Creates a headless mixer driven in-process for deterministic tests.
+    /// Creates a headless mixer driven in-process for deterministic tests. Its decoder is
+    /// asked by `start` itself, unless [`Self::decoding_aside`].
     #[must_use]
     pub fn headless(decoder: ClipDecoder) -> Self {
         Self {
             engine: Arc::new(Mutex::new(MixerEngine::default())),
             decoder,
             songs: None,
-            available: true,
+            ffplay: None,
+            decode_aside: false,
             stop: Arc::new(AtomicBool::new(false)),
             worker: None,
         }
@@ -906,10 +907,13 @@ impl MixedAudioOut {
         out
     }
 
-    /// True when the system mixer output (`ffplay`) is available on this machine.
+    /// True when the system mixer output (`ffplay`) is available on this machine. Waits only
+    /// when asked before the answer asked at start-up has come.
     #[must_use]
-    pub const fn available(&self) -> bool {
-        self.available
+    pub fn available(&self) -> bool {
+        self.ffplay
+            .as_deref()
+            .is_none_or(super::player_check::answer_program)
     }
 
     /// Number of active channels inside the mixer.
@@ -931,7 +935,13 @@ impl MixedAudioOut {
 impl Drop for MixedAudioOut {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(h) = self.worker.take() {
+        // A sink that stopped reading is stopped by its watcher (sink_watch.rs): wait a little.
+        let Some(h) = self.worker.take() else { return };
+        let give_up = std::time::Instant::now() + std::time::Duration::from_millis(250);
+        while !h.is_finished() && std::time::Instant::now() < give_up {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        if h.is_finished() {
             let _ = h.join();
         }
     }
@@ -948,6 +958,9 @@ impl AudioOut for MixedAudioOut {
                 song: Some((Arc::clone(open), path.to_path_buf())),
             }));
         }
+        if self.decode_aside {
+            return self.start_clip_aside(path, play);
+        }
         let clip = (self.decoder)(path)?;
         let id = self
             .engine()
@@ -960,7 +973,10 @@ impl AudioOut for MixedAudioOut {
     }
 
     fn available(&self) -> bool {
-        self.available
+        MixedAudioOut::available(self)
+    }
+    fn take_trouble(&self) -> Option<String> {
+        self.take_decode_trouble()
     }
     fn levels(&self) -> Option<[f32; 2]> {
         Some(self.engine().peaks())

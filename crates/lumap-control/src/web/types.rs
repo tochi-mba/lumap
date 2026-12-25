@@ -43,6 +43,9 @@ pub struct RemoteState {
     /// runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport: Option<RemoteTransport>,
+    /// Which cues GO and Back fade to and whether anything runs, so a page never guesses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub go: Option<RemoteGo>,
     /// Live AI Companion snapshot (`lumap.companion.v1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<serde_json::Value>,
@@ -59,6 +62,9 @@ pub struct RemoteState {
     /// The room's edges the scans found and whether each is lit, as the library lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub room_edges: Vec<RemoteEdge>,
+    /// The room effects on the wall that have a big moment to ask for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moments: Vec<RemoteMoment>,
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
@@ -125,6 +131,9 @@ pub struct RemoteState {
     /// True while screens are auto-locked until the owner sits back down at the computer.
     #[serde(default)]
     pub auto_locked: bool,
+    /// Pages and shared windows, for full links ([`super::window_remote`]).
+    #[serde(default, skip)]
+    pub window: super::window_remote::WindowState,
 }
 
 /// Summary of one live screen/window share exposed on the Phone Remote Cover bar.
@@ -150,6 +159,21 @@ pub struct RemoteTransport {
     pub length: Option<f64>,
 }
 
+/// What GO, Back and Stop would do now, as the desktop's own buttons see it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteGo {
+    /// The cue GO runs: the one a countdown waits for, else the next
+    /// ([`lumap_core::cues::CueRunner::next_stop`]); `None` after the last.
+    pub next: Option<usize>,
+    /// The cue Back fades to ([`lumap_core::cues::CueRunner::back_stop`]): the one before, or the
+    /// running one from its start. `None` when there is none.
+    pub back: Option<usize>,
+    /// Whether there is anything for Stop to stop: a show, a fade or the countdown.
+    pub running: bool,
+    /// Whole seconds left of the countdown before the show, which GO would skip.
+    pub countdown: Option<u32>,
+}
+
 /// An edge of the room as the phone remote's Room tab shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteEdge {
@@ -163,6 +187,19 @@ pub struct RemoteEdge {
     pub on: bool,
     /// Lit by a surface a person made: not switched here.
     pub yours: bool,
+}
+
+/// A room effect on the wall whose big moment the page can ask for (`/source/<id>/moment`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteMoment {
+    /// The source to ask.
+    pub id: String,
+    /// The effect's name.
+    pub name: String,
+    /// What will happen on the wall, in a sentence.
+    pub says: String,
+    /// It is happening now: a press does nothing until it is over.
+    pub busy: bool,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -235,6 +272,9 @@ pub struct RemoteAmbient {
     /// True when Focus / Do Not Disturb mode is active in Ambient Room Mode.
     #[serde(default)]
     pub focus_active: bool,
+    /// *Friends are here* is on, until the time these words say: only names go on the wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub friends: Option<String>,
     /// Saved custom Ambient Atmosphere presets (`(id, name)`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_atmospheres: Vec<(String, String)>,
@@ -341,8 +381,21 @@ pub enum RemoteCommand {
     Param(ParamPatch),
     /// GO a cue by id, or the next one when `None`.
     CueGo(Option<String>),
+    /// GO or Back as a phone's button named it: it runs only while that is still what it would
+    /// do, so a press on an old name runs nothing.
+    CueExpect {
+        /// Back instead of GO.
+        back: bool,
+        /// The id of the cue on the button.
+        expect: String,
+        /// Whether the button said that it skips the countdown.
+        skips: bool,
+    },
     /// Stop the running cue fade / self-running list.
     CueStop,
+    /// A projector was bumped: light the dots, take the two photos and put the picture back
+    /// on the room (`POST /api/put-back`). Never under Blackout or while a show runs.
+    PutBack,
     /// Incoming notification webhook for IFTTT rules.
     Notify {
         /// Topic/category (`"alert"`, `"doorbell"`, …).
@@ -353,6 +406,9 @@ pub enum RemoteCommand {
         body: String,
         /// Optional RGB colour accent.
         color: Option<[u8; 3]>,
+        /// Somebody typed it on the phone for the wall; else a program sent it, and it shows
+        /// what was picked for its topic.
+        written: bool,
     },
     /// AI Companion control command (`lumap.companion.v1`).
     Companion(lumap_core::companion::CompanionCommand),
@@ -361,6 +417,31 @@ pub enum RemoteCommand {
     CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
     /// Unified natural-language message sent to the companion (`POST /api/companion/tell`).
     CompanionTell(String),
+    /// A message to the companion from a page that shows the question it waits on, with the
+    /// question that was on that page (`POST /api/companion/tell` with `question`): a yes or a
+    /// no in it answers that question and never a newer one. Anything else in it is an ordinary
+    /// `CompanionTell`.
+    CompanionAnswer {
+        /// The id of the question on the page, `0` when it showed none.
+        question: u64,
+        /// What was said.
+        text: String,
+    },
+    /// A companion request with who asked it, so the companion's rights
+    /// (`lumap_core::companion::rights`) treat it as that person: the phone remote wraps every
+    /// `Companion`, `CompanionTell`, `CompanionAnswer` and `AssistantApprove` it accepts in this, and a paired
+    /// phone's ambient change (see `RemoteRole::asked`). A companion request without it is an
+    /// outside AI's, and a bare `AssistantApprove` is never taken.
+    Asked {
+        /// Who asked: an owner or room phone, a guest's phone, or an outside AI (a full or room
+        /// token with no paired phone).
+        asker: lumap_core::companion::rights::CompanionAsker,
+        /// Which remembered phone asked, so each paired guest has their own one change in 20
+        /// seconds; `None` for a link no phone was paired with (such guests share one 20 s).
+        who: Option<String>,
+        /// The companion request.
+        command: Box<RemoteCommand>,
+    },
     /// Silence/hush the companion cleanly from the phone remote (`POST /api/companion/hush`).
     CompanionHush,
     /// Toggle Ambient Focus / Do Not Disturb mode (`POST /api/ambient/focus`).
@@ -492,10 +573,38 @@ pub enum RemoteCommand {
     ClearPrivateInbox,
     /// Screen cover/uncover, OS trackpad, or Couch Keyboard/Clipboard command.
     TrackpadKeyboard(super::trackpad_keyboard::TrackpadKeyboardCommand),
+    /// A page on a surface, or a shared window worked from the phone (`/api/page/*`,
+    /// `/api/window/*`).
+    Window(super::window_remote::WindowRequest),
     /// Walk-the-Room 3-step calibration command (`/api/room-walk/*`).
     RoomWalk(super::room_walk::RoomWalkAction),
     /// Interactive Crowd voting, cheering, or Watch toggle command (`/api/game/crowd/*`).
     Crowd(super::crowd::CrowdRouteAction),
+    /// A command sent with a Guest or Game link's token, stamped with the **Party's over**
+    /// count it belongs to: the count the page was given (its event stream's first `party`),
+    /// never newer than the count its link was checked under. The web route wraps every
+    /// command of such a link in this, at the one place a request's commands are queued; the
+    /// session drops one stamped before the last **Party's over**, before it looks at what it
+    /// asks, so a tap queued just before it (a join, a move, a sketch stroke, a vote) does
+    /// nothing for a guest who has been sent home. The owner's links are never wrapped.
+    OfParty {
+        /// The **Party's over** count the command belongs to.
+        party: u64,
+        /// The command.
+        command: Box<RemoteCommand>,
+    },
+}
+
+impl RemoteCommand {
+    /// The command itself, without the **Party's over** stamp a guest's carries
+    /// ([`RemoteCommand::OfParty`]).
+    #[must_use]
+    pub fn without_party(&self) -> &Self {
+        match self {
+            Self::OfParty { command, .. } => command,
+            other => other,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -567,9 +676,33 @@ pub(in crate::web) struct ParamBody {
 }
 
 #[derive(Debug, Deserialize, Default)]
+#[serde(default)]
 pub(in crate::web) struct CueBody {
-    #[serde(default)]
     pub(in crate::web) id: Option<String>,
+    /// The cue the button named ([`RemoteCommand::CueExpect`]); left out by an older page.
+    pub(in crate::web) expect: Option<String>,
+    pub(in crate::web) skips: bool,
+}
+
+impl CueBody {
+    /// GO: a cue by id, the one the button named, or whatever is next.
+    pub(in crate::web) fn go(self) -> RemoteCommand {
+        match (self.id, self.expect) {
+            (None, Some(expect)) => RemoteCommand::CueExpect {
+                back: false,
+                expect,
+                skips: self.skips,
+            },
+            (id, _) => RemoteCommand::CueGo(id),
+        }
+    }
+}
+
+/// The body of `POST /api/cue/back`, which always names its cue: a script that does not care
+/// which one it is sets `/cue/back`.
+#[derive(Debug, Deserialize)]
+pub(in crate::web) struct BackBody {
+    pub(in crate::web) expect: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -579,6 +712,8 @@ pub(in crate::web) struct NotifyBody {
     pub(in crate::web) title: String,
     pub(in crate::web) body: String,
     pub(in crate::web) color: Option<[u8; 3]>,
+    /// The phone page's own form: somebody typed this for the wall.
+    pub(in crate::web) written: bool,
 }
 
 impl NotifyBody {

@@ -31,6 +31,8 @@ pub struct Kept {
     rules: bool,
     /// When the last one came, on the show clock.
     last: Option<f64>,
+    /// The earlier versions being kept, and what they have to say.
+    pub(super) versions: super::session::Versions,
 }
 
 impl Kept {
@@ -65,8 +67,11 @@ pub fn kept_when_live(patch: &ParamPatch) -> bool {
 
 impl Editor {
     /// Notes a controller's value that was applied while live, if it is one that is kept.
+    /// A rule's value is not kept: the rule sets it again the next time it fires, and the
+    /// projector's own setting stays the one a person chose.
     pub(super) fn keep_live(&mut self, patch: &ParamPatch, now: f64) {
-        if !self.show_mode || !kept_when_live(patch) || self.path.is_none() {
+        if !self.show_mode || !kept_when_live(patch) || self.path.is_none() || self.rule_is_acting()
+        {
             return;
         }
         self.kept.patches.retain(|p| p.address != patch.address);
@@ -97,11 +102,39 @@ impl Editor {
     /// file: an edit made before going live and not saved stays unsaved. Returns true when it
     /// wrote.
     pub fn write_kept(&mut self, now: f64) -> bool {
+        // A consent change not kept yet is tried again here, on every frame (at most every
+        // few seconds), until it is; on closing and leaving show mode once more in full.
+        if now.is_infinite() {
+            self.keep_consents_before_closing();
+        } else {
+            self.keep_consents();
+        }
         let settled = self
             .kept
             .last
             .is_some_and(|last| now - last >= SETTLE_SECONDS);
         if !settled {
+            return false;
+        }
+        if let Some(path) = self.path.clone() {
+            // Both files are read and written again below: what either still holds that belongs
+            // to this computer is on its disk first, or they stay as they are for now.
+            self.take_in_file(&path);
+            self.take_in_file(&crate::autosave::autosave_path(&path));
+            if !self.settle_private().safe {
+                self.kept.last = Some(self.sources.time());
+                self.status = format!(
+                    "what was changed live was not saved: {}",
+                    super::private_here::NOT_SAFE_YET
+                );
+                log::warn!("{}", self.status);
+                return false;
+            }
+        }
+        if self.kept_out_of_newer_file() {
+            self.kept.patches.clear();
+            (self.kept.ambient, self.kept.rules) = (false, false);
+            self.kept.last = None;
             return false;
         }
         let patches = std::mem::take(&mut self.kept.patches);
@@ -113,6 +146,7 @@ impl Editor {
         };
         let put_into = |file: &Path| {
             Project::load(file).and_then(|mut show| {
+                show.take_private();
                 for patch in &patches {
                     if let Err(e) = show.apply_patch(patch) {
                         log::warn!("not kept in the show: {e}");
@@ -124,7 +158,8 @@ impl Editor {
                 if rules {
                     show.rules.clone_from(&self.project.rules);
                 }
-                show.save(file).map(|()| show)
+                // An autosave stays the work of the editor that wrote it.
+                crate::autosave::save_keeping_mark(&show, file).map(|()| show)
             })
         };
         let written = put_into(&path);

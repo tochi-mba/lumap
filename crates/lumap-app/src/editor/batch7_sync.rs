@@ -4,6 +4,7 @@
 
 use super::displays::MonitorInfo;
 use super::handles::Mapping;
+use super::panels::steps::controllers::invite_links::{left_in_words, InviteRow};
 use super::panels::steps::controllers::{
     take_known_phones_actions, KnownPhoneRow, KnownPhonesUiAction, KnownPhonesUiState,
     PendingPhoneRow,
@@ -20,7 +21,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Clone, Default)]
 struct PhonesSessionMeta {
     invite_until_closed: bool,
-    invite_link: Option<String>,
     role_pin: Option<(RemoteRole, String)>,
 }
 
@@ -53,6 +53,28 @@ fn format_last_seen(last_seen_unix: u64, now: u64) -> String {
     } else {
         format!("{}h ago", ago / 3600)
     }
+}
+
+/// The invite links that are open at `now`, each with the address a phone opens it at. None
+/// while the remote is off, when no phone could.
+fn open_invites(editor: &Editor, now: u64) -> Vec<InviteRow> {
+    // The address without the role's token: an invitation carries its own code, nothing else.
+    let Some(base) = editor
+        .remote_role_url(RemoteRole::Full)
+        .and_then(|url| url.split_once('?').map(|(base, _)| base.to_string()))
+    else {
+        return Vec::new();
+    };
+    editor
+        .open_phone_invites()
+        .into_iter()
+        .map(|inv| InviteRow {
+            link: format!("{base}?invite={}", inv.code),
+            left: left_in_words(inv.expires_unix, now),
+            role: inv.role,
+            id: inv.id,
+        })
+        .collect()
 }
 
 /// Runs per-frame Batch 7 maintenance: screen capture protection, couch/privacy ticks,
@@ -92,21 +114,17 @@ pub(super) fn tick_batch7(
             }
             KnownPhonesUiAction::SetInviteUntilClosed(until_closed) => {
                 meta.invite_until_closed = until_closed;
-                let life = if until_closed {
+            }
+            KnownPhonesUiAction::MakeInvite(role) => {
+                let life = if meta.invite_until_closed {
                     InviteLifetime::UntilClosed
                 } else {
                     InviteLifetime::TenMinutes
                 };
-                if editor.remote.is_some() {
-                    let inv = editor.create_phone_invite(RemoteRole::Guest, life);
-                    let base = editor
-                        .remote_role_url(RemoteRole::Guest)
-                        .and_then(|u| u.split_once('?').map(|(b, _)| b.to_string()));
-                    meta.invite_link = Some(match base {
-                        Some(b) => format!("{b}?invite={}", inv.code),
-                        None => format!("?invite={}", inv.code),
-                    });
-                }
+                let _ = editor.create_phone_invite(role, life);
+            }
+            KnownPhonesUiAction::CloseInvite(id) => {
+                let _ = editor.close_phone_invite(&id);
             }
             KnownPhonesUiAction::GenerateRolePin(role) => {
                 let pin = editor.issue_role_pin(role);
@@ -115,10 +133,13 @@ pub(super) fn tick_batch7(
         }
     }
     ctx.data_mut(|d| d.insert_temp(meta_id(), meta.clone()));
+    // A write of the phones' file that failed, said where the owner looks.
+    editor.say_phone_save_trouble();
 
     let now_s = now_unix_secs();
-    let phones = editor
-        .known_phones()
+    // One look at the phone store a frame, which never waits on its file being written.
+    let (known, waiting) = editor.phones_view();
+    let phones = known
         .into_iter()
         .map(|p| KnownPhoneRow {
             id: p.id,
@@ -127,8 +148,7 @@ pub(super) fn tick_batch7(
             last_seen_label: format_last_seen(p.last_seen_unix, now_s),
         })
         .collect();
-    let pending = editor
-        .pending_phones()
+    let pending = waiting
         .into_iter()
         .map(|p| PendingPhoneRow {
             pending_id: p.pending_id,
@@ -143,7 +163,7 @@ pub(super) fn tick_batch7(
             phones,
             pending,
             invite_until_closed: meta.invite_until_closed,
-            invite_link: meta.invite_link,
+            invites: open_invites(editor, now_s),
             role_pin: meta.role_pin,
         },
     );
@@ -170,9 +190,11 @@ pub(super) fn phone_pointers_status(ui: &mut egui::Ui, editor: &Editor) {
     });
     if pointers.is_empty() {
         ui.label(
-            RichText::new("Open the Room tab on a phone to steer with Gyro Aim or Touchpad.")
-                .weak()
-                .small(),
+            RichText::new(
+                "Open the Room tab on a phone, then Point and draw, to aim a light at the walls.",
+            )
+            .weak()
+            .small(),
         );
         return;
     }
@@ -184,8 +206,8 @@ pub(super) fn phone_pointers_status(ui: &mut egui::Ui, editor: &Editor) {
             ui.painter().rect_filled(swatch_rect, 4.0, col);
             ui.label(RichText::new(&ptr.label).strong().small());
             let mode_label = match ptr.mode {
-                PhonePointerMode::Gyro => "Gyro",
-                PhonePointerMode::Touchpad => "Touchpad",
+                PhonePointerMode::Gyro => "Aims by moving",
+                PhonePointerMode::Touchpad => "Aims with a finger",
             };
             crate::theme::pill_tone(ui, mode_label, crate::theme::PillTone::Neutral);
             let state_label = if ptr.grabbing_id.is_some() {
@@ -233,6 +255,7 @@ pub(super) fn top_bar_privacy_and_pointer(ui: &mut egui::Ui, editor: &mut Editor
             editor.set_allow_phone_pointer(false);
         }
     }
+    super::web_page_ui::phones_line(ui, editor);
 
     let screen_ids: Vec<String> = editor
         .project
@@ -264,6 +287,22 @@ pub(super) fn top_bar_privacy_and_pointer(ui: &mut egui::Ui, editor: &mut Editor
     }
 }
 
+/// The surface the **Screen or window** picker outlines on projector `output_id`: none under
+/// Blackout, where nothing lights the wall.
+pub(super) fn picker_outline_on_wall<'e>(
+    editor: &'e Editor,
+    output_id: &str,
+) -> Option<&'e lumap_core::project::Surface> {
+    if editor.project.blackout {
+        return None;
+    }
+    let sid = screens_picker::preview_highlight_surface(editor)?;
+    editor
+        .project
+        .surface(&sid)
+        .filter(|s| s.output == output_id)
+}
+
 /// Outlines the destination surface on projector windows while **Screen or window** picker is open.
 pub(super) fn paint_picker_surface_outline(
     ui: &egui::Ui,
@@ -271,14 +310,7 @@ pub(super) fn paint_picker_surface_outline(
     output_id: &str,
     map: &Mapping,
 ) {
-    let Some(sid) = screens_picker::preview_highlight_surface(editor) else {
-        return;
-    };
-    let Some(sf) = editor
-        .project
-        .surface(&sid)
-        .filter(|s| s.output == output_id)
-    else {
+    let Some(sf) = picker_outline_on_wall(editor, output_id) else {
         return;
     };
     let pts: Vec<egui::Pos2> = sf

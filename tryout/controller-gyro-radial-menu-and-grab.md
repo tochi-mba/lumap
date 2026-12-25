@@ -1,36 +1,84 @@
 ---
 id: controller-gyro-radial-menu-and-grab
-title: Controller gyro pointer, Grab & snap, radial item menu, and interaction SFX
+title: Point and paint with a controller, Grab & move in the room, and menus and buttons on the wall
 status: untested
 priority: 2
 area: controllers
 gear: [controller, projector, stereo-or-surround]
 session: party-multiplayer
-todos: [point-with-the-controller, spatial-item-menu-and-radial-controls, spatial-interaction-sound-effects]
+todos: [paint-recentre-the-controller, focus-you-can-see-and-menus-without-a-mouse]
 added: 2026-12-18
 last_tested: ""
 ---
 
+Takes about 30 minutes. You point a controller at the wall from the room: stand to the side
+of the beam and do not look into the projector's lens.
+
 ## Setup
 
-- Connect a DualSense/DualShock (gyro-capable) and/or standard Xbox gamepad, plus projector and stereo/surround audio.
-- Open **Design** or **Interactive** with movable wall items and Painting / Game Mode available.
+- A DualSense or DualShock 4 (they have motion sensors) and, if you have one, an Xbox
+  controller (it has none). Speakers on.
+- A scanned show with two or three walls, an ambient scene with a clock or a note on one
+  wall, and the projector's window open.
+- Put the DualSense on a table for two seconds first: lumap steadies it while it lies still.
 
 ## Steps to try
 
-1. Enable **Point with the controller** (gyro pointer) and test **Reset center**; aim at wall items and test Painting with *Soft brush* vs. *Crisp pen*, plus zero-camera Game Mode (`/lumap/stage/pointer/<n>`).
-2. Grab a wall piece using hand pinch dwell, controller gyro pointer, or universal stick/D-pad + `L1`/`R1`; move it across magnetic surface edges to feel hysteresis snapping and controller haptics.
-3. Open the **Spatial Item Menu / Radial Controls** on a wall item: switch skins/animations, tweak values radially, and inspect controller button rebinds.
-4. Listen to **Interaction sound effects** across different packs and test adding a custom SFX cue.
+1. Open **Design**, tab **Library**, filter *Room FX*, and press **Paint with light**. In its
+   panel set *Draw with* to *Controller (hold trigger to draw)*. *See:* a pill, *Waiting for 2 s
+   still on a table...*, then *Calibrated*.
+2. Point the controller at the wall and hold its trigger. *See:* a line of paint where you
+   point. Change the brush (*Neon*, *Ink*, *Sparkle*, *Rainbow*) and *Degrees across wall*.
+3. Open **Ambient**. Turn on **Grab & move in the room**. Open *Grab & snap options* and tick
+   *Controller gyro pointer* and *Controller stick / buttons*.
+4. Point at the clock, hold the trigger, move to another wall and let go. *See:* the clock
+   moves there. *Feel:* a light tick as it crosses an edge.
+5. With the Xbox controller: press `L1` or `R1` to choose a piece, move it with the left stick
+   or D-pad, press A to drop and B to cancel.
+6. Turn on **Wall controls & menus**. Point at a piece and open its menu (stick, pointer, or
+   hold still on it). *See:* a round menu on the wall with a ring that fills while you dwell.
+   Choose something, then open it again and cancel.
+7. In that card open *Wall Buttons* and press *+ Add wall button*. Place it by the door. Point
+   at it and press. *See:* it does its action once.
+8. Under the saved room Atmospheres choose an *Interaction sound pack* and set *Interaction
+   sound volume*. Grab and drop again. *Hear:* a sound for the grab and for the drop.
 
 ## What good looks like
 
-- Gyro pointer aims cleanly after **Reset center** without jittering at rest; stick/D-pad fallback works smoothly on non-gyro Xbox controllers.
-- Magnetic edge hysteresis holds items cleanly on surface borders without rapid flicker between adjacent surfaces, accompanied by crisp haptic/audio detents.
-- Radial menus stay legible at wall viewing distance and close cleanly on confirm or cancel.
+- The pointer is where the controller points and does not shiver at rest.
+- A piece held on the edge between two walls stays on one of them: it does not flicker between
+  the two.
+- Menus are readable from the sofa and close cleanly on a choice and on cancel.
+- A wall button pressed twice quickly acts once.
+
+## What a fail looks like, and what to note
+
+- A pointer that drifts off within seconds, or paint that lands beside where you point.
+- A piece that vanishes, or stays "held", when the controller is switched off.
+- Note: which controller and how it is connected (cable or Bluetooth), a film of the wall, the
+  pill's words, and the newest log in `%LOCALAPPDATA%\lumap\logs`.
 
 ## Edge cases to poke
 
-- Power off or unplug the controller mid-grab or mid-radial-menu and verify the grabbed piece snaps cleanly without locking or vanishing.
-- Switch controller between USB cable and Bluetooth (or DS4Windows) and confirm no duplicate controller ghost takes a second seat.
-- Test custom interaction SFX with a missing or invalid audio file path and check fallback behavior.
+- Switch the controller off in the middle of a grab, and with a menu open.
+- Change from cable to Bluetooth: no second controller should appear and take a seat.
+- With the Xbox controller choose *Controller (hold trigger to draw)*: it is greyed out, with
+  *Needs a PlayStation or gyro-capable controller (no gyroscope reported)*.
+- Start a game or go live: grabbing and menus pause by themselves.
+
+## Back to normal
+
+- Turn **Grab & move in the room** and **Wall controls & menus** off if they were off. Remove
+  the test wall button. `Ctrl+Z` takes the paint effect off; *Clear the paint* wipes it.
+
+## Where this stands
+
+- Not built yet: a button to put the controller's aim back to the middle while painting, and
+  the brush styles *Soft brush* and *Crisp pen*. The guide (Controllers, *Point at a wall*)
+  names both; the app has neither. *Recentre* exists only while placing a lamp. To-do:
+  `paint-recentre-the-controller`.
+- Pointing a controller at the place where it will stand as a lamp has its own sheet:
+  `point-a-controller-at-its-place`.
+- The to-dos this sheet named when it was written (`point-with-the-controller`,
+  `spatial-item-menu-and-radial-controls`, `spatial-interaction-sound-effects`) are not in
+  `todo/` now.

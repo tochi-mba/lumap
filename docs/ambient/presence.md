@@ -1,113 +1,123 @@
 ---
-updated: 2026-12-18
-related: [room-switch.md, automations.md]
+updated: 2026-12-22
+related: [room-switch.md, automations.md, ../rig/camera.md]
 ---
 # Presence and the manual override
 
 The room notices when somebody is there, and you can overrule it.
 
-The ambient scene can follow who is in the room, the way a smart home's motion sensor runs its
-lights, and it never fights a person who changes the room by hand.
+**Presence** dims the ambient scene in an empty room and brings it back when you walk in, like a light with a
+motion sensor. It never fights a person: when you change the room by hand, it waits.
 
 ## Presence
 
-On the Ambient card, under the room switch, tick *Wake on camera motion*. lumap watches the
-camera it already has open (the one on Rig's **Camera** card; it never opens a second stream) for motion over
-the whole picture, and the badge beside the switch says what it decided:
+**Before you start:** you need an [ambient scene](room-switch.md) and a [camera](../rig/camera.md) that sees the
+room. Presence uses the camera you already have. It looks for movement, and nothing leaves this computer.
 
-- **Presence: Active**: somebody is there; the scene is as bright as it is set.
-- **Presence: Greeting**: somebody just walked into a resting or dark room. The scene comes
-  straight up to full for the *Greeting pulse* and then settles, so the room answers at once.
-- **Presence: Resting**: nobody has moved for *Rest after quiet*. Only the clocks stay, at
-  *Resting brightness* (a scene with no clock rests as a dim glow of everything). Its sounds
-  go quiet with it.
-- **Presence: Dark**: nobody for *Dark after quiet*. The pieces go black (the show under them
-  stays away) to save the lamp, and the room lamp follows, keeping a faint floor glow (6%) so the
-  camera can still see whoever walks in.
-- **Presence: Cannot see**: the camera view is too dark or unavailable to judge presence. The
-  room holds its last state instead of going dark by mistake.
-- **Presence: Manual only**: there is no fresh camera picture (none is set up, it would not
-  open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
-  then decides nothing: the scene stays as bright as it is set and the room is run by hand.
+1. In the **Ambient** workspace, under **Room behaviors**, turn on *Wake on camera motion*.
+2. On the room's switch, choose *Auto Between Shows*. *On Now* and *Off* are choices by hand, and presence
+   does not change those.
+3. Walk through the room. The badge beside *Wake on camera motion* should read *Presence: Active*, and
+   **I see someone** comes up.
+4. If it misses you, pick **More sensitive**. If it wakes for nothing, pick the less sensitive choice beside it.
 
-When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
-people, and estimates the phone camera's exposure per frame, so a moving look or blinking clock
-never wakes an empty room. An active hand, controller, or phone remote tap also shows **I see
-someone** beside the badge and keeps the room awake. Pick **Less sensitive**, **Normal**, or
-**More sensitive** directly on the card, or open *Presence fine tuning* for the individual timings and
-thresholds.
+### What the badge says
 
-A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
-goes on from where it was once the camera looks at the room again. Only a camera that is gone
-starts it from nothing.
+| Badge | What it means | What the wall does |
+|---|---|---|
+| *Presence: Active* | Somebody is there | As bright as you set it |
+| *Presence: Greeting* | Somebody just walked in | Straight to full, and then it settles |
+| *Presence: Resting* | Nobody has moved for 3 minutes | Only the clocks stay, dim. With no clock, everything stays as a dim glow. Sounds stop |
+| *Presence: Dark* | Nobody for 15 minutes | The pieces are off, but for a faint glow so that the camera can still see |
+| *Presence: Cannot see* | The camera's picture is too dark to tell | It stays as it was |
+| *Presence: Manual only* | There is no camera picture | As bright as you set it. You run the room by hand |
+| *Presence: Active (held)*, *Presence: Resting (held)*, *Presence: Dark (held)* | The pictures stopped after presence had some | It stays as it was. After 30 seconds without pictures the scene is on as you set it |
 
-lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
-sitting still is not dimmed on: waking needs motion over *Wake threshold* that lasts *Wake after
-motion for*; once awake, motion over the lower *Stay threshold* keeps the room awake.
-*Presence fade* is how long each change takes.
+While the camera cannot tell, a line on the card says when somebody was last seen and why: *Last seen 4 min ago.
+The camera's picture has stopped.* "Cannot see" is never counted as "nobody is here".
 
-Presence decides what *Auto Between Shows* does as people come and go. *On Now* and *Off* are
-choices by hand (below), and a running show always has the wall.
+Presence goes by movement, not by people. A television, a swaying curtain or a pet in the camera's view counts as
+somebody, even on the less sensitive setting. Point the camera away from them.
+
+A hand the camera follows, a controller in use and a touch on the phone remote count as somebody too.
+
+*Presence fine tuning* has the times and levels: *Rest after quiet*, *Dark after quiet*, *Resting brightness*,
+*Greeting pulse* and more.
+
+### When the camera drops out
+
+A gap in the camera's pictures is never somebody coming or going.
+
+- **At first:** the room stays as it was, and the quiet time stands still.
+- **After 30 seconds:** the scene is drawn as bright as you set it, so that a lost camera never leaves you in
+  the dark.
+- **When the pictures come back:** lumap waits three seconds before it reads them, because a camera that is
+  finding its exposure shows movement nobody made.
+
+A scan or a position check borrows the camera. Presence waits, and goes on from where it was.
 
 ### Empty-room rules
 
-While presence sees the room, every whole minute nobody is seen sends *Room empty* to the
-rules, so a rule *Room empty 60 min* fires once per empty spell, an hour after the last
-person left (and again only after someone has come and gone).
+A rule can wait for *Room empty* for some minutes, or for *Someone comes in*. A rule for *Room empty 60 min* runs
+once, an hour after the last person left, and again only after somebody has come and gone. See [Automations](automations.md#triggers).
 
 ### When somebody stands in front of the projector
 
-Presence never turns the projector's light off a person. A second camera can: see [When somebody
-stands in the beam](../rig/beam-dimming.md).
+Presence never turns the projector's light off a person. A second camera can: see
+[When somebody stands in the beam](../rig/beam-dimming.md).
 
 ## The manual override
 
-These are the room changed by hand: *On Now* or *Off* on the room switch, *Ambient
-brightness*, an Atmosphere, a piece's opacity or visibility from a controller, and the
-phone remote's Ambient button. Each starts a manual override (only when something
-automatic watches the scene: presence, pieces with hours of the day, or a rule with an ambient
-action). While it holds, the line under the switch shows *Manual override active* and
-*Yours until Evening* (naming whichever part of the day comes next), along with three choices
-for when it ends:
+When you change the room yourself, your change wins for a while. That is a **manual override**. It starts when
+you press *On Now* or *Off*, move the scene's brightness, choose an atmosphere, or change a piece from a
+controller or the phone. It happens only if something automatic is watching: presence, a piece with hours, or a
+rule that changes the scene.
 
-- *Until Evening* (the default): ends by itself at the next part of the day where the scene
-  changes (or the next part of the day for an all-day scene). If that next change is under
-  30 minutes away, it holds until the part after instead.
-- *For 2 hours*: holds the change for two hours, then returns to *Auto Between Shows*.
-- *Until I say*: keeps the override until you release it or the room is empty.
+You should see *Manual override active* under the switch, with *Yours until Evening* or whichever part
+of the day comes next. Choose how it ends:
 
-While an override holds:
+| Choice | It ends |
+|---|---|
+| *Until Evening* (or the next part of the day) | When the scene next changes. If that is under 30 minutes away, it waits for the one after |
+| *For 2 hours* | After two hours |
+| *Until I say* | When you press **Resume Auto** |
 
-- presence stops dimming, resting or darkening (it keeps watching underneath);
-- rules may not change the ambient scene (their attempts are refused and logged);
-- the room clock never freezes: a bare touch of *Ambient brightness* changes only the
-  brightness and lets the day's pieces keep moving (so dimming the wall at noon never skips
-  the evening), whereas *On Now*, an atmosphere, or a piece edit pins the pieces chosen at
-  that moment while the clock keeps running underneath.
+All three also end when presence has seen an empty room for 10 minutes. *Override ends after empty*, in
+*Presence fine tuning*, sets how long, and 0 turns that off.
 
-It ends early with **Resume Auto** (beside the line, on the phone remote's Room tab, which also
-shows the line and what presence sees, `/ambient/resume`, or the switch set back to
-*Auto Between Shows*), which also restores any brightness held by hand and puts the switch back
-on *Auto Between Shows*; or by itself once presence has seen an empty room for *Override ends
-after empty* (0 skips empty-room early end). The active override and its end choice are kept
-across restarts in `ambient-override.toml` beside `ambient-room.toml`, so relaunching lumap
-does not undo it (and if its end time passed while lumap was closed, automation resumes on
-launch).
+**Resume Auto** ends it at once. It puts the brightness back and sets the switch to *Auto Between Shows*.
+
+While it holds, presence does not dim the room and rules may not change the scene. If you only moved the
+brightness, the day goes on: at dusk the evening's pieces still come. It lasts through a restart of lumap,
+unless its time ran out meanwhile.
+
+## If it goes wrong
+
+- **The badge says Manual only:** no camera picture. Pick a camera in **Rig**, or see
+  ["Starting the camera" never ends](../reference/troubleshooting.md#starting-the-camera-never-ends).
+- **The badge says Cannot see:** the room is too dark for the camera. Leave a small light on, or raise
+  *Resting brightness*.
+- **The room goes dim while you sit still:** make *Rest after quiet* longer, or pick **More sensitive**.
+- **The room does nothing by itself:** look for *Manual override active*, and press **Resume Auto**.
 
 ## Addresses
 
 | Address | Value |
 |---|---|
 | `/ambient/presence/enabled` | on or off |
-| `/ambient/presence/motion_threshold`, `stay_threshold` | 0 to 0.5 (wake and stay thresholds) |
-| `/ambient/presence/wake_secs` | seconds of motion before waking |
+| `/ambient/presence/motion_threshold`, `stay_threshold` | 0 to 0.5: the movement that wakes the room, and that keeps it awake |
+| `/ambient/presence/wake_secs` | seconds of movement before it wakes |
 | `/ambient/presence/rest_after_secs`, `dark_after_secs` | seconds of quiet |
 | `/ambient/presence/rest_level` | resting brightness, 0.05 to 0.9 |
 | `/ambient/presence/fade_secs`, `greet_secs` | seconds |
 | `/ambient/presence/override_expiry_secs` | seconds of empty room; 0 never |
 | `/ambient/resume` | Resume Auto (a 0 is ignored) |
-| `/ambient/override` | 1 takes the room over, 0 resumes |
+| `/ambient/override` | 1 takes the room over, 0 gives it back |
 
-OSC feedback sends `/ambient/presence/state` (`active`, `greeting`, `resting`, `dark`) when it
-changes and `/ambient/override` (1 or 0) when the override starts or ends. The settings are
-kept with the scene in the show and in `ambient-room.toml`.
+lumap sends `/ambient/presence/state` (`active`, `greeting`, `resting`, `dark`) when it changes, and
+`/ambient/override` (1 or 0) when the override starts or ends.
+
+## Related
+
+- [The ambient scene](room-switch.md)
+- [Wake the room when someone walks in](automation-recipes.md#wake-the-room-when-someone-walks-in)

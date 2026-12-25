@@ -5,13 +5,14 @@
 
 #[path = "camera_slots_wifi.rs"]
 mod wifi_edit;
+pub(super) use wifi_edit::parse_inline_creds;
 pub use wifi_edit::{main_wifi_status_row, WifiSlotEdit};
 
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::scan::times::{How, Timing};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use super::camera_light;
+use super::{camera_light, camera_password};
 use eframe::egui::{self, RichText};
 use lumap_core::camview::CameraView;
 use lumap_core::project::{
@@ -21,6 +22,7 @@ use lumap_core::project::{
 use lumap_sources::camera_hub::Health;
 use lumap_sources::live_input::camera::actioncam::{
     self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
+    ACTIONCAM_OPENING,
 };
 use std::time::{Duration, Instant, SystemTime};
 
@@ -45,6 +47,8 @@ pub struct CamerasUiState {
     /// The main camera's picture is to be scrolled into view when it next shows: it has only
     /// just been asked for.
     pub bring_picture: bool,
+    /// What to do about the black bars in the main camera's picture, when it has any.
+    pub bars: Option<String>,
     /// Extra cameras being looked through, by slot id.
     pub looking: std::collections::BTreeSet<String>,
     /// Wi-Fi cameras: nearby hotspots, gateway probing, and network stream URLs.
@@ -53,8 +57,32 @@ pub struct CamerasUiState {
     pub draft_wifi_protocol: WifiCamProtocol,
     /// Stream URL entered in `+ Add camera` when `"Wi-Fi camera"` is chosen.
     pub draft_wifi_url: String,
+    /// The passwords being typed for cameras that want one.
+    pub passwords: camera_password::Drafts,
     /// Inline `Edit / Re-test` state for a `WifiCam` row under `Additional & role cameras`.
     pub editing_wifi: Option<WifiSlotEdit>,
+    /// True while a `Re-test stream` runs, whichever row started it and even after its
+    /// drawer was closed: a second never starts beside it.
+    pub retest_running: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Drops every camera picture the camera card keeps, on screen and in memory: the main
+/// camera's, each extra camera's tile, and the pictures a Wi-Fi probe or re-test brought. Called
+/// every frame while cameras are turned off in lumap, so no picture of the room outlives it.
+pub fn forget_pictures(state: &mut PanelState, ctx: &egui::Context, slots: &[CameraSlot]) {
+    state.camera_tex = None;
+    state.camera_frame = None;
+    state.cameras_ui.bars = None;
+    state.cameras_ui.wifi.forget_pictures();
+    if let Some(edit) = &mut state.cameras_ui.editing_wifi {
+        edit.forget_pictures();
+    }
+    ctx.data_mut(|d| {
+        for slot in slots {
+            let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
+            d.remove::<(f64, egui::TextureHandle)>(id);
+        }
+    });
 }
 
 /// What stands in place of the picture of a camera lent to another app.
@@ -85,6 +113,7 @@ pub fn list_and_add_sheet(
         );
         super::rig_menus::camera_slot(&row.response, editor, hub, state, actions, slot);
     }
+    camera_password::elsewhere(ui, editor);
     add_camera(ui, editor, state, names);
 }
 
@@ -168,12 +197,24 @@ fn slot_row(
                 .weak()
                 .small(),
         );
-        let look = look_row(ui, hub, state, slot);
+        // Nothing opens before the yes, so there is nothing to look through or to put right.
+        let waits = super::smart_home_calls::camera_notice(ui, editor, &slot.hub_key(), &slot.name);
+        let look = !waits && look_row(ui, hub, state, slot);
         if slot.is_actioncam() {
-            actioncam_line(ui, slot, st);
+            if !waits {
+                actioncam_line(ui, slot, st);
+            }
             exposure_row(ui, editor, slot);
         } else {
-            camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
+            if !waits {
+                if !camera_password::wants_one(editor, hub, slot) {
+                    camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
+                }
+                let cams = &mut state.cameras_ui;
+                let editing = cams.editing_wifi.as_ref();
+                let editing = editing.is_some_and(|e| e.slot_id == slot.id);
+                camera_password::row(ui, editor, hub, &mut cams.passwords, (slot, editing));
+            }
             wifi_edit::edit_retest_row(ui, editor, hub, state, slot);
         }
         if look {
@@ -193,7 +234,15 @@ fn slot_row(
 pub fn remove(editor: &mut Editor, slot: &CameraSlot) {
     let sid = slot.id.clone();
     editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
-    editor.status = format!("{} is off the list. Undo brings it back.", slot.name);
+    let password = if editor.camera_password(&slot.hub_key()).remembered {
+        " This computer still remembers its password: forget it under the list of cameras."
+    } else {
+        ""
+    };
+    editor.status = format!(
+        "{} is off the list. Undo brings it back.{password}",
+        slot.name
+    );
 }
 
 /// The button that shows this camera's picture, with the question an action camera's first
@@ -248,6 +297,7 @@ fn actioncam_line(ui: &mut egui::Ui, slot: &CameraSlot, st: &CameraStatus) {
         (CameraStatus::On { .. } | CameraStatus::Frozen { .. }, _) | (_, Life::Running) => {
             (ACTIONCAM_KEEP.to_string(), crate::theme::MUTED)
         }
+        (_, Life::Opening) => (ACTIONCAM_OPENING.to_string(), crate::theme::MUTED),
         (CameraStatus::Off | CameraStatus::Starting, Life::NotAsked) => {
             (ACTIONCAM_COST.to_string(), crate::theme::WARNING)
         }
@@ -447,7 +497,8 @@ fn turned_since_scan(editor: &Editor, slot: &CameraSlot) -> bool {
     })
 }
 
-/// Sets `slot`'s turn and mirror, its live picture, and any auxiliary scan map it holds.
+/// Sets `slot`'s turn and mirror, in one undo step, and its live picture. What the scans hold of
+/// it follows by itself.
 pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
     lumap_sources::live_input::camera::set_view(&slot.hub_key(), view);
     let sid = slot.id.clone();
@@ -456,22 +507,6 @@ pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
             v.view = view;
         }
     });
-    for scan in editor.scans.ready() {
-        let Some(aux) = scan.views.get(&slot.id) else {
-            continue;
-        };
-        if lumap_session::scan::reorient::can_reorient(
-            aux.stats.view,
-            view,
-            (aux.corr.cam_w, aux.corr.cam_h),
-        ) {
-            if let Ok(updated) =
-                lumap_session::scan::reorient::reorient_scan_aux(&scan, &slot.id, view)
-            {
-                editor.scans.put(updated);
-            }
-        }
-    }
 }
 
 /// A camera's problem without the "cannot play video (its address):" in front of it.
@@ -686,6 +721,7 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
                 };
                 let role = ui_state.draft_role;
                 let name = ui_state.draft_name.trim().to_string();
+                super::smart_home_calls::camera_typed(ui.ctx(), editor, &kind);
                 add_slot_for_role(editor, &name, kind, role);
                 ui_state.adding = false;
                 ui_state.draft_name.clear();
@@ -810,6 +846,11 @@ mod tests {
             ..CameraView::default()
         };
         set_slot_view(&mut editor, &slot, turned);
+        let until = Instant::now() + Duration::from_secs(20);
+        while editor.scans.any_loading() && Instant::now() < until {
+            editor.scans.receive();
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let updated_slot = editor
             .project
             .camera

@@ -184,22 +184,22 @@ fn moved_projector_8px_refits_silently_and_60px_opens_redesign_wizard() {
             name: "door-face".into(),
             proj_quad: target_q(0.05),
             area: 0.06,
-            sharpness: 0.9,
-            flatness: 0.9,
+            sharpness: Some(0.9),
+            flatness: Some(0.9),
         },
         CandidateFace {
             name: "wall-mid".into(),
             proj_quad: target_q(0.35),
             area: 0.06,
-            sharpness: 0.85,
-            flatness: 0.95,
+            sharpness: Some(0.85),
+            flatness: Some(0.95),
         },
         CandidateFace {
             name: "shelf-end".into(),
             proj_quad: target_q(0.65),
             area: 0.06,
-            sharpness: 0.80,
-            flatness: 0.85,
+            sharpness: Some(0.80),
+            flatness: Some(0.85),
         },
     ];
     let big = follow::evaluate_slide(
@@ -217,13 +217,19 @@ fn moved_projector_8px_refits_silently_and_60px_opens_redesign_wizard() {
     h.state_mut().live.moved_alert = Some(alert);
     settle(&mut h);
 
-    assert!(h.query_by_label("The projector moved").is_some());
-    assert!(h.query_by_label("Put the picture back").is_some());
+    assert!(h.query_by_label(crate::editor::put_back::BUMPED).is_some());
+    assert!(h.query_by_label("Put it back: left").is_some());
     assert!(h.query_by_label("Choose new places").is_some());
     assert!(h.query_by_label("Leave it where it is").is_some());
 
     click(&mut h, "Choose new places");
     assert!(h.query_by_label("Apply redesign").is_some());
+    // Each face is told in words, not by a percentage.
+    assert!(h
+        .query_all_by_label_contains(", sharp, flat")
+        .next()
+        .is_some());
+    assert!(h.query_all_by_label_contains("% match").next().is_none());
     click(&mut h, "Apply redesign");
 
     assert!(h.state().live.moved_alert.is_none());

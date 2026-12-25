@@ -13,17 +13,23 @@ use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
+use lumap_vision::reach::Reach;
 use lumap_vision::room_fx::Lamp;
-use lumap_vision::{letters, paint, physics, shadow, shadowplay, trace, Gray, Rgba};
+use lumap_vision::{paint, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+mod border_tests;
 pub mod fields;
+mod hand_pen;
 pub mod light_fx;
 mod listening;
+pub mod moments;
 mod nature;
+mod play;
 pub(crate) mod shadows;
 pub mod signals;
 pub mod snow_dome;
@@ -31,16 +37,20 @@ mod solids;
 #[cfg(test)]
 mod tests;
 pub mod whole;
+mod wipes;
+mod wonders;
 
-pub use shadows::{brightest, expectation, Expectation};
+pub use shadows::{brightest, caught_shadow, expectation, Expectation};
 pub use signals::LiveSignals;
+#[cfg(test)]
+use wipes::counter;
+use wipes::Wipes;
+pub use wipes::{bring_paint_back, clear_paint, has_paint, note_strokes};
 
 /// Frame rate room content renders at.
 const FPS: f64 = 30.0;
 /// Fraction of the projector's resolution room content renders at.
 const SCALE: u32 = 3;
-/// What Letters spells when nothing else is set.
-const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
 
 /// What a room or paint source reads every frame: the scan (once loaded) and the camera's
 /// reports (once the camera runs).
@@ -63,6 +73,10 @@ pub struct Inputs {
     pub signals: LiveSignals,
     /// Gyroscope controller spots for controller paint.
     pub pad_spots: Vec<lumap_core::pad_pointer::PadSpot>,
+    /// The wipe whose paint was brought back last (see [`bring_paint_back`]).
+    pub paint_back: u64,
+    /// When the effect was last asked for its big moment, or is to have it.
+    pub moment: Option<Instant>,
 }
 
 /// The size room content draws at for `scan`: a third of its projector, at least 16 pixels
@@ -75,33 +89,6 @@ pub fn source_size(scan: Option<&Arc<ScanData>>) -> (u32, u32) {
             (s.corr.proj_h / SCALE).max(16),
         )
     })
-}
-
-/// Paint canvases cleared from OSC, MIDI, a gesture or a button, by source id.
-fn clear_counters() -> &'static Mutex<HashMap<String, Arc<AtomicU64>>> {
-    static COUNTERS: OnceLock<Mutex<HashMap<String, Arc<AtomicU64>>>> = OnceLock::new();
-    COUNTERS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn counter(id: &str) -> Arc<AtomicU64> {
-    let mut map = clear_counters()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    Arc::clone(map.entry(id.to_string()).or_default())
-}
-
-/// Clears a paint source's strokes (`/paint/<id>/clear`). False when no such paint is running.
-pub fn clear_paint(id: &str) -> bool {
-    let map = clear_counters()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    match map.get(id) {
-        Some(c) => {
-            c.fetch_add(1, Ordering::Relaxed);
-            true
-        }
-        None => false,
-    }
 }
 
 /// A room source nobody has asked for a frame for this long stops drawing until it is asked
@@ -151,13 +138,13 @@ impl RoomSource {
         let kind = Arc::new(Mutex::new(kind));
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
-        let clears = counter(id);
+        let wipes = Wipes::of(id);
         let asked = Asked::new();
         let (k, l, s) = (Arc::clone(&kind), Arc::clone(&latest), Arc::clone(&stop));
         let a = asked.clone();
         let thread = std::thread::Builder::new()
             .name(format!("lumap-room-{id}"))
-            .spawn(move || render_loop(&k, &inputs, &l, &s, &clears, &a))
+            .spawn(move || render_loop(&k, &inputs, &l, &s, &wipes, &a))
             .ok();
         Self {
             kind,
@@ -205,26 +192,27 @@ impl FrameSource for RoomSource {
 pub(crate) struct State {
     scan_key: usize,
     size: (u32, u32),
-    /// Every edge the scan found, at the source size: what Trace runs along.
-    edges: Option<Gray>,
+    /// The projector's reach at the source size: every room effect fades to nothing before
+    /// its border, so none shows the projector's rectangle.
+    reach: Reach,
     /// The edges a particle treats as solid (see `solids::structure`), made when first asked for.
     solids: Option<Gray>,
-    trace: Option<trace::Trace>,
-    world: Option<(physics::Kind, physics::World)>,
-    letters: Option<letters::LetterRain>,
-    letters_text: String,
-    /// The shadows settled over time, for the effects that draw in them.
-    shadows: Option<shadowplay::ShadowPlay>,
+    /// An effect to play with: its simulation.
+    play: Option<play::Play>,
     canvas: Option<paint::Canvas>,
     pads: crate::state::pad_motion::PadPaintCanvases,
+    hand: hand_pen::HandPen,
     cleared: u64,
+    brought_back: u64,
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
     clock: f64,
-    /// The light and relief effects' fields and state.
+    /// The fields and state of the effects of light on the room's lines and relief.
     light: light_fx::LightFx,
     /// A physics and nature effect's simulation.
     nature: Option<nature::Nature>,
+    /// The room wonder running, and what it reads.
+    wonders: wonders::Wonders,
     out: Rgba,
 }
 
@@ -233,12 +221,13 @@ fn render_loop(
     inputs: &Mutex<Inputs>,
     latest: &Mutex<Option<Arc<Frame>>>,
     stop: &AtomicBool,
-    clears: &AtomicU64,
+    wipes: &Wipes,
     asked: &Asked,
 ) {
     let started = Instant::now();
     let mut last = started;
     let mut state = State::default();
+    let mut calls = moments::Calls::default();
     while !stop.load(Ordering::Relaxed) {
         let drawn = latest
             .lock()
@@ -255,17 +244,42 @@ fn render_loop(
         last = now;
         let t = now.duration_since(started).as_secs_f64();
         let kind = kind.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let inputs = inputs
+        let mut inputs = inputs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let wipe = clears.load(Ordering::Relaxed);
+        let (wipe, back) = wipes.now();
+        inputs.paint_back = back;
+        calls.hand(&mut inputs, now);
         let frame = render(&kind, &inputs, &mut state, dt, t, wipe);
+        if matches!(kind, SourceKind::Paint { .. }) {
+            wipes.drawn(state.strokes());
+        }
         *latest.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(frame));
         let spent = now.elapsed();
         let budget = Duration::from_secs_f64(1.0 / FPS);
         if let Some(rest) = budget.checked_sub(spent) {
             std::thread::sleep(rest);
+        }
+    }
+}
+
+impl State {
+    /// How many strokes are painted here.
+    fn strokes(&self) -> usize {
+        self.canvas.as_ref().map_or(0, paint::Canvas::strokes) + self.pads.strokes()
+    }
+
+    /// What a render thread starts from for `scan` at `size`: its reach (the whole picture
+    /// with no scan), nothing drawn yet.
+    fn fresh(scan: Option<&ScanData>, scan_key: usize, size: (u32, u32)) -> Self {
+        let reach = scan.map_or_else(|| Reach::whole(size.0, size.1), |s| s.reach_at(size));
+        Self {
+            scan_key,
+            size,
+            reach,
+            out: Rgba::new(size.0, size.1),
+            ..Self::default()
         }
     }
 }
@@ -282,16 +296,7 @@ pub(crate) fn render(
     let size = source_size(inputs.scan.as_ref());
     let key = inputs.scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize);
     if key != state.scan_key || size != state.size {
-        *state = State {
-            scan_key: key,
-            size,
-            edges: inputs
-                .scan
-                .as_ref()
-                .map(|s| solids::shrink_edges(&s.edges, size)),
-            out: Rgba::new(size.0, size.1),
-            ..State::default()
-        };
+        *state = State::fresh(inputs.scan.as_deref(), key, size);
     }
     let (w, h) = size;
     let shadow = shadow_mask(inputs, kind, size);
@@ -300,18 +305,26 @@ pub(crate) fn render(
             effect,
             color,
             speed,
+            text,
             tuning,
             ..
-        } if light_fx::draws(*effect) => {
+        } if light_fx::draws(*effect) || play::owns(*effect) => {
             let frame = light_fx::Frame {
                 effect: *effect,
                 color: *color,
                 speed: *speed,
+                text,
                 tuning,
                 shadow: &shadow,
                 dt,
             };
-            light_fx::render(&mut state.light, &mut state.out, inputs, &frame, size);
+            if light_fx::draws(*effect) {
+                light_fx::render(&mut state.light, &mut state.out, inputs, &frame, size);
+            } else {
+                room_solids(state, inputs.scan.as_deref());
+                let (out, solids) = (&mut state.out, state.solids.as_ref());
+                play::render(&mut state.play, out, inputs, &frame, solids, size);
+            }
         }
         SourceKind::Room {
             effect,
@@ -336,14 +349,16 @@ pub(crate) fn render(
                 dt,
             );
         }
+        SourceKind::Room { effect, .. } if wonders::draws(*effect) => {
+            wonders::render(state, inputs, kind, &shadow, dt);
+        }
         SourceKind::Room {
             effect,
             color,
             speed,
-            text,
             ..
         } => {
-            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, text, dt);
+            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, dt);
         }
         SourceKind::Paint {
             input,
@@ -368,10 +383,15 @@ pub(crate) fn render(
         }
         _ => {}
     }
+    let mut rgba = state.out.data.clone();
+    if matches!(kind, SourceKind::Room { .. }) {
+        // One falloff for every room effect, those to come included: nothing lights the border.
+        state.reach.fade_rgba(&mut rgba);
+    }
     Frame {
         width: w,
         height: h,
-        rgba: state.out.data.clone(),
+        rgba,
     }
 }
 
@@ -391,8 +411,15 @@ fn render_paint(
     let (w, h) = size;
     let canvas = state.canvas.get_or_insert_with(|| paint::Canvas::new(w, h));
     if wipe != state.cleared {
-        canvas.clear();
+        canvas.wipe(t);
         state.cleared = wipe;
+    }
+    if inputs.paint_back != state.brought_back {
+        state.brought_back = inputs.paint_back;
+        // Wiped once more since: that wipe stands.
+        if inputs.paint_back == wipe {
+            canvas.bring_back(t);
+        }
     }
     // The pen draws the way the source is set now; what is already on the wall stays
     // the way it was drawn.
@@ -405,8 +432,14 @@ fn render_paint(
         let s = (brush, stroke, fade_seconds);
         return state.pads.run(&mut state.out, inputs, s, t, wipe);
     }
-    let pen = pen_position(inputs, input, size);
-    canvas.pen(pen, t);
+    let pointing = inputs.sim_pointer.is_some_and(|(_, light)| light);
+    let pen = if input == PaintInput::Hand && !pointing {
+        state.hand.draw(inputs, canvas, size, t)
+    } else {
+        let pen = pen_position(inputs, input, size);
+        canvas.pen(pen, t);
+        pen
+    };
     canvas.render(&mut state.out, fade_seconds, t);
     if input == PaintInput::Hand {
         if let Some(pos) = pen {
@@ -423,93 +456,49 @@ fn render_paint(
 #[allow(clippy::too_many_arguments)]
 fn render_room_effect(
     state: &mut State,
-    inputs: &Inputs,
-    shadow: &Gray,
+    _inputs: &Inputs,
+    _shadow: &Gray,
     effect: RoomEffect,
-    color: [f32; 4],
+    _color: [f32; 4],
     speed: f32,
-    text: &str,
     dt: f64,
 ) {
-    let (w, h) = state.size;
-    let scan = inputs.scan.as_deref();
     let pace = if speed.is_finite() {
         f64::from(speed)
     } else {
         0.0
     };
     state.clock += dt * pace;
-    let t = state.clock;
     match effect {
-        RoomEffect::Trace => {
-            if state.trace.is_none() {
-                // Cut into chains once per scan; the edge map itself is only ever borrowed.
-                state.trace = Some(match &state.edges {
-                    Some(edges) => trace::Trace::new(edges),
-                    None => trace::Trace::new(&Gray::new(w, h)),
-                });
-            }
-            if let Some(tr) = &state.trace {
-                tr.render(&mut state.out, color, t);
-            }
-        }
-        RoomEffect::Letters => {
-            let active = if text.trim().is_empty() { POEM } else { text };
-            if state.letters.is_none() || state.letters_text != active {
-                let scale = (h as f32 / 120.0).max(1.0);
-                state.letters = Some(letters::LetterRain::new(w, h, active, scale, 7));
-                state.letters_text = active.to_string();
-            }
-            // Letters land on the room's ledges as well as on people's shadows.
-            room_solids(state, scan);
-            let ledges = state.solids.as_ref();
-            if let Some(rain) = &mut state.letters {
-                rain.step(dt * pace, ledges, shadow);
-                rain.render(&mut state.out, color);
-            }
-        }
-        RoomEffect::ShadowFill | RoomEffect::ShadowMonsters => {
-            let play = state
-                .shadows
-                .get_or_insert_with(|| shadowplay::ShadowPlay::new(w, h));
-            let look = shadowplay::Look {
-                color,
-                backdrop: inputs.backdrop.as_deref(),
-            };
-            if effect == RoomEffect::ShadowFill {
-                play.fill(&mut state.out, shadow, &look, dt, t);
-            } else {
-                play.monsters(&mut state.out, shadow, &look, dt, t);
-            }
-        }
-        RoomEffect::Snow | RoomEffect::Bounce | RoomEffect::MarbleRun => {
-            let pk = match effect {
-                RoomEffect::Snow => physics::Kind::Snow,
-                RoomEffect::Bounce => physics::Kind::Bounce,
-                _ => physics::Kind::Marble,
-            };
-            if state.world.as_ref().is_none_or(|(k, _)| *k != pk) {
-                let mut world = physics::World::new(w, h, pk, 11);
-                if let Some(solid) = room_solids(state, scan) {
-                    world.set_static(solid);
-                }
-                state.world = Some((pk, world));
-            }
-            if let Some((_, world)) = &mut state.world {
-                world.set_dynamic(shadow);
-                world.step(dt * pace);
-                world.render(&mut state.out, color, t);
-            }
-        }
-        // Drawn before this is reached: by `light_fx`, and by `nature::render` from `render`.
-        RoomEffect::Topography
+        // Drawn before this is reached: by `light_fx`, `play`, `nature` and `wonders`, from
+        // `render`.
+        RoomEffect::Trace
+        | RoomEffect::Letters
+        | RoomEffect::Bounce
+        | RoomEffect::MarbleRun
+        | RoomEffect::ShadowFill
+        | RoomEffect::ShadowMonsters
+        | RoomEffect::Topography
         | RoomEffect::RoomArcs
         | RoomEffect::Kintsugi
         | RoomEffect::ShadowPortals
         | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies => {}
+        | RoomEffect::Fireflies
+        | RoomEffect::Snow
+        | RoomEffect::Tide
+        | RoomEffect::Blueprint
+        | RoomEffect::LaserSweep
+        | RoomEffect::Frost
+        | RoomEffect::WindowLight
+        | RoomEffect::Lanterns
+        | RoomEffect::Peekaboo
+        | RoomEffect::Cobwebs
+        | RoomEffect::BlackHole
+        | RoomEffect::Thunderstorm
+        | RoomEffect::ChristmasRoom
+        | RoomEffect::RoomApart => {}
     }
 }
 
@@ -539,6 +528,19 @@ fn mirrored(tip: Vec2, cam: (u32, u32)) -> Option<Vec2> {
     Some(Vec2::new(
         (1.0 - tip.x / f64::from(cam.0)).clamp(0.0, 1.0),
         (tip.y / f64::from(cam.1)).clamp(0.0, 1.0),
+    ))
+}
+
+/// Where a hand's fingertips at `tip` in the picture `seen` are on the source: the drawing
+/// camera's picture is the whole of it, mirrored; any other camera goes through the scan's map.
+fn hand_on_source(inputs: &Inputs, seen: &Seen, tip: Vec2, size: (u32, u32)) -> Option<Vec2> {
+    if !inputs.own_camera {
+        return to_source(inputs.scan.as_ref()?, seen, tip, size);
+    }
+    let n = mirrored(tip, seen.size)?;
+    Some(Vec2::new(
+        (n.x * f64::from(size.0)).min(f64::from(size.0.saturating_sub(1))),
+        (n.y * f64::from(size.1)).min(f64::from(size.1.saturating_sub(1))),
     ))
 }
 
@@ -575,15 +577,7 @@ pub(crate) fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32))
                 return None;
             }
             let tip = lumap_vision::gestures::pinch_point(hand);
-            if inputs.own_camera {
-                let n = mirrored(tip, seen.size)?;
-                return Some(Vec2::new(
-                    (n.x * f64::from(size.0)).min(f64::from(size.0.saturating_sub(1))),
-                    (n.y * f64::from(size.1)).min(f64::from(size.1.saturating_sub(1))),
-                ));
-            }
-            let scan = inputs.scan.as_ref()?;
-            to_source(scan, &seen, tip, size)
+            hand_on_source(inputs, &seen, tip, size)
         }
     }
 }
@@ -630,24 +624,7 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
             return shadows::sim_shadow_blob(w, h, u, v);
         }
     }
-    let (Some(scan), Some(vision)) = (&inputs.scan, &inputs.vision) else {
-        return Gray::new(w, h);
-    };
-    let (mask, eye) = {
-        let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        let mask = seen.shadows.get(&scan.projector).cloned();
-        (mask, scan.eye(&seen.camera))
-    };
-    let (Some(mask), Some(eye)) = (mask, eye) else {
-        return Gray::new(w, h);
-    };
-    let (sx, sy) = (
-        f64::from(scan.corr.proj_w) / f64::from(w),
-        f64::from(scan.corr.proj_h) / f64::from(h),
-    );
-    shadow::to_projector(&mask, w, h, &|p: Vec2| {
-        eye.map.sample(Vec2::new(p.x * sx, p.y * sy))
-    })
+    shadows::from_camera(inputs, size, |seen| &seen.shadows).unwrap_or_else(|| Gray::new(w, h))
 }
 
 /// How long a backdrop stands after the app last gave one. While a camera watches for
@@ -676,6 +653,8 @@ pub struct Runtime {
     ear: signals::Ear,
     /// Follows each lamp's triggers for the effects, by the controller's id.
     triggers: HashMap<String, signals::Trigger>,
+    /// Follows how each lamp is shaken, the same way.
+    shakes: HashMap<String, listening::Shaken>,
     /// The lamps located when the room was last listened to, with where each stands.
     lamps: Vec<(Lamp, ControllerLocation)>,
     /// Each paint source's newest frame, by source id, shared with the thread that draws it.
@@ -807,10 +786,10 @@ impl Runtime {
             let desk = editor.project.camera.camera_for(CameraRole::Drawing);
             let own_camera =
                 by_hand && desk.is_some_and(|d| scan.as_ref().is_none_or(|s| s.stats.camera != d));
-            let watched = if by_hand && self.desk.is_some() {
-                self.desk.clone()
-            } else {
-                vision.cloned()
+            let watched = match &self.desk {
+                _ if by_hand && editor.hands.trying => None,
+                Some(desk) if by_hand => Some(Arc::clone(desk)),
+                _ => vision.cloned(),
             };
             let sim_pointer = self
                 .sim_pointer
@@ -836,6 +815,8 @@ impl Runtime {
                 backdrop,
                 signals,
                 pad_spots: editor.pad_paint_spots(&projector),
+                paint_back: 0,
+                moment: editor.moments.asked_at(&id),
             };
             let same_kind = self
                 .attached

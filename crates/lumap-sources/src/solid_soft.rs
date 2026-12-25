@@ -1,166 +1,45 @@
-//! Soft-edged, colour-temperature-warmed solid light sources.
+//! The source behind every solid: a plain colour, one of the Library's lights
+//! ([`crate::light_shapes`]), Last Light, or Borrow a Colour.
 //!
-//! A plain projector rectangle draws a sharp frame edge on the wall. Light solids add
-//! **Warmth** (`1800` to `6500` K, default `3000` K) and **Soft edge** (`0` to `40` % of the
-//! short side, default `15` %) so White and coloured lights feather smoothly to `#000000` before
-//! reaching the surface or projector border.
+//! The flat light with a soft edge that this file draws itself is the light of shows saved before
+//! lights had shapes. It keeps the look it had.
 
-use crate::borrow_colour_src::{
-    is_borrow_colour_source, BorrowColourSource, BorrowColourSourceConfig,
-};
+use crate::borrow_colour_src::{is_borrow_colour_source, BorrowColourSource};
 use crate::last_light_src::{is_last_light_source, LastLightSource};
+use crate::light_shapes::{outline_of, project_night, LightRoom, ShapedLight};
 use crate::{Frame, FrameSource};
+use lumap_core::lamps::{
+    kelvin_to_rgb, LightSettings, LightShape, MAX_SOFT_EDGE_PCT, MAX_WARMTH_K,
+};
 use lumap_core::project::{Project, SourceKind};
 use std::sync::Arc;
 
-/// Minimum colour temperature in Kelvin (deep candlelight).
-pub const MIN_WARMTH_K: f32 = 1800.0;
-/// Maximum colour temperature in Kelvin (neutral daylight).
-pub const MAX_WARMTH_K: f32 = 6500.0;
-/// Default colour temperature in Kelvin (`3000` K warm white).
-pub const DEFAULT_WARMTH_K: f32 = 3000.0;
-/// Minimum edge feather percentage (`0` = hard edge).
-pub const MIN_SOFT_EDGE_PCT: f32 = 0.0;
-/// Maximum edge feather percentage (`40` % of the shorter side).
-pub const MAX_SOFT_EDGE_PCT: f32 = 40.0;
-/// Default edge feather percentage (`15` % of the shorter side).
-pub const DEFAULT_SOFT_EDGE_PCT: f32 = 15.0;
-/// Key under [`Project::extra`] storing per-source solid light settings.
-pub const SOLID_LIGHT_EXTRA_KEY: &str = "solid_light";
-
 const LIGHT_BASE_SIZE: u32 = 256;
 
-/// Per-source Warmth and Soft edge settings for Light solids.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SolidLightSettings {
-    /// Colour temperature in Kelvin (`1800..=6500`, default `3000`).
-    pub warmth_k: f32,
-    /// Soft edge width as a percentage of the shorter side (`0..=40`, default `15`).
-    pub soft_edge_pct: f32,
-}
+/// The tables kept beside a show's sources, keyed by source id, that mark a Solid as drawn by
+/// something else: a soft-edged light, Hidden Strip Lights (the key lumap-session's
+/// `room::whole::HIDDEN_STRIP_EXTRA_KEY` names) and Dome over Your Mug.
+const DRAWN_SOLID_KEYS: [&str; 3] = [
+    lumap_core::lamps::LIGHTS_EXTRA_KEY,
+    "hidden_strip_lights",
+    lumap_core::snow_dome::SNOW_DOME_EXTRA_KEY,
+];
 
-impl Default for SolidLightSettings {
-    fn default() -> Self {
-        Self {
-            warmth_k: DEFAULT_WARMTH_K,
-            soft_edge_pct: DEFAULT_SOFT_EDGE_PCT,
-        }
-    }
-}
-
-impl SolidLightSettings {
-    /// Neutral un-feathered settings matching legacy flat solids.
-    #[must_use]
-    pub const fn flat() -> Self {
-        Self {
-            warmth_k: MAX_WARMTH_K,
-            soft_edge_pct: 0.0,
-        }
-    }
-
-    /// Clamps `warmth_k` and `soft_edge_pct` to valid ranges.
-    #[must_use]
-    pub fn sanitised(self) -> Self {
-        let warmth_k = if self.warmth_k.is_finite() {
-            self.warmth_k.clamp(MIN_WARMTH_K, MAX_WARMTH_K)
-        } else {
-            DEFAULT_WARMTH_K
-        };
-        let soft_edge_pct = if self.soft_edge_pct.is_finite() {
-            self.soft_edge_pct
-                .clamp(MIN_SOFT_EDGE_PCT, MAX_SOFT_EDGE_PCT)
-        } else {
-            DEFAULT_SOFT_EDGE_PCT
-        };
-        Self {
-            warmth_k,
-            soft_edge_pct,
-        }
-    }
-
-    /// Reads [`SolidLightSettings`] for `source_id` from `project.extra`, if configured.
-    #[must_use]
-    pub fn read_from_project(project: &Project, source_id: &str) -> Option<Self> {
-        let table = project.extra.get(SOLID_LIGHT_EXTRA_KEY)?.as_table()?;
-        let entry = table.get(source_id)?.as_table()?;
-        let warmth_k = entry
-            .get("warmth_k")
-            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
-            .map_or(DEFAULT_WARMTH_K, |v| v as f32);
-        let soft_edge_pct = entry
-            .get("soft_edge_pct")
-            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
-            .map_or(DEFAULT_SOFT_EDGE_PCT, |v| v as f32);
-        Some(
-            Self {
-                warmth_k,
-                soft_edge_pct,
-            }
-            .sanitised(),
-        )
-    }
-
-    /// Writes [`SolidLightSettings`] for `source_id` into `project.extra`.
-    pub fn write_to_project(project: &mut Project, source_id: &str, settings: Self) {
-        let clean = settings.sanitised();
-        let mut map = project
-            .extra
-            .get(SOLID_LIGHT_EXTRA_KEY)
-            .and_then(|v| serde_json::to_value(v).ok())
-            .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default();
-        map.insert(
-            source_id.to_string(),
-            serde_json::json!({
-                "warmth_k": f64::from(clean.warmth_k),
-                "soft_edge_pct": f64::from(clean.soft_edge_pct),
-            }),
-        );
-        if let Ok(val) = serde_json::from_value(serde_json::Value::Object(map)) {
-            project.extra.insert(SOLID_LIGHT_EXTRA_KEY.to_string(), val);
-        }
-    }
-}
-
-/// Converts colour temperature `kelvin` (`1800..=6500`) into linear RGB multipliers normalised so
-/// `6500` K is `[1.0, 1.0, 1.0]`.
-#[must_use]
-pub fn kelvin_to_rgb(kelvin: f32) -> [f32; 3] {
-    let k = if kelvin.is_finite() {
-        kelvin.clamp(MIN_WARMTH_K, MAX_WARMTH_K)
-    } else {
-        DEFAULT_WARMTH_K
-    };
-    let temp = k / 100.0;
-    let r = if temp <= 66.0 {
-        1.0
-    } else {
-        let x = temp - 60.0;
-        (329.698_73 * x.powf(-0.133_204_76) / 255.0).clamp(0.0, 1.0)
-    };
-    let g = if temp <= 66.0 {
-        let x = temp.max(1.0);
-        ((99.470_8 * x.ln() - 161.119_57) / 255.0).clamp(0.0, 1.0)
-    } else {
-        let x = temp - 60.0;
-        (288.122_16 * x.powf(-0.075_514_85) / 255.0).clamp(0.0, 1.0)
-    };
-    let b = if temp >= 65.0 {
-        1.0
-    } else if temp <= 19.0 {
-        ((138.517_73 * (temp - 10.0).max(1.0).ln() - 305.044_8) / 255.0).clamp(0.0, 0.20)
-    } else {
-        let x = (temp - 10.0).max(1.0);
-        ((138.517_73 * x.ln() - 305.044_8) / 255.0).clamp(0.0, 1.0)
-    };
-    // Normalise against 6500 K so 6500 K maps cleanly to [1.0, 1.0, 1.0].
-    let ref_g = ((99.470_8 * 65.0_f32.ln() - 161.119_57) / 255.0).clamp(0.01, 1.0);
-    let ref_b = ((138.517_73 * 55.0_f32.ln() - 305.044_8) / 255.0).clamp(0.01, 1.0);
-    [
-        r.clamp(0.0, 1.0),
-        (g / ref_g).clamp(0.0, 1.0),
-        (b / ref_b).clamp(0.0, 1.0),
-    ]
+/// True when the Solid `source_id` is its plain colour from edge to edge. A soft-edged light,
+/// Hidden Strip Lights, Dome over Your Mug, Last Light and Borrow a Colour are drawn: their flat
+/// colour would flash the whole surface. A mark that cannot be read still counts as drawn: the
+/// cost of a wrong "drawn" is one frame's wait, of a wrong "flat" a flash.
+pub(crate) fn is_flat(project: &Project, source_id: &str) -> bool {
+    let marked = DRAWN_SOLID_KEYS.iter().any(|key| {
+        project.extra.get(*key).is_some_and(|marks| {
+            marks
+                .as_table()
+                .is_some_and(|sources| sources.contains_key(source_id))
+        })
+    });
+    !marked
+        && !is_last_light_source(project, source_id)
+        && !is_borrow_colour_source(project, source_id)
 }
 
 /// Smooth border feather multiplier (`0.0` at and just inside the border when `soft_edge_pct > 0`,
@@ -184,20 +63,21 @@ pub fn edge_feather(x: u32, y: u32, width: u32, height: u32, soft_edge_pct: f32)
 #[must_use]
 pub fn render_soft_solid(
     color: [f32; 4],
-    settings: SolidLightSettings,
+    settings: LightSettings,
     width: u32,
     height: u32,
 ) -> Frame {
     let clean = settings.sanitised();
-    if clean.soft_edge_pct <= 0.0 && (clean.warmth_k - MAX_WARMTH_K).abs() < 1.0 {
+    let plain = clean.soft_edge_pct <= 0.0 && (clean.warmth_k - MAX_WARMTH_K).abs() < 1.0;
+    if plain && clean.brightness >= 1.0 {
         let c = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
         return Frame::solid(width.max(1), height.max(1), c);
     }
     let warm = kelvin_to_rgb(clean.warmth_k);
     let base = [
-        color[0].clamp(0.0, 1.0) * warm[0],
-        color[1].clamp(0.0, 1.0) * warm[1],
-        color[2].clamp(0.0, 1.0) * warm[2],
+        color[0].clamp(0.0, 1.0) * warm[0] * clean.brightness,
+        color[1].clamp(0.0, 1.0) * warm[1] * clean.brightness,
+        color[2].clamp(0.0, 1.0) * warm[2] * clean.brightness,
     ];
     let a = (color[3].clamp(0.0, 1.0) * 255.0).round() as u8;
     let (w, h) = (width.max(1), height.max(1));
@@ -212,15 +92,28 @@ pub fn render_soft_solid(
     })
 }
 
-/// Frame source for solids and Light tiles, supporting Warmth, Soft edge, and Last Light delegation.
+/// The size a picture for a place of `aspect` is drawn at.
+fn size_for(aspect: Option<f64>) -> (u32, u32) {
+    match aspect {
+        Some(a) if a.is_finite() && a > 0.0 => crate::size_at_aspect(a, LIGHT_BASE_SIZE),
+        _ => (LIGHT_BASE_SIZE, LIGHT_BASE_SIZE),
+    }
+}
+
+/// Frame source for solids, the Library's lights, Last Light and Borrow a Colour.
 pub struct SoftSolidSource {
     source_id: String,
     color: [f32; 4],
-    settings: SolidLightSettings,
+    settings: LightSettings,
     has_light: bool,
     aspect: Option<f64>,
     frame: Arc<Frame>,
+    /// The light, when it has a shape; `frame` is not used then.
+    shaped: Option<ShapedLight>,
+    light_room: LightRoom,
     last_light: Option<LastLightSource>,
+    /// What Last Light was last told of the room, for a Last Light made after it.
+    room: Arc<crate::last_light_src::LastLightRoom>,
     borrow_colour: Option<BorrowColourSource>,
 }
 
@@ -233,38 +126,40 @@ impl SoftSolidSource {
         Self {
             source_id,
             color,
-            settings: SolidLightSettings::flat(),
+            settings: LightSettings::flat(),
             has_light: false,
             aspect: None,
             frame: Arc::new(Frame::solid(16, 16, flat)),
+            shaped: None,
+            light_room: LightRoom::default(),
             last_light: None,
+            room: Arc::default(),
             borrow_colour: None,
         }
     }
 
-    /// Creates a soft-edged warm solid source directly (for Light tiles and tests).
-    #[must_use]
-    pub fn new_light(source_id: String, color: [f32; 4], settings: SolidLightSettings) -> Self {
-        let clean = settings.sanitised();
-        let frame = Arc::new(render_soft_solid(
-            color,
-            clean,
-            LIGHT_BASE_SIZE,
-            LIGHT_BASE_SIZE,
-        ));
-        Self {
-            source_id,
-            color,
-            settings: clean,
-            has_light: true,
-            aspect: None,
-            frame,
-            last_light: None,
-            borrow_colour: None,
+    /// Takes a light's settings, `None` for a plain colour.
+    fn take_light(&mut self, light: Option<LightSettings>) {
+        let has_light = light.is_some();
+        let next = light.unwrap_or(LightSettings::flat());
+        if has_light == self.has_light && next == self.settings {
+            return;
         }
+        (self.has_light, self.settings) = (has_light, next);
+        self.rebuild();
     }
 
     fn rebuild(&mut self) {
+        if self.settings.shape != LightShape::Flat {
+            let shaped = self
+                .shaped
+                .get_or_insert_with(|| ShapedLight::new(self.settings, self.color));
+            shaped.set(self.settings, self.color);
+            shaped.set_room(self.light_room);
+            shaped.set_aspect(self.aspect);
+            return;
+        }
+        self.shaped = None;
         if !self.has_light {
             let flat = self
                 .color
@@ -272,10 +167,7 @@ impl SoftSolidSource {
             self.frame = Arc::new(Frame::solid(16, 16, flat));
             return;
         }
-        let (w, h) = match self.aspect {
-            Some(a) if a.is_finite() && a > 0.0 => crate::size_at_aspect(a, LIGHT_BASE_SIZE),
-            _ => (LIGHT_BASE_SIZE, LIGHT_BASE_SIZE),
-        };
+        let (w, h) = size_for(self.aspect);
         self.frame = Arc::new(render_soft_solid(self.color, self.settings, w, h));
     }
 }
@@ -287,6 +179,9 @@ impl FrameSource for SoftSolidSource {
         }
         if let Some(bc) = &mut self.borrow_colour {
             return bc.frame(t);
+        }
+        if let Some(shaped) = &mut self.shaped {
+            return Some(shaped.frame(t));
         }
         Some(Arc::clone(&self.frame))
     }
@@ -300,9 +195,10 @@ impl FrameSource for SoftSolidSource {
     }
 
     fn rests(&self) -> bool {
-        self.has_light
-            || self.last_light.as_ref().is_some_and(FrameSource::rests)
-            || self.borrow_colour.as_ref().is_some_and(FrameSource::rests)
+        if let Some(ll) = &self.last_light {
+            return ll.rests();
+        }
+        self.has_light || self.borrow_colour.as_ref().is_some_and(FrameSource::rests)
     }
 
     fn configure(&mut self, kind: &SourceKind) {
@@ -326,33 +222,53 @@ impl FrameSource for SoftSolidSource {
         if is_last_light_source(project, &self.source_id) {
             self.borrow_colour = None;
             let ll = self.last_light.get_or_insert_with(LastLightSource::new);
+            ll.take_room(&self.room, &self.source_id);
             ll.configure_project(project);
             let _ = ll.set_shown_aspect(self.aspect);
             return;
         }
         self.last_light = None;
         if is_borrow_colour_source(project, &self.source_id) {
-            let (w, h) = match self.aspect {
-                Some(a) if a.is_finite() && a > 0.0 => crate::size_at_aspect(a, LIGHT_BASE_SIZE),
-                _ => (LIGHT_BASE_SIZE, LIGHT_BASE_SIZE),
-            };
-            let bc = self.borrow_colour.get_or_insert_with(|| {
-                BorrowColourSource::new(w, h, BorrowColourSourceConfig::default())
-            });
+            let (id, aspect) = (&self.source_id, self.aspect);
+            let bc = self
+                .borrow_colour
+                .get_or_insert_with(|| BorrowColourSource::new(id.clone(), aspect));
+            bc.take_room(&self.room);
             bc.configure_project(project);
             return;
         }
         self.borrow_colour = None;
-        if let Some(next) = SolidLightSettings::read_from_project(project, &self.source_id) {
-            if !self.has_light || next != self.settings {
-                self.has_light = true;
-                self.settings = next;
-                self.rebuild();
+        self.take_light(LightSettings::read(project, &self.source_id));
+        if let Some(shaped) = &mut self.shaped {
+            shaped.set_outline(outline_of(project, &self.source_id));
+            shaped.set_project_night(project_night(project));
+            // A surface says its shape itself; an ambient piece's is read here.
+            if self.aspect.is_none() {
+                shaped.set_aspect(crate::shape::piece_aspect(project, &self.source_id));
             }
-        } else if self.has_light {
-            self.has_light = false;
-            self.settings = SolidLightSettings::flat();
-            self.rebuild();
+        }
+    }
+
+    fn set_light_room(&mut self, room: LightRoom) {
+        self.light_room = room;
+        if let Some(shaped) = &mut self.shaped {
+            shaped.set_room(room);
+        }
+    }
+
+    fn set_hour(&mut self, hour: Option<crate::ShowHour>) {
+        if let Some(ll) = &mut self.last_light {
+            ll.set_hour(hour);
+        }
+    }
+
+    fn set_last_light_room(&mut self, room: &Arc<crate::last_light_src::LastLightRoom>) {
+        self.room = Arc::clone(room);
+        if let Some(ll) = &mut self.last_light {
+            ll.take_room(room, &self.source_id);
+        }
+        if let Some(bc) = &mut self.borrow_colour {
+            bc.take_room(room);
         }
     }
 
@@ -364,17 +280,8 @@ impl FrameSource for SoftSolidSource {
         if let Some(ll) = &mut self.last_light {
             return ll.set_shown_aspect(aspect);
         }
-        if self.borrow_colour.is_some() {
-            let (w, h) = match aspect {
-                Some(a) if a.is_finite() && a > 0.0 => crate::size_at_aspect(a, LIGHT_BASE_SIZE),
-                _ => (LIGHT_BASE_SIZE, LIGHT_BASE_SIZE),
-            };
-            self.borrow_colour = Some(BorrowColourSource::new(
-                w,
-                h,
-                BorrowColourSourceConfig::default(),
-            ));
-            return true;
+        if let Some(bc) = &mut self.borrow_colour {
+            return bc.set_shown_aspect(aspect);
         }
         if !self.has_light {
             return false;
@@ -392,12 +299,7 @@ mod tests {
 
     #[test]
     fn soft_edge_white_renders_to_black_before_border() {
-        let mut src = SoftSolidSource::new_light(
-            "white".into(),
-            [1.0, 1.0, 1.0, 1.0],
-            SolidLightSettings::default(),
-        );
-        let frame = src.frame(0.0).unwrap();
+        let frame = render_soft_solid([1.0; 4], LightSettings::default(), 256, 256);
         assert_eq!(frame.pixel(0, 0), [0, 0, 0, 255]);
         assert_eq!(frame.pixel(1, 1), [0, 0, 0, 255]);
         assert_eq!(frame.pixel(i64::from(frame.width) - 1, 10), [0, 0, 0, 255]);
@@ -425,14 +327,12 @@ mod tests {
             id: "warm-white".into(),
             kind: SourceKind::Solid { color: [1.0; 4] },
         });
-        SolidLightSettings::write_to_project(
-            &mut project,
-            "warm-white",
-            SolidLightSettings {
-                warmth_k: 2400.0,
-                soft_edge_pct: 20.0,
-            },
-        );
+        LightSettings {
+            warmth_k: 2400.0,
+            soft_edge_pct: 20.0,
+            ..LightSettings::default()
+        }
+        .write(&mut project, "warm-white");
         let mut src = SoftSolidSource::new("warm-white".into(), [1.0; 4]);
         // Legacy solid before project config stays flat.
         assert_eq!(src.frame(0.0).unwrap().pixel(0, 0), [255, 255, 255, 255]);
@@ -457,5 +357,155 @@ mod tests {
         src.configure_project(&project);
         assert!(src.borrow_colour.is_some());
         assert!(src.frame(0.0).is_some());
+    }
+
+    /// Only a Solid that nothing else draws is its flat colour: every mark kept beside the
+    /// sources counts, also one that cannot be read.
+    #[test]
+    fn a_solid_that_something_else_draws_is_never_called_flat() {
+        let mut p = Project::default();
+        for id in ["plain", "soft", "strip", "dome", "unreadable"] {
+            p.sources.push(Source {
+                id: id.into(),
+                kind: SourceKind::Solid {
+                    color: [0.95, 0.85, 0.10, 1.0],
+                },
+            });
+        }
+        LightSettings::default().write(&mut p, "soft");
+        for (key, id, mark) in [
+            (
+                "hidden_strip_lights",
+                "strip",
+                serde_json::json!({ "reach_px": 110.0 }),
+            ),
+            ("snow_dome", "dome", serde_json::json!({ "object": "mug" })),
+            (
+                lumap_core::lamps::LIGHTS_EXTRA_KEY,
+                "unreadable",
+                serde_json::json!("not settings"),
+            ),
+        ] {
+            let mut marks = p
+                .extra
+                .get(key)
+                .and_then(|v| serde_json::to_value(v).ok())
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default();
+            marks.insert(id.to_string(), mark);
+            p.extra.insert(
+                key.to_string(),
+                serde_json::from_value(serde_json::Value::Object(marks)).unwrap(),
+            );
+        }
+        assert!(is_flat(&p, "plain"));
+        for id in ["soft", "strip", "dome", "unreadable"] {
+            assert!(!is_flat(&p, id), "{id}");
+        }
+    }
+
+    /// A new colour on the content thread: a drawn Solid keeps its last picture until the next
+    /// one is drawn, and never shows its flat colour from edge to edge in between.
+    #[test]
+    fn a_new_colour_never_flashes_flat_while_the_content_thread_draws() {
+        use crate::borrow_colour_src::mark_borrow_colour_source;
+        use crate::last_light_src::mark_last_light_source;
+        use crate::SourceSet;
+        use lumap_core::borrow_colour::{
+            read_borrow_colour_state, write_borrow_colour_state, BorrowOrigin,
+        };
+
+        const BLUE: [f32; 3] = [0.16, 0.40, 0.88];
+        let mut p = Project::default();
+        for id in ["borrow", "last-light", "soft", "plain"] {
+            p.sources.push(Source {
+                id: id.into(),
+                kind: SourceKind::Solid {
+                    color: [0.95, 0.85, 0.10, 1.0],
+                },
+            });
+        }
+        mark_borrow_colour_source(&mut p, "borrow");
+        mark_last_light_source(&mut p, "last-light");
+        LightSettings::default().write(&mut p, "soft");
+        let (mut set, _) = SourceSet::open(&p, std::path::Path::new("."));
+        set.sync(&p);
+        set.poll_now();
+        set.enable_content_thread();
+
+        let drawn = ["borrow", "last-light", "soft"];
+        let none_is_flat = |set: &SourceSet, when: &str| {
+            for id in drawn {
+                let f = set.frame(id).unwrap();
+                assert!(f.width > 16, "{id} is {} wide {when}", f.width);
+            }
+        };
+        none_is_flat(&set, "before");
+        let soft_before = Arc::clone(set.frame("soft").unwrap());
+
+        // As a borrow does it: the colour kept beside the sources, and their own with it.
+        let mut state = read_borrow_colour_state(&p);
+        state.record_borrow(BLUE, BorrowOrigin::CameraRing);
+        write_borrow_colour_state(&mut p, &state);
+        for s in &mut p.sources {
+            s.kind = SourceKind::Solid {
+                color: [BLUE[0], BLUE[1], BLUE[2], 1.0],
+            };
+        }
+        set.sync(&p);
+        // What the wall shows until the thread has drawn. A plain one has its colour at once.
+        none_is_flat(&set, "at once");
+        assert_eq!(set.frame("plain").unwrap().pixel(0, 0), [41, 102, 224, 255]);
+        set.poll_now();
+        none_is_flat(&set, "once drawn");
+        for id in ["borrow", "soft"] {
+            let f = set.frame(id).unwrap();
+            let px = f.pixel(i64::from(f.width / 2), i64::from(f.height / 2));
+            assert!(px[2] > px[0], "{id} has the new colour: {px:?}");
+        }
+        assert!(!Arc::ptr_eq(&soft_before, set.frame("soft").unwrap()));
+    }
+
+    #[test]
+    fn a_new_shape_keeps_the_borrowed_colour() {
+        use crate::borrow_colour_src::mark_borrow_colour_source;
+        use lumap_core::borrow_colour::{
+            read_borrow_colour_state, write_borrow_colour_state, BorrowOrigin, BorrowedSwatch,
+        };
+
+        let mut project = Project::default();
+        project.sources.push(Source {
+            id: "borrow-1".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+        mark_borrow_colour_source(&mut project, "borrow-1");
+        let mut state = read_borrow_colour_state(&project);
+        state.primary = Some(BorrowedSwatch::new(
+            [0.1, 0.2, 0.9],
+            BorrowOrigin::ManualPick,
+        ));
+        write_borrow_colour_state(&mut project, &state);
+        let picture = |reshape: bool| {
+            let mut src = SoftSolidSource::new("borrow-1".into(), [1.0; 4]);
+            if !reshape {
+                let _ = src.set_shown_aspect(Some(2.0));
+            }
+            src.configure_project(&project);
+            let first = src.frame(0.0).unwrap();
+            if reshape {
+                assert_eq!(first.width, first.height);
+                assert!(src.set_shown_aspect(Some(2.0)));
+            }
+            let f = src.frame(60.0).unwrap();
+            (
+                f.width == f.height,
+                f.pixel(i64::from(f.width / 2), i64::from(f.height / 2)),
+            )
+        };
+        let (wide_square, expected) = picture(false);
+        let (still_square, after) = picture(true);
+        assert!(!wide_square && !still_square);
+        assert!(expected[2] > expected[0], "{expected:?}");
+        assert_eq!(expected, after, "a dragged corner took the colour away");
     }
 }

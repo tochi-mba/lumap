@@ -4,7 +4,7 @@
 //! its progress and a cancel.
 
 use super::super::super::record::montage::{self, Choice, Plan, Progress, Uncuttable};
-use super::super::super::record::takes::{self, Take};
+use super::super::super::record::takes::{self, Listed, Sizes, Take};
 use super::super::super::Editor;
 use super::super::confirm_delete::{Answer, ConfirmDelete};
 use super::super::{Actions, PanelState};
@@ -26,6 +26,15 @@ pub const LEAVE_OUT: &str = "Leave out quiet bars";
 /// The picture of the planned cut.
 pub const PREVIEW: &str = "Beat cut preview";
 
+/// What the panel says while the recording folders are read.
+pub const LOOKING: &str = "Looking for takes in the recording folders.";
+/// What it says when reading them takes too long.
+pub const NOT_ANSWERING: &str = "The recording folder is not answering, so the takes listed \
+     may be out of date. Look for takes again to try once more.";
+/// Why a take's line offers no delete yet.
+pub const NOT_LISTED: &str = "lumap has not listed this take yet. Open Takes and beat cut, or \
+     look for takes again, and it can be deleted once it is listed.";
+
 /// What the panel asks of the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CutAsk {
@@ -37,11 +46,40 @@ pub enum CutAsk {
     Cancel,
 }
 
+/// Whether the recording folders are being read, off the frame loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Reading {
+    /// Nothing is being read.
+    #[default]
+    Idle,
+    /// The takes are being looked for.
+    Looking,
+    /// The folders have not answered for too long.
+    NotAnswering,
+}
+
+/// A confirmed delete, for the app to carry out off the frame loop.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Removal {
+    /// The take, as the last scan listed it.
+    pub take: Take,
+    /// Its beat cut goes too.
+    pub with_cut: bool,
+    /// The files being written or read when it was confirmed.
+    pub busy: Vec<std::path::PathBuf>,
+}
+
 /// The takes browser's state.
 #[derive(Debug, Clone, Default)]
 pub struct CutPanel {
     /// The show's takes, newest first.
     pub takes: Vec<Take>,
+    /// What deleting each of them frees, measured by the scan that listed it.
+    pub sizes: Vec<Sizes>,
+    /// Whether the recording folders are being read now.
+    pub looking: Reading,
+    /// A confirmed delete the app has yet to start.
+    pub remove: Option<Removal>,
     /// The takes have been looked for since the section was first opened.
     pub scanned: bool,
     /// The take chosen.
@@ -66,7 +104,10 @@ pub struct CutPanel {
 
 impl CutPanel {
     /// The takes found, in place of the last list; the same take stays chosen where it can.
-    pub fn set_takes(&mut self, takes: Vec<Take>) {
+    pub fn set_takes(&mut self, listed: Vec<Listed>) {
+        let (takes, sizes): (Vec<Take>, Vec<Sizes>) =
+            listed.into_iter().map(|l| (l.take, l.sizes)).unzip();
+        self.sizes = sizes;
         let was = self.take().map(|t| (t.folder.clone(), t.number));
         self.selected = was
             .and_then(|(folder, number)| {
@@ -83,6 +124,20 @@ impl CutPanel {
     /// The take chosen.
     pub fn take(&self) -> Option<&Take> {
         self.takes.get(self.selected)
+    }
+
+    /// The delete dialog for the listed take that `file` (one of its films, or its cut) belongs
+    /// to, with the sizes its scan measured; `None` when no scan has listed it. Reads nothing
+    /// from the disk.
+    #[must_use]
+    pub fn delete_of(&self, file: &std::path::Path) -> Option<DeleteTake> {
+        let i = self.takes.iter().position(|t| {
+            t.angles.iter().any(|a| a.file == file) || t.cut.as_deref() == Some(file)
+        })?;
+        Some(DeleteTake::of_listed(
+            &self.takes[i],
+            self.sizes.get(i).copied().unwrap_or_default(),
+        ))
     }
 
     /// True while a cut is being made.
@@ -130,14 +185,10 @@ pub struct DeleteTake {
 }
 
 impl DeleteTake {
-    /// Asks about the take of the show `show` that `file` (one of its films, or its cut) belongs
-    /// to; `None` when no such take is on the disk.
+    /// Asks about `take` as a scan listed it, with what that scan measured deleting it frees.
     #[must_use]
-    pub fn of_file(file: &std::path::Path, show: &str) -> Option<Self> {
-        let folder = file.parent()?.to_path_buf();
-        let take = takes::scan(&[folder], show)
-            .into_iter()
-            .find(|t| t.angles.iter().any(|a| a.file == file) || t.cut.as_deref() == Some(file))?;
+    pub fn of_listed(take: &Take, sizes: Sizes) -> Self {
+        let take = take.clone();
         let name = take.angles.first().map_or_else(String::new, |a| {
             let more = take.angles.len() - 1;
             let main = takes::file_name(&a.file);
@@ -147,16 +198,11 @@ impl DeleteTake {
                 format!("{main} and {more} more camera films")
             }
         });
-        let mut confirm = ConfirmDelete::new(
-            format!("Delete {}?", take.name()),
-            name,
-            takes::size(&take, false),
-        );
+        let mut confirm = ConfirmDelete::new(format!("Delete {}?", take.name()), name, sizes.films);
         if take.cut.is_some() {
-            let cut = takes::size(&take, true) - takes::size(&take, false);
-            confirm = confirm.with_extra(DELETE_CUT_TOO, cut);
+            confirm = confirm.with_extra(DELETE_CUT_TOO, sizes.cut);
         }
-        Some(Self { take, confirm })
+        Self { take, confirm }
     }
 }
 
@@ -196,16 +242,24 @@ fn delete_dialog(ctx: &egui::Context, state: &mut PanelState) {
     let take = pending.take.clone();
     state.cut.delete = None;
     if let Answer::Delete { extra } = answer {
-        state.cut.note = Some(match takes::delete(&take, extra, &busy) {
-            Ok(files) => {
-                let note = format!("{} is deleted ({} files).", take.name(), files.len());
-                state.cut.deleted.extend(files);
-                note
-            }
-            Err(e) => format!("{} was not deleted: {e}.", take.name()),
+        // The files are removed off the frame loop, and the takes listed again after.
+        state.cut.note = Some(format!("Deleting {}.", take.name()));
+        state.cut.remove = Some(Removal {
+            take,
+            with_cut: extra,
+            busy,
         });
-        state.cut.ask = Some(CutAsk::Scan);
     }
+}
+
+/// While the recording folders are read: that lumap is looking, or that they do not answer.
+fn looking(ui: &mut egui::Ui, state: &PanelState) {
+    let text = match state.cut.looking {
+        Reading::Idle => return,
+        Reading::Looking => LOOKING,
+        Reading::NotAnswering => NOT_ANSWERING,
+    };
+    ui.label(RichText::new(text).weak().small());
 }
 
 /// The section, under the recording card.
@@ -227,21 +281,26 @@ fn body(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mu
     let on_air = editor.show_mode || state.record.active();
     let busy = state.cut.busy();
     if state.cut.takes.is_empty() {
-        ui.label(
-            RichText::new(
-                "No takes of this show yet. Record now while its music plays, and its \
-                 takes can be cut to the beat here.",
-            )
-            .weak()
-            .small(),
-        );
+        if state.cut.looking != Reading::Looking {
+            ui.label(
+                RichText::new(
+                    "No takes of this show yet. Record now while its music plays, and its \
+                     takes can be cut to the beat here.",
+                )
+                .weak()
+                .small(),
+            );
+        }
+        looking(ui, state);
         note(ui, state);
         rescan(ui, state, busy);
         return;
     }
+    // The list found last stays while the folders are read again.
+    looking(ui, state);
     note(ui, state);
     choose_take(ui, state, busy);
-    film(ui, editor, state, actions);
+    film(ui, state, actions);
     cameras(ui, state, busy);
     choices(ui, state, busy);
     if state.cut.dirty {
@@ -269,7 +328,7 @@ fn body(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mu
         None => {}
     }
     make(ui, state, on_air, busy);
-    finished(ui, editor, state, actions);
+    finished(ui, state, actions);
     rescan(ui, state, busy);
 }
 
@@ -304,7 +363,7 @@ fn note(ui: &mut egui::Ui, state: &PanelState) {
 }
 
 /// The chosen take's film, with its menu (show it, copy its path, delete it).
-fn film(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mut Actions) {
+fn film(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
     let Some(file) = state
         .cut
         .take()
@@ -313,12 +372,11 @@ fn film(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mu
     else {
         return;
     };
-    let show = super::super::super::record::files::clean_name(&editor.project.name);
     ui.horizontal_wrapped(|ui| {
         let line = ui.add(
             egui::Label::new(RichText::new(film_label(&file)).small()).sense(egui::Sense::click()),
         );
-        super::music_menus::take_menu(ui, &line, "this take", actions, &file, &show, state);
+        super::music_menus::take_menu(ui, &line, "this take", actions, &file, state);
     });
 }
 
@@ -426,7 +484,7 @@ fn make(ui: &mut egui::Ui, state: &mut PanelState, on_air: bool, busy: bool) {
 }
 
 /// How the last cut went, and the chosen take's cut when it has one.
-fn finished(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mut Actions) {
+fn finished(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
     if let Some(progress) = state.cut.progress.as_ref().filter(|p| p.stage.over()) {
         ui.label(RichText::new(progress.text()).weak().small());
     }
@@ -437,13 +495,12 @@ fn finished(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions:
         || file.display().to_string(),
         |n| n.to_string_lossy().into(),
     );
-    let show = super::super::super::record::files::clean_name(&editor.project.name);
     ui.horizontal_wrapped(|ui| {
         let line = ui.add(
             egui::Label::new(RichText::new(format!("Cut: {name}")).small())
                 .sense(egui::Sense::click()),
         );
-        super::music_menus::take_menu(ui, &line, "this cut", actions, &file, &show, state);
+        super::music_menus::take_menu(ui, &line, "this cut", actions, &file, state);
     });
     if ui
         .small_button("Open the cut's folder")

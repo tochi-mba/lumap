@@ -9,14 +9,19 @@
 //! places the beats along that path, and chord changes, kick weight, and section loudness choose
 //! 3 or 4 beats per bar and the starting "one". When a non-silent song has no clear beat, `bpm`
 //! is `0` and loudness windows still fill `bars` and `energy` so shows can move with its swells.
+//! What each bar holds then goes to `super::parts`, which finds the parts of the song.
 //!
 //! Pure arithmetic on samples: decoding is [`super::decode`]'s business.
 
+use super::parts::{self, Bar, BANDS, STRUCK};
+use lumap_core::song_parts::SongPart;
 use std::f64::consts::TAU;
 
 const TARGET_FPS: f64 = 50.0;
 const MEL_BANDS: usize = 128;
 const CHROMA_BINS: usize = 12;
+/// Mel bands in one of the bands the parts of a song are told by.
+const PER_BAND: usize = MEL_BANDS / BANDS;
 const SLOWEST: f64 = 55.0;
 const FASTEST: f64 = 210.0;
 const BPM_BINS: usize = 96;
@@ -48,6 +53,11 @@ pub struct HeardDetail {
     pub per_bar: u8,
     /// Confidence in `0..=1` that the song has a clear beat and downbeat placement.
     pub sure: f64,
+    /// The parts of the song, one after another from its start to its end (a song that never
+    /// changes is one part). Empty when nothing was heard.
+    pub parts: Vec<SongPart>,
+    /// How loud its loud bars are, in decibels under full scale; `None` when nothing was heard.
+    pub loudness: Option<f64>,
 }
 
 impl Default for HeardDetail {
@@ -56,6 +66,8 @@ impl Default for HeardDetail {
             heard: Heard::default(),
             per_bar: 4,
             sure: 0.0,
+            parts: Vec::new(),
+            loudness: None,
         }
     }
 }
@@ -68,6 +80,10 @@ struct Features {
     kick_flux: Vec<f64>,
     mid_flux: Vec<f64>,
     chroma: Vec<[f64; CHROMA_BINS]>,
+    /// Power in each of the bands the parts of a song are told by.
+    bands: Vec<[f32; BANDS]>,
+    /// How much begins to sound in each group of bands, the kick's first.
+    struck: Vec<[f32; STRUCK]>,
 }
 
 struct Filterbank {
@@ -88,7 +104,7 @@ fn mean_var(vals: impl Fn(usize) -> f64, len: usize) -> (f64, f64) {
     (avg, var)
 }
 
-fn quantile(values: &[f64], q: f64) -> f64 {
+pub(super) fn quantile(values: &[f64], q: f64) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     sorted
@@ -236,10 +252,10 @@ fn extract_features(samples: &[f32], rate: u32) -> Option<Features> {
         .map(|i| 0.5 * (1.0 - (TAU * i as f64 / win as f64).cos()))
         .collect();
     let fb = build_filterbank(win, rate);
-    let mut mel_raw = vec![vec![0.0; MEL_BANDS]; frames];
+    let mut mel_raw = vec![0.0f32; frames * MEL_BANDS];
     let (mut full_rms, mut low_rms, mut chroma) = (Vec::new(), Vec::new(), Vec::new());
     let (mut re, mut im, mut power) = (vec![0.0; win], vec![0.0; win], vec![0.0; win / 2 + 1]);
-    for (t, mel_t) in mel_raw.iter_mut().enumerate() {
+    for (t, mel_t) in mel_raw.chunks_exact_mut(MEL_BANDS).enumerate() {
         let mut sq = 0.0;
         for i in 0..win {
             let s = samples.get(t * hop + i).copied().unwrap_or(0.0);
@@ -255,7 +271,7 @@ fn extract_features(samples: &[f32], rate: u32) -> Option<Features> {
         }
         low_rms.push((power[1..=fb.low_bins].iter().sum::<f64>() / (win * win) as f64).sqrt());
         for (b, w) in fb.mel_weights.iter().enumerate() {
-            mel_t[b] = w.iter().map(|&(k, wt)| power[k] * wt).sum();
+            mel_t[b] = w.iter().map(|&(k, wt)| power[k] * wt).sum::<f64>() as f32;
         }
         let mut cv = [0.0; CHROMA_BINS];
         for (c, bw) in fb.chroma_map.iter().enumerate() {
@@ -263,7 +279,11 @@ fn extract_features(samples: &[f32], rate: u32) -> Option<Features> {
         }
         chroma.push(cv);
     }
-    let (onsets, kick, mid) = band_flux_curves(&mel_raw, &fb.group_ends);
+    let (onsets, kick, mid, struck) = band_flux_curves(&mel_raw, &fb.group_ends);
+    let bands = mel_raw
+        .chunks_exact(MEL_BANDS)
+        .map(|mel| std::array::from_fn(|b| mel[b * PER_BAND..(b + 1) * PER_BAND].iter().sum()))
+        .collect();
     let half = (fps * 0.5).round() as usize;
     Some(Features {
         fps,
@@ -273,14 +293,22 @@ fn extract_features(samples: &[f32], rate: u32) -> Option<Features> {
         kick_flux: subtract_local_mean_and_norm(&kick, half, 1e-9),
         mid_flux: subtract_local_mean_and_norm(&mid, half, 1e-9),
         chroma,
+        bands,
+        struck,
     })
 }
 
-fn band_flux_curves(mel_raw: &[Vec<f64>], ends: &[usize; 4]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
-    let frames = mel_raw.len();
-    let mean_band = mean(&mel_raw.iter().map(|r| mean(r)).collect::<Vec<_>>()).max(1e-12);
+/// The onset envelope, the kick's and the middle's, and what they are made of: how much begins
+/// to sound in each of the four groups of bands.
+type Flux = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<[f32; STRUCK]>);
+
+fn band_flux_curves(mel_raw: &[f32], ends: &[usize; STRUCK]) -> Flux {
+    let frames = mel_raw.len() / MEL_BANDS;
+    let total: f64 = mel_raw.iter().map(|&v| f64::from(v)).sum();
+    let mean_band = (total / mel_raw.len().max(1) as f64).max(1e-12);
     let mut prev = vec![0.0; MEL_BANDS];
     let (mut onsets, mut kick, mut mid) = (vec![0.0; frames], vec![0.0; frames], vec![0.0; frames]);
+    let mut struck = vec![[0.0; STRUCK]; frames];
     let counts = [0, 1, 2, 3].map(|g| {
         let lo = if g == 0 { 0 } else { ends[g - 1] };
         (ends[g] - lo).max(1) as f64
@@ -291,7 +319,7 @@ fn band_flux_curves(mel_raw: &[Vec<f64>], ends: &[usize; 4]) -> (Vec<f64>, Vec<f
             while b >= ends[g] && g < 3 {
                 g += 1;
             }
-            let log_v = (1.0 + 50.0 * mel_raw[t][b] / mean_band).ln();
+            let log_v = (1.0 + 50.0 * f64::from(mel_raw[t * MEL_BANDS + b]) / mean_band).ln();
             if t > 0 {
                 fg[g] += (log_v - prev[b]).max(0.0) / counts[g];
             }
@@ -300,8 +328,9 @@ fn band_flux_curves(mel_raw: &[Vec<f64>], ends: &[usize; 4]) -> (Vec<f64>, Vec<f
         onsets[t] = 1.4 * fg[0] + fg[1] + 0.7 * fg[2] + 0.5 * fg[3];
         kick[t] = fg[0] + 0.35 * fg[1];
         mid[t] = fg[1] + fg[2];
+        struck[t] = fg.map(|v| v as f32);
     }
-    (onsets, kick, mid)
+    (onsets, kick, mid, struck)
 }
 
 fn acf_window(x: &[f64], start: usize, end: usize, lag: f64) -> f64 {
@@ -725,6 +754,49 @@ fn segment_energy(feat: &Features, starts: &[usize]) -> Vec<f64> {
         .collect()
 }
 
+/// Adds `share` of a frame to a running mean.
+fn add<const N: usize, T: Copy + Into<f64>>(mean: &mut [f64; N], frame: &[T; N], share: f64) {
+    for (m, v) in mean.iter_mut().zip(frame) {
+        *m += (*v).into() * share;
+    }
+}
+
+/// What each bar (they begin at `starts`) holds, for finding the parts of the song.
+fn bar_means(feat: &Features, starts: &[usize]) -> Vec<Bar> {
+    let end = feat.full_rms.len();
+    starts
+        .iter()
+        .enumerate()
+        .map(|(i, &from)| {
+            let to = starts.get(i + 1).copied().unwrap_or(end).min(end);
+            let share = 1.0 / to.saturating_sub(from).max(1) as f64;
+            let mut bar = Bar::default();
+            for t in from..to {
+                add(&mut bar.power, &feat.bands[t], share);
+                add(&mut bar.notes, &feat.chroma[t], share);
+                add(&mut bar.struck, &feat.struck[t], share);
+            }
+            bar
+        })
+        .collect()
+}
+
+/// The parts of a song whose bars (or loudness windows, without a `beat`) begin at `starts`,
+/// and how loud its loud stretches are.
+fn parts_and_loudness(
+    feat: &Features,
+    starts: &[usize],
+    duration: f64,
+    beat: bool,
+) -> (Vec<SongPart>, Option<f64>) {
+    let bars = bar_means(feat, starts);
+    let at: Vec<f64> = starts.iter().map(|&f| f as f64 / feat.fps).collect();
+    let heard_to = feat.full_rms.len() as f64 / feat.fps;
+    let parts = parts::find(&bars, &at, heard_to, duration, beat);
+    let loud = quantile(&feat.full_rms, 0.9);
+    (parts, (loud > 0.0).then(|| 20.0 * loud.log10()))
+}
+
 fn loudness_windows(feat: &Features, duration: f64, sure: f64) -> HeardDetail {
     let step = ((NO_BEAT_WINDOW * feat.fps).round() as usize).max(1);
     let starts: Vec<usize> = (0..feat.full_rms.len()).step_by(step).collect();
@@ -738,15 +810,18 @@ fn loudness_windows(feat: &Features, duration: f64, sure: f64) -> HeardDetail {
         bars,
         energy: segment_energy(feat, &starts),
     };
+    let (parts, loudness) = parts_and_loudness(feat, &starts, duration, false);
     HeardDetail {
         heard,
         per_bar: 4,
         sure,
+        parts,
+        loudness,
     }
 }
 
-/// Listens to mono samples at `rate`, returning beats, bars, loudness, detected metre, and
-/// beat confidence.
+/// Listens to mono samples at `rate`, returning beats, bars, loudness, detected metre, beat
+/// confidence and the parts of the song.
 #[must_use]
 pub fn listen_detail(samples: &[f32], rate: u32) -> HeardDetail {
     if rate == 0 || samples.is_empty() {
@@ -811,10 +886,13 @@ pub fn listen_detail(samples: &[f32], rate: u32) -> HeardDetail {
         bars: bar_frames.iter().map(|&f| seconds(f)).collect(),
         energy: segment_energy(&feat, &bar_frames),
     };
+    let (parts, loudness) = parts_and_loudness(&feat, &bar_frames, duration, true);
     HeardDetail {
         heard,
         per_bar,
         sure: (0.75 * clarity + 0.25 * margin).clamp(0.0, 1.0),
+        parts,
+        loudness,
     }
 }
 
@@ -828,171 +906,5 @@ pub fn listen(samples: &[f32], rate: u32) -> Heard {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use std::f64::consts::PI;
-
-    const RATE: u32 = 11_025;
-
-    fn add_noise(out: &mut [f32], seed: &mut u32, at: f64, amp: f64, dur_s: f64, dec: f64) {
-        let (r, s0) = (f64::from(RATE), (at * f64::from(RATE)) as usize);
-        for i in 0..(dur_s * r) as usize {
-            *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let n = f64::from(*seed >> 8) / f64::from(1u32 << 24) * 2.0 - 1.0;
-            if let Some(s) = out.get_mut(s0 + i) {
-                *s += (amp * n * (-(i as f64 / r) * dec).exp()) as f32;
-            }
-        }
-    }
-
-    fn synth(
-        beats: &[f64],
-        per_bar: usize,
-        kicks: &[f64],
-        snare: Option<(usize, usize, f64)>,
-        chords: &[[f64; 3]],
-        hat: f64,
-    ) -> (Vec<f32>, Vec<f64>) {
-        let r = f64::from(RATE);
-        let dur = beats.last().copied().unwrap_or(0.0) + 1.5;
-        let (mut out, mut seed, mut db) = (vec![0.0f32; (dur * r) as usize], 12_345u32, Vec::new());
-        for (k, &at) in beats.iter().enumerate() {
-            let in_bar = k % per_bar;
-            if in_bar == 0 {
-                db.push(at);
-                if !chords.is_empty() {
-                    let a = (at * r) as usize;
-                    let b = ((beats.get(k + per_bar).copied().unwrap_or(at + 1.5) * r) as usize)
-                        .min(out.len());
-                    let ch = chords[(k / per_bar) % chords.len()];
-                    for (idx, s) in out[a..b].iter_mut().enumerate() {
-                        let env =
-                            (idx as f64 / 220.0).min(1.0) * ((b - a - idx) as f64 / 220.0).min(1.0);
-                        let tone: f64 = ch.iter().map(|&f| (idx as f64 / r * f * TAU).sin()).sum();
-                        *s += (0.25 * env * tone / 3.0) as f32;
-                    }
-                }
-            }
-            let (s0, ka) = ((at * r) as usize, kicks[k.min(kicks.len() - 1)]);
-            for i in 0..2000 {
-                let t = i as f64 / r;
-                if let Some(s) = out.get_mut(s0 + i) {
-                    *s += (ka * (t * 62.0 * TAU).sin() * (-t * 18.0).exp()) as f32;
-                }
-            }
-            if let Some((_, _, sa)) =
-                snare.filter(|&(m, rem, _)| (m == 0 && in_bar > 0) || (m > 0 && in_bar % m == rem))
-            {
-                add_noise(&mut out, &mut seed, at, sa, 0.2, 28.0);
-            }
-            if hat > 0.0 {
-                let mid = (at + beats.get(k + 1).copied().unwrap_or(at + 0.5)) * 0.5;
-                add_noise(&mut out, &mut seed, mid, hat, 0.04, 90.0);
-            }
-        }
-        (out, db)
-    }
-
-    fn eb(bpm: f64, count: usize, lead: f64) -> Vec<f64> {
-        (0..count).map(|k| lead + k as f64 * 60.0 / bpm).collect()
-    }
-
-    fn close(found: &[f64], truth: &[f64], within: f64) -> usize {
-        truth
-            .iter()
-            .filter(|t| found.iter().any(|f| (f - **t).abs() <= within))
-            .count()
-    }
-
-    #[test]
-    fn tempo_beats_bars_and_loudness_of_a_drum_pattern() {
-        for bpm in [96.0, 104.0, 128.0] {
-            let truth = eb(bpm, 96, 0.37);
-            let mut kicks = vec![0.15; 32];
-            kicks.extend((32..96).map(|k| if k % 4 == 0 { 0.9 } else { 0.6 }));
-            let (samples, db) = synth(&truth, 4, &kicks, Some((2, 1, 0.35)), &[], 0.12);
-            let d = listen_detail(&samples, RATE);
-            assert!(d.per_bar == 4 && d.sure > 0.4 && (d.heard.bpm - bpm).abs() < bpm * 0.015);
-            assert!(close(&d.heard.beats, &truth, 0.04) >= 90);
-            assert!(close(&d.heard.bars, &db, 0.05) >= 20);
-            assert_eq!(d.heard.bars.len(), d.heard.energy.len());
-            let (mut q, mut l) = (Vec::new(), Vec::new());
-            for (&t, &e) in d.heard.bars.iter().zip(&d.heard.energy) {
-                if (1.0..db[6]).contains(&t) {
-                    q.push(e);
-                } else if (db[10]..db[22]).contains(&t) {
-                    l.push(e);
-                }
-            }
-            assert!(mean(&q) < 0.5 && mean(&l) > 0.8);
-        }
-    }
-
-    #[test]
-    fn chord_downbeats_waltz_halftime_and_drifting_tempos() {
-        let ch = [
-            [261.6, 329.6, 392.0],
-            [220.0, 261.6, 329.6],
-            [174.6, 220.0, 261.6],
-            [196.0, 246.9, 293.7],
-        ];
-        let chk = |d: &HeardDetail, db: &[f64], pb: u8, bpm: f64, tol: f64, min_b: usize| {
-            assert!(d.per_bar == pb && d.sure > 0.35 && (d.heard.bpm - bpm).abs() < tol);
-            assert!(close(&d.heard.bars, db, 0.06) >= min_b);
-        };
-        let (s4, db4) = synth(&eb(120.0, 64, 0.25), 4, &[0.7], None, &ch, 0.0);
-        chk(&listen_detail(&s4, RATE), &db4, 4, 120.0, 2.0, 14);
-
-        let k3 = [0.85, 0.0, 0.0].repeat(20);
-        let (s3, db3) = synth(
-            &eb(112.0, 60, 0.3),
-            3,
-            &k3,
-            Some((0, 0, 0.35)),
-            &ch[..3],
-            0.0,
-        );
-        chk(&listen_detail(&s3, RATE), &db3, 3, 112.0, 2.5, 16);
-
-        let kf = [0.9, 0.6, 0.6, 0.6].repeat(24);
-        let (fast, dbf) = synth(&eb(174.0, 96, 0.2), 4, &kf, Some((4, 2, 0.40)), &[], 0.0);
-        chk(&listen_detail(&fast, RATE), &dbf, 4, 174.0, 3.5, 18);
-
-        let (mut bt, mut t) = (Vec::new(), 0.25);
-        for k in 0..96u32 {
-            bt.push(t);
-            t += 60.0 / (100.0 + 8.0 * (f64::from(k) / 95.0));
-        }
-        let (drift, dbd) = synth(&bt, 4, &kf, None, &[], 0.0);
-        let dd = listen_detail(&drift, RATE);
-        assert!((99.0..=109.0).contains(&dd.heard.bpm) && dd.sure > 0.35);
-        assert!(close(&dd.heard.beats, &bt, 0.05) >= 88 && close(&dd.heard.bars, &dbd, 0.06) >= 20);
-    }
-
-    #[test]
-    fn drumless_swells_silence_and_edges() {
-        let secs = 24.0;
-        let swell: Vec<f32> = (0..(secs * f64::from(RATE)) as usize)
-            .map(|i| {
-                let t = i as f64 / f64::from(RATE);
-                let env = 0.08 + 0.55 * (PI * t / secs).sin().powi(2);
-                (env * ((t * 220.0 * TAU).sin() + 0.6 * (t * 330.0 * TAU).sin()) * 0.4) as f32
-            })
-            .collect();
-        let ds = listen_detail(&swell, RATE);
-        assert!(ds.heard.bpm == 0.0 && ds.heard.beats.is_empty() && ds.sure < CLEAR_BEAT_MIN);
-        assert!(ds.heard.bars.len() >= 8 && ds.heard.bars.len() == ds.heard.energy.len());
-        assert!(ds.heard.energy[ds.heard.energy.len() / 2] > ds.heard.energy[0] + 0.4);
-        let short = synth(&eb(120.0, 4, 0.0), 4, &[0.8; 4], None, &[], 0.0).0;
-        let z = vec![0.0; RATE as usize * 20];
-        let empty = Heard::default();
-        for bad in [&[][..], &z, &short, &[f32::NAN; 4000]] {
-            assert_eq!(listen(bad, RATE), empty);
-        }
-        assert_eq!(listen(&[0.5; 64], 0).bpm, 0.0);
-        assert_eq!(mean(&[]), 0.0);
-        assert_eq!(quantile(&[], 0.5), 0.0);
-        assert_eq!(quantile(&[3.0, 1.0, 2.0], 0.5), 2.0);
-        assert!(track_path(&[], &[]).is_empty() && extract_features(&[0.0; 100], RATE).is_none());
-    }
-}
+#[path = "listen_tests.rs"]
+mod tests;

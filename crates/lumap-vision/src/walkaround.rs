@@ -1,19 +1,21 @@
 //! Guided single-camera walkaround mode (`one-camera-walkaround`):
 //!
 //! Guides the user from spot to spot with one camera (e.g. a phone moved around the room),
-//! checks framing/blockers/daylight contrast (`white - black` lift) and per-spot Wi-Fi lag
-//! before spending minutes scanning, detects bumped vs new spots, fuses multi-view surface fits,
-//! supports `"I watch from here"` seat markers, and maintains an interactive 3D room preview.
+//! judges a spot by what the projector's light looks like from it ([`check_spot`]), says where
+//! to stand next from what the spots so far lack ([`crate::next_place`]), detects bumped vs new
+//! spots, fuses multi-view surface fits, supports `"I watch from here"` seat markers, and
+//! maintains an interactive 3D room preview.
+
+mod check;
+
+pub use check::{check_spot, Earlier, SpotCheck, SpotPhotos, Verdict};
 
 use crate::correspondence::Correspondence;
+use crate::next_place::{self, Next, Stand};
 use crate::{shift, Gray};
 use lumap_core::geom::Vec2;
 use lumap_core::words::count;
 use std::collections::HashMap;
-
-/// Minimum projector-on minus projector-off brightness lift (0..255 levels) required before
-/// scanning a spot (prevents 8-minute daylight bed scans that only decode a few hundred pixels).
-pub const MIN_SPOT_LIFT_LEVELS: f64 = 3.0;
 
 /// The wall's cells the room map draws, across and down.
 const CELLS: (u32, u32) = (24, 16);
@@ -31,19 +33,6 @@ pub enum SpotChange {
     NewSpot(f64),
 }
 
-/// Pre-scan live spot check result: framing, blockers, daylight contrast, and measured Wi-Fi lag.
-#[derive(Debug, Clone, PartialEq)]
-pub struct FramingCheck {
-    /// True when projector lift, framing, and obstacles are clear enough to scan.
-    pub good_spot: bool,
-    /// Measured top-quartile `(white - black)` brightness lift in 8-bit levels.
-    pub lift_levels: f64,
-    /// Measured per-spot camera pipeline lag in milliseconds (for scan stripe pacing).
-    pub measured_lag_ms: u32,
-    /// Plain-language warnings (daylight glare, cut-off edges, blockers).
-    pub warnings: Vec<String>,
-}
-
 /// One captured walkaround camera position sharing projector pixel space.
 #[derive(Debug, Clone)]
 pub struct WalkaroundSpot {
@@ -51,8 +40,9 @@ pub struct WalkaroundSpot {
     pub id: String,
     /// Human-readable label (`"Front, 35 degrees left"`, etc.).
     pub label: String,
-    /// Nominal room azimuth in degrees relative to the projector axis (`-90..=+90`).
-    pub azimuth_deg: f32,
+    /// Where the camera stood, in degrees round the middle of the lit picture (left of it below
+    /// zero), as measured from its map of the wall ([`next_place::stood_at`]). `None`: not known.
+    pub azimuth_deg: Option<f32>,
     /// True when the user marked `"I watch from here"` on this spot.
     pub is_seat: bool,
     /// Measured camera lag at this spot in ms.
@@ -72,14 +62,16 @@ pub struct WalkaroundSpot {
 /// Guidance telling the user where to carry the camera next.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NextPoseSuggestion {
-    /// Suggested azimuth angle in degrees (`-60..=+60`).
-    pub azimuth_deg: f32,
-    /// Plain walking directions (`"Walk about 2 big steps to your left, ..."`).
+    /// The angle to stand at in degrees (`-60..=+60`), when it is known where the last photo was
+    /// taken from.
+    pub azimuth_deg: Option<f32>,
+    /// Where to stand (`"Stand about two big steps to the left ..."`), or that no more photos
+    /// are needed.
     pub label: String,
-    /// Why this next pose reduces doubt / unseen surfaces.
+    /// What a photo from there brings.
     pub reason: String,
-    /// Estimated fraction of projector space still seen by 0 or 1 views (`0..=1`).
-    pub doubt_fraction: f64,
+    /// False when the spots so far are enough.
+    pub needed: bool,
 }
 
 /// Multi-view surface corner fit fused across walkaround spots into projector coordinates.
@@ -132,7 +124,7 @@ impl Default for Room3dPreview {
             points_3d: Vec::new(),
             depth: Vec::new(),
             frustums: Vec::new(),
-            ghost_next: Some([1.2, 0.2, 1.8]),
+            ghost_next: None,
             turntable_angle_deg: 0.0,
         }
     }
@@ -147,11 +139,15 @@ impl Room3dPreview {
         self.points_3d.clear();
         self.frustums.clear();
         for spot in spots {
-            let rad = spot.azimuth_deg.to_radians();
+            // A spot nobody measured is not drawn at a place it may not have been.
+            let Some(angle) = spot.azimuth_deg else {
+                continue;
+            };
+            let rad = angle.to_radians();
             let dist = 2.0_f32;
             let pos = [rad.sin() * dist, 0.15, rad.cos() * dist];
             self.frustums
-                .push((spot.label.clone(), pos, spot.azimuth_deg, spot.is_seat));
+                .push((spot.label.clone(), pos, angle, spot.is_seat));
         }
         let (cols, rows) = CELLS;
         let mut cells: Vec<((u32, u32), u8)> = spot_views(spots, cols, rows).into_iter().collect();
@@ -163,8 +159,10 @@ impl Room3dPreview {
             let nz = off.map_or(0.0, |d| d * PICTURE_WIDTH);
             self.points_3d.push(([nx, ny, nz], views));
         }
-        let nrad = next.azimuth_deg.to_radians();
-        self.ghost_next = Some([nrad.sin() * 2.1, 0.15, nrad.cos() * 2.1]);
+        self.ghost_next = next.azimuth_deg.filter(|_| next.needed).map(|angle| {
+            let rad = angle.to_radians();
+            [rad.sin() * 2.1, 0.15, rad.cos() * 2.1]
+        });
     }
 
     /// Takes how far the room stands off the wall, on a grid `across` wide over the projector's
@@ -208,12 +206,16 @@ impl Room3dPreview {
         self.zoom = (self.zoom + delta).clamp(0.45, 2.8);
     }
 
-    /// Moves the 3D preview eye onto `spot_id` when it is present and marked as a seat.
+    /// Moves the 3D preview eye onto `spot_id` when it is present, marked as a seat and known to
+    /// stand somewhere.
     pub fn fly_to_seat(&mut self, spot_id: &str, spots: &[WalkaroundSpot]) -> bool {
         let Some(spot) = spots.iter().find(|s| s.id == spot_id && s.is_seat) else {
             return false;
         };
-        self.orbit_yaw_deg = spot.azimuth_deg;
+        let Some(angle) = spot.azimuth_deg else {
+            return false;
+        };
+        self.orbit_yaw_deg = angle;
         self.orbit_pitch_deg = 8.0;
         self.zoom = 1.25;
         self.active_seat = Some(spot.id.clone());
@@ -247,8 +249,10 @@ pub struct WalkaroundState {
     pub enabled: bool,
     /// Captured spots in scan order.
     pub spots: Vec<WalkaroundSpot>,
-    /// Most recent pre-scan check result.
-    pub last_check: Option<FramingCheck>,
+    /// What the last test of the place the camera stands in found.
+    pub last_check: Option<SpotCheck>,
+    /// How far a test of this place has got, in words, while one runs.
+    pub testing: Option<String>,
     /// Most recent suggested next pose.
     pub next_pose: Option<NextPoseSuggestion>,
     /// Interactive 3D room orbit preview state.
@@ -265,38 +269,13 @@ pub struct WalkaroundState {
 }
 
 impl WalkaroundState {
-    /// Checks a live candidate frame pair and updates `last_check`.
-    pub fn check_spot(
-        &mut self,
-        white: &Gray,
-        black: &Gray,
-        lag_samples_ms: &[u32],
-    ) -> FramingCheck {
-        let check = check_spot_before_scan(white, black, lag_samples_ms);
-        self.status = if check.good_spot {
-            "Good spot - take the photo.".into()
-        } else {
-            check
-                .warnings
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "Adjust camera spot before scanning.".into())
-        };
-        self.last_check = Some(check.clone());
-        check
-    }
-
     /// Records a newly scanned spot, refreshes next-pose suggestion and rebuilds the 3D preview.
     pub fn record_spot(&mut self, spot: WalkaroundSpot) -> NextPoseSuggestion {
         self.spots.push(spot);
         let suggestion = self.refresh();
         let mapped = self.spots.iter().filter(|s| s.coverage > 0.0).count();
         self.status = if mapped > 0 {
-            format!(
-                "{spots} scanned - next: {}",
-                suggestion.label,
-                spots = count(mapped, "spot")
-            )
+            format!("{} scanned.", count(mapped, "spot"))
         } else {
             "Photo saved - scan from this spot to map it.".into()
         };
@@ -316,16 +295,20 @@ impl WalkaroundState {
     }
 
     /// The two spots with a map of the wall that stand furthest apart: what depth is worked
-    /// out from.
+    /// out from. While it is not known where they stand, the first and the last.
     #[must_use]
     pub fn widest_pair(&self) -> Option<(&WalkaroundSpot, &WalkaroundSpot)> {
         let mapped: Vec<&WalkaroundSpot> = self.spots.iter().filter(|s| s.coverage > 0.0).collect();
-        let by_side =
-            |a: &&&WalkaroundSpot, b: &&&WalkaroundSpot| a.azimuth_deg.total_cmp(&b.azimuth_deg);
-        let (first, last) = (
-            mapped.iter().min_by(by_side)?,
-            mapped.iter().max_by(by_side)?,
-        );
+        let mut known: Vec<(f32, &WalkaroundSpot)> = mapped
+            .iter()
+            .filter_map(|s| Some((s.azimuth_deg?, *s)))
+            .collect();
+        known.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (first, last) = if let [(_, first), .., (_, last)] = known.as_slice() {
+            (*first, *last)
+        } else {
+            (*mapped.first()?, *mapped.last()?)
+        };
         (first.id != last.id).then_some((first, last))
     }
 
@@ -344,6 +327,7 @@ impl WalkaroundState {
         };
         let read = corr.proj.iter().filter(|p| p[0].is_finite()).count();
         spot.coverage = read as f64 / corr.proj.len().max(1) as f64;
+        spot.azimuth_deg = next_place::stood_at(&corr);
         spot.corr = corr;
         spot.white = white;
         spot.black = black;
@@ -435,173 +419,55 @@ pub fn detect_spot_change(prev: &Gray, now: &Gray) -> SpotChange {
     }
 }
 
-/// Evaluates daylight contrast (`white - black` lift), edge cut-offs, blockers, and camera lag.
-#[must_use]
-pub fn check_spot_before_scan(white: &Gray, black: &Gray, lag_samples_ms: &[u32]) -> FramingCheck {
-    let n = (white.width * white.height) as usize;
-    let mut lifts = Vec::with_capacity(n.max(1));
-    let mut lit_positions = Vec::new();
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (white.width, white.height, 0u32, 0u32);
-
-    for y in 0..white.height {
-        for x in 0..white.width {
-            let diff = white
-                .get(x, y)
-                .saturating_sub(black.at(i64::from(x), i64::from(y)));
-            lifts.push(f64::from(diff));
-            if diff >= 3 {
-                lit_positions.push((x, y));
-                min_x = min_x.min(x);
-                min_y = min_y.min(y);
-                max_x = max_x.max(x);
-                max_y = max_y.max(y);
-            }
-        }
-    }
-
-    lifts.sort_by(f64::total_cmp);
-    // Average top 25% brightest projector lift pixels so narrow framing isn't washed out by dark border.
-    let q_start = (lifts.len() * 3) / 4;
-    let top_slice = &lifts[q_start.min(lifts.len().saturating_sub(1))..];
-    let lift_levels = if top_slice.is_empty() {
-        0.0
-    } else {
-        top_slice.iter().sum::<f64>() / top_slice.len() as f64
-    };
-
-    let mut warnings = Vec::new();
-    if lift_levels < MIN_SPOT_LIFT_LEVELS {
-        warnings.push("Too bright from here: scan this spot after dark.".into());
-    }
-
-    if !lit_positions.is_empty() && white.width >= 4 && white.height >= 4 {
-        let touches_border =
-            min_x == 0 || min_y == 0 || max_x + 1 == white.width || max_y + 1 == white.height;
-        if touches_border {
-            warnings.push(
-                "Projected picture is cut off at the frame edge: step back or aim wider.".into(),
-            );
-        }
-        // Check center of lit bbox for an unlit foreground blocker (knee/laptop/chair).
-        let span_x = (max_x - min_x + 1) as usize;
-        let span_y = (max_y - min_y + 1) as usize;
-        if span_x >= 6 && span_y >= 6 {
-            let hole = (min_y + 2..=max_y - 2)
-                .flat_map(|y| (min_x + 2..=max_x - 2).map(move |x| (x, y)))
-                .filter(|&(x, y)| {
-                    white
-                        .get(x, y)
-                        .saturating_sub(black.at(i64::from(x), i64::from(y)))
-                        < 2
-                })
-                .count();
-            if hole * 3 > span_x * span_y {
-                warnings.push(
-                    "Something dark blocks the middle of the projection (blocker in view).".into(),
-                );
-            }
-        }
-    }
-
-    let measured_lag_ms = if lag_samples_ms.is_empty() {
-        0
-    } else {
-        let mut sorted = lag_samples_ms.to_vec();
-        sorted.sort_unstable();
-        sorted[sorted.len() / 2].max(50)
-    };
-
-    FramingCheck {
-        good_spot: warnings.is_empty(),
-        lift_levels,
-        measured_lag_ms,
-        warnings,
-    }
-}
-
-/// One big walking step, in degrees around the wall, for a camera about 2 m from it.
-const STEP_DEG: f32 = 21.5;
-
-/// Plain walking directions from the last photo spot (`from` degrees) to the next (`to`).
-fn walk_instruction(from: f32, to: f32) -> String {
-    let turn = to - from;
-    if to.abs() <= 5.0 {
-        return "Go back to the middle, in front of the wall, aim the camera at it, then take \
-                the next photo"
-            .into();
-    }
-    let steps = (turn.abs() / STEP_DEG).round().max(1.0);
-    let side = if turn < 0.0 { "left" } else { "right" };
-    let plural = if steps > 1.0 { "s" } else { "" };
-    format!(
-        "Walk about {steps:.0} big step{plural} to your {side}, aim the camera at the wall, then \
-         take the next photo"
-    )
-}
-
-/// Suggests where to place the single camera next based on covered projector angles and doubt.
+/// Where to stand for the next photo, from what the photos so far lack.
 #[must_use]
 pub fn suggest_next_pose(spots: &[WalkaroundSpot]) -> NextPoseSuggestion {
-    if spots.is_empty() {
+    let mapped: Vec<&WalkaroundSpot> = spots.iter().filter(|s| s.coverage > 0.0).collect();
+    let Some(last) = mapped.last() else {
         return NextPoseSuggestion {
-            azimuth_deg: 0.0,
+            azimuth_deg: Some(0.0),
             label: "Stand in front of the wall, facing it".into(),
-            reason: "Scan straight-on first so every surface has a crisp baseline.".into(),
-            doubt_fraction: 1.0,
+            reason: "The first look reads most from straight in front.".into(),
+            needed: true,
         };
-    }
-
-    let mut cell_hits: HashMap<(u32, u32), usize> = HashMap::new();
-    for s in spots {
-        let sx = (s.corr.cam_w / 16).max(1);
-        let sy = (s.corr.cam_h / 12).max(1);
-        let pw = f64::from(s.corr.proj_w.max(1));
-        let ph = f64::from(s.corr.proj_h.max(1));
-        for cy in (0..s.corr.cam_h).step_by(sy as usize) {
-            for cx in (0..s.corr.cam_w).step_by(sx as usize) {
-                if let Some(p) = s.corr.get(cx, cy) {
-                    let gx = (p.x / pw * 16.0).floor().clamp(0.0, 15.0) as u32;
-                    let gy = (p.y / ph * 12.0).floor().clamp(0.0, 11.0) as u32;
-                    *cell_hits.entry((gx, gy)).or_insert(0) += 1;
-                }
+    };
+    let looks: Vec<&Correspondence> = mapped.iter().map(|s| &s.corr).collect();
+    match next_place::next_place(&looks, last.azimuth_deg, &[], &[]) {
+        Next::Go(place) => NextPoseSuggestion {
+            azimuth_deg: place.angle,
+            label: place.go(),
+            reason: format!("That brings {} into view.", place.brings),
+            needed: true,
+        },
+        Next::ByHand(why) => NextPoseSuggestion {
+            azimuth_deg: None,
+            label: "No more photos needed".into(),
+            reason: why,
+            needed: false,
+        },
+        Next::Enough if mapped.len() > 1 => NextPoseSuggestion {
+            azimuth_deg: None,
+            label: "No more photos needed".into(),
+            reason: "The photos so far read every part of the picture.".into(),
+            needed: false,
+        },
+        Next::Enough => {
+            // From the other side of the middle, where it is known which side that is.
+            let stand = if last.azimuth_deg.is_some_and(|a| a > 0.0) {
+                Stand::Left
+            } else {
+                Stand::Right
+            };
+            let place = next_place::aside(stand, last.azimuth_deg);
+            NextPoseSuggestion {
+                azimuth_deg: place.angle,
+                label: place.go(),
+                reason: "One photo read every part of the picture. A second one from the side \
+                         shows how far things stand off the wall."
+                    .into(),
+                needed: true,
             }
         }
-    }
-    let total_cells = 16.0 * 12.0;
-    let multi_view = cell_hits.values().filter(|&&c| c >= 2).count() as f64;
-    let doubt_fraction = (1.0 - multi_view / total_cells).clamp(0.0, 1.0);
-
-    // Choose the unvisited azimuth among [-35, +35, -55, +55, 0].
-    let candidates = [-35.0_f32, 35.0, -55.0, 55.0, 0.0];
-    let best_az = candidates
-        .into_iter()
-        .max_by(|a, b| {
-            let min_dist = |ang: f32| {
-                spots
-                    .iter()
-                    .map(|s| (s.azimuth_deg - ang).abs())
-                    .fold(f32::MAX, f32::min)
-            };
-            min_dist(*a).total_cmp(&min_dist(*b))
-        })
-        .unwrap_or(35.0);
-
-    let from = spots.last().map_or(0.0, |s| s.azimuth_deg);
-    NextPoseSuggestion {
-        azimuth_deg: best_az,
-        label: walk_instruction(from, best_az),
-        reason: format!(
-            "{:.0}% of the wall has only been seen from one place. One more photo from {} lets lumap see around objects and judge depth.",
-            doubt_fraction * 100.0,
-            if best_az < -5.0 {
-                "the left"
-            } else if best_az > 5.0 {
-                "the right"
-            } else {
-                "the middle"
-            }
-        ),
-        doubt_fraction,
     }
 }
 
@@ -712,44 +578,6 @@ mod tests {
     }
 
     #[test]
-    fn daylight_low_lift_is_refused_and_spot_lag_is_measured() {
-        // Late-afternoon daylight on the bed: only ~0.7-1.0 levels lift -> must be refused.
-        let black = Gray::from_fn(40, 30, |_, _| 190);
-        let daylight_white = Gray::from_fn(40, 30, |x, y| {
-            if (8..32).contains(&x) && (6..24).contains(&y) && (x + y) % 2 == 0 {
-                191
-            } else {
-                190
-            }
-        });
-        let slow_lag_check = check_spot_before_scan(&daylight_white, &black, &[2950, 3000, 3100]);
-        assert!(!slow_lag_check.good_spot);
-        assert!(slow_lag_check.lift_levels < MIN_SPOT_LIFT_LEVELS);
-        assert_eq!(slow_lag_check.measured_lag_ms, 3000);
-        assert!(
-            slow_lag_check
-                .warnings
-                .iter()
-                .any(|w| w.contains("after dark")),
-            "expected after-dark refusal: {:?}",
-            slow_lag_check.warnings
-        );
-
-        // Close clean spot (~40 levels lift, well inside frame borders): accepted cleanly.
-        let night_white = Gray::from_fn(40, 30, |x, y| {
-            if (6..34).contains(&x) && (5..25).contains(&y) {
-                230
-            } else {
-                20
-            }
-        });
-        let night_black = Gray::from_fn(40, 30, |_, _| 20);
-        let good = check_spot_before_scan(&night_white, &night_black, &[980, 1000, 1020]);
-        assert!(good.good_spot, "warnings: {:?}", good.warnings);
-        assert_eq!(good.measured_lag_ms, 1000);
-    }
-
-    #[test]
     fn the_room_map_stands_off_the_wall_by_the_depth_it_is_given() {
         let mut p = Room3dPreview::default();
         // The right half stands off by a tenth of the picture's width.
@@ -763,7 +591,7 @@ mod tests {
         let spot = WalkaroundSpot {
             id: "spot-1".into(),
             label: "spot-1".into(),
-            azimuth_deg: -30.0,
+            azimuth_deg: Some(-30.0),
             is_seat: false,
             lag_ms: 0,
             lift_levels: 40.0,
@@ -792,9 +620,10 @@ mod tests {
         assert!(depths.contains(&0.0));
         assert!(depths.iter().any(|z| (z - 0.22).abs() < 1e-6));
         for (id, azimuth_deg, coverage) in [
-            ("spot-2", 10.0, 0.9),
-            ("spot-3", 40.0, 0.9),
-            ("spot-4", 80.0, 0.0),
+            ("spot-2", Some(10.0), 0.9),
+            ("spot-3", Some(40.0), 0.9),
+            ("spot-4", Some(80.0), 0.0),
+            ("spot-5", None, 0.9),
         ] {
             wk.record_spot(WalkaroundSpot {
                 id: id.into(),
@@ -816,7 +645,7 @@ mod tests {
         let spot = |id: &str, corr: Correspondence, coverage: f64| WalkaroundSpot {
             id: id.into(),
             label: id.into(),
-            azimuth_deg: 0.0,
+            azimuth_deg: None,
             is_seat: false,
             lag_ms: 300,
             lift_levels: 40.0,
@@ -861,39 +690,94 @@ mod tests {
         assert!(spot_views(&[blind], 24, 16).is_empty());
     }
 
-    #[test]
-    fn next_spot_is_given_as_walking_directions() {
-        // From the middle to 35 degrees right is about 1.2 m: two big steps.
-        let right = walk_instruction(0.0, 35.0);
-        assert!(
-            right.starts_with("Walk about 2 big steps to your right"),
-            "{right}"
-        );
-        // From 35 degrees left across to 35 degrees right is further: three steps.
-        let across = walk_instruction(-35.0, 35.0);
-        assert!(
-            across.starts_with("Walk about 3 big steps to your right"),
-            "{across}"
-        );
-        let left = walk_instruction(0.0, -55.0);
-        assert!(
-            left.starts_with("Walk about 3 big steps to your left"),
-            "{left}"
-        );
-        // A short hop is one step, with no plural.
-        let hop = walk_instruction(35.0, 55.0);
-        assert!(
-            hop.starts_with("Walk about 1 big step to your right"),
-            "{hop}"
-        );
-        assert!(walk_instruction(35.0, 0.0).starts_with("Go back to the middle"));
-        for text in [right, across, left, hop] {
-            assert!(text.is_ascii() && text.ends_with("take the next photo"));
+    /// A 320 by 180 camera's map of a flat wall, without the columns `lost` of a projector's
+    /// 1920 by 1080 picture.
+    fn flat(lost: std::ops::Range<f32>) -> Correspondence {
+        let proj: Vec<[f32; 2]> = (0..320 * 180)
+            .map(|i| {
+                let (x, y) = ((i % 320) as f32 * 6.0 + 3.0, (i / 320) as f32 * 6.0 + 3.0);
+                if lost.contains(&x) {
+                    [f32::NAN, f32::NAN]
+                } else {
+                    [x, y]
+                }
+            })
+            .collect();
+        Correspondence {
+            cam_w: 320,
+            cam_h: 180,
+            proj_w: 1920,
+            proj_h: 1080,
+            confidence: vec![200; proj.len()],
+            band: Vec::new(),
+            proj,
+        }
+    }
+
+    fn mapped(id: &str, azimuth_deg: Option<f32>, corr: Correspondence) -> WalkaroundSpot {
+        WalkaroundSpot {
+            id: id.into(),
+            label: id.into(),
+            azimuth_deg,
+            is_seat: false,
+            lag_ms: 0,
+            lift_levels: 40.0,
+            corr,
+            white: Gray::new(320, 180),
+            black: Gray::new(320, 180),
+            coverage: 0.9,
         }
     }
 
     #[test]
-    fn fake_rig_three_pose_walkaround_suggests_scans_and_fuses_within_one_pixel() {
+    fn the_next_spot_comes_from_what_the_spots_lack() {
+        // Nothing yet, or only a photo without a map: in front.
+        let first = suggest_next_pose(&[]);
+        assert!(first.needed && first.label.starts_with("Stand in front"));
+        // One spot that read it all: the other side, for depth. Two: enough.
+        let one = [mapped("spot-1", Some(20.0), flat(0.0..0.0))];
+        let next = suggest_next_pose(&one);
+        assert_eq!(next.azimuth_deg, Some(-35.0));
+        assert_eq!(
+            next.label,
+            "Stand about three big steps to the left of where the camera stood, facing the wall"
+        );
+        let two = [one[0].clone(), mapped("spot-2", None, flat(0.0..0.0))];
+        let next = suggest_next_pose(&two);
+        assert!(!next.needed);
+        assert_eq!(next.label, "No more photos needed");
+        // A dark strip on a flat wall reads from nowhere: no walking for it.
+        let dark = [mapped("spot-1", Some(0.0), flat(1200.0..1500.0))];
+        let next = suggest_next_pose(&dark);
+        assert!(!next.needed && next.azimuth_deg.is_none());
+        assert!(next.reason.contains("another photo would not read it"));
+    }
+
+    #[test]
+    fn where_a_spot_stood_is_measured_from_its_scan_or_not_known() {
+        let mut wk = WalkaroundState::default();
+        let mut photo = mapped("spot-1", None, flat(0.0..0.0));
+        photo.coverage = 0.0;
+        wk.record_spot(photo);
+        assert!(
+            wk.preview.frustums.is_empty(),
+            "not drawn at a made-up place"
+        );
+        assert!(!wk.preview.fly_to_seat("spot-1", &wk.spots));
+        // Its scan saw the wall square on.
+        assert!(wk.give_map(
+            "spot-1",
+            flat(0.0..0.0),
+            Gray::new(320, 180),
+            Gray::new(320, 180)
+        ));
+        let angle = wk.spots[0].azimuth_deg.unwrap();
+        assert!(angle.abs() < 1.0, "{angle}");
+        assert_eq!(wk.preview.frustums.len(), 1);
+    }
+
+    #[test]
+    fn fake_rig_three_pose_walkaround_scans_and_fuses_within_one_pixel() {
         let code = GrayCode::new(32, 32);
         // Pose 1 (0°): camera (x, y) -> projector (x, y).
         let c1 = render_shifted_pose(&code, 32, 32, |x, y| (f64::from(x), f64::from(y)));
@@ -910,10 +794,10 @@ mod tests {
         let black = Gray::from_fn(32, 32, |_, _| 20);
 
         let mut state = WalkaroundState::default();
-        let s1 = state.record_spot(WalkaroundSpot {
+        state.record_spot(WalkaroundSpot {
             id: "spot-1".into(),
             label: "Front 0°".into(),
-            azimuth_deg: 0.0,
+            azimuth_deg: Some(0.0),
             is_seat: false,
             lag_ms: 950,
             lift_levels: 40.0,
@@ -922,12 +806,11 @@ mod tests {
             black: black.clone(),
             coverage: 0.92,
         });
-        assert!(s1.azimuth_deg.abs() >= 30.0);
 
-        let s2 = state.record_spot(WalkaroundSpot {
+        state.record_spot(WalkaroundSpot {
             id: "spot-2".into(),
             label: "Left -35°".into(),
-            azimuth_deg: -35.0,
+            azimuth_deg: Some(-35.0),
             is_seat: false,
             lag_ms: 1400,
             lift_levels: 35.0,
@@ -936,15 +819,11 @@ mod tests {
             black: black.clone(),
             coverage: 0.88,
         });
-        assert!(
-            s2.azimuth_deg > 0.0,
-            "expected right-side suggestion next: {s2:?}"
-        );
 
-        let _ = state.record_spot(WalkaroundSpot {
+        state.record_spot(WalkaroundSpot {
             id: "spot-3".into(),
             label: "Right seat +35°".into(),
-            azimuth_deg: 35.0,
+            azimuth_deg: Some(35.0),
             is_seat: true,
             lag_ms: 2100,
             lift_levels: 32.0,

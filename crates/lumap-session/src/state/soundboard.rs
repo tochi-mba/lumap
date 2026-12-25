@@ -10,11 +10,11 @@ use lumap_core::room_sound::{
 };
 use lumap_core::undo::Command;
 use lumap_sources::audio::mixer::{PcmClip, CHANNELS, SAMPLE_RATE};
-use lumap_sources::audio::spatial_sfx::load_custom_sfx;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Key used to persist placed wall soundboard loops inside `Project::extra`.
 pub const SOUNDBOARD_LOOPS_KEY: &str = "soundboard_loops";
@@ -26,6 +26,10 @@ pub const BANNER_STEREO: &str =
     "Stereo speakers -- placing sounds on walls moves them left <-> right across the front.";
 /// Honest speaker banner for single-speaker (mono) hardware.
 pub const BANNER_MONO: &str = "Single speaker detected -- all sounds still play, centered. Connect stereo or surround speakers to hear wall placement.";
+
+/// Most loops one room may have placed at once. A phone that keeps tapping cannot make every
+/// later change resolve and mix more voices than this.
+pub const MAX_SOUNDBOARD_LOOPS: usize = 16;
 
 /// Built-in ambient loop soundscapes (`id`, `label`).
 pub const SOUNDBOARD_LOOPS: [(&str, &str); 5] = [
@@ -250,20 +254,28 @@ pub fn synthesize_soundboard_loop(clip_id: &str) -> PcmClip {
     }
 }
 
-/// Resolves a loop clip id (built-in or `"custom:<path>"`) to a 48 kHz stereo [`PcmClip`].
-#[must_use]
-pub fn resolve_soundboard_loop_clip(clip_id: &str) -> PcmClip {
+/// A built-in loop's clip (`None` for a custom one, which is decoded aside: see
+/// `room_loops.rs`), through a small cache so a volume step or a mute does not synthesise every
+/// placed loop again on the frame thread. It holds at most [`MAX_SOUNDBOARD_LOOPS`] clips and
+/// starts again when a new one would pass that.
+pub(crate) fn built_in_loop_clip(clip_id: &str) -> Option<PcmClip> {
+    static CACHE: OnceLock<Mutex<HashMap<String, PcmClip>>> = OnceLock::new();
     let key = clip_id.trim().to_ascii_lowercase();
-    if SOUNDBOARD_LOOPS.iter().any(|(id, _)| *id == key) {
-        return synthesize_soundboard_loop(&key);
+    if !SOUNDBOARD_LOOPS.iter().any(|(id, _)| *id == key) {
+        return None;
     }
-    let trimmed = clip_id.strip_prefix("custom:").unwrap_or(clip_id).trim();
-    load_custom_sfx(
-        None,
-        Path::new(trimmed),
-        12.0,
-        synthesize_soundboard_loop("rain"),
-    )
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(clip) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
+        return Some(clip);
+    }
+    let clip = synthesize_soundboard_loop(&key);
+    if let Ok(mut c) = cache.lock() {
+        if c.len() >= MAX_SOUNDBOARD_LOOPS {
+            c.clear();
+        }
+        c.insert(key, clip.clone());
+    }
+    Some(clip)
 }
 
 /// Reads placed [`WallSoundLoop`] entries from a TOML extra table.
@@ -419,15 +431,24 @@ impl Editor {
         if self.project.surface(surface_id).is_none() {
             return Err(format!("Unknown surface {surface_id:?}."));
         }
+        let clip_id = clip_id.trim();
+        if !self.soundboard_palette().0.iter().any(|i| i.id == clip_id) {
+            return Err(format!("{clip_id:?} is not a sound on this soundboard."));
+        }
+        let before = self.soundboard_loops();
+        if before.len() >= MAX_SOUNDBOARD_LOOPS {
+            return Err(format!(
+                "The room already has {MAX_SOUNDBOARD_LOOPS} sounds. Remove one first."
+            ));
+        }
         let uv = clamp_uv(uv);
         let depth = clamp_depth(depth);
         let room_x = self.room_x_for_surface(surface_id, Some(uv));
         let (place, _, _) = place_on_wall(room_x, depth, false);
 
-        let before = self.soundboard_loops();
         let entry = WallSoundLoop {
             id: fresh_loop_id(&before, clip_id),
-            clip_id: clip_id.trim().to_string(),
+            clip_id: clip_id.to_string(),
             label: loop_label_for(clip_id),
             surface_id: surface_id.to_string(),
             uv,
@@ -542,13 +563,26 @@ impl Editor {
         true
     }
 
-    /// Reconciles active mixer voices with [`Self::soundboard_loops`].
+    /// Reconciles active mixer voices with [`Self::soundboard_loops`]. A saved loop whose clip
+    /// is not on [`Self::soundboard_palette`] (a project written before phones were held to the
+    /// palette, or a custom sound the owner has since removed) stays silent and is never opened.
+    /// A custom sound still being decoded, or one that cannot be, is silent too (see
+    /// `room_loops.rs`): this never waits for a decode.
     pub fn sync_soundboard_audio(&mut self) {
-        let specs: Vec<SoundboardVoiceSpec> = self
+        let palette = self.soundboard_palette().0;
+        let loops: Vec<WallSoundLoop> = self
             .soundboard_loops()
             .into_iter()
-            .map(|l| SoundboardVoiceSpec {
-                clip: resolve_soundboard_loop_clip(&l.clip_id),
+            .filter(|l| palette.iter().any(|i| i.id == l.clip_id))
+            .take(MAX_SOUNDBOARD_LOOPS)
+            .collect();
+        let (decoded, clips) = self.wall_loop_clips(&loops);
+        let specs: Vec<SoundboardVoiceSpec> = loops
+            .into_iter()
+            .zip(clips)
+            .filter_map(|(l, clip)| Some((l, clip?)))
+            .map(|(l, clip)| SoundboardVoiceSpec {
+                clip,
                 id: l.id,
                 clip_id: l.clip_id,
                 surface_id: l.surface_id,
@@ -559,6 +593,7 @@ impl Editor {
             })
             .collect();
         self.sync_soundboard_voices(&specs);
+        self.note_wall_loops_synced(decoded);
     }
 
     fn commit_soundboard_loops(
@@ -699,5 +734,48 @@ mod tests {
         assert!(editor.soundboard_loops().is_empty());
         assert!(editor.undo());
         assert_eq!(editor.soundboard_loops().len(), 1);
+    }
+
+    #[test]
+    fn a_phone_cannot_name_a_file_as_a_soundboard_clip_and_loops_are_capped() {
+        use lumap_control::web::soundboard::SoundboardCommand;
+        use lumap_control::web::RemoteCommand;
+        let dir = std::env::temp_dir().join(format!("lumap-sb-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("secret.wav");
+        std::fs::write(&wav, b"RIFF....WAVE").unwrap();
+        let named = format!("custom:{}", wav.display());
+
+        let mut editor = Editor::new(demo_project(), None);
+        let wall = editor.project.surfaces[0].id.clone();
+        let place = |clip: &str| {
+            RemoteCommand::Soundboard(SoundboardCommand::PlaceLoop {
+                clip_id: clip.to_string(),
+                surface_id: wall.clone(),
+                uv: [0.5, 0.5],
+                depth: 0.2,
+            })
+        };
+        assert!(
+            editor.run_remote_command(place(&named), 1.0).is_err(),
+            "a file path a phone sent is never placed"
+        );
+        assert!(editor.soundboard_loops().is_empty());
+        let sfx = RemoteCommand::Soundboard(SoundboardCommand::PlaySfx {
+            surface_id: wall.clone(),
+            uv: [0.5, 0.5],
+            clip_id: named.clone(),
+        });
+        assert_eq!(editor.run_remote_command(sfx, 1.0), Ok(false));
+
+        for i in 0..MAX_SOUNDBOARD_LOOPS {
+            assert!(
+                editor.run_remote_command(place("rain"), 2.0).is_ok(),
+                "loop {i}"
+            );
+        }
+        assert!(editor.run_remote_command(place("rain"), 3.0).is_err());
+        assert_eq!(editor.soundboard_loops().len(), MAX_SOUNDBOARD_LOOPS);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

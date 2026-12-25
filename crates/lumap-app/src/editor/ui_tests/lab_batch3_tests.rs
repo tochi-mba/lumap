@@ -291,6 +291,8 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
     // Rig -> left projector checks & camera controls.
     workspace(&mut h, "Rig");
     click(&mut h, "left");
+    // Few people need the last two: they are folded away.
+    click(&mut h, crate::editor::panels::steps::camera::MORE);
     for label in [
         "Did it move?",
         "Scan this projector",

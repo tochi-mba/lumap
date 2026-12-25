@@ -21,7 +21,11 @@ pub mod angles;
 pub mod beats;
 pub mod card_film;
 pub mod cut_music;
+pub mod exposure;
 pub mod files;
+pub mod finish;
+#[cfg(test)]
+mod finish_tests;
 pub mod montage;
 pub mod multicam;
 pub mod sound;
@@ -30,15 +34,18 @@ mod sound_tests;
 pub mod takes;
 #[cfg(test)]
 mod tests;
+pub mod trouble;
 mod writer;
 
 pub use card_film::{CardTarget, PullStage};
 pub use sound::{Music, Sound};
-pub use writer::{clock, Outcome};
+pub use trouble::{Mark, Trouble};
+pub use writer::{clock, Late, Outcome};
 
 use crate::live_input::camera::CameraStream;
 use crate::record::{Encoders, Ffmpeg, Halt, FPS};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -50,6 +57,9 @@ const HANG: Duration = Duration::from_secs(15);
 /// The recording goes on this long after it is asked to stop when nobody measured the
 /// camera's lag: what the camera shows is what the wall showed a moment ago.
 pub const TAIL: Duration = Duration::from_millis(2500);
+/// A film that begins at least this long after its show says so: a camera that was ready takes
+/// a moment too, and nobody misses that.
+const LATE: Duration = Duration::from_secs(3);
 /// The longest it goes on for a camera that lags.
 pub const LONGEST_TAIL: Duration = Duration::from_secs(10);
 
@@ -117,6 +127,7 @@ impl Blocked {
 
 /// What the panels show of the recorder.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // each says one thing of the recorder
 pub struct View {
     /// What it is doing.
     pub phase: Phase,
@@ -140,6 +151,12 @@ pub struct View {
     pub angles: usize,
     /// The action camera card being pulled, or pulled last: its camera and where it stands.
     pub card: Option<(String, PullStage)>,
+    /// What is wrong with the picture now: with the film's while one is made, else with the
+    /// camera's while the go-live check holds it open.
+    pub trouble: Option<Trouble>,
+    /// A show is on that is to be recorded and is not yet: it starts by itself as soon as it
+    /// can.
+    pub wanted: bool,
 }
 
 impl View {
@@ -148,21 +165,62 @@ impl View {
         self.phase != Phase::Off
     }
 
+    /// True while the show's recording waits for a camera that is not there.
+    pub fn waits(&self) -> bool {
+        self.wanted && !self.active()
+    }
+
+    /// True when the pill says that something is wrong, not only that it records.
+    pub fn warns(&self) -> bool {
+        match self.phase {
+            Phase::Off => self.waits(),
+            Phase::Waiting => true,
+            Phase::Recording => self.trouble.is_some() || self.low_space.is_some(),
+            Phase::Finishing => false,
+        }
+    }
+
+    /// What is wrong and what helps, for the pill's tip and the card, while it warns.
+    pub fn warning(&self) -> Option<&'static str> {
+        match self.phase {
+            Phase::Off if self.waits() => Some(NO_CAMERA_YET),
+            Phase::Recording => self.trouble.map(Trouble::says).or_else(|| {
+                self.low_space
+                    .map(|_| "The disk is filling up. The recording stops before it is full.")
+            }),
+            _ => None,
+        }
+    }
+
     /// What the pill in the top bar and on the show-mode screen says, when there is one.
     pub fn pill(&self) -> Option<String> {
         match self.phase {
-            Phase::Off => None,
+            Phase::Off => self.waits().then(|| "REC waiting: no camera".into()),
             Phase::Waiting => Some("REC waiting for the camera".into()),
-            Phase::Recording => Some(format!("REC {}", clock(self.seconds))),
+            Phase::Recording => {
+                let time = clock(self.seconds);
+                Some(match (self.trouble, self.low_space) {
+                    (Some(trouble), _) => format!("REC {time}, {}", trouble.pill()),
+                    (None, Some(_)) => format!("REC {time}, disk filling up"),
+                    (None, None) => format!("REC {time}"),
+                })
+            }
             Phase::Finishing if self.sounding => Some("REC adding the music".into()),
             Phase::Finishing => Some("REC finishing".into()),
         }
     }
 }
 
+/// Said while a show that is to be recorded has no camera.
+pub const NO_CAMERA_YET: &str =
+    "The show is not being recorded: there is no camera. Connect one and the recording starts \
+     by itself.";
+
 /// A recording under way.
 struct Job {
     by: By,
+    /// When the show it films began, and what kept the film from beginning with it.
+    since: Option<(Instant, Late)>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     /// When it stops, once asked to.
@@ -171,10 +229,9 @@ struct Job {
     killed: bool,
     /// How the filming ended, once it has and while the music is laid under the film.
     film: Option<Outcome>,
-    /// The thread that lays the music under the film, and what gives it up.
-    sound: Option<(JoinHandle<Sound>, Halt)>,
-    /// The beat map of each film that heard music, kept beside it when the recording ends.
-    beats: Vec<(PathBuf, beats::BeatMap)>,
+    /// The thread that finishes the take once its films are written (lays the music under
+    /// them and keeps their syncs and beat maps beside them), and what gives the music up.
+    finishing: Option<Finishing>,
     /// Where it goes, for the other cameras' films of the take.
     plan: files::Plan,
     /// The other cameras filming the take.
@@ -183,6 +240,15 @@ struct Job {
     wanted: usize,
     /// The projectors' sync flash: asked for at, then shown at.
     flash: Flash,
+}
+
+/// The thread that finishes a take whose films are written ([`finish::Finish::run`]).
+struct Finishing {
+    thread: JoinHandle<finish::Finished>,
+    /// Gives the music up.
+    halt: Halt,
+    /// It lays music under a film (and is not only keeping the small files beside them).
+    music: bool,
 }
 
 /// The projectors' sync flash at the start of a take.
@@ -211,6 +277,8 @@ pub struct Recorder {
     card_last: Option<(String, PullStage)>,
     /// The port action cameras' cards answer on.
     card_port: u16,
+    /// Writes the small files kept beside a take's films, on the thread that finishes it.
+    keep: finish::Keep,
 }
 
 /// How long a card pull waits for the camera at any one step.
@@ -226,7 +294,16 @@ impl Recorder {
             card: None,
             card_last: None,
             card_port: crate::live_input::camera::actioncam::ACTIONCAM_GPSOCKET_PORT,
+            keep: finish::on_disk(),
         }
+    }
+
+    /// This recorder with the small files beside a take's films written by `keep` (a test's
+    /// stand-in for the disk).
+    #[must_use]
+    pub fn with_keep(mut self, keep: finish::Keep) -> Self {
+        self.keep = keep;
+        self
     }
 
     /// This recorder with action cameras' cards reached on `port` (a test's own card).
@@ -312,14 +389,17 @@ impl Recorder {
 
     /// True while the film is written and the show's music is being laid under it.
     pub fn sounding(&self) -> bool {
-        self.job.as_ref().is_some_and(|job| job.film.is_some())
+        self.job
+            .as_ref()
+            .and_then(|job| job.finishing.as_ref())
+            .is_some_and(|f| f.music)
     }
 
     /// Gives up laying the music under the film (lumap is closing and has waited long
     /// enough): the silent film stays.
     pub fn give_up_sound(&self) {
-        if let Some((_, halt)) = self.job.as_ref().and_then(|job| job.sound.as_ref()) {
-            halt.raise();
+        if let Some(f) = self.job.as_ref().and_then(|job| job.finishing.as_ref()) {
+            f.halt.raise();
         }
     }
 
@@ -345,13 +425,13 @@ impl Recorder {
             Ok(thread) => {
                 self.job = Some(Job {
                     by,
+                    since: None,
                     shared,
                     thread: Some(thread),
                     stop_at: None,
                     killed: false,
                     film: None,
-                    sound: None,
-                    beats: Vec::new(),
+                    finishing: None,
                     plan: kept,
                     angles: Vec::new(),
                     wanted: 0,
@@ -367,6 +447,22 @@ impl Recorder {
                 });
                 false
             }
+        }
+    }
+
+    /// The recording under way films a show that began at `began`: when its first picture comes
+    /// much later, the film says how much of the show it missed, and that it was for `why`.
+    pub fn show_began(&mut self, began: Instant, why: Late) {
+        if let Some(job) = &mut self.job {
+            job.since = Some((began, why));
+        }
+    }
+
+    /// Whether the show's camera was checked and does not see what the projectors light, as it
+    /// is known this frame.
+    pub fn note_off_wall(&self, off: bool) {
+        if let Some(job) = &self.job {
+            job.shared.off_wall.store(off, Ordering::Relaxed);
         }
     }
 
@@ -457,6 +553,26 @@ impl Recorder {
         }
     }
 
+    /// Takes back the sync flash when Blackout goes on at `now`, since nothing lights a
+    /// blacked-out wall: one asked for and not shown is never shown, and one still on the wall
+    /// (shown less than [`angles::FLASH`] ago) is cut short and the films are not lined up by
+    /// it, as in a take with no flash. A flash already over is kept. True when there was one to
+    /// take back.
+    pub fn drop_flash(&mut self, now: Instant) -> bool {
+        let Some(job) = &mut self.job else {
+            return false;
+        };
+        let dropped = match job.flash {
+            Flash::Asked(_) => true,
+            Flash::Shown(at) => now.saturating_duration_since(at) < angles::FLASH,
+            Flash::No => false,
+        };
+        if dropped {
+            job.flash = Flash::No;
+        }
+        dropped
+    }
+
     /// True, once, when the asked-for sync flash is to be shown now: the projectors show
     /// [`multicam::SYNC_FLASH_CODE`] for [`angles::FLASH`] from `now`, and the films are lined
     /// up by it when the take is over.
@@ -500,17 +616,7 @@ impl Recorder {
     pub fn poll_with(&mut self, now: Instant, music: impl FnOnce() -> Music) -> Option<Outcome> {
         let job = self.job.as_mut()?;
         if job.film.is_some() {
-            if job.sound.as_ref().is_some_and(|(t, _)| !t.is_finished()) {
-                return None;
-            }
-            let mut outcome = job.film.take()?;
-            outcome.sound = match job.sound.take() {
-                Some((thread, _)) => thread.join().unwrap_or_else(|_| {
-                    Sound::Failed("the thread that adds it stopped unexpectedly".into())
-                }),
-                None => Sound::None,
-            };
-            return Some(self.ended(outcome));
+            return self.finished_take();
         }
         let outcome = lock(&job.shared.report).outcome.clone();
         let ended = job.thread.as_ref().is_none_or(JoinHandle::is_finished);
@@ -556,7 +662,7 @@ impl Recorder {
                 Some("its disk stopped answering, so the last moments may be missing".into());
         }
         // The film is written, and the other cameras' films beside it, lined up with it.
-        let takes = line_up(job, &mut outcome);
+        let (takes, syncs) = line_up(job, &mut outcome);
         // Music that sounded meanwhile goes under every film, on a thread.
         let mut music = music();
         // What this take's own flash measured is the best there is for its films.
@@ -570,58 +676,98 @@ impl Recorder {
             }
         }
         let work = sound::plan(&takes, &music, now);
-        job.beats = sound::beat_maps(&takes, &music, &work, now);
-        if work.is_empty() {
-            return Some(self.ended(outcome));
+        let beats = sound::beat_maps(&takes, &music, &work, now);
+        let left = finish::Finish { syncs, beats, work };
+        if left.is_empty() {
+            return Some(self.ended(outcome, finish::Finished::default()));
         }
         if job.killed {
-            outcome.sound = Sound::Failed("its disk stopped answering".into());
-            return Some(self.ended(outcome));
+            // The disk that stopped answering is not written to again.
+            let skipped = left.skipped();
+            return Some(self.ended(outcome, skipped));
         }
+        // Everything left touches the take's disk: the thread that finishes the take does it,
+        // and this frame only asks how it went.
         let halt = Halt::default();
-        let (encoders, theirs) = (Arc::clone(&self.encoders), halt.clone());
+        let music = left.lays_music();
+        let (encoders, keep, theirs) = (
+            Arc::clone(&self.encoders),
+            Arc::clone(&self.keep),
+            halt.clone(),
+        );
+        let started = left.clone();
         let thread = std::thread::Builder::new()
-            .name("lumap-record-sound".into())
-            .spawn(move || sound::lay(&*encoders, &work, &theirs));
+            .name("lumap-record-finish".into())
+            .spawn(move || left.run(&*encoders, &keep, &theirs));
         match thread {
             Ok(thread) => {
-                job.sound = Some((thread, halt));
+                job.finishing = Some(Finishing {
+                    thread,
+                    halt,
+                    music,
+                });
                 job.film = Some(outcome);
                 None
             }
             Err(e) => {
-                log::warn!("cannot start the thread that adds the music: {e}");
-                outcome.sound =
-                    Sound::Failed(format!("lumap could not start a thread for it ({e})"));
-                Some(self.ended(outcome))
+                log::warn!("cannot start the thread that finishes the take: {e}");
+                let unstarted = started.unstarted(&e.to_string());
+                Some(self.ended(outcome, unstarted))
             }
         }
     }
 
-    /// The recording is over.
-    fn ended(&mut self, outcome: Outcome) -> Outcome {
-        if let Some(job) = self.job.take() {
-            // Kept beside each film, so it can be cut to the music later.
-            let sound = outcome.sound == Sound::Added;
-            for (film, mut map) in job.beats {
-                map.sound = sound;
-                if let Err(e) = map.write(&film) {
-                    log::warn!("cannot keep the beat map of {}: {e}", film.display());
-                }
-            }
+    /// The take's films are written and the thread that finishes it was started: how it ended,
+    /// once that thread has.
+    fn finished_take(&mut self) -> Option<Outcome> {
+        let job = self.job.as_mut()?;
+        if job
+            .finishing
+            .as_ref()
+            .is_some_and(|f| !f.thread.is_finished())
+        {
+            return None;
         }
+        let outcome = job.film.take()?;
+        let finished = match job.finishing.take() {
+            Some(f) => f.thread.join().unwrap_or_else(|_| finish::Finished {
+                sound: if f.music {
+                    Sound::Failed("the thread that adds it stopped unexpectedly".into())
+                } else {
+                    Sound::None
+                },
+                notes: vec![
+                    "lumap may not have kept everything beside the films for a beat \
+                             cut: the thread that keeps it stopped unexpectedly."
+                        .into(),
+                ],
+            }),
+            None => finish::Finished::default(),
+        };
+        Some(self.ended(outcome, finished))
+    }
+
+    /// The recording is over: how finishing its take went goes into what it says.
+    fn ended(&mut self, mut outcome: Outcome, finished: finish::Finished) -> Outcome {
+        self.job = None;
+        outcome.sound = finished.sound;
+        outcome.notes.extend(finished.notes);
         self.last = Some(outcome.clone());
         outcome
     }
 
     /// What the panels show.
     pub fn view(&self) -> View {
-        let (frames, file, low_space) = self.job.as_ref().map_or((0, None, None), |job| {
-            let report = lock(&job.shared.report);
-            (report.frames, report.file.clone(), report.low_space)
-        });
+        let (frames, file, low_space, trouble) =
+            self.job.as_ref().map_or((0, None, None, None), |job| {
+                let report = lock(&job.shared.report);
+                let (file, low) = (report.file.clone(), report.low_space);
+                (report.frames, file, low, report.trouble)
+            });
         View {
             phase: self.phase(),
+            trouble,
+            wanted: false,
             seconds: frames as f64 / f64::from(FPS),
             file,
             low_space,
@@ -640,9 +786,13 @@ impl Recorder {
 }
 
 /// Collects the other cameras' films of the take that is over into `outcome`, each lined up
-/// with the show's camera's film, and keeps every film's sync beside it. Returns every film
-/// written, with the times the music is laid under it by.
-fn line_up(job: &mut Job, outcome: &mut Outcome) -> Vec<sound::Take> {
+/// with the show's camera's film. Returns every film written, with the times the music is laid
+/// under it by, and the sync to keep beside each film when several filmed the take (kept by
+/// the thread that finishes the take, never here: this runs on the frame loop).
+fn line_up(
+    job: &mut Job,
+    outcome: &mut Outcome,
+) -> (Vec<sound::Take>, Vec<(PathBuf, angles::Sync)>) {
     let (mut takes, main) = {
         let mut report = lock(&job.shared.report);
         (std::mem::take(&mut report.takes), report.first.take())
@@ -651,6 +801,10 @@ fn line_up(job: &mut Job, outcome: &mut Outcome) -> Vec<sound::Take> {
         Flash::Shown(at) => Some(at),
         _ => None,
     };
+    outcome.late = job.since.zip(main.as_ref()).and_then(|(since, film)| {
+        let missed = film.0.saturating_duration_since(since.0);
+        (missed >= LATE).then_some((missed.as_secs_f64(), since.1))
+    });
     let own = main.as_ref().and_then(|film| angles::lag_of(film, shown));
     outcome.lags.extend(own.map(|lag| (None, lag)));
     for angle in &mut job.angles {
@@ -664,32 +818,35 @@ fn line_up(job: &mut Job, outcome: &mut Outcome) -> Vec<sound::Take> {
             outcome.lags.push((Some(angle.camera.clone()), lag));
         }
         match film {
-            Some((file, first)) => outcome.angles.push(angles::AngleFilm {
-                camera: angle.camera.clone(),
-                file,
-                sync: angles::sync_of(&first, main.as_ref(), shown),
-            }),
+            Some((file, first)) => {
+                let wrong = theirs.troubles();
+                if !wrong.is_empty() {
+                    let camera = &angle.camera;
+                    outcome.notes.push(format!("The film of {camera}:{wrong}"));
+                }
+                outcome.angles.push(angles::AngleFilm {
+                    camera: angle.camera.clone(),
+                    file,
+                    sync: angles::sync_of(&first, main.as_ref(), shown),
+                });
+            }
             None => outcome.notes.push(match theirs.problem {
                 Some(why) => format!("{} filmed nothing: {why}.", angle.camera),
                 None => format!("{} sent no picture, so it filmed nothing.", angle.camera),
             }),
         }
     }
+    let mut syncs = Vec::new();
     if let (false, Some(file), Some(first)) = (
         outcome.angles.is_empty(),
         outcome.files.first(),
         main.as_ref(),
     ) {
         let own = angles::sync_of(first, None, shown);
-        let films =
-            std::iter::once((file, own)).chain(outcome.angles.iter().map(|a| (&a.file, a.sync)));
-        for (film, sync) in films {
-            if let Err(e) = sync.write(film) {
-                log::warn!("cannot keep the sync of {}: {e}", film.display());
-            }
-        }
+        syncs.push((file.clone(), own));
+        syncs.extend(outcome.angles.iter().map(|a| (a.file.clone(), a.sync)));
     }
-    takes
+    (takes, syncs)
 }
 
 impl Drop for Recorder {

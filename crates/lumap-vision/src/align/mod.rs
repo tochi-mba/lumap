@@ -26,7 +26,7 @@ use lumap_core::geom::Vec2;
 
 pub use correct::{shifts, Shift};
 pub use measure::{measure, Check, Measure, Photos, Reading, Sample, Settings, Why};
-pub use surface::{apply, outline_of, Outline, Shape};
+pub use surface::{apply, outline_of, Mismatch, Outline, Shape};
 
 /// One side of a surface's outline, in projector pixels. The sides of an outline follow each
 /// other round it: each one starts where the one before it ends.

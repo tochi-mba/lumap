@@ -1,8 +1,29 @@
 //! Non-blocking buffering, error, and pre-warm queries on [`SourceSet`] for A/V sync.
 
 use crate::SourceSet;
+use std::sync::Arc;
 
 impl SourceSet {
+    /// Sets the mesh a room view draws through on output `output`.
+    pub fn set_room_mesh(&mut self, output: &str, mesh: Option<Arc<lumap_core::warp::WarpMesh>>) {
+        if let Some(m) = mesh {
+            self.room_meshes.insert(output.to_string(), m);
+        } else {
+            self.room_meshes.remove(output);
+        }
+    }
+
+    /// The mesh a room view draws through on output `output`, once its scan is in.
+    pub fn room_mesh(&self, output: &str) -> Option<&Arc<lumap_core::warp::WarpMesh>> {
+        self.room_meshes.get(output)
+    }
+
+    /// Opens the films added from now on with `tools` instead of the ffmpeg lumap finds (a test
+    /// gives it a stand-in that is slow or fails).
+    pub fn use_video_tools(&mut self, tools: crate::video::Tools) {
+        self.core.video_tools = Some(tools);
+    }
+
     /// True when source `id` is actively trying to play but does not have its current frame ready.
     #[must_use]
     pub fn is_buffering(&self, id: &str) -> bool {

@@ -4,8 +4,9 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::rules_pickers::{
-    atmosphere_picker, cue_picker, param_picker, pet_picker, piece_picker, pose_picker,
-    rumble_picker, smart_home_target_picker, style_pack_picker, surface_picker, RulePickContext,
+    atmosphere_picker, cue_picker, moment_picker, param_picker, pet_picker, piece_picker,
+    pose_picker, rumble_picker, smart_home_target_picker, style_pack_picker, surface_picker,
+    RulePickContext,
 };
 use eframe::egui::{self, RichText};
 use lumap_core::haptics::LampMode;
@@ -67,6 +68,15 @@ fn add_action_buttons(ui: &mut egui::Ui, actions: &mut Vec<RuleAction>, ctx: &Ru
             actions.push(RuleAction::CreatureAct {
                 creature: String::new(),
                 pose: "greet".into(),
+            });
+        }
+        if ui
+            .small_button("+ Big moment")
+            .on_hover_text("Ask a room effect for the thing that makes people look up")
+            .clicked()
+        {
+            actions.push(RuleAction::EffectMoment {
+                effect: String::new(),
             });
         }
     });
@@ -180,7 +190,8 @@ fn edit_action_row(
         RuleAction::AmbientPreset { .. }
         | RuleAction::StylePack { .. }
         | RuleAction::AmbientPieceVisible { .. }
-        | RuleAction::CreatureAct { .. } => edit_ambient_action(ui, rule_id, i, action, ctx),
+        | RuleAction::CreatureAct { .. }
+        | RuleAction::EffectMoment { .. } => edit_ambient_action(ui, rule_id, i, action, ctx),
         RuleAction::Blackout { on } => {
             ui.checkbox(on, "Blackout room");
         }
@@ -364,7 +375,8 @@ fn edit_webhook_action(
     }
 }
 
-/// The Ambient studio's actions: an Atmosphere, a style pack, one piece, the pet.
+/// The Ambient studio's actions (an Atmosphere, a style pack, one piece, the pet) and a room
+/// effect's big moment.
 fn edit_ambient_action(
     ui: &mut egui::Ui,
     rule_id: &str,
@@ -386,6 +398,10 @@ fn edit_ambient_action(
         RuleAction::CreatureAct { creature, pose } => {
             pet_picker(ui, ("rule-pet", rule_id, i), creature, ctx);
             pose_picker(ui, ("rule-pose", rule_id, i), pose);
+        }
+        RuleAction::EffectMoment { effect } => {
+            ui.label("Big moment of");
+            moment_picker(ui, ("rule-moment", rule_id, i), effect, ctx);
         }
         _ => {}
     }
@@ -479,6 +495,17 @@ pub(super) fn webhook_guide_body(
     );
 }
 
+/// What a recent notification says after its app's name. An app that may show its name only
+/// has that name for a title and no words: the name is said once, not twice in a row.
+fn recent_line(topic: &str, title: &str, body: &str) -> Option<String> {
+    match (title == topic || title.is_empty(), body.is_empty()) {
+        (true, true) => None,
+        (true, false) => Some(body.to_string()),
+        (false, true) => Some(title.to_string()),
+        (false, false) => Some(format!("{title} - {body}")),
+    }
+}
+
 pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
     if editor.rules.recent.is_empty() {
         return;
@@ -493,12 +520,9 @@ pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
                     .small()
                     .color(crate::theme::INFO),
             );
-            let line = if rec.body.is_empty() {
-                rec.title.clone()
-            } else {
-                format!("{} - {}", rec.title, rec.body)
-            };
-            ui.label(RichText::new(line).small());
+            if let Some(line) = recent_line(&rec.topic, &rec.title, &rec.body) {
+                ui.label(RichText::new(line).small());
+            }
             crate::theme::pill_tone(
                 ui,
                 &count(rec.fired_rules, "rule"),
@@ -717,6 +741,22 @@ mod tests {
     }
 
     #[test]
+    fn a_recent_notification_names_its_app_once() {
+        // An app that may show its name only: the tag before the line is all there is to say.
+        assert_eq!(recent_line("Chatter", "Chatter", ""), None);
+        assert_eq!(recent_line("Chatter", "", ""), None);
+        assert_eq!(
+            recent_line("Chatter", "Chatter", "See you there").as_deref(),
+            Some("See you there")
+        );
+        assert_eq!(recent_line("Chatter", "Sam", "").as_deref(), Some("Sam"));
+        assert_eq!(
+            recent_line("Chatter", "Sam", "See you there").as_deref(),
+            Some("Sam - See you there")
+        );
+    }
+
+    #[test]
     fn every_trigger_kind_has_a_default_and_a_place_in_the_combo() {
         use super::super::rules_lanes::{
             default_trigger_for_index, hint, trigger_kind_index, TRIGGER_KINDS,
@@ -731,5 +771,7 @@ mod tests {
         assert!(!hint(&lumap_core::rules::RuleTrigger::RoomActive).is_empty());
         assert!(hint(&lumap_core::rules::RuleTrigger::WifiLost).contains("Wi-Fi"));
         assert!(hint(&lumap_core::rules::RuleTrigger::GamepadShake).contains("shaken"));
+        let cue = lumap_core::rules::RuleTrigger::CueGo { cue: String::new() };
+        assert!(hint(&cue).contains("does not count"));
     }
 }

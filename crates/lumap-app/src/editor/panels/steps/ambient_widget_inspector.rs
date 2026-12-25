@@ -10,7 +10,7 @@ use eframe::egui;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{mode_label, SourceKind, WidgetConfig, WidgetKind};
-use lumap_sources::widget::{habit, WidgetTime};
+use lumap_sources::widget::{advice, habit, letters_left_out, weather, WidgetTime};
 
 /// Live inspector controls for [`SourceKind::Widget`].
 pub fn widget_controls(
@@ -26,6 +26,7 @@ pub fn widget_controls(
         return;
     };
     ui.separator();
+    wall_notes(ui, editor, id, cfg);
     let mut next = cfg.clone();
     let mut changed = false;
     let mut discrete = false;
@@ -59,7 +60,7 @@ pub fn widget_controls(
             &format!("widget-title:{id}"),
             &next.title,
             w,
-            "Widget title",
+            "No heading",
         );
         r.labelled_by(lbl.id);
         if let Some(t) = done {
@@ -87,8 +88,8 @@ pub fn widget_controls(
     if ui
         .checkbox(&mut next.wide, "Wide widget layout")
         .on_hover_text(format!(
-            "For a long low surface: the widget is drawn about two and a half times as wide as \
-             it is tall. OSC: /source/{id}/wide"
+            "Draws the widget wide while no surface shows it. On a surface it always takes that \
+             surface's shape. OSC: /source/{id}/wide"
         ))
         .changed()
     {
@@ -107,14 +108,66 @@ pub fn widget_controls(
         changed = true;
     }
     if changed {
-        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
+        apply_widget(editor, id, cfg, next, discrete);
     }
     finish_drag(editor, &col_r);
     colour_menu(&col_r, editor, id);
-    super::ambient_inspectors::suggested_text_bands_ui(ui, editor, id, 36);
+    super::text_places_ui::offer(ui, editor, id, 36);
+}
+
+/// What the wall does not say: what to do for a widget with nothing to show yet, the letters its
+/// font does not have, and the surfaces it is stretched on.
+fn wall_notes(ui: &mut egui::Ui, editor: &Editor, id: &str, cfg: &WidgetConfig) {
+    if let Some(said) = advice(cfg) {
+        ui.label(said);
+    }
+    let missing = letters_left_out(cfg);
+    if !missing.is_empty() {
+        let few: Vec<String> = missing
+            .iter()
+            .take(12)
+            .map(|c| format!("U+{:04X}", *c as u32))
+            .collect();
+        let more = if missing.len() > 12 { " and more" } else { "" };
+        ui.label(format!(
+            "lumap's font does not have these letters, so the wall leaves them out: {}{more}.",
+            few.join(", ")
+        ));
+    }
+    let stretched = lumap_sources::stretched_on(&editor.project, id);
+    if !stretched.is_empty() {
+        ui.label(format!(
+            "Drawn for its largest surface, so it looks stretched on {}. Give that surface a \
+             widget of its own.",
+            stretched.join(", ")
+        ));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Applies the widget panel's `next` over `cfg`: every field but the fetch box as any edit; the
+/// Allow internet fetch box alone, when ticked, is a consent control.
+fn apply_widget(
+    editor: &mut Editor,
+    id: &str,
+    cfg: &WidgetConfig,
+    mut next: WidgetConfig,
+    discrete: bool,
+) {
+    let fetch = next.allow_internet && !cfg.allow_internet;
+    next.allow_internet = cfg.allow_internet;
+    editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
+    if fetch {
+        editor.by_consent_control(|e| {
+            e.edit_source_live(id, true, |k| {
+                if let SourceKind::Widget(w) = k {
+                    w.allow_internet = true;
+                }
+            })
+        });
+    }
+}
+
 fn widget_kind_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -162,7 +215,7 @@ fn widget_kind_controls(
                 &format!("widget-date:{id}"),
                 &next.target_date,
                 w,
-                "YYYY-MM-DD or YYYY-MM-DD HH:MM",
+                "2027-06-19, 2027-06-19 18:30 or New Year",
             );
             r.labelled_by(lbl.id);
             if let Some(d) = done {
@@ -221,13 +274,14 @@ fn widget_kind_controls(
             finish_drag(editor, &r);
         }
     }
-    changed |= internet_controls(ui, id, next, discrete, state, w);
+    changed |= internet_controls(ui, editor, id, next, discrete, state, w);
     changed
 }
 
 /// The opt-in internet fetch and, for the weather, the place it is fetched for.
 fn internet_controls(
     ui: &mut egui::Ui,
+    editor: &Editor,
     id: &str,
     next: &mut WidgetConfig,
     discrete: &mut bool,
@@ -240,8 +294,9 @@ fn internet_controls(
             .checkbox(&mut next.allow_internet, "Allow internet fetch (opt-in)")
             .on_hover_text(
                 "Fetches the weather for the place below every half hour from the free \
-                 Open-Meteo service: the place's name goes to its geocoding service, then the \
-                 coordinates it answers with (three decimals) to its forecast service.",
+                 Open-Meteo service. The place's name goes to its geocoding service once; after \
+                 that only the coordinates it answered with (three decimals) go to its forecast \
+                 service.",
             )
             .changed()
     {
@@ -266,8 +321,29 @@ fn internet_controls(
                 *discrete = true;
             }
         });
+        weather_trouble(ui, editor, &next.place);
     }
     changed
+}
+
+/// Why the wall has no new forecast for `place`, what it shows meanwhile, and a button to ask
+/// again now. Nothing while all is well.
+fn weather_trouble(ui: &mut egui::Ui, editor: &Editor, place: &str) {
+    let Some(says) = editor.weather_says(place) else {
+        return;
+    };
+    ui.label(
+        egui::RichText::new(says)
+            .small()
+            .color(crate::theme::WARNING),
+    );
+    if ui
+        .small_button("Ask for the weather now")
+        .on_hover_text("Asks the weather service again at once, if the widget is on the wall.")
+        .clicked()
+    {
+        weather::try_now(place);
+    }
 }
 
 /// What every widget shares beyond its words: the look of a kind that has several, and the

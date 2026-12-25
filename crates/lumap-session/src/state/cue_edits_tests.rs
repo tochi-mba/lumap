@@ -44,6 +44,7 @@ fn show() -> (Editor, FakeOut) {
         bpm: 120.0,
         bars: (0..15_u8).map(|i| f64::from(i) * 2.0).collect(),
         energy: vec![0.5; 15],
+        ..Default::default()
     });
     e.project.cues = vec![
         cue("one", Some(5.0), 0.2),

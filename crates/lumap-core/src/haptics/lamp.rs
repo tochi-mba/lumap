@@ -3,7 +3,8 @@
 use super::{AmbientLampMode, LampEffect, LampMode, LightbarConfig};
 use serde::{Deserialize, Serialize};
 
-/// Result of locating the controller in the room using its lightbar beacon.
+/// Where a controller stands in the room: found by the camera from its light, or put there by
+/// a person.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ControllerLocation {
     /// Normalised `(x, y)` inside the webcam frame (`0.0..=1.0`).
@@ -21,6 +22,9 @@ pub struct ControllerLocation {
     pub surface_id: Option<String>,
     /// Detection confidence in `0.0..=1.0`.
     pub confidence: f64,
+    /// A person put it there (pointed, clicked or dragged); no camera saw it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
 }
 
 /// Output of evaluating the deterministic Room Lamp priority stack for one frame.

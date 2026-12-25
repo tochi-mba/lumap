@@ -79,6 +79,23 @@ impl Scene {
         }
     }
 
+    /// Lays a night of its own on the ambient pieces alone, while the scene crosses to or from a
+    /// show that plays as it was made: `light` (`0.0..=1.0`) of their brightness and the amber
+    /// of `warmth`, the same on the wall as [`apply_night_to_post`] with that cap and warmth.
+    /// The cap there comes after the output's gamma and here before it, hence the power. A
+    /// multiplied piece only shades what is under it, which is dimmed already. Where bright
+    /// pieces are added or screened over each other the sum may come out brighter than that
+    /// cap would leave it: they are dimmed one by one, before they are mixed.
+    pub fn lay_night_on_ambient(&mut self, light: f64, warmth: f32) {
+        let dim = light.clamp(0.0, 1.0).powf(self.post.color.gamma.max(1e-3));
+        let tint = amber_gain(warmth).map(|gain| gain * dim);
+        for draw in &mut self.draws {
+            if draw.id.starts_with("ambient-piece-") && draw.blend_mode != BlendMode::Multiply {
+                draw.tint = tint;
+            }
+        }
+    }
+
     /// Adds a tiny low-glare warm-amber orientation sliver near the bottom edge when asleep.
     ///
     /// Intended for scenes dimmed to sleep where `post.blackout` is `false` (surfaces cleared or
@@ -116,9 +133,11 @@ impl Scene {
             source_id: id,
             opacity: (0.14 * cap).clamp(0.02, 0.14),
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask: MaskRaster::shared_unit_full(),
         });
     }
@@ -154,6 +173,19 @@ mod tests {
         assert!(errs.is_empty());
         sources.poll();
         (p, sources)
+    }
+
+    /// A light warms itself and gives back what this takes (`lumap_core::lamps`), so the two
+    /// must be the same rule.
+    #[test]
+    fn a_light_gives_back_exactly_what_the_evening_takes() {
+        for step in 0_u8..=10 {
+            let warmth = f32::from(step) / 10.0;
+            let (taken, given) = (amber_gain(warmth), lumap_core::lamps::evening_tint(warmth));
+            for c in 0..3 {
+                assert!((taken[c] - f64::from(given[c])).abs() < 1e-6, "{warmth}");
+            }
+        }
     }
 
     #[test]
@@ -213,6 +245,29 @@ mod tests {
             "amber shift must attenuate blue strongly: got {lit_px:?}"
         );
         assert!(lit_px[0] >= 95, "red stays near cap: got {lit_px:?}");
+    }
+
+    #[test]
+    fn a_night_on_the_ambient_pieces_alone_looks_as_the_night_on_the_whole_wall() {
+        for (linear, gamma) in [(false, 1.0), (true, 1.0), (false, 2.2), (true, 2.2)] {
+            let (mut p, sources) = solid_white_project();
+            p.surfaces.truncate(1);
+            p.surfaces[0].id = "ambient-piece-evening".into();
+            for o in &mut p.outputs {
+                o.color.linear_light = linear;
+                o.color.gamma = gamma;
+            }
+            let mut pieces = Scene::build(&p, "left", &sources, 4).unwrap();
+            let mut wall = pieces.clone();
+            pieces.lay_night_on_ambient(0.55, 0.8);
+            apply_night_to_post(&mut wall.post, 0.8, 0.55);
+            let (a, b) = (software::render(&pieces), software::render(&wall));
+            let (a, b) = (a.get_pixel(16, 18).0, b.get_pixel(16, 18).0);
+            assert!(b[0] > 100, "lit: {b:?}");
+            for (x, y) in a.iter().zip(b) {
+                assert!(x.abs_diff(y) <= 1, "{linear} {gamma}: {a:?}, not {b:?}");
+            }
+        }
     }
 
     #[test]

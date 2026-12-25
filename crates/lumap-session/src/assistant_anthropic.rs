@@ -12,13 +12,19 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 /// Messages API endpoint.
 pub const MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
 /// `anthropic-version` header value.
 pub const API_VERSION: &str = "2026-10-21";
 /// Model used when nothing else is chosen.
-pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
+pub const DEFAULT_MODEL: &str = "claude-opus-5-6";
+/// The default before [`DEFAULT_MODEL`]; settings that still hold it untouched move on once
+/// (see `AssistantSettings::move_old_default_model`).
+pub const OLD_DEFAULT_MODEL: &str = "claude-opus-5-5";
 /// Fast, low-cost model used by the companion's small-talk mind.
 pub const COMPANION_MODEL: &str = "claude-haiku-5-5";
 /// Default output token ceiling for companion small-talk replies.
@@ -31,6 +37,12 @@ pub const MAX_TOKENS: u32 = 64_000;
 pub const INVALID_INPUT_KEY: &str = "__invalid_json__";
 /// Error prefix emitted when `curl` cannot reach the Anthropic API.
 pub const OFFLINE_ERROR_PREFIX: &str = "could not reach the Claude API:";
+/// What a request ended by Stop says.
+pub const STOPPED: &str = "Stopped by user.";
+/// A line in a [`FakeTransport`] stream where the fake waits for Stop, as a slow answer would.
+pub const FAKE_HOLD_UNTIL_STOPPED: &str = "<<hold until stopped>>";
+/// How often the request in flight looks at the stop flag.
+const STOP_POLL: Duration = Duration::from_millis(20);
 
 /// Posts one streaming request and hands every response line to `on_line`.
 pub trait SseTransport: Send {
@@ -41,6 +53,10 @@ pub trait SseTransport: Send {
         beta: Option<&str>,
         on_line: &mut dyn FnMut(&str),
     ) -> Result<(), String>;
+
+    /// Hands the transport the run's stop flag: once it is set, the request in flight ends
+    /// (curl is killed, the connection closes) and `post_stream` returns [`STOPPED`].
+    fn set_cancel(&mut self, _cancel: Arc<AtomicBool>) {}
 }
 
 /// `curl` from the PATH, fed its whole configuration (headers, key, body) on standard input.
@@ -49,6 +65,7 @@ pub struct CurlTransport {
     api_key: String,
     url: String,
     max_seconds: u32,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl std::fmt::Debug for CurlTransport {
@@ -57,6 +74,7 @@ impl std::fmt::Debug for CurlTransport {
             .field("api_key", &"<redacted>")
             .field("url", &self.url)
             .field("max_seconds", &self.max_seconds)
+            .field("cancel", &self.cancel)
             .finish()
     }
 }
@@ -117,6 +135,10 @@ impl<T: SseTransport> SseTransport for &mut T {
     ) -> Result<(), String> {
         (*self).post_stream(body, beta, on_line)
     }
+
+    fn set_cancel(&mut self, cancel: Arc<AtomicBool>) {
+        (*self).set_cancel(cancel);
+    }
 }
 
 impl CurlTransport {
@@ -127,6 +149,7 @@ impl CurlTransport {
             api_key: api_key.into(),
             url: MESSAGES_URL.to_string(),
             max_seconds: 600,
+            cancel: None,
         }
     }
 
@@ -196,13 +219,42 @@ pub fn curl_quote(s: &str) -> String {
     out
 }
 
+fn is_set(flag: Option<&Arc<AtomicBool>>) -> bool {
+    flag.is_some_and(|f| f.load(Ordering::Relaxed))
+}
+
+/// Kills `child` as soon as `cancel` is set, until `done` is: a read blocked on curl's output
+/// then sees the end of it, so Stop ends the request, not just the waiting.
+fn kill_on_stop(
+    child: Arc<Mutex<std::process::Child>>,
+    cancel: Arc<AtomicBool>,
+    done: Arc<AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        while !done.load(Ordering::Relaxed) {
+            if cancel.load(Ordering::Relaxed) {
+                let _ = child.lock().unwrap_or_else(PoisonError::into_inner).kill();
+                return;
+            }
+            std::thread::sleep(STOP_POLL);
+        }
+    })
+}
+
 impl SseTransport for CurlTransport {
+    fn set_cancel(&mut self, cancel: Arc<AtomicBool>) {
+        self.cancel = Some(cancel);
+    }
+
     fn post_stream(
         &mut self,
         body: &str,
         beta: Option<&str>,
         on_line: &mut dyn FnMut(&str),
     ) -> Result<(), String> {
+        if is_set(self.cancel.as_ref()) {
+            return Err(STOPPED.into());
+        }
         let mut child = lumap_sources::live_input::background("curl")
             .args(self.args())
             .stdin(Stdio::piped())
@@ -218,17 +270,42 @@ impl SseTransport for CurlTransport {
                 return Err(format!("cannot talk to curl: {e}"));
             }
         }
-        if let Some(out) = child.stdout.take() {
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let child = Arc::new(Mutex::new(child));
+        let done = Arc::new(AtomicBool::new(false));
+        let watcher = self
+            .cancel
+            .clone()
+            .map(|cancel| kill_on_stop(Arc::clone(&child), cancel, Arc::clone(&done)));
+        if let Some(out) = stdout {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if is_set(self.cancel.as_ref()) {
+                    break;
+                }
                 on_line(&line);
             }
         }
+        done.store(true, Ordering::Relaxed);
+        if let Some(w) = watcher {
+            let _ = w.join();
+        }
+        let stopped = is_set(self.cancel.as_ref());
+        if stopped {
+            let _ = child.lock().unwrap_or_else(PoisonError::into_inner).kill();
+        }
         let mut err = String::new();
-        if let Some(mut e) = child.stderr.take() {
+        if let Some(mut e) = stderr {
             let _ = e.read_to_string(&mut err);
         }
-        let status = child.wait().map_err(|e| format!("curl: {e}"))?;
-        if status.success() {
+        let status = child
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .wait()
+            .map_err(|e| format!("curl: {e}"))?;
+        if stopped {
+            Err(STOPPED.into())
+        } else if status.success() {
             Ok(())
         } else {
             Err(format!(
@@ -247,13 +324,18 @@ fn redact(text: &str, secret: &str) -> String {
     }
 }
 
-/// Scripted transport for tests: each request pops one canned SSE stream.
+/// Scripted transport for tests: each request pops one canned SSE stream. A line
+/// [`FAKE_HOLD_UNTIL_STOPPED`] waits there, as a slow answer would, until Stop.
 #[derive(Debug, Default)]
 pub struct FakeTransport {
     /// Canned response streams, one per request.
     pub streams: VecDeque<String>,
     /// Every request body received, with its beta header.
     pub bodies: Vec<(String, Option<String>)>,
+    /// The run's stop flag, once the client hands it over.
+    pub cancel: Option<Arc<AtomicBool>>,
+    /// Set when a request was ended by Stop (shared, so a test can look after the fake moved).
+    pub ended_by_stop: Arc<AtomicBool>,
 }
 
 impl FakeTransport {
@@ -263,17 +345,38 @@ impl FakeTransport {
         Self {
             streams: streams.into(),
             bodies: Vec::new(),
+            cancel: None,
+            ended_by_stop: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Waits up to ten seconds for Stop; true when it came.
+    fn hold_until_stopped(&self) -> bool {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while std::time::Instant::now() < deadline {
+            if is_set(self.cancel.as_ref()) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        false
     }
 }
 
 impl SseTransport for FakeTransport {
+    fn set_cancel(&mut self, cancel: Arc<AtomicBool>) {
+        self.cancel = Some(cancel);
+    }
+
     fn post_stream(
         &mut self,
         body: &str,
         beta: Option<&str>,
         on_line: &mut dyn FnMut(&str),
     ) -> Result<(), String> {
+        if is_set(self.cancel.as_ref()) {
+            return Err(STOPPED.into());
+        }
         self.bodies
             .push((body.to_string(), beta.map(str::to_string)));
         let stream = self
@@ -281,6 +384,13 @@ impl SseTransport for FakeTransport {
             .pop_front()
             .ok_or_else(|| "FakeTransport has no more scripted streams".to_string())?;
         for line in stream.lines() {
+            if line == FAKE_HOLD_UNTIL_STOPPED {
+                if self.hold_until_stopped() {
+                    self.ended_by_stop.store(true, Ordering::Relaxed);
+                    return Err(STOPPED.into());
+                }
+                continue;
+            }
             on_line(line);
         }
         Ok(())
@@ -370,6 +480,8 @@ pub struct SseAssembler {
     stop_reason: Option<String>,
     error: Option<String>,
     done: bool,
+    started: bool,
+    streamed_chars: usize,
     on_delta: Option<DeltaFn>,
 }
 
@@ -402,6 +514,7 @@ impl SseAssembler {
         let index = v["index"].as_u64().map_or(0, |i| i as usize);
         match v["type"].as_str().unwrap_or("") {
             "message_start" => {
+                self.started = true;
                 let u = &v["message"]["usage"];
                 self.input_tokens = u["input_tokens"].as_u64().unwrap_or(0);
                 self.cache_creation_input_tokens =
@@ -452,6 +565,11 @@ impl SseAssembler {
         let Some(block) = self.blocks.get_mut(&index) else {
             return;
         };
+        self.streamed_chars += ["text", "thinking", "partial_json"]
+            .iter()
+            .filter_map(|k| d[*k].as_str())
+            .map(str::len)
+            .sum::<usize>();
         match d["type"].as_str().unwrap_or("") {
             "text_delta" => {
                 let t = d["text"].as_str().unwrap_or("");
@@ -494,6 +612,22 @@ impl SseAssembler {
                 _ => json!({ INVALID_INPUT_KEY: raw }),
             };
         }
+    }
+
+    /// What the request was billed so far, once the API accepted it: its input tokens and the
+    /// output tokens it reported, or (for a turn ended before it said them) about one per four
+    /// characters streamed. `None` before the message started (nothing was billed).
+    #[must_use]
+    pub fn billed(&self) -> Option<ModelTurn> {
+        self.started.then(|| ModelTurn {
+            input_tokens: self.input_tokens,
+            cache_creation_input_tokens: self.cache_creation_input_tokens,
+            cache_read_input_tokens: self.cache_read_input_tokens,
+            output_tokens: self
+                .output_tokens
+                .max(self.streamed_chars.div_ceil(4) as u64),
+            ..ModelTurn::default()
+        })
     }
 
     /// The finished turn, or why the stream failed.
@@ -551,13 +685,23 @@ pub fn supports_adaptive(model: &str) -> bool {
         || m.contains("haiku-4"))
 }
 
+/// Model families that accept the server-side `fallbacks` parameter, newest first. Haiku has
+/// no server-side fallback.
+pub const FALLBACK_MODELS: [&str; 7] = [
+    "fable-5-2",
+    "opus-5-6",
+    "sonnet-5-6",
+    "fable-5-1",
+    "opus-5-5",
+    "sonnet-5-5",
+    "opus-5",
+];
+
 /// True for models that accept the server-side `fallbacks` parameter.
 #[must_use]
 pub fn supports_fallbacks(model: &str) -> bool {
     let m = model.to_ascii_lowercase();
-    ["fable-5-2", "fable-5-1", "opus-5-5", "opus-5", "sonnet-5-5"]
-        .iter()
-        .any(|k| m.ends_with(k))
+    FALLBACK_MODELS.iter().any(|k| m.ends_with(k))
 }
 
 fn effort_value(config: &LoopConfig) -> &'static str {
@@ -688,6 +832,7 @@ pub struct AnthropicClient<T: SseTransport> {
     /// The transport (curl in the app, a fake in tests).
     pub transport: T,
     on_delta: Option<DeltaFn>,
+    spent: Option<ModelTurn>,
 }
 
 impl<T: SseTransport> AnthropicClient<T> {
@@ -696,6 +841,7 @@ impl<T: SseTransport> AnthropicClient<T> {
         Self {
             transport,
             on_delta: None,
+            spent: None,
         }
     }
 
@@ -724,11 +870,23 @@ impl<T: SseTransport> ModelClient for AnthropicClient<T> {
             .transport
             .post_stream(&text, beta, &mut |line| asm.feed_line(line));
         self.on_delta = asm.on_delta.take();
+        let billed = asm.billed();
         let turn = asm.finish();
         match (sent, turn) {
             (_, Ok(turn)) => Ok(turn),
-            (Err(e), Err(_)) | (Ok(()), Err(e)) => Err(e),
+            (Err(e), Err(_)) | (Ok(()), Err(e)) => {
+                self.spent = billed;
+                Err(e)
+            }
         }
+    }
+
+    fn set_cancel(&mut self, cancel: Arc<AtomicBool>) {
+        self.transport.set_cancel(cancel);
+    }
+
+    fn take_spent(&mut self) -> Option<ModelTurn> {
+        self.spent.take()
     }
 }
 

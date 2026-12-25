@@ -3,13 +3,16 @@
 use super::super::super::camera::CameraHub;
 use super::super::super::scan::room3d::{self, Room3d, RoomJob};
 use super::super::super::scan::walkaround::{
-    detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
+    detect_spot_change, NextPoseSuggestion, SpotChange, WalkaroundSpot, WalkaroundState,
 };
 use super::super::super::scan::{walkaround_store, Kind, ScanData};
 use super::super::super::Editor;
-use super::super::{Actions, PanelState};
+use super::super::shell::Workspace;
+use super::super::{missing, Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke};
+use lumap_vision::next_place;
 use lumap_vision::stereo_pose::StereoRoom;
+use lumap_vision::walkaround::Verdict;
 use lumap_vision::walkaround_sample::{self, ScanView, SpotSample, Unplaced};
 use lumap_vision::Gray;
 use std::sync::Arc;
@@ -53,6 +56,8 @@ fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
 
 /// Button label for saving the camera's current spot.
 const TAKE_PHOTO: &str = "Take photo from here";
+/// The button that ends a test of the spot the camera stands in.
+const STOP_TEST: &str = "Stop the test";
 
 /// Renders an accessible status line readable by screen readers.
 fn status_line(ui: &mut egui::Ui, text: &str) {
@@ -68,7 +73,11 @@ pub fn section(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    ui.separator();
+    let from = ui.separator();
+    if std::mem::take(&mut state.walk_depth.bring) {
+        // Sent here by the scan's results: it is far down the card.
+        from.scroll_to_me(Some(egui::Align::Min));
+    }
     egui::CollapsingHeader::new("Walk around the room (one camera)")
         .default_open(true)
         .show(ui, |ui| {
@@ -76,9 +85,8 @@ pub fn section(
             ui.add(
                 egui::Label::new(
                     RichText::new(
-                        "lumap asks for one more look at the end of a scan only when it helps. \
-                         Turn this on only if you want to add extra views by hand from around \
-                         the room.",
+                        "One look is often enough, and the scan says when it was not. Turn this on \
+                         to add looks from other places in the room with the same camera.",
                     )
                     .weak()
                     .small(),
@@ -95,17 +103,11 @@ pub fn section(
             if let Some(dev) = active_camera(editor, hub) {
                 let _ = hub.ensure(&dev, std::time::Instant::now());
             }
-            let current = editor.path.as_ref().map(|_| spots_folder(editor));
-            if wk.loaded != current {
-                *wk = WalkaroundState::default();
-                wk.enabled = true;
-                state.walk_depth = WalkDepth::default();
-                load_saved(editor, wk);
-            }
+            open_spots(editor, wk, &mut state.walk_depth);
             if !spot_list_rows(ui, editor, wk, &mut state.walk_depth) {
                 return;
             }
-            capture_row(ui, editor, hub, wk);
+            capture_row(ui, editor, hub, wk, actions);
             scan_here_row(ui, wk, actions);
             if !wk.status.is_empty() {
                 status_line(ui, &wk.status);
@@ -127,6 +129,76 @@ pub fn section(
         });
 }
 
+/// Starts the walk with the show's saved spots, when another show's are still there.
+fn open_spots(editor: &Editor, wk: &mut WalkaroundState, depth: &mut WalkDepth) {
+    let current = editor.path.as_ref().map(|_| spots_folder(editor));
+    if wk.loaded != current {
+        *wk = WalkaroundState::default();
+        wk.enabled = true;
+        *depth = WalkDepth::default();
+        load_saved(editor, wk);
+    }
+}
+
+/// Goes on from a finished scan: the walk opens with that scan as a look of its own, and
+/// `place` as the next one.
+pub(super) fn go_on_from(
+    editor: &Editor,
+    state: &mut PanelState,
+    scan: &ScanData,
+    place: &next_place::Place,
+) {
+    let wk = &mut state.walkaround;
+    wk.enabled = true;
+    open_spots(editor, wk, &mut state.walk_depth);
+    let known = wk
+        .spots
+        .iter()
+        .any(|s| s.coverage > 0.0 && s.white.data == scan.white.data);
+    if !known {
+        let index = free_index(wk);
+        let read = scan.corr.proj.iter().filter(|p| p[0].is_finite()).count();
+        wk.record_spot(WalkaroundSpot {
+            id: format!("spot-{index}"),
+            label: spot_label(index),
+            azimuth_deg: next_place::stood_at(&scan.corr),
+            is_seat: false,
+            lag_ms: 0,
+            lift_levels: scan.stats.mean_contrast,
+            corr: scan.corr.clone(),
+            white: scan.white.clone(),
+            black: scan.black.clone(),
+            coverage: read as f64 / scan.corr.proj.len().max(1) as f64,
+        });
+        save_spots(editor, wk);
+    }
+    let next = NextPoseSuggestion {
+        azimuth_deg: place.angle,
+        label: place.go(),
+        reason: format!("That brings {} into view.", place.brings),
+        needed: true,
+    };
+    wk.preview.rebuild_from_spots(&wk.spots, &next);
+    wk.next_pose = Some(next);
+    wk.status = format!("Your scan is the first look. Go there, then press {TAKE_PHOTO}.");
+    state.walk_depth.bring = true;
+    state.workspace = Workspace::Rig;
+}
+
+/// The first number no spot has, in the show or on disk.
+fn free_index(wk: &WalkaroundState) -> usize {
+    let taken = |index: usize| {
+        let id = format!("spot-{index}");
+        let on_disk = wk.loaded.as_ref().is_some_and(|d| d.join(&id).exists());
+        on_disk || wk.spots.iter().any(|s| s.id == id)
+    };
+    let mut index = wk.spots.len() + 1;
+    while taken(index) {
+        index += 1;
+    }
+    index
+}
+
 /// Lists saved walkaround spots and handles mapping or removing one.
 /// Returns `false` when removing a spot failed and the panel should stop early.
 fn spot_list_rows(
@@ -145,6 +217,13 @@ fn spot_list_rows(
                         .weak()
                         .small(),
                 );
+                if spot.azimuth_deg.is_none() {
+                    ui.label(RichText::new("not on the room map").weak().small())
+                        .on_hover_text(
+                            "lumap reads where the camera stood off the slant of the wall in \
+                             its picture. From here it could not tell.",
+                        );
+                }
             } else if crate::theme::named(
                 ui.small_button("Map this spot"),
                 &format!("Map {}", spot.label),
@@ -199,6 +278,8 @@ pub struct WalkDepth {
     /// The spots it is of, and how much of the wall each read: a spot scanned again is another.
     of: Option<[(String, u64); 2]>,
     job: RoomJob,
+    /// The walk is to come into view: a scan's results sent somebody here.
+    bring: bool,
     /// The room the map is drawn from now.
     drawn: Option<Arc<StereoRoom>>,
 }
@@ -237,7 +318,13 @@ fn room_depth(editor: &Editor, wk: &mut WalkaroundState, kept: &mut WalkDepth) -
 }
 
 /// Extra-view count, then the two capture buttons.
-fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut WalkaroundState) {
+fn capture_row(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    hub: &mut CameraHub,
+    wk: &mut WalkaroundState,
+    actions: &mut Actions,
+) {
     let done = wk.spots.iter().filter(|s| s.coverage > 0.0).count();
     let progress = match done {
         0 => "No extra views yet".to_string(),
@@ -245,23 +332,31 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
         n => format!("{n} extra views saved"),
     };
     ui.label(RichText::new(progress).strong());
+    if let Some(testing) = &wk.testing {
+        status_line(ui, testing);
+        if ui
+            .button(STOP_TEST)
+            .on_hover_text("Gives the projector back. Nothing is saved.")
+            .clicked()
+        {
+            actions.spot_test = Some(false);
+        }
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         if crate::theme::named(
             ui.button("Test this spot").on_hover_text(
-                "Checks that the camera here has a live picture from a new spot. \
+                "The projector lights up for a moment. lumap measures whether the camera sees \
+                 all of its light, sharp and steady, and something the earlier looks did not. \
                  Nothing is saved.",
             ),
             "Test this spot",
         )
         .clicked()
         {
-            let spot = sample_spot_frames(editor, hub);
-            if spot.white.width == 0 || spot.white.height == 0 {
-                wk.last_check = None;
-                wk.status = spot.unplaced.map_or("", Unplaced::says).into();
-            } else {
-                check_live_spot(wk, &spot.white);
-            }
+            actions.spot_test = Some(true);
         }
         if crate::theme::named(
             crate::theme::primary_button(ui, TAKE_PHOTO)
@@ -270,104 +365,69 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
         )
         .clicked()
         {
-            let seen = sample_spot_frames(editor, hub);
-            if seen.white.width == 0
-                || seen.white.height == 0
-                || seen.unplaced == Some(Unplaced::NoPicture)
-            {
-                wk.status = Unplaced::NoPicture.says().into();
-                return;
-            }
-            let mut idx = wk.spots.len() + 1;
-            while wk.spots.iter().any(|s| s.id == format!("spot-{idx}"))
-                || wk
-                    .loaded
-                    .as_ref()
-                    .is_some_and(|d| d.join(format!("spot-{idx}")).exists())
-            {
-                idx += 1;
-            }
-            let az = wk.next_pose.as_ref().map_or(0.0, |n| n.azimuth_deg);
-            let why = seen.unplaced;
-            let spot = WalkaroundSpot {
-                id: format!("spot-{idx}"),
-                label: spot_label(idx, az),
-                azimuth_deg: az,
-                is_seat: false,
-                lag_ms: 0,
-                lift_levels: 0.0,
-                corr: seen.corr,
-                white: seen.white,
-                black: seen.black,
-                coverage: seen.coverage,
-            };
-            let change = wk
-                .spots
-                .last()
-                .filter(|last| last.white.width > 0 && spot.white.width > 0)
-                .map(|last| detect_spot_change(&last.white, &spot.white));
-            if matches!(change, Some(SpotChange::SameSpot)) {
-                wk.status = "The camera has not moved since the last photo: carry it to the next \
-                             spot first."
-                    .into();
-                return;
-            }
-            let id = spot.id.clone();
-            wk.record_spot(spot);
-            if let Some(SpotChange::Bumped(px)) = change {
-                wk.status = format!(
-                    "The camera only moved about {px:.0} pixels: a little further makes a better \
-                     second view."
-                );
-            }
-            if let Some(why) = why {
-                // The spot is on the map, but it knows nothing of the wall: say why.
-                wk.status = why.says().into();
-                if why != Unplaced::NoPicture {
-                    wk.pending_scan = Some((id, 0));
-                }
-            }
-            save_spots(editor, wk);
+            take_photo(editor, hub, wk);
         }
     });
 }
 
-/// Checks the live camera frame without comparing against an old scan's black photo
-/// (the projector was not told to shine).
-fn check_live_spot(wk: &mut WalkaroundState, live: &Gray) {
-    let mut warnings = Vec::new();
-    let same_spot = wk
+/// Keeps what the camera sees from where it stands as a new spot, or says why it cannot.
+fn take_photo(editor: &Editor, hub: &mut CameraHub, wk: &mut WalkaroundState) {
+    wk.last_check = None;
+    let seen = sample_spot_frames(editor, hub);
+    if seen.white.width == 0 || seen.white.height == 0 || seen.unplaced == Some(Unplaced::NoPicture)
+    {
+        wk.status = Unplaced::NoPicture.says().into();
+        return;
+    }
+    let idx = free_index(wk);
+    let why = seen.unplaced;
+    // Where it stands is read off its map of the wall. A photo with no map does not say.
+    let angle = (seen.coverage > 0.0)
+        .then(|| next_place::stood_at(&seen.corr))
+        .flatten();
+    let spot = WalkaroundSpot {
+        id: format!("spot-{idx}"),
+        label: spot_label(idx),
+        azimuth_deg: angle,
+        is_seat: false,
+        lag_ms: 0,
+        lift_levels: 0.0,
+        corr: seen.corr,
+        white: seen.white,
+        black: seen.black,
+        coverage: seen.coverage,
+    };
+    let change = wk
         .spots
         .last()
-        .filter(|last| last.white.width > 0)
-        .is_some_and(|last| detect_spot_change(&last.white, live) == SpotChange::SameSpot);
-    if same_spot {
-        warnings.push(
-            "The camera has not moved since the last photo: carry it to the next spot first."
-                .into(),
-        );
+        .filter(|last| last.white.width > 0 && spot.white.width > 0)
+        .map(|last| detect_spot_change(&last.white, &spot.white));
+    if matches!(change, Some(SpotChange::SameSpot)) {
+        wk.status = "The camera has not moved since the last photo: carry it to the next spot \
+                     first."
+            .into();
+        return;
     }
-    let check = lumap_vision::walkaround::FramingCheck {
-        good_spot: warnings.is_empty(),
-        lift_levels: 0.0,
-        measured_lag_ms: 0,
-        warnings,
-    };
-    wk.status = if check.good_spot {
-        "Good spot - take the photo.".into()
-    } else {
-        check
-            .warnings
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "Adjust camera spot before scanning.".into())
-    };
-    wk.last_check = Some(check);
+    let id = spot.id.clone();
+    wk.record_spot(spot);
+    if let Some(SpotChange::Bumped(_)) = change {
+        wk.status = "The camera has hardly moved since the last photo. A few steps further \
+                     makes a better second view."
+            .into();
+    }
+    if let Some(why) = why {
+        // The spot is on the map, but it knows nothing of the wall: say why.
+        wk.status = why.says().into();
+        if why != Unplaced::NoPicture {
+            wk.pending_scan = Some((id, 0));
+        }
+    }
+    save_spots(editor, wk);
 }
 
-/// Where a show's walkaround spots are kept: beside its scans.
+/// Where a show's walkaround spots are kept: beside its scans, or where its file names them.
 fn spots_folder(editor: &Editor) -> std::path::PathBuf {
-    walkaround_store::folder(&editor.scan_root())
+    editor.walkaround_dir()
 }
 
 /// Saves the spots with the show's scans; says so when that fails. An unsaved show keeps them
@@ -441,7 +501,7 @@ fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Acti
     });
 }
 
-fn spot_label(idx: usize, _az: f32) -> String {
+fn spot_label(idx: usize) -> String {
     format!("Spot {idx}")
 }
 
@@ -450,38 +510,38 @@ fn check_result(ui: &mut egui::Ui, wk: &WalkaroundState) {
     let Some(chk) = &wk.last_check else {
         return;
     };
-    let (icon, col, head) = if chk.good_spot {
-        (
-            crate::theme::icons::Icon::Check,
-            crate::theme::SIGNAL,
-            "Good spot - take the photo",
-        )
+    let (icon, col) = if chk.verdict == Verdict::Good {
+        (crate::theme::icons::Icon::Check, crate::theme::SIGNAL)
     } else {
-        (
-            crate::theme::icons::Icon::Warning,
-            crate::theme::WARNING,
-            "Not great here - see below",
-        )
+        (crate::theme::icons::Icon::Warning, crate::theme::WARNING)
     };
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
         crate::theme::icons::paint_icon(ui.painter(), rect, icon, col);
-        ui.colored_label(col, head);
+        ui.colored_label(col, chk.head());
     });
-    for w in &chk.warnings {
-        ui.add(egui::Label::new(RichText::new(w).weak().small()).wrap());
+    for line in &chk.lines {
+        ui.add(egui::Label::new(RichText::new(line).small()).wrap());
     }
+    ui.add(
+        egui::Label::new(
+            RichText::new("That was measured where the camera stood. Test again after moving it.")
+                .weak()
+                .small(),
+        )
+        .wrap(),
+    );
 }
 
 /// Where to stand next, and why.
 fn next_step(ui: &mut egui::Ui, wk: &WalkaroundState) {
     if let Some(next) = &wk.next_pose {
-        ui.add(
-            egui::Label::new(
-                RichText::new(format!("Next: {}", next.label)).color(crate::theme::SIGNAL),
-            )
-            .wrap(),
-        );
+        let head = if next.needed {
+            RichText::new(format!("Next: {}.", next.label)).color(crate::theme::SIGNAL)
+        } else {
+            RichText::new(format!("{}.", next.label))
+        };
+        ui.add(egui::Label::new(head).wrap());
         ui.add(egui::Label::new(RichText::new(&next.reason).weak().small()).wrap());
     } else if wk.spots.is_empty() {
         ui.add(
@@ -512,14 +572,7 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
             )
             .changed()
         {
-            wk.toggle_seat(&last_id, is_seat);
-            if is_seat {
-                if let Some(spot) = wk.spots.iter().find(|s| s.id == last_id) {
-                    editor.upsert_viewpoint(viewpoint_from_walkaround_spot(spot));
-                }
-            } else {
-                editor.remove_viewpoint(&last_id);
-            }
+            set_seat(editor, wk, &last_id, is_seat);
         }
         let first_seat = wk.spots.iter().find(|s| s.is_seat).map(|s| s.id.clone());
         let fly = crate::theme::named(
@@ -530,7 +583,11 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
         );
         if fly.clicked() {
             if let Some(seat_id) = first_seat {
-                wk.preview.fly_to_seat(&seat_id, &wk.spots);
+                if !wk.preview.fly_to_seat(&seat_id, &wk.spots) {
+                    wk.status = "lumap does not know where this seat is yet. Scan the wall from \
+                                 there first."
+                        .into();
+                }
             }
         }
         if crate::theme::named(
@@ -543,6 +600,28 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
             wk.preview.step_turntable(30.0);
         }
     });
+    if !wk.spots.iter().any(|s| s.is_seat)
+        && missing::fix_unless(ui, missing::in_show(editor), MARK_SEAT, "view from it")
+    {
+        set_seat(editor, wk, &last_id, true);
+    }
+}
+
+/// The step "View from seat" waits for.
+const MARK_SEAT: (&str, &str, &str) = (
+    "No spot is your seat yet.",
+    "Mark the last spot as a seat",
+    "Ticks I watch from here for the photo you took last. Untick it to take it back.",
+);
+
+/// Makes spot `id` a seat, or no longer one, here and in the show.
+fn set_seat(editor: &mut Editor, wk: &mut WalkaroundState, id: &str, is_seat: bool) {
+    wk.toggle_seat(id, is_seat);
+    if !is_seat {
+        editor.remove_viewpoint(id);
+    } else if let Some(spot) = wk.spots.iter().find(|s| s.id == id) {
+        editor.upsert_viewpoint(viewpoint_from_walkaround_spot(spot));
+    }
 }
 
 /// How a legend entry is drawn.
@@ -646,7 +725,8 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
     }
 
     // Photo spots and seats; the newest photo wears a ring so "where I just stood" is clear.
-    let newest = wk.preview.frustums.len().saturating_sub(1);
+    let placed = wk.spots.last().is_some_and(|s| s.azimuth_deg.is_some());
+    let newest = (wk.preview.frustums.len().checked_sub(1)).filter(|_| placed);
     for (i, (_, pos, _, is_seat)) in wk.preview.frustums.iter().enumerate() {
         let p = to_px(*pos);
         let col = if *is_seat {
@@ -656,7 +736,7 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         };
         painter.circle_filled(p, 4.5, col);
         painter.line_segment([p, to_px([0.0, 0.0, 0.0])], Stroke::new(1.0, col));
-        if i == newest {
+        if newest == Some(i) {
             painter.circle_stroke(p, 7.5, Stroke::new(1.5, crate::theme::TEXT));
         }
     }
@@ -719,7 +799,7 @@ fn viewpoint_from_walkaround_spot(
         white_ref: None,
         black_ref: None,
         camera_id: None,
-        azimuth_deg: Some(spot.azimuth_deg),
+        azimuth_deg: spot.azimuth_deg,
     }
 }
 
@@ -791,8 +871,8 @@ mod tests {
         for (n, azimuth) in [(1, 0.0), (2, 35.0)] {
             wk.record_spot(WalkaroundSpot {
                 id: format!("spot-{n}"),
-                label: spot_label(n, azimuth),
-                azimuth_deg: azimuth,
+                label: spot_label(n),
+                azimuth_deg: Some(azimuth),
                 is_seat: false,
                 lag_ms: 0,
                 lift_levels: 60.0,

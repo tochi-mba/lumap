@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
 Sitemap: https://tochi-mba.github.io/lumap/sitemap.xml
+Sitemap: https://tochi-mba.github.io/lumap/shelf/sitemap.xml

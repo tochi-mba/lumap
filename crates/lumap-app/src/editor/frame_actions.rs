@@ -5,6 +5,7 @@ use super::{panels, Editor, LumapApp, Pending};
 use eframe::egui;
 use lumap_core::project::Project;
 use lumap_core::words::count;
+use lumap_session::state::dropped::{Place, Several};
 use std::time::Instant;
 
 impl LumapApp {
@@ -35,10 +36,14 @@ impl LumapApp {
     /// Runs the actions the panels asked for (they cannot borrow the app themselves).
     #[allow(clippy::too_many_lines)]
     pub(super) fn run_actions(&mut self, actions: panels::Actions, ctx: &egui::Context) {
+        let actions = self.missing_step(actions, ctx);
         self.run_preference_actions(&actions);
         self.run_camera_actions(&actions);
         self.run_lab_check_actions(&actions, Instant::now());
         self.run_wall_sim_actions(&actions);
+        if actions.party {
+            self.ask_party();
+        }
         if actions.save {
             self.save();
         }
@@ -54,11 +59,18 @@ impl LumapApp {
         if actions.new_keep_outputs {
             self.request(Pending::NewKeepOutputs);
         }
+        if actions.first_light {
+            self.request(Pending::FirstLight);
+        }
         if actions.new_for_displays {
             self.request(Pending::NewForDisplays);
         }
         if let Some(path) = actions.open_path {
-            self.request(Pending::Open(path));
+            self.request(if actions.continue_last_night {
+                Pending::ContinueLastNight(path)
+            } else {
+                Pending::Open(path)
+            });
         }
         if actions.add_media {
             self.add_media_dialog();
@@ -68,10 +80,14 @@ impl LumapApp {
                 move |dialogs| dialogs.pick_folder(),
                 move |app, answer| {
                     if let Some(dir) = answer {
-                        app.editor.add_files(&[dir]);
+                        app.editor
+                            .put_files(&[dir], &Place::Selected, Several::OneAfterAnother);
                     }
                 },
             );
+        }
+        if actions.paste {
+            self.paste();
         }
         if actions.add_songs {
             self.choose(
@@ -99,13 +115,7 @@ impl LumapApp {
                 },
                 move |app, picked| {
                     if let Some(p) = picked {
-                        let rel = app.editor.relative_path(&p);
-                        app.editor.edit_source(&sid, |k| match k {
-                            lumap_core::project::SourceKind::Image { path }
-                            | lumap_core::project::SourceKind::Video { path, .. }
-                            | lumap_core::project::SourceKind::Sequence { path, .. } => *path = rel,
-                            _ => {}
-                        });
+                        app.editor.relink(&sid, &p);
                     }
                 },
             );
@@ -252,6 +262,7 @@ impl LumapApp {
             match self.editor.set_remote_port(port) {
                 Ok(()) => {
                     self.panels.error = None;
+                    self.editor.party_leaves_the_remote();
                     self.settings.remote_port = port;
                     self.settings.save();
                 }
@@ -387,6 +398,15 @@ impl LumapApp {
             self.panels.ask_delete_room = rooms.iter().find(|m| m.slug == slug).cloned();
         }
         self.run_room_library_actions(actions.delete_room, actions.bring_back_room);
+        if let Some(what) = actions.unused_scans {
+            self.run_unused_scans(what);
+        }
+        if let Some(what) = actions.versions {
+            self.run_versions(what, ctx);
+        }
+        if let Some(answer) = actions.newer_file {
+            self.answer_newer_file(answer);
+        }
         if actions.rescan_displays {
             self.rescan_displays = true;
             self.editor.status = "Rescanning displays…".into();
@@ -457,7 +477,7 @@ impl LumapApp {
             }
         }
         if actions.open_placed_outputs {
-            self.open_placed_output_windows();
+            open_placed_outputs(&mut self.editor, &self.monitors);
         }
         if actions.toggle_projectors {
             self.toggle_projector_outputs();
@@ -469,7 +489,7 @@ impl LumapApp {
             self.editor.extra_selected.clear();
             self.editor.start_builtin_game();
             if self.editor.open_outputs.is_empty() {
-                self.open_placed_output_windows();
+                open_placed_outputs(&mut self.editor, &self.monitors);
             }
             if self.editor.open_outputs.is_empty() {
                 self.wall_sim.open = true;
@@ -479,7 +499,7 @@ impl LumapApp {
                         .into();
             }
         }
-        if actions.quick_open_ambient {
+        if actions.quick_open_ambient || panels::steps::ambient::notices::take_ask(ctx) {
             self.panels.home = false;
             self.panels.workspace = panels::shell::Workspace::Ambient;
             self.editor.selection = super::Selection::None;
@@ -522,7 +542,7 @@ impl LumapApp {
             self.editor.apply_ambient_preset(preset);
             // Live, the projector windows are already the show's.
             if self.editor.open_outputs.is_empty() && !self.editor.show_mode {
-                self.open_placed_output_windows();
+                open_placed_outputs(&mut self.editor, &self.monitors);
             }
         }
         self.run_try_out(actions.try_effect);
@@ -610,7 +630,9 @@ impl LumapApp {
             self.run_playlist_action(playlist_action, Instant::now());
         }
         if actions.new_blank {
-            if self.editor.dirty {
+            // The show that waits behind a party is the one that goes.
+            self.end_the_party();
+            if self.editor.dirty || self.party.asks() {
                 self.panels.leave_home_after_pending = true;
                 self.request(Pending::New);
             } else {
@@ -713,6 +735,9 @@ impl LumapApp {
             self.live.closing = Some(now);
             self.editor.status = "Finishing the recording, then closing.".into();
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
+        if self.party_holds_the_close(ctx) {
             return;
         }
         self.editor.write_kept(f64::INFINITY);
@@ -865,12 +890,14 @@ impl LumapApp {
     }
 }
 
+/// Opens the window of every projector that is on and has a display. Returns how many.
 pub(super) fn open_placed_outputs(editor: &mut Editor, monitors: &[super::MonitorInfo]) -> usize {
+    editor.settle_displays(monitors, Instant::now());
     let ids: Vec<String> = editor
         .project
         .outputs
         .iter()
-        .filter(|o| o.enabled && super::displays::placed_on(o, monitors).is_some())
+        .filter(|o| o.enabled && lumap_session::displays::has_a_display(o, monitors))
         .map(|o| o.id.clone())
         .collect();
     for id in &ids {

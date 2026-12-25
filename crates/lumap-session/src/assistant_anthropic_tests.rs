@@ -81,7 +81,7 @@ fn request_threads_tool_results_and_sets_current_model_options() {
         effort: Effort::XHigh,
         ..LoopConfig::default()
     };
-    assert_eq!(config.model, "claude-opus-5-5");
+    assert_eq!(config.model, "claude-opus-5-6");
     let turn = ModelTurn {
         text: "Looking".into(),
         tool_calls: vec![ToolCall {
@@ -100,7 +100,7 @@ fn request_threads_tool_results_and_sets_current_model_options() {
     ];
     let tools = vec![json!({"name": "lumap_query", "input_schema": {"type": "object"}})];
     let body = build_request("sys", &config, &messages, &tools);
-    assert_eq!(body["model"], "claude-opus-5-5");
+    assert_eq!(body["model"], "claude-opus-5-6");
     assert_eq!(body["stream"], true);
     assert_eq!(body["thinking"]["type"], "adaptive");
     assert_eq!(body["output_config"]["effort"], "xhigh");
@@ -186,7 +186,7 @@ fn agent_loop_runs_over_the_streaming_client() {
 }
 
 #[test]
-fn cached_input_is_billed_at_one_twentieth_and_guide_prices_match() {
+fn cached_input_is_billed_at_the_models_cache_price_and_guide_prices_match() {
     use crate::assistant_loop::estimate_cost_usd_detailed;
     // Guide: 5,000 in + 200 out = $0.0006 on Haiku 5.5, $0.024 on Opus 5.5.
     let haiku = estimate_cost_usd_detailed("claude-haiku-5-5", 5_000, 0, 0, 200);
@@ -226,8 +226,9 @@ fn cached_input_is_billed_at_one_twentieth_and_guide_prices_match() {
         turn.cache_read_input_tokens,
         turn.output_tokens,
     );
-    // 1000*0.10 + 2000*0.125 + 100000*0.005 + 100*0.50 = 100 + 250 + 500 + 50 = 900 -> $0.0009.
-    assert!((cost - 0.0009).abs() < 1e-9, "cost={cost}");
+    // Haiku 5.5 reads its cache at $0.01 a million (0.1x):
+    // 1000*0.10 + 2000*0.125 + 100000*0.01 + 100*0.50 = 100 + 250 + 1000 + 50 = 1400 -> $0.0014.
+    assert!((cost - 0.0014).abs() < 1e-9, "cost={cost}");
 }
 
 #[test]
@@ -242,4 +243,33 @@ fn resolve_api_key_prefers_stored_key_and_test_transport_works() {
     let req: Value = serde_json::from_str(&fake.bodies[0].0).unwrap();
     assert_eq!(req["model"], COMPANION_MODEL);
     assert_eq!(req["max_tokens"], 16);
+}
+
+#[test]
+fn fallbacks_cover_the_current_models_newest_first() {
+    assert_eq!(
+        FALLBACK_MODELS,
+        [
+            "fable-5-2",
+            "opus-5-6",
+            "sonnet-5-6",
+            "fable-5-1",
+            "opus-5-5",
+            "sonnet-5-5",
+            "opus-5"
+        ]
+    );
+    for model in [
+        "claude-fable-5-2",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-opus-5-5",
+    ] {
+        assert!(supports_fallbacks(model), "{model}");
+    }
+    assert!(supports_fallbacks(DEFAULT_MODEL));
+    // Haiku has no server-side fallback, and older models do not take the parameter.
+    for model in ["claude-haiku-5-5", "claude-sonnet-5", "claude-opus-4-8"] {
+        assert!(!supports_fallbacks(model), "{model}");
+    }
 }

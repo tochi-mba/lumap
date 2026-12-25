@@ -40,6 +40,7 @@ pub fn variant_name(cmd: &Command) -> &'static str {
         Command::DispatchNotification { .. } => "dispatch_notification",
         Command::SelectSurface { .. } => "select_surface",
         Command::AddSurface { .. } => "add_surface",
+        Command::MapRoom { .. } => "map_room",
         Command::RenameSurface { .. } => "rename_surface",
         Command::SetSurfaceNicknames { .. } => "set_surface_nicknames",
         Command::AmbientAddPiece { .. } => "ambient_add_piece",
@@ -130,6 +131,10 @@ pub fn command_examples() -> Vec<Command> {
         },
         Command::SelectSurface { id: s() },
         Command::AddSurface { output: s() },
+        Command::MapRoom {
+            projector: None,
+            leave_out: Vec::new(),
+        },
         Command::RenameSurface { old: s(), new: s() },
         Command::SetSurfaceNicknames {
             surface: s(),

@@ -7,18 +7,27 @@
 
 use super::CommandBus;
 use crate::assistant_undo::revert_value;
+use crate::state::companion_rights::Verdict;
 use crate::state::companion_tell::TellFrom;
+use crate::state::copilot_card::YesFrom;
 use crate::state::Editor;
-use lumap_core::command::{Actor, Command, CommandEnvelope, CommandOutcome};
+use lumap_core::command::{Actor, Command, CommandEnvelope, CommandMeta, CommandOutcome};
 use lumap_core::companion::ambient::piece_in_words;
 use lumap_core::companion::rights::{
     command_right_with, CompanionAsker, CompanionRight, RightContext,
 };
 use lumap_core::companion::{CompanionCard, CompanionMood};
+use lumap_core::params::ParamAddress;
 use lumap_core::project::Project;
 use lumap_core::undo::{evening_key, format_local_hm};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+/// How many of tonight's lines keep what undoing them needs; older ones are let go.
+pub const TONIGHT_UNDOABLE: usize = 200;
+
+/// How many of tonight's lines are listed at all; older ones are dropped from the list.
+pub const TONIGHT_LINES: usize = 1_000;
 
 /// How a single companion change from tonight is reversed without rolling back owner edits.
 #[derive(Debug, Clone)]
@@ -56,6 +65,10 @@ pub enum TonightRevert {
         /// Whether quiet mode was already active before this command.
         before_quiet: bool,
     },
+    /// Nothing is kept to reverse this step: it was already undone, or it is older than the
+    /// newest `TONIGHT_UNDOABLE` lines and its copies of the show were let go to keep memory
+    /// bounded. Undo never touches it, so it can never undo the wrong thing.
+    LetGo,
 }
 
 /// One action the companion performed this evening, shown in *Undo what it did tonight*.
@@ -91,6 +104,12 @@ impl TonightEntry {
     pub fn in_words(&self) -> String {
         format!("{}, {}, {}", self.summary, self.time_hm, self.asked_by)
     }
+
+    /// True when this line is still listed but too old to undo (see [`TonightRevert::LetGo`]).
+    #[must_use]
+    pub fn too_old(&self) -> bool {
+        !self.undone && matches!(self.revert, TonightRevert::LetGo)
+    }
 }
 
 /// Summary returned by [`Editor::undo_what_companion_did_tonight`].
@@ -102,6 +121,20 @@ pub struct TonightUndoReport {
     pub kept: Vec<String>,
     /// Plain-English status line describing what happened.
     pub message: String,
+    /// Lines from this evening left alone because they are too old to undo here.
+    #[serde(default)]
+    pub too_old: usize,
+}
+
+fn too_old_note(too_old: usize) -> String {
+    if too_old == 0 {
+        String::new()
+    } else {
+        format!(
+            " Left {} alone: too old to undo.",
+            lumap_core::words::count(too_old, "older line")
+        )
+    }
 }
 
 /// Snapshot of companion runtime values captured before executing a bus command.
@@ -110,6 +143,14 @@ pub(super) struct RuntimeSnap {
     pub(super) mood: CompanionMood,
     pub(super) card: Option<CompanionCard>,
     pub(super) quiet: bool,
+}
+
+/// What a companion command needs from before it ran to be undone tonight: a copy of the
+/// whole show, the undo history's length and the companion's own runtime values.
+pub(super) struct CompanionBefore {
+    project: Arc<Project>,
+    undo_len: usize,
+    snap: RuntimeSnap,
 }
 
 pub(super) fn capitalize_first(s: &str) -> String {
@@ -168,22 +209,51 @@ pub fn friendly_kept_name(path: &str, project: &Project) -> String {
 }
 
 impl CommandBus {
-    /// Grants one-shot owner approval for `command_id` on the next `Actor::Companion` dispatch.
-    pub(super) fn grant_approval_once(&mut self, command_id: &str) {
-        self.approved_once = Some(command_id.to_string());
+    /// Grants one-shot owner approval for `command_id` on the next `Actor::Companion` dispatch,
+    /// with where the yes was given.
+    pub(super) fn grant_approval_once(&mut self, command_id: &str, from: YesFrom) {
+        self.approved_once = Some((command_id.to_string(), from));
+    }
+
+    /// Where the waiting yes for `command_id` was given, if one is waiting.
+    pub(super) fn approval_for(&self, command_id: &str) -> Option<YesFrom> {
+        self.approved_once
+            .as_ref()
+            .filter(|(id, _)| id == command_id)
+            .map(|(_, from)| *from)
     }
 
     pub(super) fn consume_approval(&mut self, command_id: &str) -> bool {
-        if self.approved_once.as_deref() == Some(command_id) {
+        if self.approval_for(command_id).is_some() {
             self.approved_once = None;
             return true;
         }
         false
     }
 
+    /// Adds a line, keeping the list to this one evening and its memory bounded: other evenings'
+    /// lines are dropped (undo only ever reaches the current evening), undone lines and lines
+    /// older than the newest `TONIGHT_UNDOABLE` let go of their copies of the show, and only
+    /// the newest `TONIGHT_LINES` are kept at all.
     pub(super) fn push_tonight(&mut self, entry: TonightEntry) -> u64 {
         let id = entry.id;
+        let evening = entry.evening;
+        self.tonight.retain(|e| e.evening == evening);
         self.tonight.push(entry);
+        let mut undoable = 0usize;
+        for e in self.tonight.iter_mut().rev() {
+            if matches!(e.revert, TonightRevert::LetGo) {
+                continue;
+            }
+            if !e.undone && undoable < TONIGHT_UNDOABLE {
+                undoable += 1;
+                continue;
+            }
+            e.revert = TonightRevert::LetGo;
+            e.ticked = false;
+        }
+        let extra = self.tonight.len().saturating_sub(TONIGHT_LINES);
+        self.tonight.drain(..extra);
         id
     }
 
@@ -218,20 +288,49 @@ impl Editor {
         evening_key(self.current_local_unix_secs())
     }
 
-    /// Dispatches a command after the owner explicitly confirmed an `AsksFirst` prompt.
+    /// Dispatches a command after the owner explicitly confirmed an `AsksFirst` prompt, the yes
+    /// given `from` the computer or elsewhere (only a yes at the computer opens lumap's own
+    /// controls to the companion: `scope_allows`).
     pub fn dispatch_approved(
         &mut self,
         env: CommandEnvelope,
         now: f64,
+        from: YesFrom,
     ) -> Result<CommandOutcome, String> {
         let id = env.command.meta().id.to_string();
-        self.bus.grant_approval_once(&id);
+        self.bus.grant_approval_once(&id, from);
         let res = self.dispatch(env, now);
         self.bus.approved_once = None;
         res
     }
 
-    pub(super) fn companion_right_context(&self, cmd: &Command) -> RightContext {
+    /// Whether `env`'s actor may invoke a command of `meta`'s scope. Beyond
+    /// [`Actor::allows_scope`], which never lets the companion use lumap's own controls, a
+    /// companion command the rights table asks first about passes for that one command only:
+    /// when the owner's yes for it, given at the computer, is waiting
+    /// ([`Self::dispatch_approved`], taken once by the rights check that follows), or when it is
+    /// only tried (a dry run, which changes nothing, so its question can be shown). A yes from a
+    /// phone or a voice never opens one of lumap's own controls; a guest's phone never passes;
+    /// a never stays a never.
+    pub(super) fn scope_allows(&self, env: &CommandEnvelope, meta: &CommandMeta) -> bool {
+        if env.actor.allows_scope(meta.auth_scope) {
+            return true;
+        }
+        let Actor::Companion(asker) = env.actor else {
+            return false;
+        };
+        if asker.is_guest() {
+            return false;
+        }
+        let ctx = self.companion_right_context(&env.command);
+        command_right_with(&env.command, &ctx) == CompanionRight::AsksFirst
+            && (env.dry_run || self.bus.approval_for(meta.id) == Some(YesFrom::Computer))
+    }
+
+    /// The room signals the rights table needs for `cmd`. A bus command runs on this computer
+    /// and costs nothing, so `estimated_cost_cents` is 0 here; what spends money (a Claude run)
+    /// is weighed where it starts (`Editor::companion_may_spend`).
+    pub(crate) fn companion_right_context(&self, cmd: &Command) -> RightContext {
         let target_is_person = match cmd {
             Command::SetParam { address, .. } => {
                 let low = address.to_ascii_lowercase();
@@ -239,8 +338,17 @@ impl Editor {
             }
             _ => false,
         };
+        // A sound change is judged against the value its own address holds now, never another
+        // one's: the ambient sound level says nothing about how loud the music is.
+        let level_now = match cmd {
+            Command::SetParam { address, .. } => ParamAddress::parse(address.trim())
+                .ok()
+                .and_then(|a| self.project.get_param(&a))
+                .and_then(|v| v.as_f64()),
+            _ => None,
+        };
         RightContext {
-            current_sound_level: Some(self.project.ambient.sound_level),
+            level_now,
             target_is_person,
             estimated_cost_cents: 0,
         }
@@ -258,46 +366,40 @@ impl Editor {
         };
         let ctx = self.companion_right_context(&env.command);
         let right = command_right_with(&env.command, &ctx);
-        match right {
-            CompanionRight::Never => Err(format!("The companion is never allowed to {meta_says}.")),
-            CompanionRight::AsksFirst => {
-                if asker.is_guest() {
-                    return Err(format!(
-                        "Guests may only ask for everyday room and companion changes, not to {meta_says}."
-                    ));
-                }
-                if env.dry_run || self.bus.consume_approval(meta_id) {
-                    Ok(())
-                } else {
-                    Err(format!("Needs your OK first: {meta_says}."))
-                }
-            }
-            CompanionRight::DoesIt => {
-                if asker.is_guest() {
-                    let guest_id = env.batch_id.as_deref().unwrap_or("guest");
-                    let gate = if env.dry_run {
-                        self.bus.guest_cooldown.check(guest_id, now)
-                    } else {
-                        self.bus.guest_cooldown.check_and_record(guest_id, now)
-                    };
-                    if let Err(wait) = gate {
-                        return Err(format!(
-                            "Guests may ask for one change every 20 seconds (wait {:.0} s).",
-                            wait.ceil()
-                        ));
-                    }
-                }
-                Ok(())
-            }
+        // Approval is only taken (consumed) for a command that needs it.
+        let approved = right == CompanionRight::AsksFirst
+            && !env.dry_run
+            && !asker.is_guest()
+            && self.bus.consume_approval(meta_id);
+        match self.companion_verdict(
+            asker,
+            env.batch_id.as_deref(),
+            right,
+            meta_says,
+            now,
+            approved,
+            env.dry_run,
+            true,
+        ) {
+            Verdict::Go => Ok(()),
+            Verdict::NeedsYes => Err(format!("Needs your OK first: {meta_says}.")),
+            Verdict::Refused(why) => Err(why),
         }
     }
 
-    pub(super) fn capture_runtime_snap(&self) -> RuntimeSnap {
-        RuntimeSnap {
-            target: self.companion.target,
-            mood: self.companion.mood,
-            card: self.companion.card.clone(),
-            quiet: self.companion.tell.is_quiet(),
+    /// Copies what a companion command will need to be undone tonight, counting the copy of
+    /// the show (`CommandBus::show_copies`).
+    pub(super) fn companion_before(&mut self) -> CompanionBefore {
+        self.bus.show_copies = self.bus.show_copies.saturating_add(1);
+        CompanionBefore {
+            project: Arc::new(self.project.clone()),
+            undo_len: self.history.undo_len(),
+            snap: RuntimeSnap {
+                target: self.companion.target,
+                mood: self.companion.mood,
+                card: self.companion.card.clone(),
+                quiet: self.companion.tell.is_quiet(),
+            },
         }
     }
 
@@ -307,13 +409,18 @@ impl Editor {
         env: &CommandEnvelope,
         meta_says: &str,
         out_msg: Option<&str>,
-        before_proj: Arc<Project>,
-        before_undo_len: usize,
-        snap: RuntimeSnap,
+        before: CompanionBefore,
     ) {
         let Actor::Companion(asker) = env.actor else {
             return;
         };
+        // Going live is never the companion's (the rights table), so a try that going live puts
+        // back (`rule_tries.rs`) is never recorded here as its doing.
+        let CompanionBefore {
+            project: before_proj,
+            undo_len: before_undo_len,
+            snap,
+        } = before;
         let summary = match &env.command {
             Command::AmbientAddPiece { .. }
             | Command::AmbientRemovePiece { .. }
@@ -324,7 +431,9 @@ impl Editor {
             }
             _ => capitalize_first(meta_says),
         };
-        let revert = if self.project != *before_proj || self.history.undo_len() > before_undo_len {
+        // The undo history is asked first: it is cheap, and the whole show is compared only
+        // when it says nothing.
+        let revert = if self.history.undo_len() > before_undo_len || self.project != *before_proj {
             TonightRevert::Project {
                 before: before_proj,
                 after: Arc::new(self.project.clone()),
@@ -444,7 +553,9 @@ impl Editor {
             cmd.revert(&mut before);
             let mut after = self.project.clone();
             cmd.apply(&mut after);
-            let asker = asker_from_tell_from(turn.from);
+            let asker = turn
+                .asker
+                .unwrap_or_else(|| asker_from_tell_from(turn.from));
             let summary = capitalize_first(
                 turn.undo_label
                     .as_deref()
@@ -492,7 +603,7 @@ impl Editor {
             .bus
             .tonight
             .iter_mut()
-            .find(|e| e.id == id && !e.undone)
+            .find(|e| e.id == id && !e.undone && !e.too_old())
         {
             e.ticked = ticked;
         }
@@ -528,21 +639,32 @@ impl Editor {
                 reverted: 0,
                 kept: Vec::new(),
                 message: msg,
+                too_old: 0,
             };
         }
+        let too_old = self
+            .bus
+            .tonight
+            .iter()
+            .filter(|e| e.evening == evening && e.too_old())
+            .count();
         let target_indices: Vec<usize> = self
             .bus
             .tonight
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.evening == evening && e.ticked && !e.undone)
+            .filter(|(_, e)| e.evening == evening && e.ticked && !e.undone && !e.too_old())
             .map(|(i, _)| i)
             .collect();
         if target_indices.is_empty() {
             return TonightUndoReport {
                 reverted: 0,
                 kept: Vec::new(),
-                message: "Nothing ticked to undo from tonight.".into(),
+                message: format!(
+                    "Nothing ticked to undo from tonight.{}",
+                    too_old_note(too_old)
+                ),
+                too_old,
             };
         }
 
@@ -555,6 +677,7 @@ impl Editor {
                     reverted: 0,
                     kept: Vec::new(),
                     message: msg,
+                    too_old,
                 };
             }
         };
@@ -641,6 +764,8 @@ impl Editor {
                     }
                     true
                 }
+                // Filtered out above; never marked undone, since nothing was reversed.
+                TonightRevert::LetGo => continue 'entries,
             };
 
             if step_reverted {
@@ -682,6 +807,7 @@ impl Editor {
                         reverted: 0,
                         kept: kept_all,
                         message: msg,
+                        too_old,
                     };
                 }
             }
@@ -689,7 +815,7 @@ impl Editor {
 
         kept_all.sort();
         kept_all.dedup();
-        let message = if kept_all.is_empty() {
+        let mut message = if kept_all.is_empty() {
             format!(
                 "Undid {}.",
                 lumap_core::words::count(reverted, "companion change")
@@ -706,12 +832,14 @@ impl Editor {
                 kept_all.join(", ")
             )
         };
+        message.push_str(&too_old_note(too_old));
         self.status.clone_from(&message);
         self.remote_dirty = true;
         TonightUndoReport {
             reverted,
             kept: kept_all,
             message,
+            too_old,
         }
     }
 }

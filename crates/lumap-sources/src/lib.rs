@@ -20,11 +20,14 @@ pub mod companion_rig;
 pub mod content_thread;
 pub mod game_sfx;
 pub mod generator;
+pub mod glyphs;
 pub mod illusion;
 pub mod instep;
 pub mod jukebox;
 pub mod last_light_src;
+pub mod light_shapes;
 pub mod live_input;
+pub mod local_path;
 pub mod notice_glow;
 pub mod now_playing;
 pub mod overlay;
@@ -35,11 +38,14 @@ mod pool;
 mod pulse;
 pub use pulse::AudioPulse;
 pub use song_lock::SongPlace;
+mod hour;
+pub use hour::ShowHour;
 pub mod record;
 pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
 pub mod sequence;
+pub mod sequence_late;
 pub mod showcase;
 pub mod showmaker;
 pub mod solid_soft;
@@ -48,9 +54,14 @@ pub mod soundscape;
 pub mod spatial_menu;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
+mod late;
+mod mend;
 pub mod status;
+pub mod still;
 pub mod style_pack;
+pub use late::Hold;
 pub mod timepiece;
+mod turns_src;
 pub mod video;
 pub mod voice;
 pub mod widget;
@@ -182,17 +193,19 @@ impl Frame {
         }
     }
 
-    /// Pixel at integer coordinates, clamped to the edge.
+    /// Pixel at integer coordinates, clamped to the edge. Transparent black for a frame with
+    /// no pixels or whose buffer is shorter than its size says, never a panic.
     pub fn pixel(&self, x: i64, y: i64) -> [u8; 4] {
+        if self.width == 0 || self.height == 0 {
+            return [0; 4];
+        }
         let x = x.clamp(0, i64::from(self.width) - 1) as usize;
         let y = y.clamp(0, i64::from(self.height) - 1) as usize;
         let i = (y * self.width as usize + x) * 4;
-        [
-            self.rgba[i],
-            self.rgba[i + 1],
-            self.rgba[i + 2],
-            self.rgba[i + 3],
-        ]
+        match self.rgba.get(i..i + 4) {
+            Some(p) => [p[0], p[1], p[2], p[3]],
+            None => [0; 4],
+        }
     }
 
     /// Bilinear sample at normalised `(u, v)`, clamped to the edge, returning `[0,1]` floats.
@@ -222,9 +235,10 @@ impl Frame {
         self.rgba.len() == (self.width as usize) * (self.height as usize) * 4
     }
 
-    /// Loads a PNG or JPEG from disk, applying EXIF orientation.
+    /// Loads a photo (PNG or JPEG) from disk, upright by its EXIF orientation and no longer
+    /// than [`sequence::PHOTO_LONG_SIDE`] on its longest side (see [`sequence::load_photo`]).
     pub fn load(path: &Path) -> Result<Self, SourceError> {
-        sequence::load_oriented_frame(path)
+        sequence::load_photo(path)
     }
 }
 
@@ -243,6 +257,19 @@ pub enum SourceError {
     /// A song could not be probed or decoded.
     #[error("cannot use the song {0}: {1}")]
     Audio(PathBuf, String),
+    /// The show names, for a source, a path that is not a file on this computer (a web
+    /// address, a network share or a device), so it was not opened (see [`local_path`]).
+    #[error(
+        "The show asks \"{id}\" to play \"{path}\", which is {what}, so lumap did not open it."
+    )]
+    NotLocal {
+        /// The source's id.
+        id: String,
+        /// The path as the show wrote it.
+        path: String,
+        /// What the path is instead of a local file.
+        what: &'static str,
+    },
 }
 
 /// Anything that can produce frames over time.
@@ -268,6 +295,13 @@ pub trait FrameSource: Send {
     fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
         false
     }
+    /// Told the place it is shown in: its shape and how many projector pixels it is worth (see
+    /// [`shown_place`]). A widget or clock draws its picture at that shape and as sharp; any
+    /// other source hears its shape alone, through
+    /// [`set_shown_aspect`](Self::set_shown_aspect). True when that changes the picture.
+    fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
+        self.set_shown_aspect(place.map(|p| p.aspect))
+    }
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
@@ -279,6 +313,16 @@ pub trait FrameSource: Send {
     /// A generator with `beats_per_cycle` takes its place from it; every other source ignores
     /// it.
     fn set_song_place(&mut self, _place: Option<SongPlace>) {}
+    /// Told what time it is in the show (`None` while nothing has said: a render, a
+    /// preview). A look that knows the hour draws for it; every other source ignores it.
+    fn set_hour(&mut self, _hour: Option<ShowHour>) {}
+    /// Told what Last Light reads of the room: how long nobody has been seen and the scan
+    /// each Last Light source is shown on (see [`last_light_src::LastLightRoom`]). Last Light
+    /// draws from it; every other source ignores it.
+    fn set_last_light_room(&mut self, _room: &Arc<last_light_src::LastLightRoom>) {}
+    /// Told what the lights read of the room: the evening's warmth and reduced motion (see
+    /// [`light_shapes::LightRoom`]). A light draws from it; every other source ignores it.
+    fn set_light_room(&mut self, _room: light_shapes::LightRoom) {}
     /// How loud the computer's own sound output is (`0..=1`) as the operating system meters
     /// it, for a source that already reads that meter (the Now Playing widget) while it is
     /// being drawn; `None` for every other source and while it rests. It lets music played
@@ -340,6 +384,8 @@ pub enum Standby {
     Starting,
     /// It would not open, or it stopped, and is tried again by itself. The message says why.
     Retrying(String),
+    /// It is at an address nobody at this computer has said yes to, so it is not called.
+    WaitingForYou,
 }
 
 /// A source that always returns the same frame.
@@ -366,13 +412,13 @@ impl FrameSource for StaticSource {
 }
 
 /// Resolves a project-relative path.
+///
+/// A path that is not a file on this computer (a web address, a network share, a device; see
+/// [`local_path::remote`]) resolves to [`local_path::REFUSED`] in `base_dir`, a file that is not
+/// there, so nothing that looks for it reaches the network. The places that open sources and
+/// songs refuse such a path first, with a sentence that says why.
 pub fn resolve(path: &str, base_dir: &Path) -> PathBuf {
-    let p = Path::new(path);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        base_dir.join(p)
-    }
+    local_path::resolve(path, base_dir)
 }
 
 /// Resolution used for generated patterns and solids.
@@ -397,6 +443,9 @@ pub fn open_source_with(
     base_dir: &Path,
     cameras: &Arc<dyn CameraBackend>,
 ) -> Result<Box<dyn FrameSource>, SourceError> {
+    if let Some(path) = source.kind.path() {
+        local_path::check(&source.id, path)?;
+    }
     match &source.kind {
         SourceKind::TestPattern { pattern } => Ok(Box::new(pattern::PatternSource::new(*pattern))),
         SourceKind::Solid { color } => Ok(Box::new(solid_soft::SoftSolidSource::new(
@@ -441,10 +490,13 @@ pub fn open_source_with(
             color,
             audio_reactive,
             beats_per_cycle,
+            dial,
+            restart_token,
         } => Ok(Box::new(
             generator::GeneratorSource::new(*pattern, *speed, *color)
                 .with_audio_reactive(*audio_reactive)
-                .with_beats_per_cycle(*beats_per_cycle),
+                .with_beats_per_cycle(*beats_per_cycle)
+                .with_dial(*dial, *restart_token),
         )),
         SourceKind::Clock {
             face,
@@ -484,12 +536,16 @@ pub fn open_source_with(
             &source.id,
             share.clone(),
         )),
+        SourceKind::Turns(_) => Ok(Box::new(turns_src::TurnsSource::new())),
     }
 }
 
 mod shape;
-pub use shape::{shown_aspect, size_at_aspect};
+pub use shape::{
+    shown_aspect, shown_place, size_at_aspect, stretched_on, surface_aspect, ShownPlace,
+};
 mod source_set;
+mod source_set_late;
 mod source_set_sync;
 pub use source_set::{missing_frame, SourceSet};
 

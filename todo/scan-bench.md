@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/scan/closer/mod.rs, .claude/skills/lumap-sho
 depends: []
 added: 2026-12-15
 ---
-
 Nothing in this pipeline can be judged without it, and its first third is enough to start: the 3D
 room, new noise in every photo, the score. It shares its room with drawn-room-with-people: whoever
 comes second adds to the first one's.
@@ -161,6 +160,16 @@ Note (2026-12-15, room-parts): A drawn room with real depth exists since room-pa
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-scan-bench.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576): 2026-12-22: the first third is built (lumap-vision scan_bench, cargo xtask scan-bench): rooms with depth, fresh noise, the score. Left, in order: a saved baseline CI compares the same rooms with, and proof that a broken snap fails; the faults of a video stream (compression ghosts, sharpening, lag, frozen frames, sliding picture, following exposure); bounced light, gloss, lamp shadows; side wall, mouldings, disc, cylinder, patterned and near-black paint; size in cm, spill in mm, honesty of proven; the nightly 200 full-size rooms; pairs of scans with something moved.
+
+Note (2026-12-22, lumap-todos): The bench could not have seen either failure of the real scans (2026-12-22): it draws no burnt wall, no exposure that follows the picture, no compression, no glow and no light that fills only a tenth of the picture. Draw those first.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/bench-real-camera at d039d02a in the repository at the clone on the owner's PC (not pushed, not in PR 65). A bench of the scan on made-up real cameras: needs lumap-vision example scan_bench built; compares with base, writes photos to Downloads\lumap visuals\scan-audit\bench-cameras.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 later: the bench draws six real cameras, on refs/heads/todo/bench-real-camera 77b46dc3 (tests never run; no base program existed to compare with). Rooms 1 to 4, share of the lit wall read: good webcam 99.3, phone sideways 96.8, phone upright 12.7, action camera 30.4, burnt wall 89.9, dim projector 99.5 per cent. Cause found by switching things off: few camera pixels plus a soft lens (a sharp lens lifts upright from 9 to 87 and the action camera from 11 to 95 per cent); compression, noise, glow, bounce and grain hardly matter. Fix first: the decoder's reach test on blurred fine stripes in graycode_direct.rs (the agent's untested guess: estimate_noise counts blurred stripes as noise). Today's finder finds 6 of 78 faces even where reading is near perfect: merge todo/finder and rerun. Burnt walls read coarsely. Photos: Downloads/lumap visuals/scan-audit/bench-cameras.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D13 (work for this to-do exists only on an unpushed branch on the owner's PC; push it before anyone starts this again from nothing). Not reworded in the list pass of 2026-12-22 for that reason.

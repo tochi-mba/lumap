@@ -1,34 +1,57 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [recording.md, music.md]
 ---
 # Takes and beat cut
 
 Cut a recording on the bars of the music, and delete the takes you do not want.
 
-Under the recording card, *Takes and beat cut* lists the show's takes in the recording folders,
-newest first, and cuts the one you choose on the bars of the show's music.
+A **take** is one recording. A **beat cut** is a new film made from it that changes picture on the beat.
 
-- **What a take needs.** When a recording that heard the show's music ends, lumap keeps
-  `<show> - take NN.beats.json` beside it: where the music sits in the film. A take recorded
-  without music, or by an older lumap, has none and cannot be cut. The show's music must have
-  been listened to (making the show to music does that), so its bars are known.
-- **The plan.** The bars of the music become stretches of the film, and a picture under the
-  choices shows them: bright for loud bars, dim for quiet ones, the stretches the cut keeps
-  underlined and a line at each cut. *Quiet below* sets how quiet a bar must be to count as
-  quiet. With one camera the cut is the take from its first bar to its last; *Leave out quiet
-  bars* makes it a highlight of the loud bars only. A take filmed by several cameras
-  (`<show> - take NN - <camera>.mp4`) lists each with a *Wide* tick: quiet bars hold the wide
-  camera and loud bars step through the others (the cameras are taken to have started
-  together; lining them up by the projector's flash is still to come).
-- **Making it.** *Make the beat cut* copies each piece out of the film and joins them into
-  `<show> - take NN - cut.mp4` beside the take. Nothing is encoded again: every recording has a
-  keyframe on each whole second, and each cut moves to the nearest one, so a cut is within half
-  a second of its bar line. A take that has its music brings it along; one whose music could not
-  be added gets the songs laid under the cut. A bar shows the progress; *Cancel the cut* gives
-  it up and leaves nothing behind. The cut waits while a show is live or a recording runs.
-- **Deleting a take.** Right-click the chosen take's *Film* line, its *Cut* line or the last
-  recording's line for *Delete this take*. A dialog names the film and its size and says it
-  cannot be undone; *Keep it* is the default (Enter and Escape keep the file), *Delete for good*
-  removes the take's films and their beat maps, and its beat cut only when *Delete its beat cut
-  too* is ticked. A take being recorded or cut cannot be deleted until that is over.
+## Before you start
+
+- A [recording](recording.md) made while the show's music played. One without music cannot be cut.
+- Songs that lumap has [listened to](music.md#add-songs).
+- No show that is live, and no recording that runs. The cut waits for both.
+
+## Make a beat cut
+
+1. In **Perform**, choose **Cue list** and open *Takes and beat cut*, under the **Recording** card.
+2. Choose a **Take**. The newest is first.
+3. Set **Quiet below**: how quiet a bar must be to count as quiet.
+4. With one camera, tick **Leave out quiet bars** to keep only the loud ones.
+5. With several cameras, tick the ones that show the whole room, such as "Wide: Main camera".
+6. Press **Make the beat cut**. **Cancel the cut** gives it up.
+
+You should see a bar that fills. Then the cut is there, as `<show> - take 01 - cut.mp4` beside the take.
+**Open the cut's folder** shows it.
+
+The picture under the choices shows the plan. Loud bars are bright and quiet ones dim. What the cut keeps is underlined,
+with a line at each change.
+
+## What it does with several cameras
+
+Quiet bars hold the wide camera, and loud bars step through the others. The films are lined up by the
+[sync flash](recording.md#film-with-several-cameras). A line for each camera says whether the flash was found in its film.
+
+## Delete a take
+
+1. Right-click the *Film* line or the *Cut* line of the take, and choose **Delete this take**.
+2. The dialog names the film and its size. Tick **Delete its beat cut too** if you want that gone as well.
+3. Press **Delete for good**. **Keep it** goes back.
+
+**Warning:** this cannot be undone.
+
+**Show this take in its folder** and **Copy this take's path** are in the same menu.
+
+## If it goes wrong
+
+- **A take is not in the list.** Press **Look for takes again**.
+- **The section says that the folder is not answering.** The disk is slow or gone. The list may be out of date.
+- **A take cannot be cut.** It was filmed without music, or by an older lumap.
+- **A take cannot be deleted.** It is being recorded or cut. Wait until that is over.
+
+## How it works
+
+The pieces are copied out of the film, and nothing is encoded again. So the picture stays as good as it was, and each
+change is within half a second of its bar.

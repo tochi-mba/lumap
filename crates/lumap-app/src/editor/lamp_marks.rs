@@ -1,20 +1,14 @@
 //! The lamps on the Map canvas and in the Simulated Wall: a ring in the colour of each one's
-//! light with its name, and putting one somewhere by hand for a controller the camera cannot
-//! find (no light bar, out of the camera's sight).
+//! light with its name, and putting one in its place by hand: the ring that shows where its
+//! controller points, and the click or the drag for one that cannot point.
 
 use super::handles::Mapping;
-use super::panels::steps::map_views::{projector_norm_to_view_norm_with, SeenFrom};
 use super::Editor;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
 use lumap_session::state::lamps::RoomLamp;
-
-/// What the canvas says while a lamp is being placed.
-#[must_use]
-pub fn placing_hint(name: &str) -> String {
-    format!("Click where {name} stands. Esc to stop.")
-}
+use std::time::{Duration, Instant};
 
 /// Half the width of a lamp's ring.
 const RING: f32 = 8.0;
@@ -164,23 +158,18 @@ pub fn glow(painter: &egui::Painter, at: Pos2, radius: f32, rgb: [u8; 3], streng
 /// The place of the point `at` (0 to 1) of `output`'s picture.
 #[must_use]
 pub fn place_on(editor: &Editor, output: &str, at: Vec2) -> ControllerLocation {
-    let camera = editor.scans.get(output).and_then(|scan| {
-        let seen = &SeenFrom::MainCamera;
-        projector_norm_to_view_norm_with(&scan, seen, at, &editor.project.viewpoints)
-    });
-    super::scan::beacon::place_by_hand(&editor.project, output, at, camera)
+    editor.place_on(output, at)
 }
 
-/// The name of the lamp being placed by hand, if one is.
+/// The lamp being placed by hand, by id, if one is.
 #[must_use]
-pub fn placing(editor: &Editor) -> Option<(String, String)> {
-    let id = editor.game.pads.placing.clone()?;
-    let name = editor.pad_name(&id);
-    Some((id, name))
+pub fn placing(editor: &Editor) -> Option<String> {
+    editor.game.pads.placing.as_ref().map(|p| p.id.clone())
 }
 
-/// Draws the lamps standing in `output`'s picture, and takes the click that puts one there.
-/// Returns whether a lamp is being placed: the click is then nobody else's.
+/// Draws the lamps standing in `output`'s picture, the ring of one being placed, and takes the
+/// click or the drag that puts it there. Returns whether a lamp is being placed: the click is
+/// then nobody else's.
 pub fn on_canvas(
     ui: &egui::Ui,
     editor: &mut Editor,
@@ -188,48 +177,107 @@ pub fn on_canvas(
     map: &Mapping,
     output: &str,
 ) -> bool {
+    editor.placing_on(output);
     let placing = placing(editor);
     let painter = ui.painter_at(response.rect);
     if !editor.builtin_game_active() || placing.is_some() {
         let lamps = editor.room_lamps();
-        let here = lamps.iter().filter_map(|lamp| {
-            let place = lamp.place.as_ref()?;
+        // The one being placed is where its ring is.
+        let others = lamps.iter().filter(|l| Some(&l.id) != placing.as_ref());
+        let here = others.filter_map(|lamp| {
+            let place = lamp.at.as_ref()?;
             let [x, y] = place.projector_pos?;
             (place.projector.as_deref() == Some(output))
                 .then(|| (map.to_screen(Vec2::new(x, y)), lamp))
         });
         marks(ui, &painter, &here.collect::<Vec<_>>());
     }
-    let Some((id, name)) = placing else {
-        return false;
-    };
-    if let Some(at) = response.hover_pos().filter(|p| map.rect.contains(*p)) {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-        painter.circle_stroke(at, 9.0, Stroke::new(2.0, crate::theme::SIGNAL));
+    if placing.is_some() {
+        take_place(ui, editor, response, map, output);
     }
-    banner(&painter, response.rect, &placing_hint(&name));
-    if response.clicked() {
-        let at = response
-            .interact_pointer_pos()
-            .filter(|p| map.rect.contains(*p));
-        if let Some(p) = at {
-            let place = place_on(editor, output, map.to_norm(p));
-            put(editor, &id, &name, place);
-        }
+    let rings = editor.placing_rings(Instant::now());
+    for ring in rings.iter().filter(|r| r.projector == output) {
+        let [x, y] = ring.pos;
+        let at = map.to_screen(Vec2::new(x, y));
+        paint_ring(&painter, at, CANVAS_RING, ring.rgb, ring.locked);
+        // The controller moves it, and no mouse or key wakes the window for that.
+        ui.ctx().request_repaint_after(Duration::from_millis(16));
     }
-    true
+    if let Some(hint) = editor.placing_hint() {
+        banner(&painter, response.rect, &hint);
+    }
+    placing.is_some()
 }
 
-/// Puts the lamp being placed at `place`, and says so.
-pub fn put(editor: &mut Editor, id: &str, name: &str, place: ControllerLocation) {
-    let said = super::scan::beacon::describe_place(name, &place);
-    editor.game.pads.placing = None;
-    if editor.show_mode {
-        editor.status = "Lamps keep their places while the show runs.".into();
-        return;
+/// Half the width of the ring of the lamp being placed, on the canvas.
+const CANVAS_RING: f32 = 14.0;
+
+/// The mouse puts the lamp being placed where it clicks, or where it lets go of the ring.
+fn take_place(
+    ui: &egui::Ui,
+    editor: &mut Editor,
+    response: &egui::Response,
+    map: &Mapping,
+    output: &str,
+) {
+    let inside = |p: Option<Pos2>| p.filter(|p| map.rect.contains(*p));
+    if inside(response.hover_pos()).is_some() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
-    editor.place_lamp(id, place);
-    editor.status = format!("{said}, placed by hand.");
+    let at = inside(response.interact_pointer_pos()).map(|p| map.to_norm(p));
+    let left = egui::PointerButton::Primary;
+    if response.dragged_by(left) {
+        if let Some(at) = at {
+            editor.drag_placing(at);
+        }
+    }
+    let dragged = editor.game.pads.placing.as_ref().and_then(|p| p.dragged);
+    let put = if response.clicked() {
+        at
+    } else if response.drag_stopped_by(left) {
+        // A drag that only moved the canvas about held no ring.
+        dragged.map(|[x, y]| Vec2::new(x, y))
+    } else {
+        None
+    };
+    if let Some(at) = put {
+        let place = place_on(editor, output, at);
+        editor.put_lamp(place, false, Instant::now());
+    }
+}
+
+/// The ring of a lamp being placed, on the wall itself: large enough to follow from across the
+/// room. There is none while a show runs ([`Editor::placing_rings`]).
+pub fn ring_on_wall(ui: &egui::Ui, editor: &Editor, area: Rect, output: &str, now: Instant) {
+    let rings = editor.placing_rings(now);
+    for ring in rings.iter().filter(|r| r.projector == output) {
+        let [x, y] = ring.pos.map(|v| v as f32);
+        let at = area.min + egui::vec2(x * area.width(), y * area.height());
+        let radius = area.height() * 0.05;
+        paint_ring(ui.painter(), at, radius, ring.rgb, ring.locked);
+        ui.ctx().request_repaint_after(Duration::from_millis(16));
+    }
+}
+
+/// A ring with a dot in its middle, filled once it is locked.
+fn paint_ring(painter: &egui::Painter, at: Pos2, radius: f32, rgb: [u8; 3], locked: bool) {
+    let [r, g, b] = rgb;
+    let colour = Color32::from_rgb(r, g, b);
+    let line = (radius * 0.16).max(2.0);
+    if locked {
+        painter.circle_filled(at, radius, colour.gamma_multiply(0.6));
+    }
+    // Dark on both sides, so it shows on a picture of its own colour.
+    painter.circle_stroke(at, radius, Stroke::new(line * 2.0, Color32::BLACK));
+    painter.circle_stroke(at, radius, Stroke::new(line, colour));
+    painter.circle_filled(at, line * 1.2, colour);
+}
+
+/// Puts the lamp `id` at `place`, and says so.
+pub fn put(editor: &mut Editor, id: &str, place: ControllerLocation) {
+    if placing(editor).as_deref() == Some(id) || editor.start_placing(id) {
+        editor.put_lamp(place, false, Instant::now());
+    }
 }
 
 /// A line of words across the top of `area` that reads on any picture.

@@ -3,30 +3,25 @@
 //! laid across several surfaces.
 
 use super::super::super::Editor;
+use super::super::missing::{self, Step, Want};
 use super::super::PanelState;
 use eframe::egui::{self, RichText};
 use lumap_core::project::Surface;
 use lumap_core::warp::{BezierMesh, WarpKind};
+pub use lumap_session::fit_surfaces::Fit;
 
 /// The menu that fits a four-corner surface to what the scan saw.
 pub const FIT_MENU: &str = "Fit to scan";
 
 /// Why Fit to scan is greyed out.
 pub const FIT_NEEDS_SCAN: &str =
-    "Scan this projector in Rig first: these fit the surface to what the scan saw of the wall.";
+    "Scan this projector first: these fit the surface to what the scan saw of the wall.";
 
-/// One way a four-corner surface follows what the scan saw.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fit {
-    /// Each side onto the strongest edge near it.
-    SnapToEdges,
-    /// True horizontal and vertical on the wall.
-    MakeLevel,
-    /// A rectangle on the wall itself, from the room's own straight edges.
-    Square,
-    /// A rectangle in the camera's view ("square as I see it").
-    SquareAsSeen,
-}
+/// The same menu for every chosen surface, on the card of the chosen surfaces.
+pub const FIT_ALL_MENU: &str = "Fit all to scan";
+
+/// Why the menus are greyed out during a live show.
+const FIT_NOT_LIVE: &str = "Leave show mode to change the surfaces.";
 
 /// The Fit to scan menu, in order: what each button does, its label and what it says on
 /// hover.
@@ -34,7 +29,7 @@ pub const FIT_ITEMS: [(Fit, &str, &str); 4] = [
     (
         Fit::SnapToEdges,
         "Snap to edges",
-        "Pull each side of this surface onto the strongest edge near it in the scan",
+        "Move each side to its edge in the scan's photo. A side stays where the photo does not tell",
     ),
     (
         Fit::MakeLevel,
@@ -154,6 +149,9 @@ fn four_corners(
             .weak()
             .small(),
     );
+    if let Some(guess) = surface.shape_guess() {
+        ui.label(RichText::new(guess.words()).small());
+    }
     ui.horizontal_wrapped(|ui| {
         let make = ui
             .button("Bend it")
@@ -177,7 +175,8 @@ fn four_corners(
     fit_to_scan(ui, editor, state, id, has_scan);
 }
 
-/// Fit to scan: the three ways a four-corner surface follows what the scan saw, in one menu.
+/// Fit to scan: the ways a four-corner surface follows what the scan saw, in one menu. With
+/// several surfaces chosen it says how many and fits them all.
 fn fit_to_scan(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -185,46 +184,137 @@ fn fit_to_scan(
     id: &str,
     has_scan: bool,
 ) {
-    ui.add_enabled_ui(has_scan, |ui| {
-        ui.menu_button(FIT_MENU, |ui| {
+    let chosen = editor.selected_surfaces();
+    if chosen.len() > 1 {
+        let label = format!("{FIT_MENU} ({})", chosen.len());
+        if let Some(fit) = fit_menu(ui, editor, &label, any_scanned(editor, &chosen)) {
+            fit_all(ui, editor, &chosen, fit);
+        }
+        return;
+    }
+    let fit = fit_menu(ui, editor, FIT_MENU, has_scan);
+    if !has_scan {
+        fit_needs_scan(ui, editor, &[id.to_string()], "fit this surface to it");
+    }
+    let Some(fit) = fit else {
+        return;
+    };
+    match fit {
+        Fit::SnapToEdges => {
+            if let Err(why) = editor.snap_surface_to_edges(id, None) {
+                editor.problem(why);
+            }
+        }
+        Fit::MakeLevel => {
+            if let Err(why) = editor.make_surface_level(id) {
+                state.error = Some(why);
+            }
+        }
+        Fit::Square => {
+            if let Err(why) = crate::editor::square::square_surface(editor, id, false) {
+                editor.problem(why);
+            }
+        }
+        Fit::SquareAsSeen => {
+            let mode = crate::editor::square::SquareMode::AsSeen;
+            if let Err(why) =
+                crate::editor::square::square_surface_with_mode(editor, id, false, mode)
+            {
+                editor.problem(why);
+            }
+        }
+    }
+}
+
+/// The menu under `label`, greyed out with the reason while it can do nothing. Gives back what
+/// was picked.
+fn fit_menu(ui: &mut egui::Ui, editor: &Editor, label: &str, has_scan: bool) -> Option<Fit> {
+    let why = if editor.show_mode {
+        FIT_NOT_LIVE
+    } else {
+        FIT_NEEDS_SCAN
+    };
+    let mut picked = None;
+    ui.add_enabled_ui(has_scan && !editor.show_mode, |ui| {
+        ui.menu_button(label, |ui| {
             for (fit, label, hint) in FIT_ITEMS {
-                if !ui.button(label).on_hover_text(hint).clicked() {
-                    continue;
+                if ui.button(label).on_hover_text(hint).clicked() {
+                    picked = Some(fit);
+                    ui.close();
                 }
-                match fit {
-                    Fit::SnapToEdges => {
-                        if let Err(why) = editor.snap_surface_to_edges(id, 10.0) {
-                            state.error = Some(why);
-                        }
-                    }
-                    Fit::MakeLevel => {
-                        if let Err(why) = editor.make_surface_level(id) {
-                            state.error = Some(why);
-                        }
-                    }
-                    Fit::Square => {
-                        if let Err(why) = crate::editor::square::square_surface(editor, id, false) {
-                            editor.problem(why);
-                        }
-                    }
-                    Fit::SquareAsSeen => {
-                        if let Err(why) = crate::editor::square::square_surface_with_mode(
-                            editor,
-                            id,
-                            false,
-                            crate::editor::square::SquareMode::AsSeen,
-                        ) {
-                            editor.problem(why);
-                        }
-                    }
-                }
-                ui.close();
             }
         })
         .response
-        .on_hover_text("Line this surface up with what the scan saw of the wall")
-        .on_disabled_hover_text(FIT_NEEDS_SCAN);
+        .on_hover_text("Line up what is chosen with what the scan saw of the wall")
+        .on_disabled_hover_text(why);
     });
+    picked
+}
+
+/// Under the menu, while no projector of the surfaces `ids` has a scan: the way to one, with
+/// the menu's own choices after it.
+fn fit_needs_scan(ui: &mut egui::Ui, editor: &Editor, ids: &[String], aim: &str) {
+    let first = ids.iter().find_map(|id| editor.project.surface(id));
+    if let Some(surface) = first {
+        let wants = FIT_ITEMS.map(|(fit, _, _)| Want::Fit(ids.to_vec(), fit));
+        let step = Step::Scan(surface.output.clone());
+        missing::row(ui, editor, step, aim, wants.into());
+    }
+}
+
+/// Whether one of the surfaces `ids` at least is on a projector with a scan.
+fn any_scanned(editor: &Editor, ids: &[String]) -> bool {
+    ids.iter()
+        .filter_map(|id| editor.project.surface(id))
+        .any(|s| editor.scans.get(&s.output).is_some())
+}
+
+/// What the last fit of several surfaces did, for the card of those surfaces.
+#[derive(Clone)]
+struct LastFit {
+    chosen: Vec<String>,
+    /// How many undo steps there were after it: once that changes the words are old.
+    steps: usize,
+    words: String,
+}
+
+fn last_fit() -> egui::Id {
+    egui::Id::unique("lumap-last-fit")
+}
+
+fn fit_all(ui: &egui::Ui, editor: &mut Editor, chosen: &[String], fit: Fit) {
+    match editor.fit_surfaces(chosen, fit) {
+        Ok(done) => {
+            let last = LastFit {
+                chosen: chosen.to_vec(),
+                steps: editor.history.undo_len(),
+                words: done.words(),
+            };
+            ui.data_mut(|d| d.insert_temp(last_fit(), last));
+        }
+        Err(why) => editor.problem(why),
+    }
+}
+
+/// On the card of the `chosen` surfaces: the menu that fits all of them.
+pub(super) fn fit_all_menu(ui: &mut egui::Ui, editor: &mut Editor, chosen: &[String]) {
+    let scanned = any_scanned(editor, chosen);
+    if let Some(fit) = fit_menu(ui, editor, FIT_ALL_MENU, scanned) {
+        fit_all(ui, editor, chosen, fit);
+    }
+    if !scanned {
+        fit_needs_scan(ui, editor, chosen, "fit all of these to it");
+    }
+}
+
+/// Under that menu: how many surfaces the last fit moved, and which it could not fit and why,
+/// until something else is chosen or done.
+pub(super) fn fit_report(ui: &mut egui::Ui, editor: &Editor, chosen: &[String]) {
+    let last: Option<LastFit> = ui.data(|d| d.get_temp(last_fit()));
+    let last = last.filter(|l| l.chosen == chosen && l.steps == editor.history.undo_len());
+    if let Some(last) = last {
+        ui.add(egui::Label::new(RichText::new(last.words).small()).wrap());
+    }
 }
 
 /// A curved surface: change the grid, flatten it, or go back to four corners.
@@ -366,7 +456,8 @@ mod tests {
             ]
         );
         assert_eq!(FIT_MENU, "Fit to scan");
-        assert!(FIT_NEEDS_SCAN.contains("Rig"), "the scan is made in Rig");
+        // The button under the menu makes the scan from here, so the words name no workspace.
+        assert!(FIT_NEEDS_SCAN.starts_with(Step::Scan(String::new()).words()));
         assert!(FIT_NEEDS_SCAN.is_ascii());
         assert!(FIT_ITEMS.iter().all(|(_, _, hint)| hint.is_ascii()));
     }

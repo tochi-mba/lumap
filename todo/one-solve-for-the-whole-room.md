@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-render/src/software.rs, crates/lumap-vision/src/lens.rs, crates/lumap-vision/src/align/surface.rs]
-depends: [creases-and-steps-meet-exactly, one-line-for-each-side]
+depends: [creases-and-steps-meet-exactly, one-line-for-each-side, planes-that-count-themselves]
 added: 2026-12-15
 ---
-
 One solver, not two. The first part brings the planes and the rules between them (parallel,
 square, level), the second the shared lines that surfaces are cut from. A crease is never a free
 line: it is where its two planes meet. A door open by one degree must stay open: the photo's level
@@ -33,7 +32,7 @@ How:
 5. Finish with all kept relations at once, 5 rounds.
 6. Say what was kept: "square to the wall" or "stands open by 4 degrees".
 Files: new `crates/lumap-vision/src/planes/{solve,relations}.rs`.
-Needs: `depth-for-every-reading`, `planes-that-count-themselves`, `creases-and-steps-meet-exactly`
+Needs: `depth-for-every-reading` (done), `planes-that-count-themselves`, `creases-and-steps-meet-exactly`
 and stage three's `m_inf`, focal length; scale for "equal depth". Without 3D: creases, same-plane
 and photo edges only, which is still useful. Gives stage three its right angles back.
 Risk and fallback: a crooked old wall: relations fail test (b) and are dropped one by one. An open
@@ -122,6 +121,42 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Added 2026-12-22 (todo review: where it lives, UI/UX, done, split; read from the code, not run)
+
+As the code stands. `crates/lumap-vision/src/room_model/` exists (`mod.rs`, `build.rs`,
+`model.rs` with `RoomLine`, `RoomPlane`, `RoomRule`, `RoomCorner`, and `validate.rs`); it has
+no `lines.rs`, `solve.rs`, `rules.rs` or `planes.rs`, and there is no
+`crates/lumap-vision/src/planes/`. Read what `build.rs` does before adding a solver beside
+it. `align/surface.rs` moves each surface alone, as the faults say.
+`depth-for-every-reading` is no longer on the list.
+
+UI/UX. No new control.
+- What a person notices: neighbouring surfaces share their edge exactly, so there is no dark
+  line and no double-bright line between them, corners are sharp, and a grid runs round a
+  box's corner unbroken.
+- What the solve decided is said in plain words where the surface is listed, with the number
+  for the expert on hover: "Square to the wall", "Stands open by 4 degrees". A door that
+  stands open stays open.
+- A side that needs a look says so: "Check this side: two edges are close together here"; a
+  face fitted from too little says "A guess: drag the corners if it is off".
+- Moving one corner of a shared edge by hand: decide and say what happens to the neighbour
+  (it follows, with one undo step for both), since today each surface moves alone.
+- A scan never starts during a show, and this adds nothing that could: the only light it puts on the projector is the scan's own patterns, and blackout ends them.
+- The words are text, not colour alone.
+- Words to update: `docs/rig/scan.md`, `docs/rig/alignment.md`, `docs/plans/one-scan.md`,
+  `CHANGELOG.md`.
+
+Done looks like: the numbers on the bench (`crates/lumap-vision/src/scan_bench/`, `cargo xtask scan-bench`), and the way a person reaches it by a scan run through the session with the made-up camera (beside `crates/lumap-session/src/scan/session_tests.rs`), not by a struct filled in by hand. Every "On the wall" line above is a card in `tryout/`, never a claim. A render test lights every second surface white in the made-up
+room and finds no dark and no doubly lit pixel on a shared edge (`covers` in
+`crates/lumap-render/src/software.rs` is why that can hold).
+
+Split when taken. Two plans share this file, and the first line says they are one solver:
+1. Shared lines: the room's edges as unknowns, the same-line test, corners as crossings, the
+   same numbers written into both surfaces.
+2. Planes and the relations between them (parallel, square, level), each kept only if the
+   readings do not object, and what was kept said in words.
+3. Dragging a shared corner by hand.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -132,6 +167,8 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-one-solve-for-the-whole-room.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs planes-that-count-themselves; added to depends.

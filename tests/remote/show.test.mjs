@@ -1,0 +1,214 @@
+// Running a show from the phone: what GO will do, going back, one press for one cue, the running
+// cue in view, and buttons that say why they do nothing (remote-show.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fire, load, settle, showState } from './harness.mjs';
+
+const cues = [['c1', 'Doors'], ['hit', 'Flash'], ['c3', 'Chorus']].map(([id, name]) => ({ id, name, fade: 1 }));
+const running = (over = {}) => showState({
+  client: 's1', cues, current: 0, go: { next: 2, back: null, running: true },
+  transport: { paused: false, position: 5, length: 60 }, ...over,
+});
+
+test('GO and Back name the cue lumap says they fade to', async () => {
+  const h = load();
+  await h.push('state', running());
+  // Not the next in the list: that one is a hit, which GO passes over.
+  assert.equal(h.$('go-next').textContent, 'Chorus');
+  assert.equal(h.$('go').getAttribute('aria-label'), 'GO Chorus');
+  assert.equal(h.$('transport-now').textContent, 'Now: 1. Doors');
+  assert.equal(h.$('cue-back').getAttribute('aria-disabled'), 'true');
+  h.tap(h.$('cue-back'));
+  assert.deepEqual(h.toasts(), ['There is no cue before this one.']);
+  assert.deepEqual(h.posts(), []);
+
+  await h.push('patch', { set: { current: 2, go: { next: null, back: 0, running: true } } });
+  assert.equal(h.$('back-to').textContent, 'Doors');
+  h.tap(h.$('go'));
+  assert.equal(h.toasts().at(-1), 'That was the last cue.');
+  h.tap(h.$('cue-back'));
+  await settle();
+  const [[url, body]] = h.posts();
+  assert.deepEqual([url, body.expect], ['/api/cue/back', 'c1'], 'Back says which cue it means');
+});
+
+test('a second GO while one is on its way is ignored, and Blackout never waits for it', async () => {
+  const h = load();
+  await h.push('state', running());
+  h.net.replies.set('/api/cue/go', { status: 202, body: { id: 'x' } });
+  h.net.replies.set('/api/param', { status: 202, body: { id: 'x' } });
+  const gos = () => h.posts().filter(([url]) => url === '/api/cue/go');
+  h.tap(h.$('go'));
+  h.tap(h.$('go'));
+  await settle();
+  await h.clock.advance(900);
+  h.tap(h.$('go'));
+  h.tap(h.$('cues').children[2].children[1]);
+  await settle();
+  assert.equal(gos().length, 1);
+  assert.equal(h.$('go-next').textContent, 'Chorus', 'the name stays while the word says "sent"');
+
+  fire(h.$('blackout'), 'pointerdown');
+  await h.clock.advance(600);
+  assert.equal(h.posts().at(-1)[1].address, '/show/blackout');
+
+  await h.push('done', { id: gos()[0][1].action_id, ok: true });
+  h.tap(h.$('go'));
+  await settle();
+  assert.equal(gos().length, 2, 'answered, GO works again');
+});
+
+test('two quick taps are one GO even when lumap answers between them', async () => {
+  const h = load();
+  await h.push('state', running());
+  h.tap(h.$('go'));
+  await settle();
+  await h.clock.advance(150);
+  h.tap(h.$('go'));
+  await settle();
+  assert.equal(h.posts().length, 1);
+  await h.clock.advance(300);
+  h.tap(h.$('go'));
+  await settle();
+  assert.equal(h.posts().length, 2);
+});
+
+test('with nothing running, Pause and Stop say so instead of asking lumap', async () => {
+  const h = load();
+  await h.push('state', running({ current: null, transport: null, go: { next: 0, back: null, running: false } }));
+  assert.equal(h.$('transport-now').textContent, 'Nothing is running.');
+  assert.equal(h.$('transport-row').hidden, true);
+  h.tap(h.$('thumb-pause'));
+  fire(h.$('stop-show'), 'pointerdown');
+  await h.clock.advance(700);
+  assert.deepEqual(h.toasts(), ['Nothing is running to pause.', 'Nothing is running to stop.']);
+  assert.deepEqual(h.posts(), []);
+  await h.push('patch', { set: { go: { next: 0, back: null, running: true } } });
+  fire(h.$('stop-show'), 'pointerdown');
+  await h.clock.advance(700);
+  assert.equal(h.posts().at(-1)[0], '/api/cue/stop', 'a fade can be stopped, clock or none');
+});
+
+test('during the countdown GO names the cue it waits for and says that it skips the rest', async () => {
+  const h = load();
+  const go = (next, countdown) => ({ next, back: null, running: true, countdown });
+  await h.push('state', running({ current: null, transport: null, go: go(0, 5) }));
+  assert.equal(h.$('go').children[0].textContent, 'GO NOW');
+  assert.equal(h.$('go-next').textContent, 'skips 5 s: Doors');
+  assert.equal(h.$('go').getAttribute('aria-label'), 'GO now: skip the countdown to Doors');
+  assert.equal(h.$('transport-now').textContent, 'Countdown: Doors in 5 s.');
+  await h.push('patch', { set: { go: go(0, 4) } });
+  h.tap(h.$('go'));
+  await settle();
+  const [[url, body]] = h.posts();
+  assert.deepEqual([url, body.expect, body.skips, body.id], ['/api/cue/go', 'c1', true, undefined]);
+  await h.push('patch', { set: { current: 0, go: go(2, null) } });
+  assert.equal(h.$('go-next').textContent, 'Chorus');
+});
+
+test('GO sends the cue it names, and a refusal says which one is next now', async () => {
+  const h = load();
+  await h.push('state', running());
+  h.net.replies.set('/api/cue/go', { status: 202, body: { id: 'x' } });
+  h.tap(h.$('go'));
+  await settle();
+  const [[, body]] = h.posts();
+  assert.deepEqual([body.expect, body.skips], ['c3', false]);
+  const error = 'GO did nothing: it would now run Finale. Press GO again if you want that.';
+  await h.push('done', { id: body.action_id, ok: false, error });
+  assert.deepEqual(h.toasts(), [error]);
+  await h.clock.advance(5000);
+  assert.equal(h.posts().length, 1, 'the page never presses again by itself');
+});
+
+test('a press on a name that has just changed under the thumb runs nothing', async () => {
+  const h = load();
+  await h.push('state', running());
+  // Another phone was faster: the cue after is on the button as this thumb comes down.
+  await h.push('patch', { set: { current: 2, go: { next: 0, back: null, running: true } } });
+  await h.clock.advance(100);
+  h.tap(h.$('go'));
+  await settle();
+  assert.deepEqual(h.posts(), []);
+  assert.deepEqual(h.toasts(), ['This button has just changed. Read it, and press again if you want it.']);
+  await h.clock.advance(400);
+  h.tap(h.$('go'));
+  await settle();
+  assert.equal(h.posts()[0][1].expect, 'c1');
+});
+
+test('GO still works when the clock of the phone is put back', async () => {
+  const h = load();
+  await h.push('state', running());
+  h.tap(h.$('go'));
+  await settle();
+  h.clock.setClock(-3600000);
+  await h.clock.advance(1000);
+  h.tap(h.$('go'));
+  await settle();
+  assert.equal(h.posts().length, 2);
+});
+
+test('a finger that scrolls from Stop or a projector switch does nothing', async () => {
+  const h = load();
+  await h.push('state', running());
+  for (const button of [h.$('stop-show'), h.all('#outputs button')[0]]) {
+    fire(button, 'pointerdown', { clientX: 50, clientY: 300, pointerId: 1 });
+    await h.clock.advance(200);
+    fire(button, 'pointermove', { clientX: 51, clientY: 288, pointerId: 1 });
+    assert.ok(!button.classList.contains('holding'));
+    await h.clock.advance(1000);
+    fire(button, 'pointerup', { pointerId: 1 });
+    assert.deepEqual(h.posts(), []);
+  }
+  assert.deepEqual(h.toasts(), [], 'and nobody is told off for it');
+  // A finger that rests is never quite still.
+  fire(h.$('stop-show'), 'pointerdown', { clientX: 50, clientY: 300, pointerId: 1 });
+  fire(h.$('stop-show'), 'pointermove', { clientX: 55, clientY: 306, pointerId: 1 });
+  await h.clock.advance(600);
+  assert.equal(h.posts().at(-1)[0], '/api/cue/stop');
+});
+
+test('a shaky thumb still blacks out, and one that slides away does not', async () => {
+  const h = load();
+  await h.push('state', running());
+  const button = h.$('blackout');
+  const slide = async y => {
+    fire(button, 'pointerdown', { clientX: 50, clientY: 700, pointerId: 1 });
+    await h.clock.advance(300);
+    fire(button, 'pointermove', { clientX: 50, clientY: y, pointerId: 1 });
+    await h.clock.advance(300);
+    fire(button, 'pointerup', { pointerId: 1 });
+  };
+  await slide(655);
+  assert.deepEqual(h.posts(), []);
+  assert.deepEqual(h.toasts(), ['Keep holding to black out']);
+  await slide(670);
+  assert.equal(h.posts().at(-1)[1].value, true);
+});
+
+test('Stop is not in the bar beside Blackout', () => {
+  const h = load();
+  assert.ok(!h.$('thumbbar').contains(h.$('stop-show')));
+  assert.ok(h.$('transport-card').contains(h.$('stop-show')));
+});
+
+test('the running cue stays in view, unless a person is looking through the list', async () => {
+  const h = load();
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: `q${i}`, name: `Cue ${i}`, fade: 1 }));
+  const list = h.$('cues');
+  list.clientHeight = 100;
+  const lay = () => list.children.forEach((row, i) => Object.assign(row, { offsetTop: i * 50, offsetHeight: 50 }));
+  await h.push('state', running({ cues: many, current: null }));
+  lay();
+  await h.push('patch', { set: { current: 20 } });
+  assert.equal(list.scrollTop, 975, 'the middle of the window');
+  await h.clock.advance(1000);
+
+  list.scrollTop = 0;
+  fire(list, 'touchmove');
+  await h.push('patch', { set: { current: 21 } });
+  assert.equal(list.scrollTop, 0, 'a person is reading');
+  await h.clock.advance(6100);
+  assert.equal(list.scrollTop, 1025, 'and then it follows again');
+});

@@ -9,6 +9,7 @@ use super::map::{blend_label, pins_section};
 use super::surface_values::{percent_slider, LEVEL_HINT, OPACITY_HINT};
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, RichText};
+use lumap_core::autoshow::{cast_surfaces, surface_cards};
 use lumap_core::project::{BlendMode, Surface};
 
 fn cached_occlusion_note(
@@ -82,6 +83,7 @@ pub fn surface_panel(
         return;
     };
     nicknames_box(ui, editor, &surface);
+    part_line(ui, editor, id);
 
     let mut switched_away = false;
     ui.horizontal_wrapped(|ui| {
@@ -140,6 +142,7 @@ fn surface_content_tab(
     actions: &mut Actions,
 ) {
     super::content::warn(ui, editor, id);
+    super::door_sides::section(ui, editor, id);
     if let Some(scan) = editor.scans.get(&surface.output) {
         if let Some(note) = cached_occlusion_note(ui.ctx(), &scan, surface) {
             ui.horizontal_wrapped(|ui| {
@@ -169,9 +172,7 @@ fn surface_content_tab(
         editor.yield_stage_for_content("surface source");
         let sid = id.to_string();
         editor.edit(move |p| {
-            if let Some(s) = p.surface_mut(&sid) {
-                s.source = source;
-            }
+            p.put_on(&sid, &source);
         });
     }
     let sharers = editor
@@ -226,6 +227,7 @@ fn surface_transform_tab(
     actions: &mut Actions,
 ) {
     appearance(ui, editor, id, surface);
+    super::media_fit::picture_shape(ui, editor, state, id, surface);
     super::surface_shape::shape_section(ui, editor, state, id, surface);
 
     crate::theme::section_header(ui, "Arrange");
@@ -486,7 +488,9 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
                     }
                 }
             });
+            super::surface_shape::fit_all_menu(ui, editor, &selected);
         });
+        super::surface_shape::fit_report(ui, editor, &selected);
     });
     ui.add_space(4.0);
 }
@@ -523,4 +527,16 @@ fn nicknames_box(ui: &mut egui::Ui, editor: &mut Editor, surface: &Surface) {
             ui.data_mut(|d| d.remove::<String>(key));
         }
     });
+}
+
+/// The part *Make the show* gives this surface; nothing for a surface the show maker made.
+fn part_line(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+    let parts = cast_surfaces(&surface_cards(&editor.project));
+    if let Some(part) = parts.get(id) {
+        ui.label(format!("Part in a made show: {}", part.label()))
+            .on_hover_text(format!(
+                "{} lumap guesses it from the surface's names (in English), size and shape.",
+                part.say()
+            ));
+    }
 }

@@ -4,9 +4,13 @@
 //! lumap's settings ([`unsaved_dir`]). The first save brings them beside the show, and *Save as*
 //! brings a copy of every scan along and rewrites the media names that were relative to the old
 //! folder. Nothing is moved away: undo can still name the old place, and waiting folders nobody
-//! names any more are removed after [`KEPT_DAYS`].
+//! names any more are removed after [`KEPT_DAYS`]. Nothing already in the new place is written
+//! over: a scan folder there (another show's, as `a.toml`, `a.lumap` and `a.lumap.toml` all keep
+//! theirs in `a.scan`, or a file Save As replaced) stays as it is, and the copy goes in a new
+//! folder beside it. Walkaround photos too: when another show's are in the new scan folder,
+//! this show's copy goes in a folder beside them that the show file names (`walkaround`).
 
-use super::{scan_root, walkaround_store};
+use super::{folders, scan_root, walkaround_store};
 use lumap_core::project::{Project, SourceKind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -95,12 +99,21 @@ fn name_in(full: &Path, base: &Path) -> String {
     )
 }
 
-/// Copies the folder `from` to `to`, whole or not at all, in place of one that is there.
-fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies the folder `from` to `to`, whole or not at all, in place of one that is there. `to`
+/// must lie strictly inside `within`, and `from` must not be `to` or inside it.
+///
+/// Every copy lumap makes of a scan is made here (Save As, a saved or exported room, a room
+/// loaded into a show), and none takes the photos kept with the scan along: they show
+/// somebody's room, and were kept for this computer (see `scan::tape`).
+pub(crate) fn copy_folder(from: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
     fn copy_into(from: &Path, to: &Path) -> std::io::Result<()> {
+        let is_scan = from.join("scan.toml").is_file();
         std::fs::create_dir_all(to)?;
         for entry in std::fs::read_dir(from)? {
             let entry = entry?;
+            if is_scan && entry.file_name() == super::tape::FOLDER {
+                continue;
+            }
             let target = to.join(entry.file_name());
             if entry.file_type()?.is_dir() {
                 copy_into(&entry.path(), &target)?;
@@ -110,17 +123,20 @@ fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
         }
         Ok(())
     }
-    let mut name = to.file_name().unwrap_or_default().to_os_string();
-    name.push(".coming");
-    let coming = to.with_file_name(name);
-    let _ = std::fs::remove_dir_all(&coming);
-    copy_into(from, &coming).inspect_err(|_| {
-        let _ = std::fs::remove_dir_all(&coming);
-    })?;
-    if to.exists() {
-        std::fs::remove_dir_all(to)?;
+    std::fs::create_dir_all(within)?;
+    folders::strictly_inside(to, within)?;
+    if folders::holds(to, from) {
+        return Err(std::io::Error::other(format!(
+            "{} is inside the folder it would replace",
+            from.display()
+        )));
     }
-    std::fs::rename(&coming, to)
+    let coming = folders::beside(to, ".coming");
+    folders::remove_inside(&coming, within)?;
+    copy_into(from, &coming).inspect_err(|_| {
+        let _ = folders::remove_inside(&coming, within);
+    })?;
+    folders::swap_in(&coming, to, within)
 }
 
 /// Every name of a file or folder in `project` that is relative to the show, scans aside.
@@ -171,9 +187,11 @@ fn renamed(name: &str, from: &Path, to: &Path) -> Option<String> {
 }
 
 /// Brings what `project` names along as its file goes from `from` (`None`: never saved) to
-/// `to`: scans are copied beside it and media names rewritten. With the same file it only
-/// fetches scans that still wait in [`unsaved_dir`]. Returns what could not be brought, for the
-/// user; such a scan keeps its old place.
+/// `to`: scans are copied beside it, each into its projector's folder when none is there and
+/// otherwise into a new one beside it (never over a folder that is there), and media names
+/// rewritten. A scan already in `to`'s scan folder, by any name, is not copied. With the same
+/// file it only fetches scans that still wait in [`unsaved_dir`]. Returns what could not be
+/// brought, for the user; such a scan keeps its old place.
 pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<String> {
     let (old, new) = (base_of(from), base_of(Some(to)));
     let moved = from != Some(to);
@@ -187,27 +205,40 @@ pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<
         if !(moved || is_unsaved(&at)) || !at.join("scan.toml").is_file() {
             continue;
         }
-        let home = root.join(&output.id);
-        output.scan = Some(if at.starts_with(&root) {
-            name_in(&at, &new)
-        } else {
-            match copy_folder(&at, &home) {
-                Ok(()) => name_in(&home, &new),
-                Err(e) => {
-                    troubles.push(format!("the scan of {} ({e})", output.id));
-                    name_in(&at, &new)
-                }
+        // Already in the new show's scan folder, by this name or another (`a.toml` and
+        // `a.lumap.toml` share `a.scan`; `..` or a link): named as it is, nothing copied.
+        if at.starts_with(&root) || folders::holds(&root, &at) {
+            output.scan = Some(name_in(&at, &new));
+            continue;
+        }
+        // Its projector's own folder when nothing is there; otherwise a new folder beside it,
+        // so a folder that is there (another show's scan, one Undo names, a leftover) is never
+        // written over (see `scan::takes`). The copy is named by the file being saved, so it is
+        // never one the next save may tidy away. An id from a show someone sent may name any
+        // folder: it gets none, and keeps its scan where it was.
+        let Some(home) = super::takes::place_for(&root, &output.id) else {
+            troubles.push(format!(
+                "the scan of {:?} ({})",
+                output.id,
+                folders::NOT_A_FOLDER
+            ));
+            output.scan = Some(name_in(&at, &new));
+            continue;
+        };
+        output.scan = Some(match copy_folder(&at, &home, &root) {
+            Ok(()) => name_in(&home, &new),
+            Err(e) => {
+                troubles.push(format!("the scan of {} ({e})", output.id));
+                name_in(&at, &new)
             }
         });
     }
     if !moved {
         return troubles;
     }
-    let spots = from.map(|from| walkaround_store::folder(&scan_root(from)));
-    if let Some(spots) = spots.filter(|dir| dir.is_dir()) {
-        if let Err(e) = copy_folder(&spots, &walkaround_store::folder(&root)) {
-            troubles.push(format!("the walkaround photos ({e})"));
-        }
+    let spots = from.map(|from| walkaround_store::photos_of(project, &old, &scan_root(from)));
+    if let Some(why) = bring_photos(project, spots.as_deref(), &new, &root) {
+        troubles.push(format!("the walkaround photos ({why})"));
     }
     each_media_name(project, &mut |name| {
         if let Some(now) = renamed(name, &old, &new) {
@@ -215,6 +246,44 @@ pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<
         }
     });
     troubles
+}
+
+/// Brings the walkaround photos at `spots` (`None`: an unsaved show, its photos not on disk yet)
+/// into the scan folder `root` of the show whose folder is `new`, and names where they are in
+/// `project`. Into `root`'s own walkaround folder when nothing is there; otherwise into a new
+/// folder beside it, so another show's photos there are never written over or read as these.
+/// The copy is whole or not there at all: when it fails, the show goes on naming its photos in
+/// their old place, which nothing changes, and why is returned for the user.
+fn bring_photos(
+    project: &mut Project,
+    spots: Option<&Path>,
+    new: &Path,
+    root: &Path,
+) -> Option<String> {
+    let there = walkaround_store::folder(root);
+    let taken = there.symlink_metadata().is_ok();
+    let spots = spots.filter(|dir| dir.is_dir());
+    let (name, trouble) = match spots {
+        // The same folder by another name has nothing to bring.
+        Some(spots) if folders::overlap(spots, &there) => (None, None),
+        // Already beside the new show's scans (`a.toml` and `a.lumap.toml` share `a.scan`).
+        Some(spots) if folders::holds(root, spots) => (Some(name_in(spots, new)), None),
+        Some(spots) => {
+            let home = if taken {
+                folders::photos(&there)
+            } else {
+                there.clone()
+            };
+            match copy_folder(spots, &home, root) {
+                Ok(()) => ((home != there).then(|| name_in(&home, new)), None),
+                Err(e) => (Some(name_in(spots, new)), Some(e.to_string())),
+            }
+        }
+        // No photos yet: those there are another show's, so these get a place of their own.
+        None => (taken.then(|| name_in(&folders::photos(&there), new)), None),
+    };
+    project.walkaround = name;
+    trouble
 }
 
 /// After undo in a show that has moved: names that are relative to one of the folders it was in
@@ -419,6 +488,54 @@ mod tests {
         assert_eq!(e.path, None);
         assert!(e.dirty && waiting.join("left").is_dir());
         std::fs::remove_dir_all(&waiting).unwrap();
+    }
+
+    #[test]
+    fn a_sent_show_whose_projectors_name_other_folders_cannot_replace_them_on_save_as() {
+        let dir = tempfile::tempdir().unwrap();
+        // Folders of the person's own, outside any scan folder.
+        let canaries = [dir.path().join("Documents"), dir.path().join("Pictures")];
+        for canary in &canaries {
+            std::fs::create_dir_all(canary).unwrap();
+            std::fs::write(canary.join("mine.txt"), "mine").unwrap();
+        }
+        // A show someone sent, with a scan beside it, whose projectors are named after them:
+        // one by its full name, one by climbing out of the scan folder Save As makes.
+        let sent = dir.path().join("sent");
+        scan_at(&sent.join("s"), "sent");
+        let mut project = demo_project();
+        let hostile = [
+            canaries[0].to_string_lossy().into_owned(),
+            "../../Pictures".to_string(),
+        ];
+        for (output, id) in project.outputs.iter_mut().zip(&hostile) {
+            for surface in &mut project.surfaces {
+                if surface.output == output.id {
+                    surface.output.clone_from(id);
+                }
+            }
+            output.id.clone_from(id);
+            output.scan = Some("s".into());
+        }
+        let show = sent.join("gala.lumap.toml");
+        project.save(&show).unwrap();
+
+        let mut e = Editor::open(&show).unwrap();
+        assert!(e.status.contains("has no scan folder"), "{}", e.status);
+        let saved = dir.path().join("out").join("gala.lumap.toml");
+        e.save_as(&saved).unwrap();
+        for canary in &canaries {
+            let left = std::fs::read_to_string(canary.join("mine.txt"));
+            assert_eq!(left.ok().as_deref(), Some("mine"), "{}", canary.display());
+            assert!(!canary.join("scan.toml").exists(), "{}", canary.display());
+        }
+        assert!(e.status.contains("Still in its old place"), "{}", e.status);
+        // Each keeps the scan it had, named from the new folder.
+        let base = saved.parent().unwrap();
+        for output in &e.project.outputs {
+            let scan = lumap_sources::resolve(output.scan.as_deref().unwrap(), base);
+            assert!(scan.join("scan.toml").is_file(), "{}", scan.display());
+        }
     }
 
     #[test]

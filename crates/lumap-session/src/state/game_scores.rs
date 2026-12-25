@@ -156,6 +156,11 @@ impl Editor {
         game.only_surfaces = kept.only_surfaces;
     }
 
+    /// Takes over what `old`, the editor this one replaces, has of them.
+    pub(super) fn adopt_game_settings(&mut self, old: &Self) {
+        self.restore_game_settings(&RoomGameSettings::of(&old.game));
+    }
+
     /// What is to be written down now, when it is not `kept` any more and has settled.
     pub fn game_settings_to_keep(
         &mut self,
@@ -192,25 +197,32 @@ mod tests {
     use super::*;
     use lumap_core::project::demo_project;
 
-    /// A HUD of `kind` with `score`, taken from a real game.
-    fn hud(kind: GameKind, score: u32, game_over: bool) -> ArcadeHud {
+    /// The HUD of a real game of `kind` that has just started.
+    fn started(kind: GameKind) -> ArcadeHud {
         let mut e = Editor::new(demo_project(), None);
         e.start_room_game(kind);
+        e.builtin_game_hud().unwrap()
+    }
+
+    /// `started` with `score`.
+    fn hud(started: ArcadeHud, score: u32, game_over: bool) -> ArcadeHud {
         ArcadeHud {
             score,
             game_over,
             scores: [None; 8],
-            ..e.builtin_game_hud().unwrap()
+            ..started
         }
     }
 
     #[test]
     fn the_ten_best_of_each_game_and_difficulty_are_kept() {
         let mut s = GameScores::default();
+        let chase = started(GameKind::LightChase);
+        let fetch = started(GameKind::MoteFetch);
         for score in [3, 0, 9, 5, 12, 1, 2, 4, 6, 7, 8, 10] {
-            s.watch(&hud(GameKind::LightChase, score, false), Difficulty::Normal);
-            s.watch(&hud(GameKind::LightChase, score, true), Difficulty::Normal);
-            s.watch(&hud(GameKind::LightChase, score, true), Difficulty::Normal);
+            s.watch(&hud(chase, score, false), Difficulty::Normal);
+            s.watch(&hud(chase, score, true), Difficulty::Normal);
+            s.watch(&hud(chase, score, true), Difficulty::Normal);
         }
         let of = |s: &GameScores, k, d| s.of(k, d).collect::<Vec<_>>();
         assert_eq!(
@@ -220,11 +232,11 @@ mod tests {
         assert!(of(&s, GameKind::LightChase, Difficulty::Chill).is_empty());
         // Mote Fetch: the row that was lost.
         for score in [1, 2, 3, 0, 1] {
-            s.watch(&hud(GameKind::MoteFetch, score, false), Difficulty::Chill);
+            s.watch(&hud(fetch, score, false), Difficulty::Chill);
         }
         assert_eq!(of(&s, GameKind::MoteFetch, Difficulty::Chill), [3]);
         // Of several players the best one's.
-        let mut race = hud(GameKind::LightChase, 1, false);
+        let mut race = hud(chase, 1, false);
         (race.scores[0], race.scores[1]) = (Some(1), Some(40));
         s.watch(&race, Difficulty::Arcade);
         race.game_over = true;

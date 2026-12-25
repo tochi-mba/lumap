@@ -295,3 +295,16 @@ fn uv_to_output_and_output_to_uv_roundtrip_for_quad_and_bezier() {
     let back_b = bez.output_to_uv(out_b).unwrap();
     assert!((back_b.x - uv.x).abs() < 1e-3 && (back_b.y - uv.y).abs() < 1e-3);
 }
+
+#[test]
+fn a_mesh_whose_points_do_not_fit_its_size_flips_to_itself() {
+    let broken = WarpKind::Bezier(BezierMesh {
+        cols: 1,
+        rows: 1,
+        control_points: vec![Vec2::new(0.0, 0.0), Vec2::new(1.0, 0.0)],
+    });
+    assert!(
+        matches!(&broken.flip_horizontal(), WarpKind::Bezier(b) if b.control_points.len() == 2)
+    );
+    assert!(matches!(&broken.flip_vertical(), WarpKind::Bezier(b) if b.control_points.len() == 2));
+}

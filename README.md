@@ -1,19 +1,28 @@
 # lumap
 
-**A REX Technologies product.** Projection mapping that you can trust on show day, and
-that a first-timer can run in two minutes.
+**Turn a wall, a door or a whole room into a screen.** Point a projector at something real, drag
+the corners of a picture until it fits, then choose what plays there: your films and photos, or a
+ready-made look. This is called projection mapping. lumap is a Windows program by REX Technologies,
+free for noncommercial use.
+
+Run a show to your music, leave something calm on the wall all evening, or play games across the
+room. No projector yet? The demo plays in a preview window.
+
+**New here?** Install lumap, open it and press **Light up my wall**:
+[Light up your wall](docs/get-started/first-light.md) takes you through it, one step at a time.
 
 [Website](https://tochi-mba.github.io/lumap/) ·
-[Docs Hub](https://tochi-mba.github.io/lumap/docs.html) ·
-[Game Dev Guide](https://tochi-mba.github.io/lumap/docs.html#games) ·
-[AI Companion SDK](https://tochi-mba.github.io/lumap/docs/developers/companion.html) ·
-[Latest Release](https://github.com/tochi-mba/lumap/releases/latest)
+[Download for Windows](https://github.com/tochi-mba/lumap/releases/latest) ·
+[Docs](https://tochi-mba.github.io/lumap/docs.html) ·
+[For developers](https://tochi-mba.github.io/lumap/docs.html#developers)
 
-lumap maps video, images, loops, shaders, games, and room-aware AI companions onto physical
-surfaces through one or many projectors. It is a native Rust application (`egui` editor,
+## What is in it
+
+lumap puts video, images, loops, shaders, games and AI companions onto real surfaces through one
+or many projectors. It is a native Rust application (`egui` editor,
 `wgpu` renderer) with a few deliberate differences from the usual tools:
 
-- **Fast calibration & whole-room mapping.** Plug in projectors, click *One projector per display*
+- **Fast calibration & whole-room mapping.** Plug in projectors, click *Use every display*
   in Rig (every display gets a borderless grid), and drag corners on the canvas or directly on the wall.
   Or point a webcam and *Scan the room*: lumap maps every pixel, reveals the wall under the
   canvas, flags soft-focus or obscured surfaces, sets overlap blends, and re-aligns a bumped
@@ -23,16 +32,16 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   perspective-correct sampling; curved surfaces use bicubic Bezier meshes; overlaps blend in
   linear light with gamma-correct falloffs. A CPU reference renderer is the specification,
   golden images come from it, and the GPU renderer is compared against it on every push.
-- **57 built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
+- **Built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
   view-independent optical illusions and procedural shaders, plus live widgets (*Now playing*,
   *Device status*, eight clock faces, notifications, timers, a message board) fill rooms with
   zero media files.
-  *Ambient Mode* fades in gracefully between shows and on boot (*Start with Windows*).
+  *Ambient Mode* fades in gracefully between shows and on boot (*Keep the room running (start with Windows)*).
 - **A show that makes itself.** Add songs and press *Make the show*: lumap analyses tempo,
   bars, and loudness to build a beat-synced cue list with crossfades and synchronized soundtrack
   playback.
 - **Game Mode & Developer Stage Kit.** Play the built-in **Room Breaker** right across mapped
-  walls, portals, and doors, or build custom **Unity / external games** over GPU Spout (`Stage
+  walls, portals, and doors, or build custom Unity and other games over GPU Spout (`Stage
   Kit` export of `stage.json` + `stage_template.png`, Vision OSC camera tracking, granular
   DS4Windows/Sony HID rumble & lightbar LEDs, and *Room Lamp* / *Light Bridge* show integration).
 - **Room-aware AI Companion SDK.** Plug in any LLM or script over HTTP/OSC or the exported
@@ -40,7 +49,7 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
 - **Show-day reliability & automation.** A `Ctrl+K` command palette while editing, locked show
   mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
-  *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
+  *When -> Then* automations, *Power & battery* settings that dim the controllers, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `export-mapping`,
   `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. Free for non-commercial use, one
   executable, no subscription.
@@ -62,30 +71,37 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
 1. Download and run [`lumap-Setup.exe`](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
    (installs for you only, no administrator prompt, `ffmpeg` included). Prefer no installer? Each
    release also has `lumap-<version>-windows-x64.zip`: unzip and run `lumap.exe`. Or build:
-   `cargo build --release -p lumap-app --features spout,hands`.
-2. **Rig.** The welcome screen lists your displays. Click **One projector per display** (every
+   `cargo build --release -p lumap-app --features spout,hands`. The installer is not signed, so
+   Windows shows "Windows protected your PC" with only "Don't run": click "More info", then
+   "Run anyway".
+2. **First light.** New here? Press **Light up my wall** on the welcome screen: it lights your
+   projector, looks at the wall through your camera and saves a show, one question a page
+   ([Light up your wall](docs/get-started/first-light.md)). No projector? Press **I have no
+   projector here** on its first page, or **Start from the demo**. The steps below are the same
+   by hand.
+3. **Rig.** The welcome screen lists your displays. Click **One projector per display** (every
    secondary display gets a borderless grid) and, with a webcam, **Scan the room** on the
    *Camera* card. Press **I** to flash each projector's name on the wall.
-3. **Design.** Drag corner handles on the canvas (or on the wall itself), or make a surface
+4. **Design.** Drag corner handles on the canvas (or on the wall itself), or make a surface
    curved (**Bezier mesh**). Use **Stage view** (`T`), the *View* switcher's **Whole room**,
    **G** for grid, **S** for snapping, and **Suggest blends** in Rig. Put content on surfaces
    from the **Library** (*Looks*, *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media*,
-   *Patterns & Solids*) or drop files on the window.
-4. **Ambient** and **Interactive** hold what the room does between shows and the room games,
+   *Patterns & Solids*), or drag a photo or a film from a folder onto a surface.
+5. **Ambient** and **Interactive** hold what the room does between shows and the room games,
    creatures and the AI Companion. **Perform** stores cues (*Store this look*), plays the music,
    and holds the *Control* cards (keyboard, phone remote, OSC, camera, MIDI). **GO** is
    `Space`; **Go live** (`F10`) locks the show. `Ctrl+S` saves everything to one plain-text
    `.lumap.toml`. The workspaces are described in [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html).
 
-Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New here? Start with [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html).
+Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New here? Start with [Light up your wall](docs/get-started/first-light.md).
 
 ## Looks
 
 Built-in animated content, architectural scenes, and optical illusions that need no media: pick
-one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **57
-built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
+one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. The
+**built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
-*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), seven
+*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), nine
 view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
 *Stepping feet*, *Lilac chaser*, *Waterfall drift*), architectural and kinetic graphics (*Topo contours*, *Bauhaus grid*,
 *Sun shafts*, *CRT phosphor*, *Kinetic moire*), the hearth and the sky (*Hearth embers*, *Solar
@@ -115,9 +131,9 @@ see [Widgets](https://tochi-mba.github.io/lumap/docs/design/widgets.html) and [C
 
 - **Build projection-mapped games (Unity / Godot over Spout + the Complete Game Kit):** Export
   `stage.json` (v2: flat corners, masks, roles, room features, readable places, the controller),
-  `stage_template.png`, each projector's baked warp, and Unity Built-in / URP / HDRP and Godot 4
-  starter packs via **Interactive → Game Mode → For game developers → Export Complete Game
-  Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
+  `stage_template.png`, each projector's baked warp, and Unity Built-in / URP / HDRP, Godot 4
+  and TouchDesigner starter packs via **Interactive → Game Mode → For game developers → Export
+  Complete Game Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
   see [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html)). Render your game to a flat
   sRGB Spout texture over pure `#000000` black - lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events
@@ -154,7 +170,7 @@ Every command, with its options and an example, is in
 - **Surfaces** place a source on an output: corner-pin homography or Bezier mesh, opacity,
   z-order, blend mode, source crop, feathered polygon masks, lock, duplicate, reorder, and align.
 - **Sources**: test patterns, solid colours, PNG/JPEG, video (any format `ffmpeg` reads),
-  numbered image sequences, GIFs, animated generators, 57 built-in looks, the live camera, room
+  numbered image sequences, GIFs, animated generators, the built-in looks, the live camera, room
   effects and paint, clocks, notifications, device status, now playing, live widgets, pets and
   3D illusions, `room_view` / `room_edges`, and Spout senders.
 - **Cues** snapshot every live parameter (including surface warps/opacity and Room Lamp shade)
@@ -166,7 +182,7 @@ Every command, with its options and an example, is in
 |---|---|
 | Keyboard & Palette | `Ctrl+K` command palette, `Space` GO, `B` blackout, `I` identify, `T` stage view, `Alt+[`/`Alt+]` blend gamma, `?` all shortcuts |
 | OSC (`--osc-port 9000`) | `/show/blackout`, `/show/master`, `/surface/<id>/opacity`, `/output/<id>/blend/<edge>/width`, `/source/<id>/play`, `/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/game/rumble`, `/game/lightbar`, `/lightbar/*`, `/notify/<topic>` |
-| OSC feedback | Perform ▸ *Control* ▸ OSC card ▸ *Feedback host:port*: echoes every change live |
+| OSC feedback | Perform ▸ *Control* ▸ OSC card ▸ *Send changes to (address:port)*: echoes every change live |
 | Vision OSC (`port 9001`) | Streams `/lumap/zone/<id>`, `/lumap/point/0`, and `/lumap/hand/0` to Unity / Spout games |
 | MIDI | Open a port, press *MIDI learn* on any parameter, move a fader or pad; saved in the project |
 | Phone Remote (`--remote-port 8080`) | Scan the QR code for 5-tab mobile control, synced live: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, *Game* touchpad and *Ask*; separate links for a show operator, the room, a guest or a game pad |
@@ -177,7 +193,7 @@ Every command, with its options and an example, is in
 ### Project file
 
 ```toml
-schema_version = 1
+schema_version = 2
 name = "Two projector demo"
 
 [[sources]]
@@ -217,7 +233,7 @@ See `examples/two-projector-demo.lumap.toml` and `examples/atelier-room-game.lum
 - [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html), [Scan the room](https://tochi-mba.github.io/lumap/docs/rig/scan.html), [The content library](https://tochi-mba.github.io/lumap/docs/design/library.html), [The ambient scene](https://tochi-mba.github.io/lumap/docs/ambient/room-switch.html), [The built-in room games](https://tochi-mba.github.io/lumap/docs/interactive/room-games.html), [Go live](https://tochi-mba.github.io/lumap/docs/perform/go-live.html)
 - [Keyboard shortcuts](https://tochi-mba.github.io/lumap/docs/reference/shortcuts.html), [OSC addresses](https://tochi-mba.github.io/lumap/docs/reference/osc.html) and [Command line](https://tochi-mba.github.io/lumap/docs/reference/cli.html), written from the code
 - [Troubleshooting](https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html), [System requirements](https://tochi-mba.github.io/lumap/docs/reference/requirements.html) and [Glossary](https://tochi-mba.github.io/lumap/docs/reference/glossary.html)
-- For developers: [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html), [Unity, step by step](https://tochi-mba.github.io/lumap/docs/developers/unity.html), [The companion API](https://tochi-mba.github.io/lumap/docs/developers/companion.html), [MCP](https://tochi-mba.github.io/lumap/docs/developers/mcp.html), [The lab](https://tochi-mba.github.io/lumap/docs/developers/lab.html), and the [Unity](examples/unity-starter/README.md) and [Godot](examples/godot-starter/README.md) starters
+- For developers: [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html), [Unity, step by step](https://tochi-mba.github.io/lumap/docs/developers/unity.html), [TouchDesigner, step by step](https://tochi-mba.github.io/lumap/docs/developers/touchdesigner.html), [The companion API](https://tochi-mba.github.io/lumap/docs/developers/companion.html), [MCP](https://tochi-mba.github.io/lumap/docs/developers/mcp.html), [The lab](https://tochi-mba.github.io/lumap/docs/developers/lab.html), and the [Unity](examples/unity-starter/README.md) and [Godot](examples/godot-starter/README.md) starters
 - [How to write a docs page](docs/STYLE.md)
 - [Changelog](CHANGELOG.md)
 

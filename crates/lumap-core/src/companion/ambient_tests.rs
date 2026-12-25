@@ -382,3 +382,27 @@ fn every_choice_has_content_and_every_kind_has_words() {
     assert_eq!(zone_named("right"), Some(Some([0.55, 0.05, 0.4, 0.9])));
     assert_eq!(zone_named(""), Some(None));
 }
+
+#[test]
+fn a_look_somebody_tinted_is_still_called_by_its_name() {
+    let mut kind = crate::looks::find("Campfire").unwrap().source_kind();
+    if let SourceKind::Generator { color, speed, .. } = &mut kind {
+        (*color, *speed) = ([0.1, 0.2, 1.0, 1.0], 0.3);
+    }
+    assert_eq!(kind_in_words(&kind), "Campfire");
+}
+
+#[test]
+fn an_occasion_offers_the_looks_that_suit_it() {
+    let l = listing(None);
+    let why = l.choice(&what("halloween")).unwrap_err();
+    assert!(why.candidates.contains(&"Somebody's in there".to_string()));
+    assert!(why.message.contains("Which one?"), "{why}");
+    let globe = PieceWhat {
+        illusion: Some("halloween".into()),
+        ..PieceWhat::default()
+    };
+    assert!(l.choice(&globe).unwrap_err().candidates.is_empty());
+    let nothing = l.choice(&what("dentist")).unwrap_err();
+    assert_eq!(nothing.message, "Nothing called \"dentist\" can be put up.");
+}

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [room-games.md, players.md, ../rig/controllers.md, ../developers/game-kit.md]
 ---
 # Game Mode and Room Breaker
@@ -48,18 +48,39 @@ With a game of your own on the wall, *Game surface* says where its picture goes:
 (stage)* spreads it over everything you mapped, or pick one surface. *Fallback to Ambient when game
 closes* shows the ambient scene when the game stops, and not a black wall.
 
+Game Mode for your own game switches on and off the same way wherever you ask: *Connect your
+own game*, the wall line's *Stop game mode*, `/game/enabled 1` or `0` over OSC, and the
+lab. Switching it on takes the wall from a built-in game and the ambient scene and starts
+listening for your game's Spout picture; switching it off lets go of both. While you edit, the
+switch from the app or the lab is one step in Undo, and Undo brings the wall and the picture
+back with it; from OSC, MIDI, the phone or a rule it leaves no step. During a show the switch
+lasts until you leave show mode: the show is not marked as changed, saving keeps what the show
+says, and leaving show mode puts Game Mode back the way the show has it. A cue GO, the
+countdown, the playlist and a resume never end a game the show itself has on. The status line
+says where it stands, for example
+"Game Mode is on: waiting for the Spout sender "lumap-game"." On a computer without Spout it says the
+picture will not arrive.
+
+A message lumap cannot use is refused, and the reason goes on the status line and, as text, to
+`/lumap/refused` on your controller's OSC feedback. `/game/enabled` takes 1 or 0 (also `on`,
+`off`, `true` and `false`). The numbers in `/game/sound/place`,
+`/lumap/stage/audio/sfx_at` and `/lumap/stage/audio/emitter_pos` must be plain numbers: `nan`,
+`inf` or a word in their place refuses the message, for example "/game/sound/place takes plain
+numbers, and "nan" is not one." The refusal quotes at most 32 characters of what was sent. Placed game sounds play on the room's one sound mixer, and a
+sound asked for in the first moment after lumap starts, before it knows whether `ffplay` is
+there, is skipped instead of holding up the picture.
+
 ### Vision OSC payloads
 
 While Game Mode streams vision over UDP (port `9001` by default), lumap sends every tracked hand,
-wall touch, light spot, zone, and viewer head pose in one steady format across webcams, dual
-cameras, and external depth bridges:
+light spot and zone, and a touch for somebody staying in a zone, in one steady format:
 
 | Address | Arguments | Notes |
 |---|---|---|
 | `/lumap/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Camera space (`n = 0..11`, capped at 12 hands / 6 people). First 3 floats match legacy `/lumap/hand/0`; `z_m` is `0.0` for 2D webcams. |
 | `/lumap/stage/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Stage space (`0..1`), matching `stage.json`. Sends `seen = 0` once when a hand leaves. |
-| `/lumap/stage/touch/<id>` | `[x, y, depth_m_or_strength, touching]` | Shared by dwell buttons, single-camera shadow touch, two-camera touch, and depth bridges (`touching = 1` on contact, `0` once on release). |
-| `/lumap/stage/viewer/0` | `[x, y, z, yaw, pitch, seen]` | Smoothed viewer eye pose (`yaw` and `pitch` in radians; `seen = 0` once when lost). |
+| `/lumap/stage/touch/<id>` | `[x, y, depth_m_or_strength, touching]` | Somebody staying in a camera zone, sent at the middle of the stage (`x` and `y` are `0.5`; `touching = 1` while they stay, `0` once when they leave). Touches from shadows, two cameras or a depth sensor are planned. |
+| `/lumap/stage/viewer/0` | `[x, y, z, yaw, pitch, seen]` | Planned, not sent yet: a viewer's eye pose from a depth sensor (`yaw` and `pitch` in radians; `seen = 0` once when lost). |
 | `/lumap/stage/pointer/<n>` | `[x, y, aiming, trigger, r, g, b]` | Gyro controller pointer (`n = 0..7`) with player lightbar RGB (`0..1`). Mirrors seat `0` onto `/lumap/point/0` when trigger is held and no camera torch/laser spot is active. |
 | `/lumap/stage/point/0` | `[x, y, strength, seen]` | Brightest moving spot on the stage. |
 | `/lumap/point/0` | `[x, y, strength]` | Brightest moving spot in the camera's picture. |

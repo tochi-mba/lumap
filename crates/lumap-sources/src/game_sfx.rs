@@ -17,6 +17,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod trouble;
+
 const SAMPLE_RATE: u32 = 22_050;
 const DEBOUNCE: Duration = Duration::from_millis(35);
 const MAX_VOICES: usize = 12;

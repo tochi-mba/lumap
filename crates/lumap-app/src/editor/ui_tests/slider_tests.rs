@@ -9,9 +9,21 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use lumap_core::project::{demo_project, GeneratorKind, NowPlaying, SourceKind, TestPattern};
 
+/// Where the slider is once it has stopped moving. A long inspector scrolls for a while and
+/// then lays its wrapped text out again, which moves the slider a second time; a drag that
+/// starts from a place read too soon misses it. So: bring it into view, wait, and take the
+/// place only when two looks in a row agree.
 fn slider_rect(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
-    h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
-    h.run_steps(22);
+    let mut last = None;
+    for _ in 0..8 {
+        h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
+        h.run_steps(22);
+        let now = h.get_by_role_and_label(Role::Slider, label).rect();
+        if last == Some(now) {
+            return now;
+        }
+        last = Some(now);
+    }
     h.get_by_role_and_label(Role::Slider, label).rect()
 }
 
@@ -25,6 +37,8 @@ fn generator_speed_slider_retains_dragged_value_with_one_undo_step() {
         color: [1.0; 4],
         audio_reactive: false,
         beats_per_cycle: None,
+        dial: None,
+        restart_token: 0,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
@@ -357,7 +371,7 @@ fn pet_path_snaps_to_a_scanned_ledge_in_one_click_and_one_undo_step() {
     h.state_mut().editor.commit();
     settle(&mut h);
     assert!(h
-        .query_by_label_contains("Scan this projector in Rig first")
+        .query_by_label("Scan this projector, to find Mote a ledge")
         .is_some());
 
     // The scan found a shelf under the left wall.
@@ -522,6 +536,8 @@ fn a_look_with_a_pulse_can_keep_the_songs_beat_and_one_without_is_not_asked() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         });
         h.state_mut().editor.selection = Selection::Source(id.clone());
         settle(h);
@@ -559,6 +575,8 @@ fn a_generators_move_with_the_music_box_flips_its_flag_in_one_undo_step() {
         color: [1.0; 4],
         audio_reactive: false,
         beats_per_cycle: None,
+        dial: None,
+        restart_token: 0,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);

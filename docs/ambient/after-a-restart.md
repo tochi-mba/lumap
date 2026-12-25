@@ -1,44 +1,99 @@
 ---
-updated: 2026-12-15
-related: [room-switch.md, power.md]
+updated: 2026-12-22
+related: [room-switch.md, power.md, ../rig/projectors.md]
 ---
 # Keep the room running
 
-Have the room come back by itself when the computer restarts.
+Have the room come back by itself when the computer restarts, or put last night's show back with one button
+the next evening.
 
 ## After a restart: keep the room running
 
-A room that is always on has to come back by itself when the computer restarts (an update, a
-power cut), with nobody at the keyboard. Open the show, save it, then tick **Settings ▸ Keep the room running ▸ Keep the room running (start with Windows)**. While active for the open show, the bottom status bar shows a subtle **Keeping room** pill. From then on, when you sign in to
-Windows, lumap runs
+**Before you start:** you need Windows, and a show that is saved and looks right on the wall.
+
+1. Open the show and save it.
+2. Open **Menu > Settings...** and go to **Keep the room running**.
+3. Tick *Keep the room running (start with Windows)*.
+
+You should see a small **Keeping room** pill in the bar at the bottom. From now on the room comes back when you
+sign in to Windows. Untick the box to stop it.
+
+**Note:** Windows has to sign in for lumap to start. If the computer stops at the sign-in screen, the wall
+stays dark until somebody signs in.
+
+### What happens, and when
+
+| What | After a restart |
+|---|---|
+| The show | Goes live at once. The ambient scene is on the wall until the first GO, even if the room's switch is *Off* |
+| Each projector | Its window opens on its own display. If the projector is still waking, lumap looks every two seconds and opens the window when it is there |
+| The camera | Comes when it answers. The scene, the cues and the controllers do not wait for it |
+| A picture that stops | If nothing is drawn for 30 seconds, the **watchdog** starts lumap again |
+
+Windows can give a display another number after a restart. lumap finds it again: see
+[A projector keeps its own display](../rig/projectors.md#a-projector-keeps-its-own-display).
+
+### What is kept
+
+What you change live on the ambient scene, and on a projector's soft edges, brightness, contrast and gamma, is
+written to the show about two seconds later. An edit you made before going live and did not save stays
+unsaved. The master, blackout, surfaces and cues as they stand live are not saved.
+
+## A room that runs all week
+
+What the wall shows stays true for as long as the room runs, with nobody at the computer.
+
+- **What stops is started again.** lumap reads notifications, the song that plays and the computer's load through
+  small helper programs. One that stops is started again, after 2 seconds at first and at most every 5
+  minutes.
+- **What is old says so.** A forecast from yesterday says *as of yesterday 14:20* and is fainter. What is not
+  known is *--* or not shown.
+- **The scene is safe.** If its saved file is damaged, lumap brings the room back as it was the last time it
+  started well, and keeps the damaged file beside it.
+
+The card at the top of **Ambient** has one line for all this: *Room health: all well*. When something is wrong it
+says what is missing and what you can do. While live, Perform shows the line only when something is wrong.
+
+## The next evening
+
+If you do not leave the room running, one button brings back last night.
+
+1. Turn on the projector and start lumap.
+2. On the welcome page, find *Continue last night*.
+3. Press **Put last night's show back on the wall**.
+4. Press **Go live** when you are ready. lumap never does that for you here.
+
+You should see one sentence that says what came back, above the picture. Press **Noted** to put it away.
+
+- **What comes back:** the show, each projector's window, the master, the cue, the ambient scene (on or off) and the
+  workspace you were in. If the wall was blacked out, it still is.
+- **A projector that is off:** its window waits, and opens on it the moment you turn it on. It never opens on
+  the laptop's screen.
+- **Two displays of the same size:** lumap does not guess which is which. Press *Identify* in Rig and pick where
+  each projector goes.
+- **A quick look:** for each scanned projector lumap lights the wall white and then black, to see whether it
+  moved. It leaves that out in a blackout or without a camera, and says so.
+
+*Start fresh instead* hides the card. Your show file stays where it is.
+
+## If it goes wrong
+
+- **The room did not come back:** see
+  [After a restart the room did not come back](../reference/troubleshooting.md#after-a-restart-the-room-did-not-come-back).
+- **Only part of last night came back:** see
+  [Last night's show did not all come back](../reference/troubleshooting.md#last-nights-show-did-not-all-come-back).
+- **The picture is on the wrong display:** see [Projectors and displays](../rig/projectors.md).
+
+## How it works
+
+Windows runs this when you sign in, and lists it in Task Manager under Startup apps as lumap:
 
     lumap show "D:\Rooms\lounge.lumap.toml" --start-up --restart-on-stall 30
 
-and the room comes back on its own:
-
-- **Live, with the ambient scene up.** Show mode at once and the ambient scene on the wall,
-  even if the room switch is *Off*, until the first GO. A show with no ambient scene goes
-  live as it is.
-- **Each projector on its display.** Every enabled output opens on the display it was placed
-  on. A projector often wakes after Windows has signed in: until its display is there the
-  window waits on the main screen, and lumap looks for the display every two seconds and moves
-  the window onto it, full screen, the moment it arrives. A display that Windows numbered
-  afresh (`DISPLAY3` where it was `DISPLAY2`) is found where it was on the desktop.
-- **The camera when it answers.** The show's own camera is used. A phone camera is often
-  locked or asleep for a while after a restart: nothing waits for it. Camera content is black
-  until its first picture and is tried again by itself; the ambient scene, the cues and the
-  controllers run meanwhile.
-- **A watchdog.** If the picture ever stops drawing for 30 seconds lumap starts itself again.
-
-Untick the box to stop it. Windows lists it in Task Manager ▸ Startup apps as *lumap*. The
-installer offers the same, *Start with Windows: go live with the show opened last*, which runs
-`lumap show --start-up` with no file: the show opened most recently. A show already chosen in
+The installer offers the same without a file, which starts the show you opened last. A show already chosen in
 Settings is kept when lumap is installed again or updated. Other systems are planned.
 
-**Changes made live are kept.** A projector's own settings changed while live (from the phone
-remote, OSC, MIDI or the lab), such as a soft edge's width
-(`/output/<id>/blend/<edge>/width`), the blend gamma, brightness, contrast or gamma, are written
-to the show file by themselves two seconds after the last change, when show mode is left, and
-when lumap closes, so a restart does not lose them. Only those values are written: an edit
-made before going live and not saved stays unsaved, and the master, blackout, surfaces and
-cues as they stand live are not saved.
+## Related
+
+- [Power and battery](power.md)
+- [The ambient scene](room-switch.md)

@@ -1,7 +1,7 @@
 //! The two-projector demo project.
 
 use super::{
-    BlendMode, ColorAdjust, Crop, Output, Project, Source, SourceKind, Surface, TestPattern,
+    BlendMode, ColorAdjust, Crop, Fit, Output, Project, Source, SourceKind, Surface, TestPattern,
 };
 use crate::blend::EdgeBlend;
 use crate::mask::Mask;
@@ -52,6 +52,7 @@ pub fn demo_project() -> Project {
                 placement: None,
                 overlay: None,
                 scan: None,
+                display: None,
             },
             Output {
                 id: "right".into(),
@@ -63,6 +64,7 @@ pub fn demo_project() -> Project {
                 placement: None,
                 overlay: None,
                 scan: None,
+                display: None,
             },
         ],
         surfaces: vec![
@@ -83,6 +85,7 @@ pub fn demo_project() -> Project {
                     w: 0.6,
                     h: 1.0,
                 },
+                fit: Fit::default(),
                 warp: WarpKind::Quad(Quad {
                     corners: [
                         Vec2::new(0.05, 0.08),
@@ -97,6 +100,7 @@ pub fn demo_project() -> Project {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             },
             Surface {
                 id: "wall-right".into(),
@@ -115,6 +119,7 @@ pub fn demo_project() -> Project {
                     w: 0.6,
                     h: 1.0,
                 },
+                fit: Fit::default(),
                 warp: WarpKind::default(),
                 masks: Vec::new(),
                 locked: false,
@@ -122,6 +127,7 @@ pub fn demo_project() -> Project {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             },
             Surface {
                 id: "logo".into(),
@@ -135,6 +141,7 @@ pub fn demo_project() -> Project {
                 pins: Vec::new(),
                 blend_mode: BlendMode::Screen,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp: WarpKind::Quad(Quad {
                     corners: [
                         Vec2::new(0.6, 0.6),
@@ -157,6 +164,7 @@ pub fn demo_project() -> Project {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             },
         ],
         ..Project::default()

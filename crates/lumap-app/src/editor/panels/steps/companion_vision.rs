@@ -83,18 +83,31 @@ pub(super) fn vision_section(
         ui.checkbox(&mut allow_ambient, "Let the AI change the ambient scene");
         ui.checkbox(&mut allow_override, "Let external AI override view filters");
     });
+    if allow_cam {
+        ui.label(
+            RichText::new(super::companion_menu::CAMERA_WHEN)
+                .weak()
+                .small(),
+        );
+    }
 
     if cfg != editor.project.companion.vision
         || allow_cam != editor.project.companion.allow_camera_view
         || allow_override != editor.project.companion.allow_ai_vision_override
         || allow_ambient != editor.project.companion.allow_ambient_edits
     {
+        // Every setting but the camera box, as any edit; ticking that box alone is a consent
+        // control.
+        let ticked = allow_cam && !editor.project.companion.allow_camera_view;
         editor.companion_settings(|c| {
             c.vision = cfg.clone();
-            c.allow_camera_view = allow_cam;
+            c.allow_camera_view = allow_cam && c.allow_camera_view;
             c.allow_ai_vision_override = allow_override;
             c.allow_ambient_edits = allow_ambient;
         });
+        if ticked {
+            editor.by_consent_control(|e| e.companion_settings(|c| c.allow_camera_view = true));
+        }
     }
 
     vision_preview(ui, editor, comp_ui, &cfg);

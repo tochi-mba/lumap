@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/align/measure.rs, crates/lumap-app/src/editor/scan/align/run.rs]
-depends: [one-clean-photo-in-true-light, scan-bench]
+depends: [one-clean-photo-in-true-light, scan-bench, one-line-for-each-side]
 added: 2026-12-15
 ---
-
 The plan: Inset light with a code: every side in eight photos.
 
 What: To measure where light lands, light each surface pulled in by a few pixels, and photograph
@@ -55,6 +54,36 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): `crates/lumap-vision/src/align/` holds `correct.rs`,
+`measure.rs`, `surface.rs`, `tests.rs`; `inset.rs` and `code.rs` are new. The run is
+`crates/lumap-app/src/editor/scan/align/run.rs`, its sheet `scan/align/sheet.rs`, its UI tests
+`ui_tests/align_tests.rs`.
+
+UI/UX:
+- Where: the alignment check the person already starts (the result's "Re-align", and the check
+  after a scan). No new button.
+- What they see on the wall: about eight still pictures in 20 to 35 s, each lighting some
+  surfaces a little inside their outlines and the rest dimly. Each picture is held, not
+  strobed: with a 1.5 s camera that is well under one change a second. No full white: the lit
+  level is the one the scan's exposure chose, and a clipped face repeats at half level.
+- Words on the sheet while it runs: "Checking every edge: photo 3 of 8", with the time left.
+  No codes, colours-of-a-graph or insets are mentioned to the person.
+- The result per side keeps today's words; a side that could not be read says why in plain
+  words ("too narrow to check", "the light fell on something else") and what to do.
+- Cancel ends it at once and leaves the map as it was. It never runs during a live show.
+- For an expert: the per-side reading and its error in camera px in the sheet's details.
+- Accessible names on Cancel and on each side's line; the marks are words as well as colour.
+- Guide: `docs/rig/alignment.md`, `docs/rig/scan-details.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the bench figure in the task, plus a session or app test
+that runs the align check on a drawn room with a box in front of a wall through the fake
+camera and reads the box side within 0.3 camera px, plus a UI test in `align_tests.rs` that
+sees the "photo k of 8" line and that Cancel restores the wall.
+
+Size: one change (medium), after its two depends.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -67,6 +96,10 @@ on it. Found on 2026-12-15.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-proof-light-with-a-code.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C26: every scan stage adds photos of its own (six here or eight or nine greys) while scan-at-a-steady-beat wants the scan under half of today's time. Ask for these photos through the door of one-second-pass (at most 20 extra) or say here why not; scan-shot-list is where the one budget of photos and seconds per pass belongs.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs one-line-for-each-side; added to depends.

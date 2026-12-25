@@ -8,6 +8,12 @@ lcov.info
 lab-runs/
 # Hand-tracking models: installer/fetch-models.ps1 downloads them; only their notice and licence are tracked.
 models/*.onnx
+# installer/build.ps1 writes the installer and portable zip here.
+dist/
+coverage.json
+# Local secrets; an example file without secrets may be tracked.
+.env*
+!.env.example
 
 # IDE
 .idea/

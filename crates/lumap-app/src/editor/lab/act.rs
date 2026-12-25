@@ -17,6 +17,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Why the lab puts no pattern up under Blackout: the top bar says the wall is dark, so it
+/// stays dark. Taking a pattern down is always allowed.
+pub(crate) const BLACKED_OUT_PATTERN: &str =
+    "The wall is blacked out: end the blackout to put up a pattern.";
+
 /// Runs one action and reports `{ "do": ..., "ok": ..., "error"?: ... }`.
 pub fn run(app: &mut LumapApp, ctx: &egui::Context, action: &Action, now: Instant) -> Value {
     let name = serde_json::to_value(action)
@@ -72,6 +77,7 @@ fn apply(
     match action {
         Action::Open { path } => rig::open(app, path)?,
         Action::Demo => {
+            app.end_the_party();
             let demo = super::super::Editor::new(lumap_core::project::demo_project(), None);
             let mut old = std::mem::replace(&mut app.editor, demo);
             app.editor.adopt_services(&mut old);
@@ -112,6 +118,24 @@ fn apply(
             let id = crate::editor::wall::add_straight_screen(e, projector, *clear)?;
             return Ok(Some(json!({ "surface": id })));
         }
+        Action::MapRoom {
+            projector,
+            leave_out,
+        } => {
+            let had: Vec<String> = e.project.surfaces.iter().map(|s| s.id.clone()).collect();
+            let command = Command::MapRoom {
+                projector: projector.clone(),
+                leave_out: leave_out.clone(),
+            };
+            let said = ask(e, command)?.message;
+            let there = &e.project.surfaces;
+            let made: Vec<&str> = there
+                .iter()
+                .map(|s| s.id.as_str())
+                .filter(|id| !had.iter().any(|h| h == id))
+                .collect();
+            return Ok(Some(json!({ "surfaces": made, "said": said })));
+        }
         Action::OutlineSurface {
             projector,
             points,
@@ -123,8 +147,14 @@ fn apply(
             let (id, sides) = crate::editor::wall::add_guarded_outline_surface(
                 e, projector, name, points, guard,
             )?;
+            let made = e.project.surface(&id);
+            let guess = made
+                .and_then(lumap_core::project::Surface::shape_guess)
+                .map(lumap_core::project::ShapeGuess::words);
             // The sides (from point i to point i + 1) pulled in off a step back in the room.
-            return Ok(Some(json!({ "surface": id, "guarded": sides })));
+            return Ok(Some(
+                json!({ "surface": id, "guarded": sides, "guess": guess }),
+            ));
         }
         Action::BalanceLevels => {
             let done = crate::editor::levels::balance(e)?;
@@ -234,8 +264,13 @@ fn apply(
             e.commit();
         }
         Action::SnapEdges { surface, reach } => {
-            let corners = e.snap_surface_to_edges(surface, reach.unwrap_or(10.0))?;
-            return Ok(Some(json!({ "surface": surface, "corners": corners })));
+            let snap = e.snap_surface_to_edges(surface, *reach)?;
+            return Ok(Some(json!({
+                "surface": surface,
+                "corners": snap.corners,
+                "moved": snap.moved(),
+                "said": snap.words(),
+            })));
         }
         Action::MakeLevel { surface } => {
             let corners = e.make_surface_level(surface)?;
@@ -359,6 +394,10 @@ fn apply(
                 .output(projector)
                 .map(|o| (o.width, o.height))
                 .ok_or_else(|| format!("No projector {projector}."))?;
+            if e.project.blackout && *pattern != Pattern::Clear {
+                return Err(BLACKED_OUT_PATTERN.into());
+            }
+            e.exit_tool_stage();
             if !e.open_outputs.contains(projector) {
                 e.open_outputs.push(projector.clone());
             }

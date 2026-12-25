@@ -86,7 +86,28 @@ struct Entry<M> {
     cmd: Box<dyn Command<M>>,
     label: Option<String>,
     mark: Option<StepMark>,
+    tag: Option<u64>,
 }
+
+/// Where a step tagged with [`History::tag_top`] is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tagged {
+    /// On the undo stack: its change is in the model.
+    Done,
+    /// On the redo stack: undone, and can be redone.
+    Undone,
+    /// No longer in the history: it fell off the oldest end (`done`, its change stays) or was
+    /// undone and then dropped by a newer edit (not `done`, it never comes back).
+    Forgotten {
+        /// True when its change stays in the model.
+        done: bool,
+    },
+    /// Never tagged here, or forgotten too long ago to tell.
+    Unknown,
+}
+
+/// How many forgotten tags [`History`] still answers for.
+const FORGOTTEN_KEPT: usize = 32;
 
 /// Undo/redo stack.
 #[derive(Debug)]
@@ -97,6 +118,11 @@ pub struct History<M> {
     /// When false, the next push never merges even if keys match (e.g. after a mouse-up).
     coalescing_open: bool,
     next_mark_id: u64,
+    next_tag: u64,
+    /// Tagged steps no longer in the history, newest last, and whether their change stays.
+    forgotten: VecDeque<(u64, bool)>,
+    /// Steps ever recorded: see [`History::recorded`].
+    recorded: u64,
 }
 
 impl<M> Default for History<M> {
@@ -114,6 +140,9 @@ impl<M> History<M> {
             limit: limit.max(1),
             coalescing_open: false,
             next_mark_id: 1,
+            next_tag: 1,
+            forgotten: VecDeque::new(),
+            recorded: 0,
         }
     }
 
@@ -146,7 +175,9 @@ impl<M> History<M> {
     }
 
     fn record(&mut self, cmd: Box<dyn Command<M>>, label: Option<String>) {
-        self.redo.clear();
+        for entry in std::mem::take(&mut self.redo) {
+            self.forget(entry.tag, false);
+        }
         if self.coalescing_open {
             if let (Some(last), Some(key)) = (self.undo.back_mut(), cmd.coalesce_key()) {
                 if last.cmd.coalesce_key().as_deref() == Some(key.as_str())
@@ -163,11 +194,112 @@ impl<M> History<M> {
             cmd,
             label,
             mark: None,
+            tag: None,
         });
+        self.recorded = self.recorded.wrapping_add(1);
         self.coalescing_open = true;
         if self.undo.len() > self.limit {
-            self.undo.pop_front();
+            if let Some(oldest) = self.undo.pop_front() {
+                self.forget(oldest.tag, true);
+            }
         }
+    }
+
+    fn forget(&mut self, tag: Option<u64>, done: bool) {
+        if let Some(tag) = tag {
+            self.forgotten.push_back((tag, done));
+            if self.forgotten.len() > FORGOTTEN_KEPT {
+                self.forgotten.pop_front();
+            }
+        }
+    }
+
+    /// Tags the most recent undo step so that [`Self::tagged`] can tell later whether it is
+    /// done, undone or gone, whatever was undone, redone or edited since. `None` when there is
+    /// nothing to undo. Tagging a tagged step returns its tag.
+    pub fn tag_top(&mut self) -> Option<u64> {
+        let last = self.undo.back_mut()?;
+        if let Some(tag) = last.tag {
+            return Some(tag);
+        }
+        let tag = self.next_tag;
+        self.next_tag = self.next_tag.saturating_add(1);
+        last.tag = Some(tag);
+        Some(tag)
+    }
+
+    /// Where the step tagged `tag` (from [`Self::tag_top`]) is now.
+    #[must_use]
+    pub fn tagged(&self, tag: u64) -> Tagged {
+        if self.undo.iter().any(|e| e.tag == Some(tag)) {
+            Tagged::Done
+        } else if self.redo.iter().any(|e| e.tag == Some(tag)) {
+            Tagged::Undone
+        } else if let Some(&(_, done)) = self.forgotten.iter().rev().find(|(t, _)| *t == tag) {
+            Tagged::Forgotten { done }
+        } else {
+            Tagged::Unknown
+        }
+    }
+
+    /// How many new steps were ever recorded (a change merged into the open step is not one).
+    /// Two moments with the same count saw no new edit between them, even when the limit kept
+    /// [`Self::undo_len`] the same.
+    #[must_use]
+    pub fn recorded(&self) -> u64 {
+        self.recorded
+    }
+
+    /// Folds the newest `n` steps into one: drops them without reverting (the model already
+    /// shows what they did) and records `cmd`, already applied, in their place as one step
+    /// named `label`. With `n` 0 it only records `cmd`.
+    pub fn squash_top(&mut self, n: usize, label: Option<String>, cmd: Box<dyn Command<M>>) {
+        self.drop_top(n);
+        self.coalescing_open = false;
+        self.record(cmd, label);
+        self.coalescing_open = false;
+    }
+
+    /// Like [`Self::squash_top`], but `cmd` is merged into the step then on top when that step
+    /// has the same [`Command::coalesce_key`] and accepts it, whatever ended the coalescing run
+    /// since (nothing is merged while there is something to redo). Returns true when merged;
+    /// otherwise `cmd` is recorded as its own step named `label`.
+    pub fn fold_top(&mut self, n: usize, label: Option<String>, cmd: Box<dyn Command<M>>) -> bool {
+        self.drop_top(n);
+        self.coalescing_open = false;
+        if self.redo.is_empty() {
+            if let (Some(last), Some(key)) = (self.undo.back_mut(), cmd.coalesce_key()) {
+                if last.cmd.coalesce_key().as_deref() == Some(key.as_str())
+                    && last.cmd.merge(cmd.as_ref())
+                {
+                    return true;
+                }
+            }
+        }
+        self.record(cmd, label);
+        self.coalescing_open = false;
+        false
+    }
+
+    fn drop_top(&mut self, n: usize) {
+        for _ in 0..n.min(self.undo.len()) {
+            // A folded step's change stays in the model, so a tag on it reads as done.
+            if let Some(entry) = self.undo.pop_back() {
+                self.forget(entry.tag, true);
+            }
+        }
+    }
+
+    /// Drops the newest step without reverting it, for a change the model was already put back
+    /// from some other way. Returns `false` when there is nothing to drop.
+    pub fn forget_top(&mut self) -> bool {
+        self.coalescing_open = false;
+        // The caller put the model back itself, so a tag on the step reads as not done.
+        let Some(entry) = self.undo.pop_back() else {
+            return false;
+        };
+        self.forget(entry.tag, false);
+        true
     }
 
     /// Attaches or replaces the human-readable name of the most recent undo step.
@@ -201,12 +333,6 @@ impl<M> History<M> {
             undone: false,
         });
         Some(id)
-    }
-
-    /// Evening marker of the most recent undo step, if any.
-    #[must_use]
-    pub fn top_mark(&self) -> Option<&StepMark> {
-        self.undo.back().and_then(|e| e.mark.as_ref())
     }
 
     /// Marked undo steps belonging to `evening`, newest first.
@@ -252,6 +378,13 @@ impl<M> History<M> {
     #[must_use]
     pub fn command_at(&self, index: usize) -> Option<&dyn Command<M>> {
         self.undo.get(index).map(|e| e.cmd.as_ref())
+    }
+
+    /// Exposes the redo step at `index` (`0` is the one redone last) for inspection, as
+    /// [`Self::command_at`] does for undo steps.
+    #[must_use]
+    pub fn redo_command_at(&self, index: usize) -> Option<&dyn Command<M>> {
+        self.redo.get(index).map(|e| e.cmd.as_ref())
     }
 
     /// Name of the next step that [`Self::undo`] would revert, if it has one.
@@ -328,8 +461,12 @@ impl<M> History<M> {
 
     /// Drops all history.
     pub fn clear(&mut self) {
-        self.undo.clear();
-        self.redo.clear();
+        for entry in std::mem::take(&mut self.undo) {
+            self.forget(entry.tag, true);
+        }
+        for entry in std::mem::take(&mut self.redo) {
+            self.forget(entry.tag, false);
+        }
         self.coalescing_open = false;
     }
 }
@@ -402,6 +539,129 @@ mod tests {
             before,
             after,
         })
+    }
+
+    #[test]
+    fn a_tagged_step_is_told_done_undone_or_forgotten_whatever_happens_around_it() {
+        let mut m = Model::default();
+        let mut h = History::new(3);
+        assert_eq!(h.tag_top(), None, "nothing to tag");
+        h.push(&mut m, set("x", 0.0, 1.0));
+        h.commit();
+        h.push(&mut m, set("y", 0.0, 1.0));
+        h.commit();
+        let tag = h.tag_top().unwrap();
+        assert_eq!(h.tag_top(), Some(tag), "tagged once");
+        assert_eq!(h.tagged(tag), Tagged::Done);
+        assert_eq!(h.tagged(tag + 99), Tagged::Unknown);
+        // Undo, then undo an older step: still undone, wherever it is in the stack.
+        assert!(h.undo(&mut m));
+        assert_eq!(h.tagged(tag), Tagged::Undone);
+        assert!(h.undo(&mut m));
+        assert_eq!(h.tagged(tag), Tagged::Undone);
+        assert!(h.redo(&mut m));
+        assert_eq!(
+            h.tagged(tag),
+            Tagged::Undone,
+            "only the older step came back"
+        );
+        assert!(h.redo(&mut m));
+        assert_eq!(h.tagged(tag), Tagged::Done);
+        // A newer edit after an undo drops it for good.
+        assert!(h.undo(&mut m));
+        h.push(&mut m, set("z", 0.0, 1.0));
+        assert_eq!(h.tagged(tag), Tagged::Forgotten { done: false });
+        // One that falls off the oldest end stays done.
+        h.commit();
+        let kept = h.tag_top().unwrap();
+        for k in 0..3 {
+            h.commit();
+            h.push(&mut m, set(&format!("w{k}"), 0.0, 1.0));
+        }
+        assert_eq!(h.tagged(kept), Tagged::Forgotten { done: true });
+        // Clearing forgets both kinds.
+        h.commit();
+        let top = h.tag_top().unwrap();
+        assert!(h.undo(&mut m));
+        h.commit();
+        let below = h.tag_top().unwrap();
+        h.clear();
+        assert_eq!(h.tagged(top), Tagged::Forgotten { done: false });
+        assert_eq!(h.tagged(below), Tagged::Forgotten { done: true });
+        // Only the newest forgotten tags are answered for.
+        for _ in 0..40 {
+            h.push(&mut m, set("v", 0.0, 1.0));
+            h.commit();
+            h.tag_top();
+            h.clear();
+        }
+        assert_eq!(h.tagged(top), Tagged::Unknown);
+    }
+
+    #[test]
+    fn steps_fold_into_one_and_can_be_forgotten() {
+        let mut m = Model::default();
+        let mut h = History::default();
+        h.push(&mut m, set("a", 0.0, 1.0));
+        h.commit();
+        let before = h.recorded();
+        h.push(&mut m, set("x", 0.0, 1.0));
+        h.commit();
+        h.push(&mut m, set("y", 0.0, 2.0));
+        assert_eq!(h.recorded() - before, 2);
+        h.squash_top(2, Some("Both".into()), set("x", 0.0, 1.0));
+        assert_eq!(h.undo_len(), 2);
+        assert_eq!(h.undo_label(), Some("Both"));
+        assert_eq!(m.0["y"], 2.0, "folding does not revert");
+        assert!(h.forget_top());
+        assert_eq!((h.undo_len(), h.redo_len()), (1, 0));
+        assert_eq!(m.0["x"], 1.0, "forgetting does not revert");
+        assert!(h.forget_top() && !h.forget_top());
+        // A merged change is not a new step.
+        h.push(&mut m, set("z", 0.0, 1.0));
+        let n = h.recorded();
+        h.push(&mut m, set("z", 1.0, 2.0));
+        assert_eq!(h.recorded(), n);
+        // At the limit the length stays the same, the count does not.
+        let mut small = History::new(1);
+        small.push(&mut m, set("p", 0.0, 1.0));
+        small.commit();
+        let n = small.recorded();
+        small.push(&mut m, set("q", 0.0, 1.0));
+        assert_eq!((small.undo_len(), small.recorded()), (1, n + 1));
+    }
+
+    #[test]
+    fn a_step_folds_into_the_one_on_top_with_the_same_key_and_nothing_to_redo() {
+        let mut m = Model::default();
+        let mut h = History::default();
+        h.push_named(&mut m, "Rule", set("x", 0.0, 1.0));
+        h.commit();
+        // The firing's own step is dropped and its change merged into the step below.
+        h.push(&mut m, set("y", 0.0, 1.0));
+        m.0.insert("x".into(), 2.0);
+        assert!(h.fold_top(1, Some("Again".into()), set("x", 1.0, 2.0)));
+        assert_eq!(h.undo_len(), 1);
+        assert_eq!(h.undo_label(), Some("Rule"), "the first name stays");
+        assert!(h.undo(&mut m));
+        assert_eq!(m.0["x"], 0.0, "one undo takes both away");
+        assert!(h.redo(&mut m));
+        assert_eq!(m.0["x"], 2.0);
+        // Another key, or a command with none, is a step of its own.
+        assert!(!h.fold_top(0, Some("Other".into()), set("z", 0.0, 1.0)));
+        assert!(!h.fold_top(0, None, Box::new(Toggle)));
+        assert_eq!(h.undo_len(), 3);
+        // Nothing folds while there is something to redo, and the redo is dropped.
+        h.push(&mut m, set("w", 0.0, 1.0));
+        h.commit();
+        h.push(&mut m, set("w", 1.0, 2.0));
+        assert!(h.undo(&mut m));
+        assert!(!h.fold_top(0, None, set("w", 1.0, 3.0)));
+        assert_eq!((h.undo_len(), h.redo_len()), (5, 0));
+        // On an empty history it is recorded.
+        let mut empty = History::default();
+        assert!(!empty.fold_top(3, None, set("v", 0.0, 1.0)));
+        assert_eq!(empty.undo_len(), 1);
     }
 
     #[test]

@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
+            <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html" aria-current="page">Record the show</a></li>
             <li><a href="beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,95 +174,146 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#try-a-picture-first">Try a picture first</a></li>
+          <li class="level-2"><a href="#record-now">Record now</a></li>
+          <li class="level-2"><a href="#record-every-show-by-itself">Record every show by itself</a></li>
+          <li class="level-2"><a href="#film-with-several-cameras">Film with several cameras</a></li>
+          <li class="level-2"><a href="#when-the-pill-turns-amber">When the pill turns amber</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+          <li class="level-2"><a href="#how-it-works">How it works</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Record the show</li></ol></nav>
 <h1 id="record-the-show">Record the show</h1>
 <p>Film the wall through the camera, with the music, and cut the film to the beat.</p>
-<p><em>Record now</em> on the <strong>Recording</strong> card in Perform (or <kbd>R</kbd>, <code>/record/start</code>, the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s button) films
-the wall through the show's camera into a video file that every phone and computer plays: 30
-pictures a second, the camera's own size up to 1920x1080, <strong>with the show's music</strong> when music
-played. <em>Record by itself</em>, there and in Settings, chooses
-which shows are recorded without being asked: <em>Never</em>, <em>Ticked in the setlist</em> (the shows
-with <em>Record this show</em> ticked in the <strong><a class="term" data-term="setlist" href="setlists.html">Setlist</a></strong>) or <em>Every live show</em> (from going live
-until the show ends, a whole playlist as one film; the check before going live then holds the
-camera open and says whether it is ready). While it records, a <strong>REC</strong> pill with
-the running time is in the top bar and on the show-mode screen.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>Only where the projectors show.</strong> With a scan, the film is cut to the part of the
-camera's picture where the projectors show: around the visible surfaces as the scan places
-them in the camera's view (the projectors' light alone when no surface is mapped, which
-also takes in what spills onto the floor), with a little room round it, at the camera
-picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
-camera when the camera has moved since the scan. Without a scan, or when the projection
-fills the picture anyway, the whole picture is recorded. For a recording made before this,
-<code>lumap crop-recording &quot;&lt;video&gt;&quot; &lt;show&gt;.lumap.toml</code> writes <code>&lt;name&gt; - cropped.mp4</code> beside it,
-cut the same way, and leaves the recording as it was.</li>
-<li><strong>Where the files go.</strong> <code>recordings</code> beside the show file, named <code>&lt;show&gt; - take 01.mp4</code>,
-<code>take 02</code> and so on. A show that is not saved yet records to <code>lumap</code> in your Videos folder.
-<em>Recordings folder</em> in Settings chooses another place for every show.</li>
-<li><strong>The camera is the one the show uses.</strong> Scans, camera content and the recording share one
-picture; a recording never opens the camera a second time. The film starts with the first
-picture of the room: while a phone is still connecting the pill says <em>waiting for the camera</em>.
-If the camera drops out or a phone locks itself, the film runs on with the last picture (or
-the phone's own sign) until the camera is back, and the result says for how long there was no
-picture.</li>
-<li><strong>A camera that runs behind.</strong> What a phone shows is what the wall showed a moment ago, so
-after you stop, the recording goes on for that camera's delay and a second more
-(two and a half seconds when it was never measured, ten at most). The end of the show is in
-the film.</li>
-<li><strong>The music is added when the recording stops.</strong> The camera films without sound. While it
-records, lumap notes when the show's music starts, stops and moves, and when the film is
-written it lays the same songs under the pictures from their own files, in the order and
-with the <a class="term" data-term="crossfade" href="music.html">crossfades</a> the show played, silent where nothing played. The pictures are not
-encoded again. Sound and picture agree: the music sits as late in the film as the camera's
-pictures are. Each camera's delay is kept on this computer, from its last scan or the last sync
-flash it filmed, and each camera's film uses its own. The pill says <em>adding the music</em> meanwhile;
-for a long show that takes some seconds. The file gets its sound under the same name only
-once the new file is complete. If the music cannot be added (a song file that has gone, a
-full disk), the silent video is kept and the result says why. A recording made while no
-music played is left exactly as it was filmed. Only the show's own music is recorded, not
-the room.</li>
-<li><strong>Films from several cameras can be lined up.</strong> The <strong>sync flash</strong> is half a second of light from
-the projectors at the start of each take. lumap looks for it in every film and lines them up by
-it. Once the show has more than one camera, tick <em>Flash the projectors to line the cameras up</em> on
-the Recording card. It never flashes while a show runs. Choose the cameras under <em>Other cameras that
-film each take:</em> before you start; while a recording runs the choice is fixed.</li>
-<li><strong>It cannot hurt the show.</strong> The film is written by a thread of its own. When the computer is
-too busy to keep up, pictures are left out of the film and the result says how much is
-missing; the show is not slowed.</li>
-<li><strong>Disks.</strong> A recording does not start with less than 500 MB free, warns under 2 GB and stops
-itself before the disk is full. If its folder stops taking the file (disk full, drive pulled,
-a 4 GB limit), it goes on once in your Videos folder and says where.</li>
-<li><strong>Whatever happens, the file plays.</strong> While it records the file is <code>... .recording.mp4</code>, and
-it plays as it is after a crash, a power cut or a forced quit, up to its last two seconds.
-The next recording in that folder finishes such leftovers into ordinary <code>.mp4</code> files.
-Closing lumap while it records waits for the file, for up to fifteen seconds, and for the
-music to be added, for up to two minutes; after that the video stays silent.</li>
-<li>A recording started by hand runs until you stop it, also after the show ends. Opening or
-starting another show ends it. Updates never install while one is being written.</li>
-<li>It needs <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> (the Windows installer brings it; see <em>Where ffmpeg comes from</em>). lumap uses
-the fastest way of writing the film that works on this computer.</li>
+<li>A <a href="../rig/camera.html">camera</a> that sees the wall.</li>
+<li>ffmpeg, which the Windows installer brings. See
+<a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a>.</li>
+<li><strong>Perform</strong> open, with <strong>Cue list</strong> chosen at the top left. The <strong>Recording</strong> card is there.</li>
+</ul>
+<h2 id="try-a-picture-first">Try a picture first <a class="heading-link" href="#try-a-picture-first" aria-label="Link to: Try a picture first"><span aria-hidden="true">#</span></a></h2>
+<p>A camera in a dark room takes in so much light that a bright wall comes out white. Check it once:</p>
+<ol>
+<li>Before you go live, put the brightest part of your show on the wall.</li>
+<li>Press <strong>Test shot</strong> on the <strong>Recording</strong> card. It shows what the film would look like.</li>
+<li>If it says that the wall is burnt out, press <strong>Set the camera for the film</strong>. lumap turns the camera down until the
+colours are back, and holds it there whenever it films.</li>
+</ol>
+<p><strong>Leave the camera as it is</strong> ends that. If lumap cannot set your camera, the card says what else helps:</p>
+<ul>
+<li>On a phone, press and hold on the wall in the camera app until its light locks. Then slide your finger down.</li>
+<li><strong>Open the camera's settings</strong> opens the window of a webcam's own driver.</li>
+<li><strong>Turn Master down to 80 %</strong> makes the wall itself less bright.</li>
+</ul>
+<h2 id="record-now">Record now <a class="heading-link" href="#record-now" aria-label="Link to: Record now"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Press <strong>Record now</strong>, or <kbd>R</kbd>.</li>
+<li>Press <strong>Stop recording</strong> when you are done. With the key in a live show, press <kbd>R</kbd> twice.</li>
+</ol>
+<p>You should see a <strong>REC</strong> pill with the time while it films. The film goes into a folder named <code>recordings</code> beside
+the show, as <code>&lt;show&gt; - take 01.mp4</code>. <strong>Open recordings folder</strong> shows it.</p>
+<p>The film has the songs from your show in it, but not the sound of the room. They are added when you stop, which can take
+a moment. With a scan, the film shows only the part of the picture where the projectors are.</p>
+<p>A recording you start by hand goes on after the show ends, until you stop it. Opening another show ends it.</p>
+<p>A controller can start and stop it too, at one press, also during a show. See
+<a href="../reference/osc.html">OSC addresses</a>.</p>
+<h2 id="record-every-show-by-itself">Record every show by itself <a class="heading-link" href="#record-every-show-by-itself" aria-label="Link to: Record every show by itself"><span aria-hidden="true">#</span></a></h2>
+<p>Choose under &quot;Record every show by itself&quot; on the card:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Record every show by itself"><table class="api-table">
+<thead><tr><th scope="col">Choice</th><th scope="col">What is filmed</th></tr></thead>
+<tbody>
+<tr><td><em>Never</em></td><td>Nothing, unless you press <strong>Record now</strong></td></tr>
+<tr><td><em>Ticked in the setlist</em></td><td>The shows with <strong>Record this show</strong> ticked in the <a class="term" data-term="setlist" href="setlists.html">Setlist</a></td></tr>
+<tr><td><em>Every live show</em></td><td>Every show, from going live until it ends</td></tr>
+</tbody></table></div>
+<p>If there is no camera when the show starts, the pill says <em>REC waiting: no camera</em>. The film starts when one comes.
+<strong>Stop waiting</strong> gives it up.</p>
+<h2 id="film-with-several-cameras">Film with several cameras <a class="heading-link" href="#film-with-several-cameras" aria-label="Link to: Film with several cameras"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Add the cameras in <strong>Rig</strong>. See <a href="../rig/several-cameras.html">Several cameras</a>.</li>
+<li>On the <strong>Recording</strong> card, tick them under &quot;Other cameras that film each take:&quot;.</li>
+<li>Tick <strong>Flash the projectors to line the cameras up</strong>.</li>
+<li>Press <strong>Record now</strong>.</li>
+</ol>
+<p>Each camera makes a film of its own. The <strong>sync flash</strong> is half a second of light from the projectors at the start of the
+take. lumap finds it in every film and lines them up by it. It never flashes while a show runs, or while <strong><a class="term" data-term="blackout" href="cues.html">Blackout</a></strong>
+is on.</p>
+<p>An <a class="term" data-term="action-camera" href="../rig/action-camera.html">action camera</a> with a card in it has a button of its own, &quot;Pull 1080p SD card clip from&quot; and its name. It copies the
+newest film off the card.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> that ends the camera's live picture until you take its battery out and put it back. Do it when you are done
+filming.</p>
+</div>
+<h2 id="when-the-pill-turns-amber">When the pill turns amber <a class="heading-link" href="#when-the-pill-turns-amber" aria-label="Link to: When the pill turns amber"><span aria-hidden="true">#</span></a></h2>
+<p>Something is wrong, and you can still fix it. Point at the pill to see what helps. The film runs on meanwhile.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: When the pill turns amber"><table class="api-table">
+<thead><tr><th scope="col">It says</th><th scope="col">What it means</th></tr></thead>
+<tbody>
+<tr><td><em>no picture</em></td><td>The camera is off, black, or the phone locked itself</td></tr>
+<tr><td><em>picture stuck</em></td><td>The camera sends the same picture again and again</td></tr>
+<tr><td><em>picture jerky</em></td><td>Few pictures come: fewer than eight a second</td></tr>
+<tr><td><em>not the wall</em></td><td>The camera does not see what the projectors light</td></tr>
+<tr><td><em>burnt out</em></td><td>Much of the wall is pure white. Press <strong>Set the camera for the film</strong></td></tr>
+<tr><td><em>disk filling up</em></td><td>Less than 2 GB is left</td></tr>
+</tbody></table></div>
+<p>When the film is done, the card says what was wrong and where in the film to look.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>It will not start.</strong> The disk needs 500 MB free, and lumap needs <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> and a camera.</li>
+<li><strong>The disk is full or was pulled out.</strong> lumap goes on once in the next folder it may use, such as your Videos folder, and says
+where.</li>
+<li><strong>The film is silent.</strong> No song played, or the music could not be added. The card says why.</li>
+<li><strong>Pieces are missing.</strong> The computer was too busy. lumap leaves pictures out of the film and never slows the show.</li>
+<li><strong>lumap or the computer stopped.</strong> The file still plays, up to its last seconds. The next recording in that folder
+tidies it up.</li>
+</ul>
+<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>A film has 30 pictures a second, at 1280x720. A webcam that sends 1920x1080 nearly as fast is filmed at that size. The
+first test shot tries it, never with a phone's camera app or an <a class="term" data-term="action-camera" href="../rig/action-camera.html">action camera</a> over Wi-Fi.</li>
+<li>A camera shows the wall a moment late. So the film goes on for that long after you stop, ten seconds at most, and
+the music is laid as late as the pictures.</li>
+<li>A show that was never saved records into a folder named <code>lumap</code> in your Videos folder. <strong>Recordings folder</strong> in Settings
+chooses another place for every show.</li>
+<li>Closing lumap waits for the film, up to 15 seconds, and for its music, up to two minutes.</li>
+<li><code>lumap crop-recording &quot;&lt;video&gt;&quot; &lt;show&gt;.lumap.toml</code> cuts an older film to the part where the projectors show, into a new
+file.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="beat-cut.html">Takes and beat cut</a><span>Cut a recording on the bars of the music, and delete the takes you do not want.</span></li>
+            <li><a href="setlists.html">Setlists</a><span>Play several saved shows in a row.</span></li>
             <li><a href="../rig/camera.html">The camera</a><span>Choose a camera, turn its picture the right way up, and know where its pictures go.</span></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a><span>Add a second camera that sees what the first one cannot.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="setlists.html"><span>Previous</span>Setlists</a>
             <a class="next" rel="next" href="beat-cut.html"><span>Next</span>Takes and beat cut</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/recording.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Record%20the%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Frecording.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/recording.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Record%20the%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Frecording.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

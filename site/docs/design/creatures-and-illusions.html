@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -95,6 +96,7 @@
             <li><a href="library.html">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -107,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -142,6 +152,8 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -152,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -163,12 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -193,9 +210,9 @@ stands along its path), <em>Scale</em>, <em>Pet colour</em>, <em>Path waypoints<
 and y per point, and a button that says <em>Remove waypoint</em> for each; with none it walks a flat <a class="term" data-term="ledge" href="room-effects.html">ledge</a> near the bottom), and <em>Patrol speed</em> (in the
 <em>Walk</em> pose it walks the path and back by itself; 0 walks on the spot). After a scan, <em>Snap path
 to scanned ledge</em> puts its path on the longest ledge under its surface, <em>Roam every ledge</em> walks
-them all, and <em>Ledge to walk</em> picks one (<em>Choose a ledge</em> until you do). Without a scan or a ledge the button is greyed out and
-says why (<em>Scan this projector in Rig first, ...</em>, <em>The scan found no ledge under the surface
-Mote is on.</em>). Addresses: <code>/source/&lt;id&gt;/pose</code>, <code>mood</code> (by name), <code>position</code>, <code>scale</code>, <code>patrol</code>.</p>
+them all, and <em>Ledge to walk</em> picks one (<em>Choose a ledge</em> until you do). Without a scan the button is greyed out, with
+<strong>Scan this projector</strong> under it; without a ledge it says <em>The scan found no ledge under the surface
+Mote is on.</em> Addresses: <code>/source/&lt;id&gt;/pose</code>, <code>mood</code> (by name), <code>position</code>, <code>scale</code>, <code>patrol</code>.</p>
 <h2 id="3d-illusions">3D illusions <a class="heading-link" href="#3d-illusions" aria-label="Link to: 3D illusions"><span aria-hidden="true">#</span></a></h2>
 <p>An object drawn so it looks solid from one seat: <em>3D Globe</em> (a turning banded sphere),
 <em>Recessed Box Hole</em> (a hole into the wall) and <em>Floating 3D Sprite</em> (a glowing billboard). Add one
@@ -207,25 +224,34 @@ Addresses: <code>/source/&lt;id&gt;/radius</code>, <code>spin_speed</code>, <cod
 here</a></em> on a photo spot. With no viewpoint (<em>(none)</em>), or one without four usable points, the
 object is drawn with no <a class="term" data-term="warp" href="surfaces.html">warp</a> for any seat, so the 3D effect does not hold.</p>
 <h2 id="dome-over-your-mug">Dome over Your Mug <a class="heading-link" href="#dome-over-your-mug" aria-label="Link to: Dome over Your Mug"><span aria-hidden="true">#</span></a></h2>
-<p>A glass dome drawn on the wall around a mapped object on a table or shelf, filled with snow, gold
-dust, petals or ash. Add it from the <em>Creatures &amp; 3D</em> tiles in <em>Design &gt; Library</em> (it targets the
+<p>A snow globe drawn on the wall round a real object on a table or shelf, with snow, gold dust,
+petals or ash in it. Add it from the <em>Creatures &amp; 3D</em> tiles in <em>Design &gt; Library</em> (it targets the
 selected surface without replacing what that surface shows).</p>
 <ul>
-<li><strong>How it looks:</strong> a thin bright glass rim, two long soft reflections that drift, and a warm
-wooden foot where it meets the <a class="term" data-term="ledge" href="room-effects.html">ledge</a>. To avoid shiny-table <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a>, the wooden foot is drawn only
-on the wall side of the ledge unless <em>Matte surface</em> is on. Flakes behind the object are hidden
-by it, flakes in front light up as they cross it, and the rest settle and drift along the
-object's real top edge and on the ledge inside the ring.</li>
-<li><strong>Settings:</strong> <em>Object</em> (the mapped surface; works with a mapped outline alone when no 3D scan
-exists), <em>Dome size</em> (<code>1.2</code> to <code>2.5</code> times the object, default <code>1.6</code>), <em>What falls</em> (<em>By the hour</em>
-for petals in the morning, gold dust at sunset and snow at night, or <em>Snow</em>, <em>Gold</em>, <em>Petals</em>
-or <em>Ash</em>), <em>Shake with controller</em> (default on) and <em>Matte surface</em> (default off).</li>
-<li><strong>Shaking and stirring:</strong> shaking a motion-capable controller throws all settled particles back
-into swirl within a tenth of a second. It also stirs gently on musical bars and every few
-minutes on its own. Without a controller, use <em>Shake dome</em>, an <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> rule setting
-<code>/source/&lt;id&gt;/shake</code>, or a hand passing through the dome. Addresses:
-<code>/source/&lt;id&gt;/dome_scale</code>, <code>falls</code>, <code>shake_with_controller</code>, <code>matte_surface</code>, <code>shake</code>.</li>
+<li><strong>How it looks:</strong> a rounded glass dome that catches the light on its rim and in a small window
+of reflection, on a low wooden foot. Near flakes are larger, softer and faster than far ones.
+Those behind the object are hidden by it. What comes down lies as a soft drift on the object's
+own top edge and on the floor of the dome. Everywhere outside the dome the wall stays black.</li>
+<li><strong>Settings:</strong> <em>Object</em> (the mapped surface it stands over; a mapped outline is enough, no scan
+is needed), <em>Dome size</em> (<code>1.2</code> to <code>2.5</code> times as wide as the object, default <code>1.6</code>), <em>What falls</em>
+(<em>By the hour</em> for petals in the morning, gold dust at sunset and snow at night, or <em>Snow</em>,
+<em>Gold</em>, <em>Petals</em> or <em>Ash</em>), <em>Shake with controller</em> (default on) and <em>Matte surface</em> (default
+off: no light falls on the table, which may shine; on, the wooden foot comes down in front of
+the <a class="term" data-term="ledge" href="room-effects.html">ledge</a>). When what falls changes, the flakes turn one by one.</li>
+<li><strong>Shaking it:</strong> shake a controller that feels motion, press <em>Shake dome</em>, pass a hand through
+the dome, or let an <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> rule set <code>/source/&lt;id&gt;/shake</code>. The snow flies up at once and is
+down again in about 20 seconds. <em>Shake dome</em> is not an edit, so there is nothing to undo. The
+dome also sways on the bars of the music, and stirs by itself every minute or two.</li>
+<li><strong>Calm:</strong> during the evening wind-down, or with <em>Reduced motion</em> on in the wall menu's
+settings, a shake lifts the snow only a little and the dome does not stir by itself.</li>
+<li><strong>When the object is gone:</strong> a dome whose object was deleted draws nothing. Select the dome:
+its card says so, and <em>Object</em> takes another one, also on another projector.</li>
+<li><strong>How bright:</strong> the whole dome gives at most about a tenth of the light of a white wall, however
+large its object is. Only the running app draws it: in a picture from <code>lumap render</code> its place is
+black.</li>
 </ul>
+<p>Addresses: <code>/source/&lt;id&gt;/dome_scale</code>, <code>falls</code>, <code>shake_with_controller</code>, <code>matte_surface</code>, <code>object</code>,
+<code>shake</code>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -236,7 +262,7 @@ minutes on its own. Without a controller, use <em>Shake dome</em>, an <a class="
             <a class="prev" rel="prev" href="style-packs.html"><span>Previous</span>Style packs</a>
             <a class="next" rel="next" href="room-effects.html"><span>Next</span>Room effects</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/creatures-and-illusions.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Mote%20and%203D%20illusions&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcreatures-and-illusions.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/creatures-and-illusions.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Mote%20and%203D%20illusions&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcreatures-and-illusions.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

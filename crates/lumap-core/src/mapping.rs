@@ -14,8 +14,8 @@ use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::project::{
-    BlendMode, ColorAdjust, Crop, Output, Pin, Placement, Project, ProjectError, Source,
-    SourceKind, Surface, TestPattern,
+    BlendMode, ColorAdjust, Crop, DisplayMark, Fit, Output, Pin, Placement, Project, ProjectError,
+    Source, SourceKind, Surface, TestPattern,
 };
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
@@ -87,6 +87,12 @@ pub struct MappedOutput {
     /// Optional relative folder containing this projector's saved camera scan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan: Option<String>,
+    /// What is remembered of the display the projector was on.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::project::display_mark::nothing_to_keep"
+    )]
+    pub display: Option<DisplayMark>,
 }
 
 impl From<&Output> for MappedOutput {
@@ -100,6 +106,7 @@ impl From<&Output> for MappedOutput {
             color: o.color,
             placement: o.placement.clone(),
             scan: o.scan.clone(),
+            display: o.display.clone(),
         }
     }
 }
@@ -118,6 +125,7 @@ impl MappedOutput {
             placement: self.placement.clone(),
             overlay: None,
             scan: self.scan.clone(),
+            display: self.display.clone(),
         }
     }
 }
@@ -199,6 +207,7 @@ impl MappedSurface {
             source_quad: self.source_quad,
             blend_mode: self.blend_mode,
             crop: self.crop,
+            fit: Fit::default(),
             warp: self.warp.clone(),
             masks: self.masks.clone(),
             locked: self.locked,
@@ -207,6 +216,7 @@ impl MappedSurface {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         }
     }
 }
@@ -268,6 +278,12 @@ impl Mapping {
                 issues.push("Output has an empty id".into());
             } else if !seen_outputs.insert(&o.id) {
                 issues.push(format!("Duplicate output id {}", o.id));
+            } else if !crate::project::is_valid_id(&o.id) {
+                // A projector's id names its scan folder: a map someone sent may hold any text.
+                issues.push(format!(
+                    "Output id {:?} may hold only letters, digits, - and _",
+                    o.id
+                ));
             }
             if o.width == 0 || o.height == 0 {
                 issues.push(format!("Output {} has zero dimensions", o.id));
@@ -294,10 +310,11 @@ impl Mapping {
     /// preserving any existing surface-to-source assignments (matched by surface id) and all
     /// show-level sources, cues, soundtrack, and ambient settings.
     pub fn apply_to(&self, project: &mut Project) -> ApplyReport {
-        let existing_sources: HashMap<String, String> = project
+        // The fit belongs to what a surface shows, not to where it is, so it stays with it.
+        let existing_sources: HashMap<String, (String, Fit)> = project
             .surfaces
             .iter()
-            .map(|s| (s.id.clone(), s.source.clone()))
+            .map(|s| (s.id.clone(), (s.source.clone(), s.fit)))
             .collect();
         let valid_sources: HashSet<String> = project.sources.iter().map(|s| s.id.clone()).collect();
 
@@ -335,17 +352,20 @@ impl Mapping {
             .surfaces
             .iter()
             .map(|ms| {
-                let source = match existing_sources.get(&ms.id) {
-                    Some(src) if valid_sources.contains(src) => {
+                let (source, fit) = match existing_sources.get(&ms.id) {
+                    Some((src, fit)) if valid_sources.contains(src) => {
                         preserved_sources += 1;
-                        src.clone()
+                        (src.clone(), *fit)
                     }
                     _ => {
                         assigned_default += 1;
-                        fallback_source.clone()
+                        (fallback_source.clone(), Fit::default())
                     }
                 };
-                ms.to_surface(source)
+                Surface {
+                    fit,
+                    ..ms.to_surface(source)
+                }
             })
             .collect();
 
@@ -425,6 +445,8 @@ mod tests {
                 color: [1.0, 1.0, 1.0, 1.0],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         target.surface_mut(&first_id).unwrap().source = "custom-look".into();
@@ -459,5 +481,10 @@ mod tests {
             ..Mapping::default()
         };
         assert!(!bad.validate().is_empty());
+
+        // A projector id names a scan folder, so one that could name any folder is refused.
+        let mut odd = Mapping::from_project(&demo_project(), "Sent", "", 1);
+        odd.outputs[0].id = "..\\..\\Documents".into();
+        assert!(odd.validate().iter().any(|i| i.contains("only letters")));
     }
 }

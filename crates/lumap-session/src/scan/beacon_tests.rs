@@ -217,7 +217,7 @@ fn a_lamp_with_no_light_is_to_be_placed_by_hand() {
             .trouble
             .clone()
     };
-    assert!(trouble(&room).unwrap().contains("Place it by hand"));
+    assert!(trouble(&room).unwrap().contains("Press Place it"));
     let by_hand = room.editor.project.game.place_of(&id(1)).cloned().unwrap();
     assert!(room.editor.place_lamp(&id(2), by_hand.clone()));
     assert_eq!(room.editor.project.game.place_of(&id(2)), Some(&by_hand));
@@ -260,6 +260,7 @@ fn point_in_surface_and_describe_location_behave_cleanly() {
         stage_pos: [0.25, 0.5],
         surface_id: Some("wall-left".into()),
         confidence: 0.9,
+        by_hand: false,
     };
     assert_eq!(
         describe_location(&loc),
@@ -284,6 +285,7 @@ fn a_found_controller_is_forgotten_with_its_surface_its_scan_or_its_show() {
                 stage_pos: [0.25, 0.5],
                 surface_id: Some(surface),
                 confidence: 0.9,
+                by_hand: false,
             });
         });
         e
@@ -322,6 +324,7 @@ fn a_lamp_keeps_its_place_and_names_no_surface_that_went() {
         stage_pos: [0.25, 0.5],
         surface_id: Some(surface.into()),
         confidence: 0.9,
+        by_hand: false,
     };
     for (n, surface) in [(1, "wall-left"), (2, "wall-right")] {
         assert!(e.bind_pad_role(&id(n), ControllerRole::RoomLamp));
@@ -359,4 +362,43 @@ fn a_lamp_keeps_its_place_and_names_no_surface_that_went() {
     let odd = Editor::new(odd, None);
     assert_eq!(place(&odd, 1), None);
     assert_eq!(surface(&odd, 2), None);
+}
+
+/// A lamp put on a projector's picture by hand is where the person said, whatever a scan taken
+/// afterwards makes of the camera's picture.
+#[test]
+fn a_scan_keeps_a_lamp_placed_by_hand_where_it_was_put() {
+    let project = demo_project();
+    let scans = [Arc::new(crate::scan::leaning_scan("left"))];
+    let at = [0.3, 0.4];
+    let put = place_by_hand(&project, "left", Vec2::new(at[0], at[1]), None);
+    assert!(put.by_hand && put.camera_pos == at);
+    let seen = remap_location(&project, &scans, &put).unwrap();
+    assert_eq!(seen.projector_pos, Some(at));
+    assert!(seen.by_hand);
+    assert_ne!(seen.camera_pos, at, "now the camera's own picture is known");
+    // Scanned once more, it is followed as one the camera found is, and is still by hand.
+    let again = remap_location(&project, &scans, &seen).unwrap_or_else(|| seen.clone());
+    let [x, y] = again.projector_pos.unwrap();
+    assert!(
+        (x - 0.3).abs() < 0.03 && (y - 0.4).abs() < 0.03,
+        "{again:?}"
+    );
+    assert!(again.by_hand);
+    assert!(describe_place("Shelf", &again).starts_with("Shelf placed by hand"));
+}
+
+/// A light at 30.6 pixels across is on pixel 30, not on 31: a picture turned half round, where
+/// it is at `w - 30.6`, reads the very same pixel.
+#[test]
+fn a_light_is_read_at_the_pixel_it_is_on_whichever_way_the_picture_is_turned() {
+    let scan = crate::scan::leaning_scan("left");
+    let (w, h) = (scan.corr.cam_w, scan.corr.cam_h);
+    let share = |x: f64, y: f64| Vec2::new(x / f64::from(w), y / f64::from(h));
+    let there = lookup_corr(&scan.corr, share(80.6, 45.7)).unwrap();
+    assert_eq!(Some(there), scan.corr.get(80, 45));
+    let half = lumap_core::camview::CameraView::default().turned(180);
+    let turned = crate::scan::reorient::reorient_scan(&scan, half).unwrap();
+    let at = share(f64::from(w) - 80.6, f64::from(h) - 45.7);
+    assert_eq!(lookup_corr(&turned.corr, at), Some(there));
 }

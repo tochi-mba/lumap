@@ -1,6 +1,6 @@
 //! Every lab action, run in every state a show can be in: on the demo show, on an empty show,
 //! and live. An action may fail, but it never panics, never answers `ok` for an edit it did
-//! not make, and never changes the show while it is live unless the live policy allows it.
+//! not make. Which ones a live show refuses is the written-out list in `live_safety_tests.rs`.
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines, clippy::float_cmp)]
 
@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use std::time::Instant;
 
 /// One of every action, aimed at the demo show's projectors, surfaces, content and cues.
-fn samples(save_path: &std::path::Path) -> Vec<Action> {
+pub(super) fn samples(save_path: &std::path::Path) -> Vec<Action> {
     let s = |v: Value| serde_json::from_value::<Action>(v).unwrap();
     vec![
         s(json!({"do": "open", "path": "no/such/show.lumap.toml"})),
@@ -114,6 +114,7 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         s(json!({"do": "add_source", "content": {"kind": "device_status", "style": "neon"}})),
         s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
         s(json!({"do": "align_check"})),
+        s(json!({"do": "map_room", "projector": "left"})),
         s(json!({"do": "align_check", "surfaces": ["wall-left"], "apply": true, "tolerance": 0.5})),
         s(json!({"do": "align_check", "auto": true, "tolerance": 0})),
         s(json!({"do": "scan_closer", "surface": "wall-left"})),
@@ -242,27 +243,6 @@ fn no_action_panics_on_an_empty_show_live_or_not() {
             }
             let reply = run(&mut app, &a);
             assert!(reply["ok"].is_boolean(), "{a:?} live={live}: {reply}");
-        }
-    }
-}
-
-#[test]
-fn live_the_show_changes_only_as_the_live_policy_allows() {
-    let tmp = tempfile::tempdir().unwrap();
-    let save_path = tmp.path().join("sweep.lumap.toml");
-    for a in samples(&save_path) {
-        let mut app = app(demo_project());
-        app.editor.enter_show_mode();
-        let before = app.editor.project.clone();
-        let reply = run(&mut app, &a);
-        if let Some(why) = crate::editor::state::command_bus::refused_lab_action_live(
-            &a,
-            app.editor.wall_can_be_borrowed(),
-        ) {
-            assert_eq!(reply["ok"], false, "{a:?} must be refused live: {reply}");
-            assert_eq!(reply["error"], why, "{a:?}");
-            assert_eq!(app.editor.project, before, "{a:?} changed the live show");
-            assert!(app.editor.show_mode, "{a:?} left show mode");
         }
     }
 }
@@ -863,4 +843,44 @@ fn the_companion_action_changes_the_ambient_scene_by_name() {
     assert_eq!(run(&mut app, &off)["ok"], json!(false));
     assert!(!app.editor.project.companion.allow_ambient_edits);
     assert!(app.editor.project.ambient.piece("globe").is_some());
+}
+
+/// On purpose, not a hole: the lab has the owner's power (it listens on this computer only,
+/// with the session's token, and can open any show), so, like opening a show, it may add a
+/// widget that already names its file. What it may not do is change that file as a live value:
+/// `set_param` on `/source/<id>/path` is refused for the lab as for a phone or OSC.
+#[test]
+fn the_lab_adds_a_widget_with_its_file_but_cannot_change_the_file_by_parameter() {
+    use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
+    let mut app = app(demo_project());
+    let mut todo = WidgetConfig::preset(WidgetKind::TodoList);
+    todo.path = "notes/todo.txt".into();
+    let added = run(
+        &mut app,
+        &Action::AddSource {
+            id: Some("todo".into()),
+            content: SourceKind::Widget(todo),
+        },
+    );
+    assert_eq!(added["ok"], true, "{added}");
+    let path = |app: &LumapApp| match &app.editor.project.source("todo").unwrap().kind {
+        SourceKind::Widget(cfg) => cfg.path.clone(),
+        _ => unreachable!("a widget"),
+    };
+    assert_eq!(path(&app), "notes/todo.txt");
+    let changed = run(
+        &mut app,
+        &Action::Param {
+            address: "/source/todo/path".into(),
+            value: json!("C:/Users/someone/.ssh/id_ed25519"),
+        },
+    );
+    assert_eq!(changed["ok"], false, "{changed}");
+    assert!(
+        changed["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("no parameter change sets it")),
+        "{changed}"
+    );
+    assert_eq!(path(&app), "notes/todo.txt");
 }

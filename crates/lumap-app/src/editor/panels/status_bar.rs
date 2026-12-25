@@ -30,6 +30,8 @@ pub struct StatusBarCtx<'a> {
     pub selection: &'a Selection,
     /// Hovered control description for the Info View (from previous/header hover).
     pub info_hint: Option<&'a str>,
+    /// The warning while the app draws without a graphics card, from the flight recorder.
+    pub cpu: Option<&'a str>,
 }
 
 /// Bottom status strip.
@@ -46,6 +48,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
         workspace,
         selection,
         info_hint,
+        cpu,
     } = *ctx;
     let vp_w = ui.ctx().content_rect().width();
     egui::Panel::bottom("lumap-status").show(ui, |ui| {
@@ -96,6 +99,15 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     );
                 ui.separator();
             }
+            if let Some(said) = cpu {
+                ui.label(
+                    RichText::new("No graphics card")
+                        .color(crate::theme::WARNING)
+                        .family(crate::theme::strong_family()),
+                )
+                .on_hover_text(said);
+                ui.separator();
+            }
             if let Some(msg) = pace.busy_message() {
                 ui.label(
                     RichText::new(msg)
@@ -116,6 +128,9 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         .color(crate::theme::WARNING),
                 )
                 .on_hover_text(tip);
+                ui.separator();
+            }
+            if crate::editor::trouble_marks::status(ui, editor) {
                 ui.separator();
             }
             let selected = editor.selected_surfaces();
@@ -172,7 +187,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         canvas.handles.snap,
                         "Snap corners",
                     ))
-                    .on_hover_text("Corners catch on edges and on each other (S)")
+                    .on_hover_text(crate::editor::handles::SNAP_HINT)
                     .clicked()
                 {
                     actions.toggle_snap = true;
@@ -390,6 +405,7 @@ mod tests {
         banner: crate::update::flow::Banner,
         moved: crate::editor::moved::Watch,
         actions: Actions,
+        cpu: Option<String>,
     }
 
     #[test]
@@ -410,6 +426,7 @@ mod tests {
             banner: crate::update::flow::Banner::None,
             moved,
             actions: Actions::default(),
+            cpu: crate::editor::flight::on_the_cpu(wgpu::DeviceType::Cpu, "llvmpipe"),
         };
         let mut h = Harness::builder()
             .with_size(egui::vec2(1280.0, 80.0))
@@ -431,6 +448,7 @@ mod tests {
                         workspace: Workspace::Design,
                         selection: &Selection::None,
                         info_hint: None,
+                        cpu: r.cpu.as_deref(),
                     };
                     status_bar(ui, &sctx, &mut r.actions);
                 },
@@ -447,6 +465,10 @@ mod tests {
             .toggled()
             .is_some());
         assert!(h.query_by_label("Scan the room again").is_some());
+        assert!(
+            h.query_by_label("No graphics card").is_some(),
+            "drawing on the processor is said on the status bar"
+        );
         h.get_by_label("OSC off").click();
         h.run_steps(1);
         assert!(h.state().actions.open_control_tab);

@@ -4,7 +4,9 @@
 
 use super::super::state::Readiness;
 use super::super::{Editor, MonitorInfo};
-pub use super::shell_chrome::{canvas_toolbar, coach, live_error, toasts, wall_line, Toast};
+pub use super::shell_chrome::{
+    canvas_toolbar, coach, live_error, toasts, tool_line, wall_line, Toast,
+};
 use super::{hint_on_hover, param_slider, Actions, PanelState};
 use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};
@@ -348,6 +350,9 @@ fn top_controls_items(
     }
 
     super::camera_pill::pill_and_popover(ui, state, actions, false);
+    // What stops a phone and covers a shared screen has its place before anything rarer: at the
+    // end of the strip there was no room left for it, and a click on it missed.
+    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     if vp_w < 960.0 {
         ui.spacing_mut().button_padding.x = 5.0;
     }
@@ -388,12 +393,12 @@ fn top_controls_items(
         {
             editor.redo();
         }
-        let undo_hover = editor.history.undo_label().map_or_else(
+        let undo_hover = editor.undo_name().map_or_else(
             || "Ctrl+Z".to_string(),
             |label| format!("Undo: {label} (Ctrl+Z)"),
         );
         if ui
-            .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+            .add_enabled(editor.can_undo(), egui::Button::new("Undo"))
             .on_hover_text(undo_hover)
             .on_disabled_hover_text(NOTHING_TO_UNDO)
             .clicked()
@@ -412,10 +417,7 @@ fn top_controls_items(
         state.palette.open_fresh();
     }
 
-    if let Some(pill) = state.record.pill() {
-        crate::theme::pill(ui, &pill, true);
-    }
-    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
+    super::steps::record::pill(ui, &state.record);
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
@@ -542,27 +544,36 @@ fn menu(
             editor.edit(|p| p.name = name.trim().to_string());
         }
         ui.separator();
-        if ui.button("Home").clicked() {
-            state.home = true;
-            ui.close();
-        }
-        ui.separator();
-        menu_undo_redo(ui, editor);
-        ui.separator();
-        menu_files(ui, &project_name, state, settings, actions);
-        ui.separator();
-        menu_help(ui, editor, state);
-        menu_tool_items(ui, state, actions);
+        // Longer than a small window is high: what does not fit is scrolled to.
+        let room = ui.ctx().content_rect().height() - crate::theme::TOKENS.top_bar_height - 72.0;
+        let room = room.max(160.0);
+        egui::ScrollArea::vertical()
+            .id_salt("lumap-menu-scroll")
+            .min_scrolled_height(room)
+            .max_height(room)
+            .show(ui, |ui| {
+                if ui.button("Home").clicked() {
+                    state.home = true;
+                    ui.close();
+                }
+                ui.separator();
+                menu_undo_redo(ui, editor);
+                ui.separator();
+                menu_files(ui, editor, &project_name, state, settings, actions);
+                ui.separator();
+                menu_help(ui, editor, state);
+                menu_tool_items(ui, state, actions);
+            });
     });
 }
 
 fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
-    let undo_hover = editor.history.undo_label().map_or_else(
+    let undo_hover = editor.undo_name().map_or_else(
         || "Ctrl+Z".to_string(),
         |label| format!("Undo: {label} (Ctrl+Z)"),
     );
     if ui
-        .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+        .add_enabled(editor.can_undo(), egui::Button::new("Undo"))
         .on_hover_text(undo_hover)
         .on_disabled_hover_text(NOTHING_TO_UNDO)
         .clicked()
@@ -587,6 +598,7 @@ fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
 
 fn menu_files(
     ui: &mut egui::Ui,
+    editor: &Editor,
     project_name: &str,
     state: &mut PanelState,
     settings: &Settings,
@@ -594,6 +606,16 @@ fn menu_files(
 ) {
     if ui.button("New show").on_hover_text("Ctrl+N").clicked() {
         actions.new = true;
+        ui.close();
+    }
+    if ui
+        .button(super::first_light::words::START)
+        .on_hover_text(
+            "The guided way to a new show. It begins with a light on the display lumap is not on",
+        )
+        .clicked()
+    {
+        actions.first_light = true;
         ui.close();
     }
     if ui
@@ -641,11 +663,25 @@ fn menu_files(
         actions.save_as = true;
         ui.close();
     }
+    if super::versions::way_in(ui, actions) {
+        ui.close();
+    }
     ui.separator();
     mappings_menu(ui, project_name, state, actions);
     ui.separator();
-    if ui.button("Add media…").clicked() {
+    let goes = super::file_sheet::goes_where(editor);
+    if ui.button("Add media…").on_hover_text(goes).clicked() {
         actions.add_media = true;
+        ui.close();
+    }
+    if ui
+        .button(super::file_sheet::PASTE)
+        .on_hover_text(
+            "Ctrl+V. What you copied last in another program goes on the selected surface.",
+        )
+        .clicked()
+    {
+        actions.paste = true;
         ui.close();
     }
 }
@@ -704,6 +740,17 @@ fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
         )
         .clicked()
         {
+            ui.close();
+        }
+        if ui
+            .button("Save a report")
+            .on_hover_text(
+                "Puts the logs of the last run before this one, and what they show, in one \
+                 folder on this computer, with your name and any token taken out. Nothing is sent.",
+            )
+            .clicked()
+        {
+            crate::editor::flight::save_report(&mut state.report, &mut state.error);
             ui.close();
         }
         if super::dialogs::help_topics::external_url_button(

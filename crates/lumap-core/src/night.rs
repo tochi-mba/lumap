@@ -40,6 +40,9 @@ pub struct NightModeConfig {
         skip_serializing_if = "is_default_ramp_minutes"
     )]
     pub ramp_minutes: u32,
+    /// When the room is kept quiet: nothing bright, nothing loud ([`crate::quiet`]).
+    #[serde(default, skip_serializing_if = "crate::quiet::QuietHours::is_default")]
+    pub quiet: crate::quiet::QuietHours,
 }
 
 fn default_start_hour() -> u8 {
@@ -74,6 +77,7 @@ impl Default for NightModeConfig {
             sleep_after_minutes: 0,
             orientation_sliver: false,
             ramp_minutes: default_ramp_minutes(),
+            quiet: crate::quiet::QuietHours::default(),
         }
     }
 }
@@ -148,6 +152,7 @@ impl NightModeConfig {
             sleep_after_minutes: self.sleep_after_minutes.min(1440),
             orientation_sliver: self.orientation_sliver,
             ramp_minutes: self.ramp_minutes.min(180),
+            quiet: self.quiet.sanitised(),
         }
     }
 
@@ -263,6 +268,7 @@ mod tests {
             sleep_after_minutes: 20,
             orientation_sliver: true,
             ramp_minutes: 45,
+            quiet: crate::quiet::QuietHours::default(),
         };
         let toml_text = toml::to_string_pretty(&p).unwrap();
         let parsed: Project = toml::from_str(&toml_text).unwrap();

@@ -2,8 +2,12 @@
 //! anti-aliased over one pixel, with a soft glow that fades to black. Light adds, as it does on
 //! a wall, and the finished picture is squeezed under a brightness cap.
 
+mod text;
+mod tiles;
+
 use crate::Frame;
-use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
+pub use text::{missing_letters, TextMask, Writing};
+pub use tiles::{Tiles, TILE};
 
 /// An RGB colour of light, each channel 0 to 1 (more adds up).
 pub type Rgb = [f32; 3];
@@ -63,10 +67,17 @@ pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     ]
 }
 
+/// The length of `(x, y)`: as `hypot`, without its care for numbers no picture has, which
+/// costs more than the rest of a distance put together.
+#[inline]
+fn length(x: f32, y: f32) -> f32 {
+    (x * x + y * y).sqrt()
+}
+
 /// The distance from `(x, y)` to a circle's edge (negative inside).
 #[must_use]
 pub fn circle(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 {
-    (x - cx).hypot(y - cy) - r
+    length(x - cx, y - cy) - r
 }
 
 /// The distance from `(x, y)` to a rounded box centred on `(cx, cy)`, `hw` by `hh` from its
@@ -76,7 +87,7 @@ pub fn rounded_box(x: f32, y: f32, cx: f32, cy: f32, hw: f32, hh: f32, r: f32) -
     let r = r.min(hw).min(hh).max(0.0);
     let qx = (x - cx).abs() - hw + r;
     let qy = (y - cy).abs() - hh + r;
-    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
+    length(qx.max(0.0), qy.max(0.0)) + qx.max(qy).min(0.0) - r
 }
 
 /// The distance from `(x, y)` to the segment from `a` to `b`.
@@ -89,7 +100,7 @@ pub fn segment(x: f32, y: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
     } else {
         0.0
     };
-    (x - a.0 - dx * h).hypot(y - a.1 - dy * h)
+    length(x - a.0 - dx * h, y - a.1 - dy * h)
 }
 
 /// The distance from `(x, y)` to an arc of radius `r` round `(cx, cy)` from angle `from`
@@ -97,7 +108,7 @@ pub fn segment(x: f32, y: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
 #[must_use]
 pub fn arc(x: f32, y: f32, cx: f32, cy: f32, r: f32, from: f32, sweep: f32) -> f32 {
     if sweep >= std::f32::consts::TAU {
-        return (x - cx).hypot(y - cy).sub_abs(r);
+        return (length(x - cx, y - cy) - r).abs();
     }
     let end = |a: f32| (cx + r * a.cos(), cy + r * a.sin());
     arc_with_ends(x, y, cx, cy, r, from, sweep, [end(from), end(from + sweep)])
@@ -116,25 +127,14 @@ fn arc_with_ends(
 ) -> f32 {
     let (dx, dy) = (x - cx, y - cy);
     if sweep >= std::f32::consts::TAU {
-        return (dx.hypot(dy) - r).abs();
+        return (length(dx, dy) - r).abs();
     }
     let rel = (dy.atan2(dx) - from).rem_euclid(std::f32::consts::TAU);
     if rel <= sweep {
-        return (dx.hypot(dy) - r).abs();
+        return (length(dx, dy) - r).abs();
     }
     let (a, b) = (ends[0], ends[1]);
-    (x - a.0).hypot(y - a.1).min((x - b.0).hypot(y - b.1))
-}
-
-trait SubAbs {
-    fn sub_abs(self, r: f32) -> f32;
-}
-
-impl SubAbs for f32 {
-    #[inline]
-    fn sub_abs(self, r: f32) -> f32 {
-        (self - r).abs()
-    }
+    length(x - a.0, y - a.1).min(length(x - b.0, y - b.1))
 }
 
 /// The distance from `(x, y)` to a closed polygon's edge (negative inside).
@@ -167,11 +167,29 @@ pub fn polygon(x: f32, y: f32, points: &[(f32, f32)]) -> f32 {
     sign * d.sqrt()
 }
 
-thread_local! {
-    /// The glyph mask and the halo blur's buffers [`Canvas::text`] reuses, so writing a line
-    /// does not allocate four buffers every time.
-    static TEXT_SCRATCH: std::cell::RefCell<[Vec<f32>; 4]> = std::cell::RefCell::default();
+/// One side of a polygon.
+type Edge = ((f32, f32), (f32, f32));
+
+/// How far from its edge a shape lit with `ink` still lights anything.
+fn outer(ink: Ink) -> f32 {
+    if ink.glow > 0.0 {
+        ink.reach.max(0.5)
+    } else {
+        0.5
+    }
 }
+
+/// The middle of the whole block that the pixels `[x0, y0, x1, y1]` are part of.
+fn middle([x0, y0, _, _]: [u32; 4]) -> (f32, f32) {
+    let at = |v: u32| (v / BLOCK * BLOCK + BLOCK / 2) as f32;
+    (at(x0), at(y0))
+}
+
+/// Side of the squares a shape is walked in: one a shape's distance says is wholly dark is
+/// passed over, one wholly lit is filled.
+const BLOCK: u32 = 16;
+/// From the middle of a block to its corner, and a little.
+const HALF_BLOCK: f32 = 11.4;
 
 /// Where light is gathered before it becomes a frame.
 pub struct Canvas {
@@ -180,6 +198,10 @@ pub struct Canvas {
     /// Height in pixels.
     pub height: u32,
     light: Vec<Rgb>,
+    /// The tiles anything was drawn in: every other one is dark.
+    touched: Tiles,
+    /// The only tiles that are painted, when just part of the picture is painted again.
+    clip: Option<Tiles>,
 }
 
 impl Canvas {
@@ -190,18 +212,56 @@ impl Canvas {
         Self {
             width: w,
             height: h,
-            light: vec![[0.0; 3]; (w * h) as usize],
+            light: vec![[0.0; 3]; w as usize * h as usize],
+            touched: Tiles::new(w, h),
+            clip: None,
         }
     }
 
     /// Clears and (if needed) resizes this canvas for reuse without reallocating `light`.
     pub fn reset(&mut self, width: u32, height: u32) {
         let (w, h) = (width.max(1), height.max(1));
+        self.clip = None;
+        if (w, h) == (self.width, self.height) {
+            let lit = std::mem::take(&mut self.touched);
+            self.darken(&lit);
+            self.touched = lit;
+            self.touched.clear();
+            return;
+        }
         self.width = w;
         self.height = h;
-        let needed = (w * h) as usize;
-        self.light.fill([0.0; 3]);
-        self.light.resize(needed, [0.0; 3]);
+        self.light.clear();
+        self.light.resize(w as usize * h as usize, [0.0; 3]);
+        self.touched = Tiles::new(w, h);
+    }
+
+    /// The tiles anything was drawn in: every other one is dark.
+    #[must_use]
+    pub fn touched(&self) -> &Tiles {
+        &self.touched
+    }
+
+    /// Puts out every light in `tiles`.
+    pub fn darken(&mut self, tiles: &Tiles) {
+        for (tx, ty) in tiles.marked() {
+            let (x0, x1) = (tx * TILE, ((tx + 1) * TILE).min(self.width));
+            for y in ty * TILE..((ty + 1) * TILE).min(self.height) {
+                let row = (y * self.width) as usize;
+                self.light[row + x0 as usize..row + x1 as usize].fill([0.0; 3]);
+            }
+        }
+    }
+
+    /// Paints only in `tiles` from now on; `None` paints everywhere again.
+    pub fn keep_to(&mut self, tiles: Option<Tiles>) {
+        self.clip = tiles;
+    }
+
+    /// Whether the tile in column `tx` of row `ty` is painted.
+    #[inline]
+    fn open(&self, tx: u32, ty: u32) -> bool {
+        self.clip.as_ref().is_none_or(|c| c.get(tx, ty))
     }
 
     #[inline]
@@ -221,35 +281,105 @@ impl Canvas {
         }
     }
 
-    /// Lights the shape whose distance `sdf` gives, inside the box `(x0, y0, x1, y1)` (its
-    /// halo is let out past the box by the ink's reach).
-    pub fn shape(&mut self, bounds: [f32; 4], ink: Ink, sdf: impl Fn(f32, f32) -> f32) {
-        if ink.alpha <= 0.0 {
-            return;
-        }
+    /// The pixels a shape inside `bounds` can light, halo and all: left, top, right, bottom.
+    fn pixels(&self, bounds: [f32; 4], ink: Ink) -> [u32; 4] {
         let pad = if ink.glow > 0.0 { ink.reach } else { 0.0 } + 1.5;
         let clip = |v: f32, hi: u32| (v.floor().max(0.0) as u32).min(hi);
-        let (x0, x1) = (
+        [
             clip(bounds[0] - pad, self.width),
-            clip(bounds[2] + pad + 1.0, self.width),
-        );
-        let (y0, y1) = (
             clip(bounds[1] - pad, self.height),
+            clip(bounds[2] + pad + 1.0, self.width),
             clip(bounds[3] + pad + 1.0, self.height),
-        );
-        for y in y0..y1 {
-            let row = (y * self.width) as usize;
-            let py = y as f32 + 0.5;
-            for x in x0..x1 {
-                let d = sdf(x as f32 + 0.5, py);
-                self.shade_pixel(row + x as usize, d, ink);
+        ]
+    }
+
+    /// Walks the blocks of `bounds` that are painted: `paint` is given each one's pixels and
+    /// says whether it lit any.
+    fn blocks(
+        &mut self,
+        bounds: [f32; 4],
+        ink: Ink,
+        mut paint: impl FnMut(&mut Self, [u32; 4]) -> bool,
+    ) {
+        let [x0, y0, x1, y1] = self.pixels(bounds, ink);
+        if ink.alpha <= 0.0 || x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        for by in y0 / BLOCK..=(y1 - 1) / BLOCK {
+            for bx in x0 / BLOCK..=(x1 - 1) / BLOCK {
+                let (tx, ty) = (bx * BLOCK / TILE, by * BLOCK / TILE);
+                if !self.open(tx, ty) {
+                    continue;
+                }
+                let block = [
+                    (bx * BLOCK).max(x0),
+                    (by * BLOCK).max(y0),
+                    ((bx + 1) * BLOCK).min(x1),
+                    ((by + 1) * BLOCK).min(y1),
+                ];
+                if paint(self, block) {
+                    self.touched.set(tx, ty);
+                }
             }
         }
     }
 
+    /// Lights every pixel of `block` by its distance.
+    #[inline]
+    fn shade_block(&mut self, [x0, y0, x1, y1]: [u32; 4], ink: Ink, sdf: impl Fn(f32, f32) -> f32) {
+        for y in y0..y1 {
+            let row = (y * self.width) as usize;
+            let py = y as f32 + 0.5;
+            for x in x0..x1 {
+                self.shade_pixel(row + x as usize, sdf(x as f32 + 0.5, py), ink);
+            }
+        }
+    }
+
+    /// Lights every pixel of `block` fully.
+    fn fill_block(&mut self, [x0, y0, x1, y1]: [u32; 4], ink: Ink) {
+        let add = ink.color.map(|c| c * ink.alpha);
+        for y in y0..y1 {
+            let row = (y * self.width) as usize;
+            for p in &mut self.light[row + x0 as usize..row + x1 as usize] {
+                for (v, c) in p.iter_mut().zip(add) {
+                    *v += c;
+                }
+            }
+        }
+    }
+
+    /// Lights the shape whose distance `sdf` gives, inside the box `(x0, y0, x1, y1)` (its
+    /// halo is let out past the box by the ink's reach). `sdf` need not be a true distance.
+    pub fn shape(&mut self, bounds: [f32; 4], ink: Ink, sdf: impl Fn(f32, f32) -> f32) {
+        self.blocks(bounds, ink, |c, block| {
+            c.shade_block(block, ink, &sdf);
+            true
+        });
+    }
+
+    /// [`Canvas::shape`] for a true distance (one that never changes faster than the place
+    /// does): blocks that are wholly dark or wholly lit are not worked out pixel by pixel.
+    fn solid(&mut self, bounds: [f32; 4], ink: Ink, sdf: impl Fn(f32, f32) -> f32) {
+        let out = outer(ink);
+        self.blocks(bounds, ink, |c, block| {
+            let (mx, my) = middle(block);
+            let d = sdf(mx, my);
+            if d - HALF_BLOCK > out {
+                return false;
+            }
+            if d + HALF_BLOCK < -0.5 {
+                c.fill_block(block, ink);
+            } else {
+                c.shade_block(block, ink, &sdf);
+            }
+            true
+        });
+    }
+
     /// A filled circle.
     pub fn disc(&mut self, cx: f32, cy: f32, r: f32, ink: Ink) {
-        self.shape([cx - r, cy - r, cx + r, cy + r], ink, |x, y| {
+        self.solid([cx - r, cy - r, cx + r, cy + r], ink, |x, y| {
             circle(x, y, cx, cy, r)
         });
     }
@@ -257,7 +387,7 @@ impl Canvas {
     /// A circle's outline, `width` thick.
     pub fn ring(&mut self, cx: f32, cy: f32, r: f32, width: f32, ink: Ink) {
         let e = r + width;
-        self.shape([cx - e, cy - e, cx + e, cy + e], ink, |x, y| {
+        self.solid([cx - e, cy - e, cx + e, cy + e], ink, |x, y| {
             circle(x, y, cx, cy, r).abs() - width / 2.0
         });
     }
@@ -295,7 +425,7 @@ impl Canvas {
             }
         }
         let half = width * 0.5 + 1.0;
-        self.shape(
+        self.solid(
             [bx0 - half, by0 - half, bx1 + half, by1 + half],
             ink,
             |x, y| arc_with_ends(x, y, cx, cy, r, from, sweep, ends) - width / 2.0,
@@ -311,12 +441,12 @@ impl Canvas {
             a.0.max(b.0) + e,
             a.1.max(b.1) + e,
         ];
-        self.shape(bounds, ink, |x, y| segment(x, y, a, b) - width / 2.0);
+        self.solid(bounds, ink, |x, y| segment(x, y, a, b) - width / 2.0);
     }
 
     /// A filled rounded box (see [`rounded_box`]).
     pub fn rounded(&mut self, cx: f32, cy: f32, hw: f32, hh: f32, r: f32, ink: Ink) {
-        self.shape([cx - hw, cy - hh, cx + hw, cy + hh], ink, |x, y| {
+        self.solid([cx - hw, cy - hh, cx + hw, cy + hh], ink, |x, y| {
             rounded_box(x, y, cx, cy, hw, hh, r)
         });
     }
@@ -333,61 +463,15 @@ impl Canvas {
         width: f32,
         ink: Ink,
     ) {
-        if ink.alpha <= 0.0 {
-            return;
-        }
-        let rc = r.min(hw).min(hh).max(0.0);
-        let pad = if ink.glow > 0.0 { ink.reach } else { 0.0 } + 1.5;
-        let e = width;
-        let clip = |v: f32, hi: u32| (v.floor().max(0.0) as u32).min(hi);
-        let (x0, x1) = (
-            clip(cx - hw - e - pad, self.width),
-            clip(cx + hw + e + pad + 1.0, self.width),
-        );
-        let (y0, y1) = (
-            clip(cy - hh - e - pad, self.height),
-            clip(cy + hh + e + pad + 1.0, self.height),
-        );
-        let margin = width * 0.5 + pad;
-        for y in y0..y1 {
-            let row = (y * self.width) as usize;
-            let py = y as f32 + 0.5;
-            let dy = (py - cy).abs();
-            let skip_hx = if dy < hh - margin {
-                let qy = dy - (hh - rc);
-                if qy <= 0.0 {
-                    hw - margin
-                } else {
-                    let ri = (rc - margin).max(0.0);
-                    (hw - rc) + (ri * ri - qy * qy).max(0.0).sqrt()
-                }
-            } else {
-                0.0
-            };
-            let (s0, s1) = if skip_hx > 1.0 {
-                (
-                    clip(cx - skip_hx + 1.0, x1).max(x0),
-                    clip(cx + skip_hx, x1).max(x0),
-                )
-            } else {
-                (x1, x1)
-            };
-            if s0 < s1 {
-                for x in x0..s0 {
-                    let d = rounded_box(x as f32 + 0.5, py, cx, cy, hw, hh, rc).abs() - width / 2.0;
-                    self.shade_pixel(row + x as usize, d, ink);
-                }
-                for x in s1..x1 {
-                    let d = rounded_box(x as f32 + 0.5, py, cx, cy, hw, hh, rc).abs() - width / 2.0;
-                    self.shade_pixel(row + x as usize, d, ink);
-                }
-            } else {
-                for x in x0..x1 {
-                    let d = rounded_box(x as f32 + 0.5, py, cx, cy, hw, hh, rc).abs() - width / 2.0;
-                    self.shade_pixel(row + x as usize, d, ink);
-                }
-            }
-        }
+        let bounds = [
+            cx - hw - width,
+            cy - hh - width,
+            cx + hw + width,
+            cy + hh + width,
+        ];
+        self.solid(bounds, ink, |x, y| {
+            rounded_box(x, y, cx, cy, hw, hh, r).abs() - width / 2.0
+        });
     }
 
     /// A filled polygon.
@@ -396,7 +480,62 @@ impl Canvas {
         for p in points {
             b = [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)];
         }
-        self.shape(b, ink, |x, y| polygon(x, y, points));
+        let edges: Vec<Edge> = (0..points.len())
+            .map(|i| {
+                let before = if i == 0 { points.len() - 1 } else { i - 1 };
+                (points[i], points[before])
+            })
+            .collect();
+        let out = outer(ink);
+        let (mut near, mut across) = (Vec::new(), Vec::new());
+        self.blocks(b, ink, |c, block| {
+            let (mx, my) = middle(block);
+            let d = polygon(mx, my, points);
+            if d - HALF_BLOCK > out {
+                return false;
+            }
+            if d + HALF_BLOCK < -0.5 {
+                c.fill_block(block, ink);
+                return true;
+            }
+            // Only the edges that can be nearest to a pixel of this block, and, when an edge
+            // runs through it, those that decide which side of the shape a pixel is on.
+            near.clear();
+            near.extend(
+                edges
+                    .iter()
+                    .filter(|(a, b)| segment(mx, my, *a, *b) <= d.abs() + 2.0 * HALF_BLOCK),
+            );
+            across.clear();
+            if d.abs() <= HALF_BLOCK {
+                let (top, bottom) = (block[1] as f32, block[3] as f32);
+                across.extend(
+                    edges
+                        .iter()
+                        .filter(|(a, b)| a.1.min(b.1) <= bottom && a.1.max(b.1) >= top),
+                );
+            }
+            c.shade_block(block, ink, |x, y| {
+                let mut sign = if d < 0.0 && across.is_empty() {
+                    -1.0
+                } else {
+                    1.0
+                };
+                for (vi, vj) in &across {
+                    let side = (vj.0 - vi.0) * (y - vi.1) > (vj.1 - vi.1) * (x - vi.0);
+                    let c = [y >= vi.1, y < vj.1, side];
+                    if c == [true; 3] || c == [false; 3] {
+                        sign = -sign;
+                    }
+                }
+                let away = near
+                    .iter()
+                    .map(|(a, b)| segment(x, y, *a, *b))
+                    .fold(f32::MAX, f32::min);
+                sign * away
+            });
+            true
+        });
     }
 
     /// Fills a rounded rectangle with a bilinearly sampled RGB image scaled by `gain` (`0..=1`),
@@ -426,6 +565,7 @@ impl Canvas {
             clip(cy - hh - 1.0, self.height),
             clip(cy + hh + 2.0, self.height),
         );
+        self.touched.mark([x0, y0, x1, y1]);
         let left = cx - hw;
         let top = cy - hh;
         let span_w = (2.0 * hw).max(1.0);
@@ -447,6 +587,9 @@ impl Canvas {
             let iy1 = (iy0 + 1).min(img_h - 1);
             let wy = fy - iy0 as f32;
             for x in x0..x1 {
+                if !self.open(x / TILE, y / TILE) {
+                    continue;
+                }
                 let px = x as f32 + 0.5;
                 let k = (0.5 - rounded_box(px, py, cx, cy, hw, hh, r)).clamp(0.0, 1.0);
                 if k <= 0.0 {
@@ -471,119 +614,6 @@ impl Canvas {
         }
     }
 
-    /// Writes `text` in `font` at `size` pixels, its capitals' middle at `y`, starting at, centred
-    /// on or ending at `x` as `align` is 0, 0.5 or 1, with letters `track` ems further apart
-    /// than usual. Returns how wide it was.
-    #[allow(clippy::too_many_arguments)]
-    pub fn text(
-        &mut self,
-        font: &FontRef<'_>,
-        text: &str,
-        (x, y): (f32, f32),
-        size: f32,
-        align: f32,
-        track: f32,
-        ink: Ink,
-    ) -> f32 {
-        let scale = PxScale::from(size.max(1.0));
-        let scaled = font.as_scaled(scale);
-        let mut placed = Vec::new();
-        let mut pen = 0.0;
-        let mut prev = None;
-        for c in text.chars() {
-            let id = scaled.glyph_id(c);
-            if let Some(p) = prev {
-                pen += scaled.kern(p, id) + track * size;
-            }
-            placed.push((id, pen));
-            pen += scaled.h_advance(id);
-            prev = Some(id);
-        }
-        let left = x - pen * align;
-        // Inter's capitals stand 0.727 of an em tall.
-        let baseline = y + 0.727 * size / 2.0;
-        let pad = if ink.glow > 0.0 {
-            ink.reach.ceil()
-        } else {
-            0.0
-        } + 2.0;
-        let (mx, my) = ((left - pad).floor(), (baseline - size - pad).floor());
-        let (mw, mh) = (
-            (pen + 2.0 * pad).ceil() as usize + 2,
-            (size * 1.4 + 2.0 * pad).ceil() as usize,
-        );
-        TEXT_SCRATCH.with(|cell| {
-            let mut bufs = cell.borrow_mut();
-            let [mask, scratch, pass1, pass2] = &mut *bufs;
-            mask.clear();
-            mask.resize(mw * mh, 0.0);
-            for (id, at) in placed {
-                let glyph = id.with_scale_and_position(scale, ab_glyph::point(left + at, baseline));
-                if let Some(outline) = font.outline_glyph(glyph) {
-                    let b = outline.px_bounds();
-                    outline.draw(|gx, gy, cov| {
-                        let px = (b.min.x - mx) as i64 + i64::from(gx);
-                        let py = (b.min.y - my) as i64 + i64::from(gy);
-                        if px >= 0 && py >= 0 && (px as usize) < mw && (py as usize) < mh {
-                            let i = py as usize * mw + px as usize;
-                            mask[i] = mask[i].max(cov.clamp(0.0, 1.0));
-                        }
-                    });
-                }
-            }
-            let halo = if ink.glow > 0.0 && ink.reach >= 1.0 {
-                let r = (ink.reach / 2.5).ceil().max(1.0) as usize;
-                blur_into(mask, mw, mh, r, scratch, pass1);
-                blur_into(pass1, mw, mh, r, scratch, pass2);
-                Some(&*pass2)
-            } else {
-                None
-            };
-            for my_i in 0..mh {
-                let cy = my as i64 + my_i as i64;
-                if cy < 0 || cy >= i64::from(self.height) {
-                    continue;
-                }
-                for mx_i in 0..mw {
-                    let cx = mx as i64 + mx_i as i64;
-                    if cx < 0 || cx >= i64::from(self.width) {
-                        continue;
-                    }
-                    let i = my_i * mw + mx_i;
-                    let mut k = mask[i];
-                    if let Some(h) = halo {
-                        k += (1.0 - k) * (h[i] * ink.glow * 1.6).min(1.0);
-                    }
-                    if k <= 0.0 {
-                        continue;
-                    }
-                    let p = &mut self.light[(cy as u32 * self.width + cx as u32) as usize];
-                    for (v, c) in p.iter_mut().zip(ink.color) {
-                        *v += c * ink.alpha * k;
-                    }
-                }
-            }
-        });
-        pen
-    }
-
-    /// How wide `text` would be (see [`Canvas::text`]).
-    #[must_use]
-    pub fn measure(font: &FontRef<'_>, text: &str, size: f32, track: f32) -> f32 {
-        let scaled = font.as_scaled(PxScale::from(size.max(1.0)));
-        let mut pen = 0.0;
-        let mut prev = None;
-        for c in text.chars() {
-            let id = scaled.glyph_id(c);
-            if let Some(p) = prev {
-                pen += scaled.kern(p, id) + track * size;
-            }
-            pen += scaled.h_advance(id);
-            prev = Some(id);
-        }
-        pen
-    }
-
     /// Puts out every light in the box from `(x0, y0)` to `(x1, y1)`, in pixels (a cut through
     /// what is drawn, such as the hinge of a split-flap tile).
     pub fn clear_rect(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
@@ -596,45 +626,61 @@ impl Canvas {
         }
     }
 
-    /// Adds `gain` times the light of row `from_y` of `src` (a canvas of the same size), from
-    /// column `x0` up to `x1`, into this canvas's row `y`. Rows or columns outside either canvas
-    /// are skipped.
-    pub fn add_row_from(
-        &mut self,
-        src: &Canvas,
-        (x0, x1): (u32, u32),
-        y: u32,
-        from_y: u32,
-        gain: f32,
-    ) {
-        if src.width != self.width || y >= self.height || from_y >= src.height {
+    /// Adds `gain` times the light of row `from_y` of `src` into this canvas's row `y`, its
+    /// first pixel at column `x`. What falls outside either canvas is skipped.
+    pub fn add_row_from(&mut self, src: &Canvas, x: u32, y: u32, from_y: u32, gain: f32) {
+        if x >= self.width || y >= self.height || from_y >= src.height {
             return;
         }
-        let (x0, x1) = (x0.min(self.width), x1.min(self.width));
-        let (to, from) = ((y * self.width) as usize, (from_y * src.width) as usize);
-        for x in x0 as usize..x1 as usize {
-            let s = src.light[from + x];
-            for (v, c) in self.light[to + x].iter_mut().zip(s) {
+        let n = src.width.min(self.width - x);
+        let (to, from) = ((y * self.width + x) as usize, (from_y * src.width) as usize);
+        let n_px = n as usize;
+        for (p, s) in self.light[to..to + n_px]
+            .iter_mut()
+            .zip(&src.light[from..from + n_px])
+        {
+            for (v, c) in p.iter_mut().zip(s) {
                 *v += c * gain;
             }
         }
+        self.touched.mark([x, y, x + n, y + 1]);
     }
 
     /// Writes the finished picture into `rgba` (resized/cleared to `width * height * 4`).
     pub fn write_frame_into(&self, peak: f32, rgba: &mut Vec<u8>) {
+        let bytes = self.light.len() * 4;
+        if rgba.capacity() < bytes {
+            *rgba = vec![0; bytes];
+        } else {
+            rgba.clear();
+            rgba.resize(bytes, 0);
+        }
+        self.write_tiles_into(peak, &self.touched, (0, 0), rgba);
+    }
+
+    /// Writes the finished picture of `tiles` alone into `rgba` (`width * height * 4` bytes of
+    /// a picture as large as this), moved by `shift` pixels right and down; what is moved off
+    /// the picture is left out.
+    pub fn write_tiles_into(&self, peak: f32, tiles: &Tiles, shift: (i32, i32), rgba: &mut [u8]) {
         let peak = peak.clamp(0.0, 1.0);
-        rgba.fill(0);
-        rgba.resize(self.light.len() * 4, 0);
-        for (p, out) in self.light.iter().zip(rgba.chunks_exact_mut(4)) {
-            let v = p.map(|c| squeeze(c) * peak);
-            let a = v[0].max(v[1]).max(v[2]);
-            if a < 0.5 / 255.0 {
+        let (w, h) = (i64::from(self.width), i64::from(self.height));
+        let (dx, dy) = (i64::from(shift.0), i64::from(shift.1));
+        for (tx, ty) in tiles.marked() {
+            let (left, top) = (i64::from(tx * TILE), i64::from(ty * TILE));
+            let x0 = left.max(-dx);
+            let x1 = (left + i64::from(TILE)).min(w).min(w - dx);
+            if x0 >= x1 {
                 continue;
             }
-            for c in 0..3 {
-                out[c] = (v[c] / a * 255.0).round().clamp(0.0, 255.0) as u8;
+            for y in top.max(-dy)..(top + i64::from(TILE)).min(h).min(h - dy) {
+                let from = (y * w) as usize;
+                let to = ((y + dy) * w + dx) as usize * 4;
+                let light = &self.light[from + x0 as usize..from + x1 as usize];
+                let out = &mut rgba[to + x0 as usize * 4..to + x1 as usize * 4];
+                for (p, out) in light.iter().zip(out.chunks_exact_mut(4)) {
+                    out.copy_from_slice(&finished(*p, peak));
+                }
             }
-            out[3] = (a * 255.0).round().clamp(0.0, 255.0) as u8;
         }
     }
 
@@ -653,6 +699,26 @@ impl Canvas {
     }
 }
 
+/// The pixel light `p` ends up as under `peak`. The brightest channel says how much light there
+/// is and only that is squeezed: the colour keeps its proportions however bright it gets, so
+/// amber stays amber and does not turn to lemon.
+#[inline]
+fn finished(p: Rgb, peak: f32) -> [u8; 4] {
+    let most = p[0].max(p[1]).max(p[2]);
+    let a = squeeze(most) * peak;
+    if a < 0.5 / 255.0 {
+        return [0; 4];
+    }
+    let k = 255.0 / most;
+    let byte = |v: f32| (v + 0.5) as u8;
+    [
+        byte(p[0] * k),
+        byte(p[1] * k),
+        byte(p[2] * k),
+        byte(a * 255.0),
+    ]
+}
+
 /// Light above three quarters is rolled off towards 1 rather than clipped, so overlapping
 /// light stays smooth and nothing ever passes 1.
 fn squeeze(v: f32) -> f32 {
@@ -662,61 +728,6 @@ fn squeeze(v: f32) -> f32 {
         v
     } else {
         KNEE + (1.0 - KNEE) * (1.0 - (-(v - KNEE) / (1.0 - KNEE)).exp())
-    }
-}
-
-/// Separable `O(w * h)` box blur of `r` pixels each way with row-major sliding-window passes.
-fn blur_into(
-    src: &[f32],
-    w: usize,
-    h: usize,
-    r: usize,
-    scratch: &mut Vec<f32>,
-    out: &mut Vec<f32>,
-) {
-    let n = (2 * r + 1) as f64;
-    let inv_n = 1.0 / n;
-    scratch.resize(src.len(), 0.0);
-    out.resize(src.len(), 0.0);
-    for y in 0..h {
-        let base = y * w;
-        let row = &src[base..base + w];
-        let dst = &mut scratch[base..base + w];
-        let mut sum: f64 = row[..w.min(r + 1)].iter().map(|&v| f64::from(v)).sum();
-        for x in 0..w {
-            dst[x] = (sum * inv_n).max(0.0) as f32;
-            if x + r + 1 < w {
-                sum += f64::from(row[x + r + 1]);
-            }
-            if x >= r {
-                sum -= f64::from(row[x - r]);
-            }
-        }
-    }
-    let mut col_sum = vec![0.0_f64; w];
-    for yy in 0..h.min(r + 1) {
-        let row = &scratch[yy * w..(yy + 1) * w];
-        for x in 0..w {
-            col_sum[x] += f64::from(row[x]);
-        }
-    }
-    for y in 0..h {
-        let dst = &mut out[y * w..(y + 1) * w];
-        for x in 0..w {
-            dst[x] = (col_sum[x] * inv_n).max(0.0) as f32;
-        }
-        if y + r + 1 < h {
-            let add_row = &scratch[(y + r + 1) * w..(y + r + 2) * w];
-            for x in 0..w {
-                col_sum[x] += f64::from(add_row[x]);
-            }
-        }
-        if y >= r {
-            let sub_row = &scratch[(y - r) * w..(y - r + 1) * w];
-            for x in 0..w {
-                col_sum[x] -= f64::from(sub_row[x]);
-            }
-        }
     }
 }
 
@@ -756,5 +767,87 @@ mod tests {
         assert!(lit(16, 16) > 140);
         assert!(lit(24, 16) > 0, "the halo");
         assert_eq!(lit(0, 0), 0, "gone past the halo");
+    }
+
+    #[test]
+    fn a_bright_colour_keeps_its_hue() {
+        let mut c = Canvas::new(16, 16);
+        for _ in 0..4 {
+            c.disc(8.0, 8.0, 6.0, Ink::new([1.0, 0.5, 0.1], 1.0));
+        }
+        let f = c.into_frame(1.0);
+        let p = &f.rgba[(8 * 16 + 8) * 4..][..4];
+        assert_eq!(
+            &p[..3],
+            &[255, 128, 26],
+            "four times over is still that amber"
+        );
+        assert!(p[3] > 250);
+    }
+
+    /// Lights every pixel by `sdf`, the slow way.
+    fn slowly(ink: Ink, sdf: impl Fn(f32, f32) -> f32) -> Frame {
+        let mut c = Canvas::new(150, 130);
+        c.shape([-9.0, -9.0, 160.0, 140.0], ink, sdf);
+        c.into_frame(1.0)
+    }
+
+    #[test]
+    fn passing_over_dark_and_lit_blocks_changes_no_pixel() {
+        let star: Vec<(f32, f32)> = (0..10)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::PI / 5.0;
+                let r = if i % 2 == 0 { 58.0 } else { 24.0 };
+                (75.0 + r * a.sin(), 65.0 - r * a.cos())
+            })
+            .collect();
+        for ink in [
+            Ink::new([1.0, 0.5, 0.2], 0.6),
+            Ink::new([0.3, 0.5, 1.0], 0.6).glow(0.5, 14.0),
+        ] {
+            let quick = |draw: &dyn Fn(&mut Canvas)| {
+                let mut c = Canvas::new(150, 130);
+                draw(&mut c);
+                c.into_frame(1.0)
+            };
+            assert_eq!(
+                quick(&|c| c.disc(75.0, 65.0, 50.0, ink)),
+                slowly(ink, |x, y| circle(x, y, 75.0, 65.0, 50.0))
+            );
+            assert_eq!(
+                quick(&|c| c.rounded_outline(75.0, 65.0, 60.0, 40.0, 12.0, 3.0, ink)),
+                slowly(ink, |x, y| {
+                    rounded_box(x, y, 75.0, 65.0, 60.0, 40.0, 12.0).abs() - 1.5
+                })
+            );
+            assert_eq!(
+                quick(&|c| c.arc(75.0, 65.0, 45.0, 6.0, 0.4, 4.5, ink)),
+                slowly(ink, |x, y| arc(x, y, 75.0, 65.0, 45.0, 0.4, 4.5) - 3.0)
+            );
+            // The two ways round a polygon may round the last bit of a distance apart.
+            let (a, b) = (
+                quick(&|c| c.polygon(&star, ink)),
+                slowly(ink, |x, y| polygon(x, y, &star)),
+            );
+            assert!(a.rgba.iter().zip(&b.rgba).all(|(a, b)| a.abs_diff(*b) <= 1));
+        }
+    }
+
+    #[test]
+    fn a_canvas_kept_to_some_tiles_paints_only_there_and_can_be_moved() {
+        let mut c = Canvas::new(96, 64);
+        let mut only = Tiles::new(96, 64);
+        only.set(1, 0);
+        c.keep_to(Some(only.clone()));
+        c.disc(48.0, 32.0, 30.0, Ink::new([1.0; 3], 1.0));
+        c.keep_to(None);
+        let mut rgba = vec![0; 96 * 64 * 4];
+        c.write_tiles_into(1.0, &only, (5, -3), &mut rgba);
+        let lit = |x: usize, y: usize| rgba[(y * 96 + x) * 4 + 3] > 0;
+        assert!(lit(48 + 5, 20 - 3));
+        assert!(!lit(48, 45) && !lit(30, 20), "outside the tile");
+        assert!(lit(63 + 5, 25) && !lit(64 + 5, 25), "moved with its edge");
+        c.reset(96, 64);
+        assert!(c.into_frame(1.0).rgba.iter().all(|v| *v == 0));
     }
 }

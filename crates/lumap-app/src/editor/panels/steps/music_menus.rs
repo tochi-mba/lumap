@@ -54,7 +54,7 @@ pub const DELETE_TAKE: &str = "Delete this take";
 fn locked(editor: &Editor) -> Option<&'static str> {
     if editor.show_mode {
         Some("The show is locked live: unlock it to change the music.")
-    } else if editor.maker.busy() {
+    } else if editor.maker.making() {
         Some("Listening to the music and building cues...")
     } else {
         None
@@ -100,7 +100,7 @@ pub fn song(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
     let why = locked(editor);
     let heard = editor.song_beat(i).is_some();
     let tempo_why =
-        why.or((!heard).then_some("Make the show first: lumap hears the song's tempo then."));
+        why.or((!heard).then(|| super::beat_strip::listening::not_heard_why(editor, i)));
     for (label, factor) in [(HALVE, 0.5), (DOUBLE, 2.0)] {
         if ui
             .add_enabled(tempo_why.is_none(), egui::Button::new(label))
@@ -220,7 +220,7 @@ pub fn setlist_show(
     i: usize,
     may_record: bool,
 ) {
-    let len = runner.playlist.entries.len();
+    let (earlier, later) = (runner.move_blocked(i, false), runner.move_blocked(i, true));
     let Some(entry) = runner.playlist.entries.get_mut(i) else {
         ui.label("This show is gone.");
         return;
@@ -245,16 +245,16 @@ pub fn setlist_show(
     }
     ui.separator();
     if ui
-        .add_enabled(i > 0, egui::Button::new(SHOW_EARLIER))
-        .on_disabled_hover_text("It is the first show already.")
+        .add_enabled(earlier.is_none(), egui::Button::new(SHOW_EARLIER))
+        .on_disabled_hover_text(earlier.unwrap_or_default())
         .clicked()
     {
         actions.playlist = Some(PlaylistAction::MoveUp(i));
         ui.close();
     }
     if ui
-        .add_enabled(i + 1 < len, egui::Button::new(SHOW_LATER))
-        .on_disabled_hover_text("It is the last show already.")
+        .add_enabled(later.is_none(), egui::Button::new(SHOW_LATER))
+        .on_disabled_hover_text(later.unwrap_or_default())
         .clicked()
     {
         actions.playlist = Some(PlaylistAction::MoveDown(i));
@@ -263,7 +263,7 @@ pub fn setlist_show(
     ui.separator();
     if ui
         .button(RichText::new(REMOVE_SHOW).color(crate::theme::LIVE))
-        .on_hover_text("Take this show off the setlist (its file stays where it is)")
+        .on_hover_text(super::playlist::REMOVE_HELP)
         .clicked()
     {
         actions.playlist = Some(PlaylistAction::Remove(i));
@@ -272,12 +272,14 @@ pub fn setlist_show(
 }
 
 /// Right-click on a take's line (the last recording, a take's film or its cut). Deleting it
-/// opens the confirm-first dialog; nothing is deleted from the menu itself.
+/// opens the confirm-first dialog for the take as the last scan listed it (`listed`, `None`
+/// when no scan has listed it, and then no delete is offered); nothing is read from the disk
+/// or deleted from the menu itself.
 pub fn take(
     ui: &mut egui::Ui,
     actions: &mut Actions,
     file: &Path,
-    show: &str,
+    listed: Option<&super::record_cut::DeleteTake>,
     delete: &mut Option<super::record_cut::DeleteTake>,
 ) {
     let folder = file.parent().map(Path::to_path_buf);
@@ -296,11 +298,15 @@ pub fn take(
     }
     ui.separator();
     if ui
-        .button(RichText::new(DELETE_TAKE).color(crate::theme::LIVE))
+        .add_enabled(
+            listed.is_some(),
+            egui::Button::new(RichText::new(DELETE_TAKE).color(crate::theme::LIVE)),
+        )
         .on_hover_text("Asks first, then deletes the take's films from the disk for good")
+        .on_disabled_hover_text(super::record_cut::NOT_LISTED)
         .clicked()
     {
-        *delete = super::record_cut::DeleteTake::of_file(file, show);
+        *delete = listed.cloned();
         ui.close();
     }
 }
@@ -313,12 +319,15 @@ pub fn take_menu(
     what: &str,
     actions: &mut Actions,
     file: &Path,
-    show: &str,
     state: &mut PanelState,
 ) {
+    // Built from what the last scan listed: a menu never reads the recording folders.
+    let listed = state.cut.delete_of(file);
     let delete = &mut state.cut.delete;
-    line.context_menu(|ui| take(ui, actions, file, show, delete));
-    crate::theme::more(ui, what, |ui| take(ui, actions, file, show, delete));
+    line.context_menu(|ui| take(ui, actions, file, listed.as_ref(), delete));
+    crate::theme::more(ui, what, |ui| {
+        take(ui, actions, file, listed.as_ref(), delete);
+    });
 }
 
 #[cfg(test)]

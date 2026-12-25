@@ -38,7 +38,7 @@ How: treat it as one fit with a starting belief instead of cases. `m` minimises 
 - Readings from just outside the outline are used only to say which side of the edge they are on.
 Files: `crates/lumap-vision/src/planes/fit.rs`; `doubt.rs` (new reason "plane not sure", with the
 box to read closer); `scan/surface/mod.rs` `Seen` (the sentence a user reads).
-Needs: `depth-for-every-reading`, `planes-that-count-themselves`, outlines. Gives: expected error
+Needs: `depth-for-every-reading` (done), `planes-that-count-themselves`, outlines. Gives: expected error
 per corner to proof and to the close-up pass.
 Risk and fallback: a wrong parent. If the few readings sit over 3 sigma from the belief, drop it.
 Done when: on the bench, 12 readings on a 10x10 cm plate 2 cm off the wall give corners within 1.5
@@ -83,6 +83,39 @@ from the code of 0.14.0 and 11 saved scans of one room on 2026-12-15. Proved: th
 that. Measured: a script over saved scans. Worked out: a made-up room, best case. Stages 1 to 8,
 their order and who owns what are in docs/plans/one-scan.md.
 
+## Checked against the bar (2026-12-22)
+
+Where it lives (seen by grep, 2026-12-22): the reasons a reading is doubted are `Reason` in
+`crates/lumap-vision/src/doubt.rs` (71); the sentence a person reads comes from `Seen` in
+`crates/lumap-session/src/scan/surface/mod.rs` (26); `crates/lumap-session/src/scan/room3d.rs`
+and `scan/data.rs` exist. `crates/lumap-vision/src/planes/fit.rs` and `planes3d.rs` do not
+exist yet: they are new.
+
+This file holds two plans (a fit with a starting belief; a true plane in the room once the
+poses are known). They are two changes.
+
+UI/UX: the person does nothing new; small and dark things simply sit right. What they can see:
+- on the surface's line in the scan result and in the Map, a plain sentence about how sure
+  lumap is: "Placed to within about 2 mm" or "Not sure of this one (few readings): look
+  closer" with the button that starts the close-up, or "Placed by the photo only" for a thing
+  with no readings (a light switch).
+- for an expert, the corner error in projector px on hover.
+- a size in centimetres appears only after one length was measured; before that, no made-up
+  centimetres.
+- when the fit is dropped (wrong parent, or the thing is not flat) nothing is said: today's
+  result is kept. The person never has to choose between fits.
+- no colour-only marks; the sentence carries the meaning. Scan results never show during a
+  live show.
+- Guide: `docs/rig/scan-details.md`, `docs/rig/alignment.md`; CHANGELOG line.
+
+Done looks like, by the real way in: the bench figures in the task, plus a session test that
+scans a drawn room with a 10 x 10 cm plate and reads the sentence and the corner error from
+the result, plus a UI test that finds "look closer" by name on an unsure surface.
+
+Split when taken: 1. the three-number fit with a belief and its error (`planes/fit.rs`, the new
+`Reason`, the sentence); 2. true planes in the room from solved poses (`planes3d.rs`, shared
+edges, proportions, centimetres).
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -94,6 +127,6 @@ their order and who owns what are in docs/plans/one-scan.md.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-planes-with-three-numbers.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

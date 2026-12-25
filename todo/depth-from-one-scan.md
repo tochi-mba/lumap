@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/depth.rs, crates/lumap-session/src/scan/data.rs]
-depends: [depth-for-every-reading, planes-that-count-themselves, straight-on-by-the-rooms-own-edges, know-what-kind-of-room-it-is]
+depends: [planes-that-count-themselves, know-what-kind-of-room-it-is, the-phones-focal-length]
 added: 2026-12-15
 ---
-
 Never assume a normal projector lens: on the owner's rig the picture is squashed to 0.90 and leans
 by 2.4 to 3 degrees, and a plain model fitted well and was wrong by 17 to 25 degrees. Depth from
 two scans (stereo_pose.rs) is the second source; both must pass the two checks of
@@ -46,8 +45,8 @@ the projector's picture, `S = [e]x F`, `m` three numbers per face.
 Files: new `crates/lumap-vision/src/calib/{mod,upgrade,polish}.rs`; `stereo_fit.rs` (share the
 solver); `depth.rs` `CameraPose`; `crates/lumap-session/src/scan/room3d.rs` (a third way to a
 room: one scan); `scan/data.rs` is at 945 of 1000 lines, so a new `scan/calib.rs` there.
-Needs: `depth-for-every-reading` and `planes-that-count-themselves`, stage five lines,
-`depth-for-every-reading`, `the-phones-focal-length`, `straight-on-by-the-rooms-own-edges`. Gives
+Needs: `depth-for-every-reading` (done) and `planes-that-count-themselves`, stage five lines,
+`depth-for-every-reading` (done), `the-phones-focal-length`, `straight-on-by-the-rooms-own-edges` (done). Gives
 stage four its `m_inf` and focal, stage seven the faces' true shape, stage eight its depths.
 Risk and fallback: faces nearly parallel: the equations say so by their smallest eigenvalue; go
 down the ladder of `know-what-kind-of-room-it-is`. Leftover of the fourth equation over 3 errors:
@@ -75,6 +74,33 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Added 2026-12-22 (to-do review).
+
+Checked: `crates/lumap-vision/src/calib/` exists already; read it before adding `upgrade.rs`
+and `polish.rs`. `CameraPose` is in `crates/lumap-vision/src/depth.rs`. Of the tasks named
+under Needs, `depth-for-every-reading` and `straight-on-by-the-rooms-own-edges` are not on
+the list any more and have ADRs (`docs/adr/0010-...`, `0001-...`), so they are done;
+`the-phones-focal-length` and `projector-is-reshaping-the-picture` are still open.
+
+UI/UX: the person does nothing new; one scan with one phone now gives depth. What they
+notice: faces come out square. What must be written for them: when the equations disagree
+the scan result says "Depth not sure" with a reason and a next step in plain words ("The two
+walls are nearly side by side, so depth cannot be told. Include a corner of the room in the
+picture and scan again."), where the scan lists what it found (`crates/lumap-app/src/editor/panels/scan/`). The
+projector's split into focal, squash, lean and axis is shown only in the expert's details
+(`docs/rig/scan-details.md`), never as the main message. Nothing here runs during a show.
+Guide: `docs/rig/scan.md` loses any line that says depth needs two scans.
+
+Done looks like, added: besides the bench in the text, a session test runs a made-up scan
+through the real scan path (`crates/lumap-session/src/scan/room3d.rs`) and finds a room with depth from one scan;
+the "depth not sure" sentence is asserted in a UI test with a fake scan of two parallel faces.
+
+Split when taken (this is more than one change):
+1. `calib/upgrade.rs`: the four equations and the check, with the bench test.
+2. `calib/polish.rs`: the joint refinement, sharing the solver with `stereo_fit.rs`.
+3. `scan/room3d.rs` and a new `scan/calib.rs`: the one-scan room reaches the app, with the
+   message and the docs.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -85,6 +111,10 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-depth-from-one-scan.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs the-phones-focal-length; added to depends.
+
+Note (2026-12-22, w4/know-what-kind-of-room-it-is): calib/trust.rs (written 2026-12-22, not built: docs/plans/untested/know-what-kind-of-room-it-is.md) already fits each face's relief plane and solves the linear equations of step 3 for where infinity is, in camera rays (Trust::infinity). Build upgrade.rs on that solve instead of writing it again. `judge` never calls a room with two faces known (nothing checks their level edges), so the 95 of 100 rooms here need a third face or another check.

@@ -168,6 +168,141 @@ pub fn draw_lines(
     }
 }
 
+/// How a widget is laid out on the shape it is shown at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arrangement {
+    /// Up to a fifth wider than tall (a door, a square): the picture on top, the words under it.
+    Tall,
+    /// Wider than that: the picture on the left, the words beside it.
+    Normal,
+    /// More than two and a half times as wide as tall (a shelf, a beam): picture, main figure and
+    /// second words side by side.
+    Strip,
+}
+
+impl Arrangement {
+    /// The arrangement for a shape `w` by `h`.
+    #[must_use]
+    pub fn of(w: f32, h: f32) -> Self {
+        let aspect = w / h.max(1e-3);
+        if aspect < 1.2 {
+            Self::Tall
+        } else if aspect <= 2.5 {
+            Self::Normal
+        } else {
+            Self::Strip
+        }
+    }
+}
+
+/// A box on a widget, in units: its left, its top, its width and its height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Area {
+    /// Left.
+    pub x: f32,
+    /// Top.
+    pub y: f32,
+    /// Width.
+    pub w: f32,
+    /// Height.
+    pub h: f32,
+}
+
+impl Area {
+    /// The point `across` and `down` it, each a share: `(0.5, 0.5)` is its middle.
+    #[must_use]
+    pub fn at(&self, across: f32, down: f32) -> (f32, f32) {
+        (self.x + self.w * across, self.y + self.h * down)
+    }
+
+    /// The part `share` of the way across and the rest, `gap` apart.
+    #[must_use]
+    pub fn split_across(&self, share: f32, gap: f32) -> (Self, Self) {
+        let w = (self.w - gap).max(2.0);
+        let left = w * share.clamp(0.0, 1.0);
+        (
+            Self { w: left, ..*self },
+            Self {
+                x: self.x + left + gap,
+                w: w - left,
+                ..*self
+            },
+        )
+    }
+
+    /// The part `share` of the way down and the rest, `gap` apart.
+    #[must_use]
+    pub fn split_down(&self, share: f32, gap: f32) -> (Self, Self) {
+        let h = (self.h - gap).max(2.0);
+        let top = h * share.clamp(0.0, 1.0);
+        (
+            Self { h: top, ..*self },
+            Self {
+                y: self.y + top + gap,
+                h: h - top,
+                ..*self
+            },
+        )
+    }
+
+    /// The largest square in its middle.
+    #[must_use]
+    pub fn square(&self) -> Self {
+        let side = self.w.min(self.h);
+        let (cx, cy) = self.at(0.5, 0.5);
+        Self {
+            x: cx - side * 0.5,
+            y: cy - side * 0.5,
+            w: side,
+            h: side,
+        }
+    }
+
+    /// `n` equal rows, `gap` apart, top to bottom.
+    #[must_use]
+    pub fn cells_down(&self, n: usize, gap: f32) -> Vec<Self> {
+        let n = n.max(1);
+        let h = ((self.h - gap * (n - 1) as f32) / n as f32).max(1.0);
+        (0..n)
+            .map(|i| Self {
+                y: self.y + (h + gap) * i as f32,
+                h,
+                ..*self
+            })
+            .collect()
+    }
+
+    /// `n` equal cells `gap` apart, row by row, in as many columns as leave a cell nearest to
+    /// `aspect` times as wide as it is tall. A last row that is not full stays to the left.
+    #[must_use]
+    pub fn cells(&self, n: usize, aspect: f32, gap: f32) -> Vec<Self> {
+        let n = n.max(1);
+        let size = |cols: usize| {
+            let rows = n.div_ceil(cols);
+            (
+                (self.w - gap * (cols - 1) as f32) / cols as f32,
+                (self.h - gap * (rows - 1) as f32) / rows as f32,
+            )
+        };
+        let fits = |cols: usize| {
+            let (w, h) = size(cols);
+            (w / aspect.max(1e-3)).min(h)
+        };
+        let cols = (1..=n)
+            .max_by(|a, b| fits(*a).total_cmp(&fits(*b)))
+            .unwrap_or(1);
+        let (w, h) = size(cols);
+        (0..n)
+            .map(|i| Self {
+                x: self.x + (w + gap) * (i % cols) as f32,
+                y: self.y + (h + gap) * (i / cols) as f32,
+                w: w.max(1.0),
+                h: h.max(1.0),
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,5 +360,40 @@ mod tests {
         assert_eq!(fitted.lines.len(), 2);
         assert!(fitted.lines[1].ends_with("..."), "{:?}", fitted.lines);
         assert!(fitted.lines.iter().all(|l| mono(l, 10.0) <= 100.0 + 1e-3));
+    }
+
+    #[test]
+    fn a_shape_picks_its_arrangement() {
+        assert_eq!(Arrangement::of(288.0, 640.0), Arrangement::Tall);
+        assert_eq!(Arrangement::of(288.0, 288.0), Arrangement::Tall);
+        assert_eq!(Arrangement::of(448.0, 288.0), Arrangement::Normal);
+        assert_eq!(Arrangement::of(2300.0, 288.0), Arrangement::Strip);
+    }
+
+    #[test]
+    fn an_area_is_cut_into_parts_and_cells_that_stay_inside_it() {
+        let a = Area {
+            x: 10.0,
+            y: 20.0,
+            w: 210.0,
+            h: 100.0,
+        };
+        let (l, r) = a.split_across(0.5, 10.0);
+        assert_eq!((l.w, r.x, r.w), (100.0, 120.0, 100.0));
+        let (t, b) = a.split_down(0.25, 20.0);
+        assert_eq!((t.h, b.y, b.h), (20.0, 60.0, 60.0));
+        assert_eq!(a.square().at(0.5, 0.5), a.at(0.5, 0.5));
+        // Six cells: a row of six on a strip, one under another on a door.
+        let row = |w: f32, h: f32| {
+            let cells = Area { w, h, ..a }.cells(6, 1.4, 8.0);
+            assert_eq!(cells.len(), 6);
+            for c in &cells {
+                assert!(c.x >= 10.0 && c.x + c.w <= 10.01 + w);
+                assert!(c.y >= 20.0 && c.y + c.h <= 20.01 + h);
+            }
+            cells.iter().filter(|c| c.y < 21.0).count()
+        };
+        assert_eq!((row(2000.0, 240.0), row(242.0, 600.0)), (6, 1));
+        assert_eq!(row(402.0, 242.0), 3);
     }
 }

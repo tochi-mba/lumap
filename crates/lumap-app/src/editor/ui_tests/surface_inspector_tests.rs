@@ -8,10 +8,10 @@
 use super::*;
 use crate::editor::panels::steps::map_actions::{MORE_MENU, NO_PINS, NO_PINS_HINT};
 use crate::editor::panels::steps::surface_masks::ADD_POINT_TIP;
-use crate::editor::panels::steps::surface_shape::FIT_MENU;
+use crate::editor::panels::steps::surface_shape::{FIT_ALL_MENU, FIT_MENU};
 use crate::editor::panels::steps::surface_values::{percent_text, LEVEL_HINT, OPACITY_HINT};
 use egui_kittest::kittest::NodeT;
-use lumap_core::project::Crop;
+use lumap_core::project::{Crop, Surface};
 use lumap_core::warp::Quad;
 
 fn on_map() -> Harness<'static, LumapApp> {
@@ -52,6 +52,30 @@ fn number(h: &Harness<'static, LumapApp>, label: &str) -> f64 {
 
 fn undo_len(h: &Harness<'static, LumapApp>) -> usize {
     h.state().editor.history.undo_len()
+}
+
+#[test]
+fn a_guessed_shape_says_so_until_a_corner_is_moved() {
+    use lumap_core::project::{GuessedShape, ShapeGuess};
+    let mut h = on_transform();
+    let words = ShapeGuess::AsSeen.words();
+    assert!(h.query_by_label(words).is_none());
+    let surface = |h: &mut Harness<'static, LumapApp>, change: &dyn Fn(&mut Surface)| {
+        let project = &mut h.state_mut().editor.project;
+        let s = project.surfaces.iter_mut().find(|s| s.id == "wall-left");
+        change(s.unwrap());
+        settle(h);
+    };
+    surface(&mut h, &|s| {
+        let corners = s.warp.outer_corners();
+        let why = ShapeGuess::AsSeen;
+        s.guessed = Some(GuessedShape { why, corners });
+    });
+    assert!(h.query_by_label(words).is_some());
+    surface(&mut h, &|s| {
+        s.warp = s.warp.map_points(|p| p + Vec2::new(0.01, 0.0));
+    });
+    assert!(h.query_by_label(words).is_none());
 }
 
 #[test]
@@ -177,6 +201,64 @@ fn fit_to_scan_is_one_menu_that_waits_for_a_scan() {
     // One undo step, like the button it replaces.
     assert!(h.state_mut().editor.undo());
     assert_eq!(surface_warp(&h, "wall-left"), before);
+}
+
+#[test]
+fn several_chosen_surfaces_are_fitted_at_once_and_one_undo_takes_it_back() {
+    let mut h = on_map();
+    let plain = |from: f64| {
+        let to = 1.0 - from;
+        WarpKind::Quad(Quad {
+            corners: [(from, from), (to, from), (to, to), (from, to)].map(|(x, y)| Vec2::new(x, y)),
+        })
+    };
+    // Two plain rectangles on the scanned projector, and one on a projector without a scan.
+    let editor = &mut h.state_mut().editor;
+    editor.project.surface_mut("logo").unwrap().output = "left".into();
+    editor.project.surface_mut("logo").unwrap().locked = false;
+    editor.project.surface_mut("wall-left").unwrap().warp = plain(0.3);
+    editor.project.surface_mut("logo").unwrap().warp = plain(0.35);
+    editor.select_surface("wall-left", false);
+    editor.select_surface("logo", true);
+    editor.select_surface("wall-right", true);
+    settle(&mut h);
+    let greyed = |h: &Harness<'static, LumapApp>, label: &str| {
+        h.get_by_label(label).accesskit_node().is_disabled()
+    };
+    assert!(greyed(&h, FIT_ALL_MENU), "nothing is scanned yet");
+    scan_left(&mut h);
+    assert!(!greyed(&h, FIT_ALL_MENU));
+
+    let all = ["wall-left", "logo", "wall-right"];
+    let before = all.map(|id| surface_warp(&h, id));
+    let steps = undo_len(&h);
+    click(&mut h, FIT_ALL_MENU);
+    click(&mut h, "Square as I see it");
+    let after = all.map(|id| surface_warp(&h, id));
+    assert_ne!(after[0], before[0]);
+    assert_ne!(after[1], before[1]);
+    assert_eq!(after[2], before[2], "no scan to fit it to");
+    assert_eq!(undo_len(&h), steps + 1);
+    let said = "Moved 2 surfaces. Could not fit 1: wall-right (its projector has no scan). One \
+                Undo takes all of it back.";
+    assert_eq!(h.state().editor.status, said);
+    // On the card too, where it stays when the status line moves on and its toast is gone.
+    settle(&mut h);
+    h.state_mut().panels.toasts.clear();
+    h.state_mut().editor.status.clear();
+    settle(&mut h);
+    assert!(h.query_by_label(said).is_some(), "the card says it");
+
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(all.map(|id| surface_warp(&h, id)), before);
+    h.state_mut().editor.status.clear();
+    settle(&mut h);
+    assert!(h.query_by_label(said).is_none(), "old news after the undo");
+
+    // The menu in Shape says how many it fits.
+    click(&mut h, "Transform");
+    assert!(h.query_by_label(&format!("{FIT_MENU} (3)")).is_some());
 }
 
 #[test]
@@ -471,10 +553,10 @@ fn the_inspector_says_what_does_not_fit_the_wall() {
     picture_tests::picture(&mut h, "map inspector what does not fit the wall", &[]);
 }
 
-/// A wall widget placed by hand has words to read too: its settings offer the crisp bands a
-/// clock's do, and one click puts its surface there.
+/// A wall widget placed by hand has words to read too: its settings offer the places in the room
+/// a clock's do, one click puts its surface there and one Undo puts it back.
 #[test]
-fn a_widgets_settings_offer_crisp_bands_of_wall() {
+fn a_widgets_settings_offer_the_places_its_text_reads_well() {
     use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
     let mut h = on_transform();
     let left = h.state().editor.project.outputs[0].id.clone();
@@ -487,10 +569,15 @@ fn a_widgets_settings_offer_crisp_bands_of_wall() {
         s.source = "quote".into();
     });
     h.state_mut().editor.reload_sources();
-    scan_left(&mut h);
     h.state_mut().editor.selection = Selection::Source("quote".into());
     settle(&mut h);
-    let band = format!("Use {left} ");
+    // Before a scan it says what a scan would give.
+    assert!(h
+        .query_all_by_label_contains("Scan the room, and lumap offers the places")
+        .next()
+        .is_some());
+    scan_left(&mut h);
+    let band = format!("(projector {left})");
     let before = h
         .state()
         .editor
@@ -501,7 +588,7 @@ fn a_widgets_settings_offer_crisp_bands_of_wall() {
     let button = h.query_all_by_label_contains(&band).next().unwrap();
     button.scroll_to_me();
     h.run_steps(20);
-    picture_tests::picture(&mut h, "widget settings crisp bands of wall", &[]);
+    picture_tests::picture(&mut h, "widget settings places for its text", &[]);
     h.query_all_by_label_contains(&band).next().unwrap().click();
     settle(&mut h);
     let after = h
@@ -512,5 +599,28 @@ fn a_widgets_settings_offer_crisp_bands_of_wall() {
         .cloned()
         .unwrap();
     assert_eq!(after.output, left);
-    assert_ne!(after.warp, before.warp, "it moved to the band");
+    assert_ne!(after.warp, before.warp, "it moved to the place");
+    let status = h.state().editor.status.clone();
+    assert!(status.contains("is now here: On the "), "{status}");
+    assert!(h.state_mut().editor.undo());
+    let back = h.state().editor.project.surface("wall-left").cloned();
+    assert_eq!(back, Some(before));
+}
+
+#[test]
+fn the_inspector_says_the_part_a_surface_plays_and_a_name_changes_it() {
+    let mut h = on_map();
+    click(&mut h, "wall-left");
+    assert!(h.query_by_label("Part in a made show: Stage").is_some());
+    // The logo is on the right projector.
+    click(&mut h, "right");
+    click(&mut h, "logo");
+    assert!(h.query_by_label("Part in a made show: Star").is_some());
+    let field = h.get_by_role_and_label(Role::TextInput, "Also called");
+    field.focus();
+    field.type_text("the cables");
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(h.query_by_label("Part in a made show: Keep dark").is_some());
 }

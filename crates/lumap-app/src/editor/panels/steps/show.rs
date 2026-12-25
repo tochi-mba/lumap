@@ -47,7 +47,7 @@ fn is_legacy_cue_table(cues: &[Cue]) -> bool {
         || (cues.len() >= 3 && cues.iter().all(|c| c.follow_seconds.is_none()))
 }
 
-fn active_perform_view(ctx: &egui::Context, editor: &Editor) -> PerformView {
+pub(super) fn active_perform_view(ctx: &egui::Context, editor: &Editor) -> PerformView {
     let key = egui::Id::unique("lumap-perform-view-mode");
     ctx.data_mut(|d| {
         let mut cache = d.get_temp::<PerformViewCache>(key).unwrap_or_default();

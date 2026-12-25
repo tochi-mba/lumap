@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/remote.css">
 </head>
 <body data-tab="show">
-<div id="net-banner" class="net-banner" role="status" hidden>Reconnecting...</div>
+<div id="net-banner" class="net-banner" role="status" hidden><span id="net-text">Reconnecting...</span> <span id="net-for" aria-hidden="true"></span></div>
 
 <header class="topbar">
   <div class="brand">
@@ -29,24 +29,18 @@
   </div>
   <button id="record" data-roles="full show">Record</button>
 </header>
-<p id="wall-line" class="wall-line" role="status" hidden></p>
 
-<section id="pin-overlay" class="card pin-card" hidden>
-  <h2>Enter pairing PIN</h2>
-  <p class="empty">Type the 6-digit PIN shown under Phone remote in lumap (or scan the QR code).</p>
-  <div class="row">
-    <input type="password" id="pin-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" aria-label="Pairing PIN">
-    <button id="pin-submit" class="primary">Pair</button>
-  </div>
-  <div id="pin-error" class="empty"></div>
-</section>
+<div id="app">
+<p id="wall-line" class="wall-line" role="status" hidden></p>
 
 <nav class="tabs" id="tabs" role="tablist">
   <button class="tab active" data-tab="show" role="tab" aria-selected="true"><span>Show</span></button>
   <button class="tab" data-tab="room" role="tab" aria-selected="false">
     <span>Room</span><span id="room-dot" class="tab-dot" hidden></span>
   </button>
-  <button class="tab" data-tab="companion" role="tab" aria-selected="false"><span>Companion</span></button>
+  <button class="tab" data-tab="companion" role="tab" aria-selected="false">
+    <span>Companion</span><span id="companion-dot" class="tab-dot" hidden></span>
+  </button>
   <button class="tab" data-tab="game" role="tab" aria-selected="false">
     <span>Game</span><span id="game-dot" class="tab-dot" hidden></span>
   </button>
@@ -57,7 +51,7 @@
 
 <main>
   <section id="tab-show" class="tab-panel">
-    <div class="card">
+    <div class="card" data-terms="master|blackout">
       <h2>Master level</h2>
       <div class="row">
         <label for="master">Master</label>
@@ -67,18 +61,20 @@
     </div>
     <div class="card" id="transport-card" data-roles="full show" hidden>
       <h2>Show position <span id="transport-time"></span></h2>
-      <div class="row">
+      <div id="transport-now">Nothing is running.</div>
+      <div class="row" id="transport-row">
         <label for="transport-position">Position</label>
         <input type="range" id="transport-position" min="0" max="1" step="1" value="0">
         <span id="transport-length" class="pct"></span>
       </div>
       <div class="chips">
         <button id="transport-pause" class="chip">Pause show</button>
+        <button id="stop-show" class="chip hold" data-roles="full show"><span>Hold to stop show</span></button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-terms="cue|GO|GO guard">
       <h2>Cues <span id="cue-count"></span></h2>
-      <div id="cues"></div>
+      <div id="cues" class="cue-list"></div>
       <div id="cues-empty" class="empty">No cues stored in this show yet.</div>
     </div>
     <div class="card">
@@ -86,12 +82,17 @@
       <div id="outputs"></div>
       <div id="outputs-empty" class="empty">No projector outputs configured.</div>
     </div>
+    <div class="card" id="put-back-card" data-roles="full show">
+      <h2>Projector bumped?</h2>
+      <p class="empty">Two photos with dots on the wall, and lumap puts the picture back on the room. Not under Blackout, and not while a show runs.</p>
+      <div class="row"><button id="put-back" class="wide">Put it back</button></div>
+    </div>
     <div class="card">
       <h2>Surfaces</h2>
       <div id="surfaces"></div>
       <div id="surfaces-empty" class="empty">No mapped surfaces yet.</div>
     </div>
-    <div class="card" id="board-card" data-roles="full show" hidden>
+    <div class="card" id="board-card" data-roles="full show" data-terms="Message board" hidden>
       <h2>Message board</h2>
       <div class="row" id="board-pick-row" hidden><select id="board-pick" aria-label="Which message board"></select></div>
       <div class="row"><textarea id="board-text" rows="3" maxlength="400" placeholder="What the board on the wall says..." aria-label="Message board text"></textarea></div>
@@ -100,195 +101,280 @@
   </section>
 
   <section id="tab-room" class="tab-panel" hidden>
-    <div class="card" id="wall-inventory-card" data-roles="full room guest">
-      <h2>On the wall <span id="wall-item-count"></span></h2>
-      <div id="wall-guest-note" class="notice" hidden>Room control is restricted on guest links.</div>
-      <div id="wall-offline-note" class="notice warn" hidden>Connection paused -- wall controls are read-only until lumap reconnects.</div>
-      <div class="chips" id="wall-map-filters">
-        <button id="wall-filter-all" class="chip lit" aria-pressed="true">All walls</button>
+    <div class="card welcome" id="guest-card" data-roles="guest">
+      <h2 class="big-title">Welcome</h2>
+      <p id="guest-says" class="says">This page changes by itself when there is something for you to do.</p>
+      <div class="home-actions">
+        <button id="guest-play" class="primary" hidden>Join the game</button>
+        <button id="guest-draw" hidden>Draw on the wall</button>
       </div>
-      <div id="wall-map" class="wall-map" role="region" aria-label="Room walls map"></div>
-      <div class="row" id="wall-search-row" hidden>
-        <input type="text" id="wall-search" placeholder="Filter wall items..." aria-label="Filter wall items">
-      </div>
-      <div id="wall-items-list" class="wall-items"></div>
-      <div id="wall-empty" class="empty" hidden>No mapped walls or items yet.</div>
     </div>
-    <div id="cast-panel-slot" data-roles="full room"></div>
-
-    <div class="card" id="pointer-card" data-roles="full room guest">
-      <h2>Room pointer <span id="pointer-mode-pill" class="role-tag">Touchpad</span></h2>
-      <div id="pointer-secure-pill" class="notice" hidden>
-        <span>Open secure page for gyro aiming</span>
-        <a id="pointer-secure-link" href="/">Open HTTPS</a>
-      </div>
-      <div id="pointer-gyro-note" class="notice warn" hidden></div>
-      <div class="chips" role="group" aria-label="Pointer input mode">
-        <button id="pointer-mode-gyro" class="chip" aria-pressed="false">Enable Gyro Aim</button>
-        <button id="pointer-mode-touchpad" class="chip lit" aria-pressed="true">Touchpad</button>
-        <button id="pointer-lock-beam" class="chip" aria-pressed="false">Lock Beam</button>
-      </div>
-      <div id="pointer-pad" class="oled-pad" role="application" aria-label="Room laser pointer pad" tabindex="0">
-        <div id="pointer-pad-surfaces" class="oled-surfaces"></div>
-        <div id="pointer-reticle" class="oled-reticle" hidden></div>
-        <div id="pointer-target-pill" class="oled-target-pill">Room beam parked</div>
-      </div>
-      <div class="pointer-actions">
-        <button id="pointer-menu" class="chip">Select / Menu</button>
-        <button id="pointer-grab" class="chip" aria-pressed="false">Grab &amp; Move</button>
-        <button id="pointer-quick-pin" class="chip">Quick Pin</button>
-        <button id="pointer-recenter" class="chip">Recenter</button>
-      </div>
-      <details id="pointer-feel">
-        <summary>Pointer feel</summary>
-        <div class="chips" id="pointer-curves" role="group" aria-label="Pointer curve">
-          <button class="chip" data-curve="steady" aria-pressed="false">Steady</button>
-          <button class="chip lit" data-curve="balanced" aria-pressed="true">Balanced</button>
-          <button class="chip" data-curve="snappy" aria-pressed="false">Snappy</button>
-        </div>
-        <div class="row">
-          <label for="pointer-sens">Sensitivity</label>
-          <input type="range" id="pointer-sens" min="10" max="90" step="1" value="35">
-          <span id="pointer-sens-val" class="pct">35</span>
-        </div>
-        <div class="row">
-          <label for="pointer-deadzone">Deadzone</label>
-          <input type="range" id="pointer-deadzone" min="0" max="15" step="0.5" value="2">
-          <span id="pointer-deadzone-val" class="pct">2.0</span>
-        </div>
-        <div class="chips">
-          <button id="pointer-invert-y" class="chip" aria-pressed="false">Invert Y</button>
-          <button id="pointer-sound" class="chip lit" aria-pressed="true">Dynamic Pointer Sound</button>
-          <button id="pointer-haptics" class="chip lit" aria-pressed="true">Haptics</button>
-        </div>
-      </details>
-    </div>
-
-    <div class="card" id="ambient-card" data-roles="full room">
-      <h2>Ambient between shows <span id="ambient-state"></span></h2>
-      <div class="row" id="ambient-presence-row" hidden>
-        <span id="ambient-presence" class="empty"></span>
-      </div>
+    <div class="card" id="ambient-card" data-roles="full room" data-terms="Ambient">
+      <h2>The scene <span id="ambient-state"></span></h2>
       <div class="row" id="ambient-override-row" hidden>
         <span id="ambient-override-line" class="empty"></span>
-        <button id="ambient-resume" class="chip">Resume Auto</button>
+        <button id="ambient-resume" class="chip">Back to automatic</button>
       </div>
-      <div class="chips">
-        <button id="ambient-hold" class="chip" hidden>Keep the scene off</button>
-        <button id="ambient-enabled" class="chip" hidden>Auto between shows</button>
-        <button id="ambient-sound" class="chip" hidden>Ambient sound</button>
-        <button id="ambient-night" class="chip" hidden>Evening wind-down</button>
-        <button id="ambient-follower-pin" class="chip" hidden>Pin screens here</button>
-        <button id="ambient-grab" class="chip" hidden>Grab &amp; snap</button>
-        <button id="ambient-focus" class="chip" hidden>Focus mode</button>
-        <a href="/dock" id="room-dock-link" class="chip" data-roles="full room">Nightstand Dock</a>
-      </div>
-      <div class="chips" id="ambient-custom-atmospheres" hidden></div>
-      <div class="row" id="ambient-save-atmo-row" hidden>
-        <button id="ambient-save-atmo-btn" class="chip">+ Save room atmosphere</button>
-        <input type="text" id="ambient-save-atmo-name" maxlength="60" placeholder="Atmosphere name..." aria-label="Atmosphere name" hidden>
-        <button id="ambient-save-atmo-submit" class="primary chip" hidden>Save</button>
-      </div>
+      <div class="chips one-line" id="ambient-custom-atmospheres" role="group" aria-label="Your saved looks" hidden></div>
       <div class="row" id="ambient-level-row" hidden>
-        <label for="ambient-level">Ambient level</label>
+        <label for="ambient-level">Brightness</label>
         <input type="range" id="ambient-level" min="0" max="1" step="0.01" value="1">
         <span id="ambient-level-pct" class="pct">100%</span>
       </div>
       <div class="row" id="ambient-sound-level-row" hidden>
-        <label for="ambient-sound-level">Sound volume</label>
+        <label for="ambient-sound-level">Sound</label>
         <input type="range" id="ambient-sound-level" min="0" max="1" step="0.01" value="0.8">
         <span id="ambient-sound-level-pct" class="pct">80%</span>
+        <button id="ambient-sound" class="chip" aria-pressed="false" hidden>Mute</button>
       </div>
-      <div class="row" id="ambient-pack-row" hidden>
-        <label for="ambient-style-pack">Style</label>
-        <select id="ambient-style-pack">
-          <option value="none">Default</option>
-        </select>
-      </div>
-      <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
+      <div id="ambient-empty" class="empty">There is no scene in this room yet. Make one in lumap on the computer, under Ambient.</div>
     </div>
-    <div class="card" id="pins-card" data-roles="full room" hidden>
-      <h2>Wall notes <span id="pins-count"></span></h2>
-      <div id="pins-list"></div>
-      <div class="row">
-        <select id="pin-surface" aria-label="Wall for note"></select>
-        <input type="text" id="pin-text" maxlength="160" placeholder="Leave a note on a wall..." aria-label="Wall note text">
-        <button id="pin-add" class="chip">Pin</button>
-      </div>
-    </div>
-    <div class="card" id="edges-card" data-roles="full room" hidden>
-      <h2>Light on the room's edges <span id="edges-state"></span></h2>
-      <div class="chips" id="edges"></div>
-    </div>
-    <div class="card" id="lamp-card" data-roles="full room guest">
+    <div class="card" id="lamp-card" data-roles="full room guest" data-terms="Room Lamp|blackout">
       <h2>Room lamp <span id="lamp-state"></span></h2>
-      <div id="lamp-blackout-note" class="empty" hidden>Blackout is active: room lamp stays off until blackout ends.</div>
+      <div id="lamp-blackout-note" class="empty" hidden>The room is blacked out, so the lamp stays off until that ends.</div>
       <div id="lamp-controls">
-        <div class="chips" id="lamp-modes">
-          <button class="chip" data-mode-wire="follow_show" data-mode-label="Follow show">Follow show</button>
-          <button class="chip" data-mode-wire="ambient" data-mode-label="Ambient lamp">Ambient</button>
-          <button class="chip" data-mode-wire="manual" data-mode-label="Manual lamp">Manual</button>
-          <button class="chip" data-mode-wire="off" data-mode-label="Lamp off">Off</button>
-        </div>
-        <div class="chips" id="lamp-effects" aria-label="Lamp effect">
-          <button class="chip" data-effect-wire="solid" data-effect-label="Solid">Solid</button>
-          <button class="chip" data-effect-wire="breathe" data-effect-label="Breathe">Breathe</button>
-          <button class="chip" data-effect-wire="candle" data-effect-label="Candle">Candle</button>
-          <button class="chip" data-effect-wire="pulse" data-effect-label="Pulse">Pulse</button>
-        </div>
         <div class="row">
-          <label for="lamp-brightness">Lamp level</label>
-          <input type="range" id="lamp-brightness" min="0" max="1" step="0.01" value="1">
+          <label for="lamp-brightness">Brightness</label>
+          <input type="range" id="lamp-brightness" aria-label="Lamp brightness" min="0" max="1" step="0.01" value="1">
           <span id="lamp-brightness-pct" class="pct">100%</span>
         </div>
-        <div class="row">
-          <label for="lamp-color">Custom colour</label>
-          <input type="color" id="lamp-color" value="#e86f2c" aria-label="Room lamp colour">
-          <span id="lamp-color-hex" class="pct">#e86f2c</span>
-        </div>
-        <div class="swatches" id="lamp-swatches">
+        <div class="swatches" id="lamp-swatches" role="group" aria-label="Lamp colour">
           <button class="swatch" data-hex="#ffbc6e" aria-label="Warm candle"></button>
           <button class="swatch" data-hex="#d7ff3f" aria-label="Signal lime"></button>
           <button class="swatch" data-hex="#cde8ff" aria-label="Daylight"></button>
           <button class="swatch" data-hex="#ff774d" aria-label="Ember"></button>
           <button class="swatch" data-hex="#60b2ff" aria-label="Azure"></button>
         </div>
+        <details id="lamp-more">
+          <summary>More for the lamp</summary>
+          <div class="chips" id="lamp-modes" role="group" aria-label="What the lamp does">
+            <button class="chip" data-mode-wire="follow_show" data-mode-label="Follow show">Follow show</button>
+            <button class="chip" data-mode-wire="ambient" data-mode-label="Ambient lamp">Ambient</button>
+            <button class="chip" data-mode-wire="manual" data-mode-label="Manual lamp">Manual</button>
+            <button class="chip" data-mode-wire="off" data-mode-label="Lamp off">Off</button>
+          </div>
+          <div class="chips" id="lamp-effects" role="group" aria-label="Lamp effect">
+            <button class="chip" data-effect-wire="solid" data-effect-label="Solid">Solid</button>
+            <button class="chip" data-effect-wire="breathe" data-effect-label="Breathe">Breathe</button>
+            <button class="chip" data-effect-wire="candle" data-effect-label="Candle">Candle</button>
+            <button class="chip" data-effect-wire="pulse" data-effect-label="Pulse">Pulse</button>
+          </div>
+          <div class="row">
+            <label for="lamp-color">Any colour</label>
+            <input type="color" id="lamp-color" value="#e86f2c" aria-label="Room lamp colour">
+            <span id="lamp-color-hex" class="pct">#e86f2c</span>
+          </div>
+        </details>
       </div>
     </div>
-    <div id="phone-identity-slot" data-roles="full room show guest game"></div>
-    <div id="trackpad-panel-slot" data-roles="full room show guest game"></div>
-    <div id="room-walk-slot" data-roles="full room"></div>
-    <div id="palette-sampler-mount" data-roles="full room"></div>
-    <div id="sketchpad-panel-slot" data-roles="full room guest"></div>
-    <div id="soundboard-panel-slot" data-roles="full room"></div>
-    <div id="shortcuts-panel-slot" data-roles="full room"></div>
-    <div class="card" id="pocket-card" data-roles="full room">
-      <h2>Phone Pocket</h2>
-      <div id="pocket-list" class="pocket-list"><div class="empty">Pull a note, link, or Companion answer from any wall to take it offline.</div></div>
+    <div class="home-actions" id="home-actions" data-roles="full room">
+      <button id="ambient-night" hidden><span class="tap-word">Good night</span><small id="night-says" class="tap-more"></small></button>
+      <button id="ambient-friends" aria-pressed="false" hidden><span class="tap-word">Friends are here</span><small id="friends-says" class="tap-more"></small></button>
+      <button id="photo-start"><span class="tap-word">Send a photo</span><small class="tap-more">You see it first</small></button>
+      <a href="/dock" id="room-dock-link" class="home-link" data-roles="full room">Open the bedside screen</a>
     </div>
-    <div class="card" id="private-inbox-card" data-roles="full room">
-      <h2>Private Second Screen</h2>
-      <div class="chips">
-        <button id="private-inbox-toggle" class="chip" aria-pressed="false">Keep personal on phone</button>
-        <button id="private-inbox-clear" class="chip">Clear inbox</button>
+    <h2 class="more-title" id="room-more-title">More</h2>
+    <details class="more-group" id="more-wall" data-roles="full room">
+      <summary><span class="more-name">On the walls</span><small class="more-says">What is up now: move it, change it, take it off</small></summary>
+      <div class="more-body">
+        <div class="card" id="wall-inventory-card" data-roles="full room">
+          <h2>On the wall <span id="wall-item-count"></span></h2>
+          <div id="wall-offline-note" class="notice warn" hidden>Waiting for lumap. You can look, but nothing is sent until it is back.</div>
+          <div class="chips" id="wall-map-filters">
+            <button id="wall-filter-all" class="chip lit" aria-pressed="true">All walls</button>
+          </div>
+          <div id="wall-map" class="wall-map" role="region" aria-label="Room walls map"></div>
+          <div class="row" id="wall-search-row" hidden>
+            <input type="text" id="wall-search" placeholder="Find something on a wall" aria-label="Find something on a wall">
+          </div>
+          <div id="wall-items-list" class="wall-items"></div>
+          <div id="wall-empty" class="empty" hidden>No mapped walls or items yet.</div>
+        </div>
+        <div class="card" id="moments-card" data-roles="full show room" hidden>
+          <h2>Big moment now</h2>
+          <div id="moments"></div>
+          <div class="row"><button id="moments-all" class="wide" hidden>All of them at once</button></div>
+        </div>
+        <div class="card" id="edges-card" data-roles="full room" hidden>
+          <h2>Light on the room's edges <span id="edges-state"></span></h2>
+          <div class="chips" id="edges"></div>
+        </div>
       </div>
-      <div id="private-inbox-list" class="pocket-list"><div class="empty">No private notes yet.</div></div>
-    </div>
-    <div class="card" id="notify-card" data-roles="full room">
-      <h2>Automations: quick notice</h2>
-      <div class="row"><input type="text" id="notify-topic" value="alert" placeholder="About (alert, doorbell...)" aria-label="About"></div>
-      <div class="row"><input type="text" id="notify-title" placeholder="Title" aria-label="Notice title"></div>
-      <div class="row"><input type="text" id="notify-body" placeholder="Optional message..." aria-label="Notice message"></div>
-      <div class="row"><button id="notify-send" class="primary wide">Show a message on the wall</button></div>
-    </div>
+    </details>
+    <details class="more-group" id="more-send" data-roles="full room">
+      <summary><span class="more-name">Put something up</span><small class="more-says">A link, note, film, web page or message</small></summary>
+      <div class="more-body">
+        <div id="cast-panel-slot" data-roles="full room"></div>
+        <div class="card" id="window-card" data-roles="full" hidden>
+          <h2>Web pages and windows</h2>
+          <div id="window-list"></div>
+          <div id="page-why" class="notice warn" hidden></div>
+          <div class="row"><textarea id="page-link" rows="2" maxlength="4000" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="Paste a link, such as a film on YouTube" aria-label="Link of the web page"></textarea><button id="page-paste" class="chip" hidden>Paste</button></div>
+          <div id="page-found" class="empty"></div>
+          <div class="row" id="page-surface-row"><label for="page-surface">Show it on</label><select id="page-surface"></select></div>
+          <button id="page-open" class="primary wide page-open">Put it on the wall</button>
+          <div id="page-busy" class="busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="page-busy-text"></span></div>
+          <div id="page-says" class="notice" role="status" hidden></div>
+          <button id="page-code" class="wide page-open" hidden>Show the link as a QR code</button>
+        </div>
+        <div class="card" id="pins-card" data-roles="full room" hidden>
+          <h2>Wall notes <span id="pins-count"></span></h2>
+          <div id="pins-list"></div>
+          <div class="row">
+            <select id="pin-surface" aria-label="Wall for note"></select>
+            <input type="text" id="pin-text" maxlength="160" placeholder="Leave a note on a wall" aria-label="Wall note text">
+            <button id="pin-add" class="chip">Pin</button>
+          </div>
+        </div>
+        <div class="card" id="notify-card" data-roles="full room">
+          <h2>Show a message</h2>
+          <div class="row"><input type="text" id="notify-topic" value="alert" placeholder="About, such as doorbell" aria-label="About"></div>
+          <div class="row"><input type="text" id="notify-title" placeholder="Title" aria-label="Notice title"></div>
+          <div class="row"><input type="text" id="notify-body" placeholder="Optional message..." aria-label="Notice message"></div>
+          <div class="row"><button id="notify-send" class="primary wide">Show a message on the wall</button></div>
+        </div>
+      </div>
+    </details>
+    <details class="more-group" id="more-scene" data-roles="full room">
+      <summary><span class="more-name">More for the scene</span><small class="more-says">When it runs, its style, and saving a look</small></summary>
+      <div class="more-body">
+        <div class="card" id="scene-more-card">
+          <div class="row" id="ambient-presence-row" hidden>
+            <span id="ambient-presence" class="empty"></span>
+          </div>
+          <div class="chips">
+            <button id="ambient-hold" class="chip" hidden>Keep the scene off</button>
+            <button id="ambient-enabled" class="chip" hidden>Scene between shows</button>
+            <button id="ambient-follower-pin" class="chip" hidden>Pin screens here</button>
+            <button id="ambient-grab" class="chip" hidden>Grab &amp; snap</button>
+            <button id="ambient-focus" class="chip" hidden>Focus mode</button>
+          </div>
+          <div class="row" id="ambient-save-atmo-row" hidden>
+            <button id="ambient-save-atmo-btn" class="chip">Save the room as it is now</button>
+            <input type="text" id="ambient-save-atmo-name" maxlength="60" placeholder="Name for this look" aria-label="Name for this look" hidden>
+            <button id="ambient-save-atmo-submit" class="primary chip" hidden>Save</button>
+          </div>
+          <div class="row" id="ambient-pack-row" hidden>
+            <label for="ambient-style-pack">Style</label>
+            <select id="ambient-style-pack">
+              <option value="none">Default</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </details>
+    <details class="more-group" id="more-point" data-roles="full room guest">
+      <summary><span class="more-name">Point and draw</span><small class="more-says">Aim a light at the walls, or draw on them</small></summary>
+      <div class="more-body">
+        <div class="card" id="pointer-card" data-roles="full room guest">
+          <h2>Point at the walls <span id="pointer-mode-pill" class="role-tag">Finger</span></h2>
+          <div id="pointer-secure-pill" class="notice" hidden>
+            <span>Aiming by moving the phone needs the secure page.</span>
+            <a id="pointer-secure-link" href="/">Open the secure page</a>
+          </div>
+          <div id="pointer-gyro-note" class="notice warn" hidden></div>
+          <div class="chips" role="group" aria-label="Pointer input mode">
+            <button id="pointer-mode-gyro" class="chip" aria-pressed="false">Aim by moving the phone</button>
+            <button id="pointer-mode-touchpad" class="chip lit" aria-pressed="true">Aim with a finger</button>
+            <button id="pointer-lock-beam" class="chip" aria-pressed="false">Keep the light on</button>
+          </div>
+          <div id="pointer-pad" class="oled-pad" role="application" aria-label="Room laser pointer pad" tabindex="0">
+            <div id="pointer-pad-surfaces" class="oled-surfaces"></div>
+            <div id="pointer-reticle" class="oled-reticle" hidden></div>
+            <div id="pointer-target-pill" class="oled-target-pill">The light is off</div>
+          </div>
+          <div class="pointer-actions">
+            <button id="pointer-menu" class="chip">Open what it points at</button>
+            <button id="pointer-grab" class="chip" aria-pressed="false">Pick up and move</button>
+            <button id="pointer-quick-pin" class="chip">Pin a note here</button>
+            <button id="pointer-recenter" class="chip">Back to the middle</button>
+          </div>
+          <details id="pointer-feel">
+            <summary>How the pointer moves</summary>
+            <div class="chips" id="pointer-curves" role="group" aria-label="How quickly it follows">
+              <button class="chip" data-curve="steady" aria-pressed="false">Steady</button>
+              <button class="chip lit" data-curve="balanced" aria-pressed="true">Balanced</button>
+              <button class="chip" data-curve="snappy" aria-pressed="false">Snappy</button>
+            </div>
+            <div class="row">
+              <label for="pointer-sens">Speed</label>
+              <input type="range" id="pointer-sens" min="10" max="90" step="1" value="35">
+              <span id="pointer-sens-val" class="pct">35</span>
+            </div>
+            <div class="row">
+              <label for="pointer-deadzone">Ignore small shakes</label>
+              <input type="range" id="pointer-deadzone" min="0" max="15" step="0.5" value="2">
+              <span id="pointer-deadzone-val" class="pct">2.0</span>
+            </div>
+            <div class="chips">
+              <button id="pointer-invert-y" class="chip" aria-pressed="false">Up is down</button>
+              <button id="pointer-sound" class="chip lit" aria-pressed="true">Sound</button>
+              <button id="pointer-haptics" class="chip lit" aria-pressed="true">Buzz</button>
+            </div>
+          </details>
+        </div>
+        <div id="sketchpad-panel-slot" data-roles="full room guest"></div>
+      </div>
+    </details>
+    <details class="more-group" id="more-computer" data-roles="full room guest">
+      <summary><span class="more-name">The computer</span><small id="computer-says" class="more-says">Its mouse, its keyboard, and covering its screens</small></summary>
+      <div class="more-body">
+        <div id="trackpad-panel-slot" data-roles="full room show guest game"></div>
+      </div>
+    </details>
+    <details class="more-group" id="more-sounds" data-roles="full room">
+      <summary><span class="more-name">Sounds</span><small class="more-says">Play a sound from one wall</small></summary>
+      <div class="more-body">
+        <div id="soundboard-panel-slot" data-roles="full room"></div>
+      </div>
+    </details>
+    <details class="more-group" id="more-kept" data-roles="full room">
+      <summary><span class="more-name">Kept on this phone</span><small class="more-says">Things you took with you, and personal messages</small></summary>
+      <div class="more-body">
+        <div class="card" id="pocket-card" data-roles="full room" data-terms="Phone Pocket">
+          <h2>Kept on this phone</h2>
+          <div id="pocket-list" class="pocket-list"><div class="empty">Nothing here yet. Open something on a wall and choose Take with me.</div></div>
+        </div>
+        <div class="card" id="private-inbox-card" data-roles="full room" data-terms="Private Second Screen">
+          <h2>Only for you</h2>
+          <div class="chips">
+            <button id="private-inbox-toggle" class="chip" aria-pressed="false">Keep personal messages here</button>
+            <button id="private-inbox-clear" class="chip">Clear them</button>
+          </div>
+          <div id="private-inbox-list" class="pocket-list"><div class="empty">No personal messages yet.</div></div>
+        </div>
+      </div>
+    </details>
+    <details class="more-group" id="more-setup" data-roles="full room">
+      <summary><span class="more-name">Set up the room</span><small class="more-says">Name walls, match a colour, make shortcuts</small></summary>
+      <div class="more-body">
+        <div id="room-walk-slot" data-roles="full room"></div>
+        <div id="palette-sampler-mount" data-roles="full room"></div>
+        <div id="shortcuts-panel-slot" data-roles="full room"></div>
+      </div>
+    </details>
+    <details class="more-group" id="more-phone" data-roles="full room guest">
+      <summary><span class="more-name">This phone</span><small class="more-says">What lumap calls it</small></summary>
+      <div class="more-body">
+        <div id="phone-identity-slot" data-roles="full room show guest game"></div>
+      </div>
+    </details>
   </section>
 
   <section id="tab-companion" class="tab-panel" hidden>
-    <div class="card">
+    <div class="card" data-terms="AI Companion">
       <h2>AI Companion <span id="companion-placement"></span></h2>
       <div id="companion-tell-section">
         <div id="companion-tell-title" class="row-name">Talk to Companion</div>
         <div id="companion-tell-turns" class="ask-thread" aria-live="polite"></div>
+        <div id="companion-question" class="question" role="group" aria-labelledby="companion-question-text" hidden>
+          <p id="companion-question-text" class="question-text"></p>
+          <div id="companion-question-buttons" class="home-actions">
+            <button id="companion-yes" class="primary">Yes, do it</button>
+            <button id="companion-no">No, leave it</button>
+          </div>
+          <p id="companion-question-why" class="says" hidden>lumap does not know this phone by name, so answer on the computer. To answer from here next time, give the phone a name under Room, More, This phone.</p>
+        </div>
         <div class="row">
           <input type="text" id="companion-tell-text" placeholder="put a globe on the shelf · timer 10 min · say: hello" aria-label="Talk to companion">
           <button id="companion-tell-send" class="primary">Send</button>
@@ -337,10 +423,21 @@
   </section>
 
   <section id="tab-game" class="tab-panel" hidden>
-    <div class="card">
+    <div class="card" data-terms="Game pad|Game Mode|game difficulty" data-term-from="game-title">
       <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
       <div id="game-wifi-hint" class="notice" hidden></div>
+      <div id="game-band" class="seat-band" hidden>
+        <div>
+          <strong id="game-seat"></strong>
+          <small id="game-seat-more" class="muted"></small>
+        </div>
+        <button id="game-leave" class="chip">Leave game</button>
+      </div>
+      <div id="game-note" class="seat-note" role="status"></div>
+      <div id="game-drag" class="drag-pad" role="img" aria-labelledby="game-drag-says" hidden>
+        <span id="game-drag-says">Drag here to steer</span>
+      </div>
       <div id="game-private-hand" class="card" hidden></div>
       <div id="game-crowd-pad" hidden></div>
       <div id="game-difficulty-row" hidden>
@@ -351,12 +448,12 @@
           <button class="chip" data-difficulty="arcade" aria-pressed="false">Arcade</button>
         </div>
       </div>
-      <div class="row">
+      <div class="row" id="game-across">
         <label for="game-pad">Across</label>
         <input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5">
       </div>
       <div id="game-height" hidden>
-        <div class="row">
+        <div class="row" id="game-up-row">
           <label for="game-pad-y">Up and down</label>
           <input type="range" id="game-pad-y" min="0" max="1" step="0.01" value="0.2">
         </div>
@@ -419,6 +516,7 @@
     </div>
     <button id="item-sheet-close" class="chip sheet-close" aria-label="Close item menu">Close</button>
   </div>
+  <div id="sheet-gone" class="notice warn" role="status" hidden></div>
   <div id="sheet-move-section" class="sheet-section">
     <h3>Move to wall</h3>
     <div id="sheet-move-chips" class="chips scroll-x"></div>
@@ -468,7 +566,7 @@
       <input type="text" id="sheet-pin-text" maxlength="160" placeholder="Note text..." aria-label="Memory note text">
       <button id="sheet-pin-save" class="chip primary">Save</button>
     </div>
-    <div class="row">
+    <div class="row" id="sheet-pin-zone-row">
       <label for="sheet-pin-zone">Wake zone</label>
       <select id="sheet-pin-zone" aria-label="Wake zone">
         <option value="">Always awake</option>
@@ -486,13 +584,105 @@
   <div id="sheet-special-actions" class="sheet-section chips" hidden></div>
 </div>
 
-<div id="toasts" class="toasts" aria-live="assertive"></div>
+<input type="file" id="photo-file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm" aria-label="Choose a photo or a film" hidden>
+<div id="photo-sheet-backdrop" class="sheet-backdrop" hidden></div>
+<div id="photo-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="photo-title" hidden>
+  <div class="sheet-head">
+    <h2 id="photo-title" class="big-title">Send a photo</h2>
+    <button id="photo-close" class="chip sheet-close">Cancel</button>
+  </div>
+  <div id="photo-view" class="photo-view"></div>
+  <div id="photo-pick">
+    <h3 id="photo-where">Which wall?</h3>
+    <div id="photo-walls" class="chips" role="group" aria-labelledby="photo-where"></div>
+  </div>
+  <div id="photo-says" class="notice" role="status" hidden></div>
+  <button id="photo-send" class="primary wide">Send</button>
+  <div class="home-actions">
+    <button id="photo-again">Choose another</button>
+    <button id="photo-undo" hidden>Take it off again</button>
+  </div>
+</div>
+
+<div id="window-sheet-backdrop" class="sheet-backdrop" hidden></div>
+<div id="window-sheet" class="sheet window-sheet" role="dialog" aria-modal="true" aria-labelledby="window-title" hidden>
+  <div class="sheet-head">
+    <div>
+      <h2 id="window-title">Window</h2>
+      <div id="window-where" class="muted"></div>
+    </div>
+    <button id="window-close" class="chip sheet-close" aria-label="Close the window's controls">Close</button>
+  </div>
+  <div class="window-parts">
+    <div class="window-look">
+      <div id="window-use" hidden>
+        <div id="window-view" class="window-view" role="group" aria-label="The window's picture. Tap to press, drag to scroll.">
+          <img id="window-picture" alt="" draggable="false" hidden>
+          <div id="window-wait" class="window-wait">The picture is on its way...</div>
+          <div id="window-marks" aria-hidden="true"></div>
+        </div>
+        <button id="window-show" class="primary wide" hidden>Turn the picture on</button>
+        <div id="window-hint" class="empty">Tap to press, drag to scroll.</div>
+      </div>
+      <div class="window-says"><div id="window-says" class="notice" role="status" hidden></div></div>
+      <div id="window-trouble" class="notice warn" hidden></div>
+      <div id="window-note" class="notice" hidden></div>
+      <div id="window-pair" hidden>
+        <div id="window-pair-why" class="notice"></div>
+        <div class="row">
+          <input type="password" id="window-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6-digit PIN" aria-label="PIN from the computer">
+          <button id="window-pair-go" class="primary">Pair</button>
+        </div>
+        <div id="window-pin-says" class="lock-why" role="status"></div>
+      </div>
+      <div id="window-ask" hidden>
+        <p class="lock-why">The computer has to say yes before this phone can see this window and press in it.</p>
+        <button id="window-ask-go" class="primary wide">Ask the computer</button>
+      </div>
+      <div id="window-busy" class="busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="window-busy-text"></span></div>
+    </div>
+    <div id="window-work" class="window-work" hidden>
+      <div id="window-buttons" class="window-buttons" role="group" aria-label="Playing and sound"></div>
+      <div class="row" id="window-type-row">
+        <input type="text" id="window-text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Type into the window" aria-label="Type into the window" aria-describedby="window-type-hint">
+        <button id="window-type">Type it</button>
+      </div>
+      <div id="window-type-hint" class="empty">Enter on the phone's keyboard types it and presses Enter.</div>
+      <button id="window-mask" class="chip" aria-pressed="false">Hide what I type</button>
+      <details id="window-more">
+        <summary>More keys and presses</summary>
+        <div class="chips" id="window-keys" role="group" aria-label="Keys">
+          <button class="chip" data-key="enter">Enter</button>
+          <button class="chip" data-key="backspace">Backspace</button>
+          <button class="chip" data-key="tab">Tab</button>
+          <button class="chip" data-key="esc">Esc</button>
+          <button class="chip" data-key="space">Space</button>
+          <button class="chip" data-key="left">Left</button>
+          <button class="chip" data-key="right">Right</button>
+          <button class="chip" data-key="up">Up</button>
+          <button class="chip" data-key="down">Down</button>
+        </div>
+        <div class="chips">
+          <button id="window-page-up" class="chip">Scroll up</button>
+          <button id="window-page-down" class="chip">Scroll down</button>
+        </div>
+        <div class="row-name" id="window-press-name">A tap on the picture</div>
+        <div class="chips" id="window-press" role="group" aria-labelledby="window-press-name">
+          <button class="chip lit" data-press="left" aria-pressed="true">Presses once</button>
+          <button class="chip" data-press="double" aria-pressed="false">Presses twice</button>
+          <button class="chip" data-press="right" aria-pressed="false">Presses the right button</button>
+        </div>
+      </details>
+    </div>
+  </div>
+  <button id="window-off" class="wide window-off" hidden>Take the page off the wall</button>
+</div>
 
 <footer class="thumbbar" id="thumbbar">
   <div class="thumb-set" data-for="show">
-    <button id="go" class="primary" data-roles="full show">GO</button>
+    <button id="cue-back" data-roles="full show"><span class="tap-word">Back</span><small id="back-to" class="tap-more"></small></button>
+    <button id="go" class="primary" data-roles="full show"><span class="tap-word">GO</span><small id="go-next" class="tap-more"></small></button>
     <button id="thumb-pause" data-roles="full show">Pause show</button>
-    <button id="stop-show" class="hold" data-roles="full show"><span>Hold to stop show</span></button>
   </div>
   <div class="thumb-set" data-for="room" hidden>
     <button id="ambient" data-roles="full room" hidden>Show ambient</button>
@@ -503,6 +693,7 @@
     <button id="companion-card-clear" data-roles="full room">Clear card</button>
   </div>
   <div class="thumb-set" data-for="game" hidden>
+    <button id="game-play" class="primary" hidden>Play</button>
     <button id="game-left">Left</button>
     <button id="game-launch" class="lit">Launch</button>
     <button id="game-right">Right</button>
@@ -515,9 +706,31 @@
     <span id="blackout-label">Hold to Blackout</span>
   </button>
 </footer>
+</div>
+
+<section id="pin-overlay" class="card pin-card" data-terms="PIN|phone remote" aria-labelledby="lock-title" hidden>
+  <h2 id="lock-title">Enter the pairing PIN</h2>
+  <p id="lock-why" class="lock-why">Type the 6-digit PIN shown under Phone remote in lumap, or scan its code again.</p>
+  <div class="row" id="pin-row">
+    <input type="password" id="pin-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" aria-label="Pairing PIN">
+    <button id="pin-submit" class="primary">Pair</button>
+  </div>
+  <button id="lock-retry" class="primary wide" hidden>Try again</button>
+  <div id="pin-error" class="lock-why" role="status"></div>
+</section>
+
+<div id="toasts" class="toasts" aria-live="assertive"></div>
 
 <script src="/remote.js"></script>
+<script src="/remote-live.js"></script>
+<script src="/remote-link.js"></script>
+<script src="/remote-invite.js"></script>
+<script src="/remote-show.js"></script>
 <script src="/remote-companion.js"></script>
+<script src="/remote-play.js"></script>
+<script src="/remote-window.js"></script>
+<script src="/remote-photo.js"></script>
+<script src="/remote-home.js"></script>
 <script src="/remote-pointer.js"></script>
 <script src="/remote-wall.js"></script>
 <script src="/remote-cast.js"></script>
@@ -529,6 +742,7 @@
 <script src="/remote-trackpad.js"></script>
 <script src="/remote-room-walk.js"></script>
 <script src="/remote-crowd.js"></script>
+<script src="/remote-terms.js"></script>
 <script src="/remote-ask.js"></script>
 </body>
 </html>

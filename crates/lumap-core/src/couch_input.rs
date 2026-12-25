@@ -5,7 +5,7 @@
 //! extraction pure and deterministic without OS or UI dependencies.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 /// Maximum phone trackpad packet rate (Hz).
 pub const TRACKPAD_MAX_HZ: f64 = 60.0;
@@ -21,6 +21,13 @@ pub const MAX_KEY_BATCH_BYTES: usize = 512;
 
 /// Maximum UTF-8 byte length for a single clipboard drop payload.
 pub const MAX_CLIPBOARD_BYTES: usize = 4096;
+
+/// Most phones whose packet numbers are remembered at once. A page picks a new id each time it is
+/// opened, so without an end to it the list would grow all evening.
+pub const MAX_TRACKPAD_CLIENTS: usize = 32;
+
+/// The longest client id taken, in bytes. The page sends a dozen or so.
+pub const MAX_CLIENT_ID_BYTES: usize = 128;
 
 /// Default maximum synthetic keystrokes / clipboard bursts permitted per second.
 pub const DEFAULT_KEYS_PER_SEC: u32 = 30;
@@ -79,7 +86,9 @@ pub struct TrackpadStep {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct TrackpadArbiter {
     active_client: Option<String>,
-    per_client_seq: BTreeMap<String, u64>,
+    /// The newest packet number of each phone, the one heard last at the back: at most
+    /// [`MAX_TRACKPAD_CLIENTS`].
+    seen: VecDeque<(String, u64)>,
     drag_held_by: Option<(String, u64)>,
 }
 
@@ -105,14 +114,12 @@ impl TrackpadArbiter {
     /// Processes an incoming [`TrackpadPacket`] at `now_ms`.
     pub fn apply_packet(&mut self, pkt: &TrackpadPacket, now_ms: u64) -> TrackpadStep {
         let client = pkt.client_id.trim();
-        if client.is_empty() {
+        if client.is_empty() || client.len() > MAX_CLIENT_ID_BYTES {
             return TrackpadStep::default();
         }
-        let prev_seq = self.per_client_seq.get(client).copied().unwrap_or(0);
-        if pkt.seq <= prev_seq {
+        if !self.is_newest(client, pkt.seq) {
             return TrackpadStep::default();
         }
-        self.per_client_seq.insert(client.to_string(), pkt.seq);
 
         let mut release_prior_drag = false;
         let switching_owner = self
@@ -159,6 +166,25 @@ impl TrackpadArbiter {
             right_click: pkt.right_click,
             bring_to_wall: pkt.bring_to_wall,
         }
+    }
+
+    /// Notes packet `seq` of `client`; false when a newer one of that phone has come already.
+    /// The phone heard longest ago is forgotten when there are too many: never the one that has
+    /// the trackpad, which is always heard last.
+    fn is_newest(&mut self, client: &str, seq: u64) -> bool {
+        let at = self.seen.iter().position(|(id, _)| id == client);
+        let newest = at.and_then(|i| self.seen.get(i)).map_or(0, |(_, n)| *n);
+        if seq <= newest {
+            return false;
+        }
+        let id = at
+            .and_then(|i| self.seen.remove(i))
+            .map_or_else(|| client.to_string(), |(id, _)| id);
+        self.seen.push_back((id, seq));
+        while self.seen.len() > MAX_TRACKPAD_CLIENTS {
+            self.seen.pop_front();
+        }
+        true
     }
 
     /// Checks whether a held drag has been silent for >= [`DRAG_RELEASE_TIMEOUT_MS`] (0.5 s).
@@ -488,6 +514,50 @@ pub fn extract_first_castable_url(text: &str) -> Option<String> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_that_keeps_naming_itself_anew_does_not_fill_the_memory() {
+        let packet = |id: String, seq| TrackpadPacket {
+            client_id: id,
+            seq,
+            ..TrackpadPacket::default()
+        };
+        let mut arbiter = TrackpadArbiter::new();
+        for i in 0..5_000 {
+            assert!(
+                arbiter
+                    .apply_packet(&packet(format!("tab-{i}"), 7), i)
+                    .accepted
+            );
+        }
+        assert_eq!(arbiter.seen.len(), MAX_TRACKPAD_CLIENTS);
+        // The last ones are still known, so a late packet of theirs is still passed over.
+        assert!(
+            !arbiter
+                .apply_packet(&packet("tab-4999".into(), 6), 1)
+                .accepted
+        );
+        assert!(
+            !arbiter
+                .apply_packet(&packet("tab-4980".into(), 7), 1)
+                .accepted
+        );
+        assert_eq!(arbiter.active_client(), Some("tab-4999"));
+        // A phone in use among many others is never forgotten.
+        for i in 0..200 {
+            assert!(
+                arbiter
+                    .apply_packet(&packet("mine".into(), 10 + i), i)
+                    .accepted
+            );
+            arbiter.apply_packet(&packet(format!("other-{i}"), 1), i);
+        }
+        assert!(!arbiter.apply_packet(&packet("mine".into(), 12), 1).accepted);
+        // Nor is a name of any length kept.
+        let long = "x".repeat(MAX_CLIENT_ID_BYTES + 1);
+        assert!(!arbiter.apply_packet(&packet(long, 1), 1).accepted);
+        assert_eq!(arbiter.seen.len(), MAX_TRACKPAD_CLIENTS);
+    }
 
     #[test]
     fn trackpad_arbiter_handles_last_touch_seq_and_half_second_drag_timeout() {

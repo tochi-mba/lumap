@@ -20,16 +20,18 @@ const CLIP_REFRESH: Duration = Duration::from_millis(50);
 
 impl LumapApp {
     /// True whenever an optical camera/projector scan, alignment check, beacon locator, glare
-    /// check, or close-up pass has control of the wall and camera.
+    /// check, close-up pass or put-back has control of the wall and camera.
     pub(crate) fn optical_scan_active(&self) -> bool {
         self.scan_running()
             || self.live.align.busy()
             || self.live.sight.busy()
             || self.live.beacon.is_some()
             || self.live.auto_placed.is_some()
+            || self.live.spot_test.is_some()
             || self.live.follow_run.is_some()
             || self.editor.scan_pattern.is_some()
             || self.lab.checking_the_wall()
+            || self.live.put_back.under_way()
     }
 
     /// Immediately puts every controller's light bar out so no glow can pollute a scan.
@@ -144,6 +146,8 @@ impl LumapApp {
             && (cfg.lightbar.lamp_mode != lumap_core::game::LampMode::FollowShow
                 || cfg.lightbar.ambient_lamp != lumap_core::game::AmbientLampMode::Off
                 || cfg.lightbar.effect != lumap_core::game::LampEffect::Solid
+                || self.editor.light_match()
+                    == Some(lumap_session::room_lights::MatchState::Matching)
                 || self.editor.show_mode);
         let optical_or_reveal = self.optical_scan_active()
             || self.live.beacon.is_some()
@@ -151,9 +155,13 @@ impl LumapApp {
             || self.editor.reveal.is_some();
         // A running game is played from any page, Design and Home too.
         let playing = cfg.enabled || self.editor.builtin_game_active();
+        // A lamp is pointed at its place from any page, and an effect follows where one points.
+        let placing = self.editor.game.pads.placing.is_some();
         let want = self.live.keep_awake
-            && (!self.panels.home || playing || lamp_active || optical_or_reveal)
+            && (!self.panels.home || playing || lamp_active || optical_or_reveal || placing)
             && (playing
+                || placing
+                || panels::steps::room::plays_round_lamps(&self.editor)
                 || matches!(
                     self.panels.workspace,
                     Workspace::Rig
@@ -307,6 +315,12 @@ impl LumapApp {
                 self.live.auto_placed_queue.push_back(proj.clone());
             }
         }
+        if actions.put_back {
+            self.ask_put_back(None);
+        }
+        if actions.realign {
+            self.ask_realign();
+        }
         if actions.camera_release_hold {
             self.live.camera_hold = None;
         } else if actions.camera_hold_toggle {
@@ -387,9 +401,9 @@ impl LumapApp {
             self.live.moved_alert = None;
         }
         if actions.follow_refit {
-            if let Some(alert) = self.live.moved_alert.take() {
-                super::follow::refit_from_alert(&mut self.editor, &alert);
-            }
+            // The two-photo put-back, which keeps curved meshes; the flat slide of
+            // `follow::refit_from_alert` is no longer offered here.
+            self.put_back_from_alert();
         }
         if actions.follow_apply_redesign {
             if let Some(alert) = self.live.moved_alert.take() {

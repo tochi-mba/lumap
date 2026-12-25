@@ -27,6 +27,8 @@ pub struct StartPageCtx<'a> {
     /// How far the open show is through setting up a room: a projector, a scan, an effect.
     /// All false for a fresh demo or an empty show.
     pub progress: [bool; 3],
+    /// Why no party can begin now.
+    pub party_refused: Option<&'a str>,
 }
 
 /// The demo, the one way to try lumap with nothing plugged in.
@@ -103,7 +105,8 @@ pub fn start_page(
         current_show,
         check,
         banner,
-        progress,
+        party_refused,
+        ..
     } = *ctx;
     let saved_mappings = state.saved_mappings.clone();
     let vp_w = ui.ctx().content_rect().width();
@@ -121,20 +124,32 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
-                        let has_last_night = continue_last_night_card(ui, ctx, actions);
+                        let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
+                        let new_here = recent.is_empty()
+                            && settings.last_night.is_none()
+                            && saved_mappings.is_empty();
+                        let first_light = super::first_light::card::which(ctx, new_here);
+                        if let Some(which) = first_light {
+                            let bright = current_show.is_none();
+                            card(ui, |ui| {
+                                super::first_light::card::show(ui, ctx, which, bright, actions);
+                            });
+                            ui.add_space(16.0);
+                        }
+                        // The run that was closed in the middle is last night's show: one card.
+                        let has_last_night = settings.first_light.is_none()
+                            && continue_last_night_card(ui, ctx, actions);
                         if has_last_night {
                             ui.add_space(16.0);
                         }
+                        card(ui, |ui| {
+                            crate::editor::party::offer(ui, party_refused, actions);
+                        });
+                        ui.add_space(16.0);
                         let displays = displays_found(monitors, editor_monitor);
-                        start_card(
-                            ui,
-                            monitors,
-                            &displays,
-                            current_show,
-                            progress,
-                            !has_last_night,
-                            actions,
-                        );
+                        let guided = first_light.is_some();
+                        let bright = !has_last_night && !guided;
+                        start_card(ui, ctx, &displays, bright, guided, actions);
                         if !saved_mappings.is_empty() || state.deleted_room.is_some() {
                             ui.add_space(16.0);
                             spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
@@ -250,13 +265,13 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 
 fn start_card(
     ui: &mut egui::Ui,
-    monitors: &[MonitorInfo],
+    ctx: &StartPageCtx<'_>,
     displays: &str,
-    current_show: Option<&str>,
-    progress: [bool; 3],
     allow_primary_highlight: bool,
+    guided: bool,
     actions: &mut Actions,
 ) {
+    let (monitors, current_show) = (ctx.monitors, ctx.current_show);
     card(ui, |ui| {
         if let Some(name) = current_show {
             if crate::theme::primary_button(ui, &format!("Continue editing {name}")).clicked() {
@@ -276,9 +291,21 @@ fn start_card(
             monitors.len().saturating_sub(1),
             displays,
             allow_primary_highlight && current_show.is_none() && monitors.len() > 1,
-            progress,
+            ctx.progress,
             actions,
         );
+        if !guided {
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(super::first_light::words::START).clicked() {
+                    actions.first_light = true;
+                }
+                needs(
+                    ui,
+                    "All three in one go, one question at a time. It makes a new show.",
+                );
+            });
+        }
         ui.add_space(12.0);
         crate::theme::section_header(ui, PATHS[2]);
         ui.label(
@@ -409,8 +436,8 @@ fn set_up_my_room(
             }
             needs(
                 ui,
-                "2. Needs a projector and a camera. The projector shows stripes for about 20 \
-                 seconds while the camera learns the room.",
+                "2. Needs a projector and a camera. The projector shows stripes for a \
+                 minute or two while the camera learns the room.",
             );
             ui.end_row();
             if ui.add(wide("Snow on wall")).clicked() {
@@ -793,12 +820,11 @@ fn render_last_night_card(
                 .clicked()
                 && file_ok
             {
+                // The windows open, and last night comes back, once the show has opened:
+                // after the unsaved-changes question when one is asked (`last_night.rs`).
                 if let Some(path) = &last.path {
                     actions.open_path = Some(path.clone());
-                }
-                // Never open windows before an unsaved-changes confirmation modal settles.
-                if ctx.current_show.is_none() && !report.open_outputs.is_empty() {
-                    actions.open_placed_outputs = true;
+                    actions.continue_last_night = true;
                 }
             }
             if !file_ok
@@ -832,168 +858,4 @@ fn render_last_night_card(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::recover::{LastNight, LastWindow, LastWorkspace};
-    use egui_kittest::kittest::Queryable as _;
-    use egui_kittest::Harness;
-
-    struct StartRig {
-        monitors: Vec<MonitorInfo>,
-        settings: Settings,
-        current_show: Option<String>,
-        panels: PanelState,
-        last_actions: Actions,
-    }
-
-    fn harness_for(
-        monitors: Vec<MonitorInfo>,
-        last: LastNight,
-        current_show: Option<&str>,
-        width: f32,
-    ) -> Harness<'static, StartRig> {
-        let rig = StartRig {
-            monitors,
-            settings: Settings {
-                last_night: Some(last),
-                ..Settings::default()
-            },
-            current_show: current_show.map(str::to_string),
-            panels: PanelState::default(),
-            last_actions: Actions::default(),
-        };
-        Harness::builder()
-            .with_size(egui::vec2(width, 820.0))
-            .build_ui_state(
-                |ui, r: &mut StartRig| {
-                    if ui.ctx().cumulative_frame_nr() == 0 {
-                        crate::theme::apply(ui.ctx());
-                        ui.ctx().request_repaint();
-                        return;
-                    }
-                    let mut actions = Actions::default();
-                    let check = CheckUi {
-                        checking: false,
-                        enabled: true,
-                        detail: String::new(),
-                    };
-                    let ctx = StartPageCtx {
-                        monitors: &r.monitors,
-                        editor_monitor: Some("DISPLAY1"),
-                        settings: &r.settings,
-                        current_show: r.current_show.as_deref(),
-                        check: &check,
-                        banner: &Banner::None,
-                        progress: [false; 3],
-                    };
-                    start_page(ui, &ctx, &mut r.panels, &mut actions);
-                    if actions.open_path.is_some() {
-                        r.last_actions.open_path = actions.open_path;
-                    }
-                    r.last_actions.open_placed_outputs |= actions.open_placed_outputs;
-                    r.last_actions.check_placed |= actions.check_placed;
-                },
-                rig,
-            )
-    }
-
-    fn mon(name: &str, x: i32, width: u32, height: u32) -> MonitorInfo {
-        MonitorInfo {
-            name: name.into(),
-            x,
-            y: 0,
-            width,
-            height,
-            scale: 1.0,
-        }
-    }
-
-    fn ln(path: std::path::PathBuf, show_name: &str, ts: u64) -> LastNight {
-        LastNight {
-            path: Some(path),
-            show_name: show_name.into(),
-            windows: vec![LastWindow {
-                output_id: "left".into(),
-                display_name: Some("DISPLAY2".into()),
-                width: 1280,
-                height: 720,
-            }],
-            show_mode: true,
-            ambient_enabled: true,
-            master: 0.8,
-            cue: Some("c1".into()),
-            cue_name: Some("Sunset".into()),
-            workspace: LastWorkspace::Perform,
-            saved_at_unix: ts,
-        }
-    }
-
-    #[test]
-    fn continue_last_night_opens_show_and_windows_when_display_connected() {
-        let dir = tempfile::tempdir().unwrap();
-        let show = dir.path().join("friday.lumap.toml");
-        lumap_core::project::demo_project().save(&show).unwrap();
-        let displays = vec![
-            mon("DISPLAY1", 0, 1920, 1080),
-            mon("DISPLAY2", 1920, 1280, 720),
-        ];
-        let ts = crate::recover::now_unix_secs();
-        let mut h = harness_for(displays, ln(show.clone(), "Friday Night", ts), None, 900.0);
-        h.run_steps(3);
-        assert!(h.query_by_label("Continue last night").is_some());
-        assert!(h
-            .query_by_label_contains("Friday Night - last saved")
-            .is_some());
-        assert!(h
-            .query_by_label_contains("Workspace: Perform · Master: 80% · Ambient: On · Cue: Sunset")
-            .is_some());
-        assert!(h
-            .query_by_label("Live Show Mode stays off until you press Go live.")
-            .is_some());
-        let btn = h.get_by_label(CONTINUE_LAST_NIGHT_BUTTON);
-        assert!(btn.rect().height() >= 24.0);
-        btn.click();
-        h.run_steps(2);
-        assert_eq!(h.state().last_actions.open_path, Some(show));
-        assert!(h.state().last_actions.open_placed_outputs && !h.state().last_actions.check_placed);
-    }
-
-    #[test]
-    fn unplugged_projector_missing_file_and_unsaved_guard_work_in_narrow_view() {
-        let dir = tempfile::tempdir().unwrap();
-        let (missing, existing) = (
-            dir.path().join("gone.lumap.toml"),
-            dir.path().join("here.lumap.toml"),
-        );
-        lumap_core::project::demo_project().save(&existing).unwrap();
-        let mut h = harness_for(
-            vec![mon("DISPLAY1", 0, 1920, 1080)],
-            ln(missing, "Missing Show", 1_700_000_000),
-            Some("Unsaved work"),
-            440.0,
-        );
-        h.run_steps(3);
-        assert!(h
-            .query_by_label(lumap_session::resume::PROJECTOR_OFF_LINE)
-            .is_some());
-        assert!(h
-            .query_by_label_contains("Cannot find Missing Show where it was saved.")
-            .is_some());
-        assert!(h.query_by_label("Locate show…").is_some());
-        h.get_by_label(START_FRESH_INSTEAD).click();
-        h.run_steps(2);
-        assert!(h.query_by_label(CONTINUE_LAST_NIGHT_BUTTON).is_none());
-
-        h.state_mut().last_actions = Actions::default();
-        h.state_mut().settings.last_night = Some(ln(existing.clone(), "Here", 1_700_000_001));
-        h.state_mut().monitors = vec![
-            mon("DISPLAY1", 0, 1920, 1080),
-            mon("DISPLAY2", 1920, 1280, 720),
-        ];
-        h.run_steps(3);
-        h.get_by_label(CONTINUE_LAST_NIGHT_BUTTON).click();
-        h.run_steps(2);
-        assert_eq!(h.state().last_actions.open_path, Some(existing));
-        assert!(!h.state().last_actions.open_placed_outputs);
-    }
-}
+mod tests;

@@ -4,7 +4,7 @@
 //! controller haptics, lightbar flashes, wall toasts, surface flashes on the projector, cues,
 //! atmospheres, pieces, the pet, and parameters. Everything a rule changes in the show goes
 //! through the command bus, so show mode, blackout and the live lock apply to rules as they do
-//! to a person.
+//! to a person. What a firing leaves in Undo is in `rule_steps.rs`.
 
 use super::ambient::AmbientPreset;
 use super::Editor;
@@ -12,6 +12,7 @@ use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::ParamValue;
 use lumap_core::project::{Project, SourceKind};
+use lumap_core::quiet::RoomKind;
 use lumap_core::rules::held::{HeldChange, HeldTarget, HeldValue};
 use lumap_core::rules::remap::RuleTargets;
 use lumap_core::rules::{
@@ -69,6 +70,8 @@ pub struct SurfaceFlash {
     pub from: f64,
     /// Show-clock seconds it ends.
     pub until: f64,
+    /// Whether it comes at full light in quiet hours (a safety alert, or the one let through).
+    pub through: bool,
 }
 
 /// Live IFTTT runtime state stored on [`Editor`].
@@ -86,10 +89,19 @@ pub struct RuleRuntime {
     pub last_fired_ui: HashMap<String, Instant>,
     /// Surface flashes on the wall (or about to end).
     pub flashes: Vec<SurfaceFlash>,
+    /// What the quiet hours remember (`quiet.rs`).
+    pub(crate) quiet: super::quiet::QuietRuntime,
     /// Re-entrancy guard preventing rule actions from triggering recursive rule storms.
     pub(super) dispatching: bool,
+    /// True while a firing (or a try) is being recorded as one undo step (`rule_steps.rs`).
+    pub(super) automation_step: bool,
+    /// The history's count of steps just after a rule's step was recorded, to fold into it.
+    pub(super) automation_top: Option<u64>,
     /// What the rule tried last found, to put back.
     pub(super) tried: Option<super::rule_tries::RuleTry>,
+    /// Live changes nothing records in Undo (a controller, OSC, MIDI, the phone, a cue Go),
+    /// counted so a try knows the show changed under it (`rule_tries.rs`).
+    pub(super) touches: u64,
     /// Edge detector for Ambient mode visibility transitions.
     prev_ambient_showing: Option<bool>,
     /// Previous controller button mask for rising-edge button triggers.
@@ -100,6 +112,8 @@ pub struct RuleRuntime {
     webhook: Option<lumap_control::webhook::WebhookDispatcher>,
     /// Latest outbound webhook delivery status per target id `(ok, message, when)`.
     pub webhook_status: HashMap<String, (bool, String, Instant)>,
+    /// Calls handed to the webhook worker, which nothing can take back: a tried rule says so.
+    pub(super) sent_out: u64,
     /// Active rule-owned override snapshots (restored cleanly when rules end).
     pub held: lumap_core::rules::held::HeldRegistry,
     /// True once `held` has been hydrated from `project.extra`.
@@ -295,11 +309,13 @@ impl Editor {
             .engine
             .evaluate_with_context(&rules, &event, &ctx, now_s);
         let now = Instant::now();
+        self.note_what_comes(Some(&event));
         for f in &fired {
             self.rules.last_fired_ui.insert(f.rule_id.clone(), now);
             self.rules.active_spells.insert(f.rule_id.clone());
             self.execute_rule_actions(f, now_s, now);
         }
+        self.note_what_comes(None);
         self.rules.dispatching = false;
         self.end_rules_for_event(&event, now_s);
         fired.len()
@@ -321,6 +337,15 @@ impl Editor {
         let Some(hook) = self.project.smart_home.inbound_hook(id).cloned() else {
             return Err(format!("Unknown inbound webhook \"{id}\"."));
         };
+        if !hook.has_secret() {
+            // The caller gets no answer from this, so the person at the computer is told here.
+            let why = format!(
+                "Webhook \"{}\" has no secret, so it is off until you set one in Controllers.",
+                hook.display_name()
+            );
+            self.status.clone_from(&why);
+            return Err(why);
+        }
         if !hook.matches_secret(secret_or_header) {
             return Err("Unauthorized: webhook secret did not match.".into());
         }
@@ -351,6 +376,7 @@ impl Editor {
 
     /// Drains completed background outbound webhook results into `rules.webhook_status` without blocking.
     pub fn poll_webhooks(&mut self) -> usize {
+        self.say_held_call();
         let Some(dispatcher) = &self.rules.webhook else {
             return 0;
         };
@@ -564,7 +590,17 @@ impl Editor {
         }
     }
 
+    /// Carries out a fired rule's actions: one named undo step when they change the saved
+    /// show, none when they only move live values (see `rule_steps.rs`).
     pub(super) fn execute_rule_actions(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
+        self.as_automation(
+            &fired.rule_id,
+            || super::rule_steps::automation_step_name(&fired.rule_name),
+            |e| e.execute_rule_actions_now(fired, now_s, now),
+        );
+    }
+
+    fn execute_rule_actions_now(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
         self.sync_held_from_project_once();
         let rule_meta = self
             .project
@@ -650,9 +686,15 @@ impl Editor {
         now: Instant,
         notes: &mut Vec<String>,
     ) {
+        if self.notices.keeps_off_the_wall() && is_seen_on_the_wall(action) {
+            notes.push("kept off the wall, as you picked for the app that set it off".into());
+            return;
+        }
         match action {
             RuleAction::Rumble { spec } => {
-                self.game_rumble_control(&ParamValue::Text(spec.clone()));
+                if self.rule_buzz_allowed(fired, notes) {
+                    self.game_rumble_control(&ParamValue::Text(spec.clone()));
+                }
             }
             RuleAction::LightbarFlash {
                 rgb,
@@ -663,15 +705,16 @@ impl Editor {
                 *toast_accent = colour;
                 if !self.project.blackout {
                     let ms = u64::from((*duration_ms).clamp(200, 15_000));
+                    let (colour, blink) = self.rule_lamp_flash((colour, *blink), fired, notes);
                     self.rules.notice_lightbar =
-                        Some((colour, *blink, now + Duration::from_millis(ms)));
-                    let (on, off) = if *blink { (22, 22) } else { (0, 0) };
+                        Some((colour, blink, now + Duration::from_millis(ms)));
+                    let (on, off) = if blink { (22, 22) } else { (0, 0) };
                     self.set_lightbar(colour, on, off);
                 }
             }
             RuleAction::LampMode { mode } => {
-                let target = *mode;
-                self.game_settings(|g| g.lightbar.lamp_mode = target);
+                let mode = ParamValue::Text(mode.slug().to_string());
+                self.rule_param("/lightbar/mode".into(), mode, now_s, notes);
             }
             RuleAction::CueGo { cue } => {
                 let id = (!cue.trim().is_empty()).then(|| cue.trim().to_string());
@@ -694,14 +737,31 @@ impl Editor {
                     let ms = u64::from((*duration_ms).clamp(500, 15_000));
                     self.rules.wall_toast =
                         Some((msg, *toast_accent, now, now + Duration::from_millis(ms)));
+                    self.rule_toast_shown(now, fired, notes);
                 }
+            }
+            RuleAction::FlashSurface {
+                surface,
+                rgb,
+                duration_ms,
+            } => {
+                let seconds = f64::from((*duration_ms).clamp(200, 15_000)) / 1000.0;
+                let through = self.rule_comes_through(RoomKind::Flash, fired, notes);
+                let flash = SurfaceFlash {
+                    surface: surface.clone(),
+                    rgb: *rgb,
+                    from: now_s,
+                    until: now_s + seconds,
+                    through,
+                };
+                self.flash_surface(&flash, notes);
             }
             RuleAction::Blackout { on } => {
                 *blackout_set = Some(*on);
                 let address = "/show/blackout".to_string();
                 self.rule_param(address, ParamValue::Bool(*on), now_s, notes);
             }
-            _ => self.execute_room_action(action, now_s, notes),
+            _ => self.execute_room_action(action, &fired.rule_name, now_s, notes),
         }
     }
 
@@ -753,9 +813,35 @@ impl Editor {
         self.persist_held();
     }
 
-    /// The actions that change the room's pictures: surfaces, flashes, atmospheres, pieces
-    /// and the pet.
-    fn execute_room_action(&mut self, action: &RuleAction, now_s: f64, notes: &mut Vec<String>) {
+    /// Lights up every surface that `flash` names.
+    fn flash_surface(&mut self, flash: &SurfaceFlash, notes: &mut Vec<String>) {
+        let surface = flash.surface.as_str();
+        if self.project.blackout {
+            notes.push("the room is blacked out".into());
+            return;
+        }
+        let targets = self.flash_targets(surface);
+        if targets.is_empty() {
+            notes.push(format!("there is no surface called \"{}\"", surface.trim()));
+        }
+        for id in targets {
+            self.rules.flashes.retain(|f| f.surface != id);
+            self.rules.flashes.push(SurfaceFlash {
+                surface: id,
+                ..flash.clone()
+            });
+        }
+        self.invalidate_frame_scenes();
+    }
+
+    /// The actions that change the room's pictures: surfaces, atmospheres, pieces and the pet.
+    fn execute_room_action(
+        &mut self,
+        action: &RuleAction,
+        from: &str,
+        now_s: f64,
+        notes: &mut Vec<String>,
+    ) {
         match action {
             RuleAction::ShowSurface { surface, visible } => {
                 let id = surface.trim().to_string();
@@ -784,31 +870,6 @@ impl Editor {
                 if !is_surface && pieces.is_empty() {
                     notes.push(format!("there is no surface or piece called \"{id}\""));
                 }
-            }
-            RuleAction::FlashSurface {
-                surface,
-                rgb,
-                duration_ms,
-            } => {
-                if self.project.blackout {
-                    notes.push("the room is blacked out".into());
-                    return;
-                }
-                let targets = self.flash_targets(surface);
-                if targets.is_empty() {
-                    notes.push(format!("there is no surface called \"{}\"", surface.trim()));
-                }
-                let seconds = f64::from((*duration_ms).clamp(200, 15_000)) / 1000.0;
-                for id in targets {
-                    self.rules.flashes.retain(|f| f.surface != id);
-                    self.rules.flashes.push(SurfaceFlash {
-                        surface: id,
-                        rgb: *rgb,
-                        from: now_s,
-                        until: now_s + seconds,
-                    });
-                }
-                self.invalidate_frame_scenes();
             }
             // Through the bus, so a show that has the room refuses it as it refuses the
             // companion's changes, and a manual override keeps rules away from the scene.
@@ -845,11 +906,15 @@ impl Editor {
                     self.rule_param(format!("/source/{id}/pose"), value, now_s, notes);
                 }
             }
+            RuleAction::EffectMoment { effect } => {
+                let address = super::big_moment::address_of(effect);
+                self.rule_param(address, ParamValue::Bool(true), now_s, notes);
+            }
             RuleAction::CallWebhook {
                 target_id,
                 service,
                 payload_json,
-            } => self.execute_webhook_action(target_id, service, payload_json, notes),
+            } => self.execute_webhook_action(from, (target_id, service, payload_json), notes),
             RuleAction::PathLight { .. } if self.night_status().asleep => {
                 self.trigger_path_light_from_rule(action, now_s);
             }
@@ -857,34 +922,48 @@ impl Editor {
         }
     }
 
+    /// Sends one call through the gate every call passes ([`Editor::target_for_call`]).
     fn execute_webhook_action(
         &mut self,
-        target_id: &str,
-        service: &str,
-        payload_json: &str,
+        from: &str,
+        (target_id, service, payload_json): (&str, &str, &str),
         notes: &mut Vec<String>,
     ) {
-        let tid = target_id.trim();
-        let Some(target) = self.project.smart_home.target(tid).cloned() else {
-            notes.push(format!("there is no smart home target called \"{tid}\""));
-            return;
-        };
         let allow_non_lan = self.project.smart_home.allow_non_lan;
-        let dispatcher = self
-            .rules
-            .webhook
-            .get_or_insert_with(lumap_control::webhook::WebhookDispatcher::new);
-        if let Err(err) = dispatcher.enqueue(
-            target,
-            service.to_string(),
-            payload_json.to_string(),
-            allow_non_lan,
-        ) {
-            self.rules
-                .webhook_status
-                .insert(tid.to_string(), (false, err.clone(), Instant::now()));
+        let sent = self
+            .target_for_call(from, target_id, service, payload_json)
+            .and_then(|target| {
+                self.rules
+                    .webhook
+                    .get_or_insert_with(lumap_control::webhook::WebhookDispatcher::new)
+                    .enqueue(
+                        target,
+                        service.to_string(),
+                        payload_json.to_string(),
+                        allow_non_lan,
+                    )
+            });
+        if let Err(err) = sent {
+            self.rules.webhook_status.insert(
+                target_id.trim().to_string(),
+                (false, err.clone(), Instant::now()),
+            );
             notes.push(err);
+        } else {
+            self.rules.sent_out = self.rules.sent_out.wrapping_add(1);
         }
+    }
+}
+
+/// Whether `action` says on the wall that something came: what an app kept off the wall may not
+/// do through a rule.
+fn is_seen_on_the_wall(action: &RuleAction) -> bool {
+    match action {
+        RuleAction::WallToast { .. } | RuleAction::FlashSurface { .. } => true,
+        RuleAction::Param { address, .. } => {
+            address.starts_with("/notify") || address == "/companion/say"
+        }
+        _ => false,
     }
 }
 

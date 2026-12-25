@@ -49,6 +49,45 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
 
+Where it lives (checked 2026-12-22): crates/lumap-vision/src/room_features/ (the features with
+`keep_dark` and `FeatureKind::Clutter`, read by crates/lumap-vision/src/room_fields/mod.rs and
+anchors.rs), crates/lumap-session/src/scan/surface/mod.rs (`Seen::warning` makes the words a
+surface's warning shows; the Library lists them under a fold in
+crates/lumap-app/src/editor/panels/steps/content_features.rs), and the finish sheet's rows
+(crates/lumap-session/src/scan/map_room.rs, crates/lumap-app/src/editor/panels/scan/mapped.rs).
+`objects/light_use.rs` is new. `object-tree` and `names-a-person-would-use` are still open and
+are not in `depends` above.
+
+UI/UX:
+- Where: on each row of the finish sheet after a scan, and on the surface's inspector afterwards.
+  One short verdict and its reason, in these exact words: **Good for pictures**, **Colour and
+  movement only**, **Glows**, **Keep dark**. The reason is one plain sentence under it: "It is a
+  screen that is switched on." "It is see-through." "It is shiny, so pictures would glare."
+  "It is too dark to show much." "It is a plant: too many small parts." No numbers on the row;
+  the expert finds the measured values in the surface's details.
+- Keep-dark things are not in the list of surfaces to use; they are under *More found* with
+  their verdict, and lumap draws nothing on them.
+- One click overrides: **Use it anyway** on a keep-dark thing, **Keep it dark** on any surface.
+  Each is one undo step and is remembered through a rescan (say "You chose this" beside it, so
+  the person knows why lumap no longer decides).
+- The Library warns before the mistake: putting a film on a "Colour and movement only" surface
+  shows "Pictures will look soft here. Use it anyway?" once, not every time.
+- A wrong verdict is the likely failure (glow and gloss from a home camera are weak). It must be
+  cheap to correct (the one click above) and must never hide a thing from the person.
+- Verdicts are words, not colours; rows read aloud as "Television, keep dark, it is a screen
+  that is switched on".
+- A live show is not touched: verdicts only change what is offered when mapping.
+- Phone remote: nothing.
+- Guide: docs/design/picking-surfaces.md and docs/rig/scan.md; the four verdicts in
+  docs/terms.json; CHANGELOG under Added.
+
+Done looks like, added: a UI test on a synthetic scan with a screen and a wall reads both
+verdicts by name on the finish sheet, presses *Use it anyway*, undoes it; a session test that the
+override survives a rescan.
+
+Size: the rules on the bench are one change; the words on the finish sheet and the override are
+a second. Say so when taking it.
+
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -58,6 +97,6 @@ on it. Found on 2026-12-15.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-what-light-does-here.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -32,6 +32,7 @@ pub(super) fn editor_with(id: &str) -> Editor {
         placement: None,
         overlay: None,
         scan: None,
+        display: None,
     });
     Editor::new(project, None)
 }
@@ -357,83 +358,10 @@ pub(super) fn scan_through(
     before: u8,
     source: impl Fn(usize) -> usize + Send + Sync + 'static,
 ) -> (ScanSession, Editor, f64, f64) {
-    let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
     let room = Room::flat_wall(PW, PH, CW, CH);
     let to_camera = room.faces[0].to_camera;
-    let cam = CameraModel {
-        width: CW,
-        height: CH,
-        ..CameraModel::default()
-    };
-    let history = Arc::clone(&shown);
-    // The camera's photo of each pattern, taken once: the same pattern photographs the same.
-    let photos: Mutex<std::collections::HashMap<usize, Frame>> = Mutex::default();
-    let earlier = Arc::new(Frame::solid(PW, PH, [before, before, before, 255]));
-    let frames: FrameFn = Arc::new(move |n| {
-        let up = match source(n as usize) {
-            usize::MAX => Some(Arc::clone(&earlier)),
-            tick => history.lock().unwrap().get(tick).cloned().flatten(),
-        };
-        let key = up.as_ref().map_or(0, |f| Arc::as_ptr(f) as usize);
-        let mut photos = photos.lock().unwrap();
-        let photo = photos.entry(key).or_insert_with(|| {
-            let gray = up.as_ref().map_or_else(
-                || Gray::new(PW, PH),
-                |f| {
-                    Gray::from_rgba(&Rgba {
-                        width: f.width,
-                        height: f.height,
-                        data: f.rgba.clone(),
-                    })
-                },
-            );
-            let img = studio::photograph_numbered(&room, &gray, &cam, n);
-            Frame {
-                width: img.width,
-                height: img.height,
-                rgba: img.data,
-            }
-        });
-        photo.clone()
-    });
-    let fake = Arc::new(FakeCamera::stepped(
-        vec![CameraInfo::new(name, name)],
-        frames,
-    ));
-    let mut hub = CameraHub::new(Arc::clone(&fake) as Arc<_>);
-    let mut editor = editor_with("p");
     let dir = tempfile::tempdir().unwrap();
-    let start = Instant::now();
-    // The camera opens on a thread of its own. Have it running before the clock starts, so
-    // every run photographs the same frames.
-    assert!(eventually(|| hub.ensure(name, start).is_some()));
-    let mut session = ScanSession::start(
-        Kind::Full,
-        &editor,
-        &["p".into()],
-        name,
-        dir.path().to_path_buf(),
-        start,
-    );
-    let mut now = start;
-    for _ in 0..40_000 {
-        shown
-            .lock()
-            .unwrap()
-            .push(editor.scan_pattern.as_ref().map(|(_, f)| Arc::clone(f)));
-        fake.advance();
-        session.tick(&mut editor, &mut hub, now);
-        if matches!(session.phase(), Phase::Adjust(_)) {
-            session.accept();
-        }
-        now += Duration::from_millis(33);
-        if session.finished() {
-            break;
-        }
-        if *session.phase() == Phase::Decoding {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
+    let (mut session, mut editor) = run_scan(name, before, source, usize::MAX, dir.path());
     assert_eq!(session.phase(), &Phase::Done, "{:?}", session.problems());
     assert_eq!(session.adopt(&mut editor), 1);
     assert!(editor.scan_pattern.is_none(), "the projector is given back");
@@ -452,6 +380,125 @@ pub(super) fn scan_through(
     }
     let error = off / f64::from(read.max(1));
     (session, editor, error, f64::from(read) / f64::from(CW * CH))
+}
+
+/// [`scan_through`]'s scan for a show saved as `dir/show.lumap.toml` (its scans are kept in
+/// `dir/show.scan`), run until it ends however it ends. From the
+/// `grow_after`th picture the projector showed, the camera photographs it half as big again.
+pub(super) fn run_scan(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+    grow_after: usize,
+    dir: &std::path::Path,
+) -> (ScanSession, Editor) {
+    run_scan_with(name, before, source, grow_after, dir, |_, _| {})
+}
+
+/// [`run_scan`], calling `between` before every tick, to change the editor mid-scan.
+pub(super) fn run_scan_with(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+    grow_after: usize,
+    dir: &std::path::Path,
+    between: impl FnMut(&ScanSession, &mut Editor),
+) -> (ScanSession, Editor) {
+    run_scan_as(name, before, source, grow_after, dir, |s| s, between)
+}
+
+/// [`run_scan_with`], with `prepare` having the session before its first tick.
+pub(super) fn run_scan_as(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+    grow_after: usize,
+    dir: &std::path::Path,
+    prepare: impl FnOnce(ScanSession) -> ScanSession,
+    mut between: impl FnMut(&ScanSession, &mut Editor),
+) -> (ScanSession, Editor) {
+    let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
+    let room = Room::flat_wall(PW, PH, CW, CH);
+    let cam = CameraModel {
+        width: CW,
+        height: CH,
+        ..CameraModel::default()
+    };
+    let history = Arc::clone(&shown);
+    // The camera's photo of each pattern, taken once: the same pattern photographs the same.
+    let photos: Mutex<std::collections::HashMap<usize, Frame>> = Mutex::default();
+    let earlier = Arc::new(Frame::solid(PW, PH, [before, before, before, 255]));
+    let frames: FrameFn = Arc::new(move |n| {
+        let up = match source(n as usize) {
+            usize::MAX => Some(Arc::clone(&earlier)),
+            tick => history.lock().unwrap().get(tick).cloned().flatten(),
+        };
+        let key = up.as_ref().map_or(0, |f| Arc::as_ptr(f) as usize);
+        let mut photos = photos.lock().unwrap();
+        let grown = photos.len() >= grow_after;
+        let photo = photos.entry(key).or_insert_with(|| {
+            let gray = up.as_ref().map_or_else(
+                || Gray::new(PW, PH),
+                |f| {
+                    Gray::from_rgba(&Rgba {
+                        width: f.width,
+                        height: f.height,
+                        data: f.rgba.clone(),
+                    })
+                },
+            );
+            let img = studio::photograph_numbered(&room, &gray, &cam, n);
+            if grown {
+                // The camera switched to a bigger picture of the same view.
+                let (w, h) = (img.width * 3 / 2, img.height * 3 / 2);
+                return Frame::from_fn(w, h, |x, y| {
+                    let i = ((y * 2 / 3 * img.width + x * 2 / 3) * 4) as usize;
+                    [img.data[i], img.data[i + 1], img.data[i + 2], 255]
+                });
+            }
+            Frame {
+                width: img.width,
+                height: img.height,
+                rgba: img.data,
+            }
+        });
+        photo.clone()
+    });
+    let fake = Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        frames,
+    ));
+    let mut hub = CameraHub::new(Arc::clone(&fake) as Arc<_>);
+    let mut editor = editor_with("p");
+    editor.path = Some(dir.join("show.lumap.toml"));
+    let start = Instant::now();
+    // The camera opens on a thread of its own. Have it running before the clock starts, so
+    // every run photographs the same frames.
+    assert!(eventually(|| hub.ensure(name, start).is_some()));
+    let root = editor.scan_root();
+    let session = ScanSession::start(Kind::Full, &editor, &["p".into()], name, root, start);
+    let mut session = prepare(session);
+    let mut now = start;
+    for _ in 0..40_000 {
+        shown
+            .lock()
+            .unwrap()
+            .push(editor.scan_pattern.as_ref().map(|(_, f)| Arc::clone(f)));
+        fake.advance();
+        between(&session, &mut editor);
+        session.tick(&mut editor, &mut hub, now);
+        if matches!(session.phase(), Phase::Adjust(_)) {
+            session.accept();
+        }
+        now += Duration::from_millis(33);
+        if session.finished() {
+            break;
+        }
+        if *session.phase() == Phase::Decoding {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    (session, editor)
 }
 
 #[test]

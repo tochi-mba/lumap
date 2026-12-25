@@ -1,9 +1,12 @@
 //! A stand-in camera for tests and the app's UI tests: frames come from a function of the frame
 //! number, either on a timer or only when the test asks.
 
-use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
+use super::{
+    camera_error, lock, CameraBackend, CameraControls, CameraInfo, CameraStream, CaptureSettings,
+    FakeControls, Offer, Slot, FILM_SIZE,
+};
 use crate::{Frame, SourceError};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -23,7 +26,8 @@ const SOLID_FPS: u32 = 30;
 /// draws a frame `fps` times a second until the stream is dropped. Stepped fakes
 /// ([`FakeCamera::stepped`]) only deliver a frame when the test calls
 /// [`FakeCamera::advance`], so tests are deterministic. The `settings` passed to `open` are
-/// ignored: frames come in whatever size the frame function draws.
+/// ignored, but for a film's size ([`FakeCamera::with_film`]): frames come in whatever size the
+/// frame function draws.
 pub struct FakeCamera {
     scope: u64,
     cameras: Vec<CameraInfo>,
@@ -32,8 +36,14 @@ pub struct FakeCamera {
     elapsed: Arc<Mutex<Duration>>,
     streams: Mutex<Vec<Weak<FakeStream>>>,
     opens: AtomicUsize,
+    /// How many of its streams have ended: stopped, or dropped by everybody.
+    closes: Arc<AtomicUsize>,
     /// What opening says while it refuses to.
     refusal: Mutex<Option<String>>,
+    /// What can be set on its cameras, when anything can.
+    controls: Option<Arc<FakeControls>>,
+    /// What it says it can send, and its pictures when it is opened at a film's size.
+    film: Option<(Vec<Offer>, FrameFn)>,
 }
 
 impl FakeCamera {
@@ -88,8 +98,26 @@ impl FakeCamera {
             elapsed,
             streams: Mutex::new(Vec::new()),
             opens: AtomicUsize::new(0),
+            closes: Arc::new(AtomicUsize::new(0)),
             refusal: Mutex::new(None),
+            controls: None,
+            film: None,
         }
+    }
+
+    /// The same cameras, which say they can send `offers` and, opened at [`FILM_SIZE`], send
+    /// the pictures `frames` draws.
+    #[must_use]
+    pub fn with_film(mut self, offers: Vec<Offer>, frames: FrameFn) -> Self {
+        self.film = Some((offers, frames));
+        self
+    }
+
+    /// The same cameras, which can be set through `controls`.
+    #[must_use]
+    pub fn with_controls(mut self, controls: Arc<FakeControls>) -> Self {
+        self.controls = Some(controls);
+        self
     }
 
     /// Current simulated elapsed time for [`FakeCamera::stepped_timed`].
@@ -142,6 +170,12 @@ impl FakeCamera {
     pub fn opens(&self) -> usize {
         self.opens.load(Ordering::Acquire)
     }
+
+    /// How many of the streams `open` started have ended, stopped or dropped by everybody, so
+    /// tests can check a stream nobody may have was really closed.
+    pub fn closes(&self) -> usize {
+        self.closes.load(Ordering::Acquire)
+    }
 }
 
 impl CameraBackend for FakeCamera {
@@ -156,7 +190,7 @@ impl CameraBackend for FakeCamera {
     fn open(
         &self,
         device: &str,
-        _settings: &CaptureSettings,
+        settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
         let camera = self
             .cameras
@@ -166,12 +200,18 @@ impl CameraBackend for FakeCamera {
         if let Some(why) = &*lock(&self.refusal) {
             return Err(camera_error(device, why));
         }
-        let first = (self.frames)(0);
+        let frames = match &self.film {
+            Some((_, big)) if settings.size == Some(FILM_SIZE) => big,
+            _ => &self.frames,
+        };
+        let first = frames(0);
         let stream = Arc::new(FakeStream {
             name: camera.name.clone(),
             size: (first.width, first.height),
-            frames: Arc::clone(&self.frames),
+            frames: Arc::clone(frames),
             slot: Arc::new(Slot::default()),
+            closes: Arc::clone(&self.closes),
+            closed: AtomicBool::new(false),
         });
         if let Some(fps) = self.fps {
             stream.slot.publish(Arc::new(first));
@@ -190,6 +230,17 @@ impl CameraBackend for FakeCamera {
         lock(&self.streams).push(Arc::downgrade(&stream));
         self.opens.fetch_add(1, Ordering::AcqRel);
         Ok(stream)
+    }
+
+    fn controls(&self, _device: &str) -> Option<Arc<dyn CameraControls>> {
+        let controls = Arc::clone(self.controls.as_ref()?);
+        Some(controls)
+    }
+
+    fn offers(&self, _device: &str) -> Vec<Offer> {
+        self.film
+            .as_ref()
+            .map_or_else(Vec::new, |(offers, _)| offers.clone())
     }
 }
 
@@ -237,6 +288,10 @@ impl FakeRig {
 }
 
 impl CameraBackend for FakeRig {
+    fn scope(&self) -> u64 {
+        self.cameras.first().map_or(0, FakeCamera::scope)
+    }
+
     fn list(&self) -> Vec<CameraInfo> {
         self.cameras.iter().flat_map(FakeCamera::list).collect()
     }
@@ -264,9 +319,18 @@ struct FakeStream {
     size: (u32, u32),
     frames: FrameFn,
     slot: Arc<Slot>,
+    closes: Arc<AtomicUsize>,
+    closed: AtomicBool,
 }
 
 impl FakeStream {
+    /// Counts this stream as ended, once.
+    fn close(&self) {
+        if !self.closed.swap(true, Ordering::AcqRel) {
+            self.closes.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
     /// Publishes the next frame in the sequence.
     fn step(&self) {
         let n = self.slot.seen();
@@ -292,6 +356,13 @@ impl CameraStream for FakeStream {
     }
     fn stop(&self, why: &str) {
         self.slot.fail(why.to_string());
+        self.close();
+    }
+}
+
+impl Drop for FakeStream {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

@@ -7,6 +7,7 @@
 use super::Editor;
 use image::codecs::png::PngEncoder;
 use image::{ImageEncoder, Rgba, RgbaImage};
+use lumap_core::companion::rights::CompanionAsker;
 use lumap_core::companion::{
     CellState, CompanionConfig, CompanionViewMode, CompanionVisionConfig, SafeMap, ZoneMaskStyle,
     PROTOCOL_VERSION,
@@ -70,6 +71,10 @@ fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
                 W::PhotoFrame | W::TodoList | W::DayAgenda | W::MessageBoard
             ),
             S::RoomView { content } if depth < 4 => source_is_public(project, content, depth + 1),
+            S::Turns(turns) if depth < 4 => turns
+                .of
+                .iter()
+                .all(|of| source_is_public(project, of, depth + 1)),
             S::Paint { .. }
             | S::Image { .. }
             | S::Video { .. }
@@ -78,7 +83,8 @@ fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
             | S::Spout { .. }
             | S::Screen(_)
             | S::Notifications { .. }
-            | S::RoomView { .. } => false,
+            | S::RoomView { .. }
+            | S::Turns(_) => false,
         };
     }
     if matches!(
@@ -530,7 +536,7 @@ pub fn should_publish_companion_view(editor: &Editor, now: std::time::Instant) -
     let Some(remote) = &editor.remote else {
         return false;
     };
-    if !editor.project.companion.enabled || !editor.project.companion.vision.enabled {
+    if !editor.companion_view_may_leave(now) {
         return false;
     }
     if editor
@@ -566,17 +572,11 @@ pub fn maybe_publish_companion_view(
     if editor.remote.is_none() {
         return;
     }
-    let vision_off = !editor.project.companion.enabled || !editor.project.companion.vision.enabled;
-    let cam_mode = editor.project.companion.vision.mode == CompanionViewMode::LiveCamera;
-    let cam_blocked = cam_mode && !editor.project.companion.allow_camera_view;
-    if vision_off || cam_blocked {
-        if editor.companion.cached_remote_view_png.take().is_some() {
-            if let Some(r) = &editor.remote {
-                r.publish_companion_view(None);
-            }
-        }
+    if !editor.companion_view_may_leave(now) {
+        editor.withdraw_companion_view();
         return;
     }
+    let cam_mode = editor.project.companion.vision.mode == CompanionViewMode::LiveCamera;
     if (cam_mode && camera_rgba.is_none()) || !should_publish_companion_view(editor, now) {
         return;
     }
@@ -605,6 +605,8 @@ pub fn maybe_publish_companion_view(
     }
     editor.companion.last_view_png_at = Some(now);
     snap.ask(&editor.reader);
+    let epoch = std::sync::Arc::clone(&editor.companion.view_epoch);
+    let asked_at = epoch.load(std::sync::atomic::Ordering::Acquire);
     let spawn = std::thread::Builder::new()
         .name("lumap-companion-view".into())
         .spawn(move || {
@@ -612,7 +614,10 @@ pub fn maybe_publish_companion_view(
             if let Ok(img) = render_snapshot(snap) {
                 if let Ok(png) = encode_png(&img) {
                     if let Ok(mut slot) = target.lock() {
-                        *slot = Some(png);
+                        // Withdrawn while it was drawn (permission off, another show): dropped.
+                        if epoch.load(std::sync::atomic::Ordering::Acquire) == asked_at {
+                            *slot = Some(png);
+                        }
                     }
                 }
             }
@@ -622,6 +627,87 @@ pub fn maybe_publish_companion_view(
             .companion
             .view_worker_busy
             .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// How long the live camera's picture may leave after a person's words went to an outside AI.
+pub const CAMERA_VIEW_AFTER_ASK: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Whether `asker` is known to be a person whose ask opens the camera view: the owner in lumap, a
+/// voice in the room, or a phone lumap remembers (`who`). A phone nobody named may be a program
+/// holding the link (`/api/keyboard` does not say who typed), and a guest does not decide this.
+fn is_a_known_person(asker: CompanionAsker, who: Option<&str>) -> bool {
+    match asker {
+        CompanionAsker::Owner | CompanionAsker::Voice => true,
+        CompanionAsker::Phone => who.is_some(),
+        CompanionAsker::GuestPhone | CompanionAsker::OutsideAi | CompanionAsker::CoPilot => false,
+    }
+}
+
+/// True while the settings let the companion's picture be published: the companion and its view
+/// on, and, when the view is the live camera, the camera-view permission given. The live camera
+/// waits for a person's ask as well: [`Editor::companion_view_may_leave`].
+#[must_use]
+pub fn companion_view_allowed(cfg: &CompanionConfig) -> bool {
+    cfg.enabled
+        && cfg.vision.enabled
+        && (cfg.vision.mode != CompanionViewMode::LiveCamera || cfg.allow_camera_view)
+}
+
+impl Editor {
+    /// Whether the companion's picture may leave lumap at `now`: the settings allow it, and, when
+    /// it is the live camera's, a person asked an outside AI something in the last
+    /// [`CAMERA_VIEW_AFTER_ASK`]. A program that only polls is not a person and opens nothing.
+    #[must_use]
+    pub fn companion_view_may_leave(&self, now: std::time::Instant) -> bool {
+        let cfg = &self.project.companion;
+        companion_view_allowed(cfg)
+            && (cfg.vision.mode != CompanionViewMode::LiveCamera
+                || self
+                    .companion
+                    .camera_view_until
+                    .is_some_and(|until| now < until))
+    }
+
+    /// `asker`'s words (from the remembered phone `who`) went to an outside AI: when they are a
+    /// person's, it may look through the camera for [`CAMERA_VIEW_AFTER_ASK`].
+    pub(super) fn let_camera_view_leave_for(
+        &mut self,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: std::time::Instant,
+    ) {
+        if is_a_known_person(asker, who) {
+            self.companion.camera_view_until = Some(now + CAMERA_VIEW_AFTER_ASK);
+        }
+    }
+
+    /// Takes the companion's published picture down at once: `GET /api/companion/view.png`
+    /// answers with no picture, and one still being drawn is dropped when it is done.
+    pub fn withdraw_companion_view(&self) {
+        // Bumped before the picture is cleared, so a drawing thread that looks after this
+        // never puts its picture back.
+        self.companion
+            .view_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        if let Some(r) = &self.remote {
+            r.publish_companion_view(None);
+        }
+    }
+
+    /// [`Self::withdraw_companion_view`] when the picture may not be published at `now`; every
+    /// frame and after each change to the companion's settings.
+    pub fn withdraw_companion_view_unless_allowed(&mut self, now: std::time::Instant) {
+        // The end of an ask takes the picture down whatever the view mode is by then: the one
+        // published may still be the camera's.
+        let ended = self
+            .companion
+            .camera_view_until
+            .take_if(|until| now >= *until)
+            .is_some();
+        if ended || !self.companion_view_may_leave(now) {
+            self.withdraw_companion_view();
+        }
     }
 }
 

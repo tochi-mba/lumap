@@ -38,6 +38,7 @@ impl Rig {
         let camera = &mut app.editor.project.camera;
         if camera.device.is_empty() && camera.view.is_plain() {
             camera.view = self.view;
+            app.editor.scans.follow_cameras(&app.editor.project.camera);
         }
         let project = &app.editor.project;
         let windows: Vec<String> = self
@@ -56,6 +57,7 @@ impl Rig {
 /// `{"do": "open"}`: the show at `path`, keeping the camera and the projector windows. A show
 /// that cannot be opened is an error, as the editor shows it; the show open stays.
 pub fn open(app: &mut LumapApp, path: &str) -> Result<(), String> {
+    app.end_the_party();
     let rig = Rig::of(app);
     let prev_ambient =
         crate::editor::state::ambient_room::RoomAmbient::capture(&app.editor.project);
@@ -78,6 +80,7 @@ pub fn open(app: &mut LumapApp, path: &str) -> Result<(), String> {
 /// `{"do": "new"}`: an empty show; with `keep: "outputs"`, one with this show's projectors,
 /// their scans, their open windows and its camera.
 pub fn new(app: &mut LumapApp, keep: Option<Keep>) -> Value {
+    app.end_the_party();
     let rig = Rig::of(app);
     if keep != Some(Keep::Outputs) {
         app.perform(Pending::New);

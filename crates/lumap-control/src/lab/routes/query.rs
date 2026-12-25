@@ -117,6 +117,29 @@ pub(super) fn activity(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
     Ok(LabRequest::Activity { since })
 }
 
+/// Parses `GET /lab/why`.
+pub(super) fn why(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
+    let mut run = None;
+    for &(key, value) in query {
+        match key {
+            "run" if !value.is_empty() => run = Some(unescape(value)),
+            "run" => {
+                return Err((
+                    400,
+                    "run must name a run, such as 20261220-032100-4711".into(),
+                ))
+            }
+            _ => {
+                return Err((
+                    400,
+                    format!("unknown query parameter `{key}`; why takes run"),
+                ))
+            }
+        }
+    }
+    Ok(LabRequest::Why { run })
+}
+
 /// Parses `GET /lab/logs`.
 pub(super) fn logs(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
     let (mut lines, mut level, mut grep) = (DEFAULT_LOG_LINES, LogLevel::Debug, None);

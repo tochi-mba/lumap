@@ -2,7 +2,7 @@
 //! their actions in the command palette.
 
 use super::*;
-use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+use lumap_core::project::{ChristmasMood, RoomEffect, RoomTuning, SourceKind};
 
 fn room(effect: RoomEffect) -> SourceKind {
     SourceKind::Room {
@@ -32,6 +32,9 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
         .add_source(room(RoomEffect::Topography));
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
+    // A preview that arrives between a click's aim and its press moves the rows, and an edit
+    // starts the source again: the picture is put back before each click.
+    set_test_preview(&mut h, &id);
     for slider in ["Intensity", "Audio reactivity"] {
         assert!(
             h.query_by_role_and_label(Role::Slider, slider).is_some(),
@@ -59,26 +62,39 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
     assert!(!tuning_of(&h, &id).camera_react);
     click(&mut h, "Live camera reaction");
     assert!(tuning_of(&h, &id).camera_react);
+    set_test_preview(&mut h, &id);
     click(&mut h, "Respect keep-dark clutter");
     assert!(!tuning_of(&h, &id).respect_clutter);
     assert!(h.state_mut().editor.undo());
     assert!(tuning_of(&h, &id).respect_clutter);
     // Arming MIDI learn for the intensity.
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
     click(&mut h, &format!("MIDI learn /source/{id}/intensity"));
     assert_eq!(
         h.state().editor.midi_learn.as_ref().map(|(a, _)| a.clone()),
         Some(format!("/source/{id}/intensity"))
     );
 
-    // Trace draws the same whatever its tuning says, so it shows none.
+    // Trace answers to the music and the controller; the camera adds nothing to it.
     let trace = h.state_mut().editor.add_source(room(RoomEffect::Trace));
     h.state_mut().editor.selection = Selection::Source(trace);
     settle(&mut h);
     assert!(h
+        .query_by_role_and_label(Role::Slider, "Audio reactivity")
+        .is_some());
+    assert!(h
+        .query_by_label("Follows the game controller once it is located in the room.")
+        .is_some());
+    // Snow now reads its tuning (intensity, audio reactivity, controller) too.
+    let snow = h.state_mut().editor.add_source(room(RoomEffect::Snow));
+    h.state_mut().editor.selection = Selection::Source(snow);
+    settle(&mut h);
+    assert!(h
         .query_by_role_and_label(Role::Slider, "Intensity")
-        .is_none());
+        .is_some());
     assert!(h.query_by_label("Live camera reaction").is_none());
-    // Shadow portals read the sound and the camera but not the controller.
+    // Shadow portals read sound, camera, and controller too.
     let portals = h
         .state_mut()
         .editor
@@ -90,7 +106,40 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
         .is_some());
     assert!(h
         .query_by_label("Follows the game controller once it is located in the room.")
-        .is_none());
+        .is_some());
+}
+
+#[test]
+fn christmas_room_is_dressed_from_its_panel_and_no_other_effect_shows_that() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h
+        .state_mut()
+        .editor
+        .add_source(room(RoomEffect::ChristmasRoom));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Falling snow")
+        .is_some());
+    click(&mut h, "Tree of light");
+    assert!(!tuning_of(&h, &id).christmas.tree);
+    set_test_preview(&mut h, &id);
+    click(&mut h, "Christmas visitors");
+    assert!(!tuning_of(&h, &id).christmas.visitors);
+    assert!(h.state_mut().editor.undo());
+    assert!(tuning_of(&h, &id).christmas.visitors, "one step back");
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    click(&mut h, "Christmas lights");
+    click(&mut h, "White and icy");
+    assert_eq!(tuning_of(&h, &id).christmas.mood, ChristmasMood::Icy);
+    // Another effect has none of it.
+    let other = h.state_mut().editor.add_source(room(RoomEffect::Kintsugi));
+    h.state_mut().editor.selection = Selection::Source(other);
+    settle(&mut h);
+    assert!(h.query_by_label("Tree of light").is_none());
 }
 
 #[test]
@@ -116,6 +165,24 @@ fn the_palette_puts_a_light_effect_across_the_room() {
         )
     });
     assert!(kintsugi, "Kintsugi is live");
+    let id = h.state().editor.project.sources.iter().find_map(|s| {
+        matches!(
+            &s.kind,
+            SourceKind::Room {
+                effect: RoomEffect::Kintsugi,
+                ..
+            }
+        )
+        .then(|| s.id.clone())
+    });
+    let Some(id) = id else {
+        panic!("no Kintsugi source");
+    };
+    assert_eq!(
+        colour_of(&h, &id),
+        RoomEffect::Kintsugi.default_color(),
+        "in its own colour, not white"
+    );
 }
 
 fn colour_of(h: &Harness<'static, LumapApp>, id: &str) -> [f32; 4] {
@@ -168,7 +235,8 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     h.set_size(egui::vec2(1400.0, 1800.0));
     design_library(&mut h);
 
-    // The room effect's Tint: Reset colour puts it back to white, and one undo takes it back.
+    // The room effect's Tint: Reset colour puts back the effect's own, and one undo takes
+    // it back.
     let fx = h.state_mut().editor.add_source(SourceKind::Room {
         projector: "left".into(),
         effect: RoomEffect::Topography,
@@ -185,7 +253,7 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     assert!(h.query_by_label(COPY_COLOUR_OSC).is_some());
     h.get_by_label(RESET_COLOUR).click_accesskit();
     settle(&mut h);
-    assert_eq!(colour_of(&h, &fx), [1.0; 4]);
+    assert_eq!(colour_of(&h, &fx), RoomEffect::Topography.default_color());
     assert!(h.state_mut().editor.undo());
     let back = colour_of(&h, &fx);
     assert!(
@@ -222,4 +290,109 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
             "{label}"
         );
     }
+}
+
+/// Puts source `id` on the first wall of the show.
+fn on_a_wall(h: &mut Harness<'static, LumapApp>, id: &str) {
+    let editor = &mut h.state_mut().editor;
+    assert!(editor.edit(|p| p.surfaces[0].source = id.to_string()));
+}
+
+#[test]
+fn big_moment_now_is_a_button_on_effects_that_have_one() {
+    use crate::editor::panels::steps::room::moment::NOW;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let arcs = h.state_mut().editor.add_source(room(RoomEffect::RoomArcs));
+    h.state_mut().editor.selection = Selection::Source(arcs.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &arcs);
+    // On no wall it says so, and the press goes nowhere.
+    assert!(h
+        .query_by_label_contains("Nothing on the wall shows this effect now")
+        .is_some());
+    click(&mut h, NOW);
+    assert_eq!(h.state().editor.moments.asked_at(&arcs), None);
+
+    on_a_wall(&mut h, &arcs);
+    settle(&mut h);
+    set_test_preview(&mut h, &arcs);
+    let says = RoomEffect::RoomArcs.moment().unwrap();
+    assert!(h.query_by_label(says).is_some(), "what will happen");
+    let learn = format!("MIDI learn /source/{arcs}/moment");
+    assert!(h.query_by_label(&learn).is_some());
+    let steps = h.state().editor.history.undo_len();
+    click(&mut h, NOW);
+    let editor = &h.state().editor;
+    assert!(editor.moments.asked_at(&arcs).is_some());
+    assert_eq!(editor.history.undo_len(), steps, "nothing to undo");
+    assert_eq!(editor.status, "The big moment is on its way.");
+
+    // An effect with nothing of the kind has no button.
+    let plain = RoomEffect::ALL.into_iter().find(|e| e.moment().is_none());
+    if let Some(plain) = plain {
+        let id = h.state_mut().editor.add_source(room(plain));
+        h.state_mut().editor.selection = Selection::Source(id);
+        settle(&mut h);
+        assert!(h.query_by_label(NOW).is_none());
+    }
+}
+
+#[test]
+fn a_live_show_has_the_big_moments_and_the_key() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let arcs = h.state_mut().editor.add_source(room(RoomEffect::RoomArcs));
+    on_a_wall(&mut h, &arcs);
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    click(&mut h, "Big moment of Tesla arcs");
+    assert!(h.state().editor.moments.asked_at(&arcs).is_some());
+    // The key asks every effect on the wall, live too.
+    h.state_mut().editor.moments = lumap_session::state::big_moment::Asked::default();
+    h.key_press(Key::E);
+    settle(&mut h);
+    assert!(h.state().editor.moments.asked_at(&arcs).is_some());
+    assert!(h.state().editor.show_mode);
+}
+
+#[test]
+fn the_room_comes_apart_shows_its_own_settings_and_two_colours_only_when_asked() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.set_size(egui::vec2(1400.0, 1800.0));
+    let id = h.state_mut().editor.add_source(room(RoomEffect::RoomApart));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    for slider in [
+        "How wild",
+        "How many points",
+        "Stays apart for",
+        "Intensity",
+    ] {
+        assert!(
+            h.query_by_role_and_label(Role::Slider, slider).is_some(),
+            "{slider}"
+        );
+    }
+    for param in ["wildness", "points", "apart_seconds", "room_colors"] {
+        let learn = format!("MIDI learn /source/{id}/{param}");
+        assert!(h.query_by_label(&learn).is_some(), "{learn}");
+    }
+    // With the room's own colours a tint would do nothing, so none is offered.
+    assert!(h.query_by_label("Tint").is_none());
+    assert!(h.query_by_label("Second colour").is_none());
+    click(&mut h, "The room's own colours");
+    assert!(!tuning_of(&h, &id).apart.room_colors);
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    for well in ["Tint", "Second colour"] {
+        assert!(
+            h.query_by_role_and_label(Role::ColorWell, well).is_some(),
+            "{well}"
+        );
+    }
+    assert!(h.state_mut().editor.undo());
+    assert!(tuning_of(&h, &id).apart.room_colors, "one step back");
 }

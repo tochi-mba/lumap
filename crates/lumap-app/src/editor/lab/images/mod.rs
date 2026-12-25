@@ -6,6 +6,7 @@ use super::super::LumapApp;
 use eframe::egui;
 use lumap_control::lab::{Reply, ScanImage};
 use lumap_core::geom::Vec2;
+use lumap_session::scan::map_room::{places, Doubt, Standing};
 use lumap_vision::{Gray, Rgba};
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -124,7 +125,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         .project
         .sources
         .iter()
-        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some(), "behind": e.sources.behind(&s.id) }))
+        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some(), "behind": e.sources.behind(&s.id), "trouble": e.trouble_with(&s.id).map(|t| t.said()) }))
         .collect();
     let cues: Vec<Value> = e
         .project
@@ -207,12 +208,12 @@ pub fn state(app: &mut LumapApp) -> Value {
         "perf": app.pace.percentiles().map(|p| json!({ "p50_ms": p.p50_ms, "p95_ms": p.p95_ms, "p99_ms": p.p99_ms, "frames": p.frames })),
         "paused": app.panels.lab.paused,
         "client": app.panels.lab.client_name,
-        "scheduled_previews": app.lab.core.scheduled_previews.list_json(),
         "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
     });
     // Seconds until the countdown before the show fires its first cue. Put in here because one
     // key more in the `json!` above passes the macro's recursion limit.
     state["counting_down"] = json!(counting_down);
+    state["missed"] = crate::editor::flight::missed_json(&app.pace, Instant::now());
     state
 }
 
@@ -331,6 +332,7 @@ fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
                 "bit": p.bit,
                 "contrast": p.contrast,
                 "reshot": p.reshot,
+                "reshot_because": p.repeat_reason.map(lumap_session::scan::RepeatReason::words),
             })
         })
         .collect();
@@ -340,8 +342,12 @@ fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
         "precision": precision.map(|(across, down)| json!({ "across": across, "down": down })),
         "pairs": pairs,
         "reshoots": scan.reshoots(),
+        "retaking": scan.retaking().map(lumap_session::scan::RepeatReason::words),
         "lag_ms": scan.lag().map(|l| l.as_millis()),
-        "aiming": scan.aim_view().map(|v| v.problems.is_empty()),
+        "aiming": scan.aim_view().map(lumap_vision::framing::Framing::good),
+        "dimmed": scan.dimmed(),
+        "camera_setting": scan.camera_setting(),
+        "camera": scan.camera_told(),
     })
 }
 
@@ -553,11 +559,14 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
         return Reply::Error(404, format!("{projector} has no scan."));
     };
     let (w, h) = (f64::from(scan.photo.width), f64::from(scan.photo.height));
+    // How each stands when the room is mapped: the same list "Use these" goes by.
+    let places = places(&app.editor, projector);
     let list: Vec<Value> = scan
         .found
         .iter()
+        .zip(&places)
         .enumerate()
-        .map(|(i, s)| {
+        .map(|(i, (s, place))| {
             let stretch = scan.stretch.get(i).copied().flatten();
             // How much of its outline runs along a step back in the room: high for a thing
             // that stands in front of what is behind it, whose shape should stop there.
@@ -569,6 +578,17 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
             json!({
                 "kind": format!("{:?}", s.kind),
                 "label": s.label,
+                "name": place.name,
+                "map": match &place.standing {
+                    Standing::On => "on",
+                    Standing::Off => "off",
+                    Standing::InShow(_) => "in_show",
+                },
+                "surface": match &place.standing {
+                    Standing::InShow(id) => Some(id),
+                    _ => None,
+                },
+                "left_out_because": place.doubt.map(Doubt::words),
                 "score": s.score,
                 "depth_step": scan.steps.along(&seen),
                 // How much more the projector's pixels stretch on it than on the wall; over

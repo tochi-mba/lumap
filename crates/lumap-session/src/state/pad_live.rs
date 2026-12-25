@@ -7,10 +7,13 @@
 //! it is back.
 
 use super::pads::PadView;
-use lumap_core::game::RumblePulse;
+use lumap_core::game::{ControllerLocation, RumblePulse};
 use lumap_sources::live_input::gamepad::GamepadState;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
+
+#[path = "pad_carried.rs"]
+mod carried;
 
 /// A light bar's colour and its blink (`0, 0` is steady).
 pub type Light = ([u8; 3], u8, u8);
@@ -21,14 +24,6 @@ pub const PRESSED_FOR: Duration = Duration::from_millis(1200);
 const LEANING: Duration = Duration::from_secs(6);
 /// How far a stick or a trigger moves before it counts as being used.
 const USED: f32 = 0.45;
-/// How far a controller tips, in degrees, before it has been moved.
-const TIPPED: f32 = 15.0;
-/// How fast it turns, in degrees a second, while it is carried...
-const CARRIED: f32 = 90.0;
-/// ...for at least this long, so a knock on the table is not a move.
-const CARRIED_FOR: Duration = Duration::from_millis(300);
-/// How still it must be for its lie to be read, in degrees a second.
-const STILL: f32 = 10.0;
 /// The least time between two reports to one light bar (Bluetooth has room for about this).
 const LIGHT_EVERY: Duration = Duration::from_millis(50);
 
@@ -74,6 +69,8 @@ pub struct PadLive {
     pub pressed: Option<Instant>,
     /// It was moved since it was located.
     pub moved: bool,
+    /// The place it was last moved from, for when Undo brings that one back.
+    pub left: Option<ControllerLocation>,
     /// A buzz waiting to be sent to it.
     pub rumble: Option<RumblePulse>,
     /// What its light bar is to show; `None` before it was worked out.
@@ -84,26 +81,10 @@ pub struct PadLive {
     pub teller: Teller,
     /// Since when what is held down on it has not changed.
     same_since: Instant,
-    /// Which way was down when it last lay still.
-    lie: Option<[f32; 3]>,
-    /// Since when it has been turning.
-    turning: Option<Instant>,
+    /// Whether it was picked up.
+    watch: carried::Watch,
     /// Its own buzz shakes it until then.
     buzzing: Option<Instant>,
-}
-
-fn length(v: [f32; 3]) -> f32 {
-    v.iter().map(|c| c * c).sum::<f32>().sqrt()
-}
-
-/// The angle between two directions, in degrees; 0 when either is none.
-fn angle(a: [f32; 3], b: [f32; 3]) -> f32 {
-    let size = length(a) * length(b);
-    if size < 1e-3 || !size.is_finite() {
-        return 0.0;
-    }
-    let dot: f32 = a.iter().zip(&b).map(|(x, y)| x * y).sum();
-    (dot / size).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
 /// What is held down or pushed on a controller, coarsely: equal readings are the same hold.
@@ -132,13 +113,13 @@ impl PadLive {
             last: *state,
             pressed: None,
             moved: false,
+            left: None,
             rumble: None,
             light: None,
             trouble: None,
             teller: Teller::default(),
             same_since: now,
-            lie: None,
-            turning: None,
+            watch: carried::Watch::default(),
             buzzing: None,
         }
     }
@@ -148,6 +129,7 @@ impl PadLive {
         if !self.here {
             // Back again: its light bar knows nothing of what it was told before.
             self.teller = Teller::default();
+            self.watch.back();
             self.here = true;
         }
         self.seen = now;
@@ -168,22 +150,16 @@ impl PadLive {
     fn feel_motion(&mut self, state: &GamepadState, now: Instant) {
         let still_buzzing = self.buzzing.is_some_and(|until| now < until);
         if !state.motion || still_buzzing {
+            self.watch.skip();
             return;
         }
-        let turning = length(state.gyro);
-        if turning > CARRIED {
-            let since = *self.turning.get_or_insert(now);
-            self.moved |= now.saturating_duration_since(since) >= CARRIED_FOR;
-            return;
-        }
-        self.turning = None;
-        let weight = length(state.accel);
-        if turning < STILL && (0.8..1.2).contains(&weight) {
-            match self.lie {
-                Some(lie) => self.moved |= angle(lie, state.accel) > TIPPED,
-                None => self.lie = Some(state.accel),
-            }
-        }
+        self.moved |= self.watch.feel(state.gyro, state.accel, now);
+    }
+
+    /// It was pointed at its place and is still in a hand, on its way there.
+    #[must_use]
+    pub fn is_in_hand(&self) -> bool {
+        self.here && self.watch.is_in_hand()
     }
 
     /// Nothing is held on it any more, as far as anybody can tell: `state` is it at rest.
@@ -206,8 +182,13 @@ impl PadLive {
     pub fn settle(&mut self) {
         self.moved = false;
         self.trouble = None;
-        self.lie = None;
-        self.turning = None;
+        self.watch.placed(false);
+    }
+
+    /// The same for one that was pointed at that place: it is still to be put down there.
+    pub fn settle_from_hand(&mut self) {
+        self.settle();
+        self.watch.placed(true);
     }
 
     /// Somebody is pressing something on it.
@@ -300,6 +281,7 @@ impl PadMemory {
     pub fn settle(&mut self) {
         for live in self.0.values_mut() {
             live.settle();
+            live.left = None;
         }
     }
 

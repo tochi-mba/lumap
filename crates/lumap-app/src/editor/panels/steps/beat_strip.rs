@@ -1,33 +1,34 @@
-//! The Beat & energy card under the show maker: the music's bars, phrases, drops and loud
-//! passages as the show maker heard them, drawn along the show's timeline with a playhead that
-//! plays the music from where it is put (by click, drag, or keyboard). A song's tempo, metre
-//! (3/4 or 4/4) and bar start ("one") can be put right here, the made show can keep your own
-//! surfaces lit, and a made show that no longer matches its music says so.
+//! The song strip: the Beat & energy card under the songs. It is there as soon as there is a
+//! song, says how far lumap is with listening, and then draws what it heard: the bars as
+//! columns as tall as they are loud, the song's parts as named blocks above them, the hits of
+//! the made show as ticks below, and a playhead that plays the music from where it is put (by
+//! click, drag or keyboard). With more than one song the whole music comes first and one song
+//! under it. What was heard wrong is put right here: a part's edge is dragged to another bar
+//! (`parts.rs`), and the tempo, the metre and the "one" are set below (`tempo.rs`). A made
+//! show that no longer matches its music says so.
 
 use super::super::super::Editor;
-use super::super::PanelState;
+use super::super::{PanelState, PerformTab};
 use super::controllers::card;
-use crate::theme::{named, Switch, TARGET};
-use eframe::egui::{self, Key, RichText, Sense, Stroke};
-use lumap_core::beatmap::{tapped_bpm, SongBeat, MAX_BPM, MIN_BPM};
+use crate::theme::{Switch, TARGET};
+use eframe::egui::{self, Key, Sense, Stroke};
+use lumap_core::beatmap::SongBeat;
+use lumap_core::cues::{part_of, start_times, Cue};
 use lumap_core::soundtrack::{clock, Segment};
-use std::time::Duration;
 
-/// The accessible name of the strip.
+pub mod listening;
+pub mod parts;
+pub mod tempo;
+
+/// The accessible name of the strip of the whole music.
 pub const STRIP_LABEL: &str = "Beat and energy";
+/// The accessible name of the strip of one song, when there are more.
+pub const SONG_STRIP: &str = "Song strip";
+/// Why nothing on the card moves the show while it is locked live.
+const LIVE: &str = "The show is locked live: unlock it to use the song strip.";
 
-/// Seconds of tap inactivity before a 4+ tap run commits as one undo step.
-const TAP_SETTLE_SECS: f64 = 1.4;
 /// Strip height in points (exceeds the 24 pt target minimum and stays readable in a dark booth).
 const STRIP_HEIGHT: f32 = 52.0;
-
-#[derive(Clone, Default)]
-struct TapSession {
-    track: usize,
-    taps: Vec<f64>,
-    last_tap: f64,
-    anchor_song_time: Option<f64>,
-}
 
 /// The card. Shown once the show has songs.
 pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
@@ -43,6 +44,8 @@ pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
     let stale = editor.made_show_stale();
     let pill = if stale {
         "Out of date".to_string()
+    } else if editor.maker.hearing().is_some() {
+        "Listening".to_string()
     } else if heard == 0 {
         "Not heard yet".to_string()
     } else {
@@ -54,19 +57,8 @@ pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
         state.show_minutes * 60.0
     };
     card(ui, "Beat & energy", &pill, heard > 0, |ui| {
-        if heard == 0 {
-            ui.label(
-                RichText::new(
-                    "Make the show and lumap listens to every song: their tempo, bars and loud \
-                     passages appear here, and are kept with the project.",
-                )
-                .weak()
-                .small(),
-            );
-        } else {
-            strip(ui, editor);
-            song_tempo(ui, editor, state);
-        }
+        listening::status(ui, editor);
+        strips(ui, editor, state);
         let mut keep = editor.project.beatmap.keep_surfaces;
         let r = ui
             .add_enabled(
@@ -86,9 +78,49 @@ pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
     });
 }
 
+/// The whole music when there is more than one song, then the one song that is picked: its
+/// strip, its parts, and what puts its beat right.
+fn strips(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
+    let on_cues = state.perform_tab == PerformTab::Cues;
+    let track = tempo_song(editor, state);
+    let segments = editor.project.soundtrack.segments();
+    let one = segments.len() == 1 && editor.project.soundtrack.tracks.len() == 1;
+    if !one {
+        let whole = View {
+            from: 0.0,
+            seconds: editor.project.soundtrack.seconds(),
+            name: STRIP_LABEL,
+            segment: None,
+        };
+        strip(ui, editor, on_cues, &whole);
+    }
+    tempo::heading(ui, editor, track);
+    match segments.iter().find(|s| s.track == track) {
+        Some(segment) => {
+            let view = View {
+                from: segment.start,
+                seconds: segment.end,
+                name: if one { STRIP_LABEL } else { SONG_STRIP },
+                segment: Some(*segment),
+            };
+            strip(ui, editor, on_cues, &view);
+            let storyboard = storyboard(ui, editor, on_cues);
+            parts::list(ui, editor, segment, storyboard);
+        }
+        None => {
+            ui.label(
+                egui::RichText::new("The music ends before this song plays.")
+                    .weak()
+                    .small(),
+            );
+        }
+    }
+    tempo::controls(ui, editor, track);
+}
+
 /// "Out of date" with Rebuild show, and Listen again.
 fn rebuild_row(ui: &mut egui::Ui, editor: &mut Editor, stale: bool, heard: bool, seconds: f64) {
-    let can = !editor.maker.busy() && !editor.show_mode;
+    let can = !editor.maker.making() && !editor.show_mode;
     ui.horizontal_wrapped(|ui| {
         if stale {
             crate::theme::pill_tone(ui, "Out of date", crate::theme::PillTone::Signal);
@@ -113,7 +145,10 @@ fn rebuild_row(ui: &mut egui::Ui, editor: &mut Editor, stale: bool, heard: bool,
                     can,
                     egui::Button::new("Listen again").min_size(egui::vec2(0.0, TARGET)),
                 )
-                .on_hover_text("Listen to every song afresh and make the show from what is heard")
+                .on_hover_text(
+                    "Listen to every song afresh and make the show from what is heard. Parts you \
+                     moved stay where you put them.",
+                )
                 .on_disabled_hover_text("Unlock the editor, or wait for the listening to end")
                 .clicked()
         {
@@ -122,16 +157,29 @@ fn rebuild_row(ui: &mut egui::Ui, editor: &mut Editor, stale: bool, heard: bool,
     });
 }
 
+/// The stretch of the show's timeline a strip draws.
+struct View {
+    /// Where it begins, in seconds on the timeline.
+    from: f64,
+    /// How long it is, in seconds.
+    seconds: f64,
+    /// What it is called.
+    name: &'static str,
+    /// The song it is, drawn with its parts; `None` for the whole music.
+    segment: Option<Segment>,
+}
+
 /// Where on the strip a time is, and back.
 struct Scale {
     rect: egui::Rect,
+    from: f64,
     total: f64,
 }
 
 impl Scale {
     fn x(&self, t: f64) -> f32 {
         let f = if self.total.is_finite() && self.total > 0.0 && t.is_finite() {
-            (t / self.total).clamp(0.0, 1.0)
+            ((t - self.from) / self.total).clamp(0.0, 1.0)
         } else {
             0.0
         };
@@ -140,10 +188,10 @@ impl Scale {
 
     fn t(&self, x: f32) -> f64 {
         if !self.total.is_finite() || self.total <= 0.0 {
-            return 0.0;
+            return self.from;
         }
         let f = f64::from(((x - self.rect.left()) / self.rect.width().max(1.0)).clamp(0.0, 1.0));
-        f * self.total
+        self.from + f * self.total
     }
 }
 
@@ -155,66 +203,205 @@ fn cursor_step(current: f64, total: f64, delta: f64) -> f64 {
     (current + delta).clamp(0.0, total)
 }
 
-/// The strip itself: every heard bar as a column as tall as it is loud, phrase markers,
-/// song joins, and the playhead. Click, drag, or use keyboard arrows to play from there.
-fn strip(ui: &mut egui::Ui, editor: &mut Editor) {
+/// True when the Storyboard is on screen beside the strip: the strip then moves the show, not
+/// only the music.
+fn storyboard(ui: &egui::Ui, editor: &Editor, on_cues: bool) -> bool {
+    on_cues
+        && super::show::active_perform_view(ui.ctx(), editor)
+            == super::show::PerformView::Storyboard
+}
+
+/// The strip itself: every heard bar as a column as tall as it is loud, phrase markers, song
+/// joins, hits and the playhead, and for one song its parts. Click, drag, or use the keyboard to
+/// play from there.
+fn strip(ui: &mut egui::Ui, editor: &mut Editor, on_cues: bool, view: &View) {
     let now = editor.sources.time();
-    let music = editor.project.soundtrack.clone();
-    let segments = music.segments();
-    let total = music.seconds();
+    let total = view.seconds;
     let width = ui.available_width().max(120.0);
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(width, STRIP_HEIGHT), Sense::click_and_drag());
-    let scale = Scale { rect, total };
+    let head = if view.segment.is_some() {
+        parts::HEIGHT
+    } else {
+        0.0
+    };
+    let locked = editor.show_mode;
+    let sense = if locked {
+        Sense::hover()
+    } else {
+        Sense::click_and_drag()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, STRIP_HEIGHT + head), sense);
+    let scale = Scale {
+        rect,
+        from: view.from,
+        total,
+    };
     let painter = ui.painter_at(rect);
+    let focused = response.has_focus();
+    paint_frame(&painter, rect, focused);
+    let bars = Scale {
+        rect: rect.with_min_y(rect.top() + head),
+        ..scale
+    };
+    match &view.segment {
+        Some(segment) => paint_song(&painter, &bars, editor, segment),
+        None => {
+            for segment in &editor.project.soundtrack.segments() {
+                paint_song(&painter, &bars, editor, segment);
+            }
+        }
+    }
+    paint_hits(&painter, &bars, &editor.project.cues);
+
+    let end = view.from + total;
+    let playhead = editor
+        .jukebox
+        .position(now)
+        .filter(|at| *at >= view.from && *at <= end);
+    let cursor_id = egui::Id::unique("lumap-beat-strip-cursor").with(view.name);
+    let cursor = playhead
+        .or_else(|| ui.data(|d| d.get_temp(cursor_id)))
+        .unwrap_or(view.from);
+    let cursor = if total > 0.0 {
+        cursor.clamp(view.from, end)
+    } else {
+        view.from
+    };
+    let storyboard = storyboard(ui, editor, on_cues);
+    if let Some(segment) = &view.segment {
+        parts::blocks(ui, editor, segment, &scale);
+    }
+    if let Some(at) = playhead {
+        paint_playhead(&painter, &scale, at, crate::theme::TEXT);
+    } else if focused {
+        paint_playhead(&painter, &scale, cursor, crate::theme::SIGNAL);
+    }
+
+    let response = named_strip(response, editor, view, &scale, cursor, locked);
+    if locked {
+        return;
+    }
+    let released = response.clicked() || response.drag_stopped();
+    let pointer = response.interact_pointer_pos();
+    if let Some(pos) = pointer.filter(|_| released) {
+        let target = scale.t(pos.x);
+        ui.data_mut(|d| d.insert_temp(cursor_id, target));
+        if let Some(segment) = &view.segment {
+            parts::pick_at(ui, editor, segment, target);
+        }
+        play_from(editor, storyboard, target, now);
+    } else if let Some(pos) = pointer.filter(|_| response.dragged()) {
+        // While it is dragged only the card under it follows: the show moves when it is let
+        // go, so a drag never starts a decoder on every frame.
+        if storyboard {
+            peek_moment(ui.ctx(), editor, scale.t(pos.x));
+        }
+    } else if focused {
+        keep_arrows(ui, response.id);
+        let by_part = view
+            .segment
+            .is_some_and(|segment| parts::keys(ui, editor, &segment, cursor, storyboard));
+        if !by_part {
+            handle_strip_keys(ui, editor, cursor_id, cursor, view, now, storyboard);
+        }
+    }
+}
+
+fn paint_frame(painter: &egui::Painter, rect: egui::Rect, focused: bool) {
     painter.rect_filled(rect, 4.0, crate::theme::RAISED);
-    let border = if response.has_focus() {
+    let border = if focused {
         Stroke::new(1.5, crate::theme::SIGNAL)
     } else {
         Stroke::new(1.0, crate::theme::LINE)
     };
     painter.rect_stroke(rect, 4.0, border, egui::StrokeKind::Inside);
+}
 
-    for segment in &segments {
-        paint_song(&painter, &scale, editor, segment);
-    }
+/// Left and right are the strip's own: they do not hand the keyboard to the next control.
+fn keep_arrows(ui: &egui::Ui, id: egui::Id) {
+    ui.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            id,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+}
 
-    let playhead = editor.jukebox.position(now);
-    let cursor_id = egui::Id::unique("lumap-beat-strip-cursor");
-    let mut cursor = playhead.unwrap_or_else(|| ui.data(|d| d.get_temp(cursor_id)).unwrap_or(0.0));
-    if total > 0.0 {
-        cursor = cursor.clamp(0.0, total);
-    } else {
-        cursor = 0.0;
-    }
-
-    if let Some(at) = playhead {
-        paint_playhead(&painter, &scale, at, crate::theme::TEXT);
-    } else if response.has_focus() {
-        paint_playhead(&painter, &scale, cursor, crate::theme::SIGNAL);
-    }
-
-    let hover_tip = match response.hover_pos() {
-        Some(pos) if total > 0.0 => format!(
-            "{} · Click, drag or use arrow keys to play from here",
-            clock(scale.t(pos.x))
-        ),
+/// The strip's hover text, its pointer and what a screen reader is told of it.
+fn named_strip(
+    response: egui::Response,
+    editor: &Editor,
+    view: &View,
+    scale: &Scale,
+    at: f64,
+    locked: bool,
+) -> egui::Response {
+    let into = at - view.from;
+    let label = format!("{}: {} of {}", view.name, clock(into), clock(view.seconds));
+    let has_parts = view.segment.is_some_and(|s| parts::any(editor, &s));
+    let tip = match response.hover_pos() {
+        _ if locked => LIVE.to_string(),
+        Some(pos) if view.seconds > 0.0 => {
+            let t = scale.t(pos.x);
+            let part = view
+                .segment
+                .and_then(|s| parts::name_at(editor, &s, t))
+                .map(|name| format!(" · {name}"))
+                .unwrap_or_default();
+            format!(
+                "{}{part} · Click to hear it from here",
+                clock(t - view.from)
+            )
+        }
+        _ if has_parts => "Arrow keys pick a part, Enter plays from it".to_string(),
         _ => "Click, drag or use arrow keys to play the music from there".to_string(),
     };
-    let shown_time = playhead.unwrap_or(cursor);
-    let label = format!("{STRIP_LABEL}: {} of {}", clock(shown_time), clock(total));
-    let response = response
-        .on_hover_text(hover_tip)
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    response.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Slider, true, &label));
+    response.widget_info(move || egui::WidgetInfo::slider(!locked, into, &label));
+    let response = response.on_hover_text(tip);
+    if locked {
+        response
+    } else {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    }
+}
 
-    let released = response.clicked() || response.drag_stopped();
-    if let Some(pos) = response.interact_pointer_pos().filter(|_| released) {
-        let target = scale.t(pos.x);
-        ui.data_mut(|d| d.insert_temp(cursor_id, target));
-        editor.play_music_from(target, now);
-    } else if response.has_focus() {
-        handle_strip_keys(ui, editor, cursor_id, cursor, total, now);
+/// Where the strip's peek at a moment is kept for the Storyboard to scroll to.
+pub(super) fn peek_id() -> egui::Id {
+    egui::Id::unique("lumap-beat-strip-peek")
+}
+
+/// The moment (a part of the show, never a hit) that is on at `at` seconds of the show's
+/// timeline. `None` when the list has no timeline.
+#[must_use]
+pub fn moment_at(cues: &[Cue], at: f64) -> Option<usize> {
+    let index = start_times(cues).iter().rposition(|start| *start <= at)?;
+    part_of(cues, index)
+}
+
+/// What the part of the song that is on at `at` seconds of the show's timeline is called: during
+/// a crossfade, of the song coming in. `None` when no song plays then or its parts are not known.
+pub(super) fn part_name_at(editor: &Editor, at: f64) -> Option<&'static str> {
+    let segments = editor.project.soundtrack.segments();
+    let segment = segments.iter().rev().find(|s| s.sounds_at(at))?;
+    parts::name_at(editor, segment, at)
+}
+
+/// Selects the moment on at `at` and asks the Storyboard to bring its card into view.
+fn peek_moment(ctx: &egui::Context, editor: &mut Editor, at: f64) {
+    if let Some(i) = moment_at(&editor.project.cues, at) {
+        editor.selected_cue = Some(i);
+        ctx.data_mut(|d| d.insert_temp(peek_id(), i));
+    }
+}
+
+/// Puts the show (on the Storyboard: the cues with the music) or the music at `at`.
+fn play_from(editor: &mut Editor, storyboard: bool, at: f64, now: f64) {
+    if storyboard {
+        editor.play_show_from(at, now);
+    } else {
+        editor.play_music_from(at, now);
     }
 }
 
@@ -235,9 +422,11 @@ fn handle_strip_keys(
     editor: &mut Editor,
     cursor_id: egui::Id,
     cursor: f64,
-    total: f64,
+    view: &View,
     now: f64,
+    storyboard: bool,
 ) {
+    let (from, total) = (view.from, view.seconds);
     let (step, jump_home, jump_end, play) = ui.input(|i| {
         let step_size = if i.modifiers.shift { 1.0 } else { 5.0 };
         let delta = if i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowDown) {
@@ -255,19 +444,19 @@ fn handle_strip_keys(
         )
     });
     let next = if let Some(d) = step {
-        Some(cursor_step(cursor, total, d))
+        Some(from + cursor_step(cursor - from, total, d))
     } else if jump_home {
-        Some(0.0)
+        Some(from)
     } else if jump_end {
-        Some(total)
+        Some(from + total.max(0.0))
     } else {
         None
     };
     if let Some(target) = next {
         ui.data_mut(|d| d.insert_temp(cursor_id, target));
-        editor.play_music_from(target, now);
+        play_from(editor, storyboard, target, now);
     } else if play {
-        editor.play_music_from(cursor, now);
+        play_from(editor, storyboard, cursor, now);
     }
 }
 
@@ -280,26 +469,21 @@ fn bar_color(energy: f64, prev_energy: Option<f64>) -> egui::Color32 {
     }
 }
 
-/// One song's bars, phrase ticks, and song joins between where it starts and the next song.
-fn paint_song(painter: &egui::Painter, scale: &Scale, editor: &Editor, segment: &Segment) {
-    let rect = scale.rect;
-    let Some(track) = editor.project.soundtrack.tracks.get(segment.track) else {
-        return;
-    };
-    let start_x = scale.x(segment.start);
-    if segment.track > 0 {
-        painter.vline(
-            start_x,
-            rect.y_range(),
-            Stroke::new(1.0, crate::theme::LINE),
-        );
-    }
-    let Some(beat) = editor.project.beatmap.song(&track.path) else {
-        return;
-    };
+/// Bars that are drawn as one column.
+struct Column {
+    x0: f32,
+    x1: f32,
+    energy: f64,
+    color: egui::Color32,
+}
+
+/// The bars of `beat` as columns at least two points wide: a mix of two hours has more bars
+/// than the strip has points, and the loudest of those that share one is what is seen.
+fn columns(beat: &SongBeat, segment: &Segment, scale: &Scale) -> Vec<Column> {
     let end = segment.start + segment.end;
-    let mut prev_energy: Option<f64> = None;
-    for (i, (&bar, &raw_energy)) in beat.bars.iter().zip(&beat.energy).enumerate() {
+    let mut out: Vec<Column> = Vec::new();
+    let mut before: Option<f64> = None;
+    for (i, (&bar, &energy)) in beat.bars.iter().zip(&beat.energy).enumerate() {
         if !bar.is_finite() {
             continue;
         }
@@ -307,8 +491,8 @@ fn paint_song(painter: &egui::Painter, scale: &Scale, editor: &Editor, segment: 
         if at >= end {
             break;
         }
-        let energy = if raw_energy.is_finite() {
-            raw_energy.clamp(0.0, 1.0)
+        let energy = if energy.is_finite() {
+            energy.clamp(0.0, 1.0)
         } else {
             0.0
         };
@@ -318,22 +502,97 @@ fn paint_song(painter: &egui::Painter, scale: &Scale, editor: &Editor, segment: 
             .copied()
             .filter(|b| b.is_finite())
             .map_or(end, |b| (segment.start + b).min(end));
-        let height = ((rect.height() - 8.0) * energy as f32).max(2.0);
-        let x0 = scale.x(at);
-        let x1 = (scale.x(next) - 1.0).max(x0 + 1.0).min(rect.right() - 1.0);
-        let column = egui::Rect::from_min_max(
-            egui::pos2(x0, rect.bottom() - 3.0 - height),
-            egui::pos2(x1, rect.bottom() - 3.0),
-        );
-        painter.rect_filled(column, 1.0, bar_color(energy, prev_energy));
-        if beat.has_clear_beat() && i % 4 == 0 {
-            painter.vline(
+        let (x0, x1) = (scale.x(at), scale.x(next));
+        let color = bar_color(energy, before);
+        match out.last_mut().filter(|last| x1 - last.x0 < 2.0) {
+            Some(last) => {
+                last.x1 = x1;
+                if energy > last.energy {
+                    last.energy = energy;
+                    last.color = color;
+                }
+            }
+            None => out.push(Column {
                 x0,
-                rect.top() + 2.0..=rect.top() + 6.0,
-                Stroke::new(1.0, crate::theme::TEXT.linear_multiply(0.45)),
-            );
+                x1,
+                energy,
+                color,
+            }),
         }
-        prev_energy = Some(energy);
+        before = Some(energy);
+    }
+    out
+}
+
+/// One song's bars, phrase ticks, and song joins between where it starts and the next song.
+fn paint_song(painter: &egui::Painter, scale: &Scale, editor: &Editor, segment: &Segment) {
+    let rect = scale.rect;
+    let Some(track) = editor.project.soundtrack.tracks.get(segment.track) else {
+        return;
+    };
+    if segment.start > scale.from {
+        painter.vline(
+            scale.x(segment.start),
+            rect.y_range(),
+            Stroke::new(1.0, crate::theme::LINE),
+        );
+    }
+    let Some(beat) = editor.project.beatmap.song(&track.path) else {
+        return;
+    };
+    for column in columns(beat, segment, scale) {
+        let height = ((rect.height() - 12.0) * column.energy as f32).max(2.0);
+        let gap = if column.x1 - column.x0 > 2.5 {
+            1.0
+        } else {
+            0.0
+        };
+        let right = (column.x1 - gap)
+            .max(column.x0 + 1.0)
+            .min(rect.right() - 1.0);
+        let bottom = rect.bottom() - 6.0;
+        let column_rect = egui::Rect::from_min_max(
+            egui::pos2(column.x0, bottom - height),
+            egui::pos2(right, bottom),
+        );
+        painter.rect_filled(column_rect, 1.0, column.color);
+    }
+    if !beat.has_clear_beat() {
+        return;
+    }
+    let mut last = f32::NEG_INFINITY;
+    for bar in beat.bars.iter().step_by(4) {
+        let x = scale.x(segment.start + bar);
+        if x - last < 5.0 || *bar >= segment.end {
+            continue;
+        }
+        last = x;
+        painter.vline(
+            x,
+            rect.top() + 1.0..=rect.top() + 5.0,
+            Stroke::new(1.0, crate::theme::TEXT.linear_multiply(0.45)),
+        );
+    }
+}
+
+/// The hits of light of the show there is, as ticks along the bottom.
+fn paint_hits(painter: &egui::Painter, scale: &Scale, cues: &[Cue]) {
+    let rect = scale.rect;
+    let mut last = f32::NEG_INFINITY;
+    for (cue, at) in cues.iter().zip(start_times(cues)) {
+        if !cue.is_hit() || at < scale.from || at > scale.from + scale.total {
+            continue;
+        }
+        let x = scale.x(at);
+        if x - last < 3.0 {
+            continue;
+        }
+        last = x;
+        painter.vline(
+            x,
+            rect.bottom() - 5.0..=rect.bottom() - 1.0,
+            Stroke::new(1.5, crate::theme::TEXT),
+        );
     }
 }
 
@@ -349,316 +608,6 @@ fn tempo_song(editor: &Editor, state: &PanelState) -> usize {
         .unwrap_or(0)
 }
 
-/// Song position inside track `track` in seconds when that track is currently playing.
-fn playing_into_song(editor: &Editor, track: usize) -> Option<f64> {
-    let now = editor.sources.time();
-    let pos = editor.jukebox.position(now)?;
-    let seg = editor
-        .project
-        .soundtrack
-        .segments()
-        .into_iter()
-        .find(|s| s.track == track && pos >= s.start && pos < s.start + s.end)?;
-    Some((pos - seg.start).max(0.0))
-}
-
-/// Commits a `SongBeat` transformation as a single undo step and updates the status line.
-fn apply_beat_edit(
-    editor: &mut Editor,
-    track: usize,
-    undo_label: &str,
-    f: impl FnOnce(&SongBeat) -> SongBeat,
-) -> bool {
-    if editor.show_mode {
-        return false;
-    }
-    let Some(old) = editor.song_beat(track).cloned() else {
-        return false;
-    };
-    let new = f(&old);
-    if new == old {
-        return false;
-    }
-    let bpm = new.bpm;
-    let metre = new.beats_per_bar();
-    let ok = editor.edit_named(undo_label, move |p| p.beatmap.set(new));
-    if ok {
-        if bpm.is_finite() && bpm > 0.0 {
-            editor.status = format!("{bpm:.0} BPM ({metre}/4). Rebuild show to follow it.");
-        } else {
-            editor.status = "Beat updated. Rebuild show to follow it.".into();
-        }
-    }
-    ok
-}
-
-/// The song's name, tempo/metre readout, and the controls that put tempo and bars right.
-fn song_tempo(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
-    let i = tempo_song(editor, state);
-    let Some(name) = editor
-        .project
-        .soundtrack
-        .tracks
-        .get(i)
-        .map(lumap_core::soundtrack::Track::label)
-    else {
-        return;
-    };
-    let beat = editor.song_beat(i).cloned();
-    let locked = editor.show_mode;
-    let clear_beat = beat.as_ref().is_some_and(SongBeat::has_clear_beat);
-    let into_song = playing_into_song(editor, i);
-
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(&name).strong());
-        match &beat {
-            None => {
-                ui.label(RichText::new("not heard").weak());
-            }
-            Some(b) if !b.has_clear_beat() => {
-                let msg = if b.bars.is_empty() {
-                    "No sound or clear beat was found in this song"
-                } else {
-                    "No clear beat: scenes change by loudness"
-                };
-                ui.label(RichText::new(msg).color(crate::theme::WARNING).small());
-            }
-            Some(b) => {
-                ui.label(format!("{:.0} BPM", b.bpm));
-                crate::theme::pill_tone(
-                    ui,
-                    &format!("{}/4", b.beats_per_bar()),
-                    crate::theme::PillTone::Neutral,
-                );
-            }
-        }
-    });
-
-    tempo_controls(ui, editor, i, beat.as_ref(), clear_beat, locked, into_song);
-    if let Some(b) = beat.as_ref() {
-        bar_and_metre_row(ui, editor, i, b, clear_beat, locked, into_song);
-    }
-}
-
-fn tempo_controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    track: usize,
-    beat: Option<&SongBeat>,
-    clear_beat: bool,
-    locked: bool,
-    into_song: Option<f64>,
-) {
-    let taps_id = egui::Id::unique("lumap-beat-taps-session");
-    let mut session: TapSession = ui.data(|d| d.get_temp(taps_id)).unwrap_or_default();
-    if session.track != track {
-        session = TapSession {
-            track,
-            ..TapSession::default()
-        };
-    }
-
-    let why_scale = if locked {
-        "Unlock the editor to change the tempo"
-    } else if beat.is_none() {
-        "Make the show first: lumap listens to the song for its tempo"
-    } else {
-        "No steady tempo was heard yet: tap BPM to set one"
-    };
-    let can_halve = clear_beat && !locked && beat.is_some_and(|b| b.bpm * 0.5 >= MIN_BPM);
-    let can_double = clear_beat && !locked && beat.is_some_and(|b| b.bpm * 2.0 <= MAX_BPM);
-    let can_tap = beat.is_some() && !locked;
-
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(
-                can_halve,
-                egui::Button::new("x0.5").min_size(egui::vec2(0.0, TARGET)),
-            )
-            .on_hover_text("Half the tempo: the show maker heard it twice too fast")
-            .on_disabled_hover_text(why_scale)
-            .clicked()
-        {
-            editor.scale_bpm(track, 0.5);
-        }
-        if ui
-            .add_enabled(
-                can_double,
-                egui::Button::new("x2").min_size(egui::vec2(0.0, TARGET)),
-            )
-            .on_hover_text("Double the tempo: the show maker heard it twice too slow")
-            .on_disabled_hover_text(why_scale)
-            .clicked()
-        {
-            editor.scale_bpm(track, 2.0);
-        }
-        tap_bpm_controls(
-            ui,
-            editor,
-            track,
-            can_tap,
-            why_scale,
-            into_song,
-            &mut session,
-        );
-    });
-    ui.data_mut(|d| d.insert_temp(taps_id, session));
-}
-
-fn tap_bpm_controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    track: usize,
-    can_tap: bool,
-    why_disabled: &str,
-    into_song: Option<f64>,
-    session: &mut TapSession,
-) {
-    let tap = ui
-        .add_enabled(
-            can_tap,
-            egui::Button::new("Tap BPM").min_size(egui::vec2(0.0, TARGET)),
-        )
-        .on_hover_text("Tap along with the beat four times or more")
-        .on_disabled_hover_text(why_disabled);
-    let now_ui = ui.input(|input| input.time);
-    if tap.clicked() {
-        if session.taps.last().is_some_and(|t| now_ui - *t > 2.0) {
-            session.taps.clear();
-            session.anchor_song_time = None;
-        }
-        if session.taps.is_empty() {
-            session.anchor_song_time = into_song;
-        }
-        session.taps.push(now_ui);
-        session.last_tap = now_ui;
-        let keep = session.taps.len().saturating_sub(16);
-        session.taps.drain(..keep);
-    }
-    let tapped = tapped_bpm(&session.taps);
-    let settled =
-        session.taps.len() >= 4 && tapped.is_some() && now_ui - session.last_tap >= TAP_SETTLE_SECS;
-    if let Some(bpm) = tapped.filter(|_| session.taps.len() >= 4) {
-        let apply_clicked = ui
-            .add_enabled(
-                can_tap,
-                egui::Button::new(format!("Use {bpm:.0} BPM")).min_size(egui::vec2(0.0, TARGET)),
-            )
-            .on_disabled_hover_text("Tap a steady beat first.")
-            .on_hover_text("Apply the tapped tempo in one undo step")
-            .clicked();
-        if apply_clicked || settled {
-            let anchor = session.anchor_song_time;
-            apply_beat_edit(editor, track, "Tap tempo", |b| {
-                b.at_bpm_anchored(bpm, anchor)
-            });
-            session.taps.clear();
-            session.anchor_song_time = None;
-        } else {
-            ui.ctx().request_repaint_after(Duration::from_millis(250));
-        }
-    } else if !session.taps.is_empty() {
-        let left = 4usize.saturating_sub(session.taps.len());
-        if left > 0 {
-            ui.label(RichText::new(format!("Tap {left} more")).weak().small());
-        }
-    }
-}
-
-fn bar_and_metre_row(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    track: usize,
-    beat: &SongBeat,
-    clear_beat: bool,
-    locked: bool,
-    into_song: Option<f64>,
-) {
-    if !clear_beat {
-        let hint = if locked {
-            "Unlock the editor to adjust tempo or bars."
-        } else {
-            "Tap BPM above if this song has a steady pulse, or leave it to change scenes by loudness."
-        };
-        ui.label(RichText::new(hint).weak().small());
-        return;
-    }
-    let metre = beat.beats_per_bar();
-    ui.horizontal_wrapped(|ui| {
-        let can = !locked;
-        for target in [3u8, 4u8] {
-            let label = format!("{target}/4");
-            let full = format!("{target}/4 metre");
-            let resp = named(
-                ui.add_enabled(can, Switch::choice(metre == target, label))
-                    .on_hover_text(format!("Count {target} beats to each bar"))
-                    .on_disabled_hover_text("Unlock the editor to change the metre"),
-                &full,
-            );
-            if resp.clicked() && metre != target {
-                apply_beat_edit(editor, track, "Change metre", |b| b.with_metre(target));
-            }
-        }
-        if named(
-            ui.add_enabled(
-                can,
-                egui::Button::new("< 1").min_size(egui::vec2(0.0, TARGET)),
-            )
-            .on_hover_text("Move where bar 1 starts one beat earlier")
-            .on_disabled_hover_text("Unlock the editor to move bar 1"),
-            "Move bar start one beat earlier",
-        )
-        .clicked()
-        {
-            apply_beat_edit(editor, track, "Shift bar start", |b| b.shift_bars(-1));
-        }
-        if named(
-            ui.add_enabled(
-                can,
-                egui::Button::new("1 >").min_size(egui::vec2(0.0, TARGET)),
-            )
-            .on_hover_text("Move where bar 1 starts one beat later")
-            .on_disabled_hover_text("Unlock the editor to move bar 1"),
-            "Move bar start one beat later",
-        )
-        .clicked()
-        {
-            apply_beat_edit(editor, track, "Shift bar start", |b| b.shift_bars(1));
-        }
-        let here_why = if locked {
-            "Unlock the editor to set bar 1"
-        } else {
-            "Play this song to mark where bar 1 starts"
-        };
-        if ui
-            .add_enabled(
-                can && into_song.is_some(),
-                egui::Button::new("Bar starts here").min_size(egui::vec2(0.0, TARGET)),
-            )
-            .on_hover_text("Align the nearest bar start to where the song plays right now")
-            .on_disabled_hover_text(here_why)
-            .clicked()
-        {
-            if let Some(into) = into_song {
-                apply_beat_edit(editor, track, "Set bar start", |b| b.bar_starts_at(into));
-            }
-        }
-    });
-    if locked {
-        ui.label(
-            RichText::new("Unlock the editor to adjust tempo or bars.")
-                .weak()
-                .small(),
-        );
-    } else if into_song.is_none() {
-        ui.label(
-            RichText::new("Play this song to mark Bar starts here.")
-                .weak()
-                .small(),
-        );
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {
@@ -667,18 +616,35 @@ mod tests {
     #[test]
     fn scale_and_cursor_handle_zero_and_non_finite_totals() {
         let rect = egui::Rect::from_min_size(egui::pos2(10.0, 0.0), egui::vec2(200.0, 50.0));
-        let zero = Scale { rect, total: 0.0 };
+        let zero = Scale {
+            rect,
+            from: 0.0,
+            total: 0.0,
+        };
         assert_eq!(zero.x(5.0), 10.0);
         assert_eq!(zero.t(100.0), 0.0);
         let nan = Scale {
             rect,
+            from: 0.0,
             total: f64::NAN,
         };
         assert_eq!(nan.x(f64::NAN), 10.0);
         assert_eq!(nan.t(100.0), 0.0);
-        let normal = Scale { rect, total: 100.0 };
+        let normal = Scale {
+            rect,
+            from: 0.0,
+            total: 100.0,
+        };
         assert_eq!(normal.x(50.0), 110.0);
         assert!((normal.t(110.0) - 50.0).abs() < 1e-6);
+        // One song of many: the strip begins where the song does.
+        let second = Scale {
+            rect,
+            from: 40.0,
+            total: 20.0,
+        };
+        assert_eq!(second.x(50.0), 110.0);
+        assert!((second.t(110.0) - 50.0).abs() < 1e-6);
         assert_eq!(cursor_step(10.0, 60.0, -20.0), 0.0);
         assert_eq!(cursor_step(58.0, 60.0, 5.0), 60.0);
         assert_eq!(cursor_step(10.0, 0.0, 5.0), 0.0);
@@ -689,5 +655,37 @@ mod tests {
         assert_eq!(bar_color(0.8, Some(0.8)), crate::theme::SIGNAL);
         assert_eq!(bar_color(0.7, Some(0.3)), crate::theme::SIGNAL);
         assert_eq!(bar_color(0.5, Some(0.45)), crate::theme::MUTED);
+    }
+
+    #[test]
+    fn a_two_hour_mix_is_drawn_with_no_more_columns_than_there_is_room_for() {
+        let beat = SongBeat {
+            bpm: 120.0,
+            bars: (0..3600).map(|i| f64::from(i) * 2.0).collect(),
+            energy: (0..3600)
+                .map(|i| if i == 1000 { 1.0 } else { 0.3 })
+                .collect(),
+            ..SongBeat::default()
+        };
+        let segment = Segment {
+            track: 0,
+            start: 0.0,
+            end: 7200.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+        };
+        let scale = Scale {
+            rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 50.0)),
+            from: 0.0,
+            total: 7200.0,
+        };
+        let drawn = columns(&beat, &segment, &scale);
+        assert!(drawn.len() <= 300, "{}", drawn.len());
+        assert!(
+            drawn.iter().any(|c| c.energy == 1.0),
+            "the one loud bar is still seen"
+        );
+        let last = drawn.last().map_or(0.0, |c| c.x1);
+        assert!((last - 300.0).abs() < 1.0);
     }
 }

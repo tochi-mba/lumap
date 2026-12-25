@@ -553,3 +553,110 @@ fn camera_content_that_names_no_camera_shows_the_shows_camera_and_follows_it() {
         .open("no such camera (sources test)", &CaptureSettings::default())
         .is_err());
 }
+
+#[test]
+fn camera_content_that_names_no_camera_shows_the_one_with_the_main_role() {
+    let (chosen, main) = (
+        "chosen before the roles (sources test)",
+        "with the main role (sources test)",
+    );
+    let seen_by_main = [0, 0, 30, 255];
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid(chosen, 4, 2, [40, 0, 0, 255]),
+        FakeCamera::solid(main, 4, 2, seen_by_main),
+    ]));
+    let backend: Arc<dyn CameraBackend> = Arc::clone(&rig) as Arc<_>;
+    let mut show = show_with_camera("");
+    show.camera.device = chosen.into();
+    show.camera.views.push(lumap_core::project::CameraSlot {
+        id: "main".into(),
+        name: "Sofa".into(),
+        kind: lumap_core::project::CameraKind::Device {
+            device: main.into(),
+        },
+        role: lumap_core::project::CameraRole::Main,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    });
+    let (mut set, _) = SourceSet::open_with(&show, Path::new("."), &backend);
+    assert!(eventually(|| {
+        set.poll();
+        set.frame("cam")
+            .is_some_and(|f| f.pixel(0, 0) == seen_by_main)
+    }));
+    assert_eq!(rig.camera(0).opens(), 0, "a second answer was opened");
+}
+
+#[test]
+fn a_camera_that_ran_steadily_is_opened_again_at_once_and_one_that_keeps_dropping_waits() {
+    use super::{Reopener, STEADY};
+    let name = "camera that drops after a steady run (sources test)";
+    let camera = Arc::new(fake(name));
+    let backend = Arc::clone(&camera) as Arc<dyn CameraBackend>;
+    let start = Instant::now();
+    let mut r = Reopener::new(name, start);
+    // Polls at `at` until an attempt has been answered.
+    let answered = |r: &mut Reopener, at: Instant| {
+        r.poll(&backend, at);
+        assert!(r.opening(), "an attempt starts");
+        assert!(eventually(|| {
+            r.poll(&backend, at);
+            !r.opening()
+        }));
+    };
+    answered(&mut r, start);
+    assert!(r.running());
+    assert_eq!(camera.opens(), 1);
+    // Two quick drops in a row: the first is opened again at once, the second waits.
+    camera.fail("dropped");
+    answered(&mut r, start);
+    assert_eq!(camera.opens(), 2);
+    camera.fail("dropped");
+    r.poll(&backend, start);
+    assert!(!r.opening(), "the second quick drop waits");
+    assert_eq!(r.look_again(start), Some(FIRST_RETRY));
+    answered(&mut r, start + FIRST_RETRY);
+    assert_eq!(camera.opens(), 3);
+    // It runs steadily, then drops: opened again at once, the quick drops forgotten.
+    let later = start + FIRST_RETRY + STEADY;
+    r.poll(&backend, later);
+    assert!(r.running());
+    camera.fail("one blink after a long run");
+    answered(&mut r, later);
+    assert_eq!(camera.opens(), 4);
+    assert!(r.running());
+    // And the next quick drop after that is again opened at once, as the first of a run.
+    camera.fail("dropped");
+    answered(&mut r, later);
+    assert_eq!(camera.opens(), 5);
+}
+
+#[test]
+fn the_camera_hub_s_reopener_leaves_a_quiet_stream_to_the_hub() {
+    use super::{Reopener, QUIET};
+    let name = "hub camera that goes quiet (sources test)";
+    let camera = Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(|n| crate::Frame::solid(4, 2, [n as u8 + 1, 0, 0, 255])),
+    ));
+    let backend = Arc::clone(&camera) as Arc<dyn CameraBackend>;
+    let start = Instant::now();
+    let mut r = Reopener::new(name, start);
+    r.poll(&backend, start);
+    assert!(eventually(|| {
+        r.poll(&backend, start);
+        r.running()
+    }));
+    camera.advance();
+    let mut at = start;
+    while at < start + QUIET * 2 {
+        at += Duration::from_millis(500);
+        r.poll(&backend, at);
+    }
+    assert!(
+        r.running(),
+        "only a reopener that asks notices a quiet stream"
+    );
+    assert_eq!(camera.opens(), 1);
+}

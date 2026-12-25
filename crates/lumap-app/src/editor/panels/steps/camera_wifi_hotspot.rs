@@ -471,13 +471,15 @@ fn render_join_drawer(
 
         ui.horizontal_wrapped(|ui| {
             let lbl = ui.label("Wi-Fi password");
-            ui.add(
-                egui::TextEdit::singleline(&mut w.join_password)
-                    .password(!w.show_join_password)
-                    .desired_width(150.0)
-                    .hint_text("Password (or blank if saved)"),
-            )
-            .labelled_by(lbl.id);
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut w.join_password)
+                        .password(!w.show_join_password)
+                        .desired_width(150.0)
+                        .hint_text("Password (or blank if saved)"),
+                )
+                .labelled_by(lbl.id);
+            theme::secret(field);
             let eye_label = if w.show_join_password { "Hide" } else { "Show" };
             let eye_name = if w.show_join_password {
                 "Hide Wi-Fi password"
@@ -666,6 +668,11 @@ fn render_probe_success(
                         username: None,
                     }
                 };
+                crate::editor::panels::steps::smart_home_calls::camera_typed(
+                    ui.ctx(),
+                    editor,
+                    &kind,
+                );
                 camera_slots::add_slot_for_role(editor, &name, kind, w.probe_role);
                 w.probe_report = None;
                 w.probe_preview_tex = None;

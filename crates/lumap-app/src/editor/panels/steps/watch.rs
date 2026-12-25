@@ -9,10 +9,9 @@
 use super::super::super::Editor;
 use super::super::PanelState;
 use eframe::egui::{self, RichText, Stroke};
-use lumap_core::cammap::CamKey;
 use lumap_core::geom::Vec2;
-use lumap_core::midimap::MidiMode;
-use lumap_core::project::Zone;
+use lumap_core::project::{LooksAt, Zone};
+use lumap_session::hand_point::meant;
 use lumap_session::plain_words::address;
 
 /// The Camera card.
@@ -28,6 +27,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .small(),
     );
     picture(ui, editor, state, &zones);
+    super::try_hand::for_signs(ui, editor, state);
     let readings = state
         .seen
         .as_ref()
@@ -79,6 +79,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     editor.edit(move |p| {
                         p.camera.zones.retain(|q| q.id != id);
                         p.camera.map.forget_zone(&id);
+                        p.forget_id(lumap_core::project::IdKind::Zone, &id);
                     });
                 }
             });
@@ -98,7 +99,9 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     if let Some(seen) = &state.seen {
         if !seen.gestures.is_empty() {
             crate::theme::section_header(ui, "Gestures");
-            for g in &seen.gestures {
+            let camera = &editor.project.camera;
+            let faces_person = camera.looks_at(&camera.main_camera()) != LooksAt::Wall;
+            for g in meant(&seen.gestures, faces_person) {
                 ui.horizontal(|ui| {
                     ui.label(g.gesture.label());
                     ui.add(
@@ -122,7 +125,6 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     "/cue/go",
                     "/show/blackout",
                     "/ambient/on",
-                    "/record/toggle",
                     "/lightbar/brightness",
                 ] {
                     ui.selectable_value(&mut state.cam_address, addr.to_string(), address(addr));
@@ -141,41 +143,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     .on_hover_text("Any OSC address, such as /cue/go");
             });
         });
-    ui.horizontal(|ui| {
-        for (what, mode) in [
-            ("Learn as fader", MidiMode::Fader),
-            ("Learn as button", MidiMode::Button),
-            ("Learn as switch", MidiMode::Switch),
-        ] {
-            if ui
-                .button(what)
-                .on_hover_text("Then move in a zone, or make a gesture: from then on it does what is chosen above")
-                .clicked()
-            {
-                editor.cam_learn = Some((state.cam_address.trim().to_string(), mode));
-            }
-        }
-    });
-    if let Some((target, _)) = editor.cam_learn.clone() {
-        ui.horizontal(|ui| {
-            crate::theme::pill(ui, "learning", true);
-            ui.label(format!(
-                "move in a zone or make a gesture for {}",
-                address(&target)
-            ));
-            if ui.button("Cancel camera learn").clicked() {
-                editor.cam_learn = None;
-            }
-        });
-    }
+    super::camera_learn::buttons(ui, editor, state.cam_address.trim());
+    super::camera_learn::teaching(ui, editor, state.try_hand.news.as_ref());
     let mappings = editor.project.camera.map.mappings.clone();
     for m in mappings {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} → {}", m.key.label(), address(&m.address))).small());
-            let what = match &m.key {
-                CamKey::Zone { zone } => zone.clone(),
-                CamKey::Gesture { gesture } => gesture.label().to_string(),
-            };
+            let what = super::camera_learn::name(&m.key);
             ui.push_id(("cam-forget", &m.key, &m.address), |ui| {
                 let forget_btn = ui
                     .small_button("Forget")
@@ -196,6 +170,28 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 }
             });
         });
+    }
+}
+
+/// The zones' outlines and names over the camera's picture in `rect`.
+fn draw_zones(ui: &egui::Ui, rect: egui::Rect, zones: &[Zone]) {
+    let to_screen =
+        |p: &Vec2| rect.min + egui::vec2(p.x as f32 * rect.width(), p.y as f32 * rect.height());
+    for z in zones {
+        let pts: Vec<egui::Pos2> = z.points.iter().map(to_screen).collect();
+        if let Some(first) = pts.first() {
+            ui.painter().text(
+                *first + egui::vec2(3.0, 2.0),
+                egui::Align2::LEFT_TOP,
+                &z.id,
+                egui::FontId::proportional(11.0),
+                crate::theme::SIGNAL,
+            );
+        }
+        ui.painter().add(egui::Shape::closed_line(
+            pts,
+            Stroke::new(2.0, crate::theme::SIGNAL),
+        ));
     }
 }
 
@@ -261,29 +257,17 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         egui::Color32::WHITE,
     );
-    let to_screen = |p: Vec2| egui::pos2(rect.min.x + p.x as f32 * w, rect.min.y + p.y as f32 * h);
+    if let Some(seen) = &state.seen {
+        let marks = state.try_hand.marks(seen, false, editor.hands.wiping);
+        super::hand_marks::paint_hands(&ui.painter_at(rect), rect, seen, &marks);
+    }
     let to_norm = |p: egui::Pos2| {
         Vec2::new(
             f64::from(((p.x - rect.min.x) / w).clamp(0.0, 1.0)),
             f64::from(((p.y - rect.min.y) / h).clamp(0.0, 1.0)),
         )
     };
-    for z in zones {
-        let pts: Vec<egui::Pos2> = z.points.iter().map(|p| to_screen(*p)).collect();
-        ui.painter().add(egui::Shape::closed_line(
-            pts.clone(),
-            Stroke::new(2.0, crate::theme::SIGNAL),
-        ));
-        if let Some(first) = pts.first() {
-            ui.painter().text(
-                *first + egui::vec2(3.0, 2.0),
-                egui::Align2::LEFT_TOP,
-                &z.id,
-                egui::FontId::proportional(11.0),
-                crate::theme::SIGNAL,
-            );
-        }
-    }
+    draw_zones(ui, rect, zones);
     if response.drag_started() {
         state.zone_drag = response.interact_pointer_pos();
     }

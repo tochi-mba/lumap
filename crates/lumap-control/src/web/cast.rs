@@ -26,6 +26,42 @@ fn next_cast_id() -> String {
     format!("cast-{}", NEXT_CAST_ID.fetch_add(1, Ordering::Relaxed))
 }
 
+/// Ids tried before [`create_fresh`] gives up.
+const FRESH_TRIES: usize = 10_000;
+
+/// Opens a file in `dir` that was not there before, named `{id}-{name}` with the first id
+/// from `next_id` whose file does not exist yet, and returns that id, its path and the file.
+///
+/// The ids count from one in every lumap process, and the upload folders are shared by them
+/// all and kept between runs (a kept cast lives on there). Creating with truncation would cut
+/// another upload's file short while it is still being written, or empty a cast a saved show
+/// still uses; the file that came out held the head of one and zeros where the rest belonged.
+/// So a name already taken is skipped, never opened, and a failed upload only ever removes the
+/// file it made itself.
+pub(super) fn create_fresh(
+    dir: &std::path::Path,
+    name: &str,
+    mut next_id: impl FnMut() -> String,
+) -> std::io::Result<(String, PathBuf, std::fs::File)> {
+    for _ in 0..FRESH_TRIES {
+        let id = next_id();
+        let path = dir.join(format!("{id}-{name}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => return Ok((id, path, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "every upload name tried is taken",
+    ))
+}
+
 /// Role check for cast & upload endpoints (`Full` and `Room` only; `Guest`, `Show`, `Game` refused).
 #[must_use]
 pub const fn role_may_cast(role: RemoteRole) -> bool {
@@ -58,8 +94,12 @@ pub enum CastRouteAction {
         /// Identifier of the temporary cast entry to keep.
         cast_id: String,
     },
-    /// Undo the most recent cast placement (5 s Undo toast).
-    UndoCast,
+    /// Take one cast off its wall again (*Take it off again*, offered for 5 seconds): that one
+    /// and nothing else, whatever was changed since.
+    UndoCast {
+        /// The id the door gave the cast when it was sent.
+        cast_id: String,
+    },
     /// Replace or update Surface Drop / Cast Rules.
     UpdateRules {
         /// Sanitised updated rules configuration.
@@ -128,28 +168,53 @@ pub fn handle_cast_json_route(
         }
         ("POST", "/api/cast/rules") => parse_rules_update(body, current_rules),
         ("POST", "/api/cast") => parse_cast_submit(body),
-        ("POST", "/api/cast/pin") => match serde_json::from_str::<CastIdBody>(body) {
-            Ok(b) if !b.cast_id.trim().is_empty() => (
-                reply(200, r#"{"ok":true}"#.into()),
-                Some(CastRouteAction::PinCast {
-                    cast_id: b.cast_id.trim().to_string(),
-                }),
-            ),
-            Ok(_) => (
-                reply(400, r#"{"error":"cast_id is required"}"#.into()),
-                None,
-            ),
-            Err(e) => (
-                reply(400, format!("{{\"error\":{:?}}}", e.to_string())),
-                None,
-            ),
-        },
-        ("POST", "/api/cast/undo") => (
-            reply(200, r#"{"ok":true}"#.into()),
-            Some(CastRouteAction::UndoCast),
-        ),
+        ("POST", "/api/cast/pin" | "/api/cast/undo") => {
+            match serde_json::from_str::<CastIdBody>(if body.trim().is_empty() {
+                "{}"
+            } else {
+                body
+            }) {
+                Ok(b) if !b.cast_id.trim().is_empty() => {
+                    let cast_id = b.cast_id.trim().to_string();
+                    let action = if path == "/api/cast/pin" {
+                        CastRouteAction::PinCast { cast_id }
+                    } else {
+                        CastRouteAction::UndoCast { cast_id }
+                    };
+                    (reply(200, r#"{"ok":true}"#.into()), Some(action))
+                }
+                Ok(_) => (
+                    reply(400, r#"{"error":"cast_id is required"}"#.into()),
+                    None,
+                ),
+                Err(e) => (
+                    reply(400, format!("{{\"error\":{:?}}}", e.to_string())),
+                    None,
+                ),
+            }
+        }
         _ => (reply(404, r#"{"error":"unknown cast route"}"#.into()), None),
     }
+}
+
+/// The folder phone uploads are written to. A cast of an image or a film may only name a file
+/// that is in it (see [`upload_path_for_id`]); the session checks again before opening one.
+#[must_use]
+pub fn cast_upload_dir() -> PathBuf {
+    std::env::temp_dir().join("lumap-cast-uploads")
+}
+
+/// The path of the upload named `id` (the file name the upload door gave it), or `None` when
+/// `id` is not a bare file name: a phone names an upload, never a place on the disk.
+#[must_use]
+pub fn upload_path_for_id(id: &str) -> Option<PathBuf> {
+    let id = id.trim();
+    let bare = !id.is_empty()
+        && id != "."
+        && id != ".."
+        && !id.contains(['/', '\\', ':'])
+        && !id.chars().any(char::is_control);
+    bare.then(|| cast_upload_dir().join(id))
 }
 
 fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) {
@@ -209,7 +274,11 @@ fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) 
             }
             t
         }
-        CastKind::Image | CastKind::Video | CastKind::AmbientPreset => {
+        CastKind::Image | CastKind::Video => match upload_path_for_id(&b.payload) {
+            Some(path) => path.to_string_lossy().into_owned(),
+            None => return err(400, "Name an upload by its id."),
+        },
+        CastKind::AmbientPreset => {
             let t = b.payload.trim().to_string();
             if t.is_empty() {
                 return err(400, "Cast payload cannot be empty.");
@@ -376,12 +445,11 @@ pub fn handle_cast_upload_stream(
             Err(resp) => return (resp, None),
         };
     let (kind, _mime, safe_name) = validated;
-    let cast_id = next_cast_id();
-    let dest = match stream_upload_file(&cast_id, &safe_name, kind, size, &head[..head_len], reader)
-    {
-        Ok(p) => p,
-        Err((status, msg)) => return err(fail(status, &msg)),
-    };
+    let (cast_id, dest) =
+        match stream_upload_file(&safe_name, kind, size, &head[..head_len], reader) {
+            Ok(named) => named,
+            Err((status, msg)) => return err(fail(status, &msg)),
+        };
     (
         ParsedWebRequest {
             status: 200,
@@ -419,25 +487,25 @@ fn read_prefix(reader: &mut dyn Read, buf: &mut [u8]) -> std::io::Result<usize> 
     Ok(filled)
 }
 
+/// Streams the upload into a file of its own ([`create_fresh`]) and returns its cast id and
+/// path, or the status and reason it was refused (nothing is kept then).
 fn stream_upload_file(
-    cast_id: &str,
     safe_name: &str,
     kind: CastKind,
     declared: usize,
     head: &[u8],
     reader: &mut dyn Read,
-) -> Result<PathBuf, (u16, String)> {
+) -> Result<(String, PathBuf), (u16, String)> {
     let max_bytes = if kind == CastKind::Video {
         MAX_CAST_VIDEO_BYTES
     } else {
         MAX_CAST_IMAGE_BYTES
     };
-    let dir = std::env::temp_dir().join("lumap-cast-uploads");
+    let dir = cast_upload_dir();
     std::fs::create_dir_all(&dir)
         .map_err(|e| (500, format!("Could not prepare upload dir: {e}")))?;
     let clean = sanitize_upload_filename(safe_name);
-    let dest = dir.join(format!("{cast_id}-{clean}"));
-    let mut file = std::fs::File::create(&dest)
+    let (cast_id, dest, mut file) = create_fresh(&dir, &clean, next_cast_id)
         .map_err(|e| (500, format!("Could not open upload file: {e}")))?;
     if file.write_all(head).is_err() {
         let _ = std::fs::remove_file(&dest);
@@ -462,7 +530,12 @@ fn stream_upload_file(
             }
         }
     }
-    Ok(dest)
+    // A sender cut off part way (a stall past the idle deadline) ends the body early.
+    if total < declared {
+        let _ = std::fs::remove_file(&dest);
+        return Err((400, "Incomplete media upload.".into()));
+    }
+    Ok((cast_id, dest))
 }
 
 fn pct_decode(raw: &str) -> String {
@@ -505,6 +578,61 @@ pub fn cast_rules_ui_schema() -> serde_json::Value {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cast_of_an_image_or_film_names_an_upload_never_a_path() {
+        let state = super::super::RemoteState::default();
+        for payload in [
+            r"\\192.168.1.77\share\a.png",
+            "C:/Users/owner/Pictures/private.jpg",
+            "/home/owner/private.jpg",
+            "../../etc/passwd",
+            "..",
+        ] {
+            for kind in ["image", "video"] {
+                let body = serde_json::json!({"kind": kind, "surface": "wall", "payload": payload})
+                    .to_string();
+                let res =
+                    RemoteRole::Room.parse_request_from(None, "POST", "/api/cast", &body, &state);
+                assert_eq!(res.status, 400, "{kind} {payload}: {}", res.body);
+                assert!(res.commands.is_empty(), "{kind} {payload}");
+            }
+        }
+        let body = r#"{"kind":"image","surface":"wall","payload":"cast-7-pic.png"}"#;
+        let res = RemoteRole::Room.parse_request_from(None, "POST", "/api/cast", body, &state);
+        assert_eq!(res.status, 200, "{}", res.body);
+        let expected = cast_upload_dir().join("cast-7-pic.png");
+        assert!(matches!(
+            res.commands.as_slice(),
+            [super::super::RemoteCommand::Cast(CastRouteAction::CastItem { payload, .. })]
+                if std::path::Path::new(payload) == expected
+        ));
+    }
+
+    #[test]
+    fn taking_a_cast_off_again_names_the_cast() {
+        let state = super::super::RemoteState::default();
+        let ask = |role: RemoteRole, body: &str| {
+            role.parse_request_from(None, "POST", "/api/cast/undo", body, &state)
+        };
+        for body in ["", "{}", r#"{"cast_id":"  "}"#] {
+            let res = ask(RemoteRole::Room, body);
+            assert_eq!(res.status, 400, "{body:?}: which one is not said");
+            assert!(res.commands.is_empty());
+        }
+        let named = ask(RemoteRole::Room, r#"{"cast_id":"cast-7"}"#);
+        assert_eq!(
+            named.commands,
+            [super::super::RemoteCommand::Cast(
+                CastRouteAction::UndoCast {
+                    cast_id: "cast-7".into()
+                }
+            )]
+        );
+        for role in [RemoteRole::Guest, RemoteRole::Show, RemoteRole::Game] {
+            assert_eq!(ask(role, r#"{"cast_id":"cast-7"}"#).status, 403, "{role:?}");
+        }
+    }
 
     #[test]
     fn guest_role_is_forbidden_from_casting_and_uploading() {
@@ -605,5 +733,28 @@ mod tests {
             panic!("expected CastItem")
         };
         let _ = std::fs::remove_file(payload);
+    }
+
+    /// Another lumap counts its uploads from one too, and a cast kept from an earlier run
+    /// stays in the folder: a new upload skips a name that is taken and never cuts that file.
+    #[test]
+    fn an_upload_never_overwrites_a_file_that_is_already_there() {
+        let dir = std::env::temp_dir().join(format!("lumap-fresh-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cast-1-wall.png"), b"kept from before").unwrap();
+        let mut ids = ["cast-1", "cast-1", "cast-2"].into_iter();
+        let (id, path, mut file) =
+            create_fresh(&dir, "wall.png", || ids.next().unwrap().to_string()).unwrap();
+        assert_eq!(id, "cast-2");
+        assert_eq!(path, dir.join("cast-2-wall.png"));
+        file.write_all(b"new").unwrap();
+        drop(file);
+        assert_eq!(
+            std::fs::read(dir.join("cast-1-wall.png")).unwrap(),
+            b"kept from before"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

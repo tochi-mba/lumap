@@ -82,3 +82,38 @@ fn kittest_wall_buttons_crud_add_test_and_remove() {
     assert!(editor.undo());
     assert_eq!(editor.wall_buttons_config().buttons.len(), 1);
 }
+
+#[test]
+fn the_missing_surface_is_refused_in_a_live_show_and_the_button_says_why() {
+    use crate::editor::panels::missing::{take, Press, Step, IN_SHOW};
+    use egui_kittest::kittest::NodeT;
+    const ADD: &str = "Add a surface, to use wall controls";
+    for live in [false, true] {
+        let mut project = demo_project();
+        project.surfaces.clear();
+        let mut editor = Editor::new(project, None);
+        editor.show_mode = live;
+        let mut themed = false;
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(460.0, 300.0))
+            .build_ui(move |ui| {
+                if !themed {
+                    theme::apply(ui.ctx());
+                    themed = true;
+                }
+                section(ui, &mut editor);
+            });
+        h.run();
+        let add = h.get_by_label(ADD);
+        assert_eq!(add.accesskit_node().is_disabled(), live);
+        let says = add.accesskit_node().description().unwrap_or_default();
+        assert_eq!(says.contains(IN_SHOW), live, "{says}");
+        add.click();
+        h.run();
+        let asked = Press::Do {
+            step: Step::AddSurface,
+            wants: Vec::new(),
+        };
+        assert_eq!(take(&h.ctx), (!live).then_some(asked));
+    }
+}

@@ -63,7 +63,7 @@ pub fn front(nav: &Nav, version: &str) -> String {
     main.push_str(&search_box(path));
     let _ = writeln!(
         main,
-        "      <p class=\"docs-version\">These docs describe lumap {version}, the newest release: <a href=\"docs/{}.html\">what's new in it</a>. An older lumap has the docs for its own version in the docs folder beside it.</p>",
+        "      <p class=\"docs-version\">These docs describe lumap {version}: <a href=\"docs/{}.html\">what's new in it</a>. An older lumap has the docs for its own version in the docs folder beside it.</p>",
         version::whats_new(version).trim_end_matches(".md"),
     );
     main.push_str("    </section>\n    <div class=\"docs-cards\">\n");
