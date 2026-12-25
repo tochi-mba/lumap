@@ -519,8 +519,8 @@ or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a
 <p>Every message and what to do about it: <a href="../rig/action-camera.html#if-it-does-not-work">If it does not work</a>.</p>
 <h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering <a class="heading-link" href="#a-midi-controller-is-not-listed-or-stops-answering" aria-label="Link to: A MIDI controller is not listed or stops answering"><span aria-hidden="true">#</span></a></h3>
-<p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>X is no
-longer connected. Plug it in again: lumap connects it by itself.</em></p>
+<p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>Controller
+unplugged</em> (and then <em>Controller back</em> when plugged in again).</p>
 <ol>
 <li>Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
 <strong>Refresh MIDI ports</strong>.</li>
@@ -540,7 +540,9 @@ program took the port.
 <li>Messages from another computer need <strong>Accept messages from other devices on this network</strong>
 ticked, and Windows <a class="term" data-term="firewall" href="../interactive/phone-remote.html">Firewall</a> must let lumap receive on that port.</li>
 <li>The card counts what arrives (<em>Listening on port 9000: 3 messages received</em>). If the count
-does not move, the messages are not reaching lumap.</li>
+does not move, the messages are not reaching lumap. If a message is mistyped or refused, the
+status bar shows the count and the last refusal, and the sender gets <code>/lumap/error</code> with the
+same sentence.</li>
 </ol>
 <p>See <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>.</p>
 <h3 id="the-phone-remotes-page-will-not-open">The phone remote's page will not open <a class="heading-link" href="#the-phone-remotes-page-will-not-open" aria-label="Link to: The phone remote's page will not open"><span aria-hidden="true">#</span></a></h3>

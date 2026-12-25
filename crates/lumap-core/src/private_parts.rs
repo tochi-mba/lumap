@@ -88,8 +88,7 @@ fn scrub_bare_numbers(text: &str) -> String {
             || ((ch == '-' || ch == '+') && chars.get(i + 1).is_some_and(char::is_ascii_digit));
         if starts_num {
             while i < chars.len()
-                && (chars[i].is_ascii_alphanumeric()
-                    || matches!(chars[i], '.' | '_' | '-' | '+'))
+                && (chars[i].is_ascii_alphanumeric() || matches!(chars[i], '.' | '_' | '-' | '+'))
             {
                 i += 1;
             }
@@ -97,7 +96,10 @@ fn scrub_bare_numbers(text: &str) -> String {
                 out.push(' ');
             }
             // Trim trailing space when nothing follows or punctuation comes next.
-            if chars.get(i).is_none_or(|c| matches!(c, ',' | ')' | ':' | '.')) {
+            if chars
+                .get(i)
+                .is_none_or(|c| matches!(c, ',' | ')' | ':' | '.'))
+            {
                 while out.ends_with(' ') {
                     out.pop();
                 }
@@ -444,11 +446,19 @@ safety_sources = ["Smoke alarm", "Messages"]
         let broken = "schema_version = 2\nsecret = \"SUPER-SECRET\n";
         let err = toml::from_str::<toml::Table>(broken).unwrap_err();
         let said = toml_error_words(broken, &err);
-        assert!(said.contains("line 2") && !said.contains("SUPER-SECRET"), "{said}");
+        assert!(
+            said.contains("line 2") && !said.contains("SUPER-SECRET"),
+            "{said}"
+        );
 
         let bad_show = "schema_version = 2\nname = \"s\"\n\n[[smart_home.targets]]\nid = \"ha\"\nname = \"Home\"\nurl = \"http://homeassistant.local:8123\"\nbearer_token = 987654321\n";
-        let err = Project::from_toml_repaired(bad_show).unwrap_err().to_string();
-        assert!(!err.contains("987654321") && err.contains("integer"), "{err}");
+        let err = Project::from_toml_repaired(bad_show)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            !err.contains("987654321") && err.contains("integer"),
+            "{err}"
+        );
 
         let overflow = "foo = 99999999999999999999999999999\n";
         let err = toml::from_str::<toml::Table>(overflow).unwrap_err();

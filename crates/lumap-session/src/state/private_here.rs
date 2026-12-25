@@ -760,7 +760,9 @@ impl Editor {
     }
 
     /// Persisted phone remote, notify-only, and MCP keys on this computer, if any.
-    pub(super) fn saved_remote_keys(&self) -> Option<lumap_control::web::auth::PersistedRemoteKeys> {
+    pub(super) fn saved_remote_keys(
+        &self,
+    ) -> Option<lumap_control::web::auth::PersistedRemoteKeys> {
         self.here.remote_keys()
     }
 

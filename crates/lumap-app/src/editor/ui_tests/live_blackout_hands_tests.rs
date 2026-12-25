@@ -21,7 +21,11 @@ use lumap_core::project::{demo_project, Project, DEFAULT_GO_GUARD};
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
 use lumap_vision::gestures::GestureReading;
 
-fn press_key(h: &mut egui_kittest::Harness<'static, crate::editor::LumapApp>, key: Key, repeat: bool) {
+fn press_key(
+    h: &mut egui_kittest::Harness<'static, crate::editor::LumapApp>,
+    key: Key,
+    repeat: bool,
+) {
     let ev = egui::Event::Key {
         key,
         physical_key: None,
@@ -59,7 +63,9 @@ fn blackout_works_over_help_and_confirm_and_shows_words_in_show_mode() {
     assert!(h.state().editor.project.blackout);
     assert!(h.state().panels.help, "Help stays open under blackout");
     assert!(h.query_by_label("BLACKOUT").is_some());
-    assert!(h.query_by_label("Press B to bring the light back").is_some());
+    assert!(h
+        .query_by_label("Press B to bring the light back")
+        .is_some());
     h.input_mut().events.push(egui::Event::Key {
         key: Key::B,
         physical_key: None,
@@ -201,7 +207,10 @@ fn blackout_holders_and_fader_coercion_protect_person_blackout_and_teaching() {
     a.camera_events(&seen_gesture(Gesture::Fist, 0.45));
     assert!(a.editor.project.blackout, "0.45 dip keeps blackout on");
     a.camera_events(&seen_gesture(Gesture::Fist, 0.0));
-    assert!(!a.editor.project.blackout, "release while teaching lifts blackout");
+    assert!(
+        !a.editor.project.blackout,
+        "release while teaching lifts blackout"
+    );
     a.editor.cam_learn = None;
 
     // Person presses B: sign/zone and camera stop never lift it.
@@ -229,7 +238,11 @@ fn blackout_holders_and_fader_coercion_protect_person_blackout_and_teaching() {
         ParamValue::Bool(false)
     );
     assert_eq!(
-        map.translate(&MidiEvent { key: cc, value: 100 })[0].value,
+        map.translate(&MidiEvent {
+            key: cc,
+            value: 100
+        })[0]
+            .value,
         ParamValue::Bool(true)
     );
 }

@@ -119,7 +119,13 @@ fn a_guest_stream_whose_token_passed_just_before_partys_over_ends_too() {
             "the token is dead for every other request"
         );
 
-        let guard = batch7_routes::stream_phone_guard(&Arc::new(RemoteAuth::following(store.party_count())), &store, None, role, party_at);
+        let guard = batch7_routes::stream_phone_guard(
+            &Arc::new(RemoteAuth::following(store.party_count())),
+            &store,
+            None,
+            role,
+            party_at,
+        );
         let hub = Hub::new();
         let mut out = Vec::new();
         stream::run_stream_guarded(

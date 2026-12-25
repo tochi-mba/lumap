@@ -118,11 +118,9 @@ pub fn reconnect_with(
     }
     let was_gone = state.midi_gone.as_deref() == Some(name.as_str());
     state.midi_gone = None;
-    if was_gone {
-        if open_port(editor, &name).is_ok() {
-            editor.set_midi_notice(Some("Controller back".into()));
-            editor.status = format!("Controller back: {name}");
-        }
+    if was_gone && open_port(editor, &name).is_ok() {
+        editor.set_midi_notice(Some("Controller back".into()));
+        editor.status = format!("Controller back: {name}");
     }
 }
 
@@ -292,7 +290,8 @@ fn ports(
             crate::theme::SIGNAL
         };
         let label = ui.label(RichText::new(notice).small().color(color));
-        label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, notice.to_string()));
+        label
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, notice.to_string()));
     }
     if let Some(error) = &editor.midi_error {
         ui.label(

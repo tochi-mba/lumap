@@ -151,16 +151,14 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
     assert!(!good.body.contains("<script"));
     assert!(!good.body.contains("<style"));
     assert!(good.body.contains("method=\"POST\"") && good.body.contains("Do it"));
-    assert!(act.is_none(), "GET /go/<id> must never trigger the shortcut");
+    assert!(
+        act.is_none(),
+        "GET /go/<id> must never trigger the shortcut"
+    );
 
     // POST /go/<id> triggers the shortcut.
-    let (post, post_act) = handle_shortcut_public_route(
-        "POST",
-        "/go/bedtime",
-        &[],
-        "k=nfc-secret-xyz",
-        &shortcuts,
-    );
+    let (post, post_act) =
+        handle_shortcut_public_route("POST", "/go/bedtime", &[], "k=nfc-secret-xyz", &shortcuts);
     assert_eq!(post.status, 200);
     assert!(post.body.contains("Done:"));
     assert_eq!(

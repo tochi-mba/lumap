@@ -45,8 +45,8 @@ Blackout and transport messages (`/show/blackout`, `/cue/go`, `/cue/<id>/go`, `/
 Repeated fader updates to the same address collapse to the newest value.
 
 If a message is mistyped or refused, the status bar (and the live screen's status line, never the
-projector) shows how many were refused and the last one in words. Click it to open the list. The
-sender receives `/lumap/error` with the same sentence.
+projector) shows how many were refused and the last one in words. Click it to open the list (and
+**Clear list** empties it). The sender receives `/lumap/error` with the same sentence.
 
 lumap remembers the port. **Stop listening** closes it, and it stays closed until you start it again.
 

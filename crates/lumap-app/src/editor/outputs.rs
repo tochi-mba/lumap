@@ -619,11 +619,7 @@ pub fn show_output_windows(
                 ) {
                     child_escape = true;
                 }
-                if super::shortcuts::consume_key_no_repeat(
-                    i,
-                    egui::Modifiers::NONE,
-                    egui::Key::B,
-                ) {
+                if super::shortcuts::consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B) {
                     child_blackout = true;
                 }
                 if let Some(game) = editor.builtin_game_kind() {

@@ -75,6 +75,7 @@ impl Editor {
         ok
     }
 
+    #[allow(clippy::too_many_lines)]
     fn dispatch_control(
         &mut self,
         segs: &[&str],
@@ -100,13 +101,14 @@ impl Editor {
             },
             ["cue", id, "go"] => released || self.cue_go_id(id, now),
             ["paint", id, "clear"] => self.wipe_paint(&[(*id).to_string()]),
-            ["camera", "hands"] => match patch.value.as_bool() {
-                Some(on) => self.set_hands_enabled(on, now),
-                None => {
+            ["camera", "hands"] => {
+                if let Some(on) = patch.value.as_bool() {
+                    self.set_hands_enabled(on, now)
+                } else {
                     self.status = "expected a yes-or-no value for /camera/hands".into();
                     false
                 }
-            },
+            }
             ["record", verb] => self.record_control(verb, &patch.value),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
@@ -419,11 +421,8 @@ impl Editor {
             return Ok(());
         }
         let saved_keys = self.saved_remote_keys();
-        let mut server = RemoteServer::bind_with_phones_and_keys(
-            port,
-            self.phone_store(),
-            saved_keys.as_ref(),
-        )?;
+        let mut server =
+            RemoteServer::bind_with_phones_and_keys(port, self.phone_store(), saved_keys.as_ref())?;
         let current_keys = server.persisted_keys();
         if saved_keys.as_ref() != Some(&current_keys) {
             self.save_remote_keys(current_keys);
@@ -439,7 +438,10 @@ impl Editor {
 
     /// Ends `role`'s current phone remote link, rotating its token, dropping open streams for
     /// that role, and persisting the updated keys on this computer.
-    pub fn rotate_remote_role(&mut self, role: lumap_control::web::RemoteRole) -> Result<(), String> {
+    pub fn rotate_remote_role(
+        &mut self,
+        role: lumap_control::web::RemoteRole,
+    ) -> Result<(), String> {
         let keys = {
             let server = self
                 .remote
@@ -450,7 +452,10 @@ impl Editor {
         };
         self.save_remote_keys(keys);
         self.remote_dirty = true;
-        self.status = format!("Ended the {} link. Phones using it were signed out.", role.label());
+        self.status = format!(
+            "Ended the {} link. Phones using it were signed out.",
+            role.label()
+        );
         Ok(())
     }
 

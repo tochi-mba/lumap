@@ -826,7 +826,7 @@ mod tests {
         e.start_ephemeral_remote();
         let health = other_health(&e);
         assert_eq!(health[0].text, "Remote: on");
-        let tok = e.remote.as_ref().unwrap().token().to_string();
+        let tok = e.remote.as_ref().unwrap().token().clone();
         assert!(!health[0].more.contains(&tok));
         assert!(!health[0].more.contains("?token="));
     }

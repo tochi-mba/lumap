@@ -813,7 +813,7 @@ mod tests {
         // `batch7_routes::resolve_caller`, tested in `web/phones_owner_tests.rs`.
         let auth = RemoteAuth::new();
         let guest = auth.token_for(RemoteRole::Guest);
-        let full = auth.token().to_string();
+        let full = auth.token().clone();
         assert_eq!(auth.query_role("/api/state"), None);
         assert_eq!(
             auth.query_role(&format!("/?role=show&token={guest}")),

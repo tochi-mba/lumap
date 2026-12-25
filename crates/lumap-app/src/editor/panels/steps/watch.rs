@@ -30,7 +30,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     super::try_hand::for_signs(ui, editor, state);
     let mut allow_hand_blackout = editor.project.camera.hand_signs_may_blackout;
     if ui
-        .checkbox(&mut allow_hand_blackout, "A hand sign may black the wall out")
+        .checkbox(
+            &mut allow_hand_blackout,
+            "A hand sign may black the wall out",
+        )
         .on_hover_text(
             "Off by default so a passing hand never darkens a show by mistake. Zones are not \
              affected.",

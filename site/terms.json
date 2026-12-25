@@ -476,5 +476,15 @@
 "wi-fi-camera":["Wi-Fi camera","A camera with no cable to this computer: one that makes its own Wi-Fi network, or one with an address on your network."],
 "proof-sheet":["Proof sheet","Steps through your cues, waits out fades, photographs the wall through the camera, and scores every surface worst-first against what was meant with one-click fixes."],
 "it-looks-wrong":["It looks wrong","Checks what is stopping the picture without a camera, or lets you pick what you see from six small drawings with one-click fixes."],
-"keep-audio-and-video-locked-wait-on-buffer":["Keep audio and video locked (wait on buffer)","Show sync mode that keeps soundtrack audio, cues, and surface videos locked together within 20 ms, with a 2 s pre-roll barrier and two-way buffer hold (or live DJ mode to keep audio running)."]
+"keep-audio-and-video-locked-wait-on-buffer":["Keep audio and video locked (wait on buffer)","Show sync mode that keeps soundtrack audio, cues, and surface videos locked together within 20 ms, with a 2 s pre-roll barrier and two-way buffer hold (or live DJ mode to keep audio running)."],
+"beam-dimming":["Beam dimming","A second camera turns a projector's light off where somebody stands in the beam. It is a comfort, not a safety device, and asks you to press I understand once before turning on."],
+"hands-off":["Hands off","A live-show switch (H) that stops camera hand signs from acting until you turn them back on."],
+"controller-unplugged":["Controller unplugged","The MIDI card notice when a connected controller disappears and when lumap reconnects it automatically."],
+"copy-notify-key":["Copy notify key","Copies the local notification key stored in computer settings so another program can trigger an automation safely."],
+"end-link":["End link","Rotates a phone remote role link's token and immediately signs out phones that joined through that link."],
+"clear-list":["Clear list","Clears the list of refused OSC messages shown from the status bar."],
+"press-b-to-bring-the-light-back":["Press B to bring the light back","The reminder shown while Blackout is active so you know how to restore the wall."],
+"do-it":["Do it","The confirmation button on a one-tap shortcut page (`/go/<id>`), which never triggers simply by opening or reloading the link."],
+"bearer":["Bearer","The `Authorization: Bearer <token>` header used by companion SDK clients when talking to lumap."],
+"hand-signs-on-or-off":["Hand signs on or off","Descriptions of OSC settings in the generated reference table (/camera/hands, /game/keep_game_focus, /game/tilt)."]
 }

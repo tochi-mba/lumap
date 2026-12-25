@@ -70,7 +70,9 @@ pub(super) fn end_link_button(
     actions: Option<&mut crate::editor::panels::Actions>,
 ) {
     let ask_id = egui::Id::unique("lumap-end-link-role").with(role.slug());
-    let mut asking = ui.ctx().data(|d| d.get_temp::<bool>(ask_id).unwrap_or(false));
+    let mut asking = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(ask_id).unwrap_or(false));
     if ui
         .button("End this link")
         .on_hover_text("Make this role's old links stop working at once. Asks first.")

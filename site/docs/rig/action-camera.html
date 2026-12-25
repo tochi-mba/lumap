@@ -337,9 +337,13 @@ only yours. Without it, lumap has the password until it closes.</p>
 Keychain on a Mac, the Secret Service on Linux. It is never in the show, a settings file, a log
 or the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>. <code>this-computer.toml</code> in the settings folder lists only the addresses that
 have one. The camera's address and the username are in the show.</li>
-<li><strong>Type it in its own box, not in the address.</strong> lumap takes a password out of an address only where
-it knows it: before the <code>@</code>, and after <code>password=</code>, <code>passwd=</code>, <code>pwd=</code> or <code>pass=</code> behind a <kbd>?</kbd>.
-Anywhere else it is saved in the show with the address, for everyone you give the show to.</li>
+<li><strong>Type it in its own box, not in the address.</strong> lumap takes a password out of an address before
+saving when it recognises it: before the <code>@</code>, in common query names (<code>password</code>, <code>passwd</code>, <code>pwd</code>,
+<code>pass</code>, <code>pw</code>, <code>p</code>, <code>loginpas</code>, <code>userpassword</code>, <code>passcode</code>, <code>token</code>, <code>apikey</code>, <code>api_key</code>, <code>key</code>,
+<code>secret</code>, <code>auth</code>, <code>pin</code>), and in path segments such as <code>/user=...&amp;password=...</code> or
+<code>/path;password=...</code>. It puts the password back from memory or the password store when opening the
+camera. If an address still looks as if it holds a login elsewhere, the form warns that the
+address is saved in the show.</li>
 <li><strong>Where it is sent:</strong> to the one address it was typed for (<code>rtsp</code> or <code>http</code>, the computer and
 the port), and only after somebody here
 <a href="camera.html#a-camera-at-an-address-waits-for-your-yes">said yes to that address</a>. Cameras at the

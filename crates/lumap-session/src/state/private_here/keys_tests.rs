@@ -35,8 +35,14 @@ fn shortcut_keys_and_hook_secrets_stay_out_of_show_files_and_persist_here() {
 
     // Saved show file contains neither the shortcut key nor the webhook secret.
     let saved = e.project.to_toml().unwrap();
-    assert!(!saved.contains(&sc.secret_token), "shortcut key leaked into show");
-    assert!(!saved.contains(&hook_secret), "webhook secret leaked into show");
+    assert!(
+        !saved.contains(&sc.secret_token),
+        "shortcut key leaked into show"
+    );
+    assert!(
+        !saved.contains(&hook_secret),
+        "webhook secret leaked into show"
+    );
     std::fs::write(&show_path, &saved).unwrap();
 
     // Newer-file guard does not mistake an older show's shortcut key for an unknown field.
@@ -54,7 +60,9 @@ fn shortcut_keys_and_hook_secrets_stay_out_of_show_files_and_persist_here() {
     let mut reopened = Editor::new(Project::from_toml(&saved).unwrap(), Some(show_path));
     reopened.use_this_computer_in(dir.path());
     assert_eq!(reopened.room_shortcuts()[0].secret_token, sc.secret_token);
-    assert!(read_room_shortcuts(&reopened.project)[0].secret_token.is_empty());
+    assert!(read_room_shortcuts(&reopened.project)[0]
+        .secret_token
+        .is_empty());
     let mut proj = reopened.project.clone();
     reopened.apply_local_shortcut_and_hook_keys(&mut proj);
     assert_eq!(

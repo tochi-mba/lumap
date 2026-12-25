@@ -311,7 +311,10 @@ mod tests {
         );
 
         let js_path = dir.path().join("lumap_companion.mjs");
-        let js_url = format!("file:///{}", js_path.display().to_string().replace('\\', "/"));
+        let js_url = format!(
+            "file:///{}",
+            js_path.display().to_string().replace('\\', "/")
+        );
         let js_no_tok = format!(
             "import {{ CompanionClient }} from '{js_url}';\n\
              const noTok = new CompanionClient('{base}');\n\

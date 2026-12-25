@@ -642,8 +642,7 @@ pub(super) fn cookie_for_index_request(
         .cloned()
         .collect();
     if !cookie_only.is_empty() {
-        let (has_role, has_phone, _) =
-            resolve_caller_at(auth, phones, &cookie_only, "/", now);
+        let (has_role, has_phone, _) = resolve_caller_at(auth, phones, &cookie_only, "/", now);
         if let Some(current) = has_role {
             let current_rank = auth::role_rank(current);
             let offered_rank = auth::role_rank(offered);

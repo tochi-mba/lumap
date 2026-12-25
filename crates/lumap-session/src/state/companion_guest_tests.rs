@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used, clippy::float_cmp)]
+
 use super::super::Editor;
 use lumap_control::web::{RemoteCommand, RemoteRole, RemoteState};
 use lumap_core::companion::rights::{
@@ -39,7 +41,8 @@ fn guest_tell_refuses_every_change_quiet_focus_sound_move_and_speech() {
     ];
     for phrase in forbidden {
         let mut e = guest_room();
-        e.companion.tell.quiet_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
+        e.companion.tell.quiet_until =
+            Some(std::time::Instant::now() + std::time::Duration::from_mins(10));
         e.companion.tell.focus_mode = true;
         e.project.ambient.sound = false;
         let level_before = e.project.ambient.level;
@@ -55,7 +58,10 @@ fn guest_tell_refuses_every_change_quiet_focus_sound_move_and_speech() {
             err.contains("Guests can ask questions"),
             "unexpected reason for {phrase}: {err}"
         );
-        assert!((e.project.ambient.level - level_before).abs() < 1e-9, "{phrase}");
+        assert!(
+            (e.project.ambient.level - level_before).abs() < 1e-9,
+            "{phrase}"
+        );
         assert_eq!(e.project.ambient.pieces.len(), pieces_before, "{phrase}");
         assert_eq!(e.companion.position, pos_before, "{phrase}");
         assert!(e.companion.tell.quiet_until.is_some(), "{phrase}");

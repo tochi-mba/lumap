@@ -319,7 +319,10 @@ mod tests {
         write_room_shortcuts(&mut proj, std::slice::from_ref(&item));
 
         let saved = proj.to_toml().unwrap();
-        assert!(!saved.contains("0123456789abcdef"), "secret must not be saved");
+        assert!(
+            !saved.contains("0123456789abcdef"),
+            "secret must not be saved"
+        );
         assert!(!format!("{item:?}").contains("0123456789abcdef"));
         let loaded = Project::from_toml(&saved).unwrap();
         assert_eq!(loaded.schema_version, ver);

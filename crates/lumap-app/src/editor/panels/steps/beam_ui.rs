@@ -12,12 +12,7 @@ pub const COMFORT_NOTICE: &str = "This is a comfort, not a safety device. Do not
 
 /// The switch for `slot` and, while it is on, one line per projector. Nothing for a camera of
 /// another role: only a second view is scanned with, and dimming needs its scan.
-pub fn beam_row(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    slot: &CameraSlot,
-) {
+pub fn beam_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, slot: &CameraSlot) {
     if slot.role != CameraRole::SecondView {
         return;
     }

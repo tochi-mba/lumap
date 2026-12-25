@@ -223,11 +223,15 @@ pub struct UrlCredentials {
 
 impl std::fmt::Debug for UrlCredentials {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("UrlCredentials")
+        f.debug_struct("url_credentials")
             .field("username", &self.username)
             .field(
                 "password",
-                &if self.password.is_empty() { "" } else { PLACEHOLDER },
+                &if self.password.is_empty() {
+                    ""
+                } else {
+                    PLACEHOLDER
+                },
             )
             .finish()
     }
@@ -456,9 +460,11 @@ pub fn looks_like_login_in_url(url: &str) -> bool {
             return false;
         }
         let l = k.to_ascii_lowercase();
-        ["pass", "auth", "cred", "tok", "sig", "key", "secret", "login", "pwd"]
-            .iter()
-            .any(|needle| l.contains(needle))
+        [
+            "pass", "auth", "cred", "tok", "sig", "key", "secret", "login", "pwd",
+        ]
+        .iter()
+        .any(|needle| l.contains(needle))
     };
     let mut hit = false;
     let _ = rewrite_path_kv(path, |k, v| {

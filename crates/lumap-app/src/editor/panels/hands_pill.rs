@@ -52,7 +52,12 @@ fn paint_hand_icon(painter: &egui::Painter, rect: egui::Rect, on: bool) {
         crate::theme::MUTED
     };
     let stroke = Stroke::new(1.3, color);
-    let p = |x: f32, y: f32| pos2(rect.left() + x * rect.width(), rect.top() + y * rect.height());
+    let p = |x: f32, y: f32| {
+        pos2(
+            rect.left() + x * rect.width(),
+            rect.top() + y * rect.height(),
+        )
+    };
     // Palm.
     painter.rect_stroke(
         egui::Rect::from_min_max(p(0.28, 0.45), p(0.76, 0.90)),

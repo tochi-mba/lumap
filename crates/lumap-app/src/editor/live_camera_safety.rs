@@ -90,7 +90,8 @@ impl LumapApp {
                 mappings: vec![m.clone()],
             };
             for patch in single.patches(&previous, events, pressed) {
-                let addr = patch.address.to_string(); let addr = addr.as_str();
+                let addr = patch.address.to_string();
+                let addr = addr.as_str();
                 if is_gesture && starts_a_recording(addr) {
                     self.editor.warn_hand_sign_record_once();
                     continue;
@@ -140,7 +141,8 @@ impl LumapApp {
             };
             for patch in single.patches(&previous, &nothing, &[]) {
                 if matches!(m.key, CamKey::Gesture { .. }) {
-                    let addr = patch.address.to_string(); let addr = addr.as_str();
+                    let addr = patch.address.to_string();
+                    let addr = addr.as_str();
                     if starts_a_recording(addr)
                         || (is_camera_hands(addr) && patch.value.as_bool() == Some(true))
                     {

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::sync_tests::{bearer, http, local, show};
 use super::*;
 
@@ -20,7 +22,9 @@ fn full_cookie_survives_guest_qr_link_and_notify_token_only_opens_notify() {
     );
     assert_eq!(st, 200);
     assert!(
-        !head.to_ascii_lowercase().contains("set-cookie: lumap_session="),
+        !head
+            .to_ascii_lowercase()
+            .contains("set-cookie: lumap_session="),
         "Full cookie must not be overwritten by Guest QR: {head}"
     );
 
@@ -34,7 +38,10 @@ fn full_cookie_survives_guest_qr_link_and_notify_token_only_opens_notify() {
     );
     assert_eq!(st_ok, 200);
     assert_eq!(http(addr, "GET", "/api/state", &bearer(&notify), "").0, 401);
-    assert_eq!(http(addr, "POST", "/api/cue/go", &bearer(&notify), "{}").0, 401);
+    assert_eq!(
+        http(addr, "POST", "/api/cue/go", &bearer(&notify), "{}").0,
+        401
+    );
 
     // Guest cannot cover every screen.
     assert_eq!(
@@ -53,16 +60,13 @@ fn full_cookie_survives_guest_qr_link_and_notify_token_only_opens_notify() {
     let new_guest = server.try_rotate_role(RemoteRole::Guest).unwrap();
     assert_ne!(new_guest, guest);
     assert_eq!(http(addr, "GET", "/api/state", &bearer(&guest), "").0, 401);
-    assert_eq!(http(addr, "GET", "/api/state", &bearer(&new_guest), "").0, 200);
+    assert_eq!(
+        http(addr, "GET", "/api/state", &bearer(&new_guest), "").0,
+        200
+    );
 
     // Inbound hook secret in ?secret= query string is ignored (no secret passed).
-    let (st_hook, _, _) = http(
-        addr,
-        "POST",
-        "/api/hook/bell?secret=QUERY-SECRET",
-        "",
-        "{}",
-    );
+    let (st_hook, _, _) = http(addr, "POST", "/api/hook/bell?secret=QUERY-SECRET", "", "{}");
     assert_eq!(st_hook, 202);
     let cmd = server
         .drain()

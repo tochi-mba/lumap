@@ -361,10 +361,9 @@ asks first; its vision and its surface policy it never does. Undo is the only of
 asks first.</p>
 <p><strong>One gate.</strong> <code>Editor::companion_verdict</code> (<code>state/companion_rights.rs</code>) is the only place the
 groups become a decision, and every road calls it: it refuses <code>Never</code> with &quot;The companion is never
-allowed to ...&quot;, refuses <code>AsksFirst</code> from a guest's phone, holds <code>AsksFirst</code> for a yes, and gives
-each guest one change every 20 seconds (<code>GuestCooldown</code>, keyed by the remembered phone; guests on a
-link no phone was paired with share one, and a seat code never names a guest; the list forgets a
-guest once their 20 seconds are over). A bus dispatch as <code>Actor::Companion</code> goes through it
+allowed to ...&quot;, refuses every action and sound from a guest's phone (guests may only ask
+read-only questions and read written answers, limited to 6 a minute per phone and 20 a minute per
+guest link across re-joins via <code>GuestQuestionLimiter</code>), and holds <code>AsksFirst</code> for a yes. A bus dispatch as <code>Actor::Companion</code> goes through it
 (<code>check_companion_dispatch_rights</code>; <code>dispatch_approved</code> is the yes, and the guest's phone id rides
 in <code>batch_id</code>). Nothing waits: a refusal or a question is said at once.</p>
 <p><strong>A yes that works.</strong> Many <code>AsksFirst</code> commands are lumap's own controls (<code>AuthScope::LocalUi</code>),
@@ -389,7 +388,7 @@ selection is the owner's, and the companion has no use for it). The test
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Rights and Undo tonight"><table class="api-table">
 <thead><tr><th scope="col">Road</th><th scope="col">Who asked</th><th scope="col">How it reaches the gate</th></tr></thead>
 <tbody>
-<tr><td>Offline phrase (<code>tell_companion_as</code>)</td><td>typed in lumap: <code>owner</code>; spoken: <code>voice</code>; a phone: from its link</td><td><code>local_intent_right</code>; a question or <em>stop</em> is not a guest's change, and a guest's <em>stop</em> only hushes the companion (the owner's Claude run and its queue go on); what the phrases cannot do goes to Claude or an outside AI, never for a guest, who gets the offline answer</td></tr>
+<tr><td>Offline phrase (<code>tell_companion_as</code>)</td><td>typed in lumap: <code>owner</code>; spoken: <code>voice</code>; a phone: from its link</td><td><code>local_intent_right</code>; a guest may only ask read-only questions (<code>WhatTimeIsIt</code>, <code>WhatCanYouDo</code>) for a written reply (no sound, no room change, no ending quiet or focus), and anything else is refused with a plain sentence; guest messages are marked <code>&quot;A guest says: ...&quot;</code> in the event feed and never reach Claude or an outside AI</td></tr>
 <tr><td>Claude answering the companion</td><td>whoever sent the message (<code>CompanionRun::asker</code>)</td><td>every tool call is tried and run on the bus as <code>Actor::Companion(asker)</code>; <code>Never</code> is refused before any card, and a step skips its card only when the table, weighed with <code>companion_right_context</code> (a light on a person, the sound level), says <code>DoesIt</code>; only a step whose card the owner approved runs with <code>dispatch_approved</code>, any other meets the gate as it is</td></tr>
 <tr><td>Paired owner or room phone, guest phone (<code>/api/companion/*</code>, <code>/api/companion/tell</code>, <code>/api/companion/ambient</code>)</td><td><code>RemoteRole::asked</code> wraps the request in <code>RemoteCommand::Asked</code> with <code>companion_asker_for</code> and the remembered phone's id (never a seat code)</td><td>move, mood, card and on or off go through the bus; the rest, ambient changes included, through the gate with <code>companion_command_right</code></td></tr>
 <tr><td>Outside AI: <a class="term" data-term="mcp" href="mcp.html">MCP</a>, or the HTTP companion <a class="term" data-term="api" href="../interactive/co-pilot.html">API</a> with the full or room token and no paired phone</td><td><code>outside_ai</code> (<code>Asked</code> with <code>outside_ai</code>, or a bare companion request)</td><td>the same gate as a phone, but it may never say yes (nor answer a Co-Pilot card, <code>POST /remote/assistant/approve</code>), and a refused companion setting says the owner changes it in lumap; <code>/api/companion/ambient</code> changes are <code>DoesIt</code> and kept for tonight</td></tr>
@@ -408,9 +407,15 @@ waiting question, and a new or opened show starts with none. A phone message tha
 sent it is a guest's, and a Co-Pilot queue that lost track of its senders treats each message as a
 guest's. The owner's own clicks, keys, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> and the show and studio MCP profiles are not the
 companion and do not pass the gate.</p>
-<p>A guest phone's companion message that mentions saving, deleting, the scan, the camera, keys,
-files, rights, blackout, going live, the show or undo is also refused at the web boundary
-(<code>guest_phrase_permitted</code>).</p>
+<p>A guest phone may only ask read-only questions and read written answers; every command that
+changes the room, ends quiet or focus, or makes sound is refused at the companion gate with a
+plain reason (<code>Err(why)</code>, never <code>done</code>).</p>
+<p><strong>Live camera view and helper clocks.</strong> For <code>GET /api/companion/view.png</code> in <code>live_camera</code> mode,
+a wake-word utterance from an ear helper (<code>LUMAP_STT_CMD</code> or <code>lumap-ears</code>) opens the 30-second
+camera window only when the current helper sent an <code>open</code> event with a finite <code>at_s</code>, the <code>final</code>
+event carries a finite <code>start_s</code>, and the mapped span lies within <code>[opened_at, now]</code>. Anything
+else is treated as untimed and cannot open the camera view. The push-to-talk button still works as
+before. A program's alert (<code>mood: &quot;alert&quot;</code>) never opens the 6-second microphone follow-up window.</p>
 <p><strong>Undo tonight.</strong> Each companion change, from a Claude run or an offline phrase, is kept in
 <code>bus.tonight</code> with its evening (<code>lumap_core::undo::evening_key</code>, which rolls over at 06:00 local
 time), the time, who asked and a sentence. <code>Editor::undo_what_companion_did_tonight</code> reverses the
@@ -426,8 +431,8 @@ touch the wrong value: the show is undone back to just after it.</p>
 <p>Click <strong>Export Companion SDK…</strong> in the studio's Connect AI tab, under <em>Developers</em>, (or <code>{&quot;do&quot;: &quot;companion&quot;, &quot;export_sdk&quot;: &quot;&lt;dir&gt;&quot;}</code>) to write:</p>
 <ul>
 <li><code>companion_protocol.json</code> (schema + current room <code>safe_spots</code> + <code>dead_zones</code>)</li>
-<li><code>lumap_companion.py</code> (zero-dependency <code>CompanionClient</code>)</li>
-<li><code>lumap_companion.mjs</code> (zero-dependency ES module <code>CompanionClient</code>)</li>
+<li><code>lumap_companion.py</code> (zero-dependency <code>CompanionClient</code>; sends <code>Authorization: Bearer</code> from <code>token</code> or <code>LUMAP_TOKEN</code>)</li>
+<li><code>lumap_companion.mjs</code> (zero-dependency ES module <code>CompanionClient</code>; sends <code>Authorization: Bearer</code> from <code>token</code> or <code>LUMAP_TOKEN</code> and throws on non-OK <a class="term" data-term="http" href="lab.html">HTTP</a> status)</li>
 <li><code>README.md</code></li>
 <li><code>mcp_tools.json</code> (each <a class="term" data-term="mcp" href="mcp.html">MCP</a> tool of the <code>companion</code> profile with its input schema, and the endpoint)</li>
 <li><code>avatar_rig_examples.json</code> (a sprite-sheet and a layered rig to post to <code>avatar_rig</code>)</li>

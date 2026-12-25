@@ -346,7 +346,7 @@ fn request(e: &Editor, token: &str, method: &str, path: &str, body: &str) -> (u1
 
 /// `GET /api/companion/view.png` with the full link's token.
 fn view_png_status(e: &Editor) -> u16 {
-    let token = e.remote.as_ref().unwrap().token().to_string();
+    let token = e.remote.as_ref().unwrap().token().clone();
     request(e, &token, "GET", "/api/companion/view.png", "").0
 }
 
@@ -466,7 +466,7 @@ fn mcp_gives_a_picture(e: &Editor) -> bool {
 fn the_camera_picture_waits_for_a_persons_ask_and_goes_again_after_30_seconds() {
     use std::time::{Duration, Instant};
     let mut e = camera_view_on();
-    let token = e.remote.as_ref().unwrap().token().to_string();
+    let token = e.remote.as_ref().unwrap().token().clone();
     let start = Instant::now();
 
     // A program that polls the picture and reads the events, with nobody asking anything.
@@ -581,6 +581,7 @@ fn only_words_a_known_person_sent_to_an_outside_ai_open_the_camera_view() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn helper_timestamps_without_open_clock_or_valid_start_never_open_camera_view() {
     use crate::state::companion_mic::{CompanionMicHub, FakeMicStt};
     use lumap_control::web::RemoteCommand;

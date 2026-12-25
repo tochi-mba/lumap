@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 /// The hands' part of the [`Editor`].
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Hands {
     /// True while the person has switched following hands off. Mirrored to `project.camera.hands_off`
     /// via [`Editor::set_hands_enabled`].

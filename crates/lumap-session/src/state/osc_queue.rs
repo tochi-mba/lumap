@@ -28,12 +28,7 @@ pub struct OscQueued {
 pub fn is_priority_address(address: &str) -> bool {
     if matches!(
         address,
-        "/show/blackout"
-            | "/cue/go"
-            | "/cue/back"
-            | "/cue/stop"
-            | "/cue/pause"
-            | "/cue/resume"
+        "/show/blackout" | "/cue/go" | "/cue/back" | "/cue/stop" | "/cue/pause" | "/cue/resume"
     ) {
         return true;
     }
@@ -174,7 +169,11 @@ impl Editor {
     /// Most recent OSC refusal sentence, if any.
     #[must_use]
     pub fn osc_refused_last(&self) -> Option<&str> {
-        self.bus.osc_waiting.refused_recent.back().map(String::as_str)
+        self.bus
+            .osc_waiting
+            .refused_recent
+            .back()
+            .map(String::as_str)
     }
 
     /// Recent OSC refusal sentences, oldest first (capped at [`OSC_REFUSED_MAX`]).

@@ -62,7 +62,11 @@ impl BlackoutHolders {
                 }
             }
         }
-        if self.disarm_gestures_on_return && events.iter().any(|e| matches!(e.key, CamKey::Gesture { .. })) {
+        if self.disarm_gestures_on_return
+            && events
+                .iter()
+                .any(|e| matches!(e.key, CamKey::Gesture { .. }))
+        {
             self.disarm_gestures_on_return = false;
             for e in events {
                 if matches!(e.key, CamKey::Gesture { .. })
@@ -161,8 +165,7 @@ impl BlackoutHolders {
     /// should be lifted. A person-pressed Blackout is never lifted. Marks keys to be disarmed on
     /// return so a hand still up when the camera resumes cannot re-trigger Blackout.
     pub fn on_camera_stop(&mut self, blackout: bool, blackout_epoch: u64) -> bool {
-        let should_lift =
-            !self.holders.is_empty() && blackout && self.seen_epoch == blackout_epoch;
+        let should_lift = !self.holders.is_empty() && blackout && self.seen_epoch == blackout_epoch;
         self.holders.clear();
         self.disarm_on_return = true;
         should_lift
@@ -229,7 +232,10 @@ mod tests {
         let mut h = BlackoutHolders::default();
         let keys = vec![fist(0.0).key, palm(0.0).key];
 
-        assert_eq!(h.update(&keys, &[fist(0.9), palm(0.0)], false, 0), Some(true));
+        assert_eq!(
+            h.update(&keys, &[fist(0.9), palm(0.0)], false, 0),
+            Some(true)
+        );
         h.note_epoch(1);
         // Open palm joins while fist drops to 0.45 (still above RELEASE_AT = 0.35).
         assert_eq!(h.update(&keys, &[fist(0.45), palm(0.9)], true, 1), None);
@@ -238,7 +244,10 @@ mod tests {
         // Palm drops to 0.40 -> still above 0.35 -> stays dark.
         assert_eq!(h.update(&keys, &[fist(0.0), palm(0.40)], true, 1), None);
         // Palm truly lets go -> lifts blackout.
-        assert_eq!(h.update(&keys, &[fist(0.0), palm(0.30)], true, 1), Some(false));
+        assert_eq!(
+            h.update(&keys, &[fist(0.0), palm(0.30)], true, 1),
+            Some(false)
+        );
     }
 
     #[test]
@@ -260,7 +269,10 @@ mod tests {
 
         assert_eq!(h.update(&keys, &[zone("door", 0.8)], false, 0), Some(true));
         h.note_epoch(1);
-        assert_eq!(h.release_while_teaching(&[zone("door", 0.45)], true, 1), None);
+        assert_eq!(
+            h.release_while_teaching(&[zone("door", 0.45)], true, 1),
+            None
+        );
         assert_eq!(
             h.release_while_teaching(&[zone("door", 0.2)], true, 1),
             Some(false)

@@ -774,8 +774,7 @@ impl Settings {
     /// Loads from a specific file, as it is (nothing is moved on or written).
     pub fn load_from(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        toml::from_str(&text)
-            .map_err(|e| lumap_core::private_parts::toml_error_words(&text, &e))
+        toml::from_str(&text).map_err(|e| lumap_core::private_parts::toml_error_words(&text, &e))
     }
 
     /// Saves to the default location. Errors are logged, never fatal.

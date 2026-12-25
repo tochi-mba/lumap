@@ -730,6 +730,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn guest_phones_get_first_group_only_and_wait_twenty_seconds_each() {
         use lumap_core::companion::CompanionMood;
         let mood_cmd = Command::CompanionMood {
@@ -741,11 +742,26 @@ mod tests {
         assert!(!RemoteRole::Guest.permits_companion_command(&mood_cmd));
         assert!(!RemoteRole::Guest.permits_companion_command(&stop_cmd));
         assert!(!RemoteRole::Guest.permits_companion_command(&scan_cmd));
-        assert_eq!(RemoteRole::Guest.companion_access(), CompanionLinkAccess::AnswerOnly);
-        assert_eq!(RemoteRole::Full.companion_access(), CompanionLinkAccess::AskAndAct);
-        assert_eq!(RemoteRole::Room.companion_access(), CompanionLinkAccess::AskAndAct);
-        assert_eq!(RemoteRole::Show.companion_access(), CompanionLinkAccess::Refused);
-        assert_eq!(RemoteRole::Game.companion_access(), CompanionLinkAccess::Refused);
+        assert_eq!(
+            RemoteRole::Guest.companion_access(),
+            CompanionLinkAccess::AnswerOnly
+        );
+        assert_eq!(
+            RemoteRole::Full.companion_access(),
+            CompanionLinkAccess::AskAndAct
+        );
+        assert_eq!(
+            RemoteRole::Room.companion_access(),
+            CompanionLinkAccess::AskAndAct
+        );
+        assert_eq!(
+            RemoteRole::Show.companion_access(),
+            CompanionLinkAccess::Refused
+        );
+        assert_eq!(
+            RemoteRole::Game.companion_access(),
+            CompanionLinkAccess::Refused
+        );
         // Every Command is refused to Guest (guests are answer-only).
         for cmd in lumap_core::command::command_examples() {
             assert!(
@@ -761,9 +777,7 @@ mod tests {
 
         // Guest tells are passed through so the session returns a plain-word Err(why)
         // for anything that changes the room or makes sound (never silently accepted).
-        assert!(RemoteRole::Guest.permits(&RemoteCommand::CompanionTell(
-            "what time is it".into()
-        )));
+        assert!(RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("what time is it".into())));
         assert!(RemoteRole::Guest.permits(&RemoteCommand::CompanionTell(
             "put a globe on the shelf".into()
         )));
@@ -807,7 +821,7 @@ mod tests {
             );
         }
 
-        let mut gate = GuestChangeGate::default();
+        let mut gate = GuestChangeGate;
         assert!(gate
             .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 100.0)
             .is_err());
@@ -818,12 +832,23 @@ mod tests {
         // /api/keyboard targeting the companion wraps sender identity just like /api/companion/tell.
         let state = super::super::RemoteState::default();
         let kb = r#"{"target_kind":"companion","text":"yes"}"#;
-        let unpaired = RemoteRole::Room.parse_request_from(None, "POST", "/api/keyboard", kb, &state);
+        let unpaired =
+            RemoteRole::Room.parse_request_from(None, "POST", "/api/keyboard", kb, &state);
         assert!(matches!(
             unpaired.commands.as_slice(),
-            [RemoteCommand::Asked { asker: CompanionAsker::OutsideAi, who: None, .. }]
+            [RemoteCommand::Asked {
+                asker: CompanionAsker::OutsideAi,
+                who: None,
+                ..
+            }]
         ));
-        let paired = RemoteRole::Room.parse_request_from(Some("phone-r"), "POST", "/api/keyboard", kb, &state);
+        let paired = RemoteRole::Room.parse_request_from(
+            Some("phone-r"),
+            "POST",
+            "/api/keyboard",
+            kb,
+            &state,
+        );
         assert!(matches!(
             paired.commands.as_slice(),
             [RemoteCommand::Asked { asker: CompanionAsker::Phone, who: Some(w), .. }] if w == "phone-r"

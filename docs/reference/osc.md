@@ -23,6 +23,8 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/cue/pause` | Hold the show: fade, next cue, music | nothing, or 1; 0 is ignored | `/cue/pause 1` | no |
 | `/cue/resume` | Let a paused show run on | nothing, or 1; 0 is ignored | `/cue/resume 1` | no |
 | `/cue/seek` | Move the show and its music to this time | seconds | `/cue/seek 90` | no |
+| `/cue/active` | Only sent back: id of the active cue, or empty when stopped | not answered | `/cue/active opening` | no |
+| `/cue/next` | Only sent back: id of the next cue, or empty at the end | not answered | `/cue/next verse` | no |
 
 ## /show
 
@@ -74,12 +76,20 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/grab` | Enable or disable room grab-and-snap movement | 0 or 1 | `/ambient/grab 1` | no |
 | `/ambient/active` | Only sent back: 1 while the scene is on the wall | not answered | `/ambient/active 1` | no |
 | `/ambient/enabled` | Comes on between shows by itself | 0 or 1 | `/ambient/enabled 1` | no |
+| `/ambient/part_cross_minutes` | Minutes a change between parts of the day fades over | 0 to 60 | `/ambient/part_cross_minutes 10` | no |
+| `/ambient/check_position` | Check whether a projector moved before showing the ambient scene | 0 or 1 | `/ambient/check_position 1` | no |
 | `/ambient/level` | Its brightness | 0 to 1 | `/ambient/level 0.6` | no |
 | `/ambient/sound` | Its sounds heard | 0 or 1 | `/ambient/sound 0` | no |
 | `/ambient/sound_level` | How loud its sounds are | 0 to 1 | `/ambient/sound_level 0.4` | no |
 | `/ambient/style_pack` | The style its pieces share, by name, or none | text | `/ambient/style_pack none` | no |
 | `/ambient/piece/<id>/opacity` | How solid one piece is | 0 to 1 | `/ambient/piece/moon/opacity 0.5` | no |
 | `/ambient/piece/<id>/visible` | One piece shown or hidden | 0 or 1 | `/ambient/piece/moon/visible 1` | no |
+| `/ambient/piece/<id>/backdrop` | Whether one piece is drawn behind the others | 0 or 1 | `/ambient/piece/moon/backdrop 0` | no |
+| `/ambient/piece/<id>/blend` | How one piece mixes with what is under it: normal, add, screen or multiply | text | `/ambient/piece/moon/blend screen` | no |
+| `/ambient/piece/<id>/style_pack` | Style one piece uses by name, or none | text | `/ambient/piece/moon/style_pack none` | no |
+| `/ambient/piece/<id>/layer/<lid>/opacity` | How solid one layer of a piece is | 0 to 1 | `/ambient/piece/moon/layer/glow/opacity 0.5` | no |
+| `/ambient/piece/<id>/layer/<lid>/visible` | One layer of a piece shown or hidden | 0 or 1 | `/ambient/piece/moon/layer/glow/visible 1` | no |
+| `/ambient/piece/<id>/layer/<lid>/blend` | How one layer of a piece mixes: normal, add, screen or multiply | text | `/ambient/piece/moon/layer/glow/blend add` | no |
 | `/ambient/presence/enabled` | The room notices whether somebody is there | 0 or 1 | `/ambient/presence/enabled 1` | no |
 | `/ambient/presence/rest_after_secs` | Seconds without anybody before the room rests | 1 to 86400 | `/ambient/presence/rest_after_secs 300` | no |
 | `/ambient/presence/dark_after_secs` | Seconds without anybody before the room goes dark | 2 to 86400 | `/ambient/presence/dark_after_secs 1800` | no |
@@ -135,6 +145,10 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/warmth` | How warm a light burns, in kelvin; lower is redder | 1800 to 6500 | `/source/lamplight/warmth 2200` | yes |
 | `/source/<id>/softness` | How gently a light fades | 0 to 1 | `/source/lamplight/softness 0.7` | yes |
 | `/source/<id>/match_controllers` | The controllers glow as this light does | 0 or 1 | `/source/lamplight/match_controllers 1` | no |
+| `/source/<id>/color/r` | Red channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/r 1` | no |
+| `/source/<id>/color/g` | Green channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/g 0.8` | no |
+| `/source/<id>/color/b` | Blue channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/b 0.5` | no |
+| `/source/<id>/color/a` | Alpha channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/a 1` | no |
 
 ## /paint
 
@@ -147,6 +161,12 @@ To copy the address of something on screen, right-click its slider and choose **
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
 | `/game/enabled` | Game Mode on | 0 or 1 | `/game/enabled 1` | no |
+| `/game/stream_vision` | Stream camera vision OSC events to the game | 0 or 1 | `/game/stream_vision 1` | no |
+| `/game/fallback_to_ambient` | Show the ambient scene when no game runs | 0 or 1 | `/game/fallback_to_ambient 1` | no |
+| `/game/keep_game_focus` | Keep keyboard focus on the game window | 0 or 1 | `/game/keep_game_focus 1` | no |
+| `/game/tilt` | Steer by tilting the controller | 0 or 1 | `/game/tilt 0` | no |
+| `/game/spout_sender` | Name of the Spout/Syphon sender Game Mode receives | text | `/game/spout_sender LumapGame` | no |
+| `/game/osc_port` | UDP port lumap sends Game Mode Vision OSC to | a number | `/game/osc_port 9001` | no |
 | `/game/difficulty` | How hard Room Breaker is: chill, normal or arcade | text | `/game/difficulty chill` | no |
 | `/game/deadzone` | Stick deadzone, in percent | 0 to 40 | `/game/deadzone 15` | no |
 | `/game/vibration` | Controllers may vibrate | 0 or 1 | `/game/vibration 1` | no |
@@ -184,6 +204,22 @@ To copy the address of something on screen, right-click its slider and choose **
 |---|---|---|---|---|
 | `/lumap/stage/audio/sfx_at` | Play a game sound from a point on a surface; lumap answers the game with `/lumap/stage/audio/mix` | text: sound, surface, u, v (0 to 1), then volume and pitch if you like | `/lumap/stage/audio/sfx_at "brick wall 0.5 0.5"` | no |
 | `/lumap/stage/audio/emitter_pos` | Say where a sound of the game is in the room; lumap answers the game with its mix | text: id, x, y, z, then radius if you like | `/lumap/stage/audio/emitter_pos "engine 1.0 0.5 2.0"` | no |
+| `/lumap/follower/pin` | Pin all follower screens onto their current wall, or unpin them | 0 or 1 | `/lumap/follower/pin 1` | no |
+| `/lumap/follower/<id>/pin` | Pin one follower screen onto its current wall, or unpin it | 0 or 1; nothing toggles | `/lumap/follower/reading/pin 1` | no |
+| `/lumap/follower/zone` | Switch the follower screens to a zone's layout, or leave it | a zone's name; empty or 0 leaves | `/lumap/follower/zone "desk"` | no |
+| `/lumap/error` | Only sent back to the sender: why an OSC message was refused | not answered | `/lumap/error "unknown"` | no |
+
+## /camera
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/camera/hands` | Hand signs on or off | 0 or 1 | `/camera/hands 1` | no |
+
+## /screens
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/screens/cover` | Cover every computer screen on the wall (1 covers; 0 is refused over OSC) | 1 | `/screens/cover 1` | no |
 
 ## /notify
 

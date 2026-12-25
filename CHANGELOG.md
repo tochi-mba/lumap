@@ -283,6 +283,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Blackout now always takes effect immediately, ignores key repeat when `B` is held down, and stays owned by the person who pressed it even while a camera hand sign is active.
+- A blackout held by a hand sign releases cleanly if the hand lets go while teaching a new sign, a blackout pressed by a person is never ended by a hand sign, and teaching Blackout as a fader is refused (use a button or switch instead).
+- A **Hands off** switch on the live screen stops hand signs immediately during a show, and hand signs can never start a recording and can only trigger Blackout when explicitly ticked.
+- Beam dimming now uses the plain name **Beam dimming**: the first tick asks you to press **I understand** that it is a comfort and not a safety device, remembers your answer in computer settings, and keeps that sentence on the camera card.
+- Overlays drawn on top of a projector window (reveals, countdowns, flashes, and notices) now dim by the exact same share as the show itself without double-dimming.
+- Turning, mirroring, or changing a beam-dimming camera's view blocks the beam in the very same frame, even if the beam worker thread is slow, and restarted workers ignore frames taken before the view changed.
+- **Party now** keeps your show's beam-dimming camera and scan map active, starts at your open show's Master brightness and music volume, and warns in the question when no beam-dimming camera is configured.
+- OSC blackout and cue transport messages (`/show/blackout`, `/cue/go`, `/cue/<id>/go`, `/cue/back`, `/cue/stop`, `/cue/pause`, `/cue/resume`) now run in a priority queue ahead of fader floods and are never dropped; faders coalesce per address; refused or mistyped OSC messages are counted on the status bar and live screen (never the projector) and answered on `/lumap/error`; `/cue/active` and `/cue/next` are sent to OSC feedback on cue changes; missing OSC addresses were added to the table and verified by test.
+- MIDI reconnect now watches globally in every workspace (even with the MIDI card closed), remembers the wanted port across unplugs until explicitly disconnected, and reports **Controller unplugged** and **Controller back**.
 - A folder of numbered pictures plays in number order: `2.png` now comes before `10.png`. The *Photo frame* widget follows the same order. Shows you saved earlier change too, if their folder's numbers have no leading zeros.
 - When the room audio or the AI Companion's voice stops reaching the speakers, the status line says so by name, as it does for music. For these, the music and the ambient scene it also says, once, when the sound output will not open at all.
 - The setting *Let lumap set the camera for a scan* and the guide now give the same time for it: up to about a minute with each projector.
@@ -322,6 +331,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - While a file box is open the projectors keep drawing; asking for another says *Choose a file in the box* instead of opening a second.
 - The lab's type action finds a text field by the caption beside it, and answers an error when no field takes text there.
 - Changing the list of songs while a show plays in the editor no longer leaves the room silent until the next GO. A change that leaves the song you hear where it is keeps it playing; one that moves it goes on from the same moment of the show, and the status bar says so.
+
+### Security
+
+- Companion keyboard messages now carry who typed them, and an unwrapped link is treated as an outside AI that cannot approve pending questions.
+- A program's question to the AI Companion no longer opens the microphone, and overheard talk after an alert cannot open the camera.
+- Companion timing decisions coming from a helper process use the helper's own clock to prevent stale or skewed timing windows.
+- Guest links can no longer trigger AI Companion actions or approve owner-only questions, and the Python and Node companion SDK clients now send the Bearer token.
+- Opening a damaged show file no longer prints secrets in error output, and secrets (including shortcut tokens) stay in computer settings rather than in show files or the rules panel.
+- Camera passwords embedded inside camera URLs are stripped and handled separately, and remote links keep tighter origin and lifetime checks.
 
 ## [0.16.0] - 2026-12-17
 

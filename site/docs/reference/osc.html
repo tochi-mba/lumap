@@ -206,6 +206,8 @@
           <li class="level-2"><a href="#lightbar">/lightbar</a></li>
           <li class="level-2"><a href="#tool_stage">/tool_stage</a></li>
           <li class="level-2"><a href="#lumap">/lumap</a></li>
+          <li class="level-2"><a href="#camera">/camera</a></li>
+          <li class="level-2"><a href="#screens">/screens</a></li>
           <li class="level-2"><a href="#notify">/notify</a></li>
           <li class="level-2"><a href="#companion">/companion</a></li>
           <li class="level-2"><a href="#what-lumap-sends-back">What lumap sends back</a></li>
@@ -230,6 +232,8 @@
 <tr><td><code>/cue/pause</code></td><td>Hold the show: fade, next cue, music</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/pause 1</code></td><td>no</td></tr>
 <tr><td><code>/cue/resume</code></td><td>Let a paused show run on</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/resume 1</code></td><td>no</td></tr>
 <tr><td><code>/cue/seek</code></td><td>Move the show and its music to this time</td><td>seconds</td><td><code>/cue/seek 90</code></td><td>no</td></tr>
+<tr><td><code>/cue/active</code></td><td>Only sent back: id of the active cue, or empty when stopped</td><td>not answered</td><td><code>/cue/active opening</code></td><td>no</td></tr>
+<tr><td><code>/cue/next</code></td><td>Only sent back: id of the next cue, or empty at the end</td><td>not answered</td><td><code>/cue/next verse</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="show">/show <a class="heading-link" href="#show" aria-label="Link to: /show"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /show"><table class="api-table">
@@ -281,12 +285,20 @@
 <tr><td><code>/ambient/grab</code></td><td>Enable or disable room grab-and-snap movement</td><td>0 or 1</td><td><code>/ambient/grab 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/active</code></td><td>Only sent back: 1 while the scene is on the wall</td><td>not answered</td><td><code>/ambient/active 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/enabled</code></td><td>Comes on between shows by itself</td><td>0 or 1</td><td><code>/ambient/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/part_cross_minutes</code></td><td>Minutes a change between parts of the day fades over</td><td>0 to 60</td><td><code>/ambient/part_cross_minutes 10</code></td><td>no</td></tr>
+<tr><td><code>/ambient/check_position</code></td><td>Check whether a projector moved before showing the ambient scene</td><td>0 or 1</td><td><code>/ambient/check_position 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/level</code></td><td>Its brightness</td><td>0 to 1</td><td><code>/ambient/level 0.6</code></td><td>no</td></tr>
 <tr><td><code>/ambient/sound</code></td><td>Its sounds heard</td><td>0 or 1</td><td><code>/ambient/sound 0</code></td><td>no</td></tr>
 <tr><td><code>/ambient/sound_level</code></td><td>How loud its sounds are</td><td>0 to 1</td><td><code>/ambient/sound_level 0.4</code></td><td>no</td></tr>
 <tr><td><code>/ambient/style_pack</code></td><td>The style its pieces share, by name, or none</td><td>text</td><td><code>/ambient/style_pack none</code></td><td>no</td></tr>
 <tr><td><code>/ambient/piece/&lt;id&gt;/opacity</code></td><td>How solid one piece is</td><td>0 to 1</td><td><code>/ambient/piece/moon/opacity 0.5</code></td><td>no</td></tr>
 <tr><td><code>/ambient/piece/&lt;id&gt;/visible</code></td><td>One piece shown or hidden</td><td>0 or 1</td><td><code>/ambient/piece/moon/visible 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/backdrop</code></td><td>Whether one piece is drawn behind the others</td><td>0 or 1</td><td><code>/ambient/piece/moon/backdrop 0</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/blend</code></td><td>How one piece mixes with what is under it: normal, add, screen or multiply</td><td>text</td><td><code>/ambient/piece/moon/blend screen</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/style_pack</code></td><td>Style one piece uses by name, or none</td><td>text</td><td><code>/ambient/piece/moon/style_pack none</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/layer/&lt;lid&gt;/opacity</code></td><td>How solid one layer of a piece is</td><td>0 to 1</td><td><code>/ambient/piece/moon/layer/glow/opacity 0.5</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/layer/&lt;lid&gt;/visible</code></td><td>One layer of a piece shown or hidden</td><td>0 or 1</td><td><code>/ambient/piece/moon/layer/glow/visible 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/layer/&lt;lid&gt;/blend</code></td><td>How one layer of a piece mixes: normal, add, screen or multiply</td><td>text</td><td><code>/ambient/piece/moon/layer/glow/blend add</code></td><td>no</td></tr>
 <tr><td><code>/ambient/presence/enabled</code></td><td>The room notices whether somebody is there</td><td>0 or 1</td><td><code>/ambient/presence/enabled 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/presence/rest_after_secs</code></td><td>Seconds without anybody before the room rests</td><td>1 to 86400</td><td><code>/ambient/presence/rest_after_secs 300</code></td><td>no</td></tr>
 <tr><td><code>/ambient/presence/dark_after_secs</code></td><td>Seconds without anybody before the room goes dark</td><td>2 to 86400</td><td><code>/ambient/presence/dark_after_secs 1800</code></td><td>no</td></tr>
@@ -342,6 +354,10 @@
 <tr><td><code>/source/&lt;id&gt;/warmth</code></td><td>How warm a light burns, in kelvin; lower is redder</td><td>1800 to 6500</td><td><code>/source/lamplight/warmth 2200</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/softness</code></td><td>How gently a light fades</td><td>0 to 1</td><td><code>/source/lamplight/softness 0.7</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/match_controllers</code></td><td>The controllers glow as this light does</td><td>0 or 1</td><td><code>/source/lamplight/match_controllers 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/r</code></td><td>Red channel of a solid colour or <a class="term" data-term="generator" href="../design/media.html">generator</a></td><td>0 to 1</td><td><code>/source/lamplight/color/r 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/g</code></td><td>Green channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/g 0.8</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/b</code></td><td>Blue channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/b 0.5</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/a</code></td><td>Alpha channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/a 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="paint">/paint <a class="heading-link" href="#paint" aria-label="Link to: /paint"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /paint"><table class="api-table">
@@ -354,6 +370,12 @@
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
 <tr><td><code>/game/enabled</code></td><td><a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> on</td><td>0 or 1</td><td><code>/game/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/game/stream_vision</code></td><td>Stream camera vision <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> events to the game</td><td>0 or 1</td><td><code>/game/stream_vision 1</code></td><td>no</td></tr>
+<tr><td><code>/game/fallback_to_ambient</code></td><td>Show the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when no game runs</td><td>0 or 1</td><td><code>/game/fallback_to_ambient 1</code></td><td>no</td></tr>
+<tr><td><code>/game/keep_game_focus</code></td><td>Keep keyboard focus on the game window</td><td>0 or 1</td><td><code>/game/keep_game_focus 1</code></td><td>no</td></tr>
+<tr><td><code>/game/tilt</code></td><td>Steer by tilting the controller</td><td>0 or 1</td><td><code>/game/tilt 0</code></td><td>no</td></tr>
+<tr><td><code>/game/spout_sender</code></td><td>Name of the <a class="term" data-term="spout" href="../design/media.html">Spout</a>/Syphon sender Game Mode receives</td><td>text</td><td><code>/game/spout_sender LumapGame</code></td><td>no</td></tr>
+<tr><td><code>/game/osc_port</code></td><td><a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> port lumap sends Game Mode Vision OSC to</td><td>a number</td><td><code>/game/osc_port 9001</code></td><td>no</td></tr>
 <tr><td><code>/game/difficulty</code></td><td>How hard <a class="term" data-term="room-breaker" href="../interactive/each-game.html#room-breaker">Room Breaker</a> is: chill, normal or arcade</td><td>text</td><td><code>/game/difficulty chill</code></td><td>no</td></tr>
 <tr><td><code>/game/deadzone</code></td><td>Stick <a class="term" data-term="deadzone" href="../rig/sticks-and-rumble.html#the-deadzone">deadzone</a>, in percent</td><td>0 to 40</td><td><code>/game/deadzone 15</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration</code></td><td>Controllers may vibrate</td><td>0 or 1</td><td><code>/game/vibration 1</code></td><td>no</td></tr>
@@ -391,6 +413,22 @@
 <tbody>
 <tr><td><code>/lumap/stage/audio/sfx_at</code></td><td>Play a game sound from a point on a surface; lumap answers the game with <code>/lumap/stage/audio/mix</code></td><td>text: sound, surface, u, v (0 to 1), then volume and pitch if you like</td><td><code>/lumap/stage/audio/sfx_at &quot;brick wall 0.5 0.5&quot;</code></td><td>no</td></tr>
 <tr><td><code>/lumap/stage/audio/emitter_pos</code></td><td>Say where a sound of the game is in the room; lumap answers the game with its mix</td><td>text: id, x, y, z, then radius if you like</td><td><code>/lumap/stage/audio/emitter_pos &quot;engine 1.0 0.5 2.0&quot;</code></td><td>no</td></tr>
+<tr><td><code>/lumap/follower/pin</code></td><td>Pin all follower screens onto their current wall, or unpin them</td><td>0 or 1</td><td><code>/lumap/follower/pin 1</code></td><td>no</td></tr>
+<tr><td><code>/lumap/follower/&lt;id&gt;/pin</code></td><td>Pin one follower screen onto its current wall, or unpin it</td><td>0 or 1; nothing toggles</td><td><code>/lumap/follower/reading/pin 1</code></td><td>no</td></tr>
+<tr><td><code>/lumap/follower/zone</code></td><td>Switch the follower screens to a zone's layout, or leave it</td><td>a zone's name; empty or 0 leaves</td><td><code>/lumap/follower/zone &quot;desk&quot;</code></td><td>no</td></tr>
+<tr><td><code>/lumap/error</code></td><td>Only sent back to the sender: why an <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> message was refused</td><td>not answered</td><td><code>/lumap/error &quot;unknown&quot;</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="camera">/camera <a class="heading-link" href="#camera" aria-label="Link to: /camera"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /camera"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/camera/hands</code></td><td>Hand signs on or off</td><td>0 or 1</td><td><code>/camera/hands 1</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="screens">/screens <a class="heading-link" href="#screens" aria-label="Link to: /screens"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /screens"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/screens/cover</code></td><td>Cover every computer screen on the wall (1 covers; 0 is refused over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>)</td><td>1</td><td><code>/screens/cover 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="notify">/notify <a class="heading-link" href="#notify" aria-label="Link to: /notify"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /notify"><table class="api-table">

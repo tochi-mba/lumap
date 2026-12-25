@@ -119,7 +119,7 @@ fn a_connection_left_quiet_is_closed() {
     });
     let addr = local(&server);
     server.publish(show("Quiet", 1.0));
-    let token = server.token().to_string();
+    let token = server.token().clone();
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
     // One request on a connection kept alive, then nothing more.

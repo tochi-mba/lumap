@@ -478,19 +478,19 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used)]
     fn refused_osc_shows_in_status_bar_and_opens_list() {
         let mut editor = Editor::new(demo_project(), None);
         let server = lumap_control::OscServer::bind("127.0.0.1:0").unwrap();
         let addr = server.local_addr();
         editor.osc = Some(server);
         let client = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let pkt = lumap_control::feedback::OscFeedback::encode_patch(
-            &lumap_core::params::ParamPatch {
+        let pkt =
+            lumap_control::feedback::OscFeedback::encode_patch(&lumap_core::params::ParamPatch {
                 address: lumap_core::params::ParamAddress::parse("/surfce/door/opacity").unwrap(),
                 value: lumap_core::params::ParamValue::Number(0.5),
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
         client.send_to(&pkt, addr).unwrap();
         let deadline = Instant::now() + std::time::Duration::from_secs(3);
         while editor.osc_refused_count() == 0 && Instant::now() < deadline {
@@ -530,7 +530,10 @@ mod tests {
                         cpu: None,
                     };
                     status_bar(ui, &sctx, &mut r.actions);
-                    crate::editor::panels::show_mode::osc_refused_ui::window(ui.ctx(), &mut r.editor);
+                    crate::editor::panels::show_mode::osc_refused_ui::window(
+                        ui.ctx(),
+                        &mut r.editor,
+                    );
                 },
                 rig,
             );

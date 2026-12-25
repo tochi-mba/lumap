@@ -192,6 +192,7 @@ pub const NOT_NOW: &str = "This computer's smart home and safety settings (this-
                            Try again in a moment.";
 
 /// What reading the file found.
+#[allow(clippy::large_enum_variant)]
 enum Found {
     Missing,
     Book(ThisComputer),

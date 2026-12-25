@@ -259,9 +259,10 @@ it to change that colour.</p>
 goes to the start of that part. Press it again for the part before.</li>
 </ul>
 <h2 id="stop-a-doubled-press">Stop a doubled press <a class="heading-link" href="#stop-a-doubled-press" aria-label="Link to: Stop a doubled press"><span aria-hidden="true">#</span></a></h2>
-<p>Set <strong>GO guard</strong>, on the bar across the top, to a second or so. A second GO that comes sooner than that is
-ignored, wherever it comes from. It goes up to 5 seconds, and 0 turns it off. Its address is
-<code>/show/go_guard</code>. <strong>Back</strong>, and <strong>GO</strong> on a cue's own card, are never held.</p>
+<p>A new show sets <strong>GO guard</strong> to 0.3 seconds so a doubled press is ignored and the status line says
+<em>GO ignored: pressed twice</em>. Older show files keep the value they were saved with. Set <strong>GO guard</strong>,
+on the bar across the top, higher or lower as you need. It goes up to 5 seconds, and 0 turns it off.
+Its address is <code>/show/go_guard</code>. <strong>Back</strong>, and <strong>GO</strong> on a cue's own card, are never held.</p>
 <h2 id="the-storyboard">The Storyboard <a class="heading-link" href="#the-storyboard" aria-label="Link to: The Storyboard"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Storyboard</strong>, at the top left of <strong>Perform</strong>, shows the same cues as cards with a small picture of the
 room. Each card is a <strong>moment</strong>: one part of the show.</p>

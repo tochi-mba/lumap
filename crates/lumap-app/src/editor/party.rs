@@ -670,9 +670,7 @@ impl LumapApp {
                 .camera
                 .views
                 .iter()
-                .filter(|v| {
-                    v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming
-                })
+                .filter(|v| v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming)
                 .map(|v| v.name.clone())
                 .collect();
             (room.name.clone(), beam_cams)
@@ -725,7 +723,12 @@ impl LumapApp {
 }
 
 /// The one question, with a room to hold the party in.
-fn music_question(ui: &mut egui::Ui, room: &str, beam_cams: &[String], player: bool) -> Option<Press> {
+fn music_question(
+    ui: &mut egui::Ui,
+    room: &str,
+    beam_cams: &[String],
+    player: bool,
+) -> Option<Press> {
     let mut press = None;
     ui.heading("What does the room dance to?");
     ui.label(RichText::new(format!("The room: {room}")).weak());
@@ -738,8 +741,11 @@ fn music_question(ui: &mut egui::Ui, room: &str, beam_cams: &[String], player: b
             let top = egui::pos2(c.x, badge.top() + 1.0);
             let bl = egui::pos2(badge.left() + 1.0, badge.bottom() - 1.0);
             let br = egui::pos2(badge.right() - 1.0, badge.bottom() - 1.0);
-            ui.painter()
-                .add(egui::Shape::convex_polygon(vec![top, br, bl], crate::theme::LIVE, egui::Stroke::NONE));
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![top, br, bl],
+                crate::theme::LIVE,
+                egui::Stroke::NONE,
+            ));
             ui.painter().text(
                 egui::pos2(c.x, c.y + 2.0),
                 egui::Align2::CENTER_CENTER,

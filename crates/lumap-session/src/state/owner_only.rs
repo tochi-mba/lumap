@@ -56,10 +56,8 @@ impl Editor {
             }
             ProjectError::BadValue(address, _) => {
                 log::debug!("control: {e}");
-                self.bus.osc_waiting.last_refusal = Some((
-                    address.clone(),
-                    format!("{address} cannot take that value"),
-                ));
+                self.bus.osc_waiting.last_refusal =
+                    Some((address.clone(), format!("{address} cannot take that value")));
             }
             _ => {
                 log::debug!("control: {e}");

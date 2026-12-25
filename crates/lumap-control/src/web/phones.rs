@@ -946,16 +946,14 @@ fn resolve_phone_name(existing: &[KnownPhoneRecord], proposed: Option<&str>) -> 
 }
 fn random_u32(_salt: u64) -> u32 {
     let mut b = [0u8; 4];
-    getrandom::fill(&mut b).unwrap_or_else(|e| {
-        panic!("OS random source unavailable for pairing code: {e}")
-    });
+    getrandom::fill(&mut b)
+        .unwrap_or_else(|e| panic!("OS random source unavailable for pairing code: {e}"));
     u32::from_le_bytes(b)
 }
 fn fresh_secret(_salt: u128) -> String {
     let mut b = [0u8; 16];
-    getrandom::fill(&mut b).unwrap_or_else(|e| {
-        panic!("OS random source unavailable for phone token: {e}")
-    });
+    getrandom::fill(&mut b)
+        .unwrap_or_else(|e| panic!("OS random source unavailable for phone token: {e}"));
     hex_lower(&b)
 }
 fn hex_lower(bytes: &[u8]) -> String {

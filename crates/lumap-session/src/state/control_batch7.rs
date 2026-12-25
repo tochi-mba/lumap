@@ -174,6 +174,7 @@ impl Editor {
             .into_result()
     }
 
+    #[allow(clippy::too_many_lines)]
     fn apply_couch_keyboard_input(
         &mut self,
         input: SanitizedKeyInput,
@@ -276,9 +277,17 @@ impl Editor {
                 }
                 // Fail closed: an unwrapped keyboard message is read as an outside AI, never a
                 // trusted phone, so an unpaired link cannot say yes to a waiting ask.
-                let (asker, who) =
-                    asked.unwrap_or((lumap_core::companion::rights::CompanionAsker::OutsideAi, None));
-                let _ = self.tell_companion_as(&input.text, TellFrom::Phone, asker, who.as_deref(), now);
+                let (asker, who) = asked.unwrap_or((
+                    lumap_core::companion::rights::CompanionAsker::OutsideAi,
+                    None,
+                ));
+                let _ = self.tell_companion_as(
+                    &input.text,
+                    TellFrom::Phone,
+                    asker,
+                    who.as_deref(),
+                    now,
+                );
                 self.remote_dirty = true;
                 Ok(true)
             }

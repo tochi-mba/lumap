@@ -195,7 +195,7 @@ fn the_event_stream_pushes_changes_live() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
     server.publish(show("Live", 1.0));
-    let token = server.token().to_string();
+    let token = server.token().clone();
 
     // No token, no stream.
     assert_eq!(http(addr, "GET", "/api/v1/events", "", "").0, 401);

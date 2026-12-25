@@ -302,12 +302,6 @@ impl StreamGuard {
         }
     }
 
-    /// Whether anything can end a stream held to `role`, so it should be looked at often.
-    fn watches(&self, role: RemoteRole) -> bool {
-        let _ = role;
-        true
-    }
-
     /// The **Party's over** count a stream held to `role` tells its page, which the page sends
     /// back with what it asks for (a join, a move, a sketch stroke, a vote): only for a guest
     /// or game link, the links a party
@@ -370,7 +364,7 @@ pub(super) fn run_stream_guarded<W: Write>(
             return out.flush();
         }
         let mut wait_cap = heartbeat.saturating_sub(spoke.elapsed());
-        if guard.is_some_and(|g| g.watches(role)) {
+        if guard.is_some() {
             wait_cap = wait_cap.min(Duration::from_millis(250));
         }
         let (version, state, closed, done) = hub.wait_for(seen, stream_id, wait_cap);

@@ -425,7 +425,8 @@ fn midi_items(
         if armed {
             editor.cancel_midi_learn();
         } else {
-            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address) {
+            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address)
+            {
                 MidiMode::Switch
             } else {
                 mode
@@ -485,7 +486,8 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
         if armed {
             editor.cam_learn = None;
         } else {
-            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address) {
+            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address)
+            {
                 MidiMode::Switch
             } else {
                 mode

@@ -436,7 +436,10 @@ pub const fn local_intent_right(intent: &LocalIntent) -> CompanionRight {
 /// (never changes the room, never ends quiet/focus, and never makes sound).
 #[must_use]
 pub const fn local_intent_guest_answer_only(intent: &LocalIntent) -> bool {
-    matches!(intent, LocalIntent::WhatTimeIsIt | LocalIntent::WhatCanYouDo)
+    matches!(
+        intent,
+        LocalIntent::WhatTimeIsIt | LocalIntent::WhatCanYouDo
+    )
 }
 
 /// True when `intent` changes nothing in the room (a question, or "stop").

@@ -538,9 +538,16 @@ fn a_claude_run_for_the_companion_runs_as_whoever_asked() {
     let sad = call(&serde_json::json!({"cmd": "companion_mood", "mood": "sleepy"}));
     let held = execute(&mut s, &mut e, sad.clone(), 10.0);
     assert!(held.is_error, "guest tool call must be refused");
-    assert!(held.content.contains("Guests can ask questions"), "{}", held.content);
+    assert!(
+        held.content.contains("Guests can ask questions"),
+        "{}",
+        held.content
+    );
     let p = preview(&mut s, &mut e, sad, 10.0);
-    assert!(p.refused.unwrap_or_default().contains("Guests can ask questions"));
+    assert!(p
+        .refused
+        .unwrap_or_default()
+        .contains("Guests can ask questions"));
 }
 
 /// Shows the card for `call` and has the owner tap yes on it, the way the Co-Pilot panel does.
@@ -642,14 +649,22 @@ fn a_claude_run_over_a_cent_asks_first() {
     let guest = e.take_companion_message_asked().unwrap();
     assert!(!e.companion_may_spend(&guest, 3, 3.0));
     assert!(e.bus.companion_ask.is_none());
-    assert!(e.status.starts_with("Guests can ask questions"), "{}", e.status);
+    assert!(
+        e.status.starts_with("Guests can ask questions"),
+        "{}",
+        e.status
+    );
 
     // Nor a cent, nor nothing: a guest never starts a Claude run on the owner's key.
     for cents in [1, 0] {
         e.status.clear();
         assert!(!e.companion_may_spend(&guest, cents, 3.0), "{cents} cents");
         assert!(e.bus.companion_ask.is_none());
-        assert!(e.status.starts_with("Guests can ask questions"), "{}", e.status);
+        assert!(
+            e.status.starts_with("Guests can ask questions"),
+            "{}",
+            e.status
+        );
     }
 
     // A queue that lost track of who sent what is read as a guest's (fail closed).

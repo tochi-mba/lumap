@@ -16,18 +16,13 @@ pub fn status(ui: &mut egui::Ui, editor: &Editor) -> bool {
     let text = refused_summary(count, last);
     let open_id = egui::Id::unique("lumap-osc-refused-open");
     let button = ui
-        .add(
-            egui::Button::new(
-                RichText::new(&text)
-                    .small()
-                    .color(crate::theme::LIVE),
-            )
-            .frame(false),
-        )
+        .add(egui::Button::new(RichText::new(&text).small().color(crate::theme::LIVE)).frame(false))
         .on_hover_text("Click to inspect refused OSC messages");
     button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text.clone()));
     if button.clicked() {
-        let cur = ui.ctx().data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+        let cur = ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
         ui.ctx().data_mut(|d| d.insert_temp(open_id, !cur));
     }
     true

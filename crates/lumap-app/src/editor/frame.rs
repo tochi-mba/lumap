@@ -734,6 +734,7 @@ impl LumapApp {
     }
 
     /// One frame of the whole application: input, panels, canvas, output windows.
+    #[allow(clippy::too_many_lines)]
     pub fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.ensure_themed(&ctx);

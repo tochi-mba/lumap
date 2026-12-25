@@ -252,14 +252,22 @@ fn a_camera_turned_since_its_scan_or_held_off_lets_no_light_through() {
     });
 
     // Hold the beam worker back: mirroring the camera must still block light in the same frame.
-    h.state().live.beams.worker_hold.store(true, Ordering::SeqCst);
+    h.state()
+        .live
+        .beams
+        .worker_hold
+        .store(true, Ordering::SeqCst);
     h.state_mut().editor.project.camera.views[0].view.mirror = true;
     h.step();
     assert!(
         beam(&mut h, &projector).unwrap().pass(0.5, 0.5) < 0.01,
         "turned camera blocks the beam even with the worker held back"
     );
-    h.state().live.beams.worker_hold.store(false, Ordering::SeqCst);
+    h.state()
+        .live
+        .beams
+        .worker_hold
+        .store(false, Ordering::SeqCst);
     h.state_mut().editor.project.camera.views[0].view.mirror = false;
 
     // While lumap measures the room its patterns arrive whole.
@@ -300,13 +308,15 @@ fn paint_beam_dims_scene_and_overlay_by_the_same_share() {
             .with_size(egui::vec2(64.0, 64.0))
             .build_ui_state(
                 |ui, st: &mut OverlayState| {
-                    let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(64.0, 64.0));
+                    let rect =
+                        egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(64.0, 64.0));
                     let left = egui::Rect::from_min_max(rect.min, egui::pos2(32.0, 64.0));
                     let right = egui::Rect::from_min_max(egui::pos2(32.0, 0.0), rect.max);
                     // Left half: undimmed white show texture.
                     let tex = st.show_tex.get_or_insert_with(|| {
                         let img = egui::ColorImage::filled([4, 4], egui::Color32::WHITE);
-                        ui.ctx().load_texture("show", img, egui::TextureOptions::NEAREST)
+                        ui.ctx()
+                            .load_texture("show", img, egui::TextureOptions::NEAREST)
                     });
                     ui.painter().image(
                         tex.id(),
@@ -316,7 +326,13 @@ fn paint_beam_dims_scene_and_overlay_by_the_same_share() {
                     );
                     // Right half: white flash drawn over the window.
                     ui.painter().rect_filled(right, 0.0, egui::Color32::WHITE);
-                    super::super::outputs_paint::paint_beam(ui, rect, "test", &st.raster, &mut st.cache);
+                    super::super::outputs_paint::paint_beam(
+                        ui,
+                        rect,
+                        "test",
+                        &st.raster,
+                        &mut st.cache,
+                    );
                 },
                 state,
             );
@@ -354,10 +370,12 @@ fn party_now_keeps_beam_dimming_master_and_volume_and_warns_without_camera() {
     h.state_mut().editor.project.master = 0.5;
     h.state_mut().editor.project.music_volume = 0.3;
     h.state_mut().editor.project.blackout = false;
-    h.state_mut().editor.jukebox =
-        lumap_session::jukebox::Jukebox::new(Arc::new(lumap_sources::audio::player::FakeOut::new(0.0)));
-    h.state_mut().editor.maker =
-        lumap_session::showmaker::ShowMaker::new(Arc::new(lumap_sources::audio::FakeEar::default()));
+    h.state_mut().editor.jukebox = lumap_session::jukebox::Jukebox::new(Arc::new(
+        lumap_sources::audio::player::FakeOut::new(0.0),
+    ));
+    h.state_mut().editor.maker = lumap_session::showmaker::ShowMaker::new(Arc::new(
+        lumap_sources::audio::FakeEar::default(),
+    ));
     h.state_mut().editor.start_ephemeral_remote();
     h.state_mut().panels.home = true;
     h.run_steps(2);
@@ -374,7 +392,10 @@ fn party_now_keeps_beam_dimming_master_and_volume_and_warns_without_camera() {
     assert!((h.state().editor.project.music_volume - 0.3).abs() < 1e-6);
     assert_eq!(h.state().editor.project.camera.views.len(), 1);
     assert!(h.state().editor.project.camera.views[0].beam_dimming);
-    assert!(beam(&mut h, &projector).is_some(), "beam dimming stays active in party");
+    assert!(
+        beam(&mut h, &projector).is_some(),
+        "beam dimming stays active in party"
+    );
 
     // Dropping the camera cuts the light (0% is strictly safer than 30%).
     fake.fail("unplugged");
@@ -390,10 +411,12 @@ fn party_now_warns_when_no_beam_dimming_camera_is_configured() {
     let (mut h, _fake, _projector) = room(&person);
     h.state_mut().editor.edit(|p| p.name = "Living room".into());
     h.state_mut().editor.project.blackout = false;
-    h.state_mut().editor.jukebox =
-        lumap_session::jukebox::Jukebox::new(Arc::new(lumap_sources::audio::player::FakeOut::new(0.0)));
-    h.state_mut().editor.maker =
-        lumap_session::showmaker::ShowMaker::new(Arc::new(lumap_sources::audio::FakeEar::default()));
+    h.state_mut().editor.jukebox = lumap_session::jukebox::Jukebox::new(Arc::new(
+        lumap_sources::audio::player::FakeOut::new(0.0),
+    ));
+    h.state_mut().editor.maker = lumap_session::showmaker::ShowMaker::new(Arc::new(
+        lumap_sources::audio::FakeEar::default(),
+    ));
     h.state_mut().editor.start_ephemeral_remote();
     h.state_mut().panels.home = true;
     h.run_steps(2);
