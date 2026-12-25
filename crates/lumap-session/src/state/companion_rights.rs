@@ -233,7 +233,7 @@ fn bus_form(cmd: &CompanionCommand) -> Option<Command> {
 }
 
 /// True when `text` says yes to a question.
-fn says_yes(text: &str) -> bool {
+pub(super) fn says_yes(text: &str) -> bool {
     matches!(
         text.trim()
             .trim_end_matches(['.', '!'])
@@ -244,7 +244,7 @@ fn says_yes(text: &str) -> bool {
 }
 
 /// True when `text` says no to a question.
-fn says_no(text: &str) -> bool {
+pub(super) fn says_no(text: &str) -> bool {
     matches!(
         text.trim()
             .trim_end_matches(['.', '!'])

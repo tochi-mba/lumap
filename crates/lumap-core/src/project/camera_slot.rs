@@ -436,7 +436,7 @@ pub fn inject_url_credentials(url: &str, username: &str, password: &str) -> Stri
         rebuilt_rest.push('#');
         rebuilt_rest.push_str(f);
     }
-    if filled_pass_slot || pc || qc {
+    if filled_pass_slot || ((pc || qc) && enc_pass.is_empty()) {
         return format!("{scheme}://{authority}{rebuilt_rest}");
     }
     if enc_pass.is_empty() {

@@ -184,7 +184,7 @@ impl Editor {
         if after.len() == prev {
             return false;
         }
-        self.remember_shortcut_key(id, "");
+        // Keep the local secret in `this-computer.toml` so Undo restores a working shortcut.
         self.commit_room_shortcuts("Delete room shortcut".into(), before, after);
         true
     }

@@ -227,15 +227,12 @@ impl Editor {
     }
 
     /// Removes an inbound webhook by id as one undo step.
+    /// Keeps the local secret in `this-computer.toml` so Undo restores a working webhook.
     pub fn remove_inbound_hook(&mut self, id: &str) -> bool {
         let hook_id = id.to_string();
-        let removed = self.edit_named(format!("Remove inbound webhook {id}"), move |p| {
+        self.edit_named(format!("Remove inbound webhook {id}"), move |p| {
             p.smart_home.inbound_hooks.retain(|h| h.id != hook_id);
-        });
-        if removed {
-            self.remember_hook_secret(id, "");
-        }
-        removed
+        })
     }
 
     /// Updates the explicit opt-in allowing non-LAN outbound webhook targets as one undo step.

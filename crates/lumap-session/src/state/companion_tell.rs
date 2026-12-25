@@ -463,11 +463,24 @@ impl Editor {
             self.problem(msg);
             return Err(msg.into());
         }
+        if asker.is_guest() {
+            let answers_ask = self.bus.companion_ask.is_some()
+                && (super::companion_rights::says_yes(&text)
+                    || super::companion_rights::says_no(&text));
+            if answers_ask {
+                self.bus.guest_questions.check_and_record(
+                    who.unwrap_or("guest"),
+                    "guest-link",
+                    now,
+                )?;
+                if self.answer_companion_ask_in_words(&text, from, asker, now) {
+                    return Ok(Some(Listener::Local));
+                }
+            }
+            return self.tell_companion_guest(&text, from, asker, who, now);
+        }
         if self.answer_companion_ask_in_words(&text, from, asker, now) {
             return Ok(Some(Listener::Local));
-        }
-        if asker.is_guest() {
-            return self.tell_companion_guest(&text, from, asker, who, now);
         }
         self.companion
             .tell

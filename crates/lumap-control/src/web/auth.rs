@@ -384,11 +384,18 @@ impl RemoteAuth {
         let parties = self.party.get();
         if held.after_party != parties {
             let mut bump = [false; 5];
+            let mut all_ok = true;
             for (i, (role, token)) in held.tokens.iter_mut().enumerate() {
                 if role.ends_at_party() {
-                    if let Ok(fresh) = try_fresh_secret() {
-                        *token = fresh;
-                        bump[i] = true;
+                    match try_fresh_secret() {
+                        Ok(fresh) => {
+                            *token = fresh;
+                            bump[i] = true;
+                        }
+                        Err(e) => {
+                            log::warn!("could not rotate {} link after party: {e}", role.label());
+                            all_ok = false;
+                        }
                     }
                 }
             }
@@ -397,7 +404,9 @@ impl RemoteAuth {
                     held.gens[i] = held.gens[i].wrapping_add(1);
                 }
             }
-            held.after_party = parties;
+            if all_ok {
+                held.after_party = parties;
+            }
         }
         held
     }

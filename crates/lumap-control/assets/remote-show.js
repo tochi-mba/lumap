@@ -232,9 +232,11 @@ function bindCues() {
   let barStart = null;
   let barDragged = false;
   let barRestored = bar.value;
+  let suppressNextChange = false;
   bar.addEventListener('pointerdown', ev => {
     barStart = typeof ev.clientX === 'number' ? ev.clientX : null;
     barDragged = false;
+    suppressNextChange = false;
     barRestored = bar.value;
   });
   bar.addEventListener('pointermove', ev => {
@@ -245,6 +247,7 @@ function bindCues() {
   bar.addEventListener('pointerup', () => {
     if (barStart !== null && !barDragged) {
       bar.value = barRestored;
+      suppressNextChange = true;
       $('transport-time').textContent = formatClock(parseFloat(barRestored));
       release('transport');
     }
@@ -253,6 +256,7 @@ function bindCues() {
   bar.addEventListener('pointercancel', () => {
     barStart = null;
     barDragged = false;
+    suppressNextChange = false;
   });
   bar.addEventListener('input', () => {
     if (barStart !== null && !barDragged) return;
@@ -260,7 +264,8 @@ function bindCues() {
     $('transport-time').textContent = formatClock(parseFloat(bar.value));
   });
   bar.addEventListener('change', () => {
-    if (barStart !== null && !barDragged) {
+    if (suppressNextChange || (barStart !== null && !barDragged)) {
+      suppressNextChange = false;
       bar.value = barRestored;
       return;
     }

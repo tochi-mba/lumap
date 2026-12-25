@@ -117,8 +117,12 @@ pub fn reconnect_with(
         return;
     }
     let was_gone = state.midi_gone.as_deref() == Some(name.as_str());
-    state.midi_gone = None;
-    if was_gone && open_port(editor, &name).is_ok() {
+    if !was_gone {
+        state.midi_gone = None;
+        return;
+    }
+    if open_port(editor, &name).is_ok() {
+        state.midi_gone = None;
         editor.set_midi_notice(Some("Controller back".into()));
         editor.status = format!("Controller back: {name}");
     }

@@ -67,7 +67,7 @@ pub fn toml_without_value(words: &str) -> String {
         .map_or((said, String::new()), |(found, wanted)| {
             (found, format!(", expected {wanted}"))
         });
-    let quote = ['"', '`'];
+    let quote = ['"', '`', '\''];
     let stripped = match (found.find(quote), found.rfind(quote)) {
         (Some(from), Some(to)) => format!("{}{}", found[..from].trim_end(), &found[to + 1..]),
         _ => found.to_string(),
