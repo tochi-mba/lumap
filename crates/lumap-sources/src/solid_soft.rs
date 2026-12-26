@@ -644,4 +644,39 @@ mod tests {
         assert!(expected[2] > expected[0], "{expected:?}");
         assert_eq!(expected, after, "a dragged corner took the colour away");
     }
+
+    #[test]
+    fn legacy_warm_amber_show_loads_from_toml_and_keeps_its_look() {
+        let toml = r#"
+schema_version = 1
+name = "Old Warm Amber"
+
+[[sources]]
+id = "warm-amber"
+kind = "solid"
+color = [1.0, 0.78, 0.5, 1.0]
+
+[solid_light.warm-amber]
+warmth_k = 2400.0
+soft_edge_pct = 15.0
+"#;
+        let project = Project::from_toml(toml).unwrap();
+        assert!(!is_flat(&project, "warm-amber"));
+        let settings = LightSettings::read(&project, "warm-amber").unwrap();
+        assert_eq!(settings.shape, LightShape::Flat);
+        assert_eq!(settings.warmth_k, 2400.0);
+        assert_eq!(settings.soft_edge_pct, 15.0);
+
+        let mut src = SoftSolidSource::new("warm-amber".into(), [1.0, 0.78, 0.5, 1.0]);
+        src.configure_project(&project);
+        let f = src.frame(0.0).unwrap();
+        assert_eq!((f.width, f.height), (256, 256));
+        assert_eq!(f.pixel(0, 0), [0, 0, 0, 255]);
+        let warm = kelvin_to_rgb(2400.0);
+        let mid = f.pixel(128, 128);
+        assert_eq!(mid[0], (1.0 * warm[0] * 255.0_f32).round() as u8);
+        assert_eq!(mid[1], (0.78 * warm[1] * 255.0_f32).round() as u8);
+        assert_eq!(mid[2], (0.5 * warm[2] * 255.0_f32).round() as u8);
+        assert_eq!(mid[3], 255);
+    }
 }

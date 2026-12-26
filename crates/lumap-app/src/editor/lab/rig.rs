@@ -615,6 +615,7 @@ mod tests {
                 view: lumap_core::camview::CameraView::default(),
                 beam_dimming: false,
                 looks_at: None,
+                night_vision: lumap_core::project::NightVisionMode::default(),
             });
         });
 
@@ -653,6 +654,7 @@ mod tests {
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         };
         let key = slot.hub_key();
         let fake = FakeCamera::new(

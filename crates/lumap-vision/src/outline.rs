@@ -17,6 +17,7 @@ use crate::correspondence::Correspondence;
 use crate::features::prepared::{sample, Prepared};
 use crate::features::shapes::edge_offset_step;
 use crate::image::{Gray, Rgba};
+use crate::reading_error;
 use lumap_core::geom::Vec2;
 use std::collections::HashMap;
 
@@ -391,15 +392,57 @@ fn draw_one(out: &mut Gray, size: (u32, u32), outline: &[Vec2], width: f64, line
 /// `radius` camera pixels). The readings are band centres a few pixels coarse; the fit over a
 /// neighbourhood is far finer than any one of them. `None` with too few readings.
 pub fn local_map(corr: &Correspondence, at: Vec2, radius: f64) -> Option<(Vec2, [[f64; 2]; 2])> {
-    local_map_inner(corr, at, radius, true)
+    local_map_inner(corr, at, radius, true, None)
 }
 
-pub(crate) fn local_map_precleaned(
+/// Like [`local_map`], weighing each axis by the reading's own error in `errors`
+/// ([`reading_error::trust_at`]). Passing `None` matches [`local_map`] bit-for-bit.
+pub fn local_map_with_errors(
     corr: &Correspondence,
     at: Vec2,
     radius: f64,
+    errors: Option<&Rgba>,
 ) -> Option<(Vec2, [[f64; 2]; 2])> {
-    local_map_inner(corr, at, radius, false)
+    local_map_inner(corr, at, radius, true, errors)
+}
+
+pub(crate) fn local_map_precleaned_with_errors(
+    corr: &Correspondence,
+    at: Vec2,
+    radius: f64,
+    errors: Option<&Rgba>,
+) -> Option<(Vec2, [[f64; 2]; 2])> {
+    local_map_inner(corr, at, radius, false, errors)
+}
+
+fn solve_plane_axis(mut m: [[f64; 3]; 3], mut b: [f64; 3], sum_w: f64) -> Option<[f64; 3]> {
+    if sum_w <= 0.0 {
+        return None;
+    }
+    for i in 0..3 {
+        for val in &mut m[i] {
+            *val /= sum_w;
+        }
+        b[i] /= sum_w;
+    }
+    let det3 = |mat: &[[f64; 3]; 3]| {
+        mat[0][0] * (mat[1][1] * mat[2][2] - mat[1][2] * mat[2][1])
+            - mat[0][1] * (mat[1][0] * mat[2][2] - mat[1][2] * mat[2][0])
+            + mat[0][2] * (mat[1][0] * mat[2][1] - mat[1][1] * mat[2][0])
+    };
+    let det = det3(&m);
+    if det.abs() < 1e-6 {
+        return None;
+    }
+    let mut out = [0.0; 3];
+    for (k, o) in out.iter_mut().enumerate() {
+        let mut mk = m;
+        for (i, row) in mk.iter_mut().enumerate() {
+            row[k] = b[i];
+        }
+        *o = det3(&mk) / det;
+    }
+    Some(out)
 }
 
 fn local_map_inner(
@@ -407,6 +450,7 @@ fn local_map_inner(
     at: Vec2,
     radius: f64,
     clean_local: bool,
+    errors: Option<&Rgba>,
 ) -> Option<(Vec2, [[f64; 2]; 2])> {
     if !at.is_finite() || corr.cam_w == 0 || corr.cam_h == 0 {
         return None;
@@ -429,16 +473,16 @@ fn local_map_inner(
                 continue;
             }
             let idx = y as usize * corr.cam_w as usize + x as usize;
-            samples.push((dx, dy, p, corr.band(idx)));
+            samples.push((dx, dy, p, corr.band(idx), idx));
         }
     }
     if clean_local && samples.len() > Correspondence::MAX_SHARED {
         let mut counts: HashMap<(i64, i64), usize> = HashMap::new();
-        for &(_, _, p, _) in &samples {
+        for &(_, _, p, _, _) in &samples {
             let key = (p.x.round() as i64, p.y.round() as i64);
             *counts.entry(key).or_insert(0) += 1;
         }
-        samples.retain(|&(_, _, p, _)| {
+        samples.retain(|&(_, _, p, _, _)| {
             let key = (p.x.round() as i64, p.y.round() as i64);
             counts.get(&key).copied().unwrap_or(0) <= Correspondence::MAX_SHARED
         });
@@ -446,53 +490,32 @@ fn local_map_inner(
     if samples.len() < 12 {
         return None;
     }
-    // Normal equations of u = a + b dx + c dy (and the same for v), weighted by band precision.
-    let mut m = [[0.0f64; 3]; 3];
+    // Normal equations of u = a + b dx + c dy and v = a + b dx + c dy, each weighed by its axis.
+    let mut m = [[[0.0f64; 3]; 3]; 2];
     let mut rhs = [[0.0f64; 3]; 2];
-    let mut sum_w = 0.0;
-    for &(dx, dy, p, band) in &samples {
-        let w = Correspondence::band_weight(band);
+    let mut sum_w = [0.0f64; 2];
+    let errors = errors.filter(|e| (e.width, e.height) == (corr.cam_w, corr.cam_h));
+    for &(dx, dy, p, band, idx) in &samples {
+        let w = match errors {
+            Some(layer) => reading_error::trust_at(Some(layer), corr, idx, 0.0)
+                .map_or_else(|| [Correspondence::band_weight(band); 2], |t| t.weight),
+            None => [Correspondence::band_weight(band); 2],
+        };
         let row = [1.0, dx, dy];
-        for i in 0..3 {
-            for j in 0..3 {
-                m[i][j] += w * row[i] * row[j];
+        let dest = [p.x, p.y];
+        for axis in 0..2 {
+            let wa = w[axis];
+            for i in 0..3 {
+                for j in 0..3 {
+                    m[axis][i][j] += wa * row[i] * row[j];
+                }
+                rhs[axis][i] += wa * row[i] * dest[axis];
             }
-            rhs[0][i] += w * row[i] * p.x;
-            rhs[1][i] += w * row[i] * p.y;
+            sum_w[axis] += wa;
         }
-        sum_w += w;
     }
-    if sum_w <= 0.0 {
-        return None;
-    }
-    for i in 0..3 {
-        for val in &mut m[i] {
-            *val /= sum_w;
-        }
-        rhs[0][i] /= sum_w;
-        rhs[1][i] /= sum_w;
-    }
-    let det3 = |m: &[[f64; 3]; 3]| {
-        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-    };
-    let det = det3(&m);
-    if det.abs() < 1e-6 {
-        return None;
-    }
-    let solve = |b: &[f64; 3]| {
-        let mut out = [0.0; 3];
-        for (k, o) in out.iter_mut().enumerate() {
-            let mut mk = m;
-            for (i, row) in mk.iter_mut().enumerate() {
-                row[k] = b[i];
-            }
-            *o = det3(&mk) / det;
-        }
-        out
-    };
-    let (u, v) = (solve(&rhs[0]), solve(&rhs[1]));
+    let u = solve_plane_axis(m[0], rhs[0], sum_w[0])?;
+    let v = solve_plane_axis(m[1], rhs[1], sum_w[1])?;
     Some((Vec2::new(u[0], v[0]), [[u[1], u[2]], [v[1], v[2]]]))
 }
 
@@ -525,7 +548,21 @@ fn nearest_on(outline: &[Vec2], p: Vec2) -> Vec2 {
 /// what it has wrong about where the object is does not come into it. Points the scan cannot
 /// carry are left out; empty when it can carry none.
 pub fn corrected(drawn: &[Vec2], measured: &Offsets, corr: &Correspondence) -> Vec<Vec2> {
+    corrected_with_errors(drawn, measured, corr, None)
+}
+
+/// Like [`corrected`], weighing local slope fits by per-reading errors in `errors` (forgetting
+/// any reading replaced by `corr.clean()`). Passing `None` matches [`corrected`] bit-for-bit.
+pub fn corrected_with_errors(
+    drawn: &[Vec2],
+    measured: &Offsets,
+    corr: &Correspondence,
+    errors: Option<&Rgba>,
+) -> Vec<Vec2> {
     let clean = corr.clean();
+    let clean_err = errors
+        .filter(|e| (e.width, e.height) == (corr.cam_w, corr.cam_h))
+        .map(|layer| reading_error::forget_moved(layer, &corr.proj, &clean.proj));
     let normals = outward_normals(&measured.points);
     let ring = fill_ring(&measured.offsets);
     measured
@@ -534,7 +571,8 @@ pub fn corrected(drawn: &[Vec2], measured: &Offsets, corr: &Correspondence) -> V
         .zip(&normals)
         .zip(&ring)
         .filter_map(|((edge, n), miss)| {
-            let (at, slope) = local_map_precleaned(&clean, *edge, 14.0)?;
+            let (at, slope) =
+                local_map_precleaned_with_errors(&clean, *edge, 14.0, clean_err.as_ref())?;
             let d = *n * *miss;
             let carried = Vec2::new(
                 slope[0][0] * d.x + slope[0][1] * d.y,

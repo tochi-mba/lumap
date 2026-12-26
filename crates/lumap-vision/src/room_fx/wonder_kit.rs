@@ -7,7 +7,7 @@
 //! Each wonder reads a scan's [`RoomFields`] (worked out once per scan) and the
 //! [`Drive`] of the light and relief effects each frame, and draws light on true black.
 
-use super::fx_kit::BigMoments;
+use super::fx_kit::{BigMoments, FadeEnvelope};
 use super::light_kit::{unit, Drive};
 use super::nature::apply_clutter_mask;
 use super::{Lamp, Lamps, MAX_LAMPS};
@@ -418,6 +418,27 @@ pub(crate) fn hot_line(out: &mut Rgba, a: [f32; 2], b: [f32; 2], rgb: [f32; 3], 
     });
 }
 
+/// Hard ceiling on output RGB channel (0..=255) for faded wonder finishes so additive
+/// crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+pub(crate) fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
+
 /// Finishes a frame as [`finish`] does, with a glow of `amount` round its light.
 pub(crate) fn finish_glowing(
     out: &mut Rgba,
@@ -428,6 +449,34 @@ pub(crate) fn finish_glowing(
 ) {
     bloom.finish(out, amount);
     apply_clutter_mask(out, fields, drive.respect_clutter);
+}
+
+/// Finishes a wonder's frame with a hue-preserving RGB ceiling and [`FadeEnvelope`] easing.
+#[allow(dead_code, reason = "called by room wonders migrating to FadeEnvelope")]
+pub(crate) fn finish_faded(
+    out: &mut Rgba,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    fade: &FadeEnvelope,
+) {
+    finish(out, fields, drive);
+    cap_out_rgb(out);
+    fade.apply(out);
+}
+
+/// Finishes a wonder's frame with bloom, clutter masking, a hue-preserving RGB ceiling, and
+/// [`FadeEnvelope`] easing. Existing [`finish_glowing`] callers remain unchanged.
+pub(crate) fn finish_glowing_faded(
+    out: &mut Rgba,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    bloom: &mut Bloom,
+    amount: f32,
+    fade: &FadeEnvelope,
+) {
+    finish_glowing(out, fields, drive, bloom, amount);
+    cap_out_rgb(out);
+    fade.apply(out);
 }
 
 /// Small synthetic rooms for the wonders' tests, and the checks every wonder must pass.
@@ -692,5 +741,38 @@ mod tests {
             assert!(lit_at(&map, 2, 40, y) < 0.3, "row {y} is above the shelf");
         }
         assert_eq!(lit_at(&Field::default(), 2, 0, 0), 1.0);
+    }
+
+    #[test]
+    fn faded_finishes_cap_white_preserve_hue_and_respect_blackout() {
+        let fields = room(0);
+        let drive = Drive::default();
+        let full = FadeEnvelope::started();
+        let mut out = Rgba::default();
+        light::begin(&mut out, 8, 8);
+        light::add(&mut out, 2, 2, [1.0, 0.5, 0.0, 1.0]);
+        light::add(&mut out, 3, 3, [1.0, 1.0, 1.0, 1.0]);
+        finish_faded(&mut out, &fields, &drive, &full);
+        assert_eq!(out.get(2, 2)[0], MAX_OUT);
+        assert!(out.get(2, 2)[1] > 100 && out.get(2, 2)[1] < 130);
+        assert_eq!(out.get(2, 2)[2], 0);
+        assert_eq!(out.get(3, 3), [MAX_OUT, MAX_OUT, MAX_OUT, 255]);
+        assert_eq!(out.get(0, 0), [0; 4]);
+
+        let mut bloom = Bloom::default();
+        let mut mid = FadeEnvelope::new();
+        mid.step(1.0, true);
+        let mut glow_out = Rgba::default();
+        light::begin(&mut glow_out, 8, 8);
+        light::add(&mut glow_out, 4, 4, [1.0, 1.0, 1.0, 1.0]);
+        finish_glowing_faded(&mut glow_out, &fields, &drive, &mut bloom, 0.8, &mid);
+        let px = glow_out.get(4, 4);
+        assert!(px[0] <= MAX_OUT && px[1] <= MAX_OUT && px[2] <= MAX_OUT);
+        assert!(px[3] > 0 && px[3] < 255);
+
+        let mut blackout = FadeEnvelope::started();
+        blackout.cut_black();
+        finish_faded(&mut glow_out, &fields, &drive, &blackout);
+        assert!(glow_out.data.iter().all(|&b| b == 0));
     }
 }

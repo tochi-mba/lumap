@@ -20,9 +20,10 @@
 #![allow(clippy::needless_range_loop)]
 mod letters;
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    bar_colour, between, ease, finish, finish_glowing, hot_line, occluders, v2, Hot, Moments,
+    bar_colour, between, ease, finish, finish_glowing_faded, hot_line, occluders, v2, Hot, Moments,
     Wonder,
 };
 use crate::image::Rgba;
@@ -113,6 +114,7 @@ pub struct Blueprint {
     flash: f32,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
 }
 
 /// When the pen reaches every pixel of `on` (the pixels on a line, by their places in the
@@ -190,6 +192,7 @@ impl Blueprint {
             flash: 0.0,
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
         };
         if !fits(fields, w, h) || w == 0 || h == 0 {
             return out;
@@ -679,6 +682,7 @@ impl Wonder for Blueprint {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         let now = self.moments.read(drive);
         // A beat hurries the pen on and makes the marks flash; a trigger starts a new drawing.
         if now.beat {
@@ -723,7 +727,14 @@ impl Wonder for Blueprint {
         }
         self.measure_lamps(out, fields, drive, marked);
         let lit_up = self.lit_up();
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.8 + 0.8 * lit_up);
+        finish_glowing_faded(
+            out,
+            fields,
+            drive,
+            &mut self.bloom,
+            0.8 + 0.8 * lit_up,
+            &self.fade,
+        );
     }
 }
 

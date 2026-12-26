@@ -58,12 +58,12 @@ pub fn preflight_check(editor: &Editor, projector: &str) -> PreflightVerdict {
     let brightness = (white_sum as f64 / n) / 255.0;
     let contrast = scan.stats.mean_contrast;
     let mut issues = Vec::new();
-    if contrast < 12.0 {
+    if contrast < crate::scan::session::story::MIN_GOOD_CONTRAST {
         issues.push(format!(
             "Low projector contrast ({contrast:.1} levels): dim room lights or close curtains."
         ));
     }
-    if scan.stats.coverage < 0.15 {
+    if scan.stats.coverage < crate::scan::session::story::MIN_USABLE_COVERAGE {
         issues.push(format!(
             "Low coverage ({:.0}%): aim camera to capture more of the projected area.",
             scan.stats.coverage * 100.0

@@ -46,8 +46,16 @@ fn a_cached_read_is_counted_at_the_models_own_price() {
         close(sonnet46, 0.30),
         "sonnet 4.6 read (0.1x of $3) {sonnet46}"
     );
-    let haiku = estimate_cost_usd_detailed("claude-haiku-5-5", 0, 0, 1_000_000, 0);
-    assert!(close(haiku, 0.01), "haiku 5.5 read (0.1x of $0.10) {haiku}");
+    let haiku_base = estimate_cost_usd_detailed("claude-haiku-5-5", 0, 0, 100_000, 0);
+    assert!(
+        close(haiku_base, 0.001),
+        "haiku 5.5 base read (0.1x of $0.10/MTok) {haiku_base}"
+    );
+    let haiku_long = estimate_cost_usd_detailed("claude-haiku-5-5", 0, 0, 1_000_000, 0);
+    assert!(
+        close(haiku_long, 0.05),
+        "haiku 5.5 long-prompt read (0.1x of $0.50/MTok) {haiku_long}"
+    );
 }
 
 #[test]

@@ -34,25 +34,54 @@ pub struct AskedAddress {
     pub say: Say,
 }
 
-/// Where a game's messages go, as it is compared: `None` when they stay on this computer, or go
-/// nowhere.
+/// Where a game's messages go, as it is compared: `None` when they go nowhere. Loopback hosts
+/// (`localhost`, `127.0.0.1`, `::1`, `[::1]`) are normalised and still asked about so a show
+/// from another computer cannot start following hands or sending to a local port without consent.
 fn game_address(project: &Project) -> Option<String> {
     let game = &project.game;
-    let host = game.osc_host.trim().to_lowercase();
-    let stays = host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
-    if !game.enabled || game.osc_port == 0 || host.is_empty() || stays {
+    let raw = game.osc_host.trim().to_lowercase();
+    if !game.enabled || game.osc_port == 0 || raw.is_empty() {
         return None;
     }
-    let mut out = String::from("osc://");
-    for c in host.chars() {
-        if c.is_ascii_graphic() {
-            out.push(c);
-        } else {
-            out.extend(c.escape_unicode());
+    let unbracketed = raw
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(&raw);
+    let host = if unbracketed == "localhost" {
+        "127.0.0.1".to_string()
+    } else if let Ok(ip) = unbracketed.parse::<IpAddr>() {
+        match ip {
+            IpAddr::V6(v6) if v6.is_loopback() => "[::1]".to_string(),
+            IpAddr::V6(v6) => format!("[{v6}]"),
+            IpAddr::V4(v4) => v4.to_string(),
         }
-    }
-    let _ = write!(out, ":{}", game.osc_port);
-    Some(out)
+    } else {
+        let mut out = String::new();
+        for c in raw.chars() {
+            if c.is_ascii_graphic() {
+                out.push(c);
+            } else {
+                out.extend(c.escape_unicode());
+            }
+        }
+        out
+    };
+    Some(format!("osc://{host}:{}", game.osc_port))
+}
+
+/// True when a normalised `osc://host:port` target points to a loopback address on this computer.
+fn is_local_osc(url: &str) -> bool {
+    let Some((host, _port)) = url.strip_prefix("osc://").and_then(|r| r.rsplit_once(':')) else {
+        return false;
+    };
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(host);
+    unbracketed == "localhost"
+        || unbracketed
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Every camera the show names, by the key it is opened by, with what it is called there.
@@ -198,9 +227,14 @@ impl Editor {
             .collect();
         if let Some(address) = game_address(&self.project) {
             let calls = vec![address];
+            let does = if is_local_osc(&calls[0]) {
+                "Send the game's messages to a program on this computer"
+            } else {
+                "Send the game's messages to another computer"
+            };
             out.push(AskedAddress {
                 key: calls[0].clone(),
-                does: "Send the game's messages to another computer".into(),
+                does: does.into(),
                 explains: format!(
                     "Sends where the camera sees people and hands, and what the controllers do, \
                      to {}",
@@ -229,16 +263,17 @@ impl Editor {
         self.show_addresses().into_iter().find(|a| a.calls == calls)
     }
 
-    /// The question, with its answer, about where the game's messages go. `None` when they stay
-    /// on this computer.
+    /// The question, with its answer, about where the game's messages go. `None` when Game Mode
+    /// is off or sends nowhere.
     #[must_use]
     pub fn asked_game(&self) -> Option<AskedAddress> {
         let calls = vec![game_address(&self.project)?];
         self.show_addresses().into_iter().find(|a| a.calls == calls)
     }
 
-    /// True when the game's messages may go where the show sends them: this computer, or one a
-    /// person here said yes to. Asked before the address is even looked up.
+    /// True when the game's messages may go where the show sends them: nowhere, or to a host and
+    /// port a person at this computer said yes to (including loopback ports). Asked before the
+    /// address is even looked up.
     #[must_use]
     pub fn game_messages_may_go(&self) -> bool {
         game_address(&self.project).is_none_or(|a| self.here.say_of(&[a]) == Say::Yes)

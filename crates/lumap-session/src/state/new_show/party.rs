@@ -94,6 +94,7 @@ impl Editor {
             &mut project,
             &Score::unheard(PARTY_SECONDS),
             &self.soft_surfaces(),
+            &self.surface_parts(),
         )?;
         self.keep_before_a_party()?;
         let now = self.sources.time();
@@ -416,7 +417,12 @@ impl Editor {
             draft.beatmap.set(beat);
         }
         let score = new.score.unwrap_or_else(|| Score::unheard(PARTY_SECONDS));
-        if let Err(why) = build_party(&mut draft, &score, &self.soft_surfaces()) {
+        if let Err(why) = build_party(
+            &mut draft,
+            &score,
+            &self.soft_surfaces(),
+            &self.surface_parts(),
+        ) {
             self.problem(why);
             return;
         }

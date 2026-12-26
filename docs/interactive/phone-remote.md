@@ -14,9 +14,9 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 
 | Link | Opens | Cannot |
 |---|---|---|
-| *Full remote* | everything, including **Ask** | |
-| *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording, room effects' big moments | room, companion, game, Ask |
-| *Room remote* (`?role=room`) | ambient, room lamp, notices, companion, blackout, room effects' big moments | cues, master, Ask |
+| *Full remote* | everything, including **Ask**, the **Hands** switch (`/camera/hands`), the read-only beam dimming status line, and the last-night resume note (**Noted**) | |
+| *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording, room effects' big moments, and the last-night resume note (**Noted**) | room, companion, game, Ask, Hands |
+| *Room remote* (`?role=room`) | ambient, room lamp, notices, companion, blackout, the **Hands** switch (`/camera/hands`), room effects' big moments | cues, master, Ask |
 | *Guest remote* (`?role=guest`) | the room lamp, the game pad, its difficulty, and Pause/Resume while seated | everything else |
 | *Game pad* (`?role=game`) | the game pad, its difficulty, and Pause/Resume while seated | everything else |
 
@@ -91,6 +91,10 @@ The first screen has what a room needs every day:
 - **Friends are here** (`/ambient/friends`): only the names of apps go on the wall, no messages, until the time it says. Press again when they have gone; see [Friends are here](../ambient/notifications.md#friends-are-here).
 - **Send a photo**: see below.
 - **Open the bedside screen**: see [the next section](#bedside-nightstand-dock).
+- **Hands** (*Full* and *Room* links only): **Hands on** / **Hands off** switches camera hand tracking (`/camera/hands`). Guest, Show and Game links do not see it and are refused if they send it.
+
+On the *Full remote* only, a read-only line at the top shows when beam dimming is active (*Dimming on people: on*) or when the camera is lost (*Dimming on people: camera lost*). It has no control.
+On the *Full remote* and *Show operator* links, when last night's show is waiting for a projector or found one moved, a status line appears at the top of the **Show** tab with the same words as the app and a **Noted** button that clears it in both places.
 
 Everything else is under *More*. Each group says in one line what is in it, and a group with nothing in it for this phone is not shown:
 
@@ -124,7 +128,7 @@ When lumap cannot be reached the page says so, and a press that did not arrive i
 - **Phone Pocket & Private Second Screen:** Tap **Take with me** on any wall pin, checklist, web link, or Companion answer (`POST /api/pocket/pull`) to store it offline in your phone browser (`http://` and `https://` links are sanitized). Switch on **Keep personal messages here** (`POST /api/second-screen/privacy`) to route personal notifications and full Companion replies exclusively to `Full` / `Room` phones while showing a calm neutral count dot (hidden during Focus) on shared walls; `Guest` and `Game` links cannot view the personal inbox (`403 Forbidden`) and can only read their own joined seat's private drawer, which no game fills yet.
 - **Live Wall Sketchpad & Laser Ink (`/api/sketch/*`):** Draws on an aspect-matched wall preview pad mapped flat onto that surface's projector plane, choosing **Fades away** (4 seconds) or **Stays**, with Undo, Clear, and per-wall guest permissions.
 - **Spatial Soundboard (`/api/soundboard/*`):** Drag ambient loops onto walls on the room mini-map or tap a wall corner for a one-shot chime, with an honest Mono / Stereo / Surround hardware capability banner matching your connected audio device. A phone picks a sound from the soundboard it was sent (the built-in sounds and the sound files you gave ambient pieces); any other name is refused, and a room holds at most 16 placed loops.
-- **Room shortcuts & NFC tags:** Create scoped local deep links (`/go/<slug>?k=<secret>`) for Atmospheres, Cues, Focus, or Wall Actions that trigger cleanly on tap from iOS Shortcuts, Android Routines, or NFC tags while obeying `LIVE LOCK` during live shows and supporting one-click key revocation or regeneration.
+- **Room shortcuts & NFC tags:** Create scoped local deep links (`/go/<slug>?k=<secret>`) for Atmospheres, Cues, Focus, or Wall Actions that trigger cleanly on tap from iOS Shortcuts, Android Routines, or NFC tags while obeying `LIVE LOCK` during live shows and supporting one-click key revocation or regeneration. Shortcut presses on the phone page use the same link rules as every other press: they are dropped when the page goes out of sight and are not sent while waiting for lumap.
 
 ## Known phones
 
@@ -171,6 +175,6 @@ With the **Full** link, a phone can put a web page on a surface and then work it
 - **More keys and presses** has the other keys, scrolling without dragging, the double press and the right button.
 - **Take the page off the wall** asks first, then brings back what the surface showed before.
 
-If lumap cannot be reached, the picture is greyed and nothing you press is kept for later. The picture stops while the phone is locked or the controls are closed. Who may do what, and what stops a phone, is in [Use a shared window from a phone](../design/screens.md#use-a-shared-window-from-a-phone).
+If lumap cannot be reached, the picture is greyed and nothing you press is kept for later. The picture stops while the phone is locked or the controls are closed. Stopping phones on the computer takes back every yes at once, including phones that were always allowed to open pages, and tells each of them so they go back to asking. Who may do what, and what stops a phone, is in [Use a shared window from a phone](../design/screens.md#use-a-shared-window-from-a-phone).
 
 The routes are `GET /api/window` (what this phone may do, and how its last request went), `GET /api/window/picture?screen=<id>`, `POST /api/page/open` with `url` and `surface`, `POST /api/page/close`, and `POST /api/window/ask`, `/tap`, `/scroll`, `/type` and `/button`. The window's picture is sent only to a phone with the yes for that window, when shared screens may be shown on phones and the screen is not covered.

@@ -81,9 +81,17 @@ workspace, many owned by other work.
   camera pixel, about 1.5 projector pixels there.
   The axes are kept apart, because a reading on a stripe's edge is sure across it and may be
   unsure along it. A scan without the layer gives the same wall bit for bit.
-- `Snap to edges` weighs by the larger of the two errors. The app's own wall fit does not use
-  the errors yet (`wall-fit-gets-the-scans-own-errors`), and the finder, the lens fit, the local
-  maps and the merge still weigh by the band (a to-do for each).
+- `Snap to edges` weighs by the larger of the two errors. The app's main wall fit
+  (`screen::wall_with_errors`) and the surface finder (`find::in_scan_with_errors` and
+  `find::weigh::plane_with_errors`, falling back bit for bit to the finder's existing band
+  weight and `near.max(band_width * 0.75)` limit when `cam2proj-error.png` is missing or a pixel
+  is `KIND_OLD`), the lens bend and depth relief (`lens::fit_from_scan_with_errors`,
+  `lens::ReliefMap::from_corr_with_errors`, `homography::TwoViewRule::relief_with_errors`), the
+  local plane maps and outline correction (`outline::local_map_with_errors`,
+  `outline::local_map_precleaned_with_errors`, `outline::corrected_with_errors`), and the unsure-
+  spot scorer (`doubt.rs` via `reading_error::error_at`) now weigh by each reading's own error,
+  falling back bit for bit to bands when `cam2proj-error.png` is absent. Only the merge and
+  room-wide solve still need follow-up.
 - Errors shared by a whole patch (a slide of the picture, bounced light) do not show in one
   pixel's fit or in a plane through its neighbours; the plan's line-rule check (double every
   sigma when over 2 % of good readings miss their line by 3 sigmas) is still to build

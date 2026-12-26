@@ -336,39 +336,7 @@ impl LibraryMenu {
                 Some(surface) => format!("on {surface} now"),
                 None => "on now".to_string(),
             };
-            let painter = r.ctx.layer_painter(r.layer_id);
-            painter.rect_stroke(
-                r.rect,
-                8.0,
-                egui::Stroke::new(2.0, crate::theme::SIGNAL),
-                egui::StrokeKind::Inside,
-            );
-            if ui.is_rect_visible(r.rect) {
-                let font = egui::FontId::proportional(9.5);
-                let galley = painter.layout_no_wrap(status.clone(), font, crate::theme::INK);
-                let pad = egui::vec2(5.0, 2.0);
-                let img_bottom = r.rect.min.y + r.rect.width() * 9.0 / 16.0 - 4.0;
-                let pill_h = galley.size().y + pad.y * 2.0;
-                let pill = egui::Rect::from_min_size(
-                    egui::pos2(
-                        r.rect.min.x + 6.0,
-                        (img_bottom - pill_h - 2.0).max(r.rect.min.y + 4.0),
-                    ),
-                    egui::vec2(
-                        (galley.size().x + pad.x * 2.0).min(r.rect.width() - 12.0),
-                        pill_h,
-                    ),
-                );
-                painter.rect_filled(pill, egui::CornerRadius::same(4), crate::theme::SIGNAL);
-                painter
-                    .with_clip_rect(pill)
-                    .galley(pill.min + pad, galley, crate::theme::INK);
-            }
-            r.ctx
-                .accesskit_node_builder(r.id, |node| node.set_description(status.as_str()));
-            r.clone().on_hover_text(format!(
-                "On now ({status}). Press again for what was there before."
-            ));
+            Self::draw_on_badge(ui, r, &status);
         }
         r.context_menu(|ui| {
             if let Some(pick) = self.items(ui, editor, tile) {
@@ -424,6 +392,42 @@ impl LibraryMenu {
         }
     }
 
+    fn draw_on_badge(ui: &egui::Ui, r: &egui::Response, status: &str) {
+        let painter = r.ctx.layer_painter(r.layer_id);
+        painter.rect_stroke(
+            r.rect,
+            8.0,
+            egui::Stroke::new(2.0, crate::theme::SIGNAL),
+            egui::StrokeKind::Inside,
+        );
+        if ui.is_rect_visible(r.rect) {
+            let font = egui::FontId::proportional(9.5);
+            let galley = painter.layout_no_wrap(status.to_string(), font, crate::theme::INK);
+            let pad = egui::vec2(5.0, 2.0);
+            let img_bottom = r.rect.min.y + r.rect.width() * 9.0 / 16.0 - 4.0;
+            let pill_h = galley.size().y + pad.y * 2.0;
+            let pill = egui::Rect::from_min_size(
+                egui::pos2(
+                    r.rect.min.x + 6.0,
+                    (img_bottom - pill_h - 2.0).max(r.rect.min.y + 4.0),
+                ),
+                egui::vec2(
+                    (galley.size().x + pad.x * 2.0).min(r.rect.width() - 12.0),
+                    pill_h,
+                ),
+            );
+            painter.rect_filled(pill, egui::CornerRadius::same(4), crate::theme::SIGNAL);
+            painter
+                .with_clip_rect(pill)
+                .galley(pill.min + pad, galley, crate::theme::INK);
+        }
+        r.ctx
+            .accesskit_node_builder(r.id, |node| node.set_description(status));
+        r.clone().on_hover_text(format!(
+            "On now ({status}). Press again for what was there before."
+        ));
+    }
+
     fn items(&self, ui: &mut egui::Ui, editor: &Editor, tile: &Tile) -> Option<Pick> {
         let projector = self.projector.as_deref();
         let mut pick = None;
@@ -471,7 +475,10 @@ impl LibraryMenu {
             }
         }
         if !room
-            && !matches!(tile, Tile::HiddenStrip | Tile::SnowDome | Tile::Screen)
+            && !matches!(
+                tile,
+                Tile::HiddenStrip | Tile::SnowDome | Tile::Screen | Tile::FineGridFromScan
+            )
             && entry(
                 ui,
                 ambient_surface(editor, projector).is_some(),

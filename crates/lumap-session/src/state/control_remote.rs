@@ -29,6 +29,10 @@ impl Editor {
             "/show/blackout".into(),
             ParamValue::Bool(self.project.blackout),
         );
+        params.insert(
+            "/camera/hands".into(),
+            ParamValue::Bool(!self.project.camera.hands_off),
+        );
         if let Some(rgb) = self.project.game.lightbar.param(&["rgb"]) {
             params.insert("/lightbar/rgb".into(), rgb);
         }
@@ -67,6 +71,30 @@ impl Editor {
         // A made show's layers are driven by its own cues: no faders for them.
         params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
         params
+    }
+
+    fn remote_beam_dimming(&self) -> Option<String> {
+        let enabled = self
+            .project
+            .camera
+            .views
+            .iter()
+            .any(|v| v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming);
+        if !enabled {
+            return None;
+        }
+        // D1: before the first judgement or when the camera stopped/turned/waits, report lost.
+        let lost = self.beam_notes.is_empty()
+            || self.beam_notes.values().flatten().any(|n| {
+                n.contains("The camera stopped")
+                    || n.contains("camera was turned")
+                    || n.contains("until the camera's picture arrives")
+            });
+        Some(if lost {
+            "Dimming on people: camera lost".into()
+        } else {
+            "Dimming on people: on".into()
+        })
     }
 
     pub(in crate::state) fn build_remote_state(&mut self, now: f64) -> RemoteState {
@@ -120,6 +148,11 @@ impl Editor {
             current: self.cues.current,
             recording: self.recording,
             wall: self.stage.says.whole(),
+            last_night: self
+                .stage
+                .last_night
+                .as_ref()
+                .map_or_else(String::new, |n| n.line()),
             transport: self.remote_transport(now),
             ambient: self.remote_ambient(),
             room_edges: self.remote_room_edges(),
@@ -138,6 +171,7 @@ impl Editor {
             wall_items: self.remote_wall_items(),
             phone_pointers: self.remote_phone_pointers(),
             cast_rules: self.cast_rules(),
+            beam_dimming: self.remote_beam_dimming(),
             // The server says where its https door is.
             secure_port: None,
             ..RemoteState::default()

@@ -217,6 +217,32 @@ pub fn upload_path_for_id(id: &str) -> Option<PathBuf> {
     bare.then(|| cast_upload_dir().join(id))
 }
 
+fn validate_cast_payload(kind: CastKind, raw: &str) -> Result<String, String> {
+    match kind {
+        CastKind::Url => validate_cast_url(raw),
+        CastKind::TextNote => {
+            let t = raw.trim().to_string();
+            if t.is_empty() {
+                return Err("Enter a note before casting.".into());
+            }
+            if t.chars().count() > MAX_CAST_TEXT_CHARS {
+                return Err("Note exceeds 2000 characters.".into());
+            }
+            Ok(t)
+        }
+        CastKind::Image | CastKind::Video => upload_path_for_id(raw)
+            .map(|path| path.to_string_lossy().into_owned())
+            .ok_or_else(|| "Name an upload by its id.".into()),
+        CastKind::AmbientPreset => {
+            let t = raw.trim().to_string();
+            if t.is_empty() {
+                return Err("Cast payload cannot be empty.".into());
+            }
+            Ok(t)
+        }
+    }
+}
+
 fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) {
     let err = |status: u16, msg: &str| {
         (
@@ -259,32 +285,9 @@ fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) 
         (s, false)
     };
 
-    let payload = match kind {
-        CastKind::Url => match validate_cast_url(&b.payload) {
-            Ok(u) => u,
-            Err(e) => return err(400, &e),
-        },
-        CastKind::TextNote => {
-            let t = b.payload.trim().to_string();
-            if t.is_empty() {
-                return err(400, "Enter a note before casting.");
-            }
-            if t.chars().count() > MAX_CAST_TEXT_CHARS {
-                return err(400, "Note exceeds 2000 characters.");
-            }
-            t
-        }
-        CastKind::Image | CastKind::Video => match upload_path_for_id(&b.payload) {
-            Some(path) => path.to_string_lossy().into_owned(),
-            None => return err(400, "Name an upload by its id."),
-        },
-        CastKind::AmbientPreset => {
-            let t = b.payload.trim().to_string();
-            if t.is_empty() {
-                return err(400, "Cast payload cannot be empty.");
-            }
-            t
-        }
+    let payload = match validate_cast_payload(kind, &b.payload) {
+        Ok(p) => p,
+        Err(e) => return err(400, &e),
     };
 
     let policy_override = match b.policy.as_deref() {
@@ -572,6 +575,80 @@ pub fn cast_rules_ui_schema() -> serde_json::Value {
         "max_image_bytes": MAX_CAST_IMAGE_BYTES,
         "max_video_bytes": MAX_CAST_VIDEO_BYTES,
     })
+}
+
+/// HTTP adapter for `POST /api/cast/upload`.
+pub(super) fn handle_cast_upload_http(
+    mut request: tiny_http::Request,
+    served: &super::Served<'_>,
+    meta: &super::RequestMeta,
+    role: Option<RemoteRole>,
+) {
+    let peer_addr = request.remote_addr().copied();
+    let Some(role) = role else {
+        served.gate.close_upload(peer_addr);
+        super::send_http_text_opt(
+            request,
+            401,
+            "application/json",
+            r#"{"error":"authentication required"}"#.into(),
+            None,
+            true,
+        );
+        return;
+    };
+    if !super::routes::post_same_origin(&meta.method, meta.header("Origin"), meta.header("Host")) {
+        served.gate.close_upload(peer_addr);
+        super::send_http_text_opt(
+            request,
+            403,
+            "application/json",
+            FORBIDDEN.into(),
+            None,
+            true,
+        );
+        return;
+    }
+    if !served.gate.begin_upload(peer_addr) {
+        served.gate.close_upload(peer_addr);
+        super::send_http_text_opt(
+            request,
+            503,
+            "application/json",
+            super::intake::UPLOADS_BUSY.into(),
+            None,
+            true,
+        );
+        return;
+    }
+    let kind_hdr = meta.header("X-Lumap-Cast-Kind").unwrap_or("");
+    let filename_hdr = meta.header("X-Lumap-Cast-Filename").unwrap_or("");
+    let surface_hdr = meta.header("X-Lumap-Cast-Surface").unwrap_or("");
+    let declared_len = request.body_length();
+    let (resp, act) = handle_cast_upload_stream(
+        role,
+        kind_hdr,
+        filename_hdr,
+        surface_hdr,
+        declared_len,
+        request.as_reader(),
+    );
+    if !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
+        return;
+    }
+    if let Some(a) = act {
+        let _ = served.tx.send(super::RemoteCommand::Cast(a));
+        served.wake.notify();
+    }
+    super::send_http_text_opt(
+        request,
+        resp.status,
+        resp.mime,
+        resp.body,
+        None,
+        resp.status != 200,
+    );
 }
 
 #[cfg(test)]

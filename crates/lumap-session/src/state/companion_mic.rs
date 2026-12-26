@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 #[path = "companion_mic_io.rs"]
 mod companion_mic_io;
-pub use companion_mic_io::SystemMicStt;
+pub use companion_mic_io::{SystemMicStt, CLOSING_MIC_MESSAGE};
 
 /// Platform filename for the separate ear helper executable.
 #[must_use]
@@ -229,6 +229,7 @@ fn verify_and_install_voice_models(
 #[derive(Default)]
 struct EarsSessionEntry {
     snapshot: EarsSnapshot,
+    mic_closing: bool,
     ui_ptt_active: bool,
     models_override: Option<VoiceModelStage>,
     download_cancel: Option<Arc<AtomicBool>>,
@@ -377,11 +378,13 @@ pub struct CompanionMicHub {
     /// True while push-to-talk key/button/controller is currently held down.
     pub push_to_talk_active: bool,
     bridge: Box<dyn MicSttBridge>,
+    sys_closing: companion_mic_io::ClosingState,
     s: HubState,
 }
 
 impl Default for CompanionMicHub {
     fn default() -> Self {
+        let sys_closing: companion_mic_io::ClosingState = Arc::default();
         let s = HubState {
             ptt_tracker: SoundIntervalTracker::new(PTT_PRE_ROLL_SECS, PTT_POST_ROLL_SECS),
             deaf_tracker: SoundIntervalTracker::new(0.0, SELF_SPEECH_DEAF_TAIL_SECS),
@@ -389,7 +392,8 @@ impl Default for CompanionMicHub {
         };
         Self {
             push_to_talk_active: false,
-            bridge: Box::new(SystemMicStt::default()),
+            bridge: Box::new(SystemMicStt::with_closing(Arc::clone(&sys_closing))),
+            sys_closing,
             s,
         }
     }
@@ -467,6 +471,22 @@ impl CompanionMicHub {
         now_s: f64,
         ptt_active: bool,
     ) {
+        let mic_closing = {
+            let mut guard = self
+                .sys_closing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            match guard.as_ref() {
+                Some((since, alive)) if alive.load(Ordering::Acquire) => {
+                    since.elapsed() >= companion_mic_io::CLOSING_GRACE
+                }
+                Some(_) => {
+                    *guard = None;
+                    false
+                }
+                None => false,
+            }
+        };
         let snap = EarsSnapshot {
             gate,
             helper_available: self.bridge.is_available(),
@@ -485,11 +505,26 @@ impl CompanionMicHub {
             models,
             testing_fake: self.bridge.is_fake(),
         };
-        with_ears(sid, |e| e.snapshot = snap);
+        with_ears(sid, |e| {
+            e.snapshot = snap;
+            e.mic_closing = mic_closing;
+        });
     }
 }
 
 impl Editor {
+    /// True while an ended microphone helper has not exited after the brief closing grace window.
+    #[must_use]
+    pub fn ears_mic_closing(&self) -> bool {
+        with_ears(self.session_id, |e| e.mic_closing)
+    }
+
+    /// Test helper: sets the closing-helper flag reported by [`Self::ears_mic_closing`].
+    #[doc(hidden)]
+    pub fn set_ears_mic_closing_for_test(&self, closing: bool) {
+        with_ears(self.session_id, |e| e.mic_closing = closing);
+    }
+
     /// Reads the latest non-blocking ear status snapshot for the UI panel.
     #[must_use]
     pub fn ears_snapshot(&self) -> EarsSnapshot {

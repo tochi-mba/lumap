@@ -219,11 +219,7 @@ fn parse_routes(
                     );
                 }
                 if b.address == "/game/difficulty"
-                    && super::batch6_routes::difficulty_blocked_while_running(
-                        role,
-                        caller_seat,
-                        state,
-                    )
+                    && super::game_seat::difficulty_blocked_while_running(role, caller_seat, state)
                 {
                     return reply(403, "application/json", FORBIDDEN.into());
                 }
@@ -268,6 +264,19 @@ fn parse_routes(
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
         },
+        ("POST", "/api/last-night/noted") => {
+            match ParamAddress::parse(super::wire::LAST_NIGHT_NOTED_PARAM) {
+                Ok(address) => ok(vec![RemoteCommand::Param(ParamPatch {
+                    address,
+                    value: lumap_core::params::ParamValue::Bool(true),
+                })]),
+                Err(e) => reply(
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", e.to_string()),
+                ),
+            }
+        }
         ("POST", "/api/cue/stop") => ok(vec![RemoteCommand::CueStop]),
         ("POST", "/api/put-back") => ok(vec![RemoteCommand::PutBack]),
         ("POST", "/remote/assistant/stop") => ok(vec![RemoteCommand::AssistantStop]),
@@ -459,7 +468,7 @@ fn parse_routes(
             Ok(g) => match g.validate() {
                 Ok(()) => {
                     if g.restart
-                        && super::batch6_routes::difficulty_blocked_while_running(
+                        && super::game_seat::difficulty_blocked_while_running(
                             role,
                             caller_seat,
                             state,
@@ -597,16 +606,11 @@ fn parse_routes(
                 super::window_remote::parse_window_route(role, phone_id, method, url, body, state)
             {
                 res
-            } else if let Some(res) = super::batch6_routes::parse_batch6_route(
-                role,
-                method,
-                path,
-                body,
-                state,
-                caller_seat,
-            ) {
+            } else if let Some(res) =
+                super::panel_routes::parse_panel_route(role, method, path, body, state, caller_seat)
+            {
                 res
-            } else if let Some(res) = super::batch7_routes::parse_batch7_route(
+            } else if let Some(res) = super::device_routes::parse_device_route(
                 role,
                 phone_id.or(seat_id),
                 method,

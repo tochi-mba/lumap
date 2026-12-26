@@ -12,7 +12,8 @@ last_tested: ""
 ---
 
 Takes about 25 minutes. Do not look into the projector's lens. The scan flashes stripes.
-This sheet reads a file, not a screen: the app shows none of it yet (see the end).
+You can check this both on screen (**Show where the scan is unsure** on the scan finish sheet)
+and directly in `cam2proj-error.png`.
 
 ## Setup
 
@@ -43,6 +44,11 @@ This sheet reads a file, not a screen: the app shows none of it yet (see the end
 - Red and green are dark and even on the pale wall, lighter on dark things and where stripes
   were left unread.
 - After the close-up, the place it read has no error kept (alpha 0 there).
+- **Show where the scan is unsure** on the scan finish sheet highlights dark and glossy spots
+  while leaving the clean pale wall clear.
+- *Sharpen unsure spots* targets the dark and glossy items rather than clean stripe seams on
+  the pale wall, and **Grey by depth** stays clean on the plain wall while dropping genuine
+  misreads.
 
 ## What a fail looks like, and what to note
 
@@ -66,6 +72,6 @@ This sheet reads a file, not a screen: the app shows none of it yet (see the end
 
 ## Where this stands
 
-- Open to-do: `show-where-the-scan-is-unsure`.
-- Not built yet: nothing on screen shows these numbers to a person; the file is the only way to
-  see them. That to-do asks for a view of it.
+- **Show where the scan is unsure** on the scan finish sheet now highlights dark and glossy
+  spots directly on screen, and local maps, close-up choices, lens bend, and **Grey by depth**
+  relief all weigh by each reading's own error.

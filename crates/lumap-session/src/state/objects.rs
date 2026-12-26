@@ -396,6 +396,9 @@ impl Editor {
             }
             Selection::Surface { id, mask: Some(i) } => {
                 self.extra_selected.clear();
+                if self.refuse_if_locked(&id) {
+                    return;
+                }
                 if let Some(mut masks) = self.project.surface(&id).map(|s| s.masks.clone()) {
                     if i < masks.len() {
                         masks.remove(i);
@@ -414,16 +417,23 @@ impl Editor {
                     }
                 }
                 if ids.len() == 1 {
+                    if self.refuse_if_locked(&id) {
+                        return;
+                    }
                     self.edit_named(format!("Delete surface {id}"), |p| {
-                        p.forget_id(IdKind::Surface, &id);
+                        remove_surface_filling_parent(p, &id);
                     });
                     self.status = format!("Deleted {id}. Ctrl+Z brings it back.");
                 } else {
+                    if let Some(locked_id) = ids.iter().find(|sid| self.is_locked(sid)).cloned() {
+                        self.refuse_if_locked(&locked_id);
+                        return;
+                    }
                     let more = ids.len() - 1;
                     let label = format!("Delete {} surfaces", ids.len());
                     self.edit_named(label, |p| {
                         for sid in &ids {
-                            p.forget_id(IdKind::Surface, sid);
+                            remove_surface_filling_parent(p, sid);
                         }
                     });
                     self.status = format!("Deleted {id} and {more} more. Ctrl+Z brings them back.");
@@ -436,6 +446,9 @@ impl Editor {
 
     /// Adds a rectangular hole mask to a surface and selects it.
     pub fn add_mask(&mut self, surface: &str) {
+        if self.refuse_if_locked(surface) {
+            return;
+        }
         let Some(mut masks) = self.project.surface(surface).map(|s| s.masks.clone()) else {
             return;
         };
@@ -529,6 +542,17 @@ impl Editor {
     /// True when the surface exists and is locked.
     pub fn is_locked(&self, id: &str) -> bool {
         self.project.surface(id).is_some_and(|s| s.locked)
+    }
+
+    /// Refuses a shape, placement, mask, or delete edit on a locked surface with one status line.
+    /// Returns `true` when the surface is locked and the caller must abort the edit.
+    pub(super) fn refuse_if_locked(&mut self, id: &str) -> bool {
+        if self.is_locked(id) {
+            self.status = format!("{id} is locked. Press L to unlock it.");
+            true
+        } else {
+            false
+        }
     }
 
     /// Renames the selected kind of item, keeping the selection on it.
@@ -732,6 +756,35 @@ impl Editor {
 #[allow(clippy::unwrap_used)]
 mod rename_extra_tests;
 
+/// Deletes `sid`, removing any linked cutout holes from its parent walls first so keyboard,
+/// context-menu, and bulk Delete all fill the wall back in inside the same undo step.
+fn remove_surface_filling_parent(p: &mut lumap_core::Project, sid: &str) {
+    if let Some(child_corners) = p.surface(sid).and_then(crate::outline_surface::lit_outline) {
+        for (parent_id, entries) in p.all_cut_by() {
+            if !entries.iter().any(|e| e.child == sid) {
+                continue;
+            }
+            let Some(hole) = p.surface(&parent_id).and_then(|parent| {
+                crate::outline_surface::cutout_in_surface(parent, &child_corners)
+            }) else {
+                continue;
+            };
+            if let Some(parent) = p.surface_mut(&parent_id) {
+                parent.masks.retain(|m| {
+                    !(m.subtract
+                        && m.points.len() == hole.points.len()
+                        && m.points
+                            .iter()
+                            .zip(&hole.points)
+                            .all(|(a, b)| a.distance(*b) < 1e-5))
+                });
+            }
+        }
+    }
+    p.forget_id(IdKind::Surface, sid);
+    p.prune_cut_by();
+}
+
 #[cfg(test)]
 #[path = "delete_extra_tests.rs"]
 #[allow(clippy::unwrap_used)]
@@ -812,5 +865,128 @@ mod delete_shown_tests {
         ed.delete_selection();
         assert_eq!(ed.status, "Not during a show. Leave show mode first.");
         assert!(ed.project.output("left").is_some());
+    }
+
+    #[test]
+    fn locked_surface_refuses_geometry_and_delete_but_allows_live_values() {
+        let mut ed = Editor::new(demo_project(), None);
+        let before = ed.project.surface("wall-left").unwrap().warp.clone();
+        let want_msg = "wall-left is locked. Press L to unlock it.";
+        ed.set_locked("wall-left", true);
+
+        // Fill the whole picture / set_warp
+        assert!(!ed.set_warp("wall-left", WarpKind::default()));
+        assert_eq!(ed.status, want_msg);
+        assert_eq!(ed.project.surface("wall-left").unwrap().warp, before);
+
+        // Every Align choice
+        for op in [
+            AlignOp::FlipHorizontal,
+            AlignOp::FlipVertical,
+            AlignOp::RotateQuarter,
+            AlignOp::FitOutput,
+            AlignOp::Centre,
+            AlignOp::MatchSourceAspect,
+        ] {
+            ed.status.clear();
+            assert!(!ed.align("wall-left", op), "{op:?}");
+            assert_eq!(ed.status, want_msg, "{op:?}");
+            assert_eq!(ed.project.surface("wall-left").unwrap().warp, before);
+        }
+
+        // Precise corner parameter patch
+        ed.status.clear();
+        assert!(!ed.set_param("/surface/wall-left/corner/0/x", ParamValue::Number(0.42)));
+        assert_eq!(ed.status, want_msg);
+        assert_eq!(ed.project.surface("wall-left").unwrap().warp, before);
+
+        // Mask edit & add
+        ed.status.clear();
+        assert!(!ed.set_masks("wall-left", Vec::new()));
+        assert_eq!(ed.status, want_msg);
+        ed.status.clear();
+        ed.add_mask("wall-left");
+        assert_eq!(ed.status, want_msg);
+        assert!(ed.project.surface("wall-left").unwrap().masks.is_empty());
+
+        // Delete single and multi-select containing a locked surface
+        ed.selection = Selection::Surface {
+            id: "wall-left".into(),
+            mask: None,
+        };
+        ed.status.clear();
+        ed.delete_selection();
+        assert_eq!(ed.status, want_msg);
+        assert!(ed.project.surface("wall-left").is_some());
+
+        // Scan leveling & edge snap refuse with the same status line
+        ed.status.clear();
+        assert_eq!(ed.make_surface_level("wall-left").unwrap_err(), want_msg);
+        ed.status.clear();
+        assert_eq!(
+            ed.snap_surface_to_edges("wall-left", None).unwrap_err(),
+            want_msg
+        );
+
+        // Live values (opacity, visible, level) still work on a locked surface.
+        assert!(ed.set_param("/surface/wall-left/opacity", ParamValue::Number(0.5)));
+        assert!(ed.set_param("/surface/wall-left/visible", ParamValue::Bool(false)));
+        assert!(ed.set_param("/surface/wall-left/level", ParamValue::Number(0.75)));
+        let s = ed.project.surface("wall-left").unwrap();
+        assert_eq!((s.opacity, s.visible, s.level), (0.5, false, 0.75));
+    }
+
+    #[test]
+    fn delete_selection_fills_parent_wall_cutouts_and_undo_restores() {
+        let mut p = demo_project();
+        p.surfaces.clear();
+        let mut ed = Editor::new(p, None);
+        ed.scans.put(crate::scan::map_room::scan_of(
+            "left",
+            &[
+                ("Wall", [10.0, 10.0, 300.0, 160.0]),
+                ("Panel", [40.0, 40.0, 60.0, 80.0]),
+                ("Box TV", [180.0, 40.0, 80.0, 50.0]),
+            ],
+        ));
+        crate::scan::map_room::map_room(
+            &mut ed,
+            crate::scan::map_room::Ask {
+                projector: None,
+                leave_out: &[],
+                guard: true,
+            },
+        )
+        .unwrap();
+        let holes = |e: &Editor| e.project.surface("wall").unwrap().masks.iter().filter(|m| m.subtract).count();
+        assert_eq!(holes(&ed), 2);
+
+        // Single delete fills the wall back in and Undo restores both.
+        ed.selection = Selection::Surface {
+            id: "panel".into(),
+            mask: None,
+        };
+        ed.extra_selected.clear();
+        ed.delete_selection();
+        assert!(ed.project.surface("panel").is_none());
+        assert_eq!(holes(&ed), 1);
+        assert_eq!(ed.project.cut_by_of("wall").len(), 1);
+        assert!(ed.undo());
+        assert!(ed.project.surface("panel").is_some());
+        assert_eq!(holes(&ed), 2);
+
+        // Bulk delete of both children fills the wall back in completely.
+        ed.selection = Selection::Surface {
+            id: "panel".into(),
+            mask: None,
+        };
+        ed.extra_selected = vec!["box-tv".into()];
+        ed.delete_selection();
+        assert!(ed.project.surface("panel").is_none());
+        assert!(ed.project.surface("box-tv").is_none());
+        assert_eq!(holes(&ed), 0);
+        assert!(ed.project.cut_by_of("wall").is_empty());
+        assert!(ed.undo());
+        assert_eq!(holes(&ed), 2);
     }
 }

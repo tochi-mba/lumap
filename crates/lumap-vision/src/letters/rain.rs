@@ -868,8 +868,16 @@ impl LetterRain {
         let hot = unit(d.flare.max(sweep));
         let a = strength * unit(d.life) * (base + (1.0 - base) * hot);
         let at = [d.p[0], d.p[1]];
+        let peak = own[0].max(own[1]).max(own[2]);
+        let capped = if peak > LETTER_MAX {
+            own.map(|c| c * (LETTER_MAX / peak))
+        } else {
+            own
+        };
+        let lift = (0.06 + 0.18 * hot).min(0.24);
         self.face.lay(out, d.letter, at, (d.cap, d.tilt), |k| {
-            light::tint(own, a * k, 0.06 + 0.24 * hot)
+            let rgb = capped.map(|c| c + (LETTER_MAX - c).max(0.0) * lift);
+            light::tint(rgb, a * k, 0.0)
         });
     }
 
@@ -922,7 +930,27 @@ impl LetterRain {
             self.draw(out, d, rgb, strength);
         }
         self.bloom.finish(out, 1.0);
+        cap_peak(out, (LETTER_MAX * 255.0) as u8);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+    }
+}
+
+/// Peak channel limit (0..=1) for letter light so crossings and bloom never hit pure white.
+const LETTER_MAX: f32 = 0.88;
+
+/// Caps straight-alpha RGB peaks so additive letter crossings, bloom, or low-alpha
+/// un-premultiplication never emit pure `[255, 255, 255]`.
+fn cap_peak(out: &mut Rgba, limit: u8) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] > 0 {
+            let peak = px[0].max(px[1]).max(px[2]);
+            if peak > limit {
+                let scale = f32::from(limit) / f32::from(peak);
+                for c in &mut px[..3] {
+                    *c = (f32::from(*c) * scale) as u8;
+                }
+            }
+        }
     }
 }
 

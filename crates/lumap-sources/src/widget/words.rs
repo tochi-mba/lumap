@@ -472,4 +472,25 @@ mod tests {
             "expected +34 more footer pixels, got {footer_lit}"
         );
     }
+
+    #[test]
+    fn empty_weather_widget_draws_no_digits_or_words_on_the_wall() {
+        let font = crate::banner::font();
+        let time = WidgetTime::sample();
+        for text in ["", "   \n\t  "] {
+            let mut cfg = WidgetConfig::preset(WidgetKind::WeatherLocal);
+            cfg.text = text.into();
+            cfg.allow_internet = false;
+            let with_font = render_widget_frame(&cfg, 320, 200, &time, None, font.as_ref());
+            let without_font = render_widget_frame(&cfg, 320, 200, &time, None, None);
+            assert_eq!(
+                with_font.rgba, without_font.rgba,
+                "WeatherLocal with {text:?} drew digits or words instead of its quiet picture"
+            );
+            let parsed = weather(text);
+            assert_eq!(parsed.temp, None);
+            assert!(parsed.sky.is_empty());
+            assert!(parsed.hourly.is_empty());
+        }
+    }
 }

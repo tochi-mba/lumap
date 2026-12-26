@@ -77,7 +77,8 @@ stripes for a minute or two: warn anybody who minds flashing light.
 
 - The to-do this sheet named when it was written, `read-the-greys`, is not in `todo/` now; the
   feature is in the app.
-- Not built yet: a fine grid (lines about 20 projector pixels apart) that is drawn through the
-  scan's own map, which is what would show waves and steps directly. The **Grid** of *Set up*
-  is the projector's own grid and is not bent by the scan. To-do:
-  `rig-a-fine-grid-shows-how-true-the-scan-is`.
+- Built in code: **Fine grid from the scan** under **Set up** in the Library draws thin lines
+  every 20 projector pixels through the scan's own map of a flat wall (no numbers or names;
+  **Take it off** or `Escape` clears it; held without a scan or flat wall). Run the real-wall
+  steps above on the rig to verify the lines stay straight with no waves or steps.
+  To-do: `rig-a-fine-grid-shows-how-true-the-scan-is`.

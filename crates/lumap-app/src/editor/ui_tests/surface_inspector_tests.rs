@@ -308,6 +308,55 @@ fn the_curve_grid_is_set_beside_make_it_curved_and_not_under_precise() {
             "{name}"
         );
     }
+
+    // Re-gridding a bent curve keeps its shape across two Apply patches passes, and the
+    // steppers track the selected curve's size.
+    let mut bent = lumap_core::warp::BezierMesh::flat(2, 2).unwrap();
+    let mid = bent.point(3, 3).unwrap();
+    bent.set_point(
+        3,
+        3,
+        Vec2::new(mid.x + 0.04, mid.y - 0.05),
+    );
+    let before = bent.clone();
+    h.state_mut()
+        .editor
+        .set_warp("wall-left", WarpKind::Bezier(bent));
+    settle(&mut h);
+    assert_eq!(
+        (h.state().panels.mesh_cols, h.state().panels.mesh_rows),
+        (2, 2),
+        "steppers load the selected curve's size"
+    );
+    h.state_mut().panels.mesh_cols = 4;
+    h.state_mut().panels.mesh_rows = 4;
+    settle(&mut h);
+    click(&mut h, "Apply patches");
+    let WarpKind::Bezier(after_first) = surface_warp(&h, "wall-left") else {
+        panic!("still curved after first Apply patches")
+    };
+    assert_eq!((after_first.cols, after_first.rows), (4, 4));
+    for v_i in 0..=10 {
+        for u_i in 0..=10 {
+            let (u, v) = (f64::from(u_i) / 10.0, f64::from(v_i) / 10.0);
+            let err = before.evaluate(u, v).distance(after_first.evaluate(u, v));
+            assert!(err < 0.001, "resample drift at ({u}, {v}): {err}");
+        }
+    }
+    h.state_mut().panels.mesh_cols = 3;
+    h.state_mut().panels.mesh_rows = 3;
+    settle(&mut h);
+    click(&mut h, "Apply patches");
+    let WarpKind::Bezier(after_second) = surface_warp(&h, "wall-left") else {
+        panic!("still curved after second Apply patches")
+    };
+    assert_eq!((after_second.cols, after_second.rows), (3, 3));
+    assert!(
+        h.get_by_label("Apply patches")
+            .accesskit_node()
+            .is_disabled(),
+        "Apply patches waits until steppers differ"
+    );
 }
 
 #[test]

@@ -6,7 +6,7 @@
 use super::geometry::{convex_quad_iou, share_inside, signed_area};
 use super::{FaceDescriptor, MatchConfidence, RematchPlan};
 use crate::follow::camera_quad_for;
-use crate::outline_surface::lit_box;
+use crate::outline_surface::{apply_shape, lit_box, make_true, Ruler};
 use crate::scan::ScanData;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::{MadeFrom, Project, Surface};
@@ -24,7 +24,7 @@ const FITS: f64 = 0.7;
 /// ...and how much better than it fits the thing's old place.
 const CLEARLY: f64 = 0.1;
 /// How far past the picture a point may land, in pictures.
-const FAR: f64 = 1.0;
+const FAR: f64 = 2.0;
 
 /// Where a surface goes: whatever is drawn on the old outline of its face is drawn the same way
 /// on the new one, so what a person changed by hand comes along.
@@ -42,6 +42,9 @@ pub struct FaceMove {
     pub to: [Vec2; 4],
     /// The surface was made from this face, rather than drawn on it by hand.
     pub made_from_it: bool,
+    /// True when `to` was carried through the camera homography; false when it fell back to the
+    /// new face's upright box.
+    pub followed: bool,
 }
 
 impl FaceMove {
@@ -325,6 +328,7 @@ impl RematchPlan {
             from: self.things_before[at].proj_norm,
             to: lands,
             made_from_it,
+            followed: pair.lands_followed,
         };
         if to.carried(&s.warp).is_none() {
             return stay(WhyStay::DoesNotFit);
@@ -431,6 +435,7 @@ impl RematchPlan {
     /// asked for it.
     pub fn apply_edits(&self, project: &mut Project, scan: Option<&ScanData>) -> Applied {
         let mut did = Applied::default();
+        let ruler = scan.map(Ruler::of);
         for action in &self.actions {
             let Some(s) = project
                 .surface_mut(action.surface_id())
@@ -444,7 +449,25 @@ impl RematchPlan {
                 SurfaceAction::Stay { why, .. } => (None, Some(*why)),
             };
             if let Some((to, warp)) = moved {
-                s.follow(warp);
+                let mut reshaped = false;
+                if !to.followed && to.made_from_it {
+                    if let Some((r, sc)) = ruler.as_ref().zip(scan) {
+                        if let Some(shape) =
+                            new_outline_norm(sc, &to.new_face_id).and_then(|o| r.shape(&o))
+                        {
+                            apply_shape(s, shape);
+                            reshaped = true;
+                        }
+                    }
+                }
+                if !reshaped {
+                    s.follow(warp);
+                    if let Some(ruler) = ruler.as_ref() {
+                        if self.picture_moved && to.made_from_it {
+                            make_true(s, ruler);
+                        }
+                    }
+                }
                 s.made_from = to.made_from_it.then(|| MadeFrom {
                     face_id: to.new_face_id.clone(),
                     corners: to.to,
@@ -499,4 +522,33 @@ impl RematchPlan {
         let s = project.surface(&to.surface_id)?;
         to.carried(&s.warp).map(|w| w.outer_corners())
     }
+}
+
+/// Normalised outline (`0..=1`) of `new_face_id` in `scan`, preferring any multi-vertex
+/// non-quad polygon from `scan.found` over its 4-corner bounding frame.
+fn new_outline_norm(scan: &ScanData, new_face_id: &str) -> Option<Vec<Vec2>> {
+    let pw = f64::from(scan.corr.proj_w.max(1));
+    let ph = f64::from(scan.corr.proj_h.max(1));
+    let norm = |p: Vec2| Vec2::new(p.x / pw, p.y / ph);
+    let model = scan.room_model();
+    if let Some(face) = model.face(new_face_id) {
+        let frame = face.frame.map(|[x, y]| Vec2::new(x / pw, y / ph));
+        if let Some(sug) = scan.found.iter().filter(|s| s.points.len() >= 5).find(|s| {
+            super::geometry::quad_from_points(&s.points)
+                .map(|q| q.map(norm))
+                .is_some_and(|qn| convex_quad_iou(&qn, &frame) > SAME_FACE)
+        }) {
+            return Some(sug.points.iter().copied().map(norm).collect());
+        }
+        if let Some(poly) = model.face_polygon(face).filter(|pts| pts.len() >= 3) {
+            return Some(poly.into_iter().map(norm).collect());
+        }
+        return Some(frame.to_vec());
+    }
+    let idx = new_face_id
+        .strip_prefix("face-")
+        .and_then(|s| s.parse::<usize>().ok())
+        .and_then(|n| n.checked_sub(1))?;
+    let sug = scan.found.get(idx)?;
+    (sug.points.len() >= 3).then(|| sug.points.iter().copied().map(norm).collect())
 }

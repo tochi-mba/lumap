@@ -953,16 +953,14 @@ mod tests {
         tracker.emit_layout_if_changed(&kit2, &mut l2);
         assert_eq!(l2.len(), 1);
 
-        // /game/sound/place queues spatialized GameSound and OSC mix guidance.
+        // /game/sound/place plays on the room's mixer (never queues GameSound) and emits OSC mix guidance.
         let mut ed = Editor::new(demo_project(), None);
         assert!(
             ed.game_sound_place_control(&lumap_core::params::ParamValue::Text(
                 "brick 0.15 0.5 0.85".into()
             ))
         );
-        let sfx = ed.take_game_sfx();
-        assert_eq!(sfx.len(), 1);
-        assert_eq!(sfx[0].at, Some([0.15, 0.5]));
+        assert!(ed.take_game_sfx().is_empty());
         assert!(ed
             .game
             .pending_game_osc

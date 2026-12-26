@@ -3,8 +3,9 @@
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
-/// Why a JPEG that stops before its end is refused.
-pub(crate) const HALF_COPIED: &str = "This photo is only partly copied. Copy it again.";
+/// Why a JPEG that stops before its end is refused until it finishes copying.
+pub(crate) const HALF_COPIED: &str =
+    "This photo is not all there yet. lumap will try again when the copy has finished.";
 
 /// The everyday name of a picture format lumap cannot open, when `path` is one: by what the
 /// file starts with, and by its name when the file says nothing.

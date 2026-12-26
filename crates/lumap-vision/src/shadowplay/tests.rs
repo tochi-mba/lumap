@@ -390,11 +390,11 @@ fn a_person_seen_in_pieces_has_one_face_and_it_glides() {
         b.face
     );
     assert!(b.room > 10.0, "{}", b.room);
-    // White of an eye and teeth in it.
+    // Capped white of an eye and teeth in it (never pure 255).
     let white = out
         .data
         .chunks_exact(4)
-        .filter(|p| p.iter().all(|v| *v > 225));
+        .filter(|p| p[..3].iter().all(|v| (181..=225).contains(v)) && p[3] > 225);
     assert!(white.count() > 30);
     // The camera puts its edge four pixels left or right from picture to picture.
     let mut xs = Vec::new();
@@ -491,4 +491,401 @@ fn the_steady_pool_fades_to_pure_black_on_all_four_edges() {
     assert!((76..=77).contains(&center[3]), "{center:?}");
     let row: Vec<u8> = (0..=w / 2).map(|x| out.get(x, h / 2)[3]).collect();
     assert!(row.windows(2).all(|p| p[1] >= p[0]), "{row:?}");
+}
+
+fn alpha_luma(px: [u8; 4]) -> f64 {
+    let a = f64::from(px[3]) / 255.0;
+    (0.2126 * f64::from(px[0]) + 0.7152 * f64::from(px[1]) + 0.0722 * f64::from(px[2])) * a
+}
+
+fn safety_drive(t: f64) -> Drive<'static> {
+    Drive {
+        color: [1.0, 0.5, 0.2, 1.0],
+        intensity: 1.0,
+        t,
+        dt: DT,
+        ..Drive::default()
+    }
+}
+
+fn wcag_luma(p: [u8; 4]) -> f64 {
+    let part = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let a = f64::from(p[3]) / 255.0;
+    (0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2])) * a
+}
+
+fn worst_second_flashes(lit: &[f64], rate: usize) -> usize {
+    if lit.is_empty() {
+        return 0;
+    }
+    let (mut low, mut high) = (lit[0], lit[0]);
+    let mut rising = None;
+    let mut turns = Vec::new();
+    for (i, &v) in lit.iter().enumerate() {
+        (low, high) = (low.min(v), high.max(v));
+        if rising != Some(true) && v - low >= 0.1 && low < 0.8 {
+            (rising, high) = (Some(true), v);
+            turns.push(i);
+        } else if rising != Some(false) && high - v >= 0.1 && v < 0.8 {
+            (rising, low) = (Some(false), v);
+            turns.push(i);
+        }
+        match rising {
+            Some(true) => low = v,
+            Some(false) => high = v,
+            None => {}
+        }
+    }
+    let in_a_second = |i: &usize| turns.iter().filter(|t| (*i..i + rate).contains(t)).count();
+    turns.iter().map(in_a_second).max().unwrap_or(0) / 2
+}
+
+#[test]
+fn a_child_holding_a_hand_whom_the_camera_loses_gets_no_light_on_the_face() {
+    let (w, h) = (120u32, 80u32);
+    let backdrop = Gray::new(w, h);
+    let mut expected_pool = Rgba::default();
+    pool(&mut expected_pool, &backdrop);
+    // Grown-up on the left, child holding their hand on the right.
+    let both = Gray::from_fn(w, h, |x, y| {
+        let adult = (25..50).contains(&x) && (12..75).contains(&y);
+        let child = (52..72).contains(&x) && (34..75).contains(&y);
+        if adult || child {
+            255
+        } else {
+            0
+        }
+    });
+    let adult_only = Gray::from_fn(w, h, |x, y| {
+        if (25..50).contains(&x) && (12..75).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let mut guard = MaskDropGuard::new(w, h);
+    let mut forbidden = Gray::new(w, h);
+    let mut play = ShadowPlay::new(w, h).pooled();
+    let mut out = Rgba::default();
+
+    // First half second: camera sees both adult and child.
+    for i in 0..15u32 {
+        let safe = guard.update(&both, 1.0 / 30.0);
+        forbid_shadow_margin(safe, 3, &mut forbidden);
+        play.fill(
+            &mut out,
+            safe,
+            Some(&backdrop),
+            &safety_drive(f64::from(i) * DT),
+        );
+        keep_out_of_shadow(&mut out, &forbidden, Some(&backdrop));
+    }
+    // Camera loses the child for 0.3 s (~9 frames) while keeping the adult.
+    for i in 15..24u32 {
+        let safe = guard.update(&adult_only, 1.0 / 30.0);
+        forbid_shadow_margin(safe, 3, &mut forbidden);
+        play.fill(
+            &mut out,
+            safe,
+            Some(&backdrop),
+            &safety_drive(f64::from(i) * DT),
+        );
+        keep_out_of_shadow(&mut out, &forbidden, Some(&backdrop));
+        // Every pixel on the child's face stays at or below the steady backlight.
+        for y in 36..50 {
+            for x in 55..69 {
+                let is = alpha_luma(out.get(x, y));
+                let max_allowed = alpha_luma(expected_pool.get(x, y)) + 0.5;
+                assert!(
+                    is <= max_allowed,
+                    "frame {i} lit child face at ({x}, {y}): {is} > {max_allowed}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn dropped_mask_every_sixth_frame_switches_at_most_three_times_per_second() {
+    let (w, h) = (64u32, 48u32);
+    let person = Gray::from_fn(w, h, |x, y| {
+        if (20..44).contains(&x) && (10..42).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let empty = Gray::new(w, h);
+    let mut guard = MaskDropGuard::new(w, h);
+    let mut states = Vec::with_capacity(300);
+    for frame in 0..300u32 {
+        let incoming = if frame % 6 == 5 { &empty } else { &person };
+        guard.update(incoming, 1.0 / 30.0);
+        states.push(guard.is_active());
+    }
+    let switches: usize = states.windows(2).filter(|p| p[0] != p[1]).count();
+    assert_eq!(
+        switches, 0,
+        "transient 1-in-6 drops caused {switches} switches"
+    );
+    // Now verify sustained absence clears cleanly once past MASK_DROP_HOLD_SECS.
+    for _ in 0..15 {
+        guard.update(&empty, 1.0 / 30.0);
+    }
+    assert!(!guard.is_active(), "sustained absence clears after hold");
+}
+
+#[test]
+fn keep_out_of_shadow_removes_light_inside_dilated_margin_for_both_effects() {
+    let (w, h) = (120u32, 80u32);
+    let backdrop = Gray::new(w, h);
+    let mut expected_pool = Rgba::default();
+    pool(&mut expected_pool, &backdrop);
+    let mask = Gray::from_fn(w, h, |x, y| {
+        if (40..80).contains(&x) && (20..60).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let mut forbidden = Gray::new(w, h);
+    forbid_shadow_margin(&mask, 4, &mut forbidden);
+
+    for monsters in [false, true] {
+        let mut play = ShadowPlay::new(w, h).pooled();
+        let mut out = Rgba::default();
+        for age in 0..30u32 {
+            let look = safety_drive(f64::from(age) * DT);
+            if monsters {
+                play.monsters(&mut out, &mask, Some(&backdrop), &look);
+            } else {
+                play.fill(&mut out, &mask, Some(&backdrop), &look);
+            }
+            keep_out_of_shadow(&mut out, &forbidden, Some(&backdrop));
+            for y in 0..h {
+                for x in 0..w {
+                    if forbidden.get(x, y) > 0 {
+                        let is = alpha_luma(out.get(x, y));
+                        let base = alpha_luma(expected_pool.get(x, y));
+                        assert!(
+                            is <= base + 0.5,
+                            "monsters={monsters} age={age} ({x},{y}): {is} > {base}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn cap_white_tint_prevents_pure_white_and_blinks_ease_smoothly() {
+    let capped = cap_white_tint([1.0, 1.0, 1.0], MONSTER_EYE_MAX);
+    assert!(capped.iter().all(|&c| c <= MONSTER_EYE_MAX + 1e-6));
+    assert!(
+        (capped[0] - capped[2]).abs() > 0.04,
+        "capped white stays softly tinted: {capped:?}"
+    );
+    // Monster blinking in monsters.rs eases smoothly over multiple frames at 30 fps.
+    let samples: Vec<f32> = (0..600).map(|i| blinking(1, f64::from(i) * DT)).collect();
+    let start = (1..samples.len())
+        .find(|&i| samples[i] > 0.0 && samples[i - 1] == 0.0)
+        .unwrap_or(0);
+    assert!(start > 0, "monster blinked at least once in 20 s");
+    let len = samples[start..].iter().take_while(|&&v| v > 0.0).count();
+    assert!(len >= 4, "blink lasted only {len} frames at 30 fps");
+    assert!(
+        samples[start..start + len]
+            .iter()
+            .any(|&v| v > 0.1 && v < 0.9),
+        "blink must ease through intermediate values"
+    );
+}
+
+#[test]
+fn shadow_monsters_full_drive_has_no_pure_white_and_stays_under_three_flashes() {
+    const RATE: usize = 30;
+    const SECONDS: usize = 3;
+    const PLACES: usize = 8;
+    const POINTS: usize = 4;
+    let (w, h) = (160u32, 90u32);
+    let backdrop = Gray::new(w, h);
+    let person = Gray::from_fn(w, h, |x, y| {
+        let dx = x as f32 - 80.0;
+        let dy = y as f32 - 50.0;
+        if (dx / 24.0).powi(2) + (dy / 32.0).powi(2) <= 1.0 {
+            255
+        } else {
+            0
+        }
+    });
+    let mut play = ShadowPlay::new(w, h).pooled();
+    let mut out = Rgba::default();
+    let mut grid = vec![Vec::with_capacity(RATE * SECONDS); PLACES * PLACES];
+    let mut lit_frames = 0usize;
+
+    for frame in 0..RATE * SECONDS {
+        let t = frame as f64 / RATE as f64;
+        let beat = if (t * 8.0).fract() < 0.25 { 1.0 } else { 0.0 };
+        let look = Drive {
+            color: [1.0, 0.5, 0.2, 1.0],
+            intensity: 1.0,
+            audio: 1.0,
+            raw_beat: beat,
+            t,
+            dt: 1.0 / RATE as f64,
+            ..Drive::default()
+        };
+        play.monsters(&mut out, &person, Some(&backdrop), &look);
+        let mut any_lit = false;
+        for p in out.data.chunks_exact(4) {
+            if p[3] > 0 {
+                any_lit = true;
+                assert_ne!(
+                    (p[0], p[1], p[2]),
+                    (255, 255, 255),
+                    "pure white pixel found in shadow monsters at frame {frame}"
+                );
+            }
+        }
+        if any_lit {
+            lit_frames += 1;
+        }
+        let across = PLACES * POINTS;
+        let mut sample = vec![0.0; PLACES * PLACES];
+        for sy in 0..across {
+            for sx in 0..across {
+                let px = (sx * w as usize / across) as u32;
+                let py = (sy * h as usize / across) as u32;
+                sample[sy / POINTS * PLACES + sx / POINTS] +=
+                    wcag_luma(out.get(px, py)) / (POINTS * POINTS) as f64;
+            }
+        }
+        for (slot, v) in grid.iter_mut().zip(sample) {
+            slot.push(v);
+        }
+    }
+    assert!(lit_frames > 0, "monsters should render visible frames");
+    let mut worst: Vec<usize> = grid
+        .iter()
+        .map(|series| worst_second_flashes(series, RATE))
+        .collect();
+    worst.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+    let quarter = worst[worst.len() / 4];
+    assert!(
+        quarter <= 3,
+        "shadow monsters flashed {quarter} times/s across 25% of frame"
+    );
+}
+
+#[test]
+fn shadow_fill_full_drive_keeps_light_off_faces_and_stays_under_three_flashes() {
+    const RATE: usize = 30;
+    const SECONDS: usize = 3;
+    const PLACES: usize = 8;
+    const POINTS: usize = 4;
+    let (w, h) = (160u32, 90u32);
+    let backdrop = Gray::new(w, h);
+    let mut expected_pool = Rgba::default();
+    pool(&mut expected_pool, &backdrop);
+    let person = Gray::from_fn(w, h, |x, y| {
+        let dx = x as f32 - 80.0;
+        let dy = y as f32 - 50.0;
+        if (dx / 24.0).powi(2) + (dy / 32.0).powi(2) <= 1.0 {
+            255
+        } else {
+            0
+        }
+    });
+    let empty = Gray::new(w, h);
+    let mut guard = MaskDropGuard::new(w, h);
+    let mut forbidden = Gray::new(w, h);
+    let mut play = ShadowPlay::new(w, h).pooled();
+    let mut out = Rgba::default();
+    let mut grid = vec![Vec::with_capacity(RATE * SECONDS); PLACES * PLACES];
+    let mut lit_outside = 0usize;
+    let mut stripped_inside = 0usize;
+
+    for frame in 0..RATE * SECONDS {
+        let t = frame as f64 / RATE as f64;
+        let beat = if (t * 8.0).fract() < 0.25 { 1.0 } else { 0.0 };
+        let look = Drive {
+            color: [1.0, 0.5, 0.2, 1.0],
+            intensity: 1.0,
+            audio: 1.0,
+            raw_beat: beat,
+            t,
+            dt: 1.0 / RATE as f64,
+            ..Drive::default()
+        };
+        // Simulate a 1-in-6 dropped camera frame while running at full audio/beat drive.
+        let incoming = if frame % 6 == 5 { &empty } else { &person };
+        let safe = guard.update(incoming, 1.0 / RATE as f32);
+        forbid_shadow_margin(safe, 3, &mut forbidden);
+        play.fill(&mut out, safe, Some(&backdrop), &look);
+        // Confirm the raw effect drew light inside the silhouette before D1 masking.
+        if frame >= 10 {
+            stripped_inside += (24..38)
+                .flat_map(|y| (68..92).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    alpha_luma(out.get(x, y)) > alpha_luma(expected_pool.get(x, y)) + 2.0
+                })
+                .count();
+        }
+        keep_out_of_shadow(&mut out, &forbidden, Some(&backdrop));
+
+        for y in 0..h {
+            for x in 0..w {
+                let px = out.get(x, y);
+                let is = alpha_luma(px);
+                let base = alpha_luma(expected_pool.get(x, y));
+                if forbidden.get(x, y) > 0 {
+                    assert!(
+                        is <= base + 0.5,
+                        "frame {frame} leaked bright light onto person/face at ({x}, {y}): {is} > {base}"
+                    );
+                } else if is > base + 2.0 {
+                    lit_outside += 1;
+                }
+            }
+        }
+        let across = PLACES * POINTS;
+        let mut sample = vec![0.0; PLACES * PLACES];
+        for sy in 0..across {
+            for sx in 0..across {
+                let px = (sx * w as usize / across) as u32;
+                let py = (sy * h as usize / across) as u32;
+                sample[sy / POINTS * PLACES + sx / POINTS] +=
+                    wcag_luma(out.get(px, py)) / (POINTS * POINTS) as f64;
+            }
+        }
+        for (slot, v) in grid.iter_mut().zip(sample) {
+            slot.push(v);
+        }
+    }
+    assert!(
+        stripped_inside > 0,
+        "test must confirm D1 masking removed raw fill light from the face"
+    );
+    assert!(
+        lit_outside > 0,
+        "shadow fill should still render visible rim/aura light outside the forbidden zone"
+    );
+    let mut worst: Vec<usize> = grid
+        .iter()
+        .map(|series| worst_second_flashes(series, RATE))
+        .collect();
+    worst.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+    let quarter = worst[worst.len() / 4];
+    assert!(
+        quarter <= 3,
+        "shadow fill flashed {quarter} times/s across 25% of frame"
+    );
 }

@@ -64,16 +64,18 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
 mod assets;
 mod assistant;
 pub mod auth;
-mod batch6_routes;
-mod batch7_routes;
+mod caller;
 pub mod cast;
 mod companion;
 pub mod crowd;
+mod device_routes;
 pub mod dock;
+mod game_seat;
 mod intake;
 mod mcp_route;
 pub mod nics;
 pub mod palette;
+mod panel_routes;
 pub mod phones;
 pub mod photo_upload;
 pub mod roles;
@@ -316,7 +318,7 @@ fn authorize_and_read(
         );
     };
     let notify_ok =
-        batch7_routes::is_notify_only_authorized(served.auth, &meta.headers, method, meta.path());
+        caller::is_notify_only_authorized(served.auth, &meta.headers, method, meta.path());
     let public_post = pairing
         || hook_req
         || notify_ok
@@ -368,7 +370,7 @@ fn handle_early_static_or_upload(
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            let cookie = batch7_routes::cookie_for_index_request(
+            let cookie = caller::cookie_for_index_request(
                 served.auth,
                 served.phones,
                 &meta.headers,
@@ -378,19 +380,19 @@ fn handle_early_static_or_upload(
             send_static(request, mime, text, cookie);
             return None;
         }
-        if let Some((mime, bytes)) = batch7_routes::static_binary_asset(path) {
+        if let Some((mime, bytes)) = assets::static_binary_asset(path) {
             if !fixed_empty_body && !served.gate.complete(&request) {
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            batch7_routes::send_binary_asset(request, mime, bytes, None);
+            assets::send_binary_asset(request, mime, bytes, None);
             return None;
         }
     }
     if path.starts_with("/go/")
         || (path.starts_with("/api/shortcut/") && !path.starts_with("/api/shortcuts"))
     {
-        batch7_routes::serve_public_shortcut(request, served, meta, fixed_empty_body);
+        panel_routes::serve_public_shortcut(request, served, meta, fixed_empty_body);
         return None;
     }
     Some(request)
@@ -431,7 +433,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let (method, path) = (meta.method.as_str(), meta.path());
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
-    let (role, caller_phone, party) = batch7_routes::resolve_caller_at(
+    let (role, caller_phone, party) = caller::resolve_caller_at(
         served.auth,
         served.phones,
         &meta.headers,
@@ -439,7 +441,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         unix_secs(),
     );
     if method == "POST" && path == "/api/cast/upload" {
-        batch7_routes::handle_cast_upload_http(request, served, &meta, role);
+        cast::handle_cast_upload_http(request, served, &meta, role);
         return;
     }
     if method == "POST" && path == photo_upload::UPLOAD_PATH {
@@ -463,7 +465,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     }
     if pairing {
-        let (st, mime, text, cookie) = batch7_routes::handle_pair_with_phones(
+        let (st, mime, text, cookie) = device_routes::handle_pair_with_phones(
             phone,
             served.auth,
             served.phones,
@@ -476,17 +478,17 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     }
     if hook_req {
-        batch7_routes::dispatch_inbound_hook(request, served, &meta, body);
+        panel_routes::dispatch_inbound_hook(request, served, &meta, body);
         return;
     }
     if path == "/api/phones" || path.starts_with("/api/phones/") {
-        batch7_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body);
+        device_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body);
         return;
     }
     if method == "POST"
         && path == "/api/notify"
         && role.is_none()
-        && batch7_routes::is_notify_only_authorized(served.auth, &meta.headers, method, path)
+        && caller::is_notify_only_authorized(served.auth, &meta.headers, method, path)
     {
         dispatch(request, served, &meta, RemoteRole::Room, None, &body, party);
         return;
@@ -535,13 +537,8 @@ fn serve_special_get(
             .auth
             .seat_code_from_headers(&meta.headers)
             .and_then(|c| snap.seat_map.get(&c).copied());
-        let guard = batch7_routes::stream_phone_guard(
-            served.auth,
-            served.phones,
-            caller_phone,
-            role,
-            party,
-        );
+        let guard =
+            caller::stream_phone_guard(served.auth, served.phones, caller_phone, role, party);
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
         served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
@@ -584,11 +581,11 @@ fn dispatch(
     let method = meta.method.as_str();
     let snapshot = served.hub.snapshot();
     if method == "POST" && meta.path() == "/api/companion/mcp" {
-        batch7_routes::dispatch_companion_mcp(request, served, meta, body, &snapshot);
+        mcp_route::dispatch_companion_mcp(request, served, meta, body, &snapshot);
         return;
     }
     if method == "POST" && matches!(meta.path(), "/api/game/join" | "/api/game/crowd/watch") {
-        batch7_routes::dispatch_game_seat(request, served, meta, role, caller_phone, body, party);
+        game_seat::dispatch_game_seat(request, served, meta, role, caller_phone, body, party);
         return;
     }
     let seat_code = served.auth.seat_code_from_headers(&meta.headers);
@@ -616,7 +613,7 @@ fn dispatch(
         body,
         &snapshot,
     );
-    batch7_routes::stamp_party(&mut parsed.commands, role, body, party);
+    caller::stamp_party(&mut parsed.commands, role, body, party);
     let (status, mime, text) =
         finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());
     send_http_text(request, status, mime, text, None);

@@ -13,6 +13,19 @@ pub fn select_guard_spots(
     faces: &[(&str, &[[f64; 2]])],
     target_count: usize,
 ) -> Vec<GuardSpot> {
+    select_guard_spots_with_gains(corr, white, black, faces, target_count, (1.0, 1.0))
+}
+
+/// Like [`select_guard_spots`], multiplying normalised `(white, black)` back by saved exposure
+/// `gains = (white_gain, black_gain)` before rejecting clipped guard spots.
+pub fn select_guard_spots_with_gains(
+    corr: &Correspondence,
+    white: &Gray,
+    black: &Gray,
+    faces: &[(&str, &[[f64; 2]])],
+    target_count: usize,
+    gains: (f64, f64),
+) -> Vec<GuardSpot> {
     let ok_sz = white.width == corr.cam_w
         && white.height == corr.cam_h
         && black.width == corr.cam_w
@@ -20,7 +33,7 @@ pub fn select_guard_spots(
     if target_count == 0 || corr.cam_w < 16 || corr.cam_h < 16 || !ok_sz {
         return Vec::new();
     }
-    let cands = gather_candidates(corr, white, black);
+    let cands = gather_candidates(corr, white, black, gains);
     let (mut chosen, mut used) = (Vec::with_capacity(target_count), vec![false; cands.len()]);
     let p_area = f64::from(corr.proj_w.max(1)) * f64::from(corr.proj_h.max(1));
     for &(fid, poly) in faces {
@@ -45,7 +58,21 @@ pub fn select_guard_spots(
     chosen
 }
 
-fn gather_candidates(corr: &Correspondence, white: &Gray, black: &Gray) -> Vec<GuardSpot> {
+fn sensor_level(normalised: u8, gain: f64) -> u8 {
+    let g = if gain.is_finite() && gain > 0.0 {
+        gain
+    } else {
+        1.0
+    };
+    (f64::from(normalised) * g).round().clamp(0.0, 255.0) as u8
+}
+
+fn gather_candidates(
+    corr: &Correspondence,
+    white: &Gray,
+    black: &Gray,
+    gains: (f64, f64),
+) -> Vec<GuardSpot> {
     let step = (corr.cam_w.max(corr.cam_h) / 96).max(2) as usize;
     let margin = (corr.cam_w.min(corr.cam_h) / 24).clamp(4, 16);
     let (pw, ph, jump) = (
@@ -66,8 +93,10 @@ fn gather_candidates(corr: &Correspondence, white: &Gray, black: &Gray) -> Vec<G
             }
             let conf = corr.confidence.get(idx).copied().unwrap_or(0);
             let (band, wv) = (corr.band(idx), white.get(x, y));
-            let lift = wv.saturating_sub(black.get(x, y));
-            if conf < 80 || band > 2 || lift < 18 || wv > 248 || !corr.agrees(x, y, proj) {
+            let sensor_wv = sensor_level(wv, gains.0);
+            let sensor_bv = sensor_level(black.get(x, y), gains.1);
+            let lift = sensor_wv.saturating_sub(sensor_bv);
+            if conf < 80 || band > 2 || lift < 18 || sensor_wv > 248 || !corr.agrees(x, y, proj) {
                 continue;
             }
             let mut max_w = 0u8;

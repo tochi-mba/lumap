@@ -244,6 +244,7 @@ fn comparing_cameras_never_opens_a_network_camera_the_show_names() {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     };
     let key = slot.hub_key();
     h.state_mut().editor.project.camera.views.push(slot);

@@ -112,7 +112,13 @@ do not flash it faster.
 ## What the wall gets
 
 What a look does not light is true black, so the projector throws nothing there. A look is drawn at the
-shape of the surface that shows it. A scene painted from a tall photograph keeps the photograph's shape.
+shape of the surface that shows it. A scene painted from a tall photograph keeps the photograph's shape
+so nothing is stretched: when the surface is within 1.35 of the scene's shape it crops evenly, and on a
+wider or taller surface it shows the picture whole with soft, dimmed mirrored sides fading to black at
+the border. Atmospheric looks share a quarter-size bright-pass glow pass that adds light only near bright
+parts and leaves pure black areas dark. On the processor, looks stay at their 256-pixel base size until
+release timing shows a larger size fits inside an 8 ms frame; higher-resolution rendering belongs on the
+graphics card.
 
 ## Scenes and illusions
 

@@ -384,3 +384,93 @@ fn a_film_that_played_to_its_end_is_not_tried_again() {
     }
     assert!(shows(&v, 199) && v.error.is_none() && v.decoder.is_some());
 }
+
+#[test]
+fn cut_short_margin_and_message_are_honest_without_false_alarms() {
+    assert!(!again::is_cut_short(10.0, 10.5), "audio tail");
+    assert!(!again::is_cut_short(2.5, 3.0), "short film rounding");
+    assert!(!again::is_cut_short(218.0, 220.0), "under 10% short");
+    assert!(again::is_cut_short(72.0, 220.0), "1:12 of 3:40");
+    assert!(again::is_cut_short(3.0, 10.0), "3s of 10s");
+    assert!(again::is_cut_short(0.5, 5.0), "0:00 of 0:05");
+    assert!(!again::is_cut_short(f64::NAN, 10.0));
+    assert!(!again::is_cut_short(1.0, 0.0));
+    assert_eq!(
+        again::cut_short_message(72.0, 220.0),
+        "This film ends at 1:12 of 3:40: the file looks cut off. Copy it again."
+    );
+    assert_eq!(again::format_clock(3661.0), "1:01:01");
+
+    // Clean end at 2.0 s of 10.0 s reports cut short while keeping the last frame.
+    let dir = tempfile::tempdir().unwrap();
+    let existing = dir.path().join("short.mp4");
+    std::fs::write(&existing, b"stub").unwrap();
+    let (tx, rx) = sync_channel(24);
+    for _ in 0..20 {
+        tx.send(Frame::solid(4, 4, [80, 90, 100, 255])).unwrap();
+    }
+    drop(tx);
+    let info = VideoInfo::new(4, 4, 10.0, Some(10.0));
+    let once = Playback {
+        looping: false,
+        ..Playback::default()
+    };
+    let mut v = VideoSource::from_channel(info, once, rx, 0);
+    v.path = existing.clone();
+    assert!(v.frame(0.0).is_some());
+    assert!(v.frame(2.5).is_some());
+    assert_eq!(
+        v.buffer_error(),
+        Some("This film ends at 0:02 of 0:10: the file looks cut off. Copy it again.")
+    );
+    assert!(v.current.is_some());
+
+    // Clean end at 9.5 s of 10.0 s stays silent.
+    let (tx, rx) = sync_channel(100);
+    for _ in 0..95 {
+        tx.send(Frame::solid(4, 4, [80, 90, 100, 255])).unwrap();
+    }
+    drop(tx);
+    let mut whole = VideoSource::from_channel(info, once, rx, 0);
+    whole.path = existing;
+    assert!(whole.frame(0.0).is_some());
+    assert!(whole.frame(10.0).is_some());
+    assert_eq!(whole.buffer_error(), None);
+}
+
+#[test]
+fn real_ffmpeg_truncated_film_reports_trouble_and_whole_film_stays_silent() {
+    let Some(tools) = tools() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let whole_path = dir.path().join("count.mkv");
+    counting_film(&tools, &whole_path);
+    let once = Playback {
+        looping: false,
+        ..Playback::default()
+    };
+    let mut whole = VideoSource::open(tools.clone(), &whole_path, once).unwrap();
+    whole.frame(0.0);
+    whole.seek(19.0);
+    poll(&mut whole, 0.1, "near end", |v| shows(v, 190));
+    poll(&mut whole, 3.0, "whole film ends", |v| {
+        v.decoder
+            .as_ref()
+            .is_some_and(|d| d.end == Some(again::End::Played))
+    });
+    assert_eq!(whole.buffer_error(), None);
+
+    // Cut the MKV in half so it ends well before its probed 20 s length.
+    let bytes = std::fs::read(&whole_path).unwrap();
+    let cut_path = dir.path().join("cut.mkv");
+    std::fs::write(&cut_path, &bytes[..bytes.len() / 2]).unwrap();
+    let mut cut = VideoSource::open(tools, &cut_path, once).unwrap();
+    poll(&mut cut, 0.0, "cut starts", |v| v.current.is_some());
+    poll(&mut cut, 25.0, "cut ends early", |v| {
+        v.buffer_error().is_some()
+    });
+    let msg = cut.buffer_error().unwrap();
+    assert!(
+        msg.contains("the file looks cut off") || msg.contains("stopped playing"),
+        "unexpected error for truncated film: {msg}"
+    );
+}

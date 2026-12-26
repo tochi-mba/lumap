@@ -18,6 +18,27 @@ const SLOPE_H: f32 = 0.5;
 const CHI_GATE: f64 = 2.0;
 /// A pair's sum-rule miss beyond this many of its own sigmas widens its noise.
 const SUM_RULE_SIGMAS: f32 = 3.0;
+/// Quantization scale for per-frame pixel noise maps (`u8` holds `0..=31.875` levels in `1/8` steps).
+pub(super) const NOISE_QUANT: f32 = 8.0;
+/// Minimum per-photo sensor noise floor (levels), including 8-bit rounding.
+pub(super) const FRAME_NOISE_FLOOR: f32 = 0.5;
+
+/// Encodes a per-pixel noise standard deviation (sensor levels) into a single `u8`.
+#[must_use]
+pub fn encode_noise(sigma: f32) -> u8 {
+    let s = if sigma.is_finite() {
+        sigma.max(FRAME_NOISE_FLOOR)
+    } else {
+        FRAME_NOISE_FLOOR
+    };
+    (s * NOISE_QUANT).round().clamp(0.0, 255.0) as u8
+}
+
+/// Decodes a quantized per-pixel noise byte back to sensor levels, floored at `0.5`.
+#[must_use]
+pub(super) fn decode_noise(code: u8) -> f32 {
+    (f32::from(code) / NOISE_QUANT).max(FRAME_NOISE_FLOOR)
+}
 /// Camera pixels each side of a reading in the plane its neighbours give (a 7 x 7 window).
 const PLANE_RADIUS: i64 = 3;
 /// Neighbours a plane needs.
@@ -39,13 +60,40 @@ const ALONE_MIN: usize = 3;
 /// worth of the local slope.
 const AGREE_PX: f32 = 3.0;
 
-/// The variance of one pair's difference `P/g - Q/h`: two photos' noise, widened by how far
-/// `P/g + Q/h` misses `white + black` beyond three times that sum's own sigma (`2 * noise`).
-pub(super) fn pair_variance(noise: f32, pa: f32, pb: f32, white_plus_black: f32) -> f32 {
-    let n = noise.max(0.5);
+/// Computes `(pair_var, softread_weight)` for pixel `pixel` at pair `(slot, slot + 1)`, reading
+/// per-photo measured noise when present (divided by exposure gain) and falling back to scalar
+/// `scalar_noise`. `softread_weight = 2.0 / pair_var` keeps `Refined::far` calibrated with
+/// `softread`'s per-photo `1 / sigma^2` convention (`chi2 = sum(w o^2) * (c_peak^2 - c^2) / 2`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pair_var_weight(
+    frame_noise: &[Option<crate::Gray>],
+    gains: &[f32],
+    slot: usize,
+    pixel: usize,
+    scalar_noise: f32,
+    pa: f32,
+    pb: f32,
+    white_plus_black: f32,
+) -> (f32, f32) {
+    let photo_sigma = |k: usize| -> f32 {
+        let g = gains.get(k).copied().unwrap_or(1.0).max(1e-3);
+        frame_noise
+            .get(k)
+            .and_then(Option::as_ref)
+            .and_then(|m| m.data.get(pixel).copied())
+            .map_or_else(
+                || scalar_noise.max(FRAME_NOISE_FLOOR),
+                |q| (decode_noise(q) / g).max(FRAME_NOISE_FLOOR),
+            )
+    };
+    let na = photo_sigma(slot);
+    let nb = photo_sigma(slot + 1);
+    let base = na * na + nb * nb;
+    let sum_sigma = (2.0 * base).sqrt();
     let miss = ((pa + pb) - white_plus_black).abs();
-    let excess = (miss - SUM_RULE_SIGMAS * 2.0 * n).max(0.0);
-    2.0 * n * n + excess * excess
+    let excess = (miss - SUM_RULE_SIGMAS * sum_sigma).max(0.0);
+    let pair_var = (base + excess * excess).max(0.5);
+    (pair_var, 2.0 / pair_var)
 }
 
 /// What one axis of one reading brings to its error.

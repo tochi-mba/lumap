@@ -587,17 +587,53 @@ mod tests {
     #[test]
     fn a_big_slide_stops_the_pieces_and_asks_through_the_redesign_prompt() {
         let mut r = room("Camera watching a projector slide a lot");
+        // A second piece already hidden by hand must stay hidden through the alert and answer.
+        let src = r.app.editor.project.sources[0].id.clone();
+        let mut hidden = Piece::new("hidden-by-hand", "wall-left", &src);
+        hidden.visible = false;
+        r.app.editor.project.ambient.put(hidden);
+        let undo_before_alert = r.app.editor.history.undo_len();
         // Bumped 30 camera pixels right: 40 of its own pixels.
         r.check([LIT[0] + 30, LIT[1], LIT[2] + 30, LIT[3]]);
         let alert = r.app.live.moved_alert.clone().unwrap();
         assert_eq!(alert.projector, "left");
         assert!(alert.px > 20.0, "{}", alert.px);
         assert_eq!(alert.stopped_pieces, vec!["leaves".to_string()]);
-        assert!(!r.app.editor.project.ambient.pieces[0].visible);
-        assert!(
-            (r.corners()[0].x - 0.4).abs() < 1e-9,
-            "nothing moved by itself"
-        );
+        let visible = |app: &LumapApp, id: &str| {
+            app.editor
+                .project
+                .ambient
+                .pieces
+                .iter()
+                .find(|p| p.id == id)
+                .unwrap()
+                .visible
+        };
+        // Alert tracks paused pieces without mutating saved project visibility or Undo history.
+        assert!(visible(&r.app, "leaves"));
+        assert!(!visible(&r.app, "hidden-by-hand"));
+        assert_eq!(r.app.editor.history.undo_len(), undo_before_alert);
+        // Save and reload while the alert stands: no piece is lost as permanently hidden.
+        let dir = tempfile::tempdir().unwrap();
+        let saved = dir.path().join("mid-alert.lumap.toml");
+        r.app.editor.project.save(&saved).unwrap();
+        let reopened = lumap_core::Project::load(&saved).unwrap();
+        assert!(reopened
+            .ambient
+            .pieces
+            .iter()
+            .find(|p| p.id == "leaves")
+            .unwrap()
+            .visible);
+        assert!(!reopened
+            .ambient
+            .pieces
+            .iter()
+            .find(|p| p.id == "hidden-by-hand")
+            .unwrap()
+            .visible);
+        let before = r.corners();
+        assert!((before[0].x - 0.4).abs() < 1e-9, "nothing moved by itself");
         // No further check while the alert stands.
         r.app.live.follow_watch.next_check = Some(Instant::now());
         r.app.tick_follow(Instant::now() + Duration::from_secs(1));
@@ -610,11 +646,26 @@ mod tests {
         crate::theme::apply(&h.ctx);
         h.run_steps(3);
         assert!(h.query_by_label(crate::editor::put_back::BUMPED).is_some());
+        assert!(h
+            .query_by_label("The pieces on left are hidden until you choose.")
+            .is_some());
         assert!(h.query_by_label("Choose new places").is_some());
-        // Ignored, the slide counts as answered: the next check does not ask again.
+        // Ignored, the slide counts as answered: no extra Undo entry is added, the piece stays
+        // visible, the hand-hidden piece stays hidden, and no corner moves.
         h.get_by_label("Leave it where it is").click();
         h.run_steps(3);
         assert!(h.state().live.moved_alert.is_none());
+        assert!(visible(h.state(), "leaves"));
+        assert!(!visible(h.state(), "hidden-by-hand"));
+        assert_eq!(h.state().editor.history.undo_len(), undo_before_alert);
+        // One Undo after Leave it where it is never hides the piece again.
+        let _ = h.state_mut().editor.undo();
+        assert!(visible(h.state(), "leaves"));
+        let after = match &h.state().editor.project.surface("wall-left").unwrap().warp {
+            WarpKind::Quad(q) => q.corners,
+            WarpKind::Bezier(b) => b.outer_quad().corners,
+        };
+        assert_eq!(after, before, "no surface moved");
         h.state_mut().tick_follow(Instant::now());
         assert!(h.state().live.follow_watch.pending.is_none());
         assert!(h.state().live.follow_watch.followed.contains_key("left"));

@@ -32,6 +32,7 @@
 
 <div id="app">
 <p id="wall-line" class="wall-line" role="status" hidden></p>
+<p id="beam-line" class="wall-line" role="status" data-roles="full" hidden></p>
 
 <nav class="tabs" id="tabs" role="tablist">
   <button class="tab active" data-tab="show" role="tab" aria-selected="true"><span>Show</span></button>
@@ -51,6 +52,10 @@
 
 <main>
   <section id="tab-show" class="tab-panel">
+    <div id="last-night-banner" class="notice" role="status" data-roles="full show" hidden>
+      <span id="last-night-text"></span>
+      <button id="last-night-noted" class="chip">Noted</button>
+    </div>
     <div class="card" data-terms="master|blackout">
       <h2>Master level</h2>
       <div class="row">
@@ -172,6 +177,10 @@
       <button id="ambient-friends" aria-pressed="false" hidden><span class="tap-word">Friends are here</span><small id="friends-says" class="tap-more"></small></button>
       <button id="photo-start"><span class="tap-word">Send a photo</span><small class="tap-more">You see it first</small></button>
       <a href="/dock" id="room-dock-link" class="home-link" data-roles="full room">Open the bedside screen</a>
+    </div>
+    <div class="card" id="hands-card" data-roles="full room" hidden>
+      <h2>Hands <span id="hands-state"></span></h2>
+      <div class="row"><button id="hands-toggle" class="wide" aria-pressed="true">Hands on</button></div>
     </div>
     <h2 class="more-title" id="room-more-title">More</h2>
     <details class="more-group" id="more-wall" data-roles="full room">

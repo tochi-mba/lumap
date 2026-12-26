@@ -903,13 +903,14 @@ pub use camera::{
     EXPOSURE_LIMIT,
 };
 pub use camera_looks::LooksAt;
+pub use camera_slot::NightVisionMode;
 pub use christmas::{ChristmasLook, ChristmasMood, CHRISTMAS_SNOW};
 pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
 pub use fit::{Crop, Fit, FitMode, PictureEdge};
-pub use groups::SurfaceGroup;
+pub use groups::{CutEntry, CutWhenHidden, SurfaceGroup, CUT_BY_EXTRA_KEY};
 pub use migrate::migrate;
 pub use notice::{
     BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,

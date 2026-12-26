@@ -49,9 +49,7 @@ impl Bars {
             "more than a fifth"
         };
         if self.upright {
-            format!(
-                "Turn the phone on its side: black bars take up {much} of the camera's picture."
-            )
+            "The camera's picture is upright. Turn the phone on its side.".into()
         } else {
             format!(
                 "Black bars take up {much} of the camera's picture. Set the camera app to its \
@@ -177,16 +175,16 @@ mod tests {
         assert!(found.upright);
         assert_eq!(
             found.advice(),
-            "Turn the phone on its side: black bars take up more than half of the camera's \
-             picture."
+            "The camera's picture is upright. Turn the phone on its side."
         );
         // One picture is enough to say it, before anything is projected.
         assert_eq!(bars(&black, &black), Some(found));
-        // It is said with the rest of the view, and stops nothing.
+        // It is said first, pauses so the scan sheet explains it, and still allows Scan anyway.
         let framing = check(&white, &black);
+        assert_eq!(framing.problems.first(), Some(&Problem::Bars(found)));
         assert_eq!(framing.bars(), Some(found.advice()));
-        assert!(framing.good(), "{:?}", framing.problems);
-        assert!(!Problem::Bars(found).pauses() && !Problem::Bars(found).is_blocking());
+        assert!(!framing.good(), "{:?}", framing.problems);
+        assert!(Problem::Bars(found).pauses() && !Problem::Bars(found).is_blocking());
     }
 
     #[test]

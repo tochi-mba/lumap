@@ -95,7 +95,10 @@ fn badge(ui: &mut egui::Ui, editor: &Editor) {
     if let Some(tip) = tip {
         resp.on_hover_text(tip);
     }
-    if editor.presence.seeing_someone {
+    if editor.presence.at_controls {
+        crate::theme::pill_tone(ui, "Somebody at the controls", PillTone::Signal)
+            .on_hover_text("A pointer or key event in lumap's window shows somebody is here.");
+    } else if editor.presence.seeing_someone {
         crate::theme::pill_tone(ui, "I see someone", PillTone::Signal).on_hover_text(
             "Movement, a hand, a controller, or the phone remote shows somebody is here.",
         );
@@ -398,5 +401,38 @@ mod tests {
             &mut e,
             "Last seen 4 min ago. The camera's picture has stopped. Holding the room as it was."
         ));
+    }
+
+    #[test]
+    fn presence_card_shows_somebody_at_the_controls_when_window_input_woke_it() {
+        use crate::editor::state::ambient_presence::PresenceReading;
+        use lumap_core::project::Piece;
+        let mut p = demo_project();
+        p.ambient.pieces = vec![Piece::new("art", &p.surfaces[0].id, &p.sources[0].id)];
+        p.ambient.enabled = true;
+        p.ambient.presence.enabled = true;
+        p.ambient.presence.rest_after_secs = 10.0;
+        let mut e = Editor::new(p, None);
+        let nobody = Some(PresenceReading::default());
+        e.feed_presence(0.0, nobody);
+        e.feed_presence(15.0, nobody);
+        assert_eq!(e.presence_state(), PresenceState::Resting);
+        assert!(!shows(&mut e, "Somebody at the controls"));
+
+        e.window_touched();
+        e.feed_presence(15.5, nobody);
+        assert!(shows(&mut e, "Somebody at the controls"));
+        assert!(!shows(&mut e, "I see someone"));
+
+        // Camera motion taking over switches back to "I see someone".
+        e.feed_presence(
+            16.0,
+            Some(PresenceReading {
+                motion: 0.5,
+                at: Some([0.5, 0.5]),
+            }),
+        );
+        assert!(!shows(&mut e, "Somebody at the controls"));
+        assert!(shows(&mut e, "I see someone"));
     }
 }

@@ -206,6 +206,79 @@ impl FacePlane {
         })
     }
 
+    /// Builds a strictly right-handed, non-mirrored orthonormal plane basis `(e_level, e_down,
+    /// normal)` from a 3D surface `normal`, gravity `up` vector (pointing toward `-y` in camera
+    /// coordinates), and a `forward_fallback` ray used both to orient `normal` into the scene and
+    /// as the heading reference on nearly horizontal faces such as floors and ceilings.
+    ///
+    /// Returns `None` if any vector contains non-finite values or `normal` is degenerate.
+    /// At exact 90-degree camera roll (`r_up[1] == 0.0`), `r_up` is kept as `r_down`
+    /// deterministically.
+    #[must_use]
+    pub fn from_normal_and_up(
+        normal: [f64; 3],
+        up: [f64; 3],
+        forward_fallback: [f64; 3],
+    ) -> Option<Self> {
+        let all_finite = |v: [f64; 3]| v.iter().all(|c| c.is_finite());
+        if !all_finite(normal) || !all_finite(up) || !all_finite(forward_fallback) {
+            return None;
+        }
+        if len3(normal) < 1e-6 {
+            return None;
+        }
+        let mut n = norm3(normal);
+        let fwd = (len3(forward_fallback) >= 1e-6).then(|| norm3(forward_fallback));
+        if let Some(f) = fwd {
+            if dot3(n, f) < 0.0 {
+                n = scale3(n, -1.0);
+            }
+        }
+        let mut e_down = [0.0; 3];
+        if len3(up) >= 1e-6 {
+            let r_up = norm3(up);
+            // `up` points toward `-y` in camera coordinates; `e_down` runs top-to-bottom (`+y`).
+            let r_down = if r_up[1] < 0.0 {
+                scale3(r_up, -1.0)
+            } else {
+                r_up
+            };
+            e_down = sub3(r_down, scale3(n, dot3(r_down, n)));
+        }
+        if len3(e_down) < 1e-3 {
+            if let Some(f) = fwd {
+                // On floors (`n[1] >= 0`) point `e_down` back toward the viewer; on ceilings
+                // (`n[1] < 0`) point `e_down` ahead so overhead text reads upright.
+                let sign = if n[1] >= 0.0 { -1.0 } else { 1.0 };
+                let proj = sub3(f, scale3(n, dot3(f, n)));
+                e_down = scale3(proj, sign);
+            }
+        }
+        if len3(e_down) < 1e-6 {
+            let axis = if n[1].abs() < n[0].abs() {
+                [0.0, 1.0, 0.0]
+            } else {
+                [1.0, 0.0, 0.0]
+            };
+            e_down = sub3(axis, scale3(n, dot3(axis, n)));
+        }
+        if len3(e_down) < 1e-6 {
+            return None;
+        }
+        e_down = norm3(e_down);
+        let e_level_raw = cross3(e_down, n);
+        if len3(e_level_raw) < 1e-6 {
+            return None;
+        }
+        let e_level = norm3(e_level_raw);
+        let valid = all_finite(n) && all_finite(e_level) && all_finite(e_down);
+        valid.then_some(Self {
+            normal: n,
+            e_level,
+            e_down,
+        })
+    }
+
     /// Projects an undistorted camera pixel onto the wall plane `dot(normal, P) = 1`.
     #[must_use]
     pub fn project_to_plane(&self, k: &CameraIntrinsics, cam_undist: Vec2) -> Option<Vec2> {

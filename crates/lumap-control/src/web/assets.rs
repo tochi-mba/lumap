@@ -130,6 +130,37 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// Resolves a binary static icon asset by request path (`180x180` & `512x512` PNGs).
+#[must_use]
+pub(super) fn static_binary_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
+    match path {
+        "/apple-touch-icon.png" => Some(("image/png", super::phones::apple_touch_icon_png())),
+        "/icon-512.png" => Some(("image/png", super::phones::manifest_icon_512_png())),
+        _ => None,
+    }
+}
+
+/// Sends a static binary asset response with long-lived icon caching headers.
+pub(super) fn send_binary_asset(
+    request: tiny_http::Request,
+    mime: &str,
+    bytes: &[u8],
+    set_cookie: Option<String>,
+) {
+    let mut response = tiny_http::Response::from_data(bytes.to_vec()).with_status_code(200);
+    for (name, value) in [
+        ("Content-Type", Some(mime.to_string())),
+        ("Cache-Control", Some("public, max-age=86400".to_string())),
+        ("X-Content-Type-Options", Some("nosniff".to_string())),
+        ("Set-Cookie", set_cookie),
+    ] {
+        if let Some(Ok(header)) = value.map(|v| tiny_http::Header::from_bytes(name, v.as_bytes())) {
+            response = response.with_header(header);
+        }
+    }
+    let _ = request.respond(response);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

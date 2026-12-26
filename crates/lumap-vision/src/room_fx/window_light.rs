@@ -16,9 +16,10 @@
 
 mod outside;
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    ease, finish, finish_glowing, hash01, lit_at, lit_map, noise, occluders, soften, v2, Due,
+    ease, finish, finish_glowing_faded, hash01, lit_at, lit_map, noise, occluders, soften, v2, Due,
     Moments, Sun, Wonder,
 };
 use crate::image::Rgba;
@@ -66,6 +67,7 @@ pub struct WindowLight {
     flare: f32,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
@@ -94,6 +96,7 @@ impl WindowLight {
             flare: 0.0,
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         }
     }
@@ -259,6 +262,7 @@ impl Wonder for WindowLight {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         let now = self.moments.read(drive);
         if now.beat {
             self.flare = 1.0;
@@ -317,7 +321,7 @@ impl Wonder for WindowLight {
         }
         let dust = (unit(strength * (1.3 + self.flare)), rgb);
         self.draw_dust(out, drive, &patch, dust);
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.6);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.6, &self.fade);
     }
 }
 

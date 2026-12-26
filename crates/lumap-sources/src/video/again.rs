@@ -20,9 +20,44 @@ const FIRST_PICTURE: Duration = Duration::from_secs(10);
 const LAST_WORDS: f64 = 1.0;
 /// A film that ends this close to its length (seconds) has played to its end.
 const NEAR_THE_END: f64 = 1.0;
+/// A cleanly-ended film must be at least this many seconds short of its probed length to be
+/// reported as cut off (avoids false alarms from audio tails or container rounding).
+pub(super) const CUT_SHORT_SECS: f64 = 2.0;
+/// And at least this fraction short of its probed length.
+pub(super) const CUT_SHORT_FRACTION: f64 = 0.10;
 /// A film that has played this long since it was tried again (seconds) is well again: the next
 /// time it stops, it is tried after two seconds once more.
 const WELL_AGAIN: f64 = 10.0;
+
+/// True when a film that delivered through `shown` seconds ended clearly before its probed
+/// `length` seconds.
+pub(super) fn is_cut_short(shown: f64, length: f64) -> bool {
+    if !shown.is_finite() || !length.is_finite() || length <= 0.0 {
+        return false;
+    }
+    let missing = length - shown;
+    missing >= CUT_SHORT_SECS && missing >= length * CUT_SHORT_FRACTION
+}
+
+/// Formats `seconds` as `m:ss` (or `h:mm:ss` for an hour or longer).
+pub(super) fn format_clock(seconds: f64) -> String {
+    let total = seconds.max(0.0).round() as u64;
+    let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// Plain-English notice for a film that ended cleanly well before its probed length.
+pub(super) fn cut_short_message(shown: f64, length: f64) -> String {
+    format!(
+        "This film ends at {} of {}: the file looks cut off. Copy it again.",
+        format_clock(shown),
+        format_clock(length)
+    )
+}
 
 /// How a decoder ended.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -143,6 +178,7 @@ impl VideoSource {
         self.info = opened.info;
         self.size = opened.info.decoded_size();
         self.warning = colour::warning(&self.tools, &self.path, &opened.info);
+        self.cut_short = None;
         self.probe = ProbeState::Ready;
         if let Some(at) = asked {
             crate::FrameSource::seek(self, at);
@@ -247,15 +283,23 @@ impl VideoSource {
                 shown >= l - NEAR_THE_END
             }
         });
+        let file_missing = std::fs::metadata(path).is_err();
         let died = if d.delivering() {
-            // Ended by someone, or short of its end with its file gone. A film may be shorter
-            // than its file says, so ending early is not enough by itself.
+            // Ended by someone, or short of its end with its file gone.
             (!well && (looping || !near_the_end))
-                || (length.is_some() && !near_the_end && std::fs::metadata(path).is_err())
+                || (length.is_some() && !near_the_end && file_missing)
         } else {
             // Started in its last moments, there may be nothing left to show.
             looping || !near_the_end
         };
+        if !died && well && d.delivering() && !file_missing {
+            if let Some(l) = length {
+                let short_pass = (!looping || shown < l) && is_cut_short(shown, l);
+                if short_pass {
+                    self.cut_short = Some(cut_short_message(shown, l));
+                }
+            }
+        }
         d.end = Some(if died { End::Died } else { End::Played });
         d.end
     }

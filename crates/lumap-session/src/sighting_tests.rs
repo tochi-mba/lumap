@@ -202,6 +202,7 @@ fn the_camera_whose_light_fills_the_most_pixels_is_the_widest() {
             view: CameraView::default(),
             size,
             shown_on: shown_on(&output),
+            display_identity: display_identity_of(&output),
             still: Vec::new(),
             light,
         });
@@ -343,4 +344,86 @@ fn aiming_ends_on_three_minute_timeout_and_show_start() {
     editor.show_mode = true;
     assert!(editor.tick_wall_aim(&mut hub, t0 + Duration::from_secs(1)));
     assert!(!editor.sightings.is_aiming());
+}
+
+#[test]
+fn another_display_of_the_same_size_at_the_same_place_drops_the_kept_sighting() {
+    use crate::eyes::trust::{trust, CameraLiveStatus, WallTrust};
+    use lumap_core::project::{DisplayMark, Placement, Standing};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let id_a = DisplayIdentity::new("0123456789abcdef", "1111111111111111").unwrap();
+    let id_b = DisplayIdentity::new("fedcba9876543210", "2222222222222222").unwrap();
+    let place = Placement {
+        monitor: r"\\.\DISPLAY2".into(),
+        x: 1920,
+        y: 0,
+    };
+    let (w, h) = (
+        editor.project.outputs[0].width,
+        editor.project.outputs[0].height,
+    );
+    editor.project.outputs[0].placement = Some(place.clone());
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor.clone(),
+        identity: Some(id_a.clone()),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    let output = editor.project.outputs[0].clone();
+    let cam = "wall-cam";
+    editor.sightings.keep(Kept {
+        camera: cam.into(),
+        projector: output.id.clone(),
+        said: Said::All,
+        advice: None,
+        delay: None,
+        when: 1,
+        view: CameraView::default(),
+        size: (128, 72),
+        shown_on: shown_on(&output),
+        display_identity: Some(id_a.clone()),
+        still: Vec::new(),
+        light: Some(1000.0),
+    });
+
+    assert_eq!(editor.sees(cam, &output.id), Sees::All);
+    assert_ne!(
+        trust(&editor, cam, &output.id, &CameraLiveStatus::default()).wall,
+        WallTrust::None
+    );
+
+    // Another display of the exact same size sits at the same desktop place: dropped for light.
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor.clone(),
+        identity: Some(id_b),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    assert_eq!(editor.sees(cam, &output.id), Sees::NotChecked);
+    assert_eq!(
+        trust(&editor, cam, &output.id, &CameraLiveStatus::default()).wall,
+        WallTrust::None
+    );
+
+    // An unidentified display also does not inherit the kept answer.
+    editor.project.outputs[0].display = None;
+    assert_eq!(editor.sees(cam, &output.id), Sees::NotChecked);
+    assert_eq!(
+        trust(&editor, cam, &output.id, &CameraLiveStatus::default()).wall,
+        WallTrust::None
+    );
+
+    // Putting the original display back matches again.
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor,
+        identity: Some(id_a),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    assert_eq!(editor.sees(cam, &output.id), Sees::All);
 }

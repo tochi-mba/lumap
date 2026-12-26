@@ -13,9 +13,10 @@
 //! light bar's colour. The spiders do not like it: one that a controller comes near hurries
 //! off along its edge, away from it. In a room with no corner and no shelf there is no web.
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    bar_colour, between, ease, finish, finish_glowing, hash01, hot_line, noise, v2, Due, Hot,
+    bar_colour, between, ease, finish, finish_glowing_faded, hash01, hot_line, noise, v2, Due, Hot,
     Moments, Pulls, Wonder,
 };
 use super::Lamps;
@@ -97,6 +98,7 @@ pub struct Cobwebs {
     moments: Moments,
     pulls: Pulls,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
@@ -317,6 +319,7 @@ impl Cobwebs {
             moments: Moments::default(),
             pulls: Pulls::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         }
     }
@@ -666,6 +669,7 @@ impl Wonder for Cobwebs {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         let now = self.moments.read(drive);
         if now.beat {
             let px = w.min(h) as f32 / 360.0;
@@ -694,7 +698,7 @@ impl Wonder for Cobwebs {
         for k in 0..self.spiders.len() {
             self.draw_spider(out, drive, &lamps, k);
         }
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.9);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.9, &self.fade);
     }
 }
 

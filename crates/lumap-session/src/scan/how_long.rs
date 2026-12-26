@@ -24,6 +24,18 @@ pub fn one_projector(size: (u32, u32), behind: Duration) -> Duration {
     WARM_UP + LEAD_IN + each.mul_f64(photos as f64)
 }
 
+/// How long one projector takes using steady-beat capture: five measured patterns to learn lag
+/// and spread, the remaining patterns at `beat`, plus one camera lag to drain the stream.
+#[must_use]
+pub fn one_projector_steady_beat(size: (u32, u32), behind: Duration, beat: Duration) -> Duration {
+    let photos = GrayCode::new(size.0, size.1).frames().len() + CLOSING;
+    let measured = photos.min(5);
+    let streamed = photos.saturating_sub(measured);
+    let pictures = f64::from(STEADY_FRAMES) + FRAMES_PER_PATTERN as f64;
+    let each_slow = behind + AFTER_CHANGE + Duration::from_secs_f64(pictures / RATE);
+    WARM_UP + LEAD_IN + each_slow.mul_f64(measured as f64) + beat.mul_f64(streamed as f64) + behind
+}
+
 /// `time` in words, up to the next half minute: "about a minute and a half".
 #[must_use]
 pub fn words(time: Duration) -> String {
@@ -54,6 +66,17 @@ pub fn say(size: (u32, u32), behind: Option<Duration>) -> String {
     )
 }
 
+/// Like [`say`], and flags slow cameras (2 s or more behind) so the time promise stays honest.
+#[must_use]
+pub fn say_honest(size: (u32, u32), behind: Option<Duration>) -> String {
+    let base = say(size, behind);
+    if behind.is_some_and(|b| b >= Duration::from_secs(2)) {
+        format!("{base} (longer than usual: this camera is slow)")
+    } else {
+        base
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,6 +89,9 @@ mod tests {
         let phone = one_projector(FULL_HD, PHONE_BEHIND).as_secs_f64();
         assert!((webcam - 43.0).abs() < 1.5, "{webcam}");
         assert!((phone - 82.0).abs() < 1.5, "{phone}");
+        let steady = one_projector_steady_beat(FULL_HD, PHONE_BEHIND, Duration::from_millis(600))
+            .as_secs_f64();
+        assert!(steady < phone * 0.55, "steady={steady} vs phone={phone}");
     }
 
     #[test]
@@ -88,6 +114,10 @@ mod tests {
         assert_eq!(
             say(FULL_HD, Some(Duration::from_secs(2))),
             "about 2 and a half minutes"
+        );
+        assert_eq!(
+            say_honest(FULL_HD, Some(Duration::from_secs(2))),
+            "about 2 and a half minutes (longer than usual: this camera is slow)"
         );
     }
 }

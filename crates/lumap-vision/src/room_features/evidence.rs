@@ -10,6 +10,7 @@
 
 use super::segments::Segment;
 use super::Scanned;
+use crate::lens::LensDistortion;
 use lumap_core::geom::Vec2;
 
 /// The readings of a side are taken from this far from the edge, camera pixels: closer ones
@@ -187,62 +188,8 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
         side(scan, segment, segment.light, room[0]),
         side(scan, segment, segment.light.scale(-1.0), room[1]),
     ];
-    let lit = |s: &Side| s.face.is_some() && s.lift >= LEAST_LIFT;
     let tolerance = f64::from(scan.corr.proj_w.max(scan.corr.proj_h)) * 0.004;
-    let stands_off = |s: &Side| s.off_wall.is_some_and(|o| o > tolerance);
-    // The room's own light shows it as well: a step in the black photo, against its noise.
-    let (a, b) = (sides[0].dark, sides[1].dark);
-    let in_black = (a - b).abs() >= (0.07 * a.max(b)).max(1.5);
-    let (near, reads) = match (lit(&sides[0]), lit(&sides[1])) {
-        (true, true) => {
-            let (Some(f), Some(g)) = (sides[0].face, sides[1].face) else {
-                return None;
-            };
-            let gap = (-4..=4)
-                .map(|k| {
-                    let t = f64::from(k) / 5.0;
-                    f.at(t).distance(g.at(t))
-                })
-                .sum::<f64>()
-                / 9.0;
-            // Into the two sides the picture runs opposite ways: what is left of their sum is
-            // how differently it stretches.
-            let (u, v) = (f.inward(), g.inward());
-            let fold = (u + v).length() / (0.5 * (u.length() + v.length())).max(1e-6);
-            let off = |s: &Side| s.off_wall.unwrap_or(0.0);
-            let near = if (off(&sides[0]) - off(&sides[1])).abs() > 1.0 {
-                usize::from(off(&sides[1]) > off(&sides[0]))
-            } else {
-                usize::from(sides[1].lift > sides[0].lift)
-            };
-            // A small one may be the stripes' own width on an edge that runs along them, so it
-            // takes a side that stands off the wall as well.
-            let steps = gap >= 1.5 * STEP || (gap >= STEP && sides.iter().any(stands_off));
-            let reads = if steps {
-                Reads::Step
-            } else if fold >= FOLD && sides.iter().any(stands_off) {
-                Reads::Fold
-            } else if in_black {
-                Reads::Flat
-            } else {
-                Reads::Shadow
-            };
-            (near, reads)
-        }
-        (true, false) | (false, true) => {
-            let near = usize::from(lit(&sides[1]));
-            let reads = if stands_off(&sides[near]) {
-                // The light stops where the thing does.
-                Reads::Step
-            } else if in_black {
-                Reads::Flat
-            } else {
-                Reads::Shadow
-            };
-            (near, reads)
-        }
-        (false, false) => return None,
-    };
+    let (near, reads) = classify_sides(&sides, tolerance)?;
     let chosen = &sides[near];
     let face = chosen.face?;
     let across = if near == 0 {
@@ -287,13 +234,74 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
     })
 }
 
-/// Walks the strip beside `segment` on the side `across` points to, out to `wide` pixels:
-/// calls `each` with how far along (pixels), how far in, and the camera pixel.
+/// Decides which side of a segment is nearer and how the edge reads in light, depth, and dark.
+fn classify_sides(sides: &[Side; 2], tolerance: f64) -> Option<(usize, Reads)> {
+    let lit = |s: &Side| s.face.is_some() && s.lift >= LEAST_LIFT;
+    let stands_off = |s: &Side| s.off_wall.is_some_and(|o| o > tolerance);
+    // The room's own light shows it as well: a step in the black photo, against its noise.
+    let (a, b) = (sides[0].dark, sides[1].dark);
+    let in_black = (a - b).abs() >= (0.07 * a.max(b)).max(1.5);
+    match (lit(&sides[0]), lit(&sides[1])) {
+        (true, true) => {
+            let (Some(f), Some(g)) = (sides[0].face, sides[1].face) else {
+                return None;
+            };
+            let gap = (-4..=4)
+                .map(|k| {
+                    let t = f64::from(k) / 5.0;
+                    f.at(t).distance(g.at(t))
+                })
+                .sum::<f64>()
+                / 9.0;
+            // Into the two sides the picture runs opposite ways: what is left of their sum is
+            // how differently it stretches.
+            let (u, v) = (f.inward(), g.inward());
+            let fold = (u + v).length() / (0.5 * (u.length() + v.length())).max(1e-6);
+            let off = |s: &Side| s.off_wall.unwrap_or(0.0);
+            let near = if (off(&sides[0]) - off(&sides[1])).abs() > 1.0 {
+                usize::from(off(&sides[1]) > off(&sides[0]))
+            } else {
+                usize::from(sides[1].lift > sides[0].lift)
+            };
+            // A small one may be the stripes' own width on an edge that runs along them, so it
+            // takes a side that stands off the wall as well.
+            let steps = gap >= 1.5 * STEP || (gap >= STEP && sides.iter().any(stands_off));
+            let reads = if steps {
+                Reads::Step
+            } else if fold >= FOLD && sides.iter().any(stands_off) {
+                Reads::Fold
+            } else if in_black {
+                Reads::Flat
+            } else {
+                Reads::Shadow
+            };
+            Some((near, reads))
+        }
+        (true, false) | (false, true) => {
+            let near = usize::from(lit(&sides[1]));
+            let reads = if stands_off(&sides[near]) {
+                // The light stops where the thing does.
+                Reads::Step
+            } else if in_black {
+                Reads::Flat
+            } else {
+                Reads::Shadow
+            };
+            Some((near, reads))
+        }
+        (false, false) => None,
+    }
+}
+
+/// Walks the strip beside `segment` (in undistorted coordinates when `lens` is present) on the
+/// side `across` points to, out to `wide` pixels: calls `each` with how far along (pixels), how
+/// far in, and the raw camera pixel.
 fn strip(
     segment: &Segment,
     across: Vec2,
     (from, wide): (f64, f64),
     size: (u32, u32),
+    lens: Option<&LensDistortion>,
     mut each: impl FnMut(f64, f64, (u32, u32)),
 ) {
     let (along, length) = (segment.along(), segment.length());
@@ -305,8 +313,9 @@ fn strip(
                 from + f64::from(r) * (wide - from) / f64::from(rows - 1),
             );
             let p = segment.a + along.scale(d) + across.scale(s);
-            if p.x >= 0.0 && p.y >= 0.0 {
-                let (x, y) = (p.x as u32, p.y as u32);
+            let raw = lens.map_or(p, |l| l.distort(p));
+            if raw.x >= 0.0 && raw.y >= 0.0 {
+                let (x, y) = (raw.x as u32, raw.y as u32);
                 if x < size.0 && y < size.1 {
                     each(d, s, (x, y));
                 }
@@ -323,14 +332,15 @@ fn side(scan: &Scanned<'_>, segment: &Segment, across: Vec2, room: f64) -> Side 
     let wide = (room - FROM).clamp(FROM + 1.2, REACH);
     let (mut light, mut dark, mut n) = (0.0, 0.0, 0.0f64);
     let mut readings = Vec::new();
-    strip(segment, across, (FROM, wide), size, |_, _, (x, y)| {
+    strip(segment, across, (FROM, wide), size, scan.lens, |_, _, (x, y)| {
         light += f64::from(scan.white.get(x, y));
         dark += f64::from(scan.black.get(x, y));
         n += 1.0;
         if let Some(p) = scan.corr.get(x, y) {
             // Where the pixel's middle is, not where the walk was: a few pixels across, the
             // difference is as large as a stripe.
-            let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5) - segment.a;
+            let raw_c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let c = scan.lens.map_or(raw_c, |l| l.undistort(raw_c)) - segment.a;
             let (d, s) = (c.dot(along), c.dot(across));
             readings.push(((d - half) / half, s / REACH, p));
         }
@@ -343,7 +353,8 @@ fn side(scan: &Scanned<'_>, segment: &Segment, across: Vec2, room: f64) -> Side 
         for k in -4..=4 {
             let t = f64::from(k) / 5.0;
             let c = segment.a + along.scale(half + t * half);
-            sum += wall.to_projector(c)?.distance(f.at(t));
+            let c_raw = scan.lens.map_or(c, |l| l.distort(c));
+            sum += wall.to_projector(c_raw)?.distance(f.at(t));
         }
         Some(sum / 9.0)
     });
@@ -368,7 +379,13 @@ fn reach(
     let cells = (length / 2.0).ceil().max(1.0) as usize;
     let mut lit = vec![(0u32, 0u32); cells];
     let least = (0.3 * lift).max(LEAST_LIFT * 0.75);
-    strip(segment, across, (FROM, FROM + 3.0), size, |d, _, (x, y)| {
+    strip(
+        segment,
+        across,
+        (FROM, FROM + 3.0),
+        size,
+        scan.lens,
+        |d, _, (x, y)| {
         let cell = &mut lit[((d / 2.0) as usize).min(cells - 1)];
         let up = f64::from(scan.white.get(x, y)) - f64::from(scan.black.get(x, y));
         cell.0 += 1;
@@ -415,6 +432,7 @@ fn focus(scan: &Scanned<'_>, segment: &Segment, across: Vec2) -> Option<u32> {
         across,
         (FROM, REACH * 0.7),
         (sharp.width, sharp.height),
+        scan.lens,
         |_, _, p| at.push(p),
     );
     crate::focus::of(sharp, at).sharpest_px

@@ -831,6 +831,7 @@ fn wifi_cam_shows_protocol_and_redacted_url_without_battery_pull_copy() {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     // As if typed here: nothing is asked about it.
     let kind = ed.project.camera.views[0].kind.clone();
@@ -851,4 +852,130 @@ fn wifi_cam_shows_protocol_and_redacted_url_without_battery_pull_copy() {
     assert!(h.query_by_label_contains("battery").is_none());
     assert!(h.query_by_label_contains("one picture").is_none());
     assert!(h.query_by_label("Exposure of bodycam").is_none());
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn night_vision_badge_hints_and_borrow_colour_notice() {
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot, NightVisionMode};
+    use lumap_sources::camera_hub::health::{
+        clear_ir_night_vision, ir_night_vision, set_ir_night_vision, NIGHT_VISION_BADGE,
+        NIGHT_VISION_BORROW_COLOUR_NOTICE, NIGHT_VISION_DARK_JOB_HINT, NIGHT_VISION_SCAN_HINT,
+    };
+
+    struct IrGuard<'a>(&'a [&'a str]);
+    impl Drop for IrGuard<'_> {
+        fn drop(&mut self) {
+            for key in self.0 {
+                clear_ir_night_vision(key);
+            }
+        }
+    }
+
+    let _settings = settings_guard();
+    let main_key = "IR Main Cam (ui test)";
+    let slot_key = "IR Slot Cam (ui test)";
+    let _ir = IrGuard(&[main_key, slot_key]);
+    set_ir_night_vision(main_key, true);
+    set_ir_night_vision(slot_key, true);
+
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid(main_key, 64, 36, [120, 120, 120, 255]),
+        FakeCamera::solid(slot_key, 64, 36, [120, 120, 120, 255]),
+    ]));
+    let mut ed = Editor::new(demo_project(), None);
+    ed.project.camera.device = main_key.into();
+    ed.project.camera.views.push(CameraSlot {
+        id: "night-side".into(),
+        name: "Night Side".into(),
+        kind: CameraKind::Device {
+            device: slot_key.into(),
+        },
+        role: CameraRole::SecondView,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+        night_vision: NightVisionMode::default(),
+    });
+    let output = ed.project.surfaces[0].output.clone();
+    ed.open_outputs = vec![output];
+    let mut h = harness(ed);
+    tool_tests::windows_apart(&h.ctx);
+    h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+
+    workspace(&mut h, "Rig");
+    h.run_steps(3);
+    let badge_count = h.query_all_by_label(NIGHT_VISION_BADGE).count();
+    assert!(
+        badge_count >= 1,
+        "expected Night vision badge (got {badge_count}): {}",
+        whereabouts(
+            &h,
+            &[
+                NIGHT_VISION_BADGE,
+                "Night Side",
+                "Camera",
+                "Scan the room",
+                NIGHT_VISION_DARK_JOB_HINT,
+                NIGHT_VISION_SCAN_HINT,
+            ]
+        )
+    );
+    assert!(
+        h.query_by_label(NIGHT_VISION_DARK_JOB_HINT).is_some(),
+        "missing dark job hint: {}",
+        whereabouts(&h, &[NIGHT_VISION_DARK_JOB_HINT, "Night Side"])
+    );
+    assert!(
+        h.query_by_label(NIGHT_VISION_SCAN_HINT).is_some(),
+        "missing scan hint: {}",
+        whereabouts(&h, &[NIGHT_VISION_SCAN_HINT, "Scan the room"])
+    );
+
+    // Dismissing the scan hint with Got it hides it until IR toggles off and back on.
+    click(&mut h, "Got it");
+    settle(&mut h);
+    assert!(h.query_by_label(NIGHT_VISION_SCAN_HINT).is_none());
+
+    clear_ir_night_vision(main_key);
+    settle(&mut h);
+    set_ir_night_vision(main_key, true);
+    settle(&mut h);
+    assert!(h.query_by_label(NIGHT_VISION_SCAN_HINT).is_some());
+
+    // Switching Night vision On -> Find out by itself clears the forced badge/health state.
+    let pick = |h: &mut Harness<'static, LumapApp>, mode: NightVisionMode| {
+        click(h, "Night vision for night-side");
+        let p = h
+            .query_all_by_label(mode.label())
+            .last()
+            .unwrap()
+            .rect()
+            .center();
+        click_at(h, p);
+    };
+    pick(&mut h, NightVisionMode::On);
+    assert!(ir_night_vision(slot_key));
+    let badges_on = h.query_all_by_label(NIGHT_VISION_BADGE).count();
+    assert!(badges_on >= 2, "expected forced slot badge while On");
+    pick(&mut h, NightVisionMode::Auto);
+    assert!(!ir_night_vision(slot_key));
+    let slot_mode = h.state().editor.project.camera.views.iter().find(|v| v.id == "night-side");
+    assert_eq!(slot_mode.unwrap().night_vision, NightVisionMode::Auto);
+    assert!(h.query_all_by_label(NIGHT_VISION_BADGE).count() < badges_on);
+
+    // Borrow a Colour card warns when the main camera is in Night vision.
+    design_library(&mut h);
+    click(&mut h, "Borrow a Colour");
+    settle(&mut h);
+    assert!(h
+        .query_by_label(NIGHT_VISION_BORROW_COLOUR_NOTICE)
+        .is_some());
+
+    clear_ir_night_vision(main_key);
+    settle(&mut h);
+    assert!(h
+        .query_by_label(NIGHT_VISION_BORROW_COLOUR_NOTICE)
+        .is_none());
 }

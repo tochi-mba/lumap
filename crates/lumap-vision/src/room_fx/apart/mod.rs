@@ -24,18 +24,6 @@ use motion::{Tick, World};
 use points::{Point, State};
 use story::{Act, Plan, Story, Way};
 
-/// TIMING
-#[doc(hidden)]
-pub static TT: [std::sync::atomic::AtomicU64; 4] =
-    [const { std::sync::atomic::AtomicU64::new(0) }; 4]; // TIMING
-#[doc(hidden)] // TIMING
-pub fn tt(i: usize, s: std::time::Instant) {
-    TT[i].fetch_add(
-        s.elapsed().as_nanos() as u64,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-} // TIMING
-
 /// The most points there are.
 pub const MOST_POINTS: usize = 40_000;
 /// The fewest a person can ask for.
@@ -210,6 +198,16 @@ impl RoomApart {
         (LEAST_POINTS + more as usize).min(self.points.len())
     }
 
+    /// Switches the 2 s way-in / way-out envelope without jumping.
+    pub fn set_active(&mut self, active: bool) {
+        self.light.set_active(active);
+    }
+
+    /// Instant bypass for Blackout: drops the output to dark immediately.
+    pub fn cut_black(&mut self) {
+        self.light.cut_black();
+    }
+
     /// Moves on by `drive.dt` and draws the frame into `out`.
     pub fn render(
         &mut self,
@@ -219,12 +217,8 @@ impl RoomApart {
         look: &ApartLook,
     ) {
         self.plan = Plan::whole(look.apart);
-        let s0 = std::time::Instant::now(); // TIMING
         self.step(drive.step(), drive, look);
-        tt(0, s0);
-        let s0 = std::time::Instant::now(); // TIMING
         self.draw(out, drive, look);
-        tt(1, s0); // TIMING
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 

@@ -280,6 +280,9 @@ pub struct PresenceRoom {
     pub cannot_see: bool,
     /// Live "I see someone" indicator: true when motion or another sign sees someone now.
     pub seeing_someone: bool,
+    /// True when the room is lit or waking because somebody touched lumap's window controls
+    /// (pointer or key), rather than camera motion.
+    pub at_controls: bool,
     /// Normalised camera coordinate `[x, y]` of the latest room motion when `seeing_someone` is true.
     pub motion_at: Option<[f64; 2]>,
     /// The app clock when somebody was last seen, for the words of a held state; `None` before
@@ -295,6 +298,10 @@ pub struct PresenceRoom {
     moved: bool,
     /// The phone touches ([`Editor::phone_touches`]) already counted as a person sign.
     last_phone_touch: u64,
+    /// Real pointer or key events seen in lumap's own window ([`Editor::window_touched`]).
+    window_touches: u64,
+    /// The window touches already counted as a person sign.
+    last_window_touch: u64,
     /// Whether `ambient-override.toml` has been checked for this session.
     pub(super) hydrated: bool,
     /// Last seen `project.ambient.level` when no override held (helps detect controller brightness changes).
@@ -384,12 +391,13 @@ impl Editor {
         if self.hold_presence_through_gap(now, reading.is_some()) {
             return;
         }
-        let other_signs = self.other_presence_signs();
+        let (other_signs, window_sign, phone_sign) = self.other_presence_signs();
         self.presence.seeing = reading.is_some();
         if reading.is_some_and(|r| r.is_cannot_see()) {
             self.presence.cannot_see = true;
             if !other_signs {
                 self.presence.seeing_someone = false;
+                self.presence.at_controls = false;
                 self.presence.motion_at = None;
                 self.pause_presence(now);
                 return;
@@ -400,14 +408,22 @@ impl Editor {
         self.presence.paused = false;
         let before = self.presence_look().shown_level();
         // No picture: ticked switched off, so the room is full and the quiet spell restarts.
+        // A deliberate pointer/key/phone event wakes without the camera-noise debounce.
         let used = PresenceConfig {
             enabled: reading.is_some(),
+            wake_secs: if window_sign || phone_sign {
+                0.0
+            } else {
+                cfg.wake_secs
+            },
             ..cfg.clone()
         };
         let mut r = reading.unwrap_or_default();
-        if r.is_cannot_see() {
+        let raw_cannot_see = r.is_cannot_see();
+        if raw_cannot_see {
             r = PresenceReading::default();
         }
+        let raw_motion = r.motion;
         if other_signs && reading.is_some() {
             r.motion = r.motion.max(cfg.motion_threshold.max(0.25));
         }
@@ -419,6 +435,7 @@ impl Editor {
         } else {
             cfg.stay_threshold.min(cfg.motion_threshold)
         };
+        let camera_sees = reading.is_some() && !raw_cannot_see && raw_motion >= active_thresh;
         self.presence.seeing_someone =
             reading.is_some() && (other_signs || r.motion >= active_thresh);
         if self.presence.seeing_someone {
@@ -432,6 +449,13 @@ impl Editor {
             None
         };
         let out = self.ambient.tick_presence(now, r.motion, r.at, &used);
+        if reading.is_none() || matches!(out.state, PresenceState::Resting | PresenceState::Dark) {
+            self.presence.at_controls = false;
+        } else if window_sign {
+            self.presence.at_controls = true;
+        } else if camera_sees {
+            self.presence.at_controls = false;
+        }
         if (self.presence_look().shown_level() - before).abs() > 0.0 {
             self.presence.moved = true;
         }
@@ -458,9 +482,18 @@ impl Editor {
         }
     }
 
-    /// True when non-camera signs (hands, active game controller, or recent phone-remote input)
-    /// show somebody is in the room.
-    fn other_presence_signs(&mut self) -> bool {
+    /// Real pointer or key input arrived in lumap's own window (never OSC, MIDI, rules, or
+    /// synthetic repaints). Counts as somebody at the controls for both night sleep and
+    /// absence-dimmed ambient presence.
+    pub fn window_touched(&mut self) {
+        self.presence.window_touches = self.presence.window_touches.wrapping_add(1);
+        self.person_touched();
+    }
+
+    /// Returns `(any_other_sign, window_sign, phone_sign)` when non-camera signs (hands, active
+    /// game controller, recent phone-remote input, or real window pointer/key input) show
+    /// somebody is in the room.
+    fn other_presence_signs(&mut self) -> (bool, bool, bool) {
         let hands = !self.hand_cursor.is_empty();
         let pad_active = |pad: &lumap_sources::live_input::gamepad::GamepadState| {
             pad.connected
@@ -478,7 +511,11 @@ impl Editor {
         let newest = self.phone_touches();
         let phone = newest > self.presence.last_phone_touch;
         self.presence.last_phone_touch = newest;
-        hands || controller || phone
+        // Real pointer/key events in lumap's own window.
+        let window_newest = self.presence.window_touches;
+        let window = window_newest != self.presence.last_window_touch;
+        self.presence.last_window_touch = window_newest;
+        (hands || controller || phone || window, window, phone)
     }
 
     /// Faint floor glow offered while the room is `Dark` so the camera can see whoever enters.

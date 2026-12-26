@@ -79,26 +79,34 @@ pub enum Geometry {
     Fit(Fit),
 }
 
-impl Command<Project> for SetGeometry {
-    fn apply(&self, p: &mut Project) {
+impl SetGeometry {
+    fn put(&self, p: &mut Project, geom: &Geometry) {
+        let old = matches!(geom, Geometry::Warp(_) | Geometry::Masks(_))
+            .then(|| {
+                p.surface(&self.surface)
+                    .and_then(crate::scan::map_room::cutouts::visible_outline)
+            })
+            .flatten();
         if let Some(s) = p.surface_mut(&self.surface) {
-            match &self.after {
+            match geom {
                 Geometry::Warp(w) => s.warp.clone_from(w),
                 Geometry::Masks(m) => s.masks.clone_from(m),
                 Geometry::Crop(c) => s.crop = *c,
                 Geometry::Fit(f) => s.fit = *f,
             }
+        }
+        if let Some(old) = old {
+            crate::scan::map_room::cutouts::sync_parent_cutouts(p, &self.surface, &old);
         }
     }
+}
+
+impl Command<Project> for SetGeometry {
+    fn apply(&self, p: &mut Project) {
+        self.put(p, &self.after);
+    }
     fn revert(&self, p: &mut Project) {
-        if let Some(s) = p.surface_mut(&self.surface) {
-            match &self.before {
-                Geometry::Warp(w) => s.warp.clone_from(w),
-                Geometry::Masks(m) => s.masks.clone_from(m),
-                Geometry::Crop(c) => s.crop = *c,
-                Geometry::Fit(f) => s.fit = *f,
-            }
-        }
+        self.put(p, &self.before);
     }
     fn coalesce_key(&self) -> Option<String> {
         Some(format!("geometry:{}:{:?}", self.surface, self.what))

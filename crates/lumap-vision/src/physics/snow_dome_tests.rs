@@ -280,6 +280,39 @@ fn a_touch_counts_only_inside_the_glass() {
 }
 
 #[test]
+fn flake_transition_and_shake_never_white_out_the_frame() {
+    let mut sim = dome(DomeParticleKind::Snow, 19);
+    let b = sim.bounds();
+    for (step, kind) in [
+        (0, DomeParticleKind::Petals),
+        (150, DomeParticleKind::Gold),
+        (300, DomeParticleKind::Snow),
+    ] {
+        sim.set_kind(kind, 12.0);
+        for k in 0..90 {
+            if k == 10 {
+                sim.shake();
+            }
+            sim.step(1.0 / 30.0);
+            if (step + k) % 5 == 0 {
+                let frame = picture(&mut sim);
+                let luma = light(&frame);
+                let share = (b.w * b.h) as f64 / f64::from(SIZE.0 * SIZE.1);
+                assert!(
+                    luma / share < 0.35,
+                    "step {} dome brightness too high: {:.3}",
+                    step + k,
+                    luma / share
+                );
+                // Pixels outside the dome bounds must remain strictly unlit (alpha == 0).
+                let corner_alpha = frame.data[3];
+                assert_eq!(corner_alpha, 0, "light spilled outside the dome");
+            }
+        }
+    }
+}
+
+#[test]
 fn moving_the_object_takes_the_snow_along() {
     let mut sim = dome(DomeParticleKind::Snow, 12);
     let moved: Vec<[f32; 2]> = mug().iter().map(|p| [p[0] - 0.2, p[1] - 0.05]).collect();

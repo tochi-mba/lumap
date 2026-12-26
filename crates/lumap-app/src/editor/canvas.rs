@@ -131,6 +131,10 @@ pub struct CompanionUiState {
     pub studio_thresholds: bool,
     /// The studio's Talk now button is on: the push-to-talk microphone is open.
     pub push_to_talk: bool,
+    /// Whether the **Meet your companion** guided setup wizard window is open.
+    pub wizard_open: bool,
+    /// State of the re-enterable **Meet your companion** wizard.
+    pub wizard: crate::editor::panels::steps::companion_connect::companion_wizard::CompanionWizardState,
 }
 
 impl Default for CompanionUiState {
@@ -143,6 +147,8 @@ impl Default for CompanionUiState {
             studio_tab: crate::editor::panels::steps::companion_studio::StudioTab::default(),
             studio_thresholds: false,
             push_to_talk: false,
+            wizard_open: false,
+            wizard: crate::editor::panels::steps::companion_connect::companion_wizard::CompanionWizardState::default(),
         }
     }
 }

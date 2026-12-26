@@ -8,12 +8,12 @@ Timers, a calendar, the weather and other live panels for the wall.
 
 ## Where to add them
 
-- **The Library** (the *Library* tab of the Design workspace). The *Widgets* filter shows the *Live widgets* section: *Now
-  playing*, *Device status*, *Pulse clock*, *Orbit clock*, *Clock with hands*, *Clock with
-  digits*, *Notifications banner*, *Notifications glow*, then the wall widgets *Timer &
-  Pomodoro*, *Countdown*, *Moon & sun*, *Photo frame*, *Quote of the day*, *To-do list*,
-  *Message board* and *Weather forecast*. Click a tile to put it on the selected surfaces (or on
-  every surface of the projector when none is selected), or drag it onto a surface.
+- **The Library** (the *Library* tab of the Design workspace). The *Widgets* filter shows the *Live
+  widgets* section in seven foldable groups (*Clocks*, *Time & dates*, *Music*, *Words & lists*,
+  *Photos*, *This computer*, *Notifications*). Each group header can be reached and folded by
+  keyboard. *Device status* is now named *Battery & Wi-Fi*; searching for `Device status` still
+  finds it. Click a tile to put it on the selected surfaces (or on every surface of the projector
+  when none is selected), or drag it onto a surface.
   Right-click a tile for *Apply to selected surfaces*, *Apply to all on this projector*, *Add to
   Ambient scene* and *Inspect settings...*. The *Creatures & 3D* filter holds *Mote Pet* and the
   3D illusions; the *Looks* filter holds the looks.
@@ -26,10 +26,8 @@ Timers, a calendar, the weather and other live panels for the wall.
   (and *minimal*, *neon*, *retro*), *Device status, orb* (and *minimal*, *neon*, *retro*), every
   look as *Look: \<name>* and everything in the show as *Content: \<id>*.
 - **Widget gallery** (a fold in the Ambient workspace) lists all 15 widget kinds with a preview
-  and an *Add \<name>* button for the surface picked in *Widget surface*. The seven room and
-  studio widgets (*Audio scope*, *Habit grid*, *Day agenda*, *System HUD*, *Status tiles*,
-  *Breath pacer*, *Kinetic lyrics*) are only here, or by changing *Widget kind* on a widget you
-  already have.
+  and an *Add \<name>* button for the surface picked in *Widget surface*. All 15 are also in the
+  Library under their groups.
 
 ## Live widgets
 
@@ -74,8 +72,8 @@ shape it looks stretched, and the inspector names that surface: give it a widget
 
 Words get as large as they fit and never smaller than a sixteenth of the short side; what still
 does not fit ends in three dots. A letter that lumap's font does not have is left out, and the
-inspector says which. The whole picture wanders a few pixels round every eleven minutes, so that
-nothing burns into a lamp or a panel.
+inspector names it and tells you to pick another font or change the words. The whole picture wanders a few pixels round every eleven minutes, so that
+nothing burns into a lamp or a panel. Bright colours are softly capped to stay within the widget brightness limit while keeping their hue, so nothing turns into a harsh white panel in a dark room.
 
 | Widget | What it shows | Its own settings and addresses |
 |---|---|---|

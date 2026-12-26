@@ -24,6 +24,11 @@ The scan looks for flat areas in the room.
 **You should see:** a surface with a name on each place you used. One Undo takes them all back.
 
 - Places too shallow or too thin start off, with the reason on them.
+- Up to 10 best non-overlapping surfaces are chosen up front; any extras sit under **More found (N)**
+  on the scan finish sheet with plain-English reasons (*Too small to light*, *Too slanted*,
+  *Almost the whole picture*, *Mostly the edge of the projector's light*).
+- If a scan finds nothing worth lighting, it says *lumap found nothing worth lighting here.* with
+  *Turn the room light down and scan again.* and **Draw a surface myself**.
 - A place your show has a surface on already is not made twice.
 - *More* on the strip has the same switches for the keyboard, and *Combine into one surface*, which
   makes one surface round them all.
@@ -52,9 +57,9 @@ The scan looks for flat areas in the room.
 
 ## Round things and ragged outlines
 
-A place with four clear corners is pinned to them. Any other shape gets a true rectangle on the wall,
-door or table it is on, level as the room is level. Its outline is kept as a *Window*, so light still
-ends at the object's edge.
+Every scanned surface, including four-corner walls and panels, gets a true rectangle on the wall,
+door or table it is on, level as the room is level. Its outline is kept as a *Window* whenever the
+light stops at the object's edge or the projector clips a corner.
 
 A picture on it is not squeezed, however slanted the wall is: a round clock gets a square, and a circle
 drawn on it is round. The four corner handles are that rectangle's corners. On a slanted wall they can
@@ -67,7 +72,9 @@ lumap tells how a wall leans from long straight edges on it: a skirting board, a
 Where it sees too few, the shape is a guess, and the *Transform* tab says so. Drag the corners until a
 picture on it looks right, and the note goes away.
 
-Surfaces you already have are not changed. To get the true shape, delete one and pick the object again.
+Surfaces you already have are not changed automatically; older surfaces show **Remake it true**
+in the surface inspector so you can straighten them onto their scanned wall plane in one click
+(one Undo puts them back).
 
 ## The other tools
 

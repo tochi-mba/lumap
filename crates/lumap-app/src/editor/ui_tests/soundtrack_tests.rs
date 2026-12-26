@@ -98,3 +98,48 @@ fn dropped_audio_files_go_straight_to_the_music() {
     assert!(h.query_by_label("Music").is_some());
     assert!(h.query_by_label("intro").is_some());
 }
+
+#[test]
+fn moving_a_surface_after_making_a_show_marks_it_out_of_date() {
+    let (mut h, _out) = with_fakes();
+    drop_files(&mut h, &["intro.flac"]);
+    h.query_by_label("Make the show").unwrap().scroll_to_me();
+    h.run_steps(6);
+    click(&mut h, "Make the show");
+    wait_for_maker(&mut h);
+    assert!(h.state().editor.has_made_show());
+    assert!(!h.state().editor.made_show_stale());
+
+    let surface_id = {
+        let e = &mut h.state_mut().editor;
+        let surface = e
+            .project
+            .surfaces
+            .iter_mut()
+            .find(|s| !lumap_core::autoshow::is_made(&s.id))
+            .unwrap();
+        let id = surface.id.clone();
+        surface.warp = surface.warp.map_points(|p| Vec2::new(p.x + 0.1, p.y));
+        id
+    };
+    settle(&mut h);
+
+    let msg =
+        format!("The show was made before you moved {surface_id}. Make it again to follow it.");
+    assert!(h.state().editor.made_show_stale());
+    assert_eq!(
+        h.state().editor.moved_surface_since_made().as_deref(),
+        Some(surface_id.as_str())
+    );
+    assert!(h.query_all_by_label("Out of date").next().is_some());
+    assert!(h.query_by_label(&msg).is_some());
+    assert!(h.query_by_label("Make it again").is_some());
+
+    h.query_by_label("Make it again").unwrap().scroll_to_me();
+    h.run_steps(6);
+    click(&mut h, "Make it again");
+    wait_for_maker(&mut h);
+    assert!(!h.state().editor.made_show_stale());
+    assert!(h.state().editor.moved_surface_since_made().is_none());
+    assert!(h.query_by_label(&msg).is_none());
+}

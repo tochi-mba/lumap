@@ -55,6 +55,7 @@ fn saved_three_times(dir: &std::path::Path) -> Harness<'static, LumapApp> {
 
 #[test]
 fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
+    use std::sync::atomic::Ordering;
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();
     let mut h = saved_three_times(dir.path());
@@ -63,19 +64,41 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     // "two" is on top and "one" under it, told apart though both are of this minute.
     let names = buttons(&h);
     assert_ne!(names[0], names[1]);
+
+    // Hold back the next background read so the new rows arrive between pressing and releasing Undo.
+    let hold = std::sync::Arc::clone(&h.state().panels.versions.as_ref().unwrap().hold_news);
+    hold.store(true, Ordering::SeqCst);
     click(&mut h, &names[1]);
     assert_eq!(h.state().editor.project.name, "one");
     assert!(h.query_all_by_label_contains("Save to keep it").count() > 0);
 
-    // What was open is a version of its own now. The list is read again on a thread, and Undo
-    // stands under it: pressed while the rows come back it would be somewhere else.
-    until(&mut h, |h| buttons(h).len() == 3);
-    click(&mut h, UNDO);
+    // Old rows stay visible with their Put back buttons greyed out (no spinner collapse).
+    assert_eq!(buttons(&h).len(), 2);
+    assert!(h
+        .query_by_label("Looking for earlier versions\u{2026}")
+        .is_none());
+    for name in &names {
+        assert!(h.get_by_label(name).accesskit_node().is_disabled());
+    }
+
+    // Press Undo without waiting, let the updated rows arrive mid-click, then release.
+    let undo_rect = h.get_by_label(UNDO).rect();
+    let close_rect = h.get_by_label(CLOSE).rect();
+    let undo_pos = undo_rect.center();
+    h.hover_at(undo_pos);
+    settle(&mut h);
+    h.drag_at(undo_pos);
+    settle(&mut h);
+    hold.store(false, Ordering::SeqCst);
+    settle(&mut h);
+    assert_eq!(h.get_by_label(UNDO).rect(), undo_rect);
+    assert_eq!(h.get_by_label(CLOSE).rect(), close_rect);
+    h.drop_at(undo_pos);
+    settle(&mut h);
+
     assert_eq!(h.state().editor.project.name, "three");
     assert!(h.query_all_by_label(UNDONE).count() > 0);
     assert!(h.query_by_label(UNDO).is_none(), "nothing left to undo");
-    // The copies stay, and so does the list, read once more: Close stands under it too.
-    until(&mut h, |h| buttons(h).len() == 3);
     click(&mut h, CLOSE);
     assert!(h.query_by_label(TITLE).is_none());
 }

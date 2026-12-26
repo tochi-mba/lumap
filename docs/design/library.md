@@ -7,7 +7,7 @@ related: [looks.md, widgets.md, media.md]
 Find something to show and put it on a surface.
 
 A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
-The tile that is on has a bright edge. After any other change, a press puts it on again.
+The tile that is on shows an **On** badge. After any other change, a press puts it on again.
 
 In a show without a projector, **Add a projector** stands at the top. A tile you pressed before
 that is offered again afterwards, as **Put it on the wall**.
@@ -99,11 +99,12 @@ folder*, and content nothing shows can be taken out with *Remove from show*.
 ## A light's settings
 
 Select a surface with a light on it. The panel on the right has its settings, and each drag is one
-Undo step. With several surfaces selected, all their lights change together.
+Undo step. With several surfaces selected, all their lights change together. With no surface
+selected, the same card appears in the Library.
 
-- **Brightness**: how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.
-- **Warmth**: lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.
-- **Softness**: how gently it fades.
+- **Brightness** (0 to 100 %): how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.
+- **Warmth** (1800 to 6500 K): lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.
+- **Softness** (0 to 100 %): how gently it fades. It is black before the surface's edge at any setting.
 - **Controllers match this light**: a controller in the hand glows in the light's colour and at its
   brightness, and flickers with the candle. It goes back to its own light when the light leaves the
   wall, and when a cue or a person sets the lamp to something else. *Match this light again* gives

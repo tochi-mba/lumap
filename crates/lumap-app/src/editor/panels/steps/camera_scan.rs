@@ -26,11 +26,21 @@ pub(super) struct Cameras<'a> {
     pub(super) looking: bool,
 }
 
-/// Why a scan cannot start now, in words: a show runs, or there is no camera (`device` is
-/// empty) yet or at all.
-pub(crate) fn why_not(show_mode: bool, device: &str, looking: bool) -> Option<&'static str> {
+/// Hover text when scanning is refused because blackout is on.
+pub(crate) const BLACKOUT_SCAN_HINT: &str = "Blackout is on: turn it off to scan";
+
+/// Why a scan cannot start now, in words: a show runs, blackout is on, or there is no camera
+/// (`device` is empty) yet or at all.
+pub(crate) fn why_not(
+    show_mode: bool,
+    blackout: bool,
+    device: &str,
+    looking: bool,
+) -> Option<&'static str> {
     if show_mode {
         Some("Leave show mode to scan.")
+    } else if blackout {
+        Some(BLACKOUT_SCAN_HINT)
     } else if !device.is_empty() {
         None
     } else if looking {
@@ -55,7 +65,12 @@ pub(super) fn section(
         .filter(|o| editor.scans.get(&o.id).is_some())
         .count();
     let placed = outputs.iter().any(|o| o.enabled && o.placement.is_some());
-    let why = why_not(editor.show_mode, cameras.device, cameras.looking);
+    let why = why_not(
+        editor.show_mode,
+        editor.project.blackout,
+        cameras.device,
+        cameras.looking,
+    );
     ui.horizontal_wrapped(|ui| {
         let words = why.unwrap_or_default();
         if crate::theme::primary_button_enabled(ui, why.is_none(), SCAN, words)
@@ -107,6 +122,7 @@ pub(super) fn section(
              itself.",
         );
     which_camera(ui, editor, cameras, state.sees.compares);
+    scan_night_vision_hint(ui, cameras.device);
     tape_ui::choice(ui, editor, state);
     tape_ui::kept(ui, editor, None, state, actions);
 }
@@ -181,6 +197,25 @@ fn which_camera(ui: &mut egui::Ui, editor: &mut Editor, cameras: &Cameras<'_>, c
     {
         editor.edit(move |p| p.camera.choose_main_camera(best));
     }
+}
+
+/// One-time hint when the scan camera's infrared night light is on, dismissed with *Got it*.
+fn scan_night_vision_hint(ui: &mut egui::Ui, device: &str) {
+    let active = !device.is_empty() && lumap_sources::camera_hub::health::ir_night_vision(device);
+    let id = egui::Id::unique("lumap-scan-night-vision-dismissed").with(device);
+    if !active {
+        ui.data_mut(|d| d.remove::<bool>(id));
+        return;
+    }
+    if ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false) {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        super::camera_light::night_vision_scan_hint(ui, true);
+        if ui.small_button("Got it").clicked() {
+            ui.data_mut(|d| d.insert_temp(id, true));
+        }
+    });
 }
 
 /// What a scan does while there are `n` cameras and nobody has chosen one.

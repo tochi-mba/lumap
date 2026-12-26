@@ -4,9 +4,12 @@
 //! the projection runs off, and a frame to fill when it is too small. Once the view has looked
 //! right for a moment the scan checks again by itself.
 
+use super::super::super::camera::CameraHub;
 use super::super::super::scan::preview::aim_layers;
 use super::super::super::scan::{ScanSession, AIM_HOLD};
+use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use super::preflight::SWITCH_CAMERA;
 use super::{camera_texture, caption, fit, inked, pane, texture, uv};
 use crate::theme::{LIVE, SIGNAL, TEXT};
 use eframe::egui::{self, Color32, Rect, RichText, Stroke};
@@ -27,9 +30,17 @@ pub(super) struct Aim {
     room: egui::TextureHandle,
 }
 
+/// Said when the camera sees none of the projector's light.
+const BLIND_ADVICE: &str =
+    "The camera does not see the projector's light. Turn it towards the lit \
+     wall, or choose another camera.";
+
 /// The aiming view: the picture, what is wrong, and what to do about it.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn show(
     ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
     session: &ScanSession,
     advice: &[String],
     max_h: f32,
@@ -67,7 +78,16 @@ pub(super) fn show(
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.set_width(side_w);
-                draw_guidance(ui, session, advice, guide.as_ref(), good, actions);
+                draw_guidance(
+                    ui,
+                    editor,
+                    hub,
+                    session,
+                    advice,
+                    guide.as_ref(),
+                    good,
+                    actions,
+                );
             });
         });
     } else {
@@ -75,7 +95,16 @@ pub(super) fn show(
         let size = egui::vec2(width, (width * 9.0 / 16.0).round());
         draw_preview(ui, size, shape, view, guide.as_ref(), good, state);
         ui.add_space(8.0);
-        draw_guidance(ui, session, advice, guide.as_ref(), good, actions);
+        draw_guidance(
+            ui,
+            editor,
+            hub,
+            session,
+            advice,
+            guide.as_ref(),
+            good,
+            actions,
+        );
     }
 }
 
@@ -108,22 +137,43 @@ fn draw_preview(
     caption(&painter, rect, "AIM THE CAMERA");
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_guidance(
     ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
     session: &ScanSession,
     advice: &[String],
     guide: Option<&lumap_vision::sighting::AimGuide>,
     good: bool,
     actions: &mut Actions,
 ) {
-    let heading_resp = ui.label(
-        RichText::new("Fix the camera first")
-            .family(crate::theme::strong_family())
-            .size(17.0)
-            .color(LIVE),
-    );
+    let view = session.aim_view().or(session.framing());
+    let blocking = view.is_some_and(|v| v.problems.iter().any(Problem::is_blocking));
+    let show_mode = super::super::dialogs::help_topics::is_show_mode(ui.ctx());
+    let outputs_open = super::super::dialogs::help_topics::has_open_outputs(ui.ctx());
+    let heading_topic = super::super::dialogs::help_topics::error_topic("Fix the camera first");
+    let heading_resp = ui
+        .horizontal(|ui| {
+            let resp = ui.label(
+                RichText::new("Fix the camera first")
+                    .family(crate::theme::strong_family())
+                    .size(17.0)
+                    .color(LIVE),
+            );
+            super::super::dialogs::help_topics::why_link_button(
+                ui,
+                "Fix the camera first",
+                show_mode,
+                outputs_open,
+            );
+            resp
+        })
+        .inner;
     if let Some(g) = guide {
-        let ann = if g.words.is_empty() {
+        let ann = if blocking {
+            BLIND_ADVICE.to_string()
+        } else if g.words.is_empty() {
             g.detail.clone()
         } else {
             format!("{}. {}", g.words, g.detail)
@@ -136,8 +186,25 @@ fn draw_guidance(
                 node.set_label(ann);
             });
     }
-    for a in advice {
-        ui.add(egui::Label::new(a).wrap());
+    if blocking {
+        ui.add(egui::Label::new(BLIND_ADVICE).wrap());
+    } else {
+        for a in advice {
+            let topic = super::super::dialogs::help_topics::error_topic(a);
+            if topic != heading_topic {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::Label::new(a).wrap());
+                    super::super::dialogs::help_topics::why_link_button(
+                        ui,
+                        a,
+                        show_mode,
+                        outputs_open,
+                    );
+                });
+            } else {
+                ui.add(egui::Label::new(a).wrap());
+            }
+        }
     }
     if session.dimming_failed() {
         ui.add(egui::Label::new(TRIED_DIMMER).wrap());
@@ -168,22 +235,69 @@ fn draw_guidance(
         .wrap(),
     );
     ui.add_space(8.0);
+    guidance_buttons(ui, editor, hub, blocking, actions);
+}
+
+fn guidance_buttons(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    blocking: bool,
+    actions: &mut Actions,
+) {
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "Check again")
-            .on_hover_text("Look again after you move the camera or the lights.")
-            .clicked()
-        {
-            actions.scan_retry = true;
-        }
-        if ui
-            .button("Scan anyway")
-            .on_hover_text(
-                "Scan with the view as it is. Parts the camera cannot see will be missing from \
-                 the scan.",
-            )
-            .clicked()
-        {
-            actions.scan_accept = true;
+        if blocking {
+            if crate::theme::primary_button(ui, "Try again")
+                .on_hover_text("Look again after turning the camera towards the lit wall.")
+                .clicked()
+            {
+                actions.scan_retry = true;
+            }
+            let device_names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+            if device_names.len() > 1 {
+                let chosen = editor.project.camera.main_camera();
+                let label = if chosen.is_empty() {
+                    SWITCH_CAMERA.to_string()
+                } else {
+                    format!("Camera: {chosen}")
+                };
+                egui::ComboBox::from_id_salt("scan-adjust-switch-camera")
+                    .selected_text(label)
+                    .show_ui(ui, |ui| {
+                        for n in &device_names {
+                            if ui.selectable_label(*n == chosen, n).clicked() {
+                                let n = n.clone();
+                                editor.edit(move |p| p.camera.choose_main_camera(n));
+                                actions.scan_retry = true;
+                            }
+                        }
+                    })
+                    .response
+                    .widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::accesskit::Role::ComboBox,
+                            true,
+                            SWITCH_CAMERA,
+                        )
+                    });
+            }
+        } else {
+            if crate::theme::primary_button(ui, "Check again")
+                .on_hover_text("Look again after you move the camera or the lights.")
+                .clicked()
+            {
+                actions.scan_retry = true;
+            }
+            if ui
+                .button("Scan anyway")
+                .on_hover_text(
+                    "Scan with the view as it is. Parts the camera cannot see will be missing \
+                     from the scan.",
+                )
+                .clicked()
+            {
+                actions.scan_accept = true;
+            }
         }
         if ui
             .button("Stop scanning")

@@ -4,8 +4,14 @@
 //! (`std::process::Command` via `super::background("netsh")`, zero `unsafe`). Pure parsers and
 //! adapter selection logic run and test everywhere.
 
+#[path = "actioncam_wifi_join.rs"]
+mod join;
 #[path = "actioncam_wifi_profile.rs"]
 mod profile;
+
+pub use join::{join_network, join_network_with_password};
+#[cfg(test)]
+pub(crate) use join::{parse_profile_names, wait_for_join};
 
 use std::net::Ipv4Addr;
 
@@ -832,108 +838,6 @@ fn combined_output(out: &std::process::Output) -> String {
     } else {
         format!("{stdout}\n{stderr}")
     }
-}
-
-#[cfg(target_os = "windows")]
-fn add_temp_profile_and_connect(
-    adapter_name: &str,
-    ssid: &str,
-    password: Option<&str>,
-) -> Result<String, String> {
-    let xml = build_wlan_profile_xml(ssid, password)?;
-    let temp = profile::TempProfileFile::create(&xml)?;
-    let filename_arg = format!("filename={}", temp.path().to_string_lossy());
-    let interface_arg = format!("interface={adapter_name}");
-
-    let add_out = super::background("netsh")
-        .args([
-            "wlan",
-            "add",
-            "profile",
-            &filename_arg,
-            &interface_arg,
-            "user=current",
-        ])
-        .output()
-        .map_err(|e| format!("netsh wlan add profile failed: {e}; {MANUAL_JOIN_FALLBACK}"))?;
-    if !add_out.status.success() {
-        return Err(friendly_netsh_join_error(
-            adapter_name,
-            ssid,
-            &combined_output(&add_out),
-        ));
-    }
-
-    let name_arg = format!("name={ssid}");
-    let conn_out = super::background("netsh")
-        .args(["wlan", "connect", &name_arg, &interface_arg])
-        .output()
-        .map_err(|e| format!("netsh wlan connect failed: {e}; {MANUAL_JOIN_FALLBACK}"))?;
-    if !conn_out.status.success() {
-        return Err(friendly_netsh_join_error(
-            adapter_name,
-            ssid,
-            &combined_output(&conn_out),
-        ));
-    }
-    Ok(format!("Connected {adapter_name:?} to {ssid:?}"))
-}
-
-/// Joins any user-chosen `ssid` on `adapter_name`, optionally installing a temporary Windows WLAN
-/// profile for `password` (WPA2-PSK/AES) and deleting that temp file immediately via a `Drop`
-/// guard. Never logs or embeds `password` in errors.
-pub fn join_network_with_password(
-    adapter_name: &str,
-    ssid: &str,
-    password: Option<&str>,
-) -> Result<String, String> {
-    validate_adapter_name(adapter_name)?;
-    validate_ssid(ssid)?;
-    let pass = password.filter(|p| !p.is_empty());
-    if let Some(p) = pass {
-        if p.chars().any(char::is_control) {
-            return Err("Wi-Fi password contains invalid control characters.".into());
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(p) = pass {
-            return add_temp_profile_and_connect(adapter_name, ssid, Some(p));
-        }
-        let interface_arg = format!("interface={adapter_name}");
-        let name_arg = format!("name={ssid}");
-        let out = super::background("netsh")
-            .args(["wlan", "connect", &name_arg, &interface_arg])
-            .output()
-            .map_err(|e| format!("netsh wlan connect failed: {e}; {MANUAL_JOIN_FALLBACK}"))?;
-        if out.status.success() {
-            return Ok(format!("Connected {adapter_name:?} to {ssid:?}"));
-        }
-        let raw = combined_output(&out);
-        if profile::is_missing_profile_error(&raw) {
-            let is_open = list_all_networks()
-                .ok()
-                .and_then(|nets| nets.into_iter().find(|n| n.ssid == ssid))
-                .is_some_and(|n| n.auth == WifiAuth::Open);
-            if is_open {
-                return add_temp_profile_and_connect(adapter_name, ssid, None);
-            }
-        }
-        Err(friendly_netsh_join_error(adapter_name, ssid, &raw))
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = (adapter_name, ssid, pass);
-        Err(format!(
-            "Automatic netsh Wi-Fi joining is Windows-only; {MANUAL_JOIN_FALLBACK}"
-        ))
-    }
-}
-
-/// Joins `ssid` on `adapter_name` using `netsh wlan connect` (without adding a new password).
-pub fn join_network(adapter_name: &str, ssid: &str) -> Result<String, String> {
-    join_network_with_password(adapter_name, ssid, None)
 }
 
 #[cfg(test)]

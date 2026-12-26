@@ -22,7 +22,6 @@ struct AimUiState {
     closed_projectors: Vec<String>,
     inline_note: Option<String>,
     saw_squares: Option<bool>,
-    last_was_got_it: bool,
 }
 
 impl Default for AimUiState {
@@ -33,7 +32,6 @@ impl Default for AimUiState {
             closed_projectors: Vec::new(),
             inline_note: None,
             saw_squares: None,
-            last_was_got_it: false,
         }
     }
 }
@@ -96,12 +94,8 @@ pub(super) fn controls(
             .input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
         {
             editor.stop_wall_aim();
+            editor.status = "Aiming stopped.".into();
             ui_state.saw_squares = None;
-        } else {
-            let ended = editor.tick_wall_aim(hub, Instant::now());
-            if ended && ui_state.last_was_got_it {
-                editor.game.pending_rumble = Some(RumblePulse::new(0.65, 0.65, 180));
-            }
         }
     }
 
@@ -163,7 +157,6 @@ pub(super) fn controls(
     }
 
     if let Some(status) = editor.sightings.aim_status().cloned() {
-        ui_state.last_was_got_it = status.primary.kind == AimKind::GotIt;
         if status.change_seq != ui_state.last_seq {
             ui_state.last_seq = status.change_seq;
             if ui_state.tick_sound {
@@ -174,8 +167,6 @@ pub(super) fn controls(
             editor.game.pending_rumble = Some(RumblePulse::new(0.65, 0.65, 180));
         }
         render_aim_status(ui, editor, &status, &mut ui_state);
-    } else {
-        ui_state.last_was_got_it = false;
     }
 
     ui.data_mut(|d| d.insert_temp(aim_ui_id(), ui_state));

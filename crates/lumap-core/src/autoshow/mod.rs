@@ -488,7 +488,11 @@ struct Canvas {
 /// The surfaces of the show: the biggest visible ones of each projector. The main one is its
 /// Stage; without one, the biggest that is not the Star; up to six more are accents. Those kept
 /// dark come on top of these, to be turned off. Those named in `soft` are out of focus.
-fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
+fn canvases(
+    project: &Project,
+    soft: &[String],
+    parts: &BTreeMap<String, SurfacePart>,
+) -> Vec<Canvas> {
     let area = |s: &Surface| {
         let pts = s.warp.points();
         let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
@@ -502,7 +506,6 @@ fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
             (hi.0 - lo.0) * (hi.1 - lo.1)
         }
     };
-    let parts = cast_surfaces(&surface_cards(project));
     let part = |s: &Surface| parts.get(&s.id).copied().unwrap_or(SurfacePart::Spark);
     let mut out = Vec::new();
     for output in &project.outputs {

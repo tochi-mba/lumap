@@ -45,12 +45,26 @@ impl StillSource {
 
     /// [`StillSource::open_background`], waiting for `hold` on the thread before it decodes.
     pub(crate) fn open_held(path: &Path, hold: Option<Hold>) -> Self {
-        Self::reading(path, Self::read(path, hold))
+        Self::open_held_allowing_half(path, hold, false)
     }
 
-    fn read(path: &Path, hold: Option<Hold>) -> Late<Arc<Frame>> {
-        Late::spawn("photo", "lumap-photo", path, hold, |file| {
-            crate::sequence::load_photo(file).map(Arc::new)
+    /// [`StillSource::open_held`], letting a JPEG missing its end mark decode when `allow_half`.
+    pub(crate) fn open_held_allowing_half(
+        path: &Path,
+        hold: Option<Hold>,
+        allow_half: bool,
+    ) -> Self {
+        Self::reading(path, Self::read(path, hold, allow_half))
+    }
+
+    fn read(path: &Path, hold: Option<Hold>, allow_half: bool) -> Late<Arc<Frame>> {
+        Late::spawn("photo", "lumap-photo", path, hold, move |file| {
+            let frame = if allow_half {
+                crate::sequence::load_photo_allowing_half(file)
+            } else {
+                crate::sequence::load_photo(file)
+            };
+            frame.map(Arc::new)
         })
     }
 
@@ -95,7 +109,7 @@ impl StillSource {
             }
             self.tried = now;
             self.retry.started();
-            self.again = Some(Self::read(&self.path, None));
+            self.again = Some(Self::read(&self.path, None, false));
         }
     }
 }

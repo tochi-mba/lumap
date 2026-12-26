@@ -600,6 +600,9 @@ impl LumapApp {
         self.panels.update_mode = settings.update.mode;
         self.panels.ui_mode = settings.ui_mode;
         self.panels.cameras_ui.beam_dimming_acknowledged = settings.beam_dimming_acknowledged;
+        self.live.camera_busy = settings.camera_off;
+        self.panels.camera_busy = settings.camera_off;
+        self.lend_cameras();
         self.editor
             .game
             .sticks
@@ -716,17 +719,13 @@ impl LumapApp {
                 let fresh = Editor::with_cameras(Project::default(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
                 self.editor.adopt_services(&mut old);
-                // A new show keeps the room's ambient scene (and its projector).
-                self.editor.preserve_room_ambient_from(&old);
+                // Keep the new show in the same room.
+                room_file::preserve_for_new(&mut self.editor, &old);
                 self.canvas.reset_view();
                 self.panels.home = true;
                 true
             }
-            Pending::NewKeepOutputs => {
-                self.reset_placed_check();
-                let _ = lab::rig::new(self, Some(lumap_control::lab::Keep::Outputs));
-                true
-            }
+            Pending::NewKeepOutputs => room_file::new_keep_outputs(self),
             Pending::NewForDisplays => {
                 self.new_show_for_displays();
                 true
@@ -744,7 +743,7 @@ impl LumapApp {
                     self.record_ends_with_its_show();
                     self.reset_placed_check();
                     e.adopt_services(&mut self.editor);
-                    e.preserve_room_ambient_from(&self.editor);
+                    room_file::switch_for_open(&mut e, &self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
                         e.recovery = Some(auto);
                     }
@@ -797,7 +796,7 @@ impl LumapApp {
         fresh.status = format!("New show with {count}. Next: scan the room with a camera.");
         let mut old = std::mem::replace(&mut self.editor, fresh);
         self.editor.adopt_services(&mut old);
-        self.editor.preserve_room_ambient_from(&old);
+        room_file::preserve_for_new(&mut self.editor, &old);
         self.canvas.reset_view();
         self.panels.home = false;
         self.panels.workspace = panels::shell::Workspace::Rig;

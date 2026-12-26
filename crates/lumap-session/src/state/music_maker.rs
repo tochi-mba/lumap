@@ -232,6 +232,7 @@ impl Editor {
             autoshow::clear(p);
             p.soundtrack.length = None;
             p.beatmap.made_from = None;
+            p.beatmap.clear_surfaces();
         });
         self.reload_sources();
         self.cues = CueRunner::default();
@@ -246,8 +247,9 @@ impl Editor {
         let mut draft = self.project.clone();
         draft.soundtrack.length = None;
         let soft = self.soft_surfaces();
+        let parts = self.surface_parts();
         let keep = draft.beatmap.keep_surfaces;
-        let made = match autoshow::build_keeping(&mut draft, seconds, score, &soft, keep) {
+        let made = match autoshow::build_keeping(&mut draft, seconds, score, &soft, &parts, keep) {
             Ok(made) => made,
             Err(why) => {
                 self.problem(why);
@@ -263,6 +265,7 @@ impl Editor {
         // What it was made from, so the editor can tell when the music has changed since.
         draft.beatmap.made_from =
             (!draft.soundtrack.is_empty()).then(|| draft.beatmap.fingerprint(&draft.soundtrack));
+        draft.beatmap.record_surfaces(&draft.surfaces);
         if !self.edit(move |p| *p = draft) {
             return false;
         }
@@ -451,5 +454,64 @@ mod tests {
 
         e.cue_stop();
         assert_eq!(e.project.surface(&id).unwrap().opacity, 0.25);
+    }
+
+    #[test]
+    fn make_show_puts_no_made_layer_on_a_box_covered_by_scan_clutter() {
+        use lumap_core::geom::Vec2;
+        use lumap_core::project::{demo_project, Surface};
+        use lumap_core::warp::{Quad, WarpKind};
+        use lumap_vision::room_features::{FeatureKind, RoomFeature};
+        use lumap_vision::Rgba;
+
+        let rect = |[l, t, r, b]: [f64; 4]| {
+            [
+                Vec2::new(l, t),
+                Vec2::new(r, t),
+                Vec2::new(r, b),
+                Vec2::new(l, b),
+            ]
+        };
+        let mut p = demo_project();
+        let like = p.surfaces[0].clone();
+        p.surfaces = [
+            ("wall", [0.05, 0.05, 0.95, 0.9]),
+            ("box", [0.6, 0.55, 0.9, 0.85]),
+        ]
+        .into_iter()
+        .map(|(id, at)| Surface {
+            id: id.into(),
+            warp: WarpKind::Quad(Quad { corners: rect(at) }),
+            ..like.clone()
+        })
+        .collect();
+        let mut e = Editor::new(p, None);
+        let folder = std::env::temp_dir().join("lumap-make-show-clutter");
+        let mut scan = crate::scan::beam_wall(folder, 0, None);
+        scan.sharp = Rgba::from_fn(720, 420, |_, _| [95, 95, 98, 100]);
+        scan.features = vec![RoomFeature::from_outline(
+            "clutter-1",
+            FeatureKind::Clutter,
+            rect([0.55, 0.5, 0.95, 0.9]).to_vec(),
+        )];
+        e.scans.put(scan);
+        assert_eq!(
+            e.surface_parts()["box"],
+            autoshow::SurfacePart::KeepDark
+        );
+
+        e.make_show(60.0);
+        assert!(!e.project.cues.is_empty());
+        let box_layers: Vec<&str> = e
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| autoshow::is_made(&s.id) && s.id.contains("box"))
+            .map(|s| s.id.as_str())
+            .collect();
+        assert!(
+            box_layers.is_empty(),
+            "cluttered box got made layers: {box_layers:?}"
+        );
     }
 }

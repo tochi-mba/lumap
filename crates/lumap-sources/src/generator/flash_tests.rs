@@ -298,3 +298,22 @@ fn crt_trace_ignores_fast_loudness_spikes_over_low_bass() {
         "CRT trace must not snap with raw env spikes over low bass"
     );
 }
+
+#[test]
+fn shared_glow_looks_stay_under_three_flashes_a_second_at_quarter_size_scale() {
+    let limit = PHOTOSAFE_FLASHES_PER_SECOND as usize;
+    for kind in [
+        GeneratorKind::Fire,
+        GeneratorKind::Candle,
+        GeneratorKind::LissajousLaser,
+        GeneratorKind::Plasma,
+    ] {
+        let mut g = GeneratorSource::new(kind, 10.0, WHITE);
+        g.size = (64, 64);
+        let n = flashes(|t| places(&g.frame(t).unwrap()));
+        assert!(
+            n <= limit,
+            "{kind:?} flashes {n} times/s with glow at 64x64"
+        );
+    }
+}

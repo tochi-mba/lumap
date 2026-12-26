@@ -383,6 +383,7 @@ pub fn resume_last_night(
         editor.project.master = last.master.clamp(0.0, 1.0);
     }
 
+    editor.clear_resumed_silent();
     let cue_idx = last
         .cue
         .as_deref()
@@ -400,6 +401,14 @@ pub fn resume_last_night(
             // Before the next tick, which is what asks the player for a song.
             music_waits = editor.jukebox.playing();
             editor.jukebox.stop();
+            // Keep the resumed cue holding show_running() (night layer, pins, edge glow) and
+            // keep a looping list silent when it wraps to cue 0 until explicit GO or Play.
+            if music_waits
+                || (!editor.project.soundtrack.is_empty()
+                    && editor.cues.is_running(&editor.project.cues))
+            {
+                editor.mark_resumed_silent();
+            }
         }
     }
     editor.project.ambient.enabled = last.ambient_enabled;
@@ -843,5 +852,133 @@ mod tests {
         let asked = resume_last_night(&mut unsure, &last, &two, Some(r"\\.\DISPLAY1"));
         assert!(asked.needs_identify);
         assert!(asked.waiting_outputs.is_empty() && unsure.open_outputs.is_empty());
+    }
+
+    fn music_cue(id: &str, fade: f64, follow: Option<f64>, wait: bool) -> lumap_core::cues::Cue {
+        lumap_core::cues::Cue {
+            role: None,
+            wait_for_go: wait,
+            id: id.into(),
+            name: id.into(),
+            fade_seconds: fade,
+            follow_seconds: follow,
+            values: [("/surface/logo/opacity".to_string(), ParamValue::Number(0.4))].into(),
+        }
+    }
+
+    fn last_night_for_cue(cue_id: &str) -> LastNight {
+        LastNight {
+            path: None,
+            show_name: "Evening".into(),
+            windows: Vec::new(),
+            show_mode: false,
+            ambient_enabled: false,
+            master: 1.0,
+            cue: Some(cue_id.into()),
+            cue_name: Some(cue_id.into()),
+            workspace: LastWorkspace::Perform,
+            saved_at_unix: 1_700_000_200,
+        }
+    }
+
+    #[test]
+    fn resumed_wait_for_go_cue_keeps_show_active_and_night_layer_off() {
+        use crate::jukebox::Jukebox;
+        use crate::state::ambient::NightPhase;
+        use crate::state::edge_glow::GlowRule;
+        use lumap_core::soundtrack::Track;
+        use lumap_sources::audio::player::FakeOut;
+
+        let out = FakeOut::new(0.0);
+        let mut e = Editor::new(demo_project(), None);
+        e.jukebox = Jukebox::new(std::sync::Arc::new(out.clone()));
+        e.project.night_mode.enabled = true;
+        e.project.soundtrack.tracks = vec![Track {
+            path: "a.flac".into(),
+            title: String::new(),
+            seconds: 60.0,
+        }];
+        e.project.cues = vec![music_cue("hold", 0.5, None, true)];
+
+        let outcome = resume_last_night(&mut e, &last_night_for_cue("hold"), &[], None);
+        assert!(outcome.status_line.ends_with(CUE_WITHOUT_MUSIC));
+        let start = e.sources.time();
+        for i in 0..3 {
+            let now = start + f64::from(i);
+            out.set_now(now);
+            e.tick_cues(now);
+        }
+        assert!(out.started().is_empty(), "music must stay silent");
+        assert!(!e.cues.is_fading() && !e.cues.is_running(&e.project.cues));
+        assert!(e.show_running(), "resumed cue must keep show_running true");
+        assert!(e.a_show_plays(), "night layer must treat show as playing");
+        let st = e.tick_night_mode(start + 2.0, Some(23.0));
+        assert_eq!(st.phase, NightPhase::WaitingForShow);
+        assert_eq!(e.edge_glow_rule(), GlowRule::Busy);
+
+        // Stopping clears the resumed-silent hold so night layer and edge glow can wake.
+        e.cue_stop();
+        assert!(!e.show_running());
+        assert!(!e.a_show_plays());
+        assert_eq!(
+            e.tick_night_mode(start + 3.0, Some(23.0)).phase,
+            NightPhase::Manual
+        );
+        assert_ne!(e.edge_glow_rule(), GlowRule::Busy);
+    }
+
+    #[test]
+    fn resumed_looping_list_stays_silent_on_wrap_until_go_or_play() {
+        use crate::jukebox::Jukebox;
+        use lumap_core::soundtrack::Track;
+        use lumap_sources::audio::player::FakeOut;
+
+        let out = FakeOut::new(0.0);
+        let mut e = Editor::new(demo_project(), None);
+        e.jukebox = Jukebox::new(std::sync::Arc::new(out.clone()));
+        e.project.soundtrack.tracks = vec![Track {
+            path: "a.flac".into(),
+            title: String::new(),
+            seconds: 60.0,
+        }];
+        e.project.cues = vec![
+            music_cue("one", 0.0, Some(2.0), false),
+            music_cue("two", 0.0, Some(2.0), false),
+        ];
+
+        resume_last_night(&mut e, &last_night_for_cue("one"), &[], None);
+        let start = e.sources.time();
+        let tick = |e: &mut Editor, now: f64| {
+            out.set_now(now);
+            e.tick_cues(now);
+        };
+        tick(&mut e, start);
+        tick(&mut e, start + 2.0);
+        assert_eq!(e.cues.current, Some(1));
+        tick(&mut e, start + 4.0);
+        assert_eq!(e.cues.current, Some(0), "list wrapped back to cue 0");
+        assert!(out.started().is_empty(), "wrap must stay silent until GO");
+
+        // Explicit Play clears the silent hold and starts music.
+        assert!(e.toggle_music(start + 5.0));
+        tick(&mut e, start + 5.0);
+        assert_eq!(out.started().len(), 1);
+
+        // Resuming again re-arms silence even for a cue past the soundtrack end; GO clears it.
+        e.cue_stop();
+        e.project.soundtrack.tracks[0].seconds = 1.5;
+        resume_last_night(&mut e, &last_night_for_cue("two"), &[], None);
+        let t2 = e.sources.time();
+        tick(&mut e, t2);
+        tick(&mut e, t2 + 2.0);
+        assert_eq!(e.cues.current, Some(0));
+        assert_eq!(
+            out.started().len(),
+            1,
+            "wrap after past-end cue stays silent"
+        );
+        assert!(e.cue_go(0, t2 + 2.5));
+        tick(&mut e, t2 + 2.5);
+        assert_eq!(out.started().len(), 2, "explicit GO starts music");
     }
 }

@@ -224,6 +224,8 @@ camera window only when the current helper sent an `open` event with a finite `a
 event carries a finite `start_s`, and the mapped span lies within `[opened_at, now]`. Anything
 else is treated as untimed and cannot open the camera view. The push-to-talk button still works as
 before. A program's alert (`mood: "alert"`) never opens the 6-second microphone follow-up window.
+Point `LUMAP_STT_CMD` directly to the recogniser binary rather than a wrapper shell or `.cmd`
+script so muting stops it cleanly.
 
 **Undo tonight.** Each companion change, from a Claude run or an offline phrase, is kept in
 `bus.tonight` with its evening (`lumap_core::undo::evening_key`, which rolls over at 06:00 local

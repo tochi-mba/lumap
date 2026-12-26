@@ -36,6 +36,10 @@ room. Presence uses the camera you already have. It looks for movement, and noth
 While the camera cannot tell, a line on the card says when somebody was last seen and why: *Last seen 4 min ago.
 The camera's picture has stopped.* "Cannot see" is never counted as "nobody is here".
 
+A camera with **Night vision** (infrared) can still see movement in a pitch-black room instead of
+falling back to *Presence: Cannot see*, which also lets the bedside Path light turn on when
+*Movement wakes the room at night* is on.
+
 Presence goes by movement, not by people. A television, a swaying curtain or a pet in the camera's view counts as
 somebody, even on the less sensitive setting. Point the camera away from them.
 
@@ -95,8 +99,8 @@ unless its time ran out meanwhile.
 
 - **The badge says Manual only:** no camera picture. Pick a camera in **Rig**, or see
   ["Starting the camera" never ends](../reference/troubleshooting.md#starting-the-camera-never-ends).
-- **The badge says Cannot see:** the room is too dark for the camera. Leave a small light on, or raise
-  *Resting brightness*.
+- **The badge says Cannot see:** the room is too dark for the camera. Leave a small light on, raise
+  *Resting brightness*, or use a camera with **Night vision**.
 - **The room goes dim while you sit still:** make *Rest after quiet* longer, or pick **More sensitive**.
 - **The room does nothing by itself:** look for *Manual override active*, and press **Resume Auto**.
 

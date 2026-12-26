@@ -12,9 +12,10 @@
 //! A drift is a depth for every pixel along its ledge, so it is smooth and as wide as the ledge
 //! is. With no ledge there is a snowy ground along the bottom of the picture.
 
-use super::fx_kit::{ease_out, light_edges_near, swell, Afterglow, BigMoments};
+use super::fx_kit::{ease_out, light_edges_near, swell, Afterglow, BigMoments, FadeEnvelope};
 use super::nature::{share, Drive};
 use super::nature_kit::{bit, dot, lamp_tone, mix, shade, vec, Grain, Pulls};
+use super::wonder_kit::cap_out_rgb;
 use super::{Lamp, MAX_LAMPS};
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
@@ -138,6 +139,7 @@ pub struct Snowfall {
     touched: u32,
     glow: Afterglow,
     bloom: Bloom,
+    fade: FadeEnvelope,
 }
 
 /// The ledges snow lies on, each as its height along whole pixels from its left end: the scan's
@@ -258,6 +260,7 @@ impl Snowfall {
             touched: 0,
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
         };
         for (depth, many) in FLAKES.into_iter().enumerate() {
             for _ in 0..many {
@@ -312,6 +315,16 @@ impl Snowfall {
         ]
     }
 
+    /// Switches the 2 s way-in / way-out envelope without jumping.
+    pub fn set_active(&mut self, active: bool) {
+        self.fade.set_active(active);
+    }
+
+    /// Instant bypass for Blackout: drops the output to dark immediately.
+    pub fn cut_black(&mut self) {
+        self.fade.cut_black();
+    }
+
     /// Moves the snow on by `dt` seconds.
     pub fn step(&mut self, drive: &Drive<'_>, dt: f32) {
         if !dt.is_finite() || dt <= 0.0 {
@@ -319,6 +332,7 @@ impl Snowfall {
         }
         let dt = dt.min(0.1);
         self.time += dt;
+        self.fade.step(dt, self.fade.is_active());
         self.glow.fade(dt, 0.7);
         if self.moments.step(dt, drive.hit()) {
             self.toward = if self.rng.unit() < 0.5 { 1.0 } else { -1.0 };
@@ -658,6 +672,8 @@ impl Snowfall {
         self.draw_flakes(out, rgb, alpha, drive, 1);
         self.draw_motes(out, rgb, alpha);
         self.bloom.finish(out, 0.9);
+        cap_out_rgb(out);
+        self.fade.apply(out);
     }
 
     /// One column of a drift, `deep` pixels deep over the line at `y`: a bright crest over a

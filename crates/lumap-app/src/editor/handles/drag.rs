@@ -32,6 +32,9 @@ pub struct Drag {
     together: Vec2,
     /// Nothing moves until the pointer has.
     moved: bool,
+    /// Snap lines this surface was already resting on when the drag started, ignored until the
+    /// surface moves past [`SNAP_RADIUS`] away from them once so small moves work without Alt.
+    ignore_guides: Vec<SnapGuide>,
 }
 
 impl Drag {
@@ -55,6 +58,7 @@ impl Drag {
             at,
             together: Vec2::ZERO,
             moved: false,
+            ignore_guides: Vec::new(),
         }
     }
 
@@ -94,8 +98,12 @@ pub(super) fn handle_drag(
         }
         let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
         let locked = active.is_some_and(|s| s.3);
-        if let (Some(origin), false) = (origin, locked) {
-            let held = active.and_then(|s| grabbed(editor, map, surfaces, s, grips, origin, shift));
+        if let Some(origin) = origin {
+            let held = (!locked)
+                .then(|| {
+                    active.and_then(|s| grabbed(editor, map, surfaces, s, grips, origin, shift))
+                })
+                .flatten();
             if let Some(drag) = held {
                 begin(state, drag);
             } else {
@@ -174,6 +182,7 @@ fn follow(
     if !drag.moved && total == Vec2::ZERO {
         return;
     }
+    let was_moved = drag.moved;
     drag.moved = true;
     state.last_nudge = None;
     let snap = state.snap && !alt;
@@ -191,12 +200,24 @@ fn follow(
                     .into_iter()
                     .map(|(_, p)| p)
                     .collect();
-                snap_body(map, &points, total, state.grid, &others)
+                if !was_moved {
+                    drag.ignore_guides = guides_at_rest(map, &points, state.grid, &others);
+                }
+                drag.ignore_guides
+                    .retain(|g| !left_guide(map, &points, total, *g));
+                snap_body_ignoring(
+                    map,
+                    &points,
+                    total,
+                    state.grid,
+                    &others,
+                    &drag.ignore_guides,
+                )
             } else {
                 (total, Vec::new())
             };
             if chosen.len() > 1 && drag.mask.is_none() {
-                editor.translate_selected_surfaces(delta - drag.together);
+                translate_with_cutouts(editor, &chosen, delta - drag.together);
                 drag.together = delta;
                 state.snap_guides = guides;
                 return;
@@ -230,12 +251,105 @@ fn follow(
         }
     };
     state.snap_guides = guides;
-    let mask_index = drag.mask.as_ref().map(|(i, _)| *i);
-    put(editor, &drag.surface, mask_index, next);
+    put_with_cutouts(editor, &drag.surface, drag.mask.as_ref().map(|(i, _)| *i), next);
+}
+
+fn translate_with_cutouts(editor: &mut Editor, chosen: &[String], delta: Vec2) {
+    let before: Vec<(String, Vec<Vec2>)> = chosen
+        .iter()
+        .filter_map(|sid| {
+            let s = editor.project.surface(sid)?;
+            if s.locked {
+                return None;
+            }
+            let old = lumap_session::scan::map_room::cutouts::visible_outline(s)?;
+            Some((sid.clone(), old))
+        })
+        .collect();
+    editor.translate_selected_surfaces(delta);
+    for (sid, old) in before {
+        lumap_session::scan::map_room::cutouts::sync_parent_cutouts(&mut editor.project, &sid, &old);
+    }
+}
+
+fn put_with_cutouts(
+    editor: &mut Editor,
+    surface: &str,
+    mask_index: Option<usize>,
+    next: (Option<WarpKind>, Option<Mask>),
+) {
+    let old_outline = mask_index
+        .is_none()
+        .then(|| {
+            editor
+                .project
+                .surface(surface)
+                .and_then(lumap_session::scan::map_room::cutouts::visible_outline)
+        })
+        .flatten();
+    put(editor, surface, mask_index, next);
+    if let Some(old) = old_outline {
+        lumap_session::scan::map_room::cutouts::sync_parent_cutouts(
+            &mut editor.project,
+            surface,
+            &old,
+        );
+    }
+}
+
+/// Whether two axis-aligned snap guides represent the same line on screen (within 0.5 px).
+fn same_guide(map: &Mapping, a: SnapGuide, b: SnapGuide) -> bool {
+    let w = f64::from(map.rect.width().max(1.0));
+    let h = f64::from(map.rect.height().max(1.0));
+    match (a, b) {
+        (SnapGuide::Vertical(ax), SnapGuide::Vertical(bx)) => (ax - bx).abs() * w < 0.5,
+        (SnapGuide::Horizontal(ay), SnapGuide::Horizontal(by)) => (ay - by).abs() * h < 0.5,
+        _ => false,
+    }
+}
+
+/// Whether `guide` already touches one of `points` at rest (within 0.5 px on screen).
+fn rests_on(map: &Mapping, points: &[Vec2], guide: SnapGuide) -> bool {
+    let w = f64::from(map.rect.width().max(1.0));
+    let h = f64::from(map.rect.height().max(1.0));
+    points.iter().any(|p| match guide {
+        SnapGuide::Vertical(x) => (x - p.x).abs() * w < 0.5,
+        SnapGuide::Horizontal(y) => (y - p.y).abs() * h < 0.5,
+        SnapGuide::Point(_) => false,
+    })
+}
+
+/// Whether every point shifted by `delta` has moved past [`SNAP_RADIUS`] from `guide`.
+fn left_guide(map: &Mapping, points: &[Vec2], delta: Vec2, guide: SnapGuide) -> bool {
+    let w = f64::from(map.rect.width().max(1.0));
+    let h = f64::from(map.rect.height().max(1.0));
+    let radius = f64::from(SNAP_RADIUS);
+    points.iter().all(|p| match guide {
+        SnapGuide::Vertical(x) => ((p.x + delta.x) - x).abs() * w > radius,
+        SnapGuide::Horizontal(y) => ((p.y + delta.y) - y).abs() * h > radius,
+        SnapGuide::Point(_) => true,
+    })
+}
+
+/// Snap lines that `points` are already resting on when the drag begins.
+fn guides_at_rest(map: &Mapping, points: &[Vec2], grid: u32, others: &[Vec2]) -> Vec<SnapGuide> {
+    let mut rest = Vec::new();
+    for p in points {
+        let (_, guides) = snap_with_guides(map, *p, grid, SNAP_RADIUS, others, None);
+        for guide in guides {
+            if rests_on(map, std::slice::from_ref(p), guide)
+                && !rest.iter().any(|&g| same_guide(map, g, guide))
+            {
+                rest.push(guide);
+            }
+        }
+    }
+    rest
 }
 
 /// The whole way `delta`, pulled to the line nearest to any of `points` across and down, with
 /// the lines that hold it.
+#[allow(dead_code)]
 pub(super) fn snap_body(
     map: &Mapping,
     points: &[Vec2],
@@ -243,11 +357,26 @@ pub(super) fn snap_body(
     grid: u32,
     others: &[Vec2],
 ) -> (Vec2, Vec<SnapGuide>) {
+    snap_body_ignoring(map, points, delta, grid, others, &[])
+}
+
+/// Like [`snap_body`], skipping any guide in `ignore`.
+fn snap_body_ignoring(
+    map: &Mapping,
+    points: &[Vec2],
+    delta: Vec2,
+    grid: u32,
+    others: &[Vec2],
+    ignore: &[SnapGuide],
+) -> (Vec2, Vec<SnapGuide>) {
     let mut best: [Option<(f64, SnapGuide)>; 2] = [None, None];
     for p in points {
         let at = *p + delta;
         let (_, guides) = snap_with_guides(map, at, grid, SNAP_RADIUS, others, None);
         for guide in guides {
+            if ignore.iter().any(|&ig| same_guide(map, guide, ig)) {
+                continue;
+            }
             let (axis, by) = match guide {
                 SnapGuide::Vertical(x) => (0, x - at.x),
                 SnapGuide::Horizontal(y) => (1, y - at.y),
@@ -315,8 +444,11 @@ fn start_unselected_or_marquee(
 ) {
     let from = map.to_norm(origin);
     if !ctrl {
-        let hit = surfaces.iter().rev().find(|(_, w, ..)| contains(w, from));
-        if let Some((id, warp, _, false)) = hit {
+        let hit = surfaces
+            .iter()
+            .rev()
+            .find(|(_, w, _, locked)| !locked && contains(w, from));
+        if let Some((id, warp, _, _)) = hit {
             editor.select_surface(id, false);
             begin(state, Drag::new(id, warp, None, Handle::All, from));
             return;

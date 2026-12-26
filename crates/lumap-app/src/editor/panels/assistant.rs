@@ -57,24 +57,33 @@ pub fn show(
                         if ui.small_button("Close Co-Pilot").clicked() {
                             assistant.open = false;
                         }
-                        ui.label(
-                            RichText::new(format!(
+                        let cost_label = if lumap_session::assistant_prices::is_known_model(
+                            &settings.assistant.model,
+                        ) {
+                            format!(
                                 "about ${:.2} / ${:.2}",
                                 assistant.cost_usd, settings.assistant.max_budget_usd
-                            ))
-                            .small()
-                            .color(MUTED),
-                        );
+                            )
+                        } else {
+                            format!(
+                                "guess ${:.2} / ${:.2}",
+                                assistant.cost_usd, settings.assistant.max_budget_usd
+                            )
+                        };
+                        ui.label(RichText::new(cost_label).small().color(MUTED));
                     });
                 });
                 ui.separator();
+                model_picker(ui, settings, actions);
 
                 if !settings.assistant.allow_photos {
                     let mut allow = settings.assistant.allow_photos;
                     ui.label(
-                        RichText::new("Room photos are withheld until you grant consent below.")
-                            .small()
-                            .color(WARNING),
+                        RichText::new(
+                            "Lab proof-sheet camera images are withheld until you allow them below. Chat prompts do not attach room photos yet.",
+                        )
+                        .small()
+                        .color(WARNING),
                     );
                     if ui
                         .checkbox(&mut allow, "Allow sending room photos to Claude")
@@ -280,7 +289,7 @@ pub fn show(
                         approval_preview(ui, editor, &pending);
                         if pending.uses_photo && !settings.assistant.allow_photos {
                             ui.label(
-                                RichText::new("Requires permission to send a room photograph.")
+                                RichText::new("Requires permission to include camera photos in lab proof sheets.")
                                     .small()
                                     .color(WARNING),
                             );
@@ -429,5 +438,97 @@ fn approval_preview(
                 egui::Stroke::new(1.5, colour),
             ));
         }
+    }
+}
+
+/// Curated Claude model choices shown in the Co-Pilot drawer picker.
+const MODEL_CHOICES: [(&str, &str, &str); 4] = [
+    (
+        "claude-opus-5-6",
+        "Opus 5.6 (Recommended)",
+        "Best judgment for tricky rooms and layouts. About $4/$20 per 1M tokens.",
+    ),
+    (
+        "claude-sonnet-5-6",
+        "Sonnet 5.6",
+        "Strong everyday help at half the cost. About $2/$10 per 1M tokens.",
+    ),
+    (
+        "claude-haiku-5-5",
+        "Haiku 5.5",
+        "Fast and cheapest for quick questions. About $0.10/$0.50 per 1M (higher past 100k).",
+    ),
+    (
+        "claude-fable-5-2",
+        "Fable 5.2",
+        "Highest-end reasoning for complex scenes. About $8/$40 per 1M tokens.",
+    ),
+];
+
+/// Display label and short blurb for a model id.
+fn model_choice_copy(model: &str) -> (&str, Option<&'static str>) {
+    MODEL_CHOICES
+        .iter()
+        .find(|(id, _, _)| *id == model)
+        .map_or((model, None), |(_, label, blurb)| (*label, Some(*blurb)))
+}
+
+/// Plain-English model picker with cost readout and unknown-model guess notice.
+fn model_picker(ui: &mut egui::Ui, settings: &mut Settings, actions: &mut Actions) {
+    let (current_label, current_blurb) = model_choice_copy(&settings.assistant.model);
+    let current_label = current_label.to_owned();
+    let is_known = lumap_session::assistant_prices::is_known_model(&settings.assistant.model);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Model").small().color(MUTED));
+        egui::ComboBox::from_id_salt("lumap-copilot-model")
+            .selected_text(current_label)
+            .show_ui(ui, |ui| {
+                for (id, label, blurb) in MODEL_CHOICES {
+                    let selected = settings.assistant.model == id;
+                    let resp = ui
+                        .selectable_label(selected, label)
+                        .on_hover_text(blurb);
+                    if resp.clicked() && !selected {
+                        let mut next = settings.assistant.clone();
+                        id.clone_into(&mut next.model);
+                        id.clone_into(&mut settings.assistant.model);
+                        actions.assistant_settings = Some(next);
+                    }
+                }
+            });
+    });
+    if !is_known {
+        ui.label(
+            RichText::new(
+                "Unknown model: the cost above is a guess based on Sonnet 4.6 pricing.",
+            )
+            .small()
+            .color(WARNING),
+        );
+    } else if let Some(blurb) = current_blurb {
+        ui.label(RichText::new(blurb).small().color(MUTED));
+    }
+    ui.add_space(4.0);
+}
+
+#[cfg(test)]
+mod model_picker_tests {
+    use super::{model_choice_copy, MODEL_CHOICES};
+
+    #[test]
+    fn model_picker_lists_current_models_and_flags_unknown_as_guess() {
+        assert_eq!(MODEL_CHOICES[0].0, "claude-opus-5-6");
+        assert!(MODEL_CHOICES[0].1.contains("Recommended"));
+        for (id, _, _) in MODEL_CHOICES {
+            assert!(lumap_session::assistant_prices::is_known_model(id));
+            assert!(model_choice_copy(id).1.is_some());
+        }
+        assert!(!lumap_session::assistant_prices::is_known_model(
+            "claude-mystery-9"
+        ));
+        assert_eq!(
+            model_choice_copy("claude-mystery-9"),
+            ("claude-mystery-9", None)
+        );
     }
 }

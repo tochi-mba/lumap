@@ -11,17 +11,20 @@ use super::{caption, fit, inked, mapped, pane, spots, texture, uv, ScanUi};
 use crate::theme::{INFO, LIVE, MUTED, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use lumap_core::project::{RoomEffect, SourceKind};
-use lumap_core::words::count;
 use lumap_session::state::try_out::STOP_FIRST;
 use std::sync::Arc;
 use std::time::Instant;
 
+#[path = "done_facts.rs"]
+mod done_facts;
 #[path = "next_look_decide.rs"]
 mod next_look_decide;
 #[path = "next_look_ui.rs"]
 mod next_look_ui;
 #[path = "trust_ui.rs"]
 mod trust_ui;
+
+use done_facts::{drift, facts, Facts};
 
 /// The found surfaces start drawing in this long after the results show, one this long after
 /// the other, each taking this long (seconds).
@@ -42,6 +45,10 @@ pub(super) struct Results {
     relief: Option<egui::TextureHandle>,
     /// Every reading's depth by the room's two-view rule, grey (`None` without a rule).
     grey_depth: Option<egui::TextureHandle>,
+    /// Hatched unsure-reading overlay in projector space (`None` without an error picture).
+    unsure: Option<egui::TextureHandle>,
+    /// Plain-English summary line for the unsure-reading view.
+    unsure_line: Option<String>,
     focus: Option<egui::TextureHandle>,
     /// Share of pixels `(sharp%, soft%, blurred%)` across measured projector space.
     focus_stats: Option<(f64, f64, f64)>,
@@ -67,12 +74,63 @@ pub(super) fn show(
         drift(ui, session, actions);
         return;
     }
+    let (scanned, chosen) = choose_scanned_projector(ui, editor, session, &mut state.scan_ui);
+    let mut next_look = next_look_ui::Said::default();
+    if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
+        trust_ui::show(ui, &scan, editor.show_mode, actions);
+        let (did, said) = result(ui, editor, session, &scan, max_h, &mut state.scan_ui, actions);
+        next_look = said;
+        if let Some(pressed) = next_look.pressed.take() {
+            follow_advice(editor, &scan, pressed, state, actions);
+        }
+        if let Some((index, name)) = did.renamed {
+            editor.scans.rename_found(&scan.projector, index, &name);
+        }
+        if let Some(index) = did.switched {
+            if let Some(place) = map_room::places(editor, &scan.projector).get(index) {
+                mapped::turn_over(editor, &scan.projector, place);
+            }
+        }
+    }
+    show_notes_and_skipped(ui, session, skipped);
+    if let Some(id) = &chosen {
+        super::tape_ui::kept(ui, editor, Some(id), state, actions);
+    }
+    ui.add_space(6.0);
+    controller_beacon_banner(ui, editor, state, actions);
+    let quality = chosen
+        .as_deref()
+        .and_then(|id| editor.scans.get(id))
+        .map(|scan| {
+            lumap_session::scan::session::story::judge_scan(
+                scan.as_ref(),
+                session.closing_check(),
+                session.suspect_pairs().len(),
+            )
+            .quality
+        });
+    action_buttons(
+        ui,
+        editor,
+        &scanned,
+        chosen,
+        next_look.offers,
+        quality,
+        actions,
+    );
+}
+
+fn choose_scanned_projector(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    session: &ScanSession,
+    ui_state: &mut ScanUi,
+) -> (Vec<String>, Option<String>) {
     let scanned: Vec<String> = session
         .projectors()
         .filter(|id| editor.scans.get(id).is_some())
         .map(str::to_string)
         .collect();
-    let ui_state = &mut state.scan_ui;
     let chosen = ui_state
         .chosen
         .clone()
@@ -88,23 +146,10 @@ pub(super) fn show(
         });
         ui.add_space(4.0);
     }
-    let mut next_look = next_look_ui::Said::default();
-    if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        trust_ui::show(ui, &scan, editor.show_mode, actions);
-        let (did, said) = result(ui, editor, session, &scan, max_h, ui_state, actions);
-        next_look = said;
-        if let Some(pressed) = next_look.pressed.take() {
-            follow_advice(editor, &scan, pressed, state, actions);
-        }
-        if let Some((index, name)) = did.renamed {
-            editor.scans.rename_found(&scan.projector, index, &name);
-        }
-        if let Some(index) = did.switched {
-            if let Some(place) = map_room::places(editor, &scan.projector).get(index) {
-                mapped::turn_over(editor, &scan.projector, place);
-            }
-        }
-    }
+    (scanned, chosen)
+}
+
+fn show_notes_and_skipped(ui: &mut egui::Ui, session: &ScanSession, skipped: &[String]) {
     if !session.told().is_empty() {
         ui.label(session.told());
     }
@@ -125,12 +170,6 @@ pub(super) fn show(
             .small(),
         );
     }
-    if let Some(id) = &chosen {
-        super::tape_ui::kept(ui, editor, Some(id), state, actions);
-    }
-    ui.add_space(6.0);
-    controller_beacon_banner(ui, editor, state, actions);
-    action_buttons(ui, editor, &scanned, chosen, next_look.offers, actions);
 }
 
 /// Goes where the advice on another look points: to the walk around the room, to a new scan or
@@ -218,8 +257,10 @@ fn action_buttons(
     scanned: &[String],
     chosen: Option<String>,
     ask_next_look: bool,
+    quality: Option<lumap_session::scan::session::story::ScanQuality>,
     actions: &mut Actions,
 ) {
+    use lumap_session::scan::session::story::ScanQuality;
     let mapping = mapped::show(ui, editor, chosen.as_deref(), scanned.len() > 1, actions);
     if !scanned.is_empty() {
         ui.add_space(6.0);
@@ -227,13 +268,33 @@ fn action_buttons(
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        let design_clicked = if ask_next_look || mapping {
-            ui.button("See them in Design").clicked()
-        } else {
-            crate::theme::primary_button(ui, "See them in Design").clicked()
-        };
-        if design_clicked {
-            actions.review_found = true;
+        match quality {
+            Some(ScanQuality::ScanAgain) => {
+                if crate::theme::primary_button(ui, "Scan again").clicked() {
+                    actions.scan = Some((Kind::Full, chosen.clone()));
+                }
+                if ui.button("Use it anyway").clicked() {
+                    actions.review_found = true;
+                }
+            }
+            Some(ScanQuality::Usable) => {
+                if ui.button("See them in Design").clicked() {
+                    actions.review_found = true;
+                }
+                if ui.button("Scan again").clicked() {
+                    actions.scan = Some((Kind::Full, chosen.clone()));
+                }
+            }
+            _ => {
+                let clicked = if ask_next_look || mapping {
+                    ui.button("See them in Design").clicked()
+                } else {
+                    crate::theme::primary_button(ui, "See them in Design").clicked()
+                };
+                if clicked {
+                    actions.review_found = true;
+                }
+            }
         }
         let playing_reveal = editor.reveal.is_some();
         let reveal_label = if playing_reveal {
@@ -406,6 +467,9 @@ fn result(
                 .map(|relief| texture(ctx, "scan-relief", &relief, soft)),
             grey_depth: super::relief_view::in_projector(scan, 480)
                 .map(|grey| texture(ctx, "scan-grey-depth", &grey, soft)),
+            unsure: super::relief_view::unsure_in_projector(scan, 480)
+                .map(|img| texture(ctx, "scan-unsure", &img, soft)),
+            unsure_line: super::relief_view::unsure_summary(scan),
             focus: focus_tex,
             focus_stats,
             unreached: unreached_tex,
@@ -433,6 +497,11 @@ fn result(
     let mut show_troubles = !ui_state.done_hide_troubles;
     let mut show_features = ui_state.done_features;
     let mut show_grey_depth = ui_state.done_grey_depth;
+    let unsure_id = ui.make_persistent_id(("scan-show-unsure", scan.projector.as_str()));
+    let mut show_unsure = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(unsure_id))
+        .unwrap_or(false);
 
     ui.horizontal_wrapped(|ui| {
         if results.relief.is_some() {
@@ -448,6 +517,10 @@ fn result(
                      Clear where nothing was read or a reading cannot be right",
                 );
         }
+        if let Some(line) = &results.unsure_line {
+            crate::theme::toggle(ui, &mut show_unsure, super::relief_view::SHOW_UNSURE)
+                .on_hover_text(line);
+        }
         if results.focus.is_some() {
             crate::theme::toggle(ui, &mut show_focus, "How sharp")
                 .on_hover_text("Overlay measured projector blur (yellow = soft, coral = blurred)");
@@ -456,7 +529,12 @@ fn result(
             crate::theme::toggle(ui, &mut show_unreached, "Where no light reaches")
                 .on_hover_text("Overlay shadowed camera pixels blocked from projector light");
         }
-        if !scan.stats.troubles.is_empty() {
+        let has_spot_troubles = scan
+            .stats
+            .troubles
+            .iter()
+            .any(|t| spots::is_spot_trouble(&t.kind));
+        if has_spot_troubles {
             crate::theme::toggle(ui, &mut show_troubles, "What went wrong")
                 .on_hover_text("Highlight clipped, washed-out, or blurred trouble regions");
         }
@@ -465,12 +543,20 @@ fn result(
                 .on_hover_text("Edges that look good lit, and clutter better left dark");
         }
     });
+    if let (true, Some(line)) = (show_unsure, results.unsure_line.as_deref()) {
+        ui.add(egui::Label::new(RichText::new(line).weak().small()).wrap());
+    }
     ui.add_space(4.0);
+    let has_spot_troubles = scan
+        .stats
+        .troubles
+        .iter()
+        .any(|t| spots::is_spot_trouble(&t.kind));
     let mut layers = super::done_menu::Layers {
         relief: results.relief.is_some().then_some(!flat),
         focus: results.focus.is_some().then_some(show_focus),
         unreached: results.unreached.is_some().then_some(show_unreached),
-        troubles: (!scan.stats.troubles.is_empty()).then_some(show_troubles),
+        troubles: has_spot_troubles.then_some(show_troubles),
         features: (!scan.features.is_empty()).then_some(show_features),
     };
 
@@ -502,6 +588,11 @@ fn result(
         if show_unreached {
             if let Some(unreached_tex) = &results.unreached {
                 painter.image(unreached_tex.id(), picture, uv(), Color32::WHITE);
+            }
+        }
+        if show_unsure {
+            if let Some(unsure_tex) = &results.unsure {
+                painter.image(unsure_tex.id(), picture, uv(), Color32::WHITE);
             }
         }
         let lamps = reveal::lamps_on_projector(editor, &scan.projector);
@@ -582,19 +673,46 @@ fn result(
         caption(&painter, rect, "THROUGH THE PROJECTOR");
         match response.hover_pos().filter(|p| picture.contains(*p)) {
             Some(at) => {
-                let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
-                let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
-                let measured = standing(scan, px.min(pw - 1), py.min(ph - 1));
-                response.on_hover_text_at_pointer(mapped::hint(&places, picture, at, &measured))
+                let px =
+                    (((at.x - picture.min.x) / picture.width() * pw as f32) as u32).min(pw - 1);
+                let py =
+                    (((at.y - picture.min.y) / picture.height() * ph as f32) as u32).min(ph - 1);
+                let measured = standing(scan, px, py);
+                let mut tip = mapped::hint(&places, picture, at, &measured);
+                if show_unsure {
+                    if let Some(cam) = scan.map.get(px, py).filter(|c| c.x >= 0.0 && c.y >= 0.0) {
+                        if let Some(why) =
+                            super::relief_view::unsure_hint(scan, cam.x as u32, cam.y as u32, false)
+                        {
+                            tip.push_str(&format!("\n{why}"));
+                        }
+                    }
+                }
+                response.on_hover_text_at_pointer(tip)
             }
             None => response,
         }
     };
+    let job = ui.ctx().data_mut(|d| {
+        d.get_temp_mut_or_default::<Arc<std::sync::Mutex<lumap_session::scan::planes_job::Job>>>(
+            egui::Id::unique("scan-done-planes-job"),
+        )
+        .clone()
+    });
+    let planes_summary = job
+        .lock()
+        .ok()
+        .and_then(|mut j| j.poll(key, scan).copied());
+    if planes_summary.is_none() {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(80));
+    }
     let pointing = &mut ui_state.spots;
     let mut hovered = None;
     let mut did = spots::Did::default();
     let mut next_look = next_look_ui::Said::default();
     let mut stop_reveal = false;
+    let mut scan_again = false;
     let projector = scan.projector.as_str();
     let playing_reveal = editor.reveal.is_some();
     let active_try = editor.trying().and_then(|t| match t.kind {
@@ -621,8 +739,9 @@ fn result(
             cut,
             focus_stats: results.focus_stats,
             took,
+            planes: planes_summary.as_ref(),
         };
-        did = facts(ui, &about, pointing, &mut hovered, &mut menu);
+        did = facts(ui, &about, pointing, &mut hovered, &mut scan_again, &mut menu);
         next_look = next_look_ui::show(ui, scan, &labels, key);
     };
     let picture = if avail_w >= 640.0 {
@@ -671,6 +790,9 @@ fn result(
             }
         }
     }
+    if scan_again {
+        actions.scan = Some((Kind::Full, Some(scan.projector.clone())));
+    }
     flat = layers.relief.map_or(flat, |shade| !shade);
     show_focus = layers.focus.unwrap_or(show_focus);
     show_unreached = layers.unreached.unwrap_or(show_unreached);
@@ -686,6 +808,7 @@ fn result(
     ui_state.done_hide_troubles = !show_troubles;
     ui_state.done_features = show_features;
     ui_state.done_grey_depth = show_grey_depth;
+    ui.ctx().data_mut(|d| d.insert_temp(unsure_id, show_unsure));
     (did, next_look)
 }
 
@@ -744,195 +867,6 @@ pub(super) fn diagnostic_sizes(scan: &ScanData) -> (u32, u32, u32, u32) {
     (cw, ch, pw, ph)
 }
 
-/// What the facts column says about one projector's scan.
-struct Facts<'a> {
-    session: &'a ScanSession,
-    scan: &'a ScanData,
-    /// The found surfaces and how each stands.
-    places: &'a [Place],
-    /// A side of the projector's picture the camera missed, the worst first.
-    cut: Option<lumap_vision::correspondence::Edge>,
-    focus_stats: Option<(f64, f64, f64)>,
-    took: Option<f64>,
-}
-
-/// The facts of one projector's scan. Its rows say what they point at (`hovered`) and open
-/// `menu` when right-clicked; returns what was done to the found surfaces' rows.
-fn facts(
-    ui: &mut egui::Ui,
-    about: &Facts<'_>,
-    pointing: &mut spots::Pointing,
-    hovered: &mut Option<spots::Spot>,
-    menu: &mut dyn FnMut(&mut egui::Ui),
-) -> spots::Did {
-    let scan = about.scan;
-    ui.label(
-        RichText::new(&scan.projector)
-            .family(crate::theme::strong_family())
-            .size(17.0),
-    );
-    ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
-        .on_hover_text("The share of this projector's pixels the camera saw.");
-    if scan.stats.careful {
-        let how = if scan.stats.merged {
-            "Scanned carefully for daylight, over the earlier scan"
-        } else {
-            "Scanned carefully for daylight"
-        };
-        ui.label(RichText::new(how).weak().small()).on_hover_text(
-            "Its stripes were photographed slowly and fainter ones read. Where only the coarse \
-             stripes read, a place is known to within a band up to 32 projector pixels wide.",
-        );
-    }
-    if let Some(edge) = about.cut {
-        let edge_name = match edge {
-            lumap_vision::correspondence::Edge::Left => "left edge",
-            lumap_vision::correspondence::Edge::Right => "right edge",
-            lumap_vision::correspondence::Edge::Top => "top edge",
-            lumap_vision::correspondence::Edge::Bottom => "bottom edge",
-        };
-        ui.label(
-            RichText::new(format!("Cut off at the {edge_name}: aim the camera wider")).color(LIVE),
-        )
-        .on_hover_text(
-            "Part of the projector's picture fell outside the camera's view: the arrow on the \
-             picture shows which side. Turn or step the camera back so the whole lit area is \
-             inside the frame, then scan again.",
-        );
-    }
-    if let Some(bars) = lumap_vision::framing::bars(&scan.white, &scan.black) {
-        ui.add(egui::Label::new(RichText::new(bars.advice()).color(LIVE)).wrap())
-            .on_hover_text(
-                "This scan was taken like that. Each camera pixel had to cover more of the wall, \
-                 so the edges came out coarser than this camera can see them. Turn the phone and \
-                 scan again.",
-            );
-    }
-    ui.label(format!(
-        "{surfaces} found",
-        surfaces = count(scan.found.len(), "surface")
-    ))
-    .on_hover_text(
-        "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
-             name to find it on the picture, press it to leave it out, double-click to rename it.",
-    );
-    let mut rows = |ui: &mut egui::Ui| spots::found_rows(ui, about.places, pointing, hovered, menu);
-    let did = if about.places.len() > MANY {
-        egui::ScrollArea::vertical()
-            .id_salt("scan-done-found")
-            .max_height(360.0)
-            .show(ui, rows)
-            .inner
-    } else {
-        rows(ui)
-    };
-    if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
-        // Said first: it is the room, and it is the easiest thing to put right.
-        ui.add(
-            egui::Label::new(
-                RichText::new(
-                    "Daylight washed out the pale surfaces: close the curtains or scan after dark.",
-                )
-                .color(LIVE),
-            )
-            .wrap(),
-        );
-    }
-    if !scan.stats.troubles.is_empty() {
-        let found = spots::summary(&spots::tally(scan));
-        ui.add(
-            egui::Label::new(
-                RichText::new(format!("{found}. Point at one to find it on the picture."))
-                    .weak()
-                    .small(),
-            )
-            .wrap(),
-        );
-        spots::trouble_rows(ui, scan, pointing, hovered);
-    }
-    ui.add_space(4.0);
-    super::studio::collapsible_diagnostics(ui, about.session, scan, about.focus_stats, about.took);
-    did
-}
-
-/// What a drift check found.
-fn drift(ui: &mut egui::Ui, session: &ScanSession, actions: &mut Actions) {
-    let reports = session.drifts();
-    for d in reports {
-        let text = if d.camera_moved > CAMERA_MOVED {
-            format!(
-                "{}: the camera moved since the scan. Scan again.",
-                d.projector
-            )
-        } else if d.mean < 2.0 {
-            format!("{}: where it was scanned.", d.projector)
-        } else {
-            format!("{}: moved {:.0} px since its scan.", d.projector, d.mean)
-        };
-        ui.label(text);
-    }
-    for problem in session.problems() {
-        ui.label(RichText::new(problem).color(LIVE));
-    }
-    ui.horizontal(|ui| {
-        if reports.iter().any(|d| d.mean >= 2.0)
-            && crate::theme::primary_button(ui, "Re-align").clicked()
-        {
-            actions.scan = Some((Kind::Realign, None));
-        }
-        if ui.button("Close").clicked() {
-            actions.scan_close = true;
-        }
-    });
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui_kittest::kittest::{NodeT as _, Queryable as _};
-    use lumap_core::project::demo_project;
-
-    #[test]
-    fn try_on_wall_shows_stop_first_when_live_and_play_room_toggles_to_stop() {
-        let mut editor = Editor::new(demo_project(), None);
-        editor.show_mode = true;
-        let scanned = vec!["left".to_string()];
-        let actions = Actions::default();
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(520.0, 200.0))
-            .build_ui_state(
-                |ui, (ed, act): &mut (Editor, Actions)| {
-                    if ui.ctx().cumulative_frame_nr() == 0 {
-                        crate::theme::apply(ui.ctx());
-                        ui.ctx().request_repaint();
-                        return;
-                    }
-                    action_buttons(ui, ed, &scanned, Some("left".into()), false, act);
-                },
-                (editor, actions),
-            );
-        h.run_steps(2);
-        assert!(h
-            .get_by_label("Snow that settles")
-            .accesskit_node()
-            .is_disabled());
-        assert!(h.query_by_label("Stop the show first").is_some());
-        assert!(h.query_by_label(super::super::done_menu::REVEAL).is_some());
-
-        h.state_mut().0.show_mode = false;
-        h.state_mut().0.reveal = Some(reveal::Reveal::new(
-            vec!["left".into()],
-            Vec::new(),
-            Instant::now(),
-        ));
-        h.run_steps(2);
-        assert!(h.query_by_label("Stop the show first").is_none());
-        assert!(h
-            .query_by_label(super::super::done_menu::REVEAL_STOP)
-            .is_some());
-        h.get_by_label(super::super::done_menu::REVEAL_STOP).click();
-        h.run_steps(2);
-        assert!(h.state().0.reveal.is_none());
-        assert!(h.query_by_label(super::super::done_menu::REVEAL).is_some());
-    }
-}
+#[path = "done_tests.rs"]
+mod tests;

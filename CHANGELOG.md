@@ -284,6 +284,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Room effects: tuning sliders for the first seven effects now carry plain-English hover hints, and negative or non-finite speeds clamp cleanly so room clocks never rewind.
 - Ending the party renames the save/drop choices on the confirmation sheet to **Keep** and **Let it go**.
 - Help and glossary updates add **Party now**, **song strip**, **Fit all to scan**, and **Try your hands**, add a `"?"` help link beside **Cover**, and add five missing troubleshooting entries.
+- Library **Widgets** are now grouped under seven keyboard-foldable headers (**Clocks**, **Time & dates**, **Music**, **Words & lists**, **Photos**, **This computer**, **Notifications**), and *Device status* is renamed to **Battery & Wi-Fi** (old names still match search).
+- Countdown defaults to the next New Year instead of `2026-12-31`, and the widget inspector names missing font letters with the next step and an accessible label.
+- Looks: tall fixed-aspect scenes crop cleanly within a 1.35 aspect ratio mismatch and show whole with soft dimmed mirrored sides beyond it; atmospheric looks share a quarter-size glow pass with screen-style headroom that leaves pure black dark.
+- Companion: added the optional, re-enterable 6-step **Meet your companion** setup wizard (offline greeting with no key on its first page, persisted switches hydrated on reopen, `hidden_until_called` remembered across restarts, and API/MCP/SDK controls on Step 6 only).
+- Verified all five Library lamps (*Lamplight*, *Table lamp*, *Candle glow*, *Picture light*, *Soft wash*) for no white blowout, smooth dim falloff, warming when dimmed, legacy *Warm amber* TOML compatibility, and settings kept across tile toggles.
+- Every scanned surface now sits level and square on its real wall even when the projector is slanted, tilted, or rolled, including featureless walls using a room-model or depth plane normal.
+- The Ambient workspace adds an editable room name; opening another room's show asks before bringing anything across, and a damaged room file offers **Use the last good one**.
+- Companion shows **Closing the microphone...** while a muted voice helper finishes shutting down.
+- Co-Pilot adds a plain-English model picker (**Opus 5.6 (Recommended)**, **Sonnet 5.6**, **Haiku 5.5**, **Fable 5.2**), marks costs for unrecognized models as a guess, and adjusts Haiku 5.5 pricing past 100,000 prompt tokens.
+- First light's finished page offers **Play it on the wall now**, **Change things**, and **Pick another one**, and choosing **Start fresh instead** on the welcome screen is remembered after a restart.
 
 ### Fixed
 
@@ -304,6 +314,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Going live while a built-in room game runs asks **End the game and start the show?** first; starting a room game during a live show uses **End the show and start the game?**, with **Blackout** (`B`) always working and `Space` held while either sheet is open.
 - **Make the show** now restores your own surface opacities when clearing or stopping a made show, keeps **Keep my surface content** always visible, notes when a song is longer than 60 minutes, and disables song reordering while listening.
 - Shadow tricks (`Shadow fill` and `Shadow monsters`) now guard the forbidden shadow margin with bilinear backdrop sampling and drop-guard timing in real seconds so trick light stays off people's faces.
+- Shadow monsters and Letters cap highlight peaks (`MONSTER_EYE_MAX`/`LETTER_MAX` = 0.88) and prevent low-alpha un-premultiplication from emitting pure `[255, 255, 255]` pixels.
+- Bouncing light, Marble run, Relief contours, Perching fireflies, Acoustic ripples, and Waterfall now cap bright crossings hue-preservingly at 236/255, throttle rapid per-lamp triggers to at most 2.22/s, smooth audio/lamp modulation (fixing Waterfall's 4 flashes/s strobe), and ramp Acoustic ripples closing waves over 0.45 s.
+- Added a shared 2 s way-in/way-out `FadeEnvelope` with an instant `cut_black()` bypass in `room_fx::fx_kit`, `finish_faded`/`finish_glowing_faded` helpers in `wonder_kit`, and a shared D7 photosafety/pure-white test harness.
+- **Put it back** now names what moved and its side, explains untrusted camera moves with *Nothing was changed. Scan again.*, checks still guard dots at any camera correlation, vetoes wide moved objects via unchanged wall tiles, requires camera trust >= 0.75 in the white/black fallback, and logs measured camera shift and ECC score (including in `/lab/projector_check`).
+- Resuming last night's cue keeps the show active (so Evening wind-down, hidden memory pins, and edge glow stay off over a wait-for-GO cue) and keeps a looping cue list silent on wrap until explicit GO, Play, or scrub.
+- Errors in the status bar, scan framing screen, and recording card now show a projector-safe **Why?** link straight to the matching troubleshooting entry (disabled during live shows), and `cargo xtask check-docs` verifies every anchor in `ERROR_TOPICS`.
+- Moving an own surface after making a show marks it *Out of date*, names the surface, and offers **Make it again**; `music_maker` persists surface shapes when building or clearing a show.
+- Fixed wall-aiming announcements for blocked corners to say *"Something is in the light"* without duplicate phrasing or double punctuation.
+- Camera: wired infrared **Night vision** notices for Borrow a Colour, room scans (dismissible with **Got it**), and dark-room camera slots, and exported `NightVisionMode`.
 - When the room audio or the AI Companion's voice stops reaching the speakers, the status line says so by name, as it does for music. For these, the music and the ambient scene it also says, once, when the sound output will not open at all.
 - The setting *Let lumap set the camera for a scan* and the guide now give the same time for it: up to about a minute with each projector.
 - Calibrated surround speakers are in use from the start, opening Settings no longer puts them back to plain stereo, and the Speakers card says when your saved speakers were not found.
@@ -375,6 +394,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A Blackout held across a computer restart is kept in computer settings (`blackout-kept.toml`, never the show file), restored with `"Blackout is on. Press B to bring the light back"`, asks first when older than 24 hours, and clears when Blackout is lifted or on manual close.
 - Each room keeps its own ambient scene file under `rooms/<id>/ambient-room.toml` (shows name their room with `room = "<id>"`, older shows use `default`); an existing single `ambient-room.toml` is copied once into `rooms/default/ambient-room.toml` and kept untouched as a backup.
 - Finished scans show how much a scan can know above the results with a distinct shape icon, plain-English verdict (`"One flat wall: no depth here."` for single-view flat scans), *Scan again* on disagreement, and folded **Room measurement details**.
+- Scans now judge exposure, glare, and frozen camera streams up front, matching the finish-sheet buttons to the verdict so users see clear next steps instead of ambiguous results.
+- Mapped walls now cut out holes automatically around doors, hanging panels, and clear dark obstacles (such as a black TV or window recess) with zero double-lit overlap, trim accidental overlaps between separate faces, and reject thin slivers and bogus circles. Cut-by children indent under their parent in Layers, and hiding or deleting a child (including keyboard or bulk Delete, with Undo) honors *the wall fills in* vs *it stays dark*.
+- lumap can now measure your phone's lens from a second scan after nudging the phone slightly while the projector stays still (and from room right angles). Sizes and shapes say *about* until measured, and a moved projector refuses the lens update quietly under **Room measurement details**.
+- Surface finding now weighs readings by each reading's stated error and chance of being wrong, and scans add tagged, brightness-balanced stripe patterns with one-sided exposure handling and a steady frame cadence.
+- Added a finer alignment grid check and verified the square-on-wall shape bound with a guessed lens 5 % off (within 3 % up to 50 degrees, and within 4.2 % between 50 and 60 degrees, diagonals included).
+- Laser sweep, Bioluminescent overgrowth, Black hole, Blueprint, Cobwebs, Window light, Thunderstorm, Tide, Peekaboo, Lanterns, Frost, and Christmas now use the shared 2-second fade envelope and pass full-drive pure-white and 3 flashes/s safety checks, with smoothed Frost sparkles and Thunderstorm lightning attacks.
+- Phone remote and MCP fixes: *Stop all* works inside cue lists run by hand, pending remote shortcuts abort on hide or disconnect instead of landing late, MCP responses no longer hold up phone requests, phone routes use plain names, Walk the Room keeps speaker assignments, and Shelf text strips Unicode direction marks.
+- Privacy and editor fixes: older `settings.toml` files without `keep_scan_photos` keep the default (`true`), **Delete kept photos** clears the in-memory preview immediately, game vision checks consent before starting the spot worker or claiming the camera, curved surfaces keep their shape when resampling point counts, dark photos leave no grey rectangle at default settings, *Leave it* skips hidden pieces, and media loading waits for half-copied photos and handles cut-short films cleanly.
+- On Windows, joining a Wi-Fi camera's hotspot now waits for Windows to finish connecting before probing and reports a plain timeout message if it does not connect (hardware camera verification remains open).
 
 ### Security
 

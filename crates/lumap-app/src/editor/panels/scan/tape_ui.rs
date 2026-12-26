@@ -31,6 +31,8 @@ pub struct Tapes {
     pub keep: bool,
     /// Why there is no room for them, when there is none, from when the choice was made.
     no_room: Option<String>,
+    /// Projector whose kept photos are waiting for a Delete/Keep answer.
+    pending_delete: Option<String>,
     shelf: Shelf,
 }
 
@@ -105,7 +107,15 @@ pub(in crate::editor::panels) fn kept(
         .collect();
     let named = editor.project.outputs.len() > 1;
     for (id, kept) in rows {
-        row(ui, id, kept, named, editor.show_mode, actions);
+        row(
+            ui,
+            id,
+            kept,
+            named,
+            editor.show_mode,
+            &mut state.tapes.pending_delete,
+            actions,
+        );
     }
 }
 
@@ -116,6 +126,7 @@ fn row(
     kept: &Kept,
     named: bool,
     show_mode: bool,
+    pending_delete: &mut Option<String>,
     actions: &mut Actions,
 ) {
     let (said, read, delete) = if named {
@@ -161,9 +172,21 @@ fn row(
             .on_disabled_hover_text(NOT_IN_SHOW)
             .clicked()
         {
-            actions.tape = Some(Ask::Delete(id.to_string()));
+            *pending_delete = Some(id.to_string());
         }
     });
+    if pending_delete.as_deref() == Some(id) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Delete this photo?").color(crate::theme::LIVE));
+            if crate::theme::danger_button(ui, "Delete").clicked() {
+                *pending_delete = None;
+                actions.tape = Some(Ask::Delete(id.to_string()));
+            }
+            if ui.small_button("Keep").clicked() {
+                *pending_delete = None;
+            }
+        });
+    }
 }
 
 /// While a scan runs: that its photos are being kept, or why they are not.

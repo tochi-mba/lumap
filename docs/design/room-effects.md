@@ -436,6 +436,11 @@ and `paint/light.rs` in `crates/lumap-vision/src`. An effect makes its `RoomEdge
 7. `bloom.finish(out, 1.0)`, in place of `light::finish` and never as well as it.
 8. `nature::apply_clutter_mask`, last.
 
+`room_fx/fx_kit.rs` also provides `FadeEnvelope` with `FADE_IN_SECS` and `FADE_OUT_SECS` (both
+`2.0` seconds) for a shared way in (`ease_in_out`) and way out (`ease_out`) applied to the finished
+straight-alpha frame. Reversing mid-fade continues smoothly from the current level. Blackout calls
+`cut_black()` to drop to black on the same frame without waiting two seconds.
+
 Four things that go wrong easily:
 
 - Mask the clutter after the bloom. The glow and the lit edges do not know where the clutter is, so

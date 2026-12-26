@@ -298,11 +298,12 @@ impl WifiUi {
             }
             Err(why) => {
                 if self.confirm.is_some() {
-                    self.join_drawer_note = Some(if outcome.had_password {
+                    let note = if outcome.had_password || why.starts_with("Windows did not join ") {
                         why.clone()
                     } else {
                         format!("Needs the Wi-Fi password printed on the camera ({why})")
-                    });
+                    };
+                    self.join_drawer_note = Some(note);
                 }
                 self.joined = Some((outcome.ssid, outcome.adapter, Err(why)));
             }

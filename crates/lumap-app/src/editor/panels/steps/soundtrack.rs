@@ -540,6 +540,11 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             if let Some(note) = editor.new_show_note() {
                 ui.label(RichText::new(note).color(crate::theme::SIGNAL).small());
             }
+            if made && music_empty {
+                if let Some(surface) = editor.moved_surface_since_made() {
+                    super::beat_strip::moved_surface_notice(ui, editor, &surface, seconds);
+                }
+            }
         },
     );
 }

@@ -23,7 +23,8 @@ Add songs, and let the cues keep time with them.
 
 You should see the song as a picture on the **Beat & energy** card once lumap has listened to it.
 lumap starts to listen when you add a song. "Listening: 3 of 20" says how far it is. You need not wait: a
-song plays meanwhile. While a show is on, lumap listens to nothing new.
+song plays meanwhile, though reordering and removing songs wait until listening finishes (*Wait until lumap
+has listened to the songs*). While a show is on, lumap listens to nothing new.
 
 In [a list that runs itself](self-running-list.md), a GO on any cue moves the music to that cue's place, so
 the two stay together. You can change the songs while the show plays: it goes on from the same moment.
@@ -96,3 +97,4 @@ The status line says *Syncing audio & video...* for a moment after a GO, while t
   **Try to listen once more**. Until then the song still plays if it can.
 - **There is no sound.** See [No sound](../reference/troubleshooting.md#no-sound).
 - **The song has no clear beat.** The card says *No clear beat: scenes change by loudness*, and the show changes where the music swells or falls.
+- **A surface moved after making the show.** The **Beat & energy** card (or **Show maker** without songs) marks it *Out of date* and says *The show was made before you moved `<surface>`. Make it again to follow it.* with **Make it again**.

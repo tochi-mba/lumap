@@ -7,6 +7,7 @@
 
 use super::ScanData;
 use lumap_vision::calib::directions::CameraIntrinsics;
+use lumap_vision::calib::focal::{self, FocalEstimate, FocalRefused, LensKey};
 use lumap_vision::calib::trust::{self, Trust};
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::lens::{self, LensDistortion};
@@ -14,7 +15,61 @@ use lumap_vision::stereo_pose::{self, NotKnown, Seen, StereoRoom};
 use std::sync::{Arc, OnceLock};
 
 /// Default one-sigma uncertainty for a guessed phone focal length (as a share of focal length).
-const GUESSED_FOCAL_ERROR: f64 = 0.15;
+const GUESSED_FOCAL_ERROR: f64 = focal::GUESS_ERROR_SHARE;
+
+/// What is known about the main camera's lens from this scan (keyed by camera name and size).
+#[derive(Debug, Clone, PartialEq)]
+pub enum LensOutcome {
+    /// Only the default phone guess is known.
+    Guess(FocalEstimate),
+    /// Measured from a second scan with the same camera turned while the projector stood still.
+    Known {
+        /// Camera and picture size this estimate belongs to.
+        key: LensKey,
+        /// The measured focal estimate.
+        estimate: FocalEstimate,
+    },
+    /// Refused because the projector moved between the two scans.
+    ProjectorMoved,
+}
+
+impl LensOutcome {
+    /// Plain-English finish-sheet sentence when the camera's lens was measured.
+    #[must_use]
+    pub const fn finish_sentence(&self) -> Option<&'static str> {
+        match self {
+            Self::Known { .. } => Some(focal::KNOWN_LENS_SENTENCE),
+            Self::Guess(_) | Self::ProjectorMoved => None,
+        }
+    }
+
+    /// Plain-English scan-details line for experts (never uses the phrase "focal length").
+    #[must_use]
+    pub fn detail_line(&self) -> String {
+        match self {
+            Self::Known { estimate, .. } | Self::Guess(estimate) => estimate.detail_line(),
+            Self::ProjectorMoved => focal::PROJECTOR_MOVED_DETAIL.to_string(),
+        }
+    }
+
+    /// Plain-English scan-detail line noting when lumap learned the camera's lens from two scans.
+    #[must_use]
+    pub const fn learned_sentence(&self) -> Option<&'static str> {
+        match self {
+            Self::Known { .. } => Some(focal::LEARNED_LENS_DETAIL),
+            Self::Guess(_) | Self::ProjectorMoved => None,
+        }
+    }
+
+    /// Returns the measured estimate only when `key` matches both camera and picture size.
+    #[must_use]
+    pub fn estimate_for(&self, key: &LensKey) -> Option<FocalEstimate> {
+        match self {
+            Self::Known { key: k, estimate } if k == key => Some(*estimate),
+            Self::Known { .. } | Self::Guess(_) | Self::ProjectorMoved => None,
+        }
+    }
+}
 
 /// What is known of the room's depth.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,16 +94,20 @@ impl Room3d {
             Self::Known(_) => "Depth comes from two scans. It is to scale with the picture's \
                                width; lumap cannot tell metres from a scan."
                 .into(),
+            Self::NotKnown(NotKnown::EdgesDisagree) => {
+                stereo_pose::edge_check::EDGES_DISAGREE_COPY.into()
+            }
             Self::NotKnown(why) => format!("Drawn flat: {}.", why.says()),
         }
     }
 }
 
-/// A room being worked out on a thread, or done, plus the cached [`Trust`] verdict.
+/// A room being worked out on a thread, or done, plus the cached [`Trust`] and [`LensOutcome`].
 #[derive(Debug, Default)]
 pub struct RoomJob {
     room: OnceLock<Arc<OnceLock<Result<Arc<StereoRoom>, NotKnown>>>>,
     trust: OnceLock<Trust>,
+    lens: OnceLock<LensOutcome>,
 }
 
 impl RoomJob {
@@ -95,14 +154,24 @@ impl RoomJob {
 /// [`trust::Knows::OneFlatWall`] or [`trust::Knows::Nothing`] for single-view or flat scans.
 #[must_use]
 pub fn judge_trust(scan: &ScanData) -> Trust {
+    let known = scan.lens_for(&scan.lens_key());
+    judge_trust_with_lens(scan, known)
+}
+
+fn judge_trust_with_lens(scan: &ScanData, known: Option<FocalEstimate>) -> Trust {
     let lens = scan.lens();
-    let camera = CameraIntrinsics::with_lens(scan.corr.cam_w, scan.corr.cam_h, None, lens.as_ref());
+    let camera = CameraIntrinsics::with_lens(
+        scan.corr.cam_w,
+        scan.corr.cam_h,
+        known.map(|e| e.focal_px),
+        lens.as_ref(),
+    );
     trust::judge(&trust::Scan {
         corr: &scan.corr,
         lens: lens.as_ref(),
         rule: None,
         camera,
-        focal_error: GUESSED_FOCAL_ERROR,
+        focal_error: known.map_or(GUESSED_FOCAL_ERROR, |e| e.error_share),
         up: None,
         faces: &[],
         last_time: None,
@@ -132,6 +201,28 @@ pub fn from_maps(a: &Correspondence, b: &Correspondence) -> Result<StereoRoom, N
 }
 
 impl ScanData {
+    /// Key identifying this scan's camera and picture size.
+    #[must_use]
+    pub fn lens_key(&self) -> LensKey {
+        LensKey::new(&self.stats.camera, self.corr.cam_w, self.corr.cam_h)
+    }
+
+    /// What is known about this camera's lens from the scan job, or the default guess.
+    #[must_use]
+    pub fn lens_outcome(&self) -> LensOutcome {
+        self.room3d_job
+            .lens
+            .get()
+            .cloned()
+            .unwrap_or_else(|| LensOutcome::Guess(focal::guess(self.corr.cam_w, self.corr.cam_h)))
+    }
+
+    /// Measured focal estimate for `key`, or `None` when unmeasured or `key` is another camera/size.
+    #[must_use]
+    pub fn lens_for(&self, key: &LensKey) -> Option<FocalEstimate> {
+        self.room3d_job.lens.get()?.estimate_for(key)
+    }
+
     /// What this scan can know of the room, computed once and kept beside `room3d`.
     #[must_use]
     pub fn trust(&self) -> Trust {
@@ -151,14 +242,15 @@ impl ScanData {
 
     /// The first pair of cameras that says, or why the last one tried does not.
     fn work_out_room(&self) -> Result<StereoRoom, NotKnown> {
-        let _ = self.room3d_job.trust.get_or_init(|| judge_trust(self));
         let mut ids: Vec<&String> = self.views.keys().collect();
         ids.sort();
+        let main_key = self.lens_key();
         let main = Seen {
             corr: &self.corr,
             map: &self.map,
             lens: self.lens(),
         };
+        let mut lens_outcome = LensOutcome::Guess(focal::guess(self.corr.cam_w, self.corr.cam_h));
         let mut said = Err(NotKnown::TooFew);
         for id in ids {
             let view = &self.views[id];
@@ -171,11 +263,57 @@ impl ScanData {
                     .map(super::data::LensInfo::to_lens)
                     .filter(|l| !l.is_identity()),
             };
-            said = stereo_pose::room(&main, &other);
-            if said.is_ok() {
+            if view.stats.camera == self.stats.camera
+                && view.corr.cam_w == self.corr.cam_w
+                && view.corr.cam_h == self.corr.cam_h
+                && !matches!(lens_outcome, LensOutcome::Known { .. })
+            {
+                match stereo_pose::focal_from_scans(&main, &other) {
+                    Ok(estimate) => {
+                        lens_outcome = LensOutcome::Known {
+                            key: main_key.clone(),
+                            estimate,
+                        };
+                    }
+                    Err(FocalRefused::ProjectorMoved) => {
+                        lens_outcome = LensOutcome::ProjectorMoved;
+                    }
+                    Err(
+                        FocalRefused::TooFew | FocalRefused::DifferentSize | FocalRefused::Unsure,
+                    ) => {}
+                }
+            }
+            if said.is_err() {
+                said = stereo_pose::room(&main, &other);
+            }
+            if said.is_ok() && matches!(lens_outcome, LensOutcome::Known { .. }) {
                 break;
             }
         }
+        let known = lens_outcome.estimate_for(&main_key);
+        if let Ok(room) = &said {
+            let k = CameraIntrinsics::with_lens(
+                self.corr.cam_w,
+                self.corr.cam_h,
+                known.map(|e| e.focal_px),
+                main.lens.as_ref(),
+            );
+            let check = stereo_pose::edge_check::check_stereo_room(
+                room,
+                &self.map,
+                &self.white,
+                main.lens.as_ref(),
+                &k,
+            );
+            if check.refused() {
+                said = Err(NotKnown::EdgesDisagree);
+            }
+        }
+        let _ = self.room3d_job.lens.set(lens_outcome);
+        let _ = self
+            .room3d_job
+            .trust
+            .get_or_init(|| judge_trust_with_lens(self, known));
         said
     }
 }
@@ -303,5 +441,283 @@ mod tests {
         assert_eq!(sparse_trust.knows, trust::Knows::Nothing);
         assert_eq!(sparse.trust(), sparse_trust);
         assert_eq!(sparse_trust.infinity, None);
+    }
+
+    /// Small pinhole view used to synthesize a nudged two-scan room test.
+    struct SynthCam {
+        at: [f64; 3],
+        axes: [[f64; 3]; 3],
+        focal: f64,
+        cx: f64,
+        cy: f64,
+        size: (u32, u32),
+        lens: LensDistortion,
+        reshaped: (f64, f64),
+    }
+
+    fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+    fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    }
+    fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+        [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+    }
+    fn scale3(a: [f64; 3], s: f64) -> [f64; 3] {
+        [a[0] * s, a[1] * s, a[2] * s]
+    }
+    fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    }
+    fn norm3(a: [f64; 3]) -> [f64; 3] {
+        let len = dot3(a, a).sqrt();
+        if len > 1e-12 {
+            scale3(a, 1.0 / len)
+        } else {
+            [0.0; 3]
+        }
+    }
+
+    impl SynthCam {
+        fn looking(
+            at: [f64; 3],
+            to: [f64; 3],
+            focal: f64,
+            size: (u32, u32),
+            k1: f64,
+            shift: f64,
+        ) -> Self {
+            let ahead = norm3(sub3(to, at));
+            let right = norm3(cross3([0.0, 1.0, 0.0], ahead));
+            Self {
+                at,
+                axes: [right, cross3(ahead, right), ahead],
+                focal,
+                cx: f64::from(size.0) * 0.5,
+                cy: f64::from(size.1) * 0.5 + shift,
+                size,
+                lens: LensDistortion {
+                    k1,
+                    ..LensDistortion::identity(size.0, size.1)
+                },
+                reshaped: (1.0, 0.0),
+            }
+        }
+
+        fn world_dir(&self, px: f64, py: f64) -> [f64; 3] {
+            let mut q = [
+                (px - self.cx) / self.focal,
+                (py - self.cy) / self.focal / self.reshaped.0,
+                1.0,
+            ];
+            q[0] -= self.reshaped.1 * q[1];
+            [0, 1, 2]
+                .map(|i| self.axes[0][i] * q[0] + self.axes[1][i] * q[1] + self.axes[2][i] * q[2])
+        }
+
+        fn sees(&self, x: [f64; 3]) -> Option<(f64, f64)> {
+            let d = sub3(x, self.at);
+            let v = [
+                dot3(self.axes[0], d),
+                dot3(self.axes[1], d),
+                dot3(self.axes[2], d),
+            ];
+            if v[2] <= 0.0 {
+                return None;
+            }
+            let p = self.lens.distort(lumap_core::geom::Vec2::new(
+                self.focal * (v[0] + self.reshaped.1 * v[1]) / v[2] + self.cx,
+                self.focal * self.reshaped.0 * v[1] / v[2] + self.cy,
+            ));
+            (p.x >= 0.0
+                && p.y >= 0.0
+                && p.x < f64::from(self.size.0)
+                && p.y < f64::from(self.size.1))
+            .then_some((p.x, p.y))
+        }
+    }
+
+    fn room_hit(o: [f64; 3], d: [f64; 3]) -> Option<f64> {
+        let planes: &[([f64; 3], [f64; 3], [f64; 3], [f64; 3])] = &[
+            ([0.0, 0.0, 1.0], [0.0, 0.0, 3.0], [-100.0; 3], [100.0; 3]),
+            (
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, 2.4],
+                [0.15, -0.1, -100.0],
+                [0.8, 0.6, 100.0],
+            ),
+            (
+                [1.0, 0.0, 0.0],
+                [0.15, 0.0, 0.0],
+                [-100.0, -0.1, 2.4],
+                [100.0, 0.6, 3.0],
+            ),
+            (
+                [0.0, 1.0, 0.0],
+                [0.0, 0.75, 0.0],
+                [-100.0; 3],
+                [100.0, 100.0, 3.0],
+            ),
+            (
+                [1.0, 0.0, 0.0],
+                [-1.1, 0.0, 0.0],
+                [-100.0; 3],
+                [100.0, 100.0, 3.0],
+            ),
+        ];
+        planes
+            .iter()
+            .filter_map(|(n, on, from, to)| {
+                let t = dot3(*n, sub3(*on, o)) / dot3(*n, d);
+                let x = add3(o, scale3(d, t));
+                let inside = (0..3).all(|k| x[k] > from[k] - 1e-6 && x[k] < to[k] + 1e-6);
+                (t.is_finite() && t > 1e-6 && inside).then_some(t)
+            })
+            .min_by(f64::total_cmp)
+    }
+
+    fn synth_corr(cam: &SynthCam, proj: &SynthCam) -> Correspondence {
+        let (w, h) = cam.size;
+        let out: Vec<[f32; 2]> = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let pu = cam
+                    .lens
+                    .undistort(lumap_core::geom::Vec2::new(f64::from(x), f64::from(y)));
+                let d = cam.world_dir(pu.x, pu.y);
+                let seen = room_hit(cam.at, d).and_then(|t| {
+                    let pt = add3(cam.at, scale3(d, t));
+                    let clear = room_hit(proj.at, sub3(pt, proj.at)).is_some_and(|s| s > 0.999);
+                    proj.sees(pt).filter(|_| clear)
+                });
+                seen.map_or([f32::NAN; 2], |(px, py)| [px as f32, py as f32])
+            })
+            .collect();
+        Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: proj.size.0,
+            proj_h: proj.size.1,
+            confidence: vec![200; out.len()],
+            proj: out,
+            band: Vec::new(),
+        }
+    }
+
+    fn synth_nudged_scan(size: (u32, u32), f_true: f64) -> (Arc<ScanData>, SynthCam) {
+        let turn = 5.0_f64.to_radians();
+        let cam_a = SynthCam::looking([0.0, 0.0, 0.0], [0.0, 0.0, 3.0], f_true, size, -0.04, 0.0);
+        let b_at = [0.02, 0.02, 0.01];
+        let cam_b = SynthCam::looking(
+            b_at,
+            [
+                b_at[0] + 3.0 * turn.sin(),
+                b_at[1],
+                b_at[2] + 3.0 * turn.cos(),
+            ],
+            f_true,
+            size,
+            -0.04,
+            0.0,
+        );
+        let mut proj = SynthCam::looking(
+            [0.1, 0.5, 0.3],
+            [0.0, 0.1, 3.0],
+            750.0,
+            (640, 360),
+            0.0,
+            80.0,
+        );
+        proj.reshaped = (0.9, 2.5_f64.to_radians().tan());
+
+        let corr_a = synth_corr(&cam_a, &proj);
+        let corr_b = synth_corr(&cam_b, &proj);
+        let grey = |v| Gray::from_fn(size.0, size.1, |_, _| v);
+        let mut scan = ScanData::build(
+            "p1",
+            std::env::temp_dir().join("lumap-room3d-lens-test"),
+            "Phone",
+            corr_a,
+            grey(200),
+            grey(20),
+            &Rgba::new(size.0, size.1),
+            &lumap_vision::graycode::ScanStats::default(),
+        );
+        let view = AuxScanView {
+            camera_id: "phone-2".into(),
+            camera_name: "Phone".into(),
+            role: CameraRole::SecondView,
+            map: corr_b.invert(),
+            corr: corr_b,
+            white: scan.white.clone(),
+            black: scan.black.clone(),
+            stats: scan.stats.clone(),
+            lag_ms: 0,
+        };
+        scan.views.insert("phone-2".into(), view);
+        (Arc::new(scan), proj)
+    }
+
+    #[test]
+    fn a_nudged_camera_says_what_its_lens_is_and_another_size_is_another_camera() {
+        let size = (480u32, 270u32);
+        let f_true = 348.0;
+        let (scan, proj) = synth_nudged_scan(size, f_true);
+        let _ = answer(&scan);
+
+        let outcome = scan.lens_outcome();
+        assert_eq!(
+            outcome.finish_sentence(),
+            Some(focal::KNOWN_LENS_SENTENCE),
+            "unexpected lens outcome: {outcome:?}"
+        );
+        let est = scan.lens_for(&scan.lens_key()).unwrap();
+        assert!(
+            (est.focal_px / f_true - 1.0).abs() < 0.02,
+            "expected {f_true} within 2 %, got {:.1} px",
+            est.focal_px
+        );
+        let detail = outcome.detail_line();
+        assert!(detail.contains("from a turned phone"), "{detail}");
+        assert!(
+            !detail.to_ascii_lowercase().contains("focal length"),
+            "{detail}"
+        );
+
+        // Zoom or another picture size is treated as another camera.
+        assert_eq!(scan.lens_for(&LensKey::new("Phone", 320, 180)), None);
+        assert_eq!(scan.lens_for(&LensKey::new("Other", size.0, size.1)), None);
+        let small = synth_corr(
+            &SynthCam::looking(
+                [0.0, 0.0, 0.0],
+                [0.0, 0.0, 3.0],
+                232.0,
+                (320, 180),
+                -0.04,
+                0.0,
+            ),
+            &proj,
+        );
+        let small_map = small.invert();
+        assert_eq!(
+            stereo_pose::focal_from_scans(
+                &Seen {
+                    corr: &scan.corr,
+                    map: &scan.map,
+                    lens: scan.lens(),
+                },
+                &Seen {
+                    corr: &small,
+                    map: &small_map,
+                    lens: None,
+                },
+            ),
+            Err(FocalRefused::DifferentSize)
+        );
     }
 }

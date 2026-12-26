@@ -46,6 +46,27 @@ const PARTS: f32 = 15.0;
 const BEATS: usize = 6;
 /// No cell.
 const NONE: u32 = u32::MAX;
+/// Minimum seconds between two trigger bursts on the same lamp (<= 2.22/s, under D7 3 Hz).
+const MIN_TRIGGER_GAP: f32 = 0.45;
+/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
 
 /// Where a droplet came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,8 +150,12 @@ pub struct Waterfall {
     /// Seconds since the last beats, and how big each was.
     beats: [(f32, f32); BEATS],
     beat_was: f32,
+    beat_cooldown: f32,
+    audio_level: f32,
+    lamp_glow: [f32; MAX_LAMPS],
     moments: BigMoments,
     pulls: Pulls,
+    trigger_cooldown: [f32; MAX_LAMPS],
     touched: u32,
     glow: Afterglow,
     bloom: Bloom,
@@ -234,8 +259,12 @@ impl Waterfall {
             fountain_owed: [0.0; MAX_LAMPS],
             beats: [(f32::INFINITY, 0.0); BEATS],
             beat_was: 0.0,
+            beat_cooldown: 0.0,
+            audio_level: 0.0,
+            lamp_glow: [0.0; MAX_LAMPS],
             moments: BigMoments::new(seed, FLOOD_EVERY.0, FLOOD_EVERY.1),
             pulls: Pulls::default(),
+            trigger_cooldown: [0.0; MAX_LAMPS],
             touched: 0,
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
@@ -261,11 +290,24 @@ impl Waterfall {
         }
         let dt = dt.min(0.1);
         self.time += dt;
+        let smooth = (3.0 * dt).min(1.0);
+        self.audio_level += (share(drive.audio) - self.audio_level) * smooth;
+        self.beat_cooldown = (self.beat_cooldown - dt).max(0.0);
+        for (i, glow) in self.lamp_glow.iter_mut().enumerate() {
+            let target = drive
+                .lamps
+                .iter()
+                .filter(|l| usize::from(l.number) % MAX_LAMPS == i)
+                .map(|l| share(l.trigger))
+                .fold(0.0, f32::max);
+            *glow += (target - *glow) * smooth;
+        }
         self.glow.fade(dt, 0.5);
         for (since, _) in &mut self.beats {
             *since += dt;
         }
-        if drive.hit() > 0.6 && self.beat_was <= 0.6 {
+        if drive.hit() > 0.6 && self.beat_was <= 0.6 && self.beat_cooldown <= 0.0 {
+            self.beat_cooldown = MIN_TRIGGER_GAP;
             self.beats.rotate_right(1);
             self.beats[0] = (0.0, 0.35 + 0.65 * share(drive.beat));
         }
@@ -287,7 +329,7 @@ impl Waterfall {
         let mut pool = self.pools[k];
         let (u, t) = (self.unit, self.time);
         let flood = self.flood(pool.y);
-        let more = 0.10 * drive.strength() + 0.14 * share(drive.audio);
+        let more = 0.10 * drive.strength() + 0.14 * self.audio_level;
         // The wall's own supply is thinner than what the ledges gather.
         let least = if pool.unseen { 0.66 } else { 0.60 } - more;
         let full = 0.45 + 0.3 * drive.strength() + 0.25 * flood;
@@ -399,7 +441,7 @@ impl Waterfall {
 
     /// A little fine rain, so the air is never empty.
     fn rain(&mut self, drive: &Drive<'_>, dt: f32) {
-        let rate = 34.0 * (0.3 + 0.7 * drive.strength()) * (1.0 + share(drive.audio));
+        let rate = 34.0 * (0.3 + 0.7 * drive.strength()) * (1.0 + self.audio_level);
         self.rain_owed = (self.rain_owed + rate * dt).min(32.0);
         while self.rain_owed >= 1.0 {
             self.rain_owed -= 1.0;
@@ -418,12 +460,17 @@ impl Waterfall {
     /// a burst when it is. Narrow, wide, or two jets, by the lamp's number.
     fn fountains(&mut self, drive: &Drive<'_>, dt: f32) {
         let pulled = self.pulls.step(&drive.lamps);
+        for c in &mut self.trigger_cooldown {
+            *c = (*c - dt).max(0.0);
+        }
         self.fountain_owed[drive.lamps.len()..].fill(0.0);
         let each = (3.0 / drive.lamps.len().max(1) as f32).min(1.0);
         for (i, lamp) in drive.lamps.iter().enumerate() {
+            let n = usize::from(lamp.number) % MAX_LAMPS;
             let push = share(lamp.trigger);
             self.fountain_owed[i] += (22.0 + 240.0 * push) * each * dt;
-            if pulled[i] {
+            if pulled[i] && self.trigger_cooldown[n] <= 0.0 {
+                self.trigger_cooldown[n] = MIN_TRIGGER_GAP;
                 self.fountain_owed[i] += 130.0 * each;
                 self.touched |= bit(lamp);
             }
@@ -525,6 +572,7 @@ impl Waterfall {
         self.draw_drops(out, rgb, alpha);
         self.draw_lamps(out, alpha, drive);
         self.bloom.finish(out, 0.9);
+        cap_out_rgb(out);
     }
 
     /// The sheet that falls from `pool`, column by column.
@@ -725,16 +773,17 @@ impl Waterfall {
     /// The light a lamp gives the wet wall round it.
     fn draw_lamps(&self, out: &mut Rgba, alpha: f32, drive: &Drive<'_>) {
         for lamp in drive.lamps.iter() {
+            let n = usize::from(lamp.number) % MAX_LAMPS;
             let tone = lamp_tone(lamp);
-            let held = share(lamp.trigger);
+            let held = self.lamp_glow[n];
             let [r, g, b] = tone;
-            let lit = [r, g, b, alpha * (0.5 + 0.4 * held)];
+            let lit = [r, g, b, alpha * (0.45 + 0.25 * held)];
             let (reach, fall) = (80.0 * self.unit, 32.0 * self.unit);
             light_edges_near(out, drive.fields, lamp.pos, lit, reach, fall);
-            let reach = f64::from((30.0 + 16.0 * held) * self.unit);
+            let reach = f64::from((30.0 + 14.0 * held) * self.unit);
             light::radial_add(out, vec(lamp.pos), reach, |d, _| {
                 let k = light::glow(d, reach * 0.45) * (1.0 - (d / reach) as f32);
-                light::tint(tone, alpha * (0.22 + 0.3 * held) * k, 0.0)
+                light::tint(tone, alpha * (0.20 + 0.22 * held) * k, 0.0)
             });
         }
     }

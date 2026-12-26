@@ -54,6 +54,45 @@ const ALL_DAY: &str = "All day";
 
 /// The things a piece can show, by the name the menu gives them.
 pub(super) fn choices(editor: &Editor) -> Vec<(String, Content)> {
+    let mut all = clock_and_notice_choices(editor);
+    all.extend(lumap_core::project::NowPlayingStyle::ALL.map(|style| {
+        (
+            format!("Now playing, {}", style.label().to_lowercase()),
+            Content::Kind(SourceKind::NowPlaying(lumap_core::project::NowPlaying {
+                style,
+                ..Default::default()
+            })),
+        )
+    }));
+    all.extend(lumap_core::project::StatusStyle::ALL.map(|style| {
+        (
+            format!("Device status, {}", style.label().to_lowercase()),
+            Content::Kind(SourceKind::DeviceStatus(
+                lumap_core::project::DeviceStatus {
+                    style,
+                    ..Default::default()
+                },
+            )),
+        )
+    }));
+    all.extend(lumap_core::looks::LOOKS.iter().map(|l| {
+        (
+            format!("Look: {}", l.name),
+            Content::Look(l.name.to_string()),
+        )
+    }));
+    all.extend(
+        editor
+            .project
+            .sources
+            .iter()
+            .filter(|s| !s.id.starts_with(OWN_SOURCE))
+            .map(|s| (format!("Content: {}", s.id), Content::Source(s.id.clone()))),
+    );
+    all
+}
+
+fn clock_and_notice_choices(editor: &Editor) -> Vec<(String, Content)> {
     let clock = |face| {
         Content::Kind(SourceKind::Clock {
             face,
@@ -81,7 +120,7 @@ pub(super) fn choices(editor: &Editor) -> Vec<(String, Content)> {
             _ => None,
         })
         .unwrap_or((2.5, 2, 4.0, true, BannerStyle::Rich));
-    let mut all = vec![
+    vec![
         ("Clock with hands".to_string(), clock(ClockFace::Analog)),
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
         ("Orbit clock".to_string(), clock(ClockFace::Orbit)),
@@ -118,42 +157,7 @@ pub(super) fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 style,
             }),
         ),
-    ];
-    all.extend(lumap_core::project::NowPlayingStyle::ALL.map(|style| {
-        (
-            format!("Now playing, {}", style.label().to_lowercase()),
-            Content::Kind(SourceKind::NowPlaying(lumap_core::project::NowPlaying {
-                style,
-                ..Default::default()
-            })),
-        )
-    }));
-    all.extend(lumap_core::project::StatusStyle::ALL.map(|style| {
-        (
-            format!("Device status, {}", style.label().to_lowercase()),
-            Content::Kind(SourceKind::DeviceStatus(
-                lumap_core::project::DeviceStatus {
-                    style,
-                    ..Default::default()
-                },
-            )),
-        )
-    }));
-    all.extend(lumap_core::looks::LOOKS.iter().map(|l| {
-        (
-            format!("Look: {}", l.name),
-            Content::Look(l.name.to_string()),
-        )
-    }));
-    all.extend(
-        editor
-            .project
-            .sources
-            .iter()
-            .filter(|s| !s.id.starts_with(OWN_SOURCE))
-            .map(|s| (format!("Content: {}", s.id), Content::Source(s.id.clone()))),
-    );
-    all
+    ]
 }
 
 /// What a piece shows, in a few words.
@@ -298,6 +302,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         notices::friends(ui, editor);
         room_status_pills(ui, editor);
         health::line(ui, editor);
+        crate::editor::room_file::show_room_controls(ui, editor);
     });
     ui.add_space(4.0);
     day_strip::strip(ui, editor);

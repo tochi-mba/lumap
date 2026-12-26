@@ -839,7 +839,7 @@ mod tests {
     #[test]
     fn a_link_proves_the_role_of_the_token_it_carries() {
         // The headers a request carries are read by the live resolver,
-        // `batch7_routes::resolve_caller`, tested in `web/phones_owner_tests.rs`.
+        // `caller::resolve_caller`, tested in `web/phones_owner_tests.rs`.
         let auth = RemoteAuth::new();
         let guest = auth.token_for(RemoteRole::Guest);
         let full = auth.token().clone();

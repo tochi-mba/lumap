@@ -76,7 +76,11 @@ controller does it for every lamp, and *Tesla arcs* buzz only the lamp they stri
 [Light Bridge](room-lamp.md#light-bridge) lights all lamps in step.
 
 Under *More* a lamp can have its own colour (untick *Glow with the room's colour*) and brightness.
-Switch off *Buzz when an arc strikes it* for one that might shake itself off its shelf.
+Switch off *Buzz when an arc strikes it* for one that might shake itself off its shelf. Cues remember each
+lamp's colour, brightness and whether it follows the room's colour, and fade them along with GO; where a
+lamp stands and which controller it is never belong to a cue. A cue saved before a lamp was added leaves it
+alone, a removed lamp is skipped quietly, and a lamp that is switched off takes the cue's value when it
+comes back.
 
 Deleting a surface leaves a lamp where it stands. Deleting its projector forgets the place, and so
 does deleting the scan it was located with. A controller that has a place and was never made a lamp

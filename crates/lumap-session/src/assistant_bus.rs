@@ -515,24 +515,28 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
     answer_query_for(editor, query, false)
 }
 
-/// Replaces any known local filesystem paths in `text` so companion runs never leak them.
+/// Replaces any known local filesystem paths in `text` (JSON-escaped `\\`, raw, and forward-slash
+/// forms) so tool results never leak them.
 #[must_use]
 pub fn scrub_local_paths(editor: &Editor, text: &str) -> String {
-    let mut out = text.to_string();
-    let avatar = editor.project.companion.avatar_path.trim();
-    if !avatar.is_empty() {
-        out = out.replace(avatar, "[face]");
-        let slash = avatar.replace('\\', "/");
-        out = out.replace(&slash, "[face]");
-    }
-    if let Some(path) = &editor.path {
-        let s = path.to_string_lossy();
-        if !s.is_empty() {
-            out = out.replace(s.as_ref(), "[show]");
-            out = out.replace(&s.replace('\\', "/"), "[show]");
+    let replace_variants = |mut s: String, raw: &str, token: &str| -> String {
+        if raw.is_empty() {
+            return s;
         }
-    }
-    out
+        // Replace JSON-escaped `\\` first so no stray backslash remains after scrubbing.
+        s = s.replace(&raw.replace('\\', "\\\\"), token);
+        s = s.replace(raw, token);
+        s = s.replace(&raw.replace('\\', "/"), token);
+        s
+    };
+    let out = replace_variants(
+        text.to_string(),
+        editor.project.companion.avatar_path.trim(),
+        "[face]",
+    );
+    editor.path.as_ref().map_or(out.clone(), |p| {
+        replace_variants(out, p.to_string_lossy().as_ref(), "[show]")
+    })
 }
 
 fn scrub_value_paths(editor: &Editor, val: &mut Value) {
@@ -842,9 +846,7 @@ impl BusTools<'_> {
             }
             other => (format!("unknown tool {other:?}"), true),
         };
-        if companion_only {
-            content = scrub_local_paths(self.editor, &content);
-        }
+        content = scrub_local_paths(self.editor, &content);
         ToolResult {
             tool_use_id: call.id.clone(),
             content,
@@ -966,5 +968,30 @@ mod companion_query_tests {
         assert!(e.dismiss_memory_pin(&placed.pin.id));
         assert!(e.restore_memory_pin(&placed.pin.id));
         assert_eq!(e.list_memory_pins(false).len(), 1);
+    }
+
+    #[test]
+    fn scrub_local_paths_covers_json_escaped_backslashes_and_runs_for_full_copilot() {
+        let mut e = Editor::new(demo_project(), None);
+        e.path = Some(std::path::PathBuf::from(r"C:\Users\alice\night.lumap.toml"));
+        e.companion_settings(|c| c.avatar_path = r"C:\Users\alice\face.png".into());
+        let p = r#"{"s":"C:\\Users\\alice\\night.lumap.toml","f":"C:\\Users\\alice\\face.png"}"#;
+        let c = scrub_local_paths(&e, p);
+        assert!(!c.contains("alice") && c.contains("[show]") && c.contains("[face]"));
+        assert_eq!(scrub_local_paths(&e, "C:/Users/alice/face.png"), "[face]");
+        let mut ledger = Vec::new();
+        let mut tools = BusTools {
+            editor: &mut e,
+            ledger: &mut ledger,
+            auto_approve_read_only: false,
+            now: 0.0,
+        };
+        let call = ToolCall {
+            id: "t1".into(),
+            name: HAND_OVER_TOOL.into(),
+            input: json!({ "reason": r"open C:\Users\alice\night.lumap.toml" }),
+        };
+        let res = tools.execute_for(&call, false);
+        assert!(!res.content.contains("alice") && res.content.contains("[show]"));
     }
 }

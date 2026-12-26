@@ -15,6 +15,10 @@ pub const MAX_RECENT: usize = 10;
 /// How many times a settings file the system refuses is read before lumap gives up for this run.
 const READ_TRIES: u32 = 5;
 
+fn default_true() -> bool {
+    true
+}
+
 /// The pause between those reads (about a second in all).
 const READ_PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -76,6 +80,12 @@ pub struct Settings {
     /// A small dot on every projector while lumap uses a camera.
     #[serde(default)]
     pub camera_dot: bool,
+    /// Keeps every camera turned off across restarts until turned on again.
+    #[serde(default)]
+    pub camera_off: bool,
+    /// Keeps a scan's room photo (`camera.png`) in the show's scan folder.
+    #[serde(default = "default_true")]
+    pub keep_scan_photos: bool,
     /// Phones that may always open web pages on the wall, by id (**Always let this phone open
     /// web pages**).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -534,6 +544,8 @@ impl Default for Settings {
             record_cameras: Vec::new(),
             record_flash: false,
             camera_dot: false,
+            camera_off: false,
+            keep_scan_photos: true,
             window_phones: Vec::new(),
             record_folder: String::new(),
             scan_closeups: true,
@@ -784,6 +796,15 @@ impl Settings {
                 log::warn!("cannot save settings to {}: {e}", p.display());
             }
         }
+    }
+
+    /// Whether a scan should write `camera.png` to disk according to saved computer settings
+    /// (`true` when no settings file exists yet or it cannot be read).
+    #[must_use]
+    pub fn keep_scan_photos_now() -> bool {
+        settings_path()
+            .and_then(|p| Self::load_from(&p).ok())
+            .is_none_or(|s| s.keep_scan_photos)
     }
 
     /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.

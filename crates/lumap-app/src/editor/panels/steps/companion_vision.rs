@@ -205,6 +205,65 @@ struct AsyncPreviewRx<T> {
     rx: AsyncPreviewReceiver<T>,
 }
 
+/// Shown in the companion live-camera preview when cameras are turned off in lumap.
+pub const CAMERA_OFF: &str = "The camera is off";
+
+fn tex_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-ai-view-tex")
+}
+
+fn err_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-ai-view-err")
+}
+
+fn time_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-ai-view-at")
+}
+
+fn stamp_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-ai-view-stamp")
+}
+
+fn rx_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-ai-view-rx")
+}
+
+fn camera_off_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-ai-view-camera-off")
+}
+
+fn turn_on_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-ai-view-turn-on")
+}
+
+/// Drops the companion's cached camera preview texture, error, timestamp, stamp, and any
+/// in-flight render handle from egui memory so no room picture outlives turning cameras off.
+pub(super) fn forget_preview(ctx: &egui::Context) {
+    ctx.data_mut(|d| {
+        d.remove::<egui::TextureHandle>(tex_key());
+        d.remove::<String>(err_key());
+        d.remove::<std::time::Instant>(time_key());
+        d.remove::<PreviewStamp>(stamp_key());
+        d.remove::<AsyncPreviewRx<PreviewStamp>>(rx_key());
+    });
+}
+
+/// Records whether cameras are currently turned off in lumap for the companion preview.
+pub(super) fn set_camera_off(ctx: &egui::Context, off: bool) {
+    ctx.data_mut(|d| d.insert_temp(camera_off_key(), off));
+}
+
+/// Takes a pending "Turn the camera on again" click from the companion preview.
+pub(super) fn take_turn_camera_on(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| {
+        let asked = d.get_temp::<bool>(turn_on_key()).unwrap_or(false);
+        if asked {
+            d.remove::<bool>(turn_on_key());
+        }
+        asked
+    })
+}
+
 #[allow(clippy::too_many_lines)]
 fn vision_preview(
     ui: &mut egui::Ui,
@@ -223,11 +282,27 @@ fn vision_preview(
             ui.label(RichText::new("Preview paused in Eco mode.").weak().small());
             return;
         }
-        let tex_key = ui.make_persistent_id("lumap-ai-view-tex");
-        let err_key = ui.make_persistent_id("lumap-ai-view-err");
-        let time_key = ui.make_persistent_id("lumap-ai-view-at");
-        let stamp_key = ui.make_persistent_id("lumap-ai-view-stamp");
-        let rx_key = ui.make_persistent_id("lumap-ai-view-rx");
+        let camera_off = ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(camera_off_key()))
+            .unwrap_or(false);
+        if cfg.mode == CompanionViewMode::LiveCamera && camera_off {
+            forget_preview(ui.ctx());
+            ui.label(RichText::new(CAMERA_OFF).weak().small());
+            if ui
+                .button(crate::editor::panels::camera_pill::TURN_ON)
+                .clicked()
+            {
+                ui.ctx().data_mut(|d| d.insert_temp(turn_on_key(), true));
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
+        let tex_key = tex_key();
+        let err_key = err_key();
+        let time_key = time_key();
+        let stamp_key = stamp_key();
+        let rx_key = rx_key();
 
         // Poll any finished background preview render without blocking egui paint.
         let mut inflight: Option<AsyncPreviewRx<PreviewStamp>> = ui.data(|d| d.get_temp(rx_key));

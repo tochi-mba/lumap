@@ -17,6 +17,7 @@ mod tests;
 
 use crate::correspondence::Correspondence;
 use crate::image::{Gray, Rgba};
+use crate::lens::LensDistortion;
 use crate::screen::Wall;
 use evidence::{Edge, Reads};
 use lumap_core::geom::Vec2;
@@ -244,6 +245,9 @@ pub struct Scanned<'a> {
     /// The projector's reach in its own pixels (see [`crate::reach`]), when known: an edge
     /// that lies along its border is where the light ends, never an edge of the room.
     pub reach: Option<&'a crate::reach::Reach>,
+    /// Camera lens bend, when measured: segments are straightened before fitting and merging,
+    /// then projected back to raw camera coordinates for `RoomFeature::seen`.
+    pub lens: Option<&'a LensDistortion>,
 }
 
 /// The most edges offered first, and the most behind them.
@@ -296,9 +300,10 @@ pub fn extract(scan: &Scanned<'_>) -> Vec<RoomFeature> {
     let Some(lit) = fits.then(|| lit_box(scan.corr)).flatten() else {
         return Vec::new();
     };
-    let across = lit[2] - lit[0];
+    let s_lit = straight_lit(lit, scan.lens);
+    let across = s_lit[2] - s_lit[0];
     let least = (0.5 * LEVEL_LEAST * across).max(10.0);
-    let (pieces, loose) = segments::find(scan.white, least);
+    let (pieces, loose) = segments::find_with_lens(scan.white, least, scan.lens);
     let lines = segments::merge(pieces, 0.045 * across);
     let messy = clutter::find(&loose, lit);
     let (level, upright) = (room_angle(&lines, 0.0), room_angle(&lines, 90.0));
@@ -307,7 +312,7 @@ pub fn extract(scan: &Scanned<'_>) -> Vec<RoomFeature> {
         .filter(|s| s.seen >= 0.6)
         .filter(|s| {
             let (need, of) = if lean(s, upright) < lean(s, level) {
-                (UPRIGHT_LEAST, lit[3] - lit[1])
+                (UPRIGHT_LEAST, s_lit[3] - s_lit[1])
             } else {
                 (LEVEL_LEAST, across)
             };
@@ -318,13 +323,50 @@ pub fn extract(scan: &Scanned<'_>) -> Vec<RoomFeature> {
     let typical = typical_lift(scan);
     let mut edges: Vec<Found> = long_enough
         .iter()
-        .filter(|s| !(messy.holds(s) && s.length() < 0.25 * across))
+        .filter(|s| !(messy.holds_with_lens(s, scan.lens) && s.length() < 0.25 * across))
         .filter_map(|s| evidence::look(scan, s, room_beside(s, &long_enough)))
-        .map(|e| judge(&e, (level, upright), typical, lit))
+        .map(|e| judge(&e, (level, upright), typical, s_lit))
         .collect();
     edges.sort_by(|a, b| b.rank().total_cmp(&a.rank()));
     let edges = one_for_each_thing(edges, f64::from(scan.corr.proj_h));
     list(scan, edges, &messy, lit)
+}
+
+fn straight_lit(lit: [f64; 4], lens: Option<&LensDistortion>) -> [f64; 4] {
+    let Some(l) = lens.filter(|l| !l.is_identity()) else {
+        return lit;
+    };
+    let [x0, y0, x1, y1] = lit;
+    let (xm, ym) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
+    let samples = [
+        (x0, y0),
+        (xm, y0),
+        (x1, y0),
+        (x1, ym),
+        (x1, y1),
+        (xm, y1),
+        (x0, y1),
+        (x0, ym),
+    ];
+    let mut out = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    for (x, y) in samples {
+        let p = l.undistort(Vec2::new(x, y));
+        out = [
+            out[0].min(p.x),
+            out[1].min(p.y),
+            out[2].max(p.x),
+            out[3].max(p.y),
+        ];
+    }
+    out
+}
+
+fn distort_pt(p: Vec2, lens: Option<&LensDistortion>) -> Vec2 {
+    lens.map_or(p, |l| l.distort(p))
+}
+
+fn distort_pts(pts: &[Vec2], lens: Option<&LensDistortion>) -> Vec<Vec2> {
+    pts.iter().map(|p| distort_pt(*p, lens)).collect()
 }
 
 /// The box of the camera's picture the scan read, leaving out stray readings: left, top,
@@ -597,10 +639,11 @@ fn list(
         .iter()
         .map(|f| {
             let s = &f.edge.segment;
-            names::Placed::new(edge_feature(f, size, camera), [s.a, s.b], lit)
+            let raw_ends = [distort_pt(s.a, scan.lens), distort_pt(s.b, scan.lens)];
+            names::Placed::new(edge_feature(f, size, camera, scan.lens), raw_ends, lit)
         })
         .collect();
-    out.extend(corners(&kept, size, camera, lit));
+    out.extend(corners(&kept, size, camera, lit, scan.lens));
     for area in &messy.areas {
         let Some(quad) = clutter::in_projector(scan.corr, area) else {
             continue;
@@ -628,7 +671,12 @@ fn inside(points: &[Vec2], size: (f64, f64)) -> Vec<Vec2> {
 }
 
 /// One edge as a feature, still without its name.
-fn edge_feature(f: &Found, size: (f64, f64), camera: (f64, f64)) -> RoomFeature {
+fn edge_feature(
+    f: &Found,
+    size: (f64, f64),
+    camera: (f64, f64),
+    lens: Option<&LensDistortion>,
+) -> RoomFeature {
     let upright = f.kind == FeatureKind::Upright;
     let (quad, ends) = strip(f, size.1);
     // The same strip in the camera's picture, as thick there as a projector pixel is.
@@ -636,7 +684,10 @@ fn edge_feature(f: &Found, size: (f64, f64), camera: (f64, f64)) -> RoomFeature 
     let scale = s.length() / f.edge.ends[0].distance(f.edge.ends[1]).max(1e-9);
     let side = if upright { quad[1] } else { quad[3] };
     let across = f.edge.near.scale((quad[0].distance(side) * scale).max(2.0));
-    let seen = names::ordered([s.a, s.b], [s.a + across, s.b + across], upright);
+    let seen = distort_pts(
+        &names::ordered([s.a, s.b], [s.a + across, s.b + across], upright),
+        lens,
+    );
     let share = |p: Vec2| {
         Vec2::new(
             (p.x / size.0).clamp(0.0, 1.0),
@@ -668,6 +719,7 @@ fn corners(
     size: (f64, f64),
     camera: (f64, f64),
     lit: [f64; 4],
+    lens: Option<&LensDistortion>,
 ) -> Vec<names::Placed> {
     let reach = 0.02 * size.1;
     let mut made: Vec<Vec2> = Vec::new();
@@ -698,8 +750,9 @@ fn corners(
             f.score = 0.5 * (l.score + u.score);
             f.sure = false;
             f.why = Why::Small;
-            f.seen = inside(&square(seen, 6.0), camera);
-            out.push(names::Placed::new(f, [seen, seen], lit));
+            let raw_seen = distort_pt(seen, lens);
+            f.seen = inside(&distort_pts(&square(seen, 6.0), lens), camera);
+            out.push(names::Placed::new(f, [raw_seen, raw_seen], lit));
         }
     }
     out

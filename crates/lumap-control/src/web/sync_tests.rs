@@ -310,6 +310,7 @@ fn a_stream_is_held_to_its_role_and_resumes_the_assistant_feed() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);

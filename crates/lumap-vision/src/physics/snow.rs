@@ -301,4 +301,113 @@ mod tests {
         }
         assert!(saw_falling, "recycled flakes should be falling");
     }
+
+    fn wcag_luma(p: [u8; 4]) -> f64 {
+        let part = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.040_45 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let a = f64::from(p[3]) / 255.0;
+        (0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2])) * a
+    }
+
+    fn worst_second_flashes(lit: &[f64], rate: usize) -> usize {
+        if lit.is_empty() {
+            return 0;
+        }
+        let (mut low, mut high) = (lit[0], lit[0]);
+        let mut rising = None;
+        let mut turns = Vec::new();
+        for (i, &v) in lit.iter().enumerate() {
+            (low, high) = (low.min(v), high.max(v));
+            if rising != Some(true) && v - low >= 0.1 && low < 0.8 {
+                (rising, high) = (Some(true), v);
+                turns.push(i);
+            } else if rising != Some(false) && high - v >= 0.1 && v < 0.8 {
+                (rising, low) = (Some(false), v);
+                turns.push(i);
+            }
+            match rising {
+                Some(true) => low = v,
+                Some(false) => high = v,
+                None => {}
+            }
+        }
+        let in_a_second = |i: &usize| turns.iter().filter(|t| (*i..i + rate).contains(t)).count();
+        turns.iter().map(in_a_second).max().unwrap_or(0) / 2
+    }
+
+    #[test]
+    fn snow_full_drive_has_no_pure_white_and_stays_under_three_flashes() {
+        const RATE: usize = 30;
+        const SECONDS: usize = 3;
+        const PLACES: usize = 8;
+        const POINTS: usize = 4;
+        let (w, h) = (160u32, 90u32);
+        let mut world = World::new(w, h, Kind::Snow, 7);
+        let ledge = crate::image::Gray::from_fn(w, h, |x, y| {
+            if y == 70 && (20..140).contains(&x) {
+                255
+            } else {
+                0
+            }
+        });
+        world.set_static(&ledge);
+        // Warm up so both falling and settled flakes are visible.
+        for _ in 0..60 {
+            world.step(1.0 / RATE as f64);
+        }
+        let mut out = Rgba::default();
+        let mut grid = vec![Vec::with_capacity(RATE * SECONDS); PLACES * PLACES];
+        let mut lit_frames = 0usize;
+        let tint = [0.82, 0.92, 1.0, 1.0];
+
+        for frame in 0..RATE * SECONDS {
+            let t = 2.0 + frame as f64 / RATE as f64;
+            world.step(1.0 / RATE as f64);
+            world.render(&mut out, tint, t);
+            let mut any_lit = false;
+            for p in out.data.chunks_exact(4) {
+                if p[3] > 0 {
+                    any_lit = true;
+                    assert_ne!(
+                        (p[0], p[1], p[2]),
+                        (255, 255, 255),
+                        "pure white pixel found in snow at frame {frame}"
+                    );
+                }
+            }
+            if any_lit {
+                lit_frames += 1;
+            }
+            let across = PLACES * POINTS;
+            let mut sample = vec![0.0; PLACES * PLACES];
+            for sy in 0..across {
+                for sx in 0..across {
+                    let px = (sx * w as usize / across) as u32;
+                    let py = (sy * h as usize / across) as u32;
+                    sample[sy / POINTS * PLACES + sx / POINTS] +=
+                        wcag_luma(out.get(px, py)) / (POINTS * POINTS) as f64;
+                }
+            }
+            for (slot, v) in grid.iter_mut().zip(sample) {
+                slot.push(v);
+            }
+        }
+        assert!(lit_frames > 0, "snow should render visible frames");
+        let mut worst: Vec<usize> = grid
+            .iter()
+            .map(|series| worst_second_flashes(series, RATE))
+            .collect();
+        worst.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+        let quarter = worst[worst.len() / 4];
+        assert!(
+            quarter <= 3,
+            "snow flashed {quarter} times/s across 25% of frame"
+        );
+    }
 }

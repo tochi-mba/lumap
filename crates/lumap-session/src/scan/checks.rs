@@ -24,6 +24,12 @@ use super::verify;
 const NO_PICTURE: Duration = Duration::from_secs(12);
 /// How long after a sign black still counts as that sign.
 const SIGN_TURN: Duration = Duration::from_secs(3);
+/// How long the half-lit settle pattern must hold within 2% before white/black start.
+const HALF_SETTLE_HOLD: Duration = Duration::from_secs(1);
+/// Maximum time spent on the half-lit settle pattern before continuing with a note.
+const HALF_SETTLE_MAX: Duration = Duration::from_secs(4);
+/// Relative brightness tolerance (2%) during the half-lit settle lead-in.
+const HALF_SETTLE_TOL: f64 = 0.02;
 
 /// What to check when a phone used as the camera does not start.
 const PHONE: &str =
@@ -107,6 +113,54 @@ impl ScanSession {
         }
         if waited >= WHITE_WAIT {
             self.blind(editor, id, &fresh);
+        }
+        true
+    }
+
+    /// Shows a still half-lit grey frame after the black lead-in so camera auto-exposure settles
+    /// before white and black are photographed. Returns `true` while still settling.
+    pub(super) fn half_settling(
+        &mut self,
+        editor: &mut Editor,
+        stream: &dyn CameraStream,
+        id: &str,
+        (w, h): (u32, u32),
+        now: Instant,
+    ) -> bool {
+        if self.half_settle_done {
+            return false;
+        }
+        let Some(started) = self.half_settle_started else {
+            self.half_settle_started = Some(now);
+            self.half_settle_anchor = None;
+            self.half_settle_stable_since = None;
+            let grey = Arc::new(Frame::solid(w, h, [128, 128, 128, 255]));
+            editor.scan_pattern = Some((id.to_string(), grey));
+            return true;
+        };
+        if let Some(fresh) = stream.latest() {
+            let small = thumbnail(&fresh);
+            let mean =
+                small.iter().map(|&v| f64::from(v)).sum::<f64>() / (small.len().max(1) as f64);
+            match self.half_settle_anchor {
+                Some(anchor) if (mean - anchor).abs() <= (anchor * HALF_SETTLE_TOL).max(2.0) => {
+                    let since = *self.half_settle_stable_since.get_or_insert(now);
+                    if now.duration_since(since) >= HALF_SETTLE_HOLD {
+                        self.half_settle_done = true;
+                        return false;
+                    }
+                }
+                _ => {
+                    self.half_settle_anchor = Some(mean);
+                    self.half_settle_stable_since = Some(now);
+                }
+            }
+        }
+        if now.duration_since(started) >= HALF_SETTLE_MAX {
+            self.half_settle_done = true;
+            self.half_settle_unstable = true;
+            log::warn!(target: "lumap::scan", "{id}: {}", super::BRIGHTNESS_UNSTABLE_NOTE);
+            return false;
         }
         true
     }
@@ -369,16 +423,7 @@ impl ScanSession {
 
 fn pair_is_balanced(code: Option<&GrayCode>, axis: Axis, bit: u32) -> bool {
     let Some(code) = code else { return true };
-    let (pw, ph) = code.size();
-    let n = match axis {
-        Axis::X => pw,
-        Axis::Y => ph,
-    };
-    if n == 0 {
-        return true;
-    }
-    let on = (0..n).filter(|v| ((v ^ (v >> 1)) >> bit) & 1 != 0).count();
-    (0.4..=0.6).contains(&(on as f64 / f64::from(n)))
+    code.is_pair_balanced(axis, bit)
 }
 
 #[cfg(test)]

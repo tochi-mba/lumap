@@ -105,6 +105,13 @@ pub fn section(
     let before = a.clone();
     ui.checkbox(&mut a.enabled, "Enable assistant");
     ui.checkbox(&mut a.allow_photos, "Allow sending room photos to Claude");
+    ui.label(
+        RichText::new(
+            "Controls whether lab proof-sheet replies include camera images. The Co-Pilot chat drawer does not attach room photos yet.",
+        )
+        .weak()
+        .small(),
+    );
     ui.checkbox(
         &mut a.auto_approve_read_only,
         "Auto-approve read-only Co-Pilot steps",

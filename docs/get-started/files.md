@@ -180,7 +180,8 @@ You never need this file, but it is there: `settings.toml` in `%APPDATA%\lumap` 
   nothing over the file, so the next start reads it again.
 - Each room's saved ambient scene lives in `rooms\<id>\ambient-room.toml` inside the same folder
   (shows without a `room` id use `default`). An older single `ambient-room.toml` is copied once
-  into `rooms\default\ambient-room.toml` and kept beside `settings.toml` as a backup copy.
+  into `rooms\default\ambient-room.toml` and kept beside `settings.toml` as a backup copy. Opening
+  a show never merges another show's pins, followers, surfaces, or ambient scene into it.
 
 ## Safety copies when a folder cannot be written
 

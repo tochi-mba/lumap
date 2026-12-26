@@ -237,3 +237,39 @@ fn a_show_with_the_old_saved_points_opens_and_saves() {
     let again = Editor::open(&new).unwrap();
     assert_eq!(again.project.extra["tool_stage_results"], saved);
 }
+
+#[test]
+fn fine_grid_from_scan_needs_a_scan_and_clears_like_any_tool() {
+    let mut e = with_grid();
+    assert!(!e.enter_tool_stage("left", ToolKind::FineGridFromScan));
+    assert!(
+        e.status.contains("needs a scan"),
+        "expected reason without a scan, got: {}",
+        e.status
+    );
+    assert_eq!(
+        e.tool_up().map(|u| u.kind),
+        Some(GRID),
+        "refusing FineGridFromScan must leave the existing tool up"
+    );
+    assert!(e.exit_tool_stage());
+
+    let scan = crate::scan::leaning_scan("left");
+    assert!(scan.wall.is_some());
+    e.scans.put(scan);
+
+    e.show_mode = true;
+    assert!(!e.enter_tool_stage("left", ToolKind::FineGridFromScan));
+    e.show_mode = false;
+
+    assert!(e.enter_tool_stage("left", ToolKind::FineGridFromScan));
+    assert_eq!(e.tool_up().unwrap().kind, ToolKind::FineGridFromScan);
+    let says = wall_says(&e, &[]);
+    assert_eq!(
+        says.line,
+        "On the wall: Fine grid from the scan, on projector left."
+    );
+    assert_eq!(says.fix, Some(WallFix::TakeOffTool));
+    e.fix_wall(WallFix::TakeOffTool);
+    assert!(!e.tool_stage_active());
+}

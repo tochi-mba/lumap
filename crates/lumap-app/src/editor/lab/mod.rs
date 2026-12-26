@@ -266,6 +266,22 @@ impl LabCore {
         self.core.submit(request)
     }
 
+    #[cfg(test)]
+    pub(crate) fn push_closeup_decoding_for_test(
+        &mut self,
+        projector: &str,
+        rx: Receiver<Result<(crate::editor::scan::ScanData, serde_json::Value), String>>,
+    ) -> Receiver<Reply> {
+        let (pending, reply_rx) = Pending::new(LabRequest::State);
+        let run =
+            closeup::Run::with_decoding_for_test(projector, rx).unwrap_or_else(|e| panic!("{e}"));
+        self.waits.push(Wait::Closeup {
+            pending,
+            run: Box::new(run),
+        });
+        reply_rx
+    }
+
     /// A close-up, projector check or outline check has the wall: its pictures are on a
     /// projector, and another scan, check or pattern would spoil its photos.
     pub(crate) fn checking_the_wall(&self) -> bool {

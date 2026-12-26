@@ -83,6 +83,8 @@ struct AuxDecoder {
     /// The photos of white and black, kept for a scan that turns careful after them.
     white: Option<Gray>,
     black: Option<Gray>,
+    white_noise: Option<Gray>,
+    black_noise: Option<Gray>,
 }
 
 /// Coordinates one Gray-code pattern sequence across Main plus `SecondView` and `AudienceView`
@@ -108,6 +110,8 @@ impl MultiCamCapture {
                 lag_ms: *lag_ms,
                 white: None,
                 black: None,
+                white_noise: None,
+                black_noise: None,
             })
             .collect();
         Self {
@@ -132,10 +136,16 @@ impl MultiCamCapture {
         for d in &mut self.decoders {
             d.dec = Decoder::new(&code, d.dims.0, d.dims.1);
             if let Some(w) = &d.white {
-                d.dec.add(0, w);
+                match &d.white_noise {
+                    Some(n) => d.dec.add_with_noise(0, w, n),
+                    None => d.dec.add(0, w),
+                }
             }
             if let Some(b) = &d.black {
-                d.dec.add(1, b);
+                match &d.black_noise {
+                    Some(n) => d.dec.add_with_noise(1, b, n),
+                    None => d.dec.add(1, b),
+                }
             }
         }
         self.code = code;
@@ -192,6 +202,18 @@ impl MultiCamCapture {
     /// Records pattern index `pattern_idx` for a given `camera_id`, respecting resolution size
     /// updates and omitting patterns finer than `min_stripe_width` if configured.
     pub fn add_frame(&mut self, camera_id: &str, pattern_idx: usize, gray: &Gray) {
+        self.add_frame_with_noise(camera_id, pattern_idx, gray, None);
+    }
+
+    /// Same as [`Self::add_frame`], additionally forwarding a per-pixel noise map to the
+    /// decoder when available.
+    pub fn add_frame_with_noise(
+        &mut self,
+        camera_id: &str,
+        pattern_idx: usize,
+        gray: &Gray,
+        noise: Option<&Gray>,
+    ) {
         let min_w = self.min_stripe_widths.get(camera_id).copied().unwrap_or(1);
         if let Some(PatternFrame::Bit { bit, .. }) = self.code.frames().get(pattern_idx) {
             let width = 1u32.checked_shl(*bit).unwrap_or(u32::MAX);
@@ -206,11 +228,21 @@ impl MultiCamCapture {
                 entry.dims = (gray.width, gray.height);
             }
             match kind {
-                Some(PatternFrame::White) => entry.white = Some(gray.clone()),
-                Some(PatternFrame::Black) => entry.black = Some(gray.clone()),
+                Some(PatternFrame::White) => {
+                    entry.white = Some(gray.clone());
+                    entry.white_noise = noise.cloned();
+                }
+                Some(PatternFrame::Black) => {
+                    entry.black = Some(gray.clone());
+                    entry.black_noise = noise.cloned();
+                }
                 _ => {}
             }
-            entry.dec.add(pattern_idx, gray);
+            if let Some(n) = noise {
+                entry.dec.add_with_noise(pattern_idx, gray, n);
+            } else {
+                entry.dec.add(pattern_idx, gray);
+            }
         }
     }
 
@@ -494,6 +526,7 @@ mod tests {
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         }
     }
 

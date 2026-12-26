@@ -78,6 +78,8 @@ there, is skipped instead of holding up the picture.
 
 ### Vision OSC payloads
 
+The first time a show asks to send Game Mode messages or stream vision to a host and port (including `127.0.0.1`, `localhost` or `[::1]` on this computer), lumap asks a person at this computer before following hands or lights for the game or sending OSC there.
+
 While Game Mode streams vision over UDP (port `9001` by default), lumap sends every tracked hand,
 light spot and zone, and a touch for somebody staying in a zone, in one steady format:
 

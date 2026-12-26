@@ -75,7 +75,11 @@ pub(super) fn put_on(editor: &mut Editor, surfaces: &[String]) {
 }
 
 /// The card.
-pub(super) fn borrow_colour_controls(ui: &mut egui::Ui, editor: &mut Editor) {
+pub(super) fn borrow_colour_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    panel_state: &mut super::super::PanelState,
+) {
     let project = &editor.project;
     if !project
         .sources
@@ -88,6 +92,13 @@ pub(super) fn borrow_colour_controls(ui: &mut egui::Ui, editor: &mut Editor) {
     crate::theme::card_frame().show(ui, |ui| {
         ui.label(RichText::new("Borrow a Colour settings").small().strong());
         ui.label(editor.borrow.words());
+        let main_key = editor.project.camera.main_camera();
+        let ir_active =
+            !main_key.is_empty() && lumap_sources::camera_hub::health::ir_night_vision(&main_key);
+        super::camera_light::night_vision_borrow_colour_notice(ui, ir_active);
+        if ir_active && ui.small_button("Choose another camera").clicked() {
+            panel_state.workspace = super::super::shell::Workspace::Rig;
+        }
         ring_buttons(ui, editor, &state);
         picker(ui, editor);
         kept(ui, &state);

@@ -157,7 +157,15 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     // A disk that fills up has a line of its own below, with how much is left.
     let own_line = view.trouble.is_none() && view.low_space.is_some();
     if let Some(why) = view.warning().filter(|_| !own_line) {
-        ui.label(RichText::new(why).color(crate::theme::WARNING).small());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(why).color(crate::theme::WARNING).small());
+            crate::editor::panels::dialogs::help_topics::why_link_button(
+                ui,
+                why,
+                editor.show_mode,
+                !editor.open_outputs.is_empty(),
+            );
+        });
     }
     super::test_shot::fix(ui, state, view);
     if !details_open {
@@ -167,13 +175,19 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         super::test_shot::section(ui, editor, state, view.blocked.is_some());
     }
     if let Some(free) = view.low_space {
-        ui.colored_label(
-            crate::theme::LIVE,
-            format!(
-                "The disk is filling up: {} left. The recording stops before it is full.",
-                megabytes(free)
-            ),
+        let msg = format!(
+            "The disk is filling up: {} left. The recording stops before it is full.",
+            megabytes(free)
         );
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(crate::theme::LIVE, &msg);
+            crate::editor::panels::dialogs::help_topics::why_link_button(
+                ui,
+                &msg,
+                editor.show_mode,
+                !editor.open_outputs.is_empty(),
+            );
+        });
     }
     policy(ui, state, "Record every show by itself");
     cameras(ui, editor, state, view);

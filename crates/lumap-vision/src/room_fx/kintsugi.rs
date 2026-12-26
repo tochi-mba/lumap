@@ -944,4 +944,44 @@ mod pops_and_whites_tests {
             }
         }
     }
+
+    #[test]
+    #[ignore = "run with --release to measure beat-pour frame time against 8 ms target"]
+    fn beat_pour_frame_time_within_8ms() {
+        let edges = Gray::from_fn(320, 180, |x, y| {
+            let h = (y == 45 || y == 90 || y == 135) && (20..300).contains(&x);
+            let v = (x == 80 || x == 160 || x == 240) && (20..160).contains(&y);
+            if h || v {
+                255
+            } else {
+                0
+            }
+        });
+        let room = fields((320, 180), Some(&edges), None, None, &[]);
+        let mut k = Kintsugi::new(&room, 11);
+        let mut out = Rgba::default();
+        let mut worst_ms = 0.0f64;
+        for i in 0..30 {
+            let beat = Drive {
+                raw_beat: if i % 5 == 0 { 1.0 } else { 0.0 },
+                audio: 1.0,
+                intensity: 1.0,
+                t: f64::from(i) / 30.0,
+                dt: 1.0 / 30.0,
+                ..Drive::default()
+            };
+            let t0 = std::time::Instant::now();
+            k.render(&mut out, &room, &beat);
+            worst_ms = worst_ms.max(t0.elapsed().as_secs_f64() * 1000.0);
+        }
+        eprintln!(
+            "kintsugi beat-pour worst: {worst_ms:.3} ms (dijkstra={})",
+            k.dijkstra_runs
+        );
+        assert_eq!(k.dijkstra_runs, 0, "beat pours must not run Dijkstra");
+        assert!(
+            worst_ms <= 8.0,
+            "beat-pour frame exceeded 8 ms: {worst_ms:.3} ms"
+        );
+    }
 }

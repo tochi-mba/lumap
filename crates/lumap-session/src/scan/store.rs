@@ -743,6 +743,70 @@ impl ScanStore {
             })
             .collect()
     }
+
+    /// Drops the in-memory `camera_preview` from ready scans whose folder matches `folder`
+    /// (both current and un-turned copies), so a deleted `camera.png` does not linger until
+    /// reload.
+    pub fn clear_camera_preview(&mut self, folder: &Path) {
+        for slot in self.slots.values_mut() {
+            if let Slot::Ready(kept) = slot {
+                if kept.now.folder == folder && kept.now.camera_preview.is_some() {
+                    kept.now = Arc::new(without_camera_preview(&kept.now));
+                }
+                if let Some(taken) = kept.taken.as_mut() {
+                    if taken.folder == folder && taken.camera_preview.is_some() {
+                        *taken = Arc::new(without_camera_preview(taken));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Rebuilds `scan` with `camera_preview` cleared so a deleted room photo is released from
+/// memory.
+fn without_camera_preview(scan: &ScanData) -> ScanData {
+    let room = std::sync::OnceLock::new();
+    if let Some(lock) = scan.room.get() {
+        let state = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = room.set(std::sync::Mutex::new(room_model_io::RoomState {
+            model: state.model.clone(),
+            notice: state.notice.clone(),
+        }));
+    }
+    ScanData {
+        projector: scan.projector.clone(),
+        folder: scan.folder.clone(),
+        corr: scan.corr.clone(),
+        map: scan.map.clone(),
+        white: scan.white.clone(),
+        black: scan.black.clone(),
+        photo: scan.photo.clone(),
+        edges: scan.edges.clone(),
+        found: scan.found.clone(),
+        found_first: scan.found_first,
+        found_nothing: scan.found_nothing.clone(),
+        stretch: scan.stretch.clone(),
+        snap: scan.snap.clone(),
+        wall: scan.wall.clone(),
+        relief: scan.relief.clone(),
+        steps: scan.steps.clone(),
+        stats: scan.stats.clone(),
+        sharp: scan.sharp.clone(),
+        light: scan.light.clone(),
+        lit: scan.lit,
+        features: scan.features.clone(),
+        unreached: scan.unreached.clone(),
+        views: scan.views.clone(),
+        camera_preview: None,
+        optics_cache: std::sync::OnceLock::new(),
+        shared_eyes: super::eyes::SharedEyes::default(),
+        merged_cache: std::sync::Mutex::new(None),
+        room3d_job: super::room3d::RoomJob::default(),
+        room,
+    }
 }
 
 #[cfg(test)]

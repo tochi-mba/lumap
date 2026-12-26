@@ -355,3 +355,61 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
         "missing `Clear ambient` button after adding ambient piece"
     );
 }
+
+#[test]
+fn closeup_decoding_runs_off_frame_and_rejects_second_closeup() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let scan = synthetic_scan("left");
+    h.state_mut().editor.scans.put(synthetic_scan("left"));
+    if !h.state().editor.open_outputs.iter().any(|o| o == "left") {
+        h.state_mut().editor.open_outputs.push("left".into());
+    }
+    h.state_mut().lab.plugin_handle().lock().unwrap().person_at = None;
+
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let reply_rx = h.state_mut().lab.push_closeup_decoding_for_test("left", rx);
+
+    // While background decode has not replied, frames tick without blocking and no reply arrives.
+    tick_lab(&mut h);
+    assert!(matches!(reply_rx.try_recv(), Err(TryRecvError::Empty)));
+    assert_eq!(
+        h.state()
+            .panels
+            .lab
+            .progress
+            .as_ref()
+            .map(|p| p.step_label.as_str()),
+        Some("reading close-up...")
+    );
+
+    // A second close-up request while decoding is refused with HTTP 409.
+    let second_rx = h.state_mut().lab.submit(LabRequest::Closeup {
+        projector: "left".into(),
+        area: [10, 10, 100, 100],
+        levels: Some((220, 20)),
+        finest: None,
+        slow: false,
+    });
+    tick_lab(&mut h);
+    assert!(matches!(second_rx.try_recv(), Ok(Reply::Error(409, _))));
+    assert!(matches!(reply_rx.try_recv(), Err(TryRecvError::Empty)));
+
+    // Completing background decode resolves Wait::Closeup with its JSON result.
+    let payload = serde_json::json!({ "ok": true, "read": 42 });
+    tx.send(Ok((scan, payload.clone()))).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        tick_lab(&mut h);
+        match reply_rx.try_recv() {
+            Ok(Reply::Json(got)) => {
+                assert_eq!(got, payload);
+                break;
+            }
+            Ok(other) => panic!("expected JSON reply, got {other:?}"),
+            Err(TryRecvError::Empty) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => panic!("close-up reply did not arrive: {e:?}"),
+        }
+    }
+}

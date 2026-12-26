@@ -797,6 +797,7 @@ mod tests {
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
         let mut e = Editor::new(p, None);
         e.sightings.sync(dir.path());

@@ -36,6 +36,9 @@ pub struct RemoteState {
     /// What is on the wall and why, in the words the app itself shows.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub wall: String,
+    /// One-line note about what *Put last night's show back on the wall* did, while unread.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last_night: String,
     /// The ambient scene, when the show has one.
     #[serde(default)]
     pub ambient: Option<RemoteAmbient>,
@@ -131,6 +134,10 @@ pub struct RemoteState {
     /// True while screens are auto-locked until the owner sits back down at the computer.
     #[serde(default)]
     pub auto_locked: bool,
+    /// Host-only beam dimming status line (`"Dimming on people: on"` or
+    /// `"Dimming on people: camera lost"`). Never sent to scoped roles, and carries no control.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beam_dimming: Option<String>,
     /// Pages and shared windows, for full links ([`super::window_remote`]).
     #[serde(default, skip)]
     pub window: super::window_remote::WindowState,

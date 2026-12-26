@@ -305,6 +305,15 @@ pub struct CompanionConfig {
     /// and nothing changes while a show has the room.
     #[serde(default = "default_true_flag")]
     pub allow_ambient_edits: bool,
+    /// Allow the companion to create new wall pieces, cues, or notes (always asks first).
+    #[serde(default)]
+    pub allow_make_things: bool,
+    /// Allow the companion to answer guests in the room (never lets guests change room settings).
+    #[serde(default)]
+    pub allow_speak_to_guests: bool,
+    /// Persisted *Go away* / *Turn companion off* state so staying hidden survives a restart.
+    #[serde(default)]
+    pub hidden_until_called: bool,
     /// Optional local microphone wake-word & speech-to-text forwarding settings.
     #[serde(default)]
     pub mic: CompanionMicConfig,
@@ -377,6 +386,9 @@ impl Default for CompanionConfig {
             allow_camera_view: false,
             allow_ai_vision_override: true,
             allow_ambient_edits: true,
+            allow_make_things: false,
+            allow_speak_to_guests: false,
+            hidden_until_called: false,
             mic: CompanionMicConfig::default(),
         }
     }

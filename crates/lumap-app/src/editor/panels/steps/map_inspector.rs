@@ -124,11 +124,15 @@ pub fn surface_panel(
 
     ui.add_space(10.0);
     if crate::theme::danger_button(ui, &format!("Delete {id}")).clicked() {
-        editor.selection = Selection::Surface {
-            id: id.to_string(),
-            mask: None,
-        };
-        editor.delete_selection();
+        if lumap_session::scan::map_room::is_cut_child(&editor.project, id) {
+            lumap_session::scan::map_room::delete_child_filling_wall(editor, id);
+        } else {
+            editor.selection = Selection::Surface {
+                id: id.to_string(),
+                mask: None,
+            };
+            editor.delete_selection();
+        }
     }
 }
 

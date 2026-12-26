@@ -12,7 +12,7 @@ Select it first. Most of these are in more than one place:
 
 | To do this | Do this |
 |---|---|
-| Lock it, so that nothing nudges it | `L`, or *Lock* on the bar beside it. The handles go away. The same again unlocks it. |
+| Lock it, so that nothing nudges it | `L`, or *Lock* on the bar beside it. The handles go away, and drags, nudges and menu edits leave it alone until unlocked. The same again unlocks it. |
 | Make a copy | `Ctrl+D`, or *Duplicate* on the bar beside it |
 | Put it in front or behind | *Front*, *Up*, *Down* and *Back* under *Layer order*, or drag its row in the *Layers* list |
 | Turn or mirror it | The *Align* menu: *Flip horizontal*, *Flip vertical* |

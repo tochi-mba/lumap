@@ -389,3 +389,129 @@ fn palette_start_and_settings_help_entries_obey_projector_safety() {
         h.run_steps(2);
     }
 }
+
+#[test]
+fn error_topics_all_resolve_to_valid_troubleshooting_anchors() {
+    let root = repo_root();
+    let nav_raw = std::fs::read_to_string(root.join("docs/nav.json")).unwrap();
+    let nav: NavDoc = serde_json::from_str(&nav_raw).unwrap();
+    let nav_pages: BTreeSet<String> = nav
+        .sections
+        .into_iter()
+        .flat_map(|s| s.pages.into_iter().map(|p| p.file))
+        .collect();
+    let md_ids = md_headings(include_str!(
+        "../../../../docs/reference/troubleshooting.md"
+    ));
+
+    for &(phrase, target) in ERROR_TOPICS {
+        assert_eq!(
+            error_topic(phrase),
+            target,
+            "error_topic({phrase:?}) did not map to its ERROR_TOPICS target"
+        );
+        assert_valid_target(&root, &nav_pages, phrase, target);
+        let (_, frag) = split_target(target);
+        let Some(anchor) = frag else {
+            panic!("ERROR_TOPICS entry {target:?} must include a heading anchor");
+        };
+        assert!(
+            md_ids.contains(anchor),
+            "anchor #{anchor} missing from embedded docs/reference/troubleshooting.md"
+        );
+        let heading = error_heading(target);
+        assert_ne!(
+            heading, "Troubleshooting",
+            "missing error_heading() match arm for {target}"
+        );
+        assert_eq!(
+            heading_slug(heading),
+            anchor,
+            "error_heading({target:?}) = {heading:?} does not match anchor #{anchor}"
+        );
+    }
+    assert_eq!(
+        error_topic("an unknown unexpected message"),
+        TROUBLESHOOTING_TARGET
+    );
+    assert_eq!(error_heading(TROUBLESHOOTING_TARGET), "Troubleshooting");
+}
+
+#[test]
+fn status_bar_why_button_opens_troubleshooting_and_disables_in_show_mode() {
+    use crate::editor::panels::status_bar::{status_bar, StatusBarCtx};
+    use crate::editor::Selection;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    use lumap_core::project::demo_project;
+
+    struct WhyRig {
+        editor: Editor,
+        canvas: crate::editor::canvas::CanvasState,
+        pace: crate::editor::pace::Pace,
+        banner: crate::update::flow::Banner,
+        moved: crate::editor::moved::Watch,
+        actions: crate::editor::panels::Actions,
+    }
+
+    let mut editor = Editor::new(demo_project(), None);
+    editor.open_outputs.push("left".into());
+    let rig = WhyRig {
+        editor,
+        canvas: crate::editor::canvas::CanvasState::default(),
+        pace: crate::editor::pace::Pace::default(),
+        banner: crate::update::flow::Banner::None,
+        moved: crate::editor::moved::Watch::default(),
+        actions: crate::editor::panels::Actions::default(),
+    };
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1280.0, 640.0))
+        .build_ui_state(
+            |ui, r: &mut WhyRig| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                let sctx = StatusBarCtx {
+                    editor: &r.editor,
+                    canvas: &r.canvas,
+                    pace: &r.pace,
+                    now: std::time::Instant::now(),
+                    banner: &r.banner,
+                    moved: &r.moved,
+                    keeping_room: false,
+                    workspace: Workspace::Design,
+                    selection: &Selection::None,
+                    info_hint: None,
+                    cpu: Some("Software rendering active"),
+                };
+                status_bar(ui, &sctx, &mut r.actions);
+                sheet(ui.ctx());
+            },
+            rig,
+        );
+    h.run_steps(2);
+    let why = h.get_by_label("Why? Opens: The show stutters");
+    assert!(!why.accesskit_node().is_disabled());
+    why.click();
+    h.run_steps(2);
+    assert!(is_sheet_open(&h.ctx));
+    assert!(
+        h.query_all_by_label_contains("reference/troubleshooting.html#the-show-stutters")
+            .next()
+            .is_some(),
+        "Why? should open the troubleshooting anchor for The show stutters"
+    );
+    h.get_by_label("Close").click();
+    h.run_steps(2);
+    assert!(!is_sheet_open(&h.ctx));
+
+    h.state_mut().editor.show_mode = true;
+    h.run_steps(2);
+    assert!(
+        h.get_by_label("Why? Opens: The show stutters")
+            .accesskit_node()
+            .is_disabled(),
+        "Why? must be disabled during show_mode"
+    );
+}

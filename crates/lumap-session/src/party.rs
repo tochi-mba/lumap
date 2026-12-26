@@ -235,6 +235,7 @@ mod tests {
             view: CameraView::default(),
             beam_dimming: true,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
         show.camera.views.push(CameraSlot {
             id: "side-plain".into(),
@@ -246,6 +247,7 @@ mod tests {
             view: CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
         let room = room_of(&show, Path::new(".")).unwrap();
         assert_eq!(room.camera.views.len(), 1);

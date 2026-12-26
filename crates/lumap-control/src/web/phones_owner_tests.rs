@@ -145,7 +145,7 @@ fn the_live_resolver_reads_every_place_a_token_can_ride() {
     let guest = auth.token_for(RemoteRole::Guest);
     let now = unix_secs();
     let resolve = |name: &str, value: &str, url: &str| {
-        batch7_routes::resolve_caller(
+        caller::resolve_caller(
             &auth,
             &store,
             &[(name.to_string(), value.to_string())],

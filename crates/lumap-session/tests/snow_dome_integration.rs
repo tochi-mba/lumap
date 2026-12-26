@@ -203,3 +203,157 @@ fn a_press_a_rule_and_a_hand_shake_it_too_and_a_press_is_no_undo_step() {
     assert!(stage.editor.undo());
     assert!(read_snow_dome(&stage.editor.project, &dome).is_none());
 }
+
+fn mean_light(f: &Frame) -> f64 {
+    let sum: f64 = f
+        .rgba
+        .chunks_exact(4)
+        .map(|p| f64::from(p[0].max(p[1]).max(p[2])) * f64::from(p[3]) / 65_025.0)
+        .sum();
+    sum / f64::from(f.width * f.height)
+}
+
+fn mean_rgb_diff(a: &Frame, b: &Frame) -> f64 {
+    assert_eq!(a.rgba.len(), b.rgba.len());
+    let sum: f64 = a
+        .rgba
+        .chunks_exact(4)
+        .zip(b.rgba.chunks_exact(4))
+        .map(|(p, q)| {
+            let dr = (i32::from(p[0]) - i32::from(q[0])).abs();
+            let dg = (i32::from(p[1]) - i32::from(q[1])).abs();
+            let db = (i32::from(p[2]) - i32::from(q[2])).abs();
+            let da = (i32::from(p[3]) - i32::from(q[3])).abs();
+            f64::from(dr + dg + db + da) / (4.0 * 255.0)
+        })
+        .sum();
+    sum / f64::from(a.width * a.height)
+}
+
+fn full_white_pixels(f: &Frame) -> usize {
+    f.rgba
+        .chunks_exact(4)
+        .filter(|p| p[0] >= 250 && p[1] >= 250 && p[2] >= 250 && p[3] >= 250)
+        .count()
+}
+
+fn green_minus_blue(f: &Frame) -> f64 {
+    let sum: f64 = f
+        .rgba
+        .chunks_exact(4)
+        .map(|p| (f64::from(p[1]) - f64::from(p[2])) * f64::from(p[3]) / 65_025.0)
+        .sum();
+    sum / f64::from(f.width * f.height)
+}
+
+#[test]
+fn the_1630_turnover_crossfades_gradually_with_no_white_out_spike() {
+    // Two identical domes starting at 16:24 (Petals) before the very first run.
+    let mut switched = Stage::new();
+    switched.editor.preview_hour = Some(16.4);
+    let mut control = Stage::new();
+    control.editor.preview_hour = Some(16.4);
+
+    let before = switched.run(30);
+    let control_before = control.run(30);
+    assert_eq!(
+        before.rgba, control_before.rgba,
+        "identical seed and hour start identically"
+    );
+    let baseline = mean_light(&before);
+    assert!(baseline > 0.0005, "dome should be visible before 16:30");
+
+    // Cross 16:30 into golden hour (16:36 -> Gold) on `switched` only.
+    switched.editor.preview_hour = Some(16.6);
+    let first = switched.run(1);
+    let control_first = control.run(1);
+    let total_pixels = (first.width * first.height) as usize;
+    let first_vs_control = mean_rgb_diff(&first, &control_first);
+    assert!(
+        first_vs_control <= 1e-4,
+        "16:30 turnover jumped on the first frame: first_vs_control={first_vs_control}"
+    );
+
+    let mut max_light = baseline.max(mean_light(&first));
+    let mut max_light_jump = (mean_light(&first) - baseline).abs();
+    let mut max_white = full_white_pixels(&before).max(full_white_pixels(&first));
+    let start_warmth = green_minus_blue(&first) - green_minus_blue(&control_first);
+
+    // Check the first 0.5 s at 30 fps: flakes have not snapped over yet.
+    let mut prev_light = mean_light(&first);
+    let mut prev = first;
+    for _ in 0..14 {
+        let frame = switched.run(1);
+        let ctrl = control.run(1);
+        let l = mean_light(&frame);
+        max_light = max_light.max(l);
+        max_light_jump = max_light_jump.max((l - prev_light).abs());
+        max_white = max_white.max(full_white_pixels(&frame));
+        prev_light = l;
+        prev = frame;
+        let _ = ctrl;
+    }
+    let early_diff = mean_rgb_diff(&prev, control.editor.sources.frame(&control.dome).unwrap());
+    assert!(
+        early_diff <= 0.002,
+        "16:30 turnover should barely begin in the first 0.5 s: early_diff={early_diff}"
+    );
+
+    // Advance through the full 45 s hourly turnover in exact 0.15 s steps (below the 0.2 s clamp).
+    let mut mid_warmth = None;
+    let mut elapsed = 0.5;
+    while elapsed < 50.0 {
+        let dt = 0.15;
+        switched.rt.sync(&mut switched.editor, None);
+        switched.t += dt;
+        switched.editor.sources.poll_at(switched.t);
+        let frame = Arc::clone(switched.editor.sources.frame(&switched.dome).unwrap());
+
+        control.rt.sync(&mut control.editor, None);
+        control.t += dt;
+        control.editor.sources.poll_at(control.t);
+        let ctrl = Arc::clone(control.editor.sources.frame(&control.dome).unwrap());
+        elapsed += dt;
+
+        let l = mean_light(&frame);
+        max_light = max_light.max(l);
+        max_light_jump = max_light_jump.max((l - prev_light).abs());
+        max_white = max_white.max(full_white_pixels(&frame));
+        if mid_warmth.is_none() && elapsed >= 23.0 {
+            mid_warmth = Some(green_minus_blue(&frame) - green_minus_blue(&ctrl));
+        }
+        prev_light = l;
+        prev = frame;
+    }
+
+    let ctrl_end = Arc::clone(control.editor.sources.frame(&control.dome).unwrap());
+    let mid_warmth = mid_warmth.unwrap();
+    let end_warmth = green_minus_blue(&prev) - green_minus_blue(&ctrl_end);
+    let total_diff = mean_rgb_diff(&prev, &ctrl_end);
+
+    assert!(total_diff > 0.0, "dome should change after crossing 16:30");
+    assert!(
+        end_warmth > start_warmth + 0.0005,
+        "dome should shift warmer from petals to gold: start={start_warmth} mid={mid_warmth} end={end_warmth}"
+    );
+    assert!(
+        mid_warmth > start_warmth && mid_warmth < end_warmth,
+        "16:30 turnover should crossfade gradually across the 45 s window: start={start_warmth} mid={mid_warmth} end={end_warmth}"
+    );
+    assert!(
+        max_light <= 0.10,
+        "mean brightness spiked during 16:30 turnover: max_light={max_light} baseline={baseline}"
+    );
+    assert!(
+        max_light <= baseline * 3.0 + 0.02,
+        "relative white-out spike during 16:30 turnover: max_light={max_light} baseline={baseline}"
+    );
+    assert!(
+        max_light_jump <= 0.01,
+        "single frame brightness jumped during 16:30 turnover: max_light_jump={max_light_jump}"
+    );
+    assert!(
+        max_white * 100 < total_pixels,
+        "too many full-white pixels during 16:30 turnover: {max_white} of {total_pixels}"
+    );
+}

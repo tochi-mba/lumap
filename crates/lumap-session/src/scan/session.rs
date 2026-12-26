@@ -75,6 +75,11 @@ const CAMERA_START: Duration = Duration::from_secs(20);
 const CAMERA_SLOW: Duration = Duration::from_secs(45);
 /// Stripes a drift check uses per axis.
 const DRIFT_BITS: u32 = 4;
+/// Progress line shown during the half-lit auto-exposure settle lead-in.
+pub const SETTLING_LINE: &str = "Letting the camera settle";
+/// Note attached to scan details when camera brightness never settled before white/black.
+pub const BRIGHTNESS_UNSTABLE_NOTE: &str =
+    "The camera kept changing its brightness. Edges may be less exact.";
 /// A camera that moved more than this (see `realign::camera_moved`) needs a new scan.
 pub const CAMERA_MOVED: f64 = 0.25;
 
@@ -206,6 +211,16 @@ pub struct ScanSession {
     still: u32,
     /// When the black before this projector's white went up.
     led: Option<Instant>,
+    /// When the half-lit settle pattern went up after the black lead-in.
+    half_settle_started: Option<Instant>,
+    /// Brightness anchor (0..=255) for the half-lit settle stability check.
+    half_settle_anchor: Option<f64>,
+    /// Since when the half-lit picture has stayed within 2% of `half_settle_anchor`.
+    half_settle_stable_since: Option<Instant>,
+    /// True once the half-lit settle phase finished (settled or timed out) for this projector.
+    half_settle_done: bool,
+    /// True if the camera kept changing brightness through the whole settle window.
+    half_settle_unstable: bool,
     /// The camera did not show the last white: black stays up until it shows the light go out.
     lead_sure: bool,
     /// Fresh white→black visibility proofs attempted for the current projector.
@@ -272,6 +287,8 @@ pub struct ScanSession {
     workers: Vec<Receiver<WorkerResult>>,
     purpose: Purpose,
     scans: Vec<ScanData>,
+    kept_on_stop: Vec<String>,
+    left_on_stop: Vec<String>,
     rematches: Option<Vec<super::rematch::RematchPlan>>,
     /// Whether the new scans are being compared with the show's (see `compare`).
     comparing: compare::Comparing,
@@ -294,6 +311,43 @@ pub struct ScanSession {
     /// The main camera's photo of the pattern up, held while an extra camera that runs further
     /// behind still waits for its own.
     held: Option<(PatternFrame, Gray)>,
+    /// Three-state colour-tag learner/tracker for the main camera (`patterns-that-say-their-number`).
+    tag_tracker: super::tag::TagTracker,
+    /// Measured steady beat for this projector (`scan-at-a-steady-beat`), once 5 patterns finish.
+    steady_beat: Option<Duration>,
+    /// True when the camera's video was too uneven for steady-beat mode.
+    stream_fallback: bool,
+}
+
+/// Resolves target projector tuples `(id, width, height)` and the initial session phase.
+fn extra_cams_of(editor: &Editor) -> super::extra_cams::ExtraCams {
+    super::extra_cams::ExtraCams::new(
+        editor
+            .project
+            .camera
+            .view_cameras()
+            .into_iter()
+            .cloned()
+            .collect(),
+    )
+}
+
+fn target_projectors(editor: &Editor, ids: &[String]) -> (Vec<(String, u32, u32)>, Phase) {
+    let list: Vec<(String, u32, u32)> = ids
+        .iter()
+        .filter_map(|id| {
+            editor
+                .project
+                .output(id)
+                .map(|o| (o.id.clone(), o.width, o.height))
+        })
+        .collect();
+    let phase = if list.is_empty() {
+        Phase::Failed("There is no projector to scan.".into())
+    } else {
+        Phase::Showing
+    };
+    (list, phase)
 }
 
 impl ScanSession {
@@ -306,20 +360,7 @@ impl ScanSession {
         root: PathBuf,
         now: Instant,
     ) -> Self {
-        let projectors = projectors
-            .iter()
-            .filter_map(|id| {
-                editor
-                    .project
-                    .output(id)
-                    .map(|o| (o.id.clone(), o.width, o.height))
-            })
-            .collect::<Vec<_>>();
-        let phase = if projectors.is_empty() {
-            Phase::Failed("There is no projector to scan.".into())
-        } else {
-            Phase::Showing
-        };
+        let (projectors, phase) = target_projectors(editor, projectors);
         Self {
             kind,
             camera: camera.to_string(),
@@ -344,6 +385,11 @@ impl ScanSession {
             lags: Vec::new(),
             still: 0,
             led: None,
+            half_settle_started: None,
+            half_settle_anchor: None,
+            half_settle_stable_since: None,
+            half_settle_done: false,
+            half_settle_unstable: false,
             lead_sure: false,
             visibility_retries: 0,
             live_since: None,
@@ -378,6 +424,8 @@ impl ScanSession {
             workers: Vec::new(),
             purpose: Purpose::Room,
             scans: Vec::new(),
+            kept_on_stop: Vec::new(),
+            left_on_stop: Vec::new(),
             rematches: None,
             comparing: compare::Comparing::No,
             reviewed: false,
@@ -388,17 +436,52 @@ impl ScanSession {
             phase,
             root,
             staged: Vec::new(),
-            extras: super::extra_cams::ExtraCams::new(
-                editor
-                    .project
-                    .camera
-                    .view_cameras()
-                    .into_iter()
-                    .cloned()
-                    .collect(),
-            ),
+            extras: extra_cams_of(editor),
             multicam: None,
             held: None,
+            tag_tracker: super::tag::TagTracker::new(camera),
+            steady_beat: None,
+            stream_fallback: false,
+        }
+    }
+
+    /// Patterns taken on the clock after colour-tag fallback for the main camera.
+    #[must_use]
+    pub const fn tag_on_clock_count(&self) -> u32 {
+        self.tag_tracker.on_clock_count()
+    }
+
+    /// True when the main camera fell back from colour marks to `Detail` and the clock.
+    #[must_use]
+    pub const fn tag_is_fallback(&self) -> bool {
+        self.tag_tracker.is_fallback()
+    }
+
+    /// Measured steady-beat interval for this projector, if the camera is steady enough.
+    #[must_use]
+    pub const fn steady_beat(&self) -> Option<Duration> {
+        self.steady_beat
+    }
+
+    /// True when this camera fell back from steady-beat mode to waiting per pattern.
+    #[must_use]
+    pub const fn stream_fallback(&self) -> bool {
+        self.stream_fallback
+    }
+
+    /// Evaluates steady-beat eligibility from the lag spread measured over the first 5 patterns.
+    pub(super) fn evaluate_steady_beat(&mut self, frame_rate_hz: f64) {
+        if self.steady_beat.is_some() || self.stream_fallback || self.lags.len() < 3 {
+            return;
+        }
+        let min_lag = self.lags.iter().copied().min().unwrap_or(Duration::ZERO);
+        let max_lag = self.lags.iter().copied().max().unwrap_or(Duration::ZERO);
+        let spread = max_lag.saturating_sub(min_lag);
+        if let Some(beat) = super::stream::choose_beat(frame_rate_hz, spread) {
+            self.steady_beat = Some(beat);
+        } else {
+            self.stream_fallback = true;
+            log::info!(target: "lumap::scan", "{}: {}", self.camera, super::stream::FALLBACK_NOTE);
         }
     }
 
@@ -489,10 +572,46 @@ impl ScanSession {
         self.phase = Phase::Adjust(advice);
     }
 
+    /// Forces the scan into `Phase::Adjust` with a specific [`Framing`], for headless UI tests.
+    #[doc(hidden)]
+    pub fn set_framing_for_test(&mut self, framing: lumap_vision::framing::Framing) {
+        let advice = framing
+            .problems
+            .iter()
+            .filter(|p| p.pauses())
+            .map(lumap_vision::framing::Problem::advice)
+            .collect();
+        self.framing = Some(framing);
+        self.phase = Phase::Adjust(advice);
+    }
+
     /// Forces the scan into `Phase::Done` for headless UI tests of the results.
     #[doc(hidden)]
     pub fn set_done_for_test(&mut self) {
         self.phase = Phase::Done;
+    }
+
+    /// Forces the scan into `Phase::Decoding` for headless UI tests of stopping while decoding.
+    #[doc(hidden)]
+    pub fn set_decoding_for_test(&mut self) {
+        self.phase = Phase::Decoding;
+    }
+
+    /// Forces the scan into `Phase::Failed(why)` for headless UI tests of failure recovery.
+    #[doc(hidden)]
+    pub fn set_failed_for_test(&mut self, why: impl Into<String>) {
+        self.phase = Phase::Failed(why.into());
+    }
+
+    /// Stages one finished projector scan while the session keeps running, for headless tests
+    /// of stopping a multi-projector scan mid-way.
+    #[doc(hidden)]
+    pub fn add_finished_for_test(&mut self, mut scan: ScanData) -> Result<(), String> {
+        scan.folder = super::folders::staging(&self.root.join(&scan.projector));
+        scan.save(&scan.camera_photo())?;
+        self.staged.push(scan.folder.clone());
+        self.scans.push(scan);
+        Ok(())
     }
 
     /// Lands `scan` as this session's finished new scan, written beside the show's own as a
@@ -507,14 +626,62 @@ impl ScanSession {
         Ok(())
     }
 
-    /// Scans with the camera as it is, problems and all.
+    /// Sets finished drift reports for headless UI tests of the drift results sheet.
+    #[doc(hidden)]
+    pub fn set_drifts_for_test(&mut self, drifts: Vec<DriftReport>) {
+        self.drifts = drifts;
+        self.phase = Phase::Done;
+    }
+
+    /// Scans with the camera as it is, problems and all. Refuses when the camera sees none of
+    /// the projector's light (`Problem::Blind`) so it cannot silently loop back to aiming.
     pub fn accept(&mut self) {
-        if matches!(self.phase, Phase::Adjust(_)) {
-            self.accept_framing = true;
-            self.phase = Phase::Showing;
-            self.shown = false;
-            self.led = None;
+        if !matches!(self.phase, Phase::Adjust(_)) {
+            return;
         }
+        let blind = self.framing.as_ref().is_some_and(|f| {
+            f.problems
+                .iter()
+                .any(lumap_vision::framing::Problem::is_blocking)
+        });
+        if blind {
+            self.accept_framing = false;
+            return;
+        }
+        self.accept_framing = true;
+        self.phase = Phase::Showing;
+        self.shown = false;
+        self.led = None;
+        self.half_settle_started = None;
+        self.half_settle_anchor = None;
+        self.half_settle_stable_since = None;
+        self.half_settle_done = false;
+        self.half_settle_unstable = false;
+    }
+
+    /// True while the half-lit settle pattern is up letting camera auto-exposure settle.
+    #[must_use]
+    pub fn settling_camera(&self) -> bool {
+        self.phase == Phase::Showing && self.half_settle_started.is_some() && !self.half_settle_done
+    }
+
+    /// Progress line while waiting for camera auto-exposure to settle before stripes start.
+    #[must_use]
+    pub fn settle_line(&self) -> Option<&'static str> {
+        self.settling_camera().then_some(SETTLING_LINE)
+    }
+
+    /// True if camera brightness failed to hold within 2% during the half-lit settle lead-in.
+    #[must_use]
+    pub fn brightness_unstable(&self) -> bool {
+        self.half_settle_unstable
+    }
+
+    /// Plain-English note when camera brightness kept shifting during settle lead-in.
+    #[must_use]
+    pub fn settle_note(&self) -> Option<&'static str> {
+        self.half_settle_unstable
+            .then_some(BRIGHTNESS_UNSTABLE_NOTE)
     }
 
     /// Projectors that could not be scanned, and why (the others still were).
@@ -568,16 +735,37 @@ impl ScanSession {
         self.camera_problem.as_deref()
     }
 
-    /// Stops it, putting the projectors back the way they were.
+    /// Projectors whose finished scans were kept when a multi-projector scan was stopped.
+    #[must_use]
+    pub fn kept_on_stop(&self) -> &[String] {
+        &self.kept_on_stop
+    }
+
+    /// Projectors still unscanned when a multi-projector scan was stopped.
+    #[must_use]
+    pub fn left_on_stop(&self) -> &[String] {
+        &self.left_on_stop
+    }
+
+    /// Stops it, putting the projectors back the way they were. A full room scan with finished
+    /// projectors keeps those finished scans instead of deleting them.
     pub fn cancel(&mut self, editor: &mut Editor) {
         if self.comparing() {
             self.reject();
             return;
         }
         if !self.finished() {
+            if self.purpose == Purpose::Room
+                && self.kind == Kind::Full
+                && !self.scans.is_empty()
+                && self.not_for(editor).is_none()
+            {
+                self.keep_finished_on_stop(editor);
+            } else {
+                self.discard_staged();
+            }
             self.phase = Phase::Cancelled;
-        }
-        if self.phase == Phase::Cancelled {
+        } else if self.phase == Phase::Cancelled {
             self.discard_staged();
         }
         self.restore(editor);

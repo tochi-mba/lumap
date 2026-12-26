@@ -169,3 +169,68 @@ fn light_bridge_tile_description_matches_canonical_terms_list() {
         Some(expected)
     );
 }
+
+#[test]
+fn cues_remember_each_lamp_and_storyboard_shows_the_count() {
+    use lumap_core::game::ControllerRole;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Perform");
+    click(&mut h, "Storyboard");
+
+    // No lamps: cue card hides the badge.
+    h.state_mut().panels.cue_name = "Empty".into();
+    h.state_mut().panels.cue_fade = 0.0;
+    settle(&mut h);
+    click(&mut h, "Keep this look as a new cue");
+    assert!(h.query_by_label("Also keeps 1 lamp").is_none());
+    assert!(h.query_by_label("Also keeps 0 lamps").is_none());
+
+    // One lamp set to blue: cue stores it and shows singular label.
+    {
+        let p = &mut h.state_mut().editor.project;
+        p.game
+            .set_pad_role("lamp-1", ControllerRole::RoomLamp, None);
+        p.game.lamp_mut("lamp-1").rgb = Some([0, 0, 255]);
+        p.game.lamp_mut("lamp-1").brightness = 80;
+    }
+    h.state_mut().panels.cue_name = "Blue".into();
+    h.state_mut().panels.cue_fade = 0.0;
+    settle(&mut h);
+    click(&mut h, "Keep this look as a new cue");
+    assert!(h.query_by_label("Also keeps 1 lamp").is_some());
+    assert!(h.query_by_label("Also keeps 2 lamps").is_none());
+
+    // Second lamp added: next cue stores both and shows plural label.
+    {
+        let p = &mut h.state_mut().editor.project;
+        p.game
+            .set_pad_role("lamp-2", ControllerRole::RoomLamp, None);
+        p.game.lamp_mut("lamp-2").rgb = Some([0, 255, 0]);
+    }
+    h.state_mut().panels.cue_name = "Two".into();
+    h.state_mut().panels.cue_fade = 0.0;
+    settle(&mut h);
+    click(&mut h, "Keep this look as a new cue");
+    assert!(h.query_by_label("Also keeps 1 lamp").is_some());
+    assert!(h.query_by_label("Also keeps 2 lamps").is_some());
+
+    // Change lamp 1 and lamp 2, GO back to Blue: lamp 1 returns, lamp 2 is left alone.
+    {
+        let p = &mut h.state_mut().editor.project;
+        p.game.lamp_mut("lamp-1").rgb = Some([255, 0, 0]);
+        p.game.lamp_mut("lamp-1").brightness = 30;
+        p.game.lamp_mut("lamp-2").rgb = Some([255, 255, 0]);
+    }
+    settle(&mut h);
+    click(&mut h, "GO Blue");
+    assert_eq!(
+        h.state().editor.project.game.lamps[0].rgb,
+        Some([0, 0, 255])
+    );
+    assert_eq!(h.state().editor.project.game.lamps[0].brightness, 80);
+    assert_eq!(
+        h.state().editor.project.game.lamps[1].rgb,
+        Some([255, 255, 0])
+    );
+}

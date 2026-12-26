@@ -214,7 +214,7 @@ fn a_half_copied_photo_is_refused_and_one_with_more_after_its_end_opens() {
             Ok(_) => false,
             Err(e) => {
                 let why = e.to_string();
-                assert!(why.contains(files::HALF_COPIED), "{why}");
+                assert!(why.contains(HALF_COPIED), "{why}");
                 true
             }
         }

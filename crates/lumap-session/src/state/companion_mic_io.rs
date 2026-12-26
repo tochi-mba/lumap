@@ -27,9 +27,16 @@ const DEFAULT_STALL_TIMEOUT: Duration = Duration::from_secs(2);
 const RETRY_COOLDOWN: Duration = Duration::from_secs(3);
 /// Minimum interval between rate-limited queue-full warnings in the log.
 const DROP_WARN_INTERVAL: Duration = Duration::from_secs(5);
+/// Wait before showing "Closing the microphone..." so a fast close never flickers.
+pub(super) const CLOSING_GRACE: Duration = Duration::from_millis(500);
+/// Shown in place of "muted" while an ended helper process is not yet known to be gone.
+pub const CLOSING_MIC_MESSAGE: &str = "Closing the microphone...";
 /// Calm plain-English notice emitted when the microphone helper stops accepting control lines.
 pub(super) const MIC_STOPPED_MESSAGE: &str =
     "The microphone stopped listening. Turn it on again in Companion settings.";
+
+/// Shared state tracking a helper child currently being reaped on a background thread.
+pub(super) type ClosingState = Arc<Mutex<Option<(Instant, Arc<AtomicBool>)>>>;
 
 fn lock_unpoisoned<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -175,8 +182,14 @@ impl StdinWriter {
     }
 }
 
-fn reap_child_async(mut child: Child, kill: bool, running: Arc<AtomicBool>) {
+fn reap_child_async(
+    mut child: Child,
+    kill: bool,
+    running: Arc<AtomicBool>,
+    closing: Option<Arc<AtomicBool>>,
+) {
     let fallback_running = Arc::clone(&running);
+    let fallback_closing = closing.clone();
     let spawned = std::thread::Builder::new()
         .name("lumap-ears-reaper".into())
         .spawn(move || {
@@ -185,10 +198,16 @@ fn reap_child_async(mut child: Child, kill: bool, running: Arc<AtomicBool>) {
             }
             let _ = child.wait();
             running.store(false, Ordering::Release);
+            if let Some(c) = closing {
+                c.store(false, Ordering::Release);
+            }
         });
     if spawned.is_err() {
         // Never block the frame thread waiting on a child process.
         fallback_running.store(false, Ordering::Release);
+        if let Some(c) = fallback_closing {
+            c.store(false, Ordering::Release);
+        }
     }
 }
 
@@ -201,12 +220,19 @@ pub struct SystemMicStt {
     last_sent_ctrl: Option<EarControl>,
     retry_after: Option<Instant>,
     running: Arc<AtomicBool>,
+    closing: ClosingState,
     stall_timeout: Duration,
     ptt_active: bool,
 }
 
 impl Default for SystemMicStt {
     fn default() -> Self {
+        Self::with_closing(Arc::default())
+    }
+}
+
+impl SystemMicStt {
+    pub(super) fn with_closing(closing: ClosingState) -> Self {
         Self {
             child: None,
             stdin: None,
@@ -215,13 +241,27 @@ impl Default for SystemMicStt {
             last_sent_ctrl: None,
             retry_after: None,
             running: Arc::new(AtomicBool::new(false)),
+            closing,
             stall_timeout: DEFAULT_STALL_TIMEOUT,
             ptt_active: false,
         }
     }
-}
 
-impl SystemMicStt {
+    /// True once an ended helper has not finished exiting after [`CLOSING_GRACE`].
+    #[must_use]
+    pub fn is_closing_slowly(&self) -> bool {
+        let mut guard = lock_unpoisoned(&self.closing);
+        match guard.as_ref() {
+            Some((since, alive)) if alive.load(Ordering::Acquire) => {
+                since.elapsed() >= CLOSING_GRACE
+            }
+            Some(_) => {
+                *guard = None;
+                false
+            }
+            None => false,
+        }
+    }
     fn resolve_command(models_dir: Option<&Path>) -> Option<(String, Vec<String>)> {
         if let Ok(raw) = std::env::var("LUMAP_STT_CMD") {
             let parts = split_command_line(&raw);
@@ -268,7 +308,9 @@ impl SystemMicStt {
         let running = Arc::clone(&self.running);
         running.store(false, Ordering::Release);
         if let Some(child) = self.child.take() {
-            reap_child_async(child, force, running);
+            let alive = Arc::new(AtomicBool::new(true));
+            *lock_unpoisoned(&self.closing) = Some((Instant::now(), Arc::clone(&alive)));
+            reap_child_async(child, force, running, Some(alive));
         }
         if stalled || (!force && dead) {
             self.retry_after = Some(Instant::now() + RETRY_COOLDOWN);
@@ -578,5 +620,37 @@ mod tests {
             ed.ears_snapshot().error.as_deref(),
             Some(MIC_STOPPED_MESSAGE)
         );
+    }
+
+    #[test]
+    fn lingering_helper_reports_closing_after_grace_before_20s() {
+        let alive = Arc::new(AtomicBool::new(true));
+        let closing: ClosingState =
+            Arc::new(Mutex::new(Some((Instant::now(), Arc::clone(&alive)))));
+        let stt = SystemMicStt::with_closing(Arc::clone(&closing));
+        // Before 500 ms grace: silent (no flicker on a fast close).
+        assert!(!stt.is_closing_slowly());
+
+        // Past 500 ms grace (well under 20 s) while helper has not exited: reported closing.
+        *lock_unpoisoned(&closing) = Some((
+            Instant::now() - Duration::from_millis(600),
+            Arc::clone(&alive),
+        ));
+        assert!(stt.is_closing_slowly());
+
+        let mut ed = Editor::new(demo_project(), None);
+        ed.project.companion.enabled = true;
+        ed.project.companion.mic.enabled = true;
+        ed.project.companion.mic.muted = true;
+        let mut hub = CompanionMicHub::default();
+        hub.sys_closing = Arc::clone(&closing);
+        hub.set_bridge(Box::new(stt));
+        let _ = ed.poll_companion_mic(&mut hub);
+        assert!(ed.ears_mic_closing());
+
+        // Once the reaper confirms exit, the closing notice clears immediately.
+        alive.store(false, Ordering::Release);
+        let _ = ed.poll_companion_mic(&mut hub);
+        assert!(!ed.ears_mic_closing());
     }
 }

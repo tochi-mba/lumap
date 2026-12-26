@@ -167,5 +167,32 @@ fn the_inspector_says_what_the_wall_does_not() {
     assert!(h
         .query_by_label("Type a note, or send one from the phone remote.")
         .is_none());
-    h.get_by_label_contains("so the wall leaves them out: U+4F60.");
+    h.get_by_label_contains(
+        "The wall cannot draw these letters: U+4F60. They are left out. Pick another font or change the words.",
+    );
+}
+
+#[test]
+fn weather_and_todo_inspector_show_honest_empty_and_count_lines() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let mut wx = WidgetConfig::preset(WidgetKind::WeatherLocal);
+    wx.allow_internet = false;
+    let wx_id = h.state_mut().editor.add_source(SourceKind::Widget(wx));
+    h.state_mut().editor.selection = Selection::Source(wx_id);
+    settle(&mut h);
+    h.get_by_label("No weather yet. Tick Allow internet fetch, or type today's weather below.");
+
+    let mut todo = WidgetConfig::preset(WidgetKind::TodoList);
+    todo.text = (1..=6)
+        .map(|i| format!("[x] Done {i}"))
+        .chain((1..=34).map(|i| format!("[ ] Open {i}")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let todo_id = h.state_mut().editor.add_source(SourceKind::Widget(todo));
+    h.state_mut().editor.selection = Selection::Source(todo_id);
+    settle(&mut h);
+    h.get_by_label("Showing 6 of 40: 34 still to do.");
 }

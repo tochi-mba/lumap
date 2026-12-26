@@ -522,6 +522,7 @@ fn two_cameras(
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     let mut app = app(editor);
     let rig = Arc::new(FakeRig::new(vec![
@@ -645,6 +646,7 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     // Its address came with the show, and this computer has said nothing of it.
     let computer = dir.path().join("computer");

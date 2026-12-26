@@ -17,6 +17,28 @@ walls, incremental event polling (`/api/companion/events`), granular simulated-w
 masked AI vision feeds (*Leave out blurry/shadowed/unmapped zones*, per-surface allow/block
 policies, camera privacy guard, and live *Preview what your AI sees*) (see [the Companion guide](../developers/companion.md)).
 
+## Meet your companion (guided setup)
+
+Open **Meet your companion** (under **More** > **Connect AI (MCP & SDK)** > **Developers**) for an
+optional six-step setup you can re-enter anytime to redo any step:
+
+1. **Pick a friend:** Choose a character tile (face, name, and sample line) and press **Say hello**
+   to put it on the wall with no key at all. It works offline right away and says honestly: *"I can
+   chat properly once I have a brain."*
+2. **What may it do:** Plain switches (*Talk to me*, *Look through the camera*, *Change the room's
+   light*, *Make things*, *Speak to guests*), every one starting off until you turn it on, with a
+   note beside each saying what leaves this computer.
+3. **How it behaves:** Chattiness, quiet hours, evening bedtime schedule, and the name it answers to.
+4. **Its brain:** Optional built-in Claude key, a model on this computer, or your own assistant.
+5. **Its looks:** Keep the drawn face, upload your own picture, or pick a sprite sheet or separate
+   layers.
+6. **For developers:** The local API and MCP server switch, access profiles, endpoint copy buttons,
+   and the generated SDK kit. Technical terms (`API`, `MCP`, `endpoint`, `profile`) appear only on
+   this last step.
+
+Press **Turn companion off** from the wizard anytime to turn it off in one press. Turning it off
+saves `enabled = false` with the show.
+
 ## Set it up
 
 1. In the Interactive workspace, open *AI Companion* and tick *Enable AI Companion*.

@@ -12,9 +12,10 @@
 //! Located controllers draw the lanterns: each leans toward every one of them, the harder the
 //! nearer it is, and one whose trigger is pulled pushes the lanterns near it the hardest.
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    finish, finish_glowing, hash01, lit_map, mix, noise, occluders, soften, v2, Due, Moments,
+    finish, finish_glowing_faded, hash01, lit_map, mix, noise, occluders, soften, v2, Due, Moments,
     Pulls, Sun, Wonder,
 };
 use super::Lamps;
@@ -112,6 +113,7 @@ pub struct Lanterns {
     gust: Option<f32>,
     due: Due,
     bloom: Bloom,
+    fade: FadeEnvelope,
     moments: Moments,
     pulls: Pulls,
     seed: u32,
@@ -190,6 +192,7 @@ impl Lanterns {
             gust: None,
             due: Due::new(seed, 5.0, 14.0, 26.0),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             moments: Moments::default(),
             pulls: Pulls::default(),
             seed,
@@ -374,7 +377,9 @@ impl Wonder for Lanterns {
             finish(out, fields, drive);
             return;
         }
-        self.swing(drive, drive.step());
+        let dt = drive.step();
+        self.fade.step(dt, true);
+        self.swing(drive, dt);
         let t = drive.clock() as f32;
         let mut flicker = [1.0f32; MOST];
         for (k, bright) in flicker.iter_mut().enumerate() {
@@ -384,7 +389,7 @@ impl Wonder for Lanterns {
         self.shine(flicker, drive.rgb());
         self.draw_light(out, fields, drive.strength());
         self.draw_lanterns(out, drive.rgb(), drive.strength(), flicker);
-        finish_glowing(out, fields, drive, &mut self.bloom, 1.0);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 1.0, &self.fade);
     }
 }
 

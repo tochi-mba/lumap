@@ -28,12 +28,28 @@ pub(super) fn somebody_used(i: &egui::InputState) -> bool {
     })
 }
 
+/// A real pointer move, click, touch, key press or wheel event this frame: somebody is at the
+/// window controls. Synthetic repaints and programmatic actions produce none of these.
+pub(super) fn pointer_or_key(i: &egui::InputState) -> bool {
+    i.events.iter().any(|e| {
+        matches!(
+            e,
+            egui::Event::PointerMoved(_)
+                | egui::Event::PointerButton { pressed: true, .. }
+                | egui::Event::Key { pressed: true, .. }
+                | egui::Event::MouseWheel { .. }
+                | egui::Event::Touch { .. }
+        )
+    })
+}
+
 impl LumapApp {
-    /// Somebody used lumap's window: a sleeping room wakes, and its stillness is counted
-    /// again. (The projector windows say so themselves, in `outputs.rs`.)
+    /// Somebody used lumap's window: a sleeping or absence-dimmed room wakes to the hour's
+    /// level, and its stillness is counted again. (The projector windows say so themselves, in
+    /// `outputs.rs`.)
     pub(super) fn note_person_at_the_computer(&mut self, ctx: &egui::Context) {
-        if ctx.input(somebody_used) {
-            self.editor.person_touched();
+        if ctx.input(pointer_or_key) {
+            self.editor.window_touched();
         }
     }
 

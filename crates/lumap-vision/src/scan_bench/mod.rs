@@ -120,10 +120,18 @@ pub fn scan(shoot: &Shoot<'_>) -> Scanned {
 fn found(decoder: &Decoder, color: &crate::Rgba) -> Scanned {
     let mut map = decoder.finish(&DecodeSettings::default()).correspondence;
     map.median_filter();
-    let outlines = find::from_camera(color, &map, &FindSettings::default())
-        .into_iter()
-        .map(|s| s.points)
-        .collect();
+    let planes =
+        crate::facets::Planes::find(&map, None, None).filter(|p| p.share >= 0.60);
+    let outlines = find::from_camera_with_planes(
+        color,
+        &map,
+        &FindSettings::default(),
+        None,
+        planes.as_ref(),
+    )
+    .into_iter()
+    .map(|s| s.points)
+    .collect();
     Scanned { outlines, map }
 }
 

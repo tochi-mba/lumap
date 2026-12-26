@@ -417,3 +417,188 @@ fn what_is_round_stays_round_on_a_wall_that_is_not_square() {
     }
     assert!(brightest(&f) > 40);
 }
+
+#[test]
+fn fixed_aspect_scenes_crop_within_135_and_mirror_sides_beyond() {
+    use super::scenes::{aspect_fit, fit_frame, AspectFit, ASPECT_CROP_LIMIT};
+
+    assert!((ASPECT_CROP_LIMIT - 1.35).abs() < 1e-12);
+    assert_eq!(aspect_fit(1.0, 1.35), AspectFit::Crop);
+    assert_eq!(aspect_fit(1.35, 1.0), AspectFit::Crop);
+    assert_eq!(aspect_fit(1.0, 1.36), AspectFit::MirrorSides);
+    assert_eq!(aspect_fit(1.36, 1.0), AspectFit::MirrorSides);
+    // 9:16 photo on a 16:9 wall is 3.16x wider: soft mirrored sides.
+    assert_eq!(aspect_fit(9.0 / 16.0, 16.0 / 9.0), AspectFit::MirrorSides);
+    // 3:4 photo on a square wall is 1.33x wider: cropped evenly.
+    assert_eq!(aspect_fit(3.0 / 4.0, 1.0), AspectFit::Crop);
+
+    // Draw a 90x120 (3:4) test frame with a white circle in the centre and bright side bands
+    // so both unstretched geometry and mirrored side fills are directly observable.
+    let make_circle_card = |w: u32, h: u32, alpha: u8| {
+        let r = f64::from(w.min(h)) * 0.28;
+        let (cx, cy) = (f64::from(w) * 0.5, f64::from(h) * 0.5);
+        Frame::from_fn(w, h, |x, y| {
+            let d = (f64::from(x) + 0.5 - cx).hypot(f64::from(y) + 0.5 - cy);
+            if d <= r {
+                [255, 255, 255, alpha]
+            } else if x < 12 || x >= w - 12 {
+                [200, 120, 40, alpha]
+            } else {
+                [0, 0, 0, alpha]
+            }
+        })
+    };
+
+    // Crop mode (1.333 <= 1.35): 90x120 cropped to 120x120 keeps the circle round and fills edges.
+    let card = make_circle_card(90, 120, 255);
+    let cropped = fit_frame(&card, 120, 120);
+    assert_eq!((cropped.width, cropped.height), (120, 120));
+    let white_box = |f: &Frame| {
+        let (mut l, mut r, mut t, mut b) = (u32::MAX, 0, u32::MAX, 0);
+        for y in 0..f.height {
+            for x in 0..f.width {
+                let p = f.pixel(i64::from(x), i64::from(y));
+                if p[0] > 200 && p[1] > 200 && p[2] > 200 {
+                    l = l.min(x);
+                    r = r.max(x);
+                    t = t.min(y);
+                    b = b.max(y);
+                }
+            }
+        }
+        (r - l + 1, b - t + 1)
+    };
+    let (cw, ch) = white_box(&cropped);
+    assert!(
+        cw.abs_diff(ch) <= 2,
+        "cropped circle stays round: {cw}x{ch}"
+    );
+    // Side bands reach the left and right edges (no pillarbox bars).
+    assert!(cropped.pixel(0, 60)[0] > 150 && cropped.pixel(119, 60)[0] > 150);
+
+    // MirrorSides mode (9:16 on 16:9 -> 3.16 > 1.35): circle stays round, sides are softly
+    // mirrored and dimmed, outer 1-pixel border stays black, and alpha is preserved.
+    let tall = make_circle_card(90, 160, 128);
+    let wide = fit_frame(&tall, 320, 180);
+    assert_eq!((wide.width, wide.height), (320, 180));
+    let (ww, wh) = white_box(&wide);
+    assert!(
+        ww.abs_diff(wh) <= 2,
+        "mirrored circle stays round: {ww}x{wh}"
+    );
+    assert!(
+        wide.rgba.chunks_exact(4).all(|p| p[3] == 128),
+        "alpha preserved"
+    );
+    // Outermost ring RGB is black while alpha stays 128.
+    for x in 0..320 {
+        assert_eq!(&wide.pixel(x, 0)[..3], &[0, 0, 0]);
+        assert_eq!(&wide.pixel(x, 179)[..3], &[0, 0, 0]);
+    }
+    for y in 0..180 {
+        assert_eq!(&wide.pixel(0, y)[..3], &[0, 0, 0]);
+        assert_eq!(&wide.pixel(319, y)[..3], &[0, 0, 0]);
+    }
+    // Just outside the centred picture (width ~= 101 -> left edge ~= 109), the mirrored
+    // wing carries soft dimmed warm light rather than a hard black bar or full brightness.
+    let wing = wide.pixel(100, 90);
+    assert!(
+        wing[0] > 10 && wing[0] < 120,
+        "soft dimmed mirrored wing: {wing:?}"
+    );
+    assert!(
+        wing[0] > wing[1] && wing[1] > wing[2],
+        "keeps warm hue: {wing:?}"
+    );
+
+    // Tall fixed-aspect look rendered onto a 16:9 canvas ends in black on every side.
+    let alley = render_sized(GeneratorKind::NocturnalAlley, 2.0, WHITE, 192, 108);
+    assert!(ends_in_black(&alley));
+    assert!(brightest(&alley) > 40);
+}
+
+#[test]
+fn quarter_size_glow_adds_light_near_bright_parts_and_leaves_black_black() {
+    use super::glow;
+
+    // All-black stays exact black.
+    let mut black = Frame::solid(64, 64, BLACK);
+    glow::apply(&mut black, glow::DEFAULT_THRESHOLD, glow::DEFAULT_STRENGTH);
+    assert!(black.rgba.chunks_exact(4).all(|p| p == BLACK));
+
+    // Pixels below the bright-pass threshold produce no glow and leave black untouched.
+    let mut dim = Frame::from_fn(64, 64, |x, y| {
+        if (28..36).contains(&x) && (28..36).contains(&y) {
+            [100, 100, 100, 255]
+        } else {
+            BLACK
+        }
+    });
+    let before_dim = dim.clone();
+    glow::apply(&mut dim, glow::DEFAULT_THRESHOLD, glow::DEFAULT_STRENGTH);
+    assert_eq!(dim, before_dim);
+
+    // A bright green dot on pure black gets a soft green halo nearby, keeps red and blue at
+    // zero, preserves alpha, and leaves distant black pixels strictly [0, 0, 0].
+    let mut spot = Frame::from_fn(128, 128, |x, y| {
+        if (60..68).contains(&x) && (60..68).contains(&y) {
+            [0, 255, 0, 128]
+        } else {
+            [0, 0, 0, 128]
+        }
+    });
+    glow::apply(&mut spot, glow::DEFAULT_THRESHOLD, glow::DEFAULT_STRENGTH);
+    // Adjacent dark pixel receives soft green glow.
+    let near = spot.pixel(57, 64);
+    assert!(near[1] > 0, "expected glow near bright spot, got {near:?}");
+    // Red/blue stay strictly zero and alpha stays 128 everywhere.
+    assert!(spot
+        .rgba
+        .chunks_exact(4)
+        .all(|p| p[0] == 0 && p[2] == 0 && p[3] == 128));
+    // Distant corners stay pure black.
+    for (x, y) in [(0, 0), (127, 0), (0, 127), (127, 127), (10, 10), (118, 118)] {
+        assert_eq!(spot.pixel(x, y), [0, 0, 0, 128], "far black at {x},{y}");
+    }
+
+    // Border-preserving glow keeps the outermost 1-pixel ring black even next to a bright edge.
+    let mut edge = Frame::from_fn(64, 64, |x, y| {
+        if (1..5).contains(&x) && (1..5).contains(&y) {
+            [255, 255, 255, 255]
+        } else {
+            BLACK
+        }
+    });
+    glow::apply_inside_border(&mut edge, glow::DEFAULT_THRESHOLD, glow::DEFAULT_STRENGTH);
+    assert!(ends_in_black(&edge), "border stays true black");
+    assert!(edge.pixel(6, 3)[0] > 0, "glow still spreads inward");
+}
+
+#[test]
+fn the_lift_stays_outside_shared_glow_while_its_inner_floors_use_it() {
+    use super::uses_shared_glow;
+
+    assert!(!uses_shared_glow(GeneratorKind::TheLift));
+    for floor in [
+        GeneratorKind::AbyssalHallway,
+        GeneratorKind::PaperForest,
+        GeneratorKind::NocturnalAlley,
+        GeneratorKind::OrbitalAirlock,
+    ] {
+        assert!(uses_shared_glow(floor), "{floor:?} should use shared glow");
+    }
+
+    // Even with shared glow active, a bright-tinted tall scene on a 16:9 canvas keeps a
+    // true-black outer border and does not blow out the frame to solid white.
+    let wide = render_sized(GeneratorKind::OrbitalAirlock, 1.5, WHITE, 192, 108);
+    assert!(ends_in_black(&wide));
+    let full_white = wide
+        .rgba
+        .chunks_exact(4)
+        .filter(|p| p[0] == 255 && p[1] == 255 && p[2] == 255)
+        .count();
+    assert!(
+        (full_white as f64) < 0.05 * f64::from(wide.width * wide.height),
+        "too many pure-white pixels: {full_white}"
+    );
+}

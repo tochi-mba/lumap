@@ -32,5 +32,10 @@ it away. It never shows during a show.
 - Your pattern has gone: another one replaced it. Only one is up at a time.
 
 **Note:** the patterns under **Set up** in the [Library](../design/library.md#light-and-set-up) are another
-way to put one up for a moment. They are not saved, and `Esc` takes them off. Choosing a pattern here takes a
-Set up pattern off first, and a scan takes one off before it starts.
+way to put one up for a moment. They are not saved, and `Esc` or **Take it off** takes them off. Choosing a
+pattern here takes a Set up pattern off first, and a scan takes one off before it starts.
+
+After a scan, **Fine grid from the scan** under **Set up** draws thin lines every 20 projector pixels through
+the scan's own map of a flat wall, with no numbers or names. Lines should look straight on a flat wall; waves
+or steps mean you should scan again. Without a scan (or a flat wall in the scan) the card is held and says
+why, and it is not offered during a live show.

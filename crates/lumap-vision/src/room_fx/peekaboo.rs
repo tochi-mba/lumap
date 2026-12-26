@@ -15,8 +15,9 @@
 
 mod creature;
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, unit, Drive, Rng};
-use super::wonder_kit::{ease, finish, finish_glowing, Due, Moments, Wonder};
+use super::wonder_kit::{ease, finish, finish_glowing_faded, Due, Moments, Wonder};
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
@@ -82,6 +83,7 @@ pub struct Peekaboo {
     due: Due,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
 }
 
 /// The way off a shelf, an upright edge or a lip: the scan's, else up.
@@ -183,6 +185,7 @@ impl Peekaboo {
             due: Due::new(seed, 8.0, 15.0, 32.0),
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
         }
     }
 
@@ -337,6 +340,7 @@ impl Wonder for Peekaboo {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         let now = self.moments.read(drive);
         // Sound out of a silence startles them; once it goes on, they bob along to it.
         let startled = now.beat && self.quiet > SILENCE;
@@ -376,7 +380,7 @@ impl Wonder for Peekaboo {
             };
             self.creatures[i].draw(out, place, r, pose, ink);
         }
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.8);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.8, &self.fade);
     }
 }
 

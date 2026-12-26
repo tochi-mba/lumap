@@ -25,17 +25,20 @@ pub fn build_with(
     score: Option<&Score>,
     soft: &[String],
 ) -> Result<Made, String> {
-    build_keeping(project, seconds, score, soft, false)
+    let parts = cast::cast_surfaces(&cast::surface_cards(project));
+    build_keeping(project, seconds, score, soft, &parts, false)
 }
 
-/// [`build_with`], and with `keep_surfaces` the scenes leave the levels of your own surfaces
-/// alone: the made looks go on top of what they show instead of turning them off (and the
-/// last cue darkens only what the show made).
+/// [`build_with`], using `parts` (such as scan-measured parts from `Editor::surface_parts`)
+/// and with `keep_surfaces` leaving the levels of your own surfaces alone: the made looks go
+/// on top of what they show instead of turning them off (and the last cue darkens only what
+/// the show made).
 pub fn build_keeping(
     project: &mut Project,
     seconds: f64,
     score: Option<&Score>,
     soft: &[String],
+    parts: &BTreeMap<String, SurfacePart>,
     keep_surfaces: bool,
 ) -> Result<Made, String> {
     let limit = score.map_or(f64::INFINITY, Score::seconds);
@@ -44,7 +47,7 @@ pub fn build_keeping(
     } else {
         MIN_SECONDS
     };
-    make(project, seconds, score, soft, keep_surfaces)
+    make(project, seconds, score, soft, parts, keep_surfaces)
 }
 
 /// [`build_keeping`], exactly `seconds` long: a party goes on past [`MAX_SECONDS`].
@@ -53,11 +56,12 @@ pub(super) fn make(
     seconds: f64,
     score: Option<&Score>,
     soft: &[String],
+    parts: &BTreeMap<String, SurfacePart>,
     keep_surfaces: bool,
 ) -> Result<Made, String> {
     let mut draft = project.clone();
     clear(&mut draft);
-    let canvases = canvases(&draft, soft);
+    let canvases = canvases(&draft, soft, parts);
     if canvases.iter().all(|c| c.part == SurfacePart::KeepDark) {
         return Err(cast::nothing_to_light(&draft));
     }

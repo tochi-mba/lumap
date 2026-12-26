@@ -74,14 +74,32 @@ pub(in crate::editor::panels) fn snow_dome_controls(ui: &mut egui::Ui, editor: &
     let Some((source_id, cfg)) = active else {
         return;
     };
+    let locked = editor
+        .project
+        .surfaces
+        .iter()
+        .any(|s| (s.source == source_id || s.id == cfg.object) && s.locked);
+    let can_edit = !editor.show_mode && !locked;
+    let blocked_msg = if editor.show_mode {
+        "Stop the live show to change the dome."
+    } else {
+        "Locked. Press L to unlock."
+    };
     let mut take_off = false;
     crate::theme::card_frame().show(ui, |ui| {
         ui.label(RichText::new("Dome over Your Mug").small().strong());
         let trouble = dome_trouble(&editor.project, &source_id);
         if let Some(trouble) = &trouble {
             ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
+            if *trouble == lumap_session::room::snow_dome::DomeTrouble::NoObject {
+                take_off |= no_object_notice(ui, editor, &source_id, can_edit, blocked_msg);
+            }
         }
-        object_choice(ui, editor, &source_id, &cfg);
+        ui.add_enabled_ui(can_edit, |ui| {
+            object_choice(ui, editor, &source_id, &cfg);
+        })
+        .response
+        .on_disabled_hover_text(blocked_msg);
         ui.horizontal_wrapped(|ui| {
             let shake = ui
                 .add_enabled(trouble.is_none(), egui::Button::new("Shake dome"))
@@ -94,7 +112,11 @@ pub(in crate::editor::panels) fn snow_dome_controls(ui: &mut egui::Ui, editor: &
                 shake_dome(editor, &source_id);
                 editor.sync_live_sources();
             }
-            take_off = ui.small_button("Take dome off").clicked();
+            take_off |= ui
+                .add_enabled_ui(can_edit, |ui| ui.small_button("Take dome off"))
+                .inner
+                .on_disabled_hover_text(blocked_msg)
+                .clicked();
         });
         dome_size(ui, editor, &source_id, cfg.dome_scale);
         dome_choices(ui, editor, &source_id, cfg);
@@ -103,6 +125,57 @@ pub(in crate::editor::panels) fn snow_dome_controls(ui: &mut egui::Ui, editor: &
         take_off_dome_source(editor, &source_id);
     }
     ui.add_space(4.0);
+}
+
+fn no_object_notice(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    source_id: &str,
+    can_edit: bool,
+    blocked_msg: &str,
+) -> bool {
+    let mut take_off = false;
+    ui.label(
+        RichText::new(
+            "The thing this dome sat on was removed. Put it on another thing, or take the dome off.",
+        )
+        .small(),
+    );
+    let first_candidate = editor
+        .project
+        .surfaces
+        .iter()
+        .find(|s| !is_app_drawn(&editor.project, &s.source))
+        .map(|s| s.id.clone());
+    ui.horizontal_wrapped(|ui| {
+        let put_why = if !can_edit {
+            blocked_msg
+        } else {
+            "Map the object as a surface first."
+        };
+        if ui
+            .add_enabled(
+                can_edit && first_candidate.is_some(),
+                egui::Button::new("Put it on another thing"),
+            )
+            .on_disabled_hover_text(put_why)
+            .clicked()
+        {
+            if let Some(target) = first_candidate {
+                move_dome_to(editor, source_id, &target);
+                editor.sync_live_sources();
+            }
+        }
+        if ui
+            .add_enabled_ui(can_edit, |ui| ui.small_button("Take the dome off"))
+            .inner
+            .on_disabled_hover_text(blocked_msg)
+            .clicked()
+        {
+            take_off = true;
+        }
+    });
+    take_off
 }
 
 /// Which mapped surface the dome stands over. Choosing one moves the dome to its projector.
@@ -297,5 +370,38 @@ mod tests {
         assert_eq!(read_snow_dome(project, &dome).unwrap().object, other);
         assert_eq!(dome_trouble(project, &dome), None);
         assert!(h.query_by_label_contains("stood over is gone").is_none());
+    }
+
+    #[test]
+    fn missing_object_shows_notice_with_put_on_another_and_take_off_buttons() {
+        let (mut editor, dome) = with_dome();
+        assert!(editor.edit(|p| p.surfaces.retain(|s| s.id != "logo")));
+        let first_target = editor
+            .project
+            .surfaces
+            .iter()
+            .find(|s| !is_app_drawn(&editor.project, &s.source))
+            .map(|s| s.id.clone())
+            .unwrap();
+        let mut h = card(editor);
+        assert!(h
+            .query_by_label(
+                "The thing this dome sat on was removed. Put it on another thing, or take the dome off."
+            )
+            .is_some());
+        h.get_by_label("Put it on another thing").click();
+        h.run_steps(2);
+        assert_eq!(
+            read_snow_dome(&h.state().project, &dome).unwrap().object,
+            first_target
+        );
+        assert!(h.state_mut().undo());
+        assert_eq!(dome_trouble(&h.state().project, &dome), Some(lumap_session::room::snow_dome::DomeTrouble::NoObject));
+        h.run_steps(2);
+        h.get_by_label("Take the dome off").click();
+        h.run_steps(2);
+        assert!(read_snow_dome(&h.state().project, &dome).is_none());
+        assert!(h.state_mut().undo());
+        assert!(read_snow_dome(&h.state().project, &dome).is_some());
     }
 }

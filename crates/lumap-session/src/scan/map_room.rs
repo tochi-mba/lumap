@@ -11,12 +11,24 @@ use crate::outline_surface::{bounding_quad, make_true, slug, Guard, Ruler, GUARD
 use crate::state::{starting_content, surface_shaped, Editor, Selection};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
+#[cfg(test)]
+use lumap_core::project::CutWhenHidden;
 use lumap_core::project::{is_valid_id, Project, Source, Surface};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_core::words::count;
 use lumap_vision::features::polygon_area;
 use lumap_vision::find::{Suggestion, SuggestionKind};
+use lumap_vision::room_model::{RoomFace, RoomModel};
+use std::borrow::Cow;
 use std::sync::Arc;
+
+#[path = "map_room_cutouts.rs"]
+pub mod cutouts;
+
+pub use cutouts::{
+    delete_child_filling_wall, is_cut_child, remove_linked_cut, set_child_visible,
+    set_cut_when_hidden,
+};
 
 /// The undo step's name.
 pub const STEP: &str = "Map the room";
@@ -200,13 +212,77 @@ fn surface_of(scan: &ScanData, found: &Suggestion, guard: bool) -> Option<(Quad,
     shape(found.kind, &outline)
 }
 
-/// What the scan itself says against mapping the place at `index`.
-fn doubt(scan: &ScanData, index: usize) -> Option<Doubt> {
-    let stretch = scan.stretch.get(index).copied().flatten();
-    if stretch.is_some_and(|v| v > lumap_vision::square::SHALLOW) {
-        return Some(Doubt::Shallow);
+/// True when pixel decode collapsed so no surfaces should be offered or mapped.
+fn is_collapsed(scan: &ScanData) -> bool {
+    (!scan.corr.proj.is_empty() || scan.stats.valid_fraction.abs() > 0.0)
+        && !(super::store::room_model_io::effective_valid_fraction(scan)
+            >= lumap_vision::doubt::MIN_VALID_DECODE)
+}
+
+/// Converts one [`RoomFace`] from a validated [`RoomModel`] into a projector-pixel [`Suggestion`].
+fn suggestion_from_face(model: &RoomModel, face: &RoomFace) -> Option<Suggestion> {
+    let points = model
+        .face_polygon(face)
+        .unwrap_or_else(|| face.frame.map(|[x, y]| Vec2::new(x, y)).to_vec());
+    if points.len() < 3 || points.iter().any(|p| !p.is_finite()) {
+        return None;
     }
-    let points = &scan.found.get(index)?.points;
+    let kind = if face.curve.is_some() {
+        SuggestionKind::Circle
+    } else if points.len() == 4 {
+        SuggestionKind::Quad
+    } else {
+        SuggestionKind::Polygon
+    };
+    let label = if !face.name.trim().is_empty() {
+        face.name.clone()
+    } else if !face.kind.trim().is_empty() {
+        face.kind.clone()
+    } else {
+        face.id.clone()
+    };
+    Some(Suggestion {
+        kind,
+        points,
+        score: face.sure.clamp(0.0, 1.0),
+        label,
+    })
+}
+
+/// Suggestions mapped for `scan`: empty on collapsed decodes, deduplicated [`RoomModel`] faces
+/// on real decoded scans, and `scan.found` otherwise.
+fn suggestions_for_scan(scan: &ScanData) -> Cow<'_, [Suggestion]> {
+    if is_collapsed(scan) {
+        return Cow::Owned(Vec::new());
+    }
+    if scan.stats.valid_fraction > 0.0 {
+        let model = scan.room_model();
+        let faces: Vec<Suggestion> = model
+            .face
+            .iter()
+            .filter_map(|face| suggestion_from_face(&model, face))
+            .collect();
+        if !faces.is_empty() {
+            return Cow::Owned(faces);
+        }
+    }
+    Cow::Borrowed(&scan.found)
+}
+
+/// What the scan itself says against mapping the place at `index`.
+fn doubt(
+    scan: &ScanData,
+    items: &[Suggestion],
+    from_found: bool,
+    index: usize,
+) -> Option<Doubt> {
+    if from_found {
+        let stretch = scan.stretch.get(index).copied().flatten();
+        if stretch.is_some_and(|v| v > lumap_vision::square::SHALLOW) {
+            return Some(Doubt::Shallow);
+        }
+    }
+    let points = &items.get(index)?.points;
     // The area over the longest way across: the width of a strip, near enough for any shape.
     let across = points
         .iter()
@@ -217,9 +293,8 @@ fn doubt(scan: &ScanData, index: usize) -> Option<Doubt> {
 
 /// The surface of the show that is on each place of `scan`, if one is. Every surface counts for
 /// the one place it fits best, so a surface on a door says nothing about the panel in the door.
-fn taken(project: &Project, scan: &ScanData) -> Vec<Option<String>> {
-    let quads: Vec<Option<[Vec2; 4]>> = scan
-        .found
+fn taken(project: &Project, scan: &ScanData, items: &[Suggestion]) -> Vec<Option<String>> {
+    let quads: Vec<Option<[Vec2; 4]>> = items
         .iter()
         .map(|f| surface_of(scan, f, false).map(|(quad, _)| quad.corners))
         .collect();
@@ -244,16 +319,18 @@ pub fn places(editor: &Editor, projector: &str) -> Vec<Place> {
     let Some(scan) = editor.scans.get(projector) else {
         return Vec::new();
     };
+    let items = suggestions_for_scan(&scan);
+    let from_found = matches!(items, Cow::Borrowed(_));
     let whole = Guard {
         scan: &scan,
         on: false,
     };
-    taken(&editor.project, &scan)
+    taken(&editor.project, &scan, &items)
         .into_iter()
-        .zip(&scan.found)
+        .zip(items.iter())
         .enumerate()
         .map(|(index, (surface, found))| {
-            let doubt = doubt(&scan, index);
+            let doubt = doubt(&scan, &items, from_found, index);
             let switched = editor.scans.found_switch(projector, index);
             let standing = match surface {
                 Some(id) => Standing::InShow(id),
@@ -317,6 +394,8 @@ pub struct Mapped {
     pub tally: Tally,
     /// Surfaces that stand where their things used to be ([`left_behind`]).
     pub left_behind: Vec<String>,
+    /// Surfaces trimmed because two unrelated surfaces overlapped.
+    pub trimmed: Vec<String>,
 }
 
 impl Mapped {
@@ -336,6 +415,9 @@ impl Mapped {
         }
         if !self.left_behind.is_empty() {
             said.push(behind_words(&self.left_behind));
+        }
+        if !self.trimmed.is_empty() {
+            said.push(cutouts::OVERLAP_NOTICE.into());
         }
         said.push("One Undo takes them all away.".into());
         said.join(" ")
@@ -389,8 +471,11 @@ fn leave_out(found: &mut [(Arc<ScanData>, Vec<Place>)], names: &[String]) -> Res
         let wanted = name.trim();
         let mut any = false;
         for (scan, places) in &mut *found {
+            let items = suggestions_for_scan(scan);
             for p in &mut *places {
-                let label = &scan.found[p.index].label;
+                let label = items
+                    .get(p.index)
+                    .map_or(p.name.as_str(), |s| s.label.as_str());
                 if p.name.eq_ignore_ascii_case(wanted) || label.eq_ignore_ascii_case(wanted) {
                     any = true;
                     if p.on() {
@@ -430,19 +515,21 @@ type Draft = (String, Surface);
 /// lies over the big one it stands on. One that is cut to an outline is a true rectangle on the
 /// wall it is on; the scan goes on knowing its place by the box round it.
 fn drafts(scan: &ScanData, places: &[Place], guard: bool) -> Vec<Draft> {
+    let items = suggestions_for_scan(scan);
+    let from_found = matches!(items, Cow::Borrowed(_));
     let ruler = std::cell::OnceCell::new();
     let mut drafts: Vec<(f64, Draft)> = places
         .iter()
         .filter(|p| p.on())
         .filter_map(|p| {
-            let found = &scan.found[p.index];
+            let found = items.get(p.index)?;
             let (quad, masks) = surface_of(scan, found, guard)?;
             let warp = WarpKind::Quad(quad);
             let mut s = surface_shaped("", &scan.projector, "", 0, warp, masks);
-            remember_suggestion(&mut s, scan, p.index);
-            if !s.masks.is_empty() {
-                make_true(&mut s, ruler.get_or_init(|| Ruler::of(scan)));
+            if from_found && p.index < scan.found.len() {
+                remember_suggestion(&mut s, scan, p.index);
             }
+            make_true(&mut s, ruler.get_or_init(|| Ruler::of(scan)));
             Some((polygon_area(&p.outline), (base_name(p, &found.label), s)))
         })
         .collect();
@@ -508,6 +595,7 @@ pub fn map_room(editor: &mut Editor, ask: Ask<'_>) -> Result<Mapped, String> {
         .flat_map(|(scan, _)| left_behind(&editor.project, &scan.projector))
         .collect();
     let mut added = Vec::new();
+    let mut trimmed = Vec::new();
     let done = editor.edit_named(STEP, |p| {
         let source = first_content(p);
         for (name, mut s) in drafts {
@@ -517,6 +605,10 @@ pub fn map_room(editor: &mut Editor, ask: Ask<'_>) -> Result<Mapped, String> {
             added.push(s.id.clone());
             p.surfaces.push(s);
         }
+        cutouts::apply_new_cutouts(p, &added);
+        cutouts::apply_dark_obstacle_cutouts(p, &found, &added);
+        trimmed = cutouts::apply_overlap_trims(p, &added);
+        added.retain(|id| p.surface(id).is_some());
         for (scan, _) in &found {
             p.normalize_surface_order(&scan.projector);
         }
@@ -529,6 +621,7 @@ pub fn map_room(editor: &mut Editor, ask: Ask<'_>) -> Result<Mapped, String> {
         added,
         tally,
         left_behind,
+        trimmed,
     };
     editor.status = mapped.said();
     Ok(mapped)

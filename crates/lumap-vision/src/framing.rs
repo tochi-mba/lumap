@@ -118,10 +118,9 @@ impl Problem {
         }
     }
 
-    /// True when a scan stops before the stripes to say it. Being far off never stops one, nor
-    /// do black bars.
+    /// True when a scan stops before the stripes to say it. Being far off never stops one.
     pub fn pauses(&self) -> bool {
-        !matches!(self, Self::Far(_) | Self::Bars(_))
+        !matches!(self, Self::Far(_))
     }
 
     /// True when scanning anyway would surely fail (rather than lose a little).
@@ -304,8 +303,13 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
 /// Checks framing using explicit relative exposure gains `(white_gain, black_gain)` divided in
 /// `f32`, while testing highlight clipping on raw `white`.
 pub fn check_with_gains(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Framing {
+    let found_bars = bars(white, black);
     let mut found = the_light(white, black, white_gain, black_gain);
-    found.problems.extend(bars(white, black).map(Problem::Bars));
+    if let Some(b) = found_bars {
+        // Gaps explained by the black bars must not be reported as something blocking the light.
+        found.problems.retain(|p| !matches!(p, Problem::Blocked(_)));
+        found.problems.insert(0, Problem::Bars(b));
+    }
     found
 }
 
@@ -477,7 +481,10 @@ fn the_light(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Fr
         .copied()
         .unwrap_or(0.0);
     let room_light = f64::from(room) / f64::from(brightening.unwrap_or(0.0).max(1.0));
-    problems.extend(burning(white, black, &footprint, [x0, y0, x1, y1]));
+    if let Some(burn) = burning(white, black, &footprint, [x0, y0, x1, y1]) {
+        // Burnt or overlit light spoils the reading even when the wall also reaches an edge.
+        problems.insert(0, burn);
+    }
     let spans = span_x >= f64::from(w) * FAR_SPAN || span_y >= f64::from(h) * FAR_SPAN;
     let judged = problems.iter().any(|p| {
         matches!(
@@ -818,5 +825,77 @@ mod tests {
             .problems
             .iter()
             .any(|p| matches!(p, Problem::Washed(_))));
+    }
+
+    #[test]
+    fn real_fault_comes_first_for_upright_burnt_blocked_and_cut_off_photos() {
+        // Upright phone with a dark gap inside the light: bars lead and Blocked is suppressed.
+        let wall = |x: u32, y: u32| 60 + ((x * 7 + y * 3) % 40) as u8;
+        let black = Gray::from_fn(320, 180, |x, y| {
+            if (110..210).contains(&x) {
+                wall(x, y)
+            } else {
+                2
+            }
+        });
+        let white = Gray::from_fn(320, 180, |x, y| {
+            let lit = (118..202).contains(&x) && (30..150).contains(&y);
+            let hole = (145..175).contains(&x) && (75..105).contains(&y);
+            match ((110..210).contains(&x), lit && !hole) {
+                (true, true) => wall(x, y).saturating_add(110),
+                (true, false) => wall(x, y),
+                (false, _) => 3,
+            }
+        });
+        let upright = check(&white, &black);
+        assert!(
+            matches!(upright.problems.first(), Some(Problem::Bars(b)) if b.upright),
+            "{:?}",
+            upright.problems
+        );
+        assert!(
+            !upright
+                .problems
+                .iter()
+                .any(|p| matches!(p, Problem::Blocked(_))),
+            "{:?}",
+            upright.problems
+        );
+        assert_eq!(
+            upright.problems[0].advice(),
+            "The camera's picture is upright. Turn the phone on its side."
+        );
+        assert!(upright.problems[0].pauses() && !upright.problems[0].is_blocking());
+
+        // Burnt wall that also reaches the left edge: Burnt is reported before CutOff.
+        let (mut bw, bb) = scene([0, 15, 110, 75], None, 150);
+        paint(&mut bw, [0, 15, 90, 75], 255);
+        let burnt = check(&bw, &bb);
+        assert!(
+            matches!(burnt.problems.first(), Some(Problem::Burnt(_))),
+            "{:?}",
+            burnt.problems
+        );
+        assert!(
+            burnt
+                .problems
+                .iter()
+                .any(|p| matches!(p, Problem::CutOff(_))),
+            "{:?}",
+            burnt.problems
+        );
+
+        // Really blocked view (no bars, not burnt): Blocked is first.
+        let (mw, mb) = scene([30, 15, 130, 75], Some([60, 30, 90, 55]), 150);
+        let blocked = check(&mw, &mb);
+        assert!(matches!(
+            blocked.problems.first(),
+            Some(Problem::Blocked(_))
+        ));
+
+        // Really cut-off view (no bars, not burnt): CutOff is first.
+        let (cw, cb) = scene([0, 20, 100, 70], None, 150);
+        let cut = check(&cw, &cb);
+        assert!(matches!(cut.problems.first(), Some(Problem::CutOff(_))));
     }
 }

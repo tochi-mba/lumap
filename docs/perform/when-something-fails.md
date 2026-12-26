@@ -42,10 +42,13 @@ show the desktop.
 
 The line at the bottom of the live screen says *Smooth*, or how many pictures were missed in the last minute and what is
 heavy. When one source keeps falling behind, the line names it as `<Name> is slow here` with a **Lighter** button beside it.
+Frame pacing follows the fastest active projector's refresh rate (up to 240 Hz, or 30 fps while saving power). When a
+look cannot keep up, the shared step-down ladder eases it from full rate to half rate or quarter rate so films and
+cameras stay responsive.
 
 1. Close other programs: browsers with video, games, screen recorders.
 2. Plug a laptop in.
-3. Go to a cue with a lighter look.
+3. Press **Lighter** beside the slow source, or go to a cue with a lighter look.
 4. After the show, change the content that the line named.
 
 ## A projector is bumped

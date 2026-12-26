@@ -1,11 +1,16 @@
 //! Gray-code pattern generation and decoding.
 use crate::{correspondence::Correspondence, Gray};
+#[path = "graycode_balance.rs"]
+mod balance;
 #[path = "graycode_direct.rs"]
 mod direct;
 #[path = "graycode_error.rs"]
 mod error;
+pub use error::encode_noise as encode_frame_noise;
 #[path = "graycode_softread.rs"]
 pub(crate) mod softread;
+#[path = "graycode_tint.rs"]
+pub mod tint;
 /// Stripe axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
@@ -40,6 +45,8 @@ pub struct GrayCode {
     by: u32,
     sx: u32,
     sy: u32,
+    balance_x: Option<u32>,
+    balance_y: Option<u32>,
     frames: Vec<PatternFrame>,
 }
 fn bits(n: u32) -> u32 {
@@ -83,6 +90,8 @@ impl GrayCode {
             by,
             sx,
             sy,
+            balance_x: balance::threshold(w),
+            balance_y: balance::threshold(h),
             frames,
         }
     }
@@ -121,7 +130,10 @@ impl GrayCode {
                     Axis::X => x,
                     Axis::Y => y,
                 };
-                let on = (((v ^ (v >> 1)) >> bit) & 1) != 0;
+                let mut on = (((v ^ (v >> 1)) >> bit) & 1) != 0;
+                if let Some(m) = self.balance_for(axis, bit) {
+                    on ^= balance::lower_below(v, bit, m);
+                }
                 if on ^ inverted {
                     255
                 } else {
@@ -216,16 +228,12 @@ pub struct Decoder {
     cw: u32,
     ch: u32,
     photos: Vec<Option<Gray>>,
+    noise: Vec<Option<Gray>>,
 }
 impl Decoder {
     /// Creates a decoder.
     pub fn new(code: &GrayCode, cw: u32, ch: u32) -> Self {
-        Self {
-            code: code.clone(),
-            cw,
-            ch,
-            photos: vec![None; code.frames.len()],
-        }
+        Self { code: code.clone(), cw, ch, photos: vec![None; code.frames.len()], noise: vec![None; code.frames.len()] }
     }
     /// Whether `p` is the size every photo of this decoder must be: [`Decoder::add`] leaves
     /// out one that is not, and the decode is then not [complete](Decoder::is_complete).
@@ -237,6 +245,11 @@ impl Decoder {
         if i < self.photos.len() && self.fits(p) {
             self.photos[i] = Some(p.clone());
         }
+    }
+    /// Adds a frame with its per-pixel noise map (see [`encode_frame_noise`]).
+    pub fn add_with_noise(&mut self, i: usize, p: &Gray, n: &Gray) {
+        self.add(i, p);
+        if i < self.noise.len() && self.fits(n) { self.noise[i] = Some(n.clone()); }
     }
     /// Whether every frame arrived.
     pub fn is_complete(&self) -> bool {
@@ -257,14 +270,6 @@ impl Decoder {
             .unwrap_or_else(|| Gray::new(self.cw, self.ch));
         // Only patterns that really light about half the projector can be matched by mean alone
         // in the rare fallback when no anchor exists and the sum rule leaves high spread.
-        let lit = |axis: Axis, bit: u32| {
-            let n = match axis {
-                Axis::X => self.code.w,
-                Axis::Y => self.code.h,
-            };
-            let on = (0..n).filter(|v| ((v ^ (v >> 1)) >> bit) & 1 != 0).count();
-            on as f64 / f64::from(n.max(1))
-        };
         let mut balanced = vec![false; self.photos.len()];
         let mut slot = 2;
         for (axis, n, start) in [
@@ -273,7 +278,7 @@ impl Decoder {
         ] {
             for bit in (start..start + n).rev() {
                 if let Some(b) = balanced.get_mut(slot) {
-                    *b = (0.4..=0.6).contains(&lit(axis, bit));
+                    *b = self.code.is_pair_balanced(axis, bit);
                 }
                 slot += 2;
             }
@@ -375,6 +380,7 @@ impl Decoder {
                 .into_iter()
                 .enumerate()
             {
+                let bal = self.code.balance_top(axis, layout.start, layout.count);
                 let reading = decode_axis_direct(
                     layout,
                     &photos_f32,
@@ -384,6 +390,7 @@ impl Decoder {
                     ds.indirect,
                     need,
                     noise,
+                    bal,
                 );
                 pair_readings[slot_idx] = reading;
                 let unknown = reading.unknown;
@@ -451,18 +458,10 @@ impl Decoder {
                 valid = valid.saturating_sub(1);
             }
         }
+        let gains_f32: Vec<f32> = exposure.gains.iter().map(|&g| g as f32).collect();
         let reading_error = self.refine_subpixel(
-            &photos_f32,
-            [&white_f32, &black_f32],
-            &tile_contrast,
-            &rough_readings,
-            &direct_f32,
-            noise,
-            x_axis,
-            y_axis,
-            &mut proj,
-            &mut band,
-            &mut unread,
+            &photos_f32, [&white_f32, &black_f32], &self.noise, &gains_f32, &tile_contrast,
+            &rough_readings, &direct_f32, noise, x_axis, y_axis, &mut proj, &mut band, &mut unread,
         );
         let correspondence = Correspondence {
             cam_w: self.cw,
@@ -502,6 +501,8 @@ impl Decoder {
         &self,
         photos_f32: &[Option<Vec<f32>>],
         [white_f32, black_f32]: [&[f32]; 2],
+        frame_noise: &[Option<Gray>],
+        gains: &[f32],
         tile_contrast: &crate::focus::TileContrast,
         rough_readings: &[Option<[AxisReading; 2]>],
         direct_f32: &[f32],
@@ -544,7 +545,6 @@ impl Decoder {
                 ty_prof[tidx] = (cy, sy);
             }
         }
-        let inv_var = 1.0 / (noise * noise).max(0.25);
         let mut pairs_buf = Vec::with_capacity(x_axis.count.max(y_axis.count) as usize);
         let mut scores_buf = Vec::with_capacity(128);
         let (mut vars_buf, mut work) = (Vec::new(), error::Work::new(self.cw, self.ch));
@@ -558,13 +558,28 @@ impl Decoder {
                 ((cy / crate::focus::BLUR_TILE) * cols + (cx / crate::focus::BLUR_TILE)) as usize;
             let mut coarsest = 0u32;
             let mut missed = 0u32;
-            for (axis_idx, (layout, rough, axis_size, prof_key, slope)) in [
-                (x_axis, rx, self.code.w, tx_prof[tidx], slopes_x[tidx]),
-                (y_axis, ry, self.code.h, ty_prof[tidx], slopes_y[tidx]),
+            for (axis_idx, (axis_kind, layout, rough, axis_size, prof_key, slope)) in [
+                (
+                    Axis::X,
+                    x_axis,
+                    rx,
+                    self.code.w,
+                    tx_prof[tidx],
+                    slopes_x[tidx],
+                ),
+                (
+                    Axis::Y,
+                    y_axis,
+                    ry,
+                    self.code.h,
+                    ty_prof[tidx],
+                    slopes_y[tidx],
+                ),
             ]
             .into_iter()
             .enumerate()
             {
+                let bal = self.code.balance_top(axis_kind, layout.start, layout.count);
                 pairs_buf.clear();
                 vars_buf.clear();
                 for step in 0..layout.count as usize {
@@ -579,11 +594,26 @@ impl Decoder {
                         });
                     let (pa, pb) = direct::pair_at(photos_f32, slot, i);
                     let wb = white_f32[i] + black_f32[i];
-                    vars_buf.push(error::pair_variance(noise, pa, pb, wb));
+                    let (pv, pw) = error::pair_var_weight(frame_noise, gains, slot, i, noise, pa, pb, wb);
+                    vars_buf.push(pv);
+                    let mut obs = pa - pb;
+                    let mut weight = if raw_ok { pw } else { 0.0 };
+                    if step == 0 {
+                        if let Some((top_bit, m)) = bal {
+                            balance::adjust_top_pair_obs(
+                                proj[i][axis_idx],
+                                axis_size,
+                                top_bit,
+                                m,
+                                &mut obs,
+                                &mut weight,
+                            );
+                        }
+                    }
                     pairs_buf.push(softread::PairObs {
                         bit: layout.bit(step),
-                        obs: pa - pb,
-                        weight: if raw_ok { inv_var } else { 0.0 },
+                        obs,
+                        weight,
                     });
                 }
                 let profile = cache.profile(prof_key.0, prof_key.1);
@@ -752,7 +782,13 @@ fn decode_axis_direct(
     indirect_l: f32,
     need: f32,
     noise: f32,
+    balance_top: Option<(u32, u32)>,
 ) -> AxisReading {
+    if let Some(bal) = balance_top {
+        return balance::decode_axis_balanced(
+            axis, photos_f32, px, black, direct_l, indirect_l, need, noise, bal,
+        );
+    }
     let mut g = 0u32;
     let top = axis.start + axis.count;
     let vote = |step: usize| {

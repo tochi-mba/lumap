@@ -122,12 +122,12 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
     ];
     let phones = super::super::phones::PhoneStore::new_in_memory();
     assert_eq!(
-        super::super::batch7_routes::resolve_caller(&auth, &phones, &hdrs, "/api/cue/go", 0),
+        super::super::caller::resolve_caller(&auth, &phones, &hdrs, "/api/cue/go", 0),
         (None, None),
         "NFC sticker secret must never grant /api/cue/go or master access"
     );
     assert_eq!(
-        super::super::batch7_routes::resolve_caller(
+        super::super::caller::resolve_caller(
             &auth,
             &phones,
             &[],

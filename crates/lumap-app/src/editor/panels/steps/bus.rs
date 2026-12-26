@@ -133,13 +133,21 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         editor.cue_back(now);
     }
     let running = editor.transport(now);
-    let busy = running.is_some() || editor.cues.fade.is_some() || countdown.is_some();
+    let busy = running.is_some()
+        || editor.cues.fade.is_some()
+        || countdown.is_some()
+        || editor.show_has_the_room();
+    let stop_hover = if editor.project.ambient.enabled {
+        "Stops the fade, the cues following on, the countdown and the music. The look \
+         stays; GO carries on with the next cue. Because the room is given back, an \
+         ambient scene that is on may come up over the look."
+    } else {
+        "Stops the fade, the cues following on, the countdown and the music. The look \
+         stays; GO carries on with the next cue."
+    };
     if ui
         .add_enabled(busy, egui::Button::new("Stop all"))
-        .on_hover_text(
-            "Stops the fade, the cues following on, the countdown and the music. The look \
-             stays; GO carries on with the next cue.",
-        )
+        .on_hover_text(stop_hover)
         .on_disabled_hover_text("Nothing is running")
         .clicked()
     {

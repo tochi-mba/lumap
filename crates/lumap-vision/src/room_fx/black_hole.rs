@@ -22,9 +22,10 @@
 //! each pixel came from, only in the cells an edge has been moved into. So more holes cost
 //! little more than one.
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{blackbody, fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    bar_colour, ease, finish, finish_glowing, hash01, noise, v2, Due, Moments, Pulls, Wonder,
+    bar_colour, ease, finish, finish_glowing_faded, hash01, noise, v2, Due, Moments, Pulls, Wonder,
 };
 use super::Lamps;
 use crate::image::Rgba;
@@ -168,6 +169,7 @@ pub struct BlackHole {
     moments: Moments,
     pulls: Pulls,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
@@ -245,6 +247,7 @@ impl BlackHole {
             moments: Moments::default(),
             pulls: Pulls::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         }
     }
@@ -926,7 +929,9 @@ impl Wonder for BlackHole {
             finish(out, fields, drive);
             return;
         }
-        self.advance(drive, drive.step());
+        let dt = drive.step();
+        self.fade.step(dt, true);
+        self.advance(drive, dt);
         let mut drawn = [Drawn::default(); MOST_HOLES];
         let n = self.prepare(&mut drawn);
         self.bend(&drawn[..n]);
@@ -939,7 +944,14 @@ impl Wonder for BlackHole {
         // The bursts light up the air as well.
         let burst = drawn[..n].iter().flat_map(|d| d.bursts).flatten();
         let flash = burst.map(|age| (-age * 2.5).exp()).fold(0.0, f32::max);
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.8 + 0.9 * flash);
+        finish_glowing_faded(
+            out,
+            fields,
+            drive,
+            &mut self.bloom,
+            0.8 + 0.9 * flash,
+            &self.fade,
+        );
     }
 }
 

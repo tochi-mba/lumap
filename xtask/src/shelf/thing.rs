@@ -232,10 +232,32 @@ fn is_file_name(name: &str) -> bool {
     plain && ending && !["thing.toml", POSTER, CLIP].contains(&name)
 }
 
+/// Invisible direction and zero-width format characters that can reorder or hide text.
+/// Keeps U+200C (ZWNJ, used by Persian/Indic scripts) and U+200D (ZWJ, used inside emoji).
+const fn is_hidden_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200B}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 /// What is wrong with `text`, which has to be one line of at most `most` letters.
 fn wrong_line(key: &str, text: &str, most: usize) -> Option<String> {
     if text.trim().is_empty() || text.chars().any(char::is_control) {
         return Some(format!("{key} is not one line of words"));
+    }
+    if let Some(c) = text.chars().find(|&c| is_hidden_mark(c)) {
+        return Some(format!(
+            "{key} holds a hidden character, U+{:04X}; take it out",
+            c as u32
+        ));
     }
     (text.chars().count() > most).then(|| format!("{key} is longer than {most} letters"))
 }
@@ -294,10 +316,14 @@ fn wrong_words(id: &str, thing: &Thing, lumap: &str) -> Vec<String> {
         out.extend(wrong_line(key, text, most));
     }
     for word in &thing.words {
-        if wrong_line("words", word, MAX_NAME).is_some() {
-            out.push(format!(
-                "words {word:?} is not one line of at most {MAX_NAME} letters"
-            ));
+        if let Some(why) = wrong_line("words", word, MAX_NAME) {
+            if why.contains("hidden character") {
+                out.push(why);
+            } else {
+                out.push(format!(
+                    "words {word:?} is not one line of at most {MAX_NAME} letters"
+                ));
+            }
         }
     }
     if !KINDS.iter().any(|(key, ..)| *key == thing.kind) {

@@ -41,6 +41,7 @@ pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
         .iter()
         .filter(|t| editor.project.beatmap.song(&t.path).is_some())
         .count();
+    let moved = editor.moved_surface_since_made();
     let stale = editor.made_show_stale();
     let pill = if stale {
         "Out of date".to_string()
@@ -59,7 +60,7 @@ pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
     card(ui, "Beat & energy", &pill, heard > 0, |ui| {
         listening::status(ui, editor);
         strips(ui, editor, state);
-        rebuild_row(ui, editor, stale, heard > 0, seconds);
+        rebuild_row(ui, editor, stale, moved.as_deref(), heard > 0, seconds);
     });
 }
 
@@ -103,12 +104,59 @@ fn strips(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
     tempo::controls(ui, editor, track);
 }
 
-/// "Out of date" with Rebuild show, and Listen again.
-fn rebuild_row(ui: &mut egui::Ui, editor: &mut Editor, stale: bool, heard: bool, seconds: f64) {
+/// Notice shown when an own surface moved after the show was made, with its Make it again button.
+pub(super) fn moved_surface_notice(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    surface: &str,
+    seconds: f64,
+) {
     let can = !editor.maker.making() && !editor.show_mode;
     ui.horizontal_wrapped(|ui| {
-        if stale {
-            crate::theme::pill_tone(ui, "Out of date", crate::theme::PillTone::Signal);
+        crate::theme::pill_tone(ui, "Out of date", crate::theme::PillTone::Signal);
+        ui.label(
+            egui::RichText::new(format!(
+                "The show was made before you moved {surface}. Make it again to follow it."
+            ))
+            .color(crate::theme::SIGNAL)
+            .small(),
+        );
+        if ui
+            .add_enabled(
+                can,
+                egui::Button::new("Make it again").min_size(egui::vec2(0.0, TARGET)),
+            )
+            .on_hover_text(
+                "Makes the show again so its looks follow the moved surface (one undo step)",
+            )
+            .on_disabled_hover_text("Unlock the editor, or wait for the listening to end")
+            .clicked()
+        {
+            editor.make_show(seconds);
+        }
+    });
+}
+
+/// "Out of date" with Rebuild show (or Make it again when a surface moved), and Listen again.
+fn rebuild_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    stale: bool,
+    moved_surface: Option<&str>,
+    heard: bool,
+    seconds: f64,
+) {
+    let can = !editor.maker.making() && !editor.show_mode;
+    let music_stale =
+        editor.has_made_show() && editor.project.beatmap.stale(&editor.project.soundtrack);
+    if let Some(surface) = moved_surface {
+        moved_surface_notice(ui, editor, surface, seconds);
+    }
+    ui.horizontal_wrapped(|ui| {
+        if music_stale || (stale && moved_surface.is_none()) {
+            if moved_surface.is_none() {
+                crate::theme::pill_tone(ui, "Out of date", crate::theme::PillTone::Signal);
+            }
             if ui
                 .add_enabled(
                     can,

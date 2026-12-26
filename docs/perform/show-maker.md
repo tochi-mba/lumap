@@ -16,7 +16,7 @@ Let lumap build a whole show from your surfaces and your songs.
 
 1. Open **Perform**, then the **Show** tab on the right.
 2. On the **Show maker** card, leave **As long as the music** ticked. Or untick it and set **Show length**
-   in minutes.
+   in minutes. For music longer than 60 minutes, the box says **The first 60 minutes (the music is ...)**.
 3. Press **Make the show**.
 4. Press **GO**.
 
@@ -28,13 +28,17 @@ end.
 
 ## Keep your own pictures in it
 
-Turn on **Keep my surface content** on the **Beat & energy** card. The made looks then go on top of what your
-surfaces show, instead of turning them off.
+Turn on **Keep my surface content** on the **Show maker** card (always visible, with or without songs).
+The made looks then go on top of what your surfaces show, instead of turning them off. When it is off,
+your own surfaces fade out while the made show plays and return to their previous brightness when it
+stops or when you press **Remove made show**.
 
 ## Make it again after a change
 
-When the music, a tempo or that switch has changed, the card says *Out of date*.
+When the music, a tempo, that switch, or a surface's corners has changed, the card says *Out of date*.
 
+- If you moved a surface after the show was made, it says *The show was made before you moved
+  `<surface>`. Make it again to follow it.* with **Make it again**.
 - **Rebuild show** makes it again from what lumap heard before.
 - **Listen again** listens to every song afresh, then makes it. Use this for a show from an older lumap, whose
   songs have no parts yet.

@@ -4,6 +4,31 @@ use super::{default_true, is_valid_id, Project, ProjectError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+/// Whether a parent wall stays dark or fills back in when a linked child surface is hidden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CutWhenHidden {
+    /// Keep the cutout dark (default for objects standing in front of the wall).
+    #[default]
+    StayDark,
+    /// Remove the cutout so the wall fills back in (default for flat panels on the wall).
+    FillWall,
+}
+
+/// Records that a parent surface has an automatic cutout linked to `child`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CutEntry {
+    /// Surface id whose outline defines the cutout hole.
+    pub child: String,
+    /// What happens to the parent's cutout when `child` is hidden.
+    #[serde(default)]
+    pub when_hidden: CutWhenHidden,
+}
+
+/// Key inside `Project::extra` storing parent-to-child cutout links without bumping
+/// `SCHEMA_VERSION` or breaking existing `Surface` struct literals.
+pub const CUT_BY_EXTRA_KEY: &str = "cut_by";
+
 /// A named collapsible folder grouping surfaces on one projector output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurfaceGroup {
@@ -118,6 +143,76 @@ impl Project {
         }
         self.groups = valid_groups;
     }
+
+    /// Returns the linked child cutouts recorded for `parent`.
+    #[must_use]
+    pub fn cut_by_of(&self, parent: &str) -> Vec<CutEntry> {
+        let Some(toml::Value::Table(tbl)) = self.extra.get(CUT_BY_EXTRA_KEY) else {
+            return Vec::new();
+        };
+        let Some(val) = tbl.get(parent) else {
+            return Vec::new();
+        };
+        val.clone().try_into().unwrap_or_default()
+    }
+
+    /// Replaces the linked child cutouts recorded for `parent` (removes the key when empty).
+    pub fn set_cut_by(&mut self, parent: &str, entries: Vec<CutEntry>) {
+        if entries.is_empty() {
+            if let Some(toml::Value::Table(tbl)) = self.extra.get_mut(CUT_BY_EXTRA_KEY) {
+                tbl.remove(parent);
+                if tbl.is_empty() {
+                    self.extra.remove(CUT_BY_EXTRA_KEY);
+                }
+            }
+            return;
+        }
+        let Ok(val) = toml::Value::try_from(entries) else {
+            return;
+        };
+        let entry = self
+            .extra
+            .entry(CUT_BY_EXTRA_KEY.to_string())
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        if let toml::Value::Table(tbl) = entry {
+            tbl.insert(parent.to_string(), val);
+        }
+    }
+
+    /// Records `entry` under `parent`, replacing any existing link for the same child id.
+    pub fn add_cut_by(&mut self, parent: &str, entry: CutEntry) {
+        let mut entries = self.cut_by_of(parent);
+        entries.retain(|e| e.child != entry.child);
+        entries.push(entry);
+        self.set_cut_by(parent, entries);
+    }
+
+    /// Returns every `(parent_id, entries)` cutout link stored in the show.
+    #[must_use]
+    pub fn all_cut_by(&self) -> Vec<(String, Vec<CutEntry>)> {
+        let Some(toml::Value::Table(tbl)) = self.extra.get(CUT_BY_EXTRA_KEY) else {
+            return Vec::new();
+        };
+        tbl.keys()
+            .filter_map(|k| {
+                let entries = self.cut_by_of(k);
+                (!entries.is_empty()).then(|| (k.clone(), entries))
+            })
+            .collect()
+    }
+
+    /// Drops cutout links whose parent or child surface no longer exists.
+    pub fn prune_cut_by(&mut self) {
+        let existing: HashSet<String> = self.surfaces.iter().map(|s| s.id.clone()).collect();
+        for (parent, mut entries) in self.all_cut_by() {
+            if !existing.contains(&parent) {
+                self.set_cut_by(&parent, Vec::new());
+                continue;
+            }
+            entries.retain(|e| existing.contains(&e.child));
+            self.set_cut_by(&parent, entries);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -147,6 +242,33 @@ mod tests {
         assert!(toml.contains("[[groups]]"));
         let round_tripped = Project::from_toml(&toml).unwrap();
         assert_eq!(round_tripped.groups, project.groups);
+    }
+
+    #[test]
+    fn cut_by_round_trips_and_legacy_toml_without_cut_by_loads() {
+        let mut project = demo_project();
+        let legacy_toml = project.to_toml().unwrap();
+        assert!(!legacy_toml.contains("[cut_by]"));
+        let parsed_legacy = Project::from_toml(&legacy_toml).unwrap();
+        assert!(parsed_legacy.all_cut_by().is_empty());
+
+        project.add_cut_by(
+            "wall-left",
+            CutEntry {
+                child: "logo".into(),
+                when_hidden: CutWhenHidden::FillWall,
+            },
+        );
+        let toml = project.to_toml().unwrap();
+        let round_tripped = Project::from_toml(&toml).unwrap();
+        assert_eq!(
+            round_tripped.cut_by_of("wall-left"),
+            vec![CutEntry {
+                child: "logo".into(),
+                when_hidden: CutWhenHidden::FillWall,
+            }]
+        );
+        assert_eq!(round_tripped.schema_version, project.schema_version);
     }
 
     #[test]

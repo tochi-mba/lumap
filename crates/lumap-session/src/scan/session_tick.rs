@@ -98,6 +98,11 @@ impl ScanSession {
             self.frame = 0;
             self.shown = false;
             self.led = None;
+            self.half_settle_started = None;
+            self.half_settle_anchor = None;
+            self.half_settle_stable_since = None;
+            self.half_settle_done = false;
+            self.half_settle_unstable = false;
             self.white_color = None;
             self.watch = None;
             self.detail = None;
@@ -129,10 +134,13 @@ impl ScanSession {
         if self.setting_camera(editor, hub, stream.as_ref(), (id.as_str(), w, h), now) {
             return;
         }
-        let leading = !self.shown
-            && self.frame == 0
-            && self.story.verify.retaking_wb.is_none()
-            && self.leading(editor, stream.as_ref(), &id, (w, h), now);
+        let can_lead = !self.shown && self.frame == 0 && self.story.verify.retaking_wb.is_none();
+        let leading = can_lead
+            && if self.half_settle_started.is_some() {
+                self.half_settling(editor, stream.as_ref(), &id, (w, h), now)
+            } else {
+                self.leading(editor, stream.as_ref(), &id, (w, h), now)
+            };
         let warm = self
             .live_since
             .is_some_and(|t| now.duration_since(t) >= WARM_UP);
@@ -235,9 +243,10 @@ impl ScanSession {
         if self.collected.len() < self.frames_per_pattern() {
             return;
         }
-        let Some(photo) = camera::median(&self.collected).map(Arc::new) else {
+        let Some((photo, mut noise_map)) = camera::median_with_noise(&self.collected) else {
             return;
         };
+        let photo = Arc::new(photo);
         let aux_wb =
             self.story.verify.closing_wb.is_some() || self.story.verify.retaking_wb.is_some();
         if pattern == PatternFrame::White && !aux_wb {
@@ -270,6 +279,7 @@ impl ScanSession {
         if self.story.verify.has_shift() {
             let (dx, dy) = self.story.verify.camera_shift;
             gray = super::verify::shift_back(&gray, dx, dy);
+            noise_map = super::verify::shift_back(&noise_map, dx, dy);
         }
         self.tape_photo(pattern, &photo, now);
         if let Some(step) = self.story.verify.closing_wb {
@@ -331,8 +341,14 @@ impl ScanSession {
                 return;
             }
         }
+        let keep_photos = self.photos_kept().is_some();
         if let Some(d) = &mut self.decoder {
-            d.add(self.frame, &gray);
+            if keep_photos {
+                // Keep live decoding identical to `taping.rs` replay (`decoder.add`, no noise map).
+                d.add(self.frame, &gray);
+            } else {
+                d.add_with_noise(self.frame, &gray, &noise_map);
+            }
         }
         self.tape_read(pattern);
         if !self.extras.done(self.frame) {
@@ -355,6 +371,9 @@ impl ScanSession {
     ) {
         self.frame += 1;
         self.shown = false;
+        if self.frame == 5 {
+            self.evaluate_steady_beat(30.0);
+        }
         if self.read(editor, id, pattern, gray, now) {
             return;
         }
@@ -381,6 +400,8 @@ impl ScanSession {
         self.current += 1;
         self.code = None;
         self.decoder = None;
+        self.steady_beat = None;
+        self.stream_fallback = false;
         if self.current >= self.projectors.len() {
             self.phase = Phase::Decoding;
             editor.scan_pattern = None;
@@ -435,7 +456,7 @@ impl ScanSession {
     /// White and black are photographed and `framing` is what they show: turns a light that
     /// burns the picture down and looks again, stops for the camera to be fixed, or goes on to
     /// the stripes. Returns true when it does not go on.
-    fn framed(
+    pub(super) fn framed(
         &mut self,
         editor: &mut Editor,
         id: &str,
@@ -478,7 +499,13 @@ impl ScanSession {
             .map_or((1, 1), |(_, w, h)| (*w, *h));
         let v = self.dimming.level();
         editor.scan_pattern = Some((id.to_string(), Arc::new(Frame::solid(w, h, [v, v, v, 255]))));
-        self.accept_framing = self.accept_framing && !blind;
+        if blind && self.accept_framing {
+            log::warn!(
+                target: "lumap::scan",
+                "refusing to scan {id} while the camera sees no projector light"
+            );
+            self.accept_framing = false;
+        }
         self.frame = 0;
         self.phase = Phase::Adjust(advice);
         true
@@ -678,5 +705,35 @@ pub(super) fn gray_frame(g: &Gray) -> Frame {
         width: g.width,
         height: g.height,
         rgba: g.data.iter().flat_map(|&v| [v, v, v, 255]).collect(),
+    }
+}
+
+fn push_trouble_once(scan: &mut crate::scan::ScanData, kind: &str, text: &str) -> bool {
+    if scan.stats.troubles.iter().any(|t| t.kind == kind) {
+        return false;
+    }
+    scan.stats.troubles.push(crate::scan::data::Trouble {
+        kind: kind.to_string(),
+        area: [0, 0, scan.corr.cam_w, scan.corr.cam_h],
+        clipped: 0.0,
+        unread: 0,
+        text: text.to_string(),
+    });
+    true
+}
+
+impl ScanSession {
+    /// Attaches frozen-stream, unstable-brightness, and whole-scan quality warnings onto
+    /// `scan.stats.troubles` (deduplicated). Returns `true` when any new entry was added.
+    pub(super) fn attach_scan_troubles(&self, scan: &mut crate::scan::ScanData) -> bool {
+        let before = scan.stats.troubles.len();
+        self.record_stream_troubles(scan);
+        if let Some(note) = self.settle_note() {
+            push_trouble_once(scan, "brightness_unstable", note);
+        }
+        for w in super::story::scan_warnings(scan) {
+            push_trouble_once(scan, w.kind, &w.text);
+        }
+        scan.stats.troubles.len() != before
     }
 }

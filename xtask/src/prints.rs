@@ -75,10 +75,6 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "the widget contact sheet tool: what it prints is its output",
     ),
     (
-        "crates/lumap-vision/examples/apart_look.rs",
-        "the room-comes-apart benchmark tool: what it prints is its output",
-    ),
-    (
         "crates/lumap-vision/examples/decode_photos.rs",
         "the scan photo decoder tool: what it prints is its output",
     ),

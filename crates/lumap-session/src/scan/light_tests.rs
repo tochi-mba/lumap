@@ -304,3 +304,111 @@ fn every_reading_s_error_is_kept_with_the_scan_and_old_scans_use_their_bands() {
         "no stale errors left behind"
     );
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn wall_fit_uses_error_picture_and_matches_without_it() {
+    use lumap_core::geom::{Homography, Vec2};
+    use lumap_vision::correspondence::Correspondence;
+    let (cw, ch, pw, ph) = (80u32, 60u32, 800u32, 600u32);
+    let h = Homography::unit_square_to([
+        Vec2::new(100.0, 80.0),
+        Vec2::new(700.0, 80.0),
+        Vec2::new(700.0, 520.0),
+        Vec2::new(100.0, 520.0),
+    ])
+    .unwrap();
+    let n = (cw * ch) as usize;
+    let mut proj = Vec::with_capacity(n);
+    let mut error = Rgba::new(cw, ch);
+    for y in 0..ch {
+        for x in 0..cw {
+            let p = h
+                .map(Vec2::new(
+                    (f64::from(x) + 0.5) / f64::from(cw - 1),
+                    (f64::from(y) + 0.5) / f64::from(ch - 1),
+                ))
+                .unwrap();
+            let bad_quarter = x >= cw * 3 / 4;
+            let shift = if bad_quarter { 4.0 } else { 0.0 };
+            proj.push([p.x as f32 + shift, p.y as f32]);
+            let e = if bad_quarter {
+                ReadingError::from_band(6)
+            } else {
+                ReadingError::from_band(0)
+            };
+            error.set(x, y, e.encode());
+        }
+    }
+    let corr = Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        proj: proj.clone(),
+        confidence: vec![200; n],
+        band: vec![1; n],
+    };
+    let white = Gray::from_fn(cw, ch, |_, _| 200);
+    let black = Gray::from_fn(cw, ch, |_, _| 20);
+    let color = Rgba::from_gray(&white);
+    let dir = tempfile::tempdir().unwrap();
+    let plain = ScanData::build(
+        "wall",
+        dir.path().join("plain"),
+        "cam",
+        corr.clone(),
+        white.clone(),
+        black.clone(),
+        &color,
+        &ScanStats::default(),
+    );
+    let light = ScanLight {
+        error,
+        ..ScanLight::default()
+    };
+    let weighted = ScanData::build_with_light(
+        "wall",
+        dir.path().join("weighted"),
+        "cam",
+        corr,
+        white,
+        black,
+        &color,
+        &ScanStats::default(),
+        light,
+        &proj,
+    );
+    let truth = h.map(Vec2::new(0.25, 0.5)).unwrap();
+    let miss = |scan: &ScanData| {
+        let p = scan
+            .wall
+            .as_ref()
+            .unwrap()
+            .map
+            .map(Vec2::new(f64::from(cw - 1) * 0.25, f64::from(ch - 1) * 0.5))
+            .unwrap();
+        p.distance(truth)
+    };
+    assert!(
+        miss(&weighted) < miss(&plain),
+        "weighted {} should beat plain {}",
+        miss(&weighted),
+        miss(&plain)
+    );
+    weighted.save(&color).unwrap();
+    let loaded = ScanData::load("wall", &weighted.folder).unwrap();
+    let mapped = |scan: &ScanData| {
+        let w = scan.wall.as_ref().unwrap();
+        [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9)].map(|(u, v)| {
+            w.map
+                .map(Vec2::new(f64::from(cw - 1) * u, f64::from(ch - 1) * v))
+                .unwrap()
+        })
+    };
+    assert_eq!(mapped(&loaded), mapped(&weighted));
+
+    std::fs::remove_file(weighted.folder.join(ERROR_FILE)).unwrap();
+    let no_err = ScanData::load("wall", &weighted.folder).unwrap();
+    assert_eq!(mapped(&no_err), mapped(&plain));
+}

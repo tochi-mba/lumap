@@ -1,9 +1,7 @@
 //! The smoothed photo, its gradient and its Canny edges, computed once and shared by the facets,
 //! the surface finder, the wand and snapping.
 
-use super::filters::{blur, sobel};
-#[cfg(test)]
-use super::filters::{canny_from_gradient, magnitude};
+use super::filters::{blur, canny_from_gradient, magnitude, sobel};
 use crate::image::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 
@@ -36,16 +34,34 @@ impl Prepared {
     /// Full analysis: colour, luma, gradient and edges (for tests).
     #[cfg(test)]
     pub(crate) fn new(photo: &Rgba) -> Self {
-        Self::build(photo, true)
+        Self::build(photo, true, false)
     }
 
     /// Luma and gradient only.
     pub(crate) fn grey(photo: &Rgba) -> Self {
-        Self::build(photo, false)
+        Self::build(photo, false, false)
+    }
+
+    /// Gradient choosing the strongest blurred channel among luma, R, G, and B at each pixel.
+    /// Finds colour boundaries whose brightness barely changes (for example a brown door on
+    /// equally bright plaster).
+    pub(crate) fn colour_max(photo: &Rgba) -> Self {
+        Self::build(photo, false, true)
+    }
+
+    /// Canny edges from this prepared gradient field using the given hysteresis thresholds.
+    pub(crate) fn edges_with(&self, low: f64, high: f64) -> Gray {
+        #[cfg(test)]
+        let mag = &self.mag;
+        #[cfg(not(test))]
+        let mag_owned = magnitude(&self.gx, &self.gy);
+        #[cfg(not(test))]
+        let mag = &mag_owned;
+        canny_from_gradient(self.w, self.h, &self.gx, &self.gy, mag, low, high)
     }
 
     #[cfg(not(test))]
-    fn build(photo: &Rgba, _colour: bool) -> Self {
+    fn build(photo: &Rgba, _colour: bool, colour_max: bool) -> Self {
         if !photo.is_consistent() || photo.width == 0 || photo.height == 0 {
             return Self {
                 w: 0,
@@ -55,7 +71,10 @@ impl Prepared {
             };
         }
         let luma = blur(&Gray::from_rgba(photo), SIGMA);
-        let (gx, gy) = sobel(&luma);
+        let (mut gx, mut gy) = sobel(&luma);
+        if colour_max {
+            merge_strongest_channels(photo, &mut gx, &mut gy);
+        }
         Self {
             w: photo.width as usize,
             h: photo.height as usize,
@@ -65,7 +84,7 @@ impl Prepared {
     }
 
     #[cfg(test)]
-    fn build(photo: &Rgba, colour: bool) -> Self {
+    fn build(photo: &Rgba, colour: bool, colour_max: bool) -> Self {
         if !photo.is_consistent() || photo.width == 0 || photo.height == 0 {
             return Self {
                 w: 0,
@@ -80,21 +99,14 @@ impl Prepared {
         let (w, h) = (photo.width as usize, photo.height as usize);
         let luma = blur(&Gray::from_rgba(photo), SIGMA);
         let rgb = if colour {
-            let mut channels = [
-                Gray::new(photo.width, photo.height),
-                Gray::new(photo.width, photo.height),
-                Gray::new(photo.width, photo.height),
-            ];
-            for (i, px) in photo.data.chunks_exact(4).enumerate() {
-                for (c, ch) in channels.iter_mut().enumerate() {
-                    ch.data[i] = px[c];
-                }
-            }
-            channels.map(|c| blur(&c, SIGMA).data)
+            [0, 1, 2].map(|c| blur(&channel_gray(photo, c), SIGMA).data)
         } else {
             [Vec::new(), Vec::new(), Vec::new()]
         };
-        let (gx, gy) = sobel(&luma);
+        let (mut gx, mut gy) = sobel(&luma);
+        if colour_max {
+            merge_strongest_channels(photo, &mut gx, &mut gy);
+        }
         let mag = magnitude(&gx, &gy);
         let edges = canny_from_gradient(w, h, &gx, &gy, &mag, CANNY_LOW, CANNY_HIGH);
         Self {
@@ -114,6 +126,29 @@ impl Prepared {
             sample(&self.gx, self.w, self.h, p),
             sample(&self.gy, self.w, self.h, p),
         )
+    }
+}
+
+fn channel_gray(photo: &Rgba, channel: usize) -> Gray {
+    let mut g = Gray::new(photo.width, photo.height);
+    for (dst, px) in g.data.iter_mut().zip(photo.data.chunks_exact(4)) {
+        *dst = px[channel];
+    }
+    g
+}
+
+fn merge_strongest_channels(photo: &Rgba, gx: &mut [f32], gy: &mut [f32]) {
+    for c in 0..3 {
+        let blurred = blur(&channel_gray(photo, c), SIGMA);
+        let (cgx, cgy) = sobel(&blurred);
+        for i in 0..gx.len() {
+            let cur = gx[i] * gx[i] + gy[i] * gy[i];
+            let cand = cgx[i] * cgx[i] + cgy[i] * cgy[i];
+            if cand > cur {
+                gx[i] = cgx[i];
+                gy[i] = cgy[i];
+            }
+        }
     }
 }
 

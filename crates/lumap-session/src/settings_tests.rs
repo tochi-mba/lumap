@@ -740,3 +740,10 @@ fn a_damaged_file_moves_the_old_model_and_says_both() {
     );
     assert_eq!(Settings::load_or_set_aside(&path), (settings, None));
 }
+
+#[test]
+fn omitting_keep_scan_photos_defaults_to_true() {
+    let settings: Settings = toml::from_str("osc_port = 9001\n").unwrap();
+    assert_eq!(settings.osc_port, 9001);
+    assert!(settings.keep_scan_photos);
+}

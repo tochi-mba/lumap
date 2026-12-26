@@ -28,7 +28,9 @@ const LOOKS: [f64; 3] = [2.0, 4.0, 8.0];
 
 /// How long the very file that would not open is left before it is opened again: long enough
 /// that a broken photo in a room that is always on costs nothing, and still there for what was
-/// wrong elsewhere (ffmpeg was missing, another program held the file).
+/// wrong elsewhere (ffmpeg was missing, another program held the file). For a JPEG missing its
+/// end mark, this is also how long it must sit unchanged before lumap shows it anyway, since
+/// half a photo is better than none once a copy is clearly no longer running.
 const SAME_FILE: f64 = 60.0;
 
 /// How often a film that played is opened again at the next look before it waits as long as a
@@ -71,7 +73,7 @@ pub(crate) struct Opener {
 
 impl Opener {
     /// Starts opening `kind` and returns its source at once; `None` for content with no file.
-    pub(crate) fn open(&self, kind: &SourceKind) -> Option<Box<dyn FrameSource>> {
+    pub(crate) fn open(&self, kind: &SourceKind, allow_half: bool) -> Option<Box<dyn FrameSource>> {
         Some(match kind {
             SourceKind::Video { playback, .. } => {
                 let tools = self.tools.clone();
@@ -81,10 +83,13 @@ impl Opener {
                     *playback,
                 ))
             }
-            SourceKind::Image { .. } => Box::new(crate::still::StillSource::open_held(
-                &self.path,
-                self.hold.clone(),
-            )),
+            SourceKind::Image { .. } => {
+                Box::new(crate::still::StillSource::open_held_allowing_half(
+                    &self.path,
+                    self.hold.clone(),
+                    allow_half,
+                ))
+            }
             SourceKind::Sequence { fps, playback, .. } => {
                 Box::new(crate::sequence_late::LateSequence::open(
                     &self.path,
@@ -232,8 +237,8 @@ impl Mending {
                 Err(TryRecvError::Disconnected) => trouble.file,
             };
             trouble.looking = None;
-            if self.worth_opening(t, file) {
-                self.open_again(t);
+            if let Some(allow_half) = self.worth_opening(t, file) {
+                self.open_again(t, allow_half);
             }
         } else if t >= trouble.next_look {
             trouble.next_look = t + LOOKS[trouble.looks.min(LOOKS.len() - 1)];
@@ -250,25 +255,28 @@ impl Mending {
         None
     }
 
-    /// Notes the file as a look found it, and says whether to open it again now.
-    fn worth_opening(&mut self, t: f64, file: Option<Stamp>) -> bool {
+    /// Notes the file as a look found it, and says whether to open it again now (`Some(true)`
+    /// when a half-copied JPEG has sat unchanged for [`SAME_FILE`] and should be shown anyway).
+    fn worth_opening(&mut self, t: f64, file: Option<Stamp>) -> Option<bool> {
         let Some(trouble) = &mut self.trouble else {
-            return false;
+            return None;
         };
         let changed = trouble.known && file != trouble.file;
         let soon = self.played && self.tries < SOON;
-        let again_anyway = trouble.known && (soon || t - trouble.opened >= SAME_FILE);
+        let stale = trouble.known && t - trouble.opened >= SAME_FILE;
+        let again_anyway = soon || stale;
+        let allow_half = !changed && stale && trouble.why.contains(crate::sequence::HALF_COPIED);
         trouble.known = true;
         trouble.file = file;
         if file.is_none() {
             trouble.why = gone(&self.opener.path);
         }
-        file.is_some() && (changed || again_anyway)
+        (file.is_some() && (changed || again_anyway)).then_some(allow_half)
     }
 
     /// Starts opening the file again, a film from where it stopped.
-    fn open_again(&mut self, t: f64) {
-        let mut again = self.opener.open(&self.kind);
+    fn open_again(&mut self, t: f64, allow_half: bool) {
+        let mut again = self.opener.open(&self.kind, allow_half);
         if let (Some(again), true, Some((at, _))) =
             (&mut again, self.played, self.source.playhead())
         {

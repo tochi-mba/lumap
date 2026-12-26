@@ -8,6 +8,10 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+#[path = "frame_pace.rs"]
+mod frame_pace;
+pub use frame_pace::{frame_for_hz, next_frame_in, StepDown, StepDownBook, FRAME, FRAME_ECO};
+
 /// How many frame starts the frame rate is read from.
 const FRAMES: usize = 60;
 /// How long one report covers.
@@ -26,45 +30,6 @@ pub const WARN_FPS: f32 = 30.0;
 const SAY_EVERY: Duration = Duration::from_secs(10);
 /// How many recent frame times the percentiles are read from (about five seconds at 60 fps).
 pub const TIMES: usize = 300;
-
-/// How long a frame of a moving wall lasts: a little under the 16.7 ms of a 60 Hz display, whose
-/// own refresh then sets the pace.
-pub const FRAME: Duration = Duration::from_millis(16);
-/// How long one lasts while lumap is asked to save power.
-pub const FRAME_ECO: Duration = Duration::from_millis(33);
-
-/// How long a frame lasts for a display running at `max_hz`, or [`FRAME_ECO`] when saving power.
-///
-/// Targets slightly below the refresh period (`1_000_000 / hz - 500` us, clamped to `30..=240`
-/// Hz) so the fastest active output's refresh sets the pace rather than lumap's timer. Falls back
-/// to [`FRAME`] (16 ms) when `max_hz` is unknown or non-finite.
-#[must_use]
-pub fn frame_for_hz(max_hz: Option<f32>, eco: bool) -> Duration {
-    if eco {
-        return FRAME_ECO;
-    }
-    let Some(hz) = max_hz.filter(|hz| hz.is_finite() && *hz > 0.0) else {
-        return FRAME;
-    };
-    let clamped = hz.clamp(30.0, 240.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let period_us = (1_000_000.0 / f64::from(clamped)).round() as u64;
-    Duration::from_micros(period_us.saturating_sub(500).max(1_000))
-}
-
-/// How long to wait before the next frame, when frames are to start `frame` apart and this one
-/// began at `started`: what its own work has left of that time. Waiting the whole of it after
-/// the work would make every frame as long as both together, and no wall would ever reach the
-/// rate its display has.
-///
-/// Never nothing, also when the work took longer: a frame asked for at once is one egui draws
-/// twice.
-#[must_use]
-pub fn next_frame_in(started: Instant, now: Instant, frame: Duration) -> Duration {
-    frame
-        .saturating_sub(now.saturating_duration_since(started))
-        .max(Duration::from_millis(1))
-}
 
 /// The 50th, 95th and 99th percentile of recent frame times, in milliseconds: what a frame
 /// usually takes, and how long the worst one in twenty and in a hundred took.
@@ -654,61 +619,6 @@ mod tests {
         // Idle editor repaints slowly (~5 fps) with tiny active work (5 * 2 = 10 ms): not busy.
         run(&mut pace, &mut at, 2.5, 200, 2, false);
         assert_eq!(pace.slow_for_scan(&sources), None);
-    }
-
-    #[test]
-    fn the_next_frame_is_counted_from_the_start_of_this_one() {
-        let started = Instant::now();
-        let after =
-            |work: u64| next_frame_in(started, started + Duration::from_millis(work), FRAME);
-        assert_eq!(after(0), FRAME);
-        assert_eq!(after(10), Duration::from_millis(6));
-        // Late already: as soon as can be, but never at once.
-        assert_eq!(after(16), Duration::from_millis(1));
-        assert_eq!(after(40), Duration::from_millis(1));
-        // A clock that reads before the start counts as no work done.
-        assert_eq!(
-            next_frame_in(started + Duration::from_millis(5), started, FRAME_ECO),
-            FRAME_ECO
-        );
-    }
-
-    #[test]
-    fn frame_for_hz_matches_display_rate_and_eco() {
-        assert_eq!(frame_for_hz(None, false), FRAME);
-        assert_eq!(frame_for_hz(Some(0.0), false), FRAME);
-        assert_eq!(frame_for_hz(Some(-60.0), false), FRAME);
-        assert_eq!(frame_for_hz(Some(f32::NAN), false), FRAME);
-        assert_eq!(frame_for_hz(Some(f32::INFINITY), false), FRAME);
-
-        assert_eq!(
-            frame_for_hz(Some(60.0), false),
-            Duration::from_micros(16_167)
-        );
-        assert_eq!(
-            frame_for_hz(Some(120.0), false),
-            Duration::from_micros(7_833)
-        );
-        assert_eq!(
-            frame_for_hz(Some(144.0), false),
-            Duration::from_micros(6_444)
-        );
-        assert_eq!(
-            frame_for_hz(Some(240.0), false),
-            Duration::from_micros(3_667)
-        );
-        assert_eq!(
-            frame_for_hz(Some(480.0), false),
-            Duration::from_micros(3_667)
-        );
-        assert_eq!(
-            frame_for_hz(Some(10.0), false),
-            Duration::from_micros(32_833)
-        );
-
-        assert_eq!(frame_for_hz(None, true), FRAME_ECO);
-        assert_eq!(frame_for_hz(Some(120.0), true), FRAME_ECO);
-        assert_eq!(frame_for_hz(Some(144.0), true), FRAME_ECO);
     }
 
     #[test]

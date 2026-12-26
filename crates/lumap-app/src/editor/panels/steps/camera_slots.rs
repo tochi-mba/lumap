@@ -71,8 +71,9 @@ pub struct CamerasUiState {
 }
 
 /// Drops every camera picture the camera card keeps, on screen and in memory: the main
-/// camera's, each extra camera's tile, and the pictures a Wi-Fi probe or re-test brought. Called
-/// every frame while cameras are turned off in lumap, so no picture of the room outlives it.
+/// camera's, each extra camera's tile, the companion's preview, and the pictures a Wi-Fi probe
+/// or re-test brought. Called every frame while cameras are turned off in lumap, so no picture
+/// of the room outlives it.
 pub fn forget_pictures(state: &mut PanelState, ctx: &egui::Context, slots: &[CameraSlot]) {
     state.camera_tex = None;
     state.camera_frame = None;
@@ -81,12 +82,23 @@ pub fn forget_pictures(state: &mut PanelState, ctx: &egui::Context, slots: &[Cam
     if let Some(edit) = &mut state.cameras_ui.editing_wifi {
         edit.forget_pictures();
     }
+    super::companion_vision::forget_preview(ctx);
     ctx.data_mut(|d| {
         for slot in slots {
             let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
             d.remove::<(f64, egui::TextureHandle)>(id);
         }
     });
+}
+
+/// Records whether cameras are turned off in lumap for the companion's camera preview.
+pub fn set_companion_camera_off(ctx: &egui::Context, off: bool) {
+    super::companion_vision::set_camera_off(ctx, off);
+}
+
+/// Takes a pending "Turn the camera on again" click from the companion's camera preview.
+pub fn take_companion_turn_camera_on(ctx: &egui::Context) -> bool {
+    super::companion_vision::take_turn_camera_on(ctx)
 }
 
 /// What stands in place of the picture of a camera lent to another app.
@@ -194,6 +206,11 @@ fn slot_row(
             }
         });
         super::sees::row(ui, editor, actions, (&slot.hub_key(), &slot.name));
+        camera_light::night_vision_dark_job_hint(
+            ui,
+            lumap_sources::camera_hub::health::ir_night_vision(&slot.hub_key()),
+        );
+        camera_light::night_vision_selector(ui, editor, slot);
         view_row(ui, editor, slot);
         super::beam_ui::beam_row(ui, editor, state, slot, hub);
         ui.label(
@@ -792,6 +809,7 @@ pub fn add_slot(editor: &mut Editor, name: &str, kind: CameraKind, role: CameraR
             view: CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
     });
 }
@@ -827,6 +845,7 @@ mod tests {
             view: CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         };
         p.camera.views.push(slot.clone());
         let mut editor = Editor::new(p, None);

@@ -47,6 +47,7 @@ lumap asks what they should do:
 
 `Escape` adds none of them. lumap takes 20 files at a time. A folder counts as the photos and
 films in it, unless it holds 25 or more pictures numbered in a row: that is a film made of frames.
+Photos and films in that folder are taken in number order (`IMG_2` before `IMG_10`).
 
 ### Files that do something else
 
@@ -134,7 +135,15 @@ in view.
   1280 wide) that does not say how its colours are stored is read as BT.709, as video players do. An HDR
   film (iPhone, HDR10) is brought to the projector's range. A VP8 or VP9 WebM with a transparent
   background stays transparent.
-- **A file still being copied.** A photo that is only partly copied is refused until it is all there. In a
+- **Dark photos and black.** At default projector colour settings lumap sends exact black
+  (`0, 0, 0`) for true black pixels in a photo, with no grey lift added. If a dark photo still
+  shows a grey rectangle on the wall, check for near-black noise or bars inside the file, check
+  that the projector's *Contrast* is not lowered below 1, or lower the projector's own black /
+  brightness level and darken the room (a *Window* cut-out with *Feather* softens a noisy photo
+  edge into the wall).
+- **A file still being copied.** A photo that is only partly copied waits until it is all there
+  (*This photo is not all there yet. lumap will try again when the copy has finished.*), and if a
+  JPEG never gets its end after a minute unchanged, lumap shows the part that arrived. In a
   sequence such a frame is passed over, with the one before it held.
 - **Frames of a sequence.** They play in the order you would count them (`frame2` before `frame10`). One
   with a side over 1920 pixels is shrunk to 1920, smoothly.
@@ -151,6 +160,7 @@ under it shows, or true black. A crossfade to it fades to nothing.
 |---|---|---|
 | The file is missing or will not open, or ffmpeg is not there | The last picture, or nothing | Which file, and why |
 | A film stops in the middle | The last picture | The same |
+| A film ends well before its length (a file cut short) | The last picture, or loops as set | *This film ends at ... of ...: the file looks cut off. Copy it again.* |
 | A folder of pictures goes away while it plays (a drive that was pulled out) | The last picture | The same |
 | A Spout sender goes away | The last picture | The same |
 | The camera or a shared screen goes away | See [The camera as content](camera-as-content.md) and [Screens and windows](screens.md) | Its own row says so |

@@ -30,6 +30,25 @@ A **mask** is a shape on a surface. There are two kinds: a *Cut-out* hides what 
 With a scan, lumap can draw the shape for you: see
 [Pick surfaces from the scan](picking-surfaces.md).
 
+## Automatic cut-outs from a scan
+
+When mapping a room from a scan, lumap cuts holes in a parent wall for confident child surfaces
+that sit inside it (such as a door panel or a TV) and for sharp dark interior obstacles detected on
+a bright wall.
+
+- On the wall's *Masks & Pins* tab, each linked cut reads **Cut out for: \<name\>** with **Remove
+  this cut**. Removing it is one Undo.
+- On the child's *Masks & Pins* tab, **When this is hidden:** chooses **the wall fills in**
+  (default for flat panels on the wall) or **it stays dark** (default for objects standing in
+  front).
+- Hiding or deleting a linked child from the layers list or inspector honors that choice, and one
+  Undo brings both back.
+- When lumap is not sure a linked cut-out is a real object, the wall's *Masks & Pins* tab offers
+  **It is only a shadow: fill the wall in**, which removes the uncertain surface and fills the wall
+  back in (one Undo brings both back).
+- If two unrelated surfaces overlapped when mapping, lumap shows **Two surfaces overlapped; lumap
+  trimmed the one further back.** with **Show me** to select the trimmed surface.
+
 ## Mark a real spot
 
 A **pin** marks a spot on the real wall, such as a light switch, and gives it a name. It stays with

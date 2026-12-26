@@ -334,8 +334,15 @@ impl LumapApp {
         }
         if actions.camera_release_busy {
             self.live.camera_busy = false;
+            if self.settings.camera_off {
+                self.settings.camera_off = false;
+                self.settings.save();
+            }
+            self.lend_cameras();
         } else if actions.camera_busy_toggle {
             self.live.camera_busy = !self.live.camera_busy;
+            self.settings.camera_off = self.live.camera_busy;
+            self.settings.save();
             if self.live.camera_busy {
                 self.live.camera_hold = None;
                 self.live.camera_warm_until = None;
@@ -398,7 +405,9 @@ impl LumapApp {
             }
         }
         if actions.follow_ignore {
-            self.live.moved_alert = None;
+            if let Some(alert) = self.live.moved_alert.take() {
+                super::follow::ignore_alert(&mut self.editor, &alert);
+            }
         }
         if actions.follow_refit {
             // The two-photo put-back, which keeps curved meshes; the flat slide of

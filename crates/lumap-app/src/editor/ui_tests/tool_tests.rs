@@ -10,7 +10,7 @@ use crate::editor::camera::CameraHub;
 use crate::editor::panels::Actions;
 use crate::editor::scan::Kind;
 use crate::editor::Editor;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use lumap_core::project::{demo_project, TestPattern};
 use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::live_input::camera::FakeCamera;
@@ -247,4 +247,32 @@ fn a_tool_left_alone_comes_off_and_whoever_comes_back_is_told() {
     settle(&mut h);
     assert!(h.state().panels.toasts.iter().any(|t| t.text == said));
     assert_eq!(h.state_mut().editor.take_tool_note(), None, "said once");
+}
+
+#[test]
+fn fine_grid_from_the_scan_opens_by_name_and_takes_off_cleanly() {
+    let _settings = settings_guard();
+    let (mut h, _wall) = demo();
+    design_library(&mut h);
+    let tile = "Fine grid from the scan";
+    assert!(h.query_by_label(tile).is_some());
+    // Without a scan, the card is held (disabled) and clicking does not open it.
+    assert!(h.get_by_label(tile).accesskit_node().is_disabled());
+    assert!(!up(&h));
+
+    let scan = lumap_session::scan::leaning_scan("left");
+    assert!(scan.wall.is_some());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+    assert!(!h.get_by_label(tile).accesskit_node().is_disabled());
+    click(&mut h, tile);
+    assert_eq!(
+        h.state().editor.tool_up().map(|u| u.kind),
+        Some(ToolKind::FineGridFromScan)
+    );
+    assert!(h
+        .query_by_label("On the wall: Fine grid from the scan, on projector left.")
+        .is_some());
+    click(&mut h, "Take it off");
+    assert!(!up(&h));
 }

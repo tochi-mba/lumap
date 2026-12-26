@@ -59,6 +59,17 @@ pub struct Watches {
 const WIFI_SAYS_BY: f64 = 60.0;
 
 impl Editor {
+    /// Plain-English notice from opening this show's room file, if any.
+    #[must_use]
+    pub fn room_note(&self) -> Option<&str> {
+        self.rules.watch.room_note.as_deref()
+    }
+
+    /// Sets or clears the room-file notice for this show.
+    pub fn set_room_note(&mut self, note: Option<String>) {
+        self.rules.watch.room_note = note;
+    }
+
     /// Current room snapshot evaluated against `IF` conditions and `run_during_show`.
     #[must_use]
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

@@ -765,7 +765,12 @@ impl Editor {
     /// Current companion manners state snapshot (hush timer, policy, hidden, turn queue).
     #[must_use]
     pub fn companion_manners(&self) -> CompanionManners {
-        with_manners(self.session_id, Clone::clone)
+        let hidden = self.project.companion.hidden_until_called;
+        with_manners(self.session_id, |m| {
+            let mut snap = m.clone();
+            snap.hidden_until_called = hidden;
+            snap
+        })
     }
 
     /// Sets the companion talk policy (`OnlyWhenAsked`, `NowAndThen`, `NeverSpeaks`).
@@ -791,8 +796,12 @@ impl Editor {
         reason: UnpromptedReason,
         now_secs: f64,
     ) -> SpeakDecision {
+        let hidden = self.project.companion.hidden_until_called;
         let ctx = self.companion_speech_context(now_secs);
-        with_manners_mut(self.session_id, |m| m.can_speak_first(reason, ctx))
+        with_manners_mut(self.session_id, |m| {
+            m.hidden_until_called = hidden;
+            m.can_speak_first(reason, ctx)
+        })
     }
 
     /// Records the owner's wish for a room topic so contrary guest requests become questions.
@@ -875,12 +884,20 @@ impl Editor {
 
     /// Hides the companion via *Go away* until explicitly called back.
     pub fn companion_go_away(&mut self) {
+        if !self.project.companion.hidden_until_called {
+            self.project.companion.hidden_until_called = true;
+            self.dirty = true;
+        }
         with_manners_mut(self.session_id, CompanionManners::go_away);
         self.companion.card = None;
         self.silence_companion_now(self.companion.turn_clock);
     }
     /// Explicitly calls a hushed or hidden companion back.
     pub fn call_companion_back(&mut self) {
+        if self.project.companion.hidden_until_called {
+            self.project.companion.hidden_until_called = false;
+            self.dirty = true;
+        }
         with_manners_mut(self.session_id, CompanionManners::call_back);
         self.push_companion_render_state(self.companion.turn_clock);
         self.remote_dirty = true;
@@ -894,8 +911,12 @@ impl Editor {
         text: &str,
         now_secs: f64,
     ) -> bool {
+        let hidden = self.project.companion.hidden_until_called;
         let ctx = self.companion_speech_context(now_secs);
-        let decision = with_manners_mut(self.session_id, |m| m.try_speak_first(reason, ctx));
+        let decision = with_manners_mut(self.session_id, |m| {
+            m.hidden_until_called = hidden;
+            m.try_speak_first(reason, ctx)
+        });
         if decision != SpeakDecision::Speak {
             return false;
         }

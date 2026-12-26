@@ -10,6 +10,7 @@ mod cells;
 mod colour;
 mod crossing;
 mod grow;
+pub mod joins;
 mod moments;
 mod planes;
 #[cfg(test)]

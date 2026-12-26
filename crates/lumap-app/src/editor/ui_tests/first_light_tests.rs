@@ -9,7 +9,8 @@ use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
 use crate::editor::panels::first_light::fit::CORNERS;
 use crate::editor::panels::first_light::words::{
-    BACK, ELSEWHERE, GO_ON, HELP, KEEP, LOOK_AGAIN, NOT_NOW, NO_CAMERA, START,
+    BACK, CHANGE_THINGS, ELSEWHERE, GO_ON, HELP, KEEP, LOOK_AGAIN, NOT_NOW, NO_CAMERA,
+    PICK_ANOTHER, PLAY_NOW, START,
 };
 use lumap_core::project::Project;
 use lumap_session::first_light::{name, wear, Page};
@@ -29,7 +30,7 @@ const DOOR: Thing = Thing {
 const LOOK: &str = "Look at my wall";
 const YES: &str = "Yes, it glows";
 const NOBODY: &str = "I have no projector here";
-const OPEN: &str = "Open my show";
+const OPEN: &str = PLAY_NOW;
 
 /// This window's display and `beamers` projectors of the size the made-up scans have.
 fn displays(beamers: usize) -> Vec<MonitorInfo> {
@@ -148,6 +149,7 @@ fn from_the_welcome_page_to_a_saved_show_in_six_presses() {
     assert_eq!(wall_shows(&h, "projector-1-wall"), "look-campfire");
     press(&mut h, KEEP);
     assert_eq!(page(&h), Some(Page::Kept));
+    assert!(has(&h, PLAY_NOW) && has(&h, CHANGE_THINGS) && has(&h, PICK_ANOTHER));
     assert!(h.query_by_label_contains(&name::of(&file)).is_some());
     let saved = Project::load(&file).unwrap();
     assert_eq!(

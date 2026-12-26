@@ -7,12 +7,12 @@
 //! keeps every byte, so the follow-on that leads into the song and the one that leads out of
 //! it still land where they did.
 
-use super::{build_keeping, is_made, opacity, Made, Score};
+use super::{build_keeping, is_made, opacity, Made, Score, SurfacePart};
 use crate::cues::{start_times, Cue};
 use crate::params::ParamValue;
 use crate::project::Project;
 use crate::timeline::{set_wait, EPS};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// True for a made cue that sets a whole scene (not a hit of light or its fall).
 fn is_scene(cue: &Cue) -> bool {
@@ -35,6 +35,7 @@ pub fn rebuild_song(
     score: &Score,
     song: usize,
     soft: &[String],
+    parts: &BTreeMap<String, SurfacePart>,
     keep_surfaces: bool,
 ) -> Result<Made, String> {
     let Some(stretch) = score.songs.get(song) else {
@@ -44,7 +45,7 @@ pub fn rebuild_song(
         return Err("Make the show first: there are no made cues to rebuild.".into());
     }
     let mut fresh = project.clone();
-    let made = build_keeping(&mut fresh, seconds, Some(score), soft, keep_surfaces)?;
+    let made = build_keeping(&mut fresh, seconds, Some(score), soft, parts, keep_surfaces)?;
     let new_cues = &fresh.cues[..made.cues];
     let new_times = start_times(new_cues);
 

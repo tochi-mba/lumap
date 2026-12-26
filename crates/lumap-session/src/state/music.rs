@@ -7,11 +7,20 @@ use super::av_sync::{
 use super::Editor;
 use lumap_core::cues::{part_of, run_seconds, start_times};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
 
 #[path = "music_maker.rs"]
 mod music_maker;
 #[path = "music_stop.rs"]
 mod music_stop;
+
+/// Sessions currently holding a cue resumed without its music (kept outside `Editor` fields so
+/// `state/mod.rs` stays unchanged, matching `music_stop`).
+fn resumed_silent_sessions() -> &'static Mutex<HashSet<u64>> {
+    static SESSIONS: OnceLock<Mutex<HashSet<u64>>> = OnceLock::new();
+    SESSIONS.get_or_init(|| Mutex::new(HashSet::new()))
+}
 
 /// The most cues that follow on in one frame: a list of zero-second follow-ons that loops must
 /// not hold the frame for ever.
@@ -49,12 +58,34 @@ pub struct Transport {
 }
 
 impl Editor {
+    /// Marks this session as holding a resumed cue whose music waits for explicit GO or Play.
+    pub(crate) fn mark_resumed_silent(&self) {
+        if let Ok(mut set) = resumed_silent_sessions().lock() {
+            set.insert(self.session_id);
+        }
+    }
+
+    /// Clears the resumed-without-music hold when the user explicitly starts or stops playback.
+    pub(crate) fn clear_resumed_silent(&self) {
+        if let Ok(mut set) = resumed_silent_sessions().lock() {
+            set.remove(&self.session_id);
+        }
+    }
+
+    /// True while a resumed cue keeps the show active without starting its music.
+    pub(crate) fn is_resumed_silent(&self) -> bool {
+        resumed_silent_sessions()
+            .lock()
+            .is_ok_and(|set| set.contains(&self.session_id))
+    }
+
     /// GO a cue by index. The first cue starts the music; a cue on the show's timeline moves
     /// the music to its place. A pre-show countdown still running ends here.
     pub fn cue_go(&mut self, index: usize, now: f64) -> bool {
         let Some(cue) = self.project.cues.get(index).cloned() else {
             return false;
         };
+        self.clear_resumed_silent();
         music_stop::note_clock(self.session_id, now);
         music_stop::clear(self.session_id);
         // However the cue was asked for (by name, Back, the list), the show has started: a
@@ -305,6 +336,7 @@ impl Editor {
     /// Stops the show where it is: the fade, the cues that would follow on and the music. The
     /// look stays as it is; GO carries on with the next cue.
     pub fn cue_stop(&mut self) {
+        self.clear_resumed_silent();
         music_stop::record_stop(self);
         self.countdown = None;
         self.av_sync.clear_hold();
@@ -438,6 +470,7 @@ impl Editor {
         } else if !self.jukebox.seek(at, now) && together {
             // The music had played out (or never started) and the cues are moved back into
             // it: it starts there, held when the show is.
+            self.clear_resumed_silent();
             self.jukebox.play(at, now);
             if paused {
                 self.jukebox.pause(now);
@@ -527,6 +560,7 @@ impl Editor {
         if self.jukebox.playing() {
             self.jukebox.stop();
         } else if !self.project.soundtrack.is_empty() {
+            self.clear_resumed_silent();
             self.jukebox.play(0.0, now);
         }
         self.jukebox.playing()
@@ -655,7 +689,7 @@ impl Editor {
             };
             moved += self.apply_fade(at);
             self.go_noting_owner_only(&cue, index, at);
-            if index == 0 {
+            if index == 0 && !self.is_resumed_silent() {
                 // The list came round again: so does the music.
                 self.start_music(0, at);
             }
@@ -699,9 +733,12 @@ impl Editor {
         sync_step.clock_frozen
     }
 
-    /// True while the list runs itself or the music plays.
+    /// True while the list runs itself, the music plays, or a resumed cue holds the show active
+    /// without starting its music.
     pub fn show_running(&self) -> bool {
-        self.cues.is_running(&self.project.cues) || self.jukebox.playing()
+        self.cues.is_running(&self.project.cues)
+            || self.jukebox.playing()
+            || (self.is_resumed_silent() && self.cues.current.is_some())
     }
 
     /// Where the running show is at `now`; `None` when nothing runs by itself.

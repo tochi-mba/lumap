@@ -1,5 +1,6 @@
 //! Builders bridging scan facets, surface suggestions, and correspondences into [`super::RoomModel`].
 
+use super::build_edges::{fit_plane_in_projector_polygon, measure_edge_hints, measure_wall_plane};
 use super::model::{
     frame_from_polygon, FaceCurve, LineKind, RoomCorner, RoomFace, RoomLine, RoomModel, RoomPlane,
 };
@@ -7,14 +8,14 @@ use super::round::{circle, round_edge_seen};
 use super::touching::beside;
 use super::validate::polygon_intersection_area;
 use crate::correspondence::Correspondence;
-use crate::facets::{fit_plane_pairs, segment_with_planes, FacetSettings, PlaneFit};
+use crate::facets::{segment_with_planes, FacetSettings, PlaneFit, Planes};
 use crate::features::{
-    fit_circle, point_in_polygon, polygon_area, prepared::Prepared, shapes::refine_circle, simplify,
+    convex_hull, fit_circle, polygon_area, prepared::Prepared, shapes::refine_circle, simplify,
 };
 use crate::find::{Suggestion, SuggestionKind};
 use crate::room_features::RoomFeature;
-use crate::screen::{Cell, Wall};
-use crate::{homography, Rgba};
+use crate::screen::Wall;
+use crate::Rgba;
 use lumap_core::geom::{Homography, Mat3, Vec2};
 
 /// Optional per-edge provenance and kind hints aligned with [`CandidateFace::outline`].
@@ -151,21 +152,91 @@ pub fn build_model(
     model
 }
 
+/// Minimum overlap ratio (of smaller face area) treated as a near-duplicate.
+const DUP_OVERLAP: f64 = 0.55;
+/// Maximum child-to-parent area ratio for genuine inset nesting (e.g. door or frame on wall).
+const MAX_CHILD_SHARE: f64 = 0.55;
+/// Maximum parent/child nesting depth (`0` root, `1` on wall, `2` inset on door/panel).
+const MAX_NEST_DEPTH: usize = 2;
+/// Minimum mean edge visibility required before a face may nest inside a parent.
+const MIN_CHILD_SEEN: f64 = 0.30;
+/// Minimum shorter bounding-box side (projector px) for a facet face from `bridge_missed_facets`.
+const MIN_FACET_SIDE_PX: f64 = 60.0;
+const MIN_FACET_SOLIDITY: f64 = 0.80;
+
+/// Rejects narrow glare slivers and jagged squiggles using bounding-box side and convex solidity.
+fn is_solid_shape(outline: &[Vec2], area: f64) -> bool {
+    if !(min_bbox_side(outline) >= MIN_FACET_SIDE_PX) {
+        return false;
+    }
+    let hull_area = polygon_area(&convex_hull(outline));
+    hull_area > 1.0 && area / hull_area >= MIN_FACET_SOLIDITY
+}
+
+/// True when `outline` overlaps an existing candidate of comparable size or compatible plane.
+/// Smaller faces sitting inside a larger parent on a distinct plane are kept for `build_hierarchy`.
+pub(super) fn is_duplicate_candidate(
+    outline: &[Vec2],
+    area: f64,
+    fit: Option<&PlaneFit>,
+    candidates: &[CandidateFace],
+    overlap_thresh: f64,
+) -> bool {
+    candidates.iter().any(|c| {
+        let other_a = polygon_area(&c.outline);
+        let min_a = area.min(other_a).max(1.0);
+        let max_a = area.max(other_a).max(1.0);
+        let same_plane = fit
+            .zip(c.plane_fit.as_ref())
+            .is_none_or(|(pa, pb)| planes_compatible(&pa.map, &pb.map, outline, 2.5));
+        polygon_intersection_area(outline, &c.outline) >= overlap_thresh * min_a
+            && min_a >= MAX_CHILD_SHARE * max_a
+            && same_plane
+    })
+}
+/// Minimum mean edge visibility for a facet face from `bridge_missed_facets`.
+const MIN_FACET_SEEN: f64 = 0.20;
+/// Minimum facet flatness required before emitting a flat face or round lamp.
+const MIN_FACET_FLATNESS: f64 = 0.60;
+
 fn build_hierarchy(normalized: Vec<(CandidateFace, f64)>) -> Vec<KeptCandidate> {
     let mut kept: Vec<KeptCandidate> = Vec::new();
     for (face, area) in normalized {
-        let parent_idx = kept
+        let seen_ok = mean_seen(&face.edge_hints) >= MIN_CHILD_SEEN;
+        let parent_idx = if seen_ok {
+            kept.iter()
+                .enumerate()
+                .rev()
+                .find(|(idx, p)| {
+                    area <= MAX_CHILD_SHARE * p.area
+                        && depth_of(&kept, *idx) < MAX_NEST_DEPTH
+                        && polygon_intersection_area(&face.outline, &p.face.outline) >= 0.78 * area
+                })
+                .map(|(idx, _)| idx)
+        } else {
+            None
+        };
+
+        let is_dup = kept.iter().enumerate().any(|(idx, other)| {
+            if is_ancestor(&kept, idx, parent_idx) {
+                return false;
+            }
+            let shared = polygon_intersection_area(&face.outline, &other.face.outline);
+            let smaller = area.min(other.area).max(1.0);
+            shared >= DUP_OVERLAP * smaller
+                && (area >= MAX_CHILD_SHARE * other.area
+                    || same_plane_if_known(&face, &other.face, &face.outline))
+        });
+        if is_dup {
+            continue;
+        }
+
+        let non_ancestors = kept
             .iter()
             .enumerate()
-            .rev()
-            .find(|(_, p)| {
-                p.area > area * 1.05
-                    && polygon_intersection_area(&face.outline, &p.face.outline) >= 0.78 * area
-            })
-            .map(|(idx, _)| idx);
-
-        let siblings = kept.iter().filter(|k| k.parent_idx == parent_idx);
-        let Some(face) = beside(face, siblings.map(|k| &k.face)) else {
+            .filter(|(idx, _)| !is_ancestor(&kept, *idx, parent_idx))
+            .map(|(_, k)| &k.face);
+        let Some(face) = beside(face, non_ancestors) else {
             continue;
         };
         kept.push(KeptCandidate {
@@ -175,6 +246,103 @@ fn build_hierarchy(normalized: Vec<(CandidateFace, f64)>) -> Vec<KeptCandidate> 
         });
     }
     kept
+}
+
+fn depth_of(kept: &[KeptCandidate], idx: usize) -> usize {
+    let mut depth = 0usize;
+    let mut cur = kept[idx].parent_idx;
+    while let Some(p) = cur {
+        depth += 1;
+        if depth > MAX_NEST_DEPTH {
+            return depth;
+        }
+        cur = kept[p].parent_idx;
+    }
+    depth
+}
+
+fn is_ancestor(kept: &[KeptCandidate], maybe_ancestor: usize, start_parent: Option<usize>) -> bool {
+    let mut cur = start_parent;
+    while let Some(p) = cur {
+        if p == maybe_ancestor {
+            return true;
+        }
+        cur = kept[p].parent_idx;
+    }
+    false
+}
+
+fn mean_seen(hints: &[EdgeHint]) -> f64 {
+    if hints.is_empty() {
+        return 1.0;
+    }
+    hints.iter().map(|h| h.seen).sum::<f64>() / hints.len() as f64
+}
+
+fn same_plane_if_known(a: &CandidateFace, b: &CandidateFace, outline: &[Vec2]) -> bool {
+    match (&a.plane_fit, &b.plane_fit) {
+        (Some(pa), Some(pb)) => planes_compatible(&pa.map, &pb.map, outline, 2.5),
+        _ => false,
+    }
+}
+
+fn min_bbox_side(pts: &[Vec2]) -> f64 {
+    let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY);
+    for p in pts {
+        x0 = x0.min(p.x);
+        x1 = x1.max(p.x);
+        y0 = y0.min(p.y);
+        y1 = y1.max(p.y);
+    }
+    (x1 - x0).max(0.0).min((y1 - y0).max(0.0))
+}
+
+fn plane_quality_ok(plane: Option<&PlaneFit>, min_flat: f64, min_share: f64) -> bool {
+    plane.is_none_or(|p| p.flat >= min_flat && p.share_fitting >= min_share)
+}
+
+pub(super) fn honest_facet_sure(flatness: f64, plane: Option<&PlaneFit>) -> f64 {
+    let base = if flatness.is_finite() { flatness.clamp(0.0, 1.0) } else { 0.0 };
+    match plane {
+        Some(p) => {
+            (base * 0.5 + p.flat.clamp(0.0, 1.0) * 0.25 + p.share_fitting.clamp(0.0, 1.0) * 0.25)
+                .clamp(0.0, 0.95)
+        }
+        None => base.clamp(0.0, 0.95),
+    }
+}
+
+pub(super) fn accept_circle_facet(
+    flatness: f64,
+    plane: Option<&PlaneFit>,
+    outline: &[Vec2],
+    hints: &[EdgeHint],
+) -> Option<f64> {
+    if !(flatness >= MIN_FACET_FLATNESS)
+        || !plane_quality_ok(plane, 0.30, 0.45)
+        || !(min_bbox_side(outline) >= MIN_FACET_SIDE_PX)
+        || !(mean_seen(hints) >= MIN_FACET_SEEN)
+    {
+        return None;
+    }
+    Some(honest_facet_sure(flatness, plane))
+}
+
+pub(super) fn accept_flat_facet(
+    flatness: f64,
+    plane: Option<&PlaneFit>,
+    outline: &[Vec2],
+    hints: &[EdgeHint],
+) -> Option<f64> {
+    if !(flatness >= MIN_FACET_FLATNESS)
+        || !plane_quality_ok(plane, 0.25, 0.30)
+        || !(min_bbox_side(outline) >= MIN_FACET_SIDE_PX)
+        || !(mean_seen(hints) >= MIN_FACET_SEEN)
+    {
+        return None;
+    }
+    Some(honest_facet_sure(flatness, plane))
 }
 
 fn plane_from_fit(id: &str, fit: PlaneFit) -> RoomPlane {
@@ -420,8 +588,36 @@ pub fn from_scan_inputs(
     corr: &Correspondence,
     wall: Option<&Wall>,
     suggestions: &[Suggestion],
+    features: &[RoomFeature],
+    source_name: &str,
+) -> RoomModel {
+    from_scan_inputs_with_planes(
+        scan_id,
+        camera_photo,
+        projector_photo,
+        corr,
+        wall,
+        suggestions,
+        features,
+        source_name,
+        None,
+    )
+}
+
+/// [`from_scan_inputs`], seeding flat-face candidates from reading-based [`Planes`] first when
+/// provided so planes like a white box on a white wall enter the model even without photo contrast.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn from_scan_inputs_with_planes(
+    scan_id: &str,
+    camera_photo: &Rgba,
+    projector_photo: &Rgba,
+    corr: &Correspondence,
+    wall: Option<&Wall>,
+    suggestions: &[Suggestion],
     _features: &[RoomFeature],
     source_name: &str,
+    planes: Option<&Planes>,
 ) -> RoomModel {
     let base_plane = wall.and_then(|w| measure_wall_plane(corr, w));
     let prep = (projector_photo.is_consistent() && projector_photo.width > 0)
@@ -429,13 +625,23 @@ pub fn from_scan_inputs(
     let (pw, ph) = (f64::from(corr.proj_w), f64::from(corr.proj_h));
 
     let mut candidates = Vec::with_capacity(suggestions.len());
+    if let Some(planes) = planes {
+        add_plane_candidates(planes, corr, prep.as_ref(), pw, ph, source_name, &mut candidates);
+    }
     for s in suggestions {
         if s.points.len() < 3 {
             continue;
         }
         let plane_fit = fit_plane_in_projector_polygon(corr, &s.points);
-        let (kind, curve) = classify_suggestion(s, pw, ph, prep.as_ref());
         let edge_hints = measure_edge_hints(&s.points, prep.as_ref(), corr, pw, ph, source_name);
+        let (kind, curve) = classify_suggestion(
+            s,
+            pw,
+            ph,
+            prep.as_ref(),
+            plane_fit.as_ref(),
+            &edge_hints,
+        );
         candidates.push(CandidateFace {
             id: None,
             outline: s.points.clone(),
@@ -492,6 +698,74 @@ pub fn from_scan_inputs(
     build_model(scan_id, base_plane, candidates)
 }
 
+fn add_plane_candidates(
+    planes: &Planes,
+    corr: &Correspondence,
+    prep: Option<&Prepared>,
+    pw: f64,
+    ph: f64,
+    source_name: &str,
+    candidates: &mut Vec<CandidateFace>,
+) {
+    let proj_total = (pw * ph).max(1.0);
+    for (idx, face) in planes.faces.iter().enumerate() {
+        let Some(fit) = planes.fit(face.plane) else {
+            continue;
+        };
+        let mapped: Option<Vec<Vec2>> = face
+            .outline
+            .iter()
+            .map(|&p| {
+                let q = planes.to_projector(face.plane, p)?;
+                q.is_finite()
+                    .then(|| Vec2::new(q.x.clamp(0.0, pw), q.y.clamp(0.0, ph)))
+            })
+            .collect();
+        let Some(proj_pts) = mapped else {
+            continue;
+        };
+        let simp = simplify(&proj_pts, 2.5, true);
+        if !(3..=12).contains(&simp.len()) {
+            continue;
+        }
+        let area = polygon_area(&simp);
+        if area < proj_total * 0.002
+            || area > proj_total * 0.96
+            || !is_solid_shape(&simp, area)
+            || is_duplicate_candidate(&simp, area, Some(&fit), candidates, 0.75)
+        {
+            continue;
+        }
+        let kind = if area > proj_total * 0.55 {
+            "wall"
+        } else {
+            "panel"
+        };
+        let name = if kind == "wall" {
+            "Wall".to_string()
+        } else {
+            format!("Flat face {}", idx + 1)
+        };
+        let edge_hints = measure_edge_hints(&simp, prep, corr, pw, ph, source_name);
+        let sure = planes
+            .flat
+            .get(face.plane)
+            .map_or(fit.flat, |p| p.sure.clamp(0.0, 1.0));
+        candidates.push(CandidateFace {
+            id: None,
+            outline: simp,
+            curve: None,
+            kind: kind.to_string(),
+            name,
+            name_from: "planes".to_string(),
+            size: None,
+            sure,
+            plane_fit: Some(fit),
+            edge_hints,
+        });
+    }
+}
+
 fn bridge_missed_facets(
     camera_photo: &Rgba,
     corr: &Correspondence,
@@ -522,46 +796,39 @@ fn bridge_missed_facets(
             continue;
         };
         let area = polygon_area(&proj_pts);
-        if area < proj_total * 0.002 || area > proj_total * 0.85 {
+        if area < proj_total * 0.002
+            || area > proj_total * 0.85
+            || is_duplicate_candidate(&proj_pts, area, fp.plane.as_ref(), candidates, 0.55)
+        {
             continue;
         }
-        let duplicate = candidates.iter().any(|c| {
-            let min_a = area.min(polygon_area(&c.outline)).max(1.0);
-            polygon_intersection_area(&proj_pts, &c.outline) >= 0.55 * min_a
-        });
-        if duplicate {
+        if fp.facet.flatness < MIN_FACET_FLATNESS {
             continue;
         }
-        if let Some(curve) = detect_circle_from_polygon(&proj_pts, prep) {
-            let c = Vec2::new(curve.center[0], curve.center[1]);
-            let r = curve.radii[0];
-            let outline: Vec<Vec2> = (0..12)
-                .map(|i| {
-                    let a = std::f64::consts::TAU * f64::from(i) / 12.0;
-                    Vec2::new(
-                        (c.x + r * a.cos()).clamp(0.0, pw),
-                        (c.y + r * a.sin()).clamp(0.0, ph),
-                    )
-                })
-                .collect();
-            let edge_hints = measure_edge_hints(&outline, prep, corr, pw, ph, source_name);
-            candidates.push(CandidateFace {
-                id: None,
-                outline,
-                curve: Some(curve),
-                kind: "lamp".to_string(),
-                name: "Round lamp".to_string(),
-                name_from: "finder".to_string(),
-                size: None,
-                sure: fp.facet.flatness.clamp(0.5, 0.95),
-                plane_fit: fp.plane,
-                edge_hints,
-            });
+        if let Some(candidate) = try_circle_facet(
+            &proj_pts,
+            fp.facet.flatness,
+            fp.plane,
+            prep,
+            corr,
+            (pw, ph),
+            source_name,
+        ) {
+            candidates.push(candidate);
             continue;
         }
         let simp = simplify(&proj_pts, 2.5, true);
-        if (3..=12).contains(&simp.len()) && fp.facet.flatness >= 0.6 {
+        if (3..=12).contains(&simp.len()) {
+            let simp_area = polygon_area(&simp);
+            if !is_solid_shape(&simp, simp_area) {
+                continue;
+            }
             let edge_hints = measure_edge_hints(&simp, prep, corr, pw, ph, source_name);
+            let Some(sure) =
+                accept_flat_facet(fp.facet.flatness, fp.plane.as_ref(), &simp, &edge_hints)
+            else {
+                continue;
+            };
             candidates.push(CandidateFace {
                 id: None,
                 outline: simp,
@@ -570,12 +837,52 @@ fn bridge_missed_facets(
                 name: "Flat face".to_string(),
                 name_from: "finder".to_string(),
                 size: None,
-                sure: fp.facet.flatness.clamp(0.0, 1.0),
+                sure,
                 plane_fit: fp.plane,
                 edge_hints,
             });
         }
     }
+}
+
+fn try_circle_facet(
+    proj_pts: &[Vec2],
+    flatness: f64,
+    plane: Option<PlaneFit>,
+    prep: Option<&Prepared>,
+    corr: &Correspondence,
+    (pw, ph): (f64, f64),
+    source_name: &str,
+) -> Option<CandidateFace> {
+    let proj_area = polygon_area(proj_pts);
+    if !is_solid_shape(proj_pts, proj_area) {
+        return None;
+    }
+    let curve = detect_circle_from_polygon(proj_pts, prep)?;
+    let (c, r) = (Vec2::new(curve.center[0], curve.center[1]), curve.radii[0]);
+    if !(0.75..=1.25).contains(&(proj_area / (std::f64::consts::PI * r * r))) {
+        return None;
+    }
+    let outline: Vec<Vec2> = (0..12)
+        .map(|i| {
+            let a = std::f64::consts::TAU * f64::from(i) / 12.0;
+            Vec2::new((c.x + r * a.cos()).clamp(0.0, pw), (c.y + r * a.sin()).clamp(0.0, ph))
+        })
+        .collect();
+    let edge_hints = measure_edge_hints(&outline, prep, corr, pw, ph, source_name);
+    let sure = accept_circle_facet(flatness, plane.as_ref(), &outline, &edge_hints)?;
+    Some(CandidateFace {
+        id: None,
+        outline,
+        curve: Some(curve),
+        kind: "lamp".to_string(),
+        name: "Round lamp".to_string(),
+        name_from: "finder".to_string(),
+        size: None,
+        sure,
+        plane_fit: plane,
+        edge_hints,
+    })
 }
 
 fn map_facet_outline(
@@ -603,29 +910,46 @@ fn map_facet_outline(
     cam_outline.iter().map(|&p| corr.sample(p)).collect()
 }
 
+/// Minimum circle radius in projector pixels required to classify a face as a round lamp.
+const MIN_CIRCLE_RADIUS_PX: f64 = 10.0;
+
 fn classify_suggestion(
     s: &Suggestion,
     pw: f64,
     ph: f64,
     prep: Option<&Prepared>,
+    plane_fit: Option<&PlaneFit>,
+    edge_hints: &[EdgeHint],
 ) -> (String, Option<FaceCurve>) {
+    let area = polygon_area(&s.points);
+    let solid_ok = is_solid_shape(&s.points, area)
+        && accept_circle_facet(s.score.clamp(0.0, 1.0), plane_fit, &s.points, edge_hints)
+            .is_some();
     match s.kind {
         SuggestionKind::Circle => {
-            let round = fit_circle(&s.points)
-                .filter(|(c, _)| prep.is_some_and(|p| round_edge_seen(p, &s.points, *c)));
+            let round = solid_ok
+                .then(|| fit_circle(&s.points))
+                .flatten()
+                .filter(|(c, r)| {
+                    *r >= MIN_CIRCLE_RADIUS_PX
+                        && (0.75..=1.25).contains(&(area / (std::f64::consts::PI * r * r)))
+                        && prep.is_some_and(|p| round_edge_seen(p, &s.points, *c))
+                });
             round.map_or_else(
                 || ("object".to_string(), None),
                 |(c, r)| ("lamp".to_string(), Some(circle(c, r))),
             )
         }
         SuggestionKind::Quad => {
-            let share = polygon_area(&s.points) / (pw * ph).max(1.0);
+            let share = area / (pw * ph).max(1.0);
             let kind = if share > 0.6 { "wall" } else { "panel" };
             (kind.to_string(), None)
         }
         SuggestionKind::Polygon => {
-            if let Some(curve) = detect_circle_from_polygon(&s.points, prep) {
-                return ("lamp".to_string(), Some(curve));
+            if solid_ok {
+                if let Some(curve) = detect_circle_from_polygon(&s.points, prep) {
+                    return ("lamp".to_string(), Some(curve));
+                }
             }
             ("object".to_string(), None)
         }
@@ -636,10 +960,13 @@ fn classify_suggestion(
 /// on a circle are not enough: those of a box with its corners cut off do too.
 fn detect_circle_from_polygon(pts: &[Vec2], prep: Option<&Prepared>) -> Option<FaceCurve> {
     let prep = prep?;
+    let area = polygon_area(pts);
     if pts.len() >= 6 {
         if let Some((c, r)) = fit_circle(pts) {
             let tol = (0.12 * r).max(3.0);
-            if r >= 6.0
+            let ratio = area / (std::f64::consts::PI * r * r);
+            if r >= MIN_CIRCLE_RADIUS_PX
+                && (0.75..=1.25).contains(&ratio)
                 && pts.iter().all(|p| (p.distance(c) - r).abs() <= tol)
                 && round_edge_seen(prep, pts, c)
             {
@@ -647,197 +974,24 @@ fn detect_circle_from_polygon(pts: &[Vec2], prep: Option<&Prepared>) -> Option<F
             }
         }
     }
-    let area = polygon_area(pts);
     if area <= 1.0 || pts.len() < 5 {
         return None;
     }
     let c0 = pts.iter().fold(Vec2::ZERO, |acc, &p| acc + p) * (1.0 / pts.len() as f64);
     let r0 = (area / std::f64::consts::PI).sqrt();
-    if r0 < 6.0 {
+    if r0 < MIN_CIRCLE_RADIUS_PX {
         return None;
     }
     let (c, r, support, rms) = refine_circle(prep, c0, r0, 5.0)?;
     let area_ratio = area / (std::f64::consts::PI * r * r);
-    if support >= 0.60 && rms <= 1.5 && (0.80..=1.25).contains(&area_ratio) {
+    if r >= MIN_CIRCLE_RADIUS_PX
+        && support >= 0.60
+        && rms <= 1.5
+        && (0.80..=1.25).contains(&area_ratio)
+        && round_edge_seen(prep, pts, c)
+    {
         Some(circle(c, r))
     } else {
         None
     }
-}
-
-/// The main wall's plane and how well the wall's own area fits it. What stands before the wall
-/// and the other walls are not its area: counted in, a flat wall in a full room looks bad.
-fn measure_wall_plane(corr: &Correspondence, wall: &Wall) -> Option<PlaneFit> {
-    let cell = wall.step.max(1) as usize;
-    let is_wall = |x: usize, y: usize| {
-        let (cx, cy) = (x / cell, y / cell);
-        cx < wall.size.0 && wall.cells.get(cy * wall.size.0 + cx) == Some(&Cell::Wall)
-    };
-    let step = ((corr.cam_w / 80).max(1)) as usize;
-    let tol = f64::from(corr.proj_w.max(corr.proj_h)) * 0.006;
-    let mut readings = 0usize;
-    let mut inliers = 0usize;
-    let mut sq_sum = 0.0_f64;
-    for y in (0..corr.cam_h as usize).step_by(step) {
-        for x in (0..corr.cam_w as usize).step_by(step) {
-            let Some(p) = corr.get(x as u32, y as u32).filter(|_| is_wall(x, y)) else {
-                continue;
-            };
-            readings += 1;
-            let cam = Vec2::new(x as f64 + 0.5, y as f64 + 0.5);
-            if let Some(mapped) = wall.to_projector(cam) {
-                let d = mapped.distance(p);
-                if d.is_finite() && d <= tol {
-                    inliers += 1;
-                    sq_sum += d * d;
-                }
-            }
-        }
-    }
-    if readings == 0 || inliers == 0 {
-        return None;
-    }
-    let share_fitting = inliers as f64 / readings as f64;
-    let error_px = (sq_sum / inliers as f64).sqrt();
-    let flat = (share_fitting / (1.0 + error_px * 0.25)).clamp(0.0, 1.0);
-    Some(PlaneFit {
-        map: wall.map.matrix().0,
-        error_px,
-        readings,
-        share_fitting,
-        flat,
-    })
-}
-
-fn fit_plane_in_projector_polygon(corr: &Correspondence, poly: &[Vec2]) -> Option<PlaneFit> {
-    if poly.len() < 3 || corr.cam_w == 0 || corr.cam_h == 0 {
-        return None;
-    }
-    let step = ((corr.cam_w / 120).max(1)) as usize;
-    let mut pairs = Vec::new();
-    for y in (0..corr.cam_h as usize).step_by(step) {
-        for x in (0..corr.cam_w as usize).step_by(step) {
-            if let Some(proj) = corr.get(x as u32, y as u32) {
-                if point_in_polygon(proj, poly) {
-                    pairs.push((Vec2::new(x as f64 + 0.5, y as f64 + 0.5), proj));
-                }
-            }
-        }
-    }
-    fit_plane_pairs(&pairs)
-}
-
-fn measure_edge_hints(
-    poly: &[Vec2],
-    prep: Option<&Prepared>,
-    corr: &Correspondence,
-    pw: f64,
-    ph: f64,
-    source_name: &str,
-) -> Vec<EdgeHint> {
-    let n = poly.len();
-    let mut hints = Vec::with_capacity(n);
-    for i in 0..n {
-        let a = poly[i];
-        let b = poly[(i + 1) % n];
-        let on_border = (a.x <= 2.0 && b.x <= 2.0)
-            || (a.y <= 2.0 && b.y <= 2.0)
-            || (a.x >= pw - 2.0 && b.x >= pw - 2.0)
-            || (a.y >= ph - 2.0 && b.y >= ph - 2.0);
-        let seen = prep.map_or(0.5, |p| edge_gradient_fraction(p, a, b));
-        let kind = if on_border {
-            LineKind::Frame
-        } else if has_depth_step(corr, a, b) {
-            LineKind::Step
-        } else {
-            LineKind::Colour
-        };
-        let from = if seen > 0.05 {
-            vec![source_name.to_string()]
-        } else {
-            Vec::new()
-        };
-        hints.push(EdgeHint {
-            kind,
-            seen,
-            from,
-            behind: None,
-        });
-    }
-    hints
-}
-
-fn edge_gradient_fraction(prep: &Prepared, a: Vec2, b: Vec2) -> f64 {
-    let len = a.distance(b);
-    if len < 2.0 {
-        return 0.0;
-    }
-    let samples = (len / 2.0).ceil().clamp(4.0, 24.0) as usize;
-    let d = (b - a) * (1.0 / len);
-    let n = Vec2::new(-d.y, d.x);
-    let mut hit = 0usize;
-    for k in 0..samples {
-        let t = (k as f64 + 0.5) / samples as f64;
-        let p = a.lerp(b, t);
-        let mut best = 0.0_f64;
-        for off in [-1.5, -0.5, 0.0, 0.5, 1.5] {
-            let (gx, gy) = prep.gradient_at(p + n * off);
-            best = best.max((gx * n.x + gy * n.y).abs());
-        }
-        if best >= 12.0 {
-            hit += 1;
-        }
-    }
-    hit as f64 / samples as f64
-}
-
-fn has_depth_step(corr: &Correspondence, a: Vec2, b: Vec2) -> bool {
-    let mid = a.lerp(b, 0.5);
-    let d = b - a;
-    let len = d.length();
-    if len < 4.0 {
-        return false;
-    }
-    let n = Vec2::new(-d.y / len, d.x / len);
-    let left = mid + n * 4.0;
-    let right = mid - n * 4.0;
-    // Check in camera space around pixels mapping near the edge if available.
-    let mut count = 0usize;
-    let step = ((corr.cam_w / 100).max(1)) as usize;
-    let mut left_pts = Vec::new();
-    let mut right_pts = Vec::new();
-    for y in (0..corr.cam_h as usize).step_by(step) {
-        for x in (0..corr.cam_w as usize).step_by(step) {
-            if let Some(p) = corr.get(x as u32, y as u32) {
-                if p.distance(left) < 6.0 {
-                    left_pts.push((Vec2::new(x as f64, y as f64), p));
-                } else if p.distance(right) < 6.0 {
-                    right_pts.push((Vec2::new(x as f64, y as f64), p));
-                }
-                count += 1;
-                if count > 4000 && left_pts.len() >= 4 && right_pts.len() >= 4 {
-                    break;
-                }
-            }
-        }
-    }
-    if left_pts.len() < 4 || right_pts.len() < 4 {
-        return false;
-    }
-    let Some(hl) = homography::fit(&left_pts) else {
-        return false;
-    };
-    let Some(hr) = homography::fit(&right_pts) else {
-        return false;
-    };
-    let (Some(ca), Some(cb)) = (hl.unmap(mid), hr.unmap(mid)) else {
-        return false;
-    };
-    let Some(pa) = hr.map(ca) else {
-        return false;
-    };
-    let Some(pb) = hl.map(cb) else {
-        return false;
-    };
-    pa.distance(mid).max(pb.distance(mid)) >= 3.0
 }

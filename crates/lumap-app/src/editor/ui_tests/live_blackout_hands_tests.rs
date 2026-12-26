@@ -323,3 +323,142 @@ fn hand_signs_never_record_and_auto_tick_blackout_only_for_old_shows() {
     let (loaded, _) = Project::from_toml_repaired(&toml).unwrap();
     assert!(loaded.camera.hand_signs_may_blackout);
 }
+
+#[test]
+fn hands_off_camera_stop_keeps_blackout_and_says_wall_still_dark() {
+    let mut p = demo_project();
+    p.camera.hand_signs_may_blackout = true;
+    p.camera.map.learn(
+        CamKey::Gesture {
+            gesture: Gesture::Fist,
+        },
+        "/show/blackout",
+        MidiMode::Switch,
+    );
+    let mut a = app(Editor::new(p, None));
+    a.camera_events(&seen_gesture(Gesture::Fist, 1.0));
+    assert!(a.editor.project.blackout);
+
+    // Hands switched off and camera stops because it only watched signs.
+    a.editor.set_hands_enabled(false, 2.0);
+    let mut gone = seen_gesture(Gesture::Fist, 1.0);
+    a.let_go(&mut gone);
+
+    assert!(a.editor.project.blackout, "wall stays dark");
+    assert!(
+        a.editor.status.contains("Hands off"),
+        "status={}",
+        a.editor.status
+    );
+    assert!(
+        a.editor.status.contains("The wall is still dark"),
+        "status={}",
+        a.editor.status
+    );
+    assert!(a.editor.status.contains('B'), "status={}", a.editor.status);
+}
+
+#[test]
+fn hand_sign_master_fader_does_not_jump_on_hands_off_or_camera_stop() {
+    for (min, max, initial) in [(0.0_f64, 1.0_f64, 0.72_f64), (1.0_f64, 0.0_f64, 0.0_f64)] {
+        let mut p = demo_project();
+        p.master = initial;
+        let mut map = p.camera.map.clone();
+        map.learn(
+            CamKey::Gesture {
+                gesture: Gesture::OpenPalm,
+            },
+            "/show/master",
+            MidiMode::Fader,
+        );
+        map.mappings[0].min = min;
+        map.mappings[0].max = max;
+        p.camera.map = map;
+        let mut a = app(Editor::new(p, None));
+
+        let sign_value = if min < max { initial } else { 1.0 - initial };
+        a.camera_events(&seen_gesture(Gesture::OpenPalm, sign_value));
+        assert!(
+            (a.editor.project.master - initial).abs() < 1e-6,
+            "range {min}..{max}: master={}",
+            a.editor.project.master
+        );
+
+        // Camera stop with hands still on: Master stays unchanged.
+        let mut gone = seen_gesture(Gesture::OpenPalm, sign_value);
+        a.let_go(&mut gone);
+        assert!(
+            (a.editor.project.master - initial).abs() < 1e-6,
+            "range {min}..{max} camera stop jumped master to {}",
+            a.editor.project.master
+        );
+
+        // Hands off then camera stop: Master stays unchanged.
+        a.camera_events(&seen_gesture(Gesture::OpenPalm, sign_value));
+        a.editor.set_hands_enabled(false, 2.0);
+        let mut gone = seen_gesture(Gesture::OpenPalm, sign_value);
+        a.let_go(&mut gone);
+        assert!(
+            (a.editor.project.master - initial).abs() < 1e-6,
+            "range {min}..{max} hands-off jumped master to {}",
+            a.editor.project.master
+        );
+    }
+}
+
+#[test]
+fn pointer_move_and_key_in_editor_window_wake_dimmed_room_not_empty_repaint() {
+    use crate::editor::state::ambient_presence::PresenceReading;
+    use lumap_core::presence::{PresenceConfig, PresenceState};
+    use lumap_core::project::Piece;
+
+    for use_key in [false, true] {
+        let mut p = demo_project();
+        p.ambient.pieces = vec![Piece::new("art", &p.surfaces[0].id, &p.sources[0].id)];
+        p.ambient.enabled = true;
+        p.ambient.level = 0.65;
+        p.ambient.presence = PresenceConfig {
+            enabled: true,
+            rest_after_secs: 10.0,
+            dark_after_secs: 25.0,
+            rest_level: 0.2,
+            fade_secs: 4.0,
+            wake_secs: 0.4,
+            ..PresenceConfig::default()
+        };
+        let mut h = harness(Editor::new(p, None));
+        let nobody = Some(PresenceReading::default());
+        h.state_mut().editor.feed_presence(0.0, nobody);
+        h.state_mut().editor.feed_presence(15.0, nobody);
+        assert_eq!(h.state().editor.presence_state(), PresenceState::Resting);
+
+        // Empty repaint frames never wake the room. (The headless app has no camera stream,
+        // so `run_steps` triggers a gap whose settle window we advance past before reading.)
+        h.run_steps(2);
+        h.state_mut().editor.feed_presence(15.5, nobody);
+        h.state_mut().editor.feed_presence(19.0, nobody);
+        assert_eq!(h.state().editor.presence_state(), PresenceState::Resting);
+        assert!(!h.state().editor.presence.at_controls);
+
+        // One real pointer move or key press in the editor window wakes it smoothly.
+        if use_key {
+            press_key(&mut h, Key::Space, false);
+        } else {
+            h.input_mut()
+                .events
+                .push(egui::Event::PointerMoved(egui::pos2(40.0, 40.0)));
+        }
+        h.run_steps(1);
+        h.state_mut().editor.feed_presence(19.5, nobody);
+        h.state_mut().editor.feed_presence(23.0, nobody);
+        assert!(h.state().editor.presence.at_controls);
+        assert_eq!(h.state().editor.presence_state(), PresenceState::Greeting);
+        // Advance one fade step so level_scale rises smoothly without jumping to full.
+        h.state_mut().editor.feed_presence(23.5, nobody);
+        let eased = h.state().editor.presence_look().level_scale;
+        assert!(
+            eased > 0.2 && eased < 0.5,
+            "use_key={use_key}: eased={eased}"
+        );
+    }
+}

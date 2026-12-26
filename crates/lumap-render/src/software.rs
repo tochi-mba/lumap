@@ -430,6 +430,30 @@ mod tests {
     }
 
     #[test]
+    fn true_black_photo_stays_exact_zero_at_default_color() {
+        let dark = Frame::from_fn(16, 8, |x, y| {
+            if (6..10).contains(&x) && (2..6).contains(&y) {
+                [12, 14, 18, 255]
+            } else {
+                [0, 0, 0, 255]
+            }
+        });
+        for linear in [false, true] {
+            let mut scene = scene_with(vec![draw(
+                dark.clone(),
+                Quad::full_frame(),
+                BlendMode::Normal,
+                1.0,
+            )]);
+            scene.post.color.linear_light = linear;
+            let img = render(&scene);
+            assert_eq!(img.get_pixel(0, 0).0, [0, 0, 0, 255], "linear={linear}");
+            assert_eq!(img.get_pixel(15, 7).0, [0, 0, 0, 255], "linear={linear}");
+            assert_eq!(img.get_pixel(8, 4).0, [12, 14, 18, 255], "linear={linear}");
+        }
+    }
+
+    #[test]
     fn full_frame_quad_fills_every_pixel_once() {
         let d = draw(
             Frame::solid(2, 2, [100, 150, 200, 255]),

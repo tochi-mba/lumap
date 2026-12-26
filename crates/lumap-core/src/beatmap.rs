@@ -9,9 +9,10 @@
 //! It also remembers the music and the tempo a made show was built from (a fingerprint), so the
 //! editor can say when the made show no longer matches them and wants making again.
 
-use crate::autoshow::{Score, Song};
+use crate::autoshow::{self, Score, Song};
 use crate::song_parts::{placed, SongPart};
 use crate::soundtrack::Soundtrack;
+use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
 
 mod cuts;
@@ -538,6 +539,15 @@ fn bar_count(span: f64, bar: f64) -> usize {
     }
 }
 
+/// The geometry fingerprint of one own (non-made) surface when a show was made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MadeSurface {
+    /// The surface id (for example, `"door"`).
+    pub id: String,
+    /// Hex FNV-1a fingerprint of the surface's output and warp geometry.
+    pub shape: String,
+}
+
 /// The music of a project as it was heard, and what the made show was built from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -550,6 +560,10 @@ pub struct Beatmap {
     /// built from; `None` when no show was made from music.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made_from: Option<String>,
+    /// Geometry fingerprints of own (non-made) surfaces when the show was made, so moving a
+    /// surface afterwards marks the made show out of date and names it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub made_surfaces: Vec<MadeSurface>,
     /// What was heard in each song, by file.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub songs: Vec<SongBeat>,
@@ -559,7 +573,10 @@ impl Beatmap {
     /// True when nothing is kept: the project file leaves it out.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.songs.is_empty() && !self.keep_surfaces && self.made_from.is_none()
+        self.songs.is_empty()
+            && !self.keep_surfaces
+            && self.made_from.is_none()
+            && self.made_surfaces.is_empty()
     }
 
     /// What was heard in the song stored as `path`.
@@ -687,6 +704,98 @@ impl Beatmap {
             .as_ref()
             .is_some_and(|made| *made != self.fingerprint(soundtrack))
     }
+
+    /// Records the geometry and output of every own (non-made) surface in `surfaces` as the
+    /// baseline the made show was built against.
+    pub fn record_surfaces(&mut self, surfaces: &[crate::project::Surface]) {
+        self.made_surfaces = surfaces
+            .iter()
+            .filter(|s| !autoshow::is_made(&s.id))
+            .map(|s| MadeSurface {
+                id: s.id.clone(),
+                shape: surface_shape(s),
+            })
+            .collect();
+    }
+
+    /// Clears recorded own-surface geometry fingerprints.
+    pub fn clear_surfaces(&mut self) {
+        self.made_surfaces.clear();
+    }
+
+    /// Returns the id of the first own (non-made) surface whose geometry or output changed
+    /// since the show was made, if any.
+    ///
+    /// When [`Beatmap::made_surfaces`] is populated, each own surface is compared against its
+    /// recorded fingerprint. Otherwise, for shows built before `made_surfaces` was recorded,
+    /// each own surface is compared against the made look layers generated from it
+    /// (`show-<own>-<source>`).
+    #[must_use]
+    pub fn moved_surface_since_made(&self, project: &crate::project::Project) -> Option<String> {
+        if !self.made_surfaces.is_empty() {
+            for recorded in &self.made_surfaces {
+                if let Some(surface) = project
+                    .surfaces
+                    .iter()
+                    .find(|s| !autoshow::is_made(&s.id) && s.id == recorded.id)
+                {
+                    if surface_shape(surface) != recorded.shape {
+                        return Some(surface.id.clone());
+                    }
+                }
+            }
+            return None;
+        }
+        for own in project
+            .surfaces
+            .iter()
+            .filter(|s| !autoshow::is_made(&s.id))
+        {
+            let own_shape = surface_shape(own);
+            let moved = project.surfaces.iter().any(|layer| {
+                if !autoshow::is_made(&layer.id) || !autoshow::is_made(&layer.source) {
+                    return false;
+                }
+                let expected = format!(
+                    "{}{}-{}",
+                    autoshow::PREFIX,
+                    own.id,
+                    layer.source.trim_start_matches(autoshow::PREFIX)
+                );
+                layer.id == expected && surface_shape(layer) != own_shape
+            });
+            if moved {
+                return Some(own.id.clone());
+            }
+        }
+        None
+    }
+}
+
+/// Stable hex fingerprint of a surface's output assignment and warp control points.
+fn surface_shape(surface: &crate::project::Surface) -> String {
+    let mut h = Fnv::default();
+    let coord = |v: f64| if v == 0.0 { 0.0 } else { v };
+    h.bytes(surface.output.as_bytes());
+    match &surface.warp {
+        WarpKind::Quad(q) => {
+            h.bytes(b"quad");
+            for p in q.corners {
+                h.f64(coord(p.x));
+                h.f64(coord(p.y));
+            }
+        }
+        WarpKind::Bezier(b) => {
+            h.bytes(b"bezier");
+            h.bytes(&b.cols.to_le_bytes());
+            h.bytes(&b.rows.to_le_bytes());
+            for p in &b.control_points {
+                h.f64(coord(p.x));
+                h.f64(coord(p.y));
+            }
+        }
+    }
+    format!("{:016x}", h.0)
 }
 
 /// FNV-1a, 64 bit: a hash that is the same on every machine and in every build, so a
@@ -718,3 +827,103 @@ impl Fnv {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod moved_surface_tests {
+    use super::*;
+    use crate::geom::Vec2;
+    use crate::project::Project;
+
+    #[test]
+    fn moving_a_surface_corner_marks_it_stale_and_names_it() {
+        let mut project = crate::project::demo_project();
+        let own_id = project
+            .surfaces
+            .iter()
+            .find(|s| !autoshow::is_made(&s.id))
+            .unwrap()
+            .id
+            .clone();
+        project.beatmap.record_surfaces(&project.surfaces);
+        assert_eq!(project.beatmap.moved_surface_since_made(&project), None);
+
+        // Moving a made surface does not report an own surface moved.
+        let mut made = project.surfaces[0].clone();
+        made.id = format!("{}dummy", autoshow::PREFIX);
+        made.warp = made.warp.map_points(|p| Vec2::new(p.x + 0.2, p.y));
+        project.surfaces.push(made);
+        assert_eq!(project.beatmap.moved_surface_since_made(&project), None);
+
+        // Moving an own surface corner reports that surface's id.
+        let own = project
+            .surfaces
+            .iter_mut()
+            .find(|s| s.id == own_id)
+            .unwrap();
+        own.warp = own.warp.map_points(|p| Vec2::new(p.x + 0.05, p.y));
+        assert_eq!(
+            project.beatmap.moved_surface_since_made(&project),
+            Some(own_id.clone())
+        );
+
+        // Re-recording clears the stale notice; clearing empties the snapshot.
+        project.beatmap.record_surfaces(&project.surfaces);
+        assert_eq!(project.beatmap.moved_surface_since_made(&project), None);
+        let text = project.to_toml().unwrap();
+        assert!(text.contains("made_surfaces"), "{text}");
+        let back = Project::from_toml(&text).unwrap();
+        assert_eq!(back.beatmap.made_surfaces, project.beatmap.made_surfaces);
+        project.beatmap.clear_surfaces();
+        assert!(project.beatmap.made_surfaces.is_empty());
+    }
+
+    #[test]
+    fn fallback_detects_moved_surface_from_made_layers_without_prefix_collision() {
+        let mut project = crate::project::demo_project();
+        let base = project.surfaces[0].clone();
+        let mut wall = base.clone();
+        wall.id = "wall".into();
+        let mut wall_left = base;
+        wall_left.id = "wall-left".into();
+        project.surfaces = vec![wall, wall_left];
+
+        autoshow::build(&mut project, 60.0, None).unwrap();
+        assert!(project.beatmap.made_surfaces.is_empty());
+        assert_eq!(project.beatmap.moved_surface_since_made(&project), None);
+
+        // Moving wall-left must name "wall-left", never "wall".
+        let wl = project
+            .surfaces
+            .iter_mut()
+            .find(|s| s.id == "wall-left")
+            .unwrap();
+        wl.warp = wl.warp.map_points(|p| Vec2::new(p.x + 0.1, p.y));
+        assert_eq!(
+            project.beatmap.moved_surface_since_made(&project),
+            Some("wall-left".into())
+        );
+    }
+
+    #[test]
+    fn old_toml_without_made_surfaces_loads_cleanly() {
+        let mut bm = Beatmap::default();
+        bm.set(SongBeat {
+            path: "old.flac".into(),
+            bpm: 120.0,
+            bars: vec![0.0, 2.0],
+            energy: vec![0.5, 0.8],
+            ..Default::default()
+        });
+        bm.made_from = Some("0123456789abcdef".into());
+        let mut project = crate::project::demo_project();
+        project.beatmap = bm.clone();
+        let text = project.to_toml().unwrap();
+        assert!(!text.contains("made_surfaces"), "{text}");
+        let loaded = Project::from_toml(&text).unwrap();
+        assert_eq!(loaded.schema_version, crate::project::SCHEMA_VERSION);
+        assert!(loaded.beatmap.made_surfaces.is_empty());
+        assert_eq!(loaded.beatmap, bm);
+        assert_eq!(loaded.beatmap.moved_surface_since_made(&loaded), None);
+    }
+}

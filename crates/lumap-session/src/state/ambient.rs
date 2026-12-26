@@ -15,6 +15,8 @@ use super::Editor;
 pub mod ambient_follower;
 #[path = "ambient_night.rs"]
 pub mod ambient_night;
+#[path = "ambient_put.rs"]
+mod ambient_put;
 #[path = "spatial_grab.rs"]
 pub mod spatial_grab;
 
@@ -274,9 +276,6 @@ impl Editor {
         }
     }
 
-    /// True while a show has the room: it runs by itself, music plays, a cue fades, or a list
-    /// stepped by hand is part way through. A list that was stopped, or is on its last cue, has
-    /// given the room back.
     /// Whether the wall may be borrowed for a check, a close-up scan or a pattern: not live,
     /// or live with no show running (only the ambient scene, which steps aside for it and
     /// comes back). A room that idles in ambient is always live, and must still be checkable.
@@ -285,7 +284,11 @@ impl Editor {
         !self.show_mode || !self.show_has_the_room()
     }
 
-    pub(super) fn show_has_the_room(&self) -> bool {
+    /// True while a show has the room: it runs by itself, music plays, a cue fades, or a list
+    /// stepped by hand is part way through. A list that was stopped, or is on its last cue, has
+    /// given the room back.
+    #[must_use]
+    pub fn show_has_the_room(&self) -> bool {
         let part_way = self.cues.since.is_some()
             && self
                 .cues
@@ -773,45 +776,11 @@ impl Editor {
             put.id.trim().to_string()
         };
         valid_piece_id(&id)?;
-        let own = format!("{OWN_SOURCE}{id}");
         let zone = zone.or_else(|| p.ambient.piece(&id).and_then(|o| o.zone));
         // The shape of the place it is put: its surface's, or its zone's part of it.
         let shape =
             || shape_of(p, &put.surface).map(|a| zone.map_or(a, |z| a * z.w / z.h.max(1e-9)));
-        let light = match put.content {
-            Content::Light(shape) => Some(shape),
-            _ => None,
-        };
-        let (source, made) = match put.content {
-            Content::Source(s) => {
-                if p.source(&s).is_none() {
-                    return Err(format!("no source {s:?}"));
-                }
-                (s, None)
-            }
-            Content::Look(name) => {
-                let look = lumap_core::looks::find(&name)
-                    .ok_or_else(|| format!("no look called {name:?}"))?;
-                // The same look on the same piece keeps the colour and speed it was given.
-                let kind = look.in_place_of(p.source(&own).map(|s| &s.kind));
-                (own, Some(kind))
-            }
-            Content::Kind(SourceKind::DeviceStatus(mut d)) => {
-                // A status panel keeps its icons' shape on the place it is put.
-                if d.wide <= 0.0 {
-                    d.wide = shape().unwrap_or(0.0) as f32;
-                }
-                (own, Some(SourceKind::DeviceStatus(d)))
-            }
-            Content::Kind(SourceKind::NowPlaying(mut np)) => {
-                if np.wide <= 0.0 {
-                    np.wide = shape().unwrap_or(0.0) as f32;
-                }
-                (own, Some(SourceKind::NowPlaying(np)))
-            }
-            Content::Kind(kind) => (own, Some(kind)),
-            Content::Light(_) => (own, Some(SourceKind::Solid { color: [1.0; 4] })),
-        };
+        let (source, made, light) = ambient_put::resolve_content(p, &id, put.content, shape)?;
         let old = p.ambient.piece(&id);
         let piece = Piece {
             opacity: put

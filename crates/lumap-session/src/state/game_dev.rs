@@ -442,12 +442,9 @@ impl Editor {
         if let Some(why) = not_a_number(ADDRESS, &spec_parts(spec), 1, 3) {
             return self.game_osc_refused(ADDRESS, &why);
         }
-        let Some((sfx, place, eff, lp, snd, osc)) = resolve_sound_place_packet(spec) else {
+        let Some((sfx, place, eff, lp, _snd, osc)) = resolve_sound_place_packet(spec) else {
             return false;
         };
-        if self.game.pending_sfx.len() < 32 {
-            self.game.pending_sfx.push(snd);
-        }
         self.game.pending_game_osc.push(osc);
         self.play_placed_sfx(sfx, place, (eff, lp));
         true

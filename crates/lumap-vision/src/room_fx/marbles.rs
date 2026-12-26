@@ -31,6 +31,27 @@ const SHOOT_EVERY: f32 = 1.1;
 const LINGER: f32 = 0.55;
 /// A room with less level edge than this share of the frame's width gets a run of its own.
 const TOO_BARE: f32 = 0.35;
+/// Minimum seconds between two trigger pulses on the same lamp (<= 2.22/s, under D7 3 Hz).
+const MIN_TRIGGER_GAP: f32 = 0.45;
+/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
 
 /// The Marble run simulation and its light. Made once per scan.
 #[derive(Debug, Clone)]
@@ -55,6 +76,7 @@ pub struct MarbleRun {
     reload: [f32; MAX_LAMPS],
     shot: [f32; MAX_LAMPS],
     pulled: [bool; MAX_LAMPS],
+    trigger_cooldown: [f32; MAX_LAMPS],
     strikes: u32,
     on_beat: bool,
 }
@@ -160,6 +182,7 @@ impl MarbleRun {
             reload: std::array::from_fn(|i| 0.3 + 0.37 * i as f32 % SHOOT_EVERY),
             shot: [0.0; MAX_LAMPS],
             pulled: [false; MAX_LAMPS],
+            trigger_cooldown: [0.0; MAX_LAMPS],
             strikes: 0,
             on_beat: false,
         }
@@ -200,6 +223,9 @@ impl MarbleRun {
         self.glow.fade(dt, LINGER);
         self.waves.step(dt);
         self.sparks.step(dt);
+        for c in &mut self.trigger_cooldown {
+            *c = (*c - dt).max(0.0);
+        }
         self.happen(drive, dt);
         if let Some(people) = drive.people_at(self.width, self.height) {
             self.world.set_dynamic(people);
@@ -215,6 +241,7 @@ impl MarbleRun {
         self.draw(out, edges, drive);
         self.own = own;
         self.bloom.finish(out, 1.0);
+        cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 
@@ -255,11 +282,12 @@ impl MarbleRun {
                 1.0
             };
             let pulled = lamp.trigger > 0.6;
-            if pulled && !self.pulled[i] {
+            if pulled && !self.pulled[i] && self.trigger_cooldown[i] <= 0.0 {
                 let v = Vec2::new(side * 0.3 * h, -0.85 * h);
                 self.world.pour(HANDFUL, at, v, Some(rgb));
                 self.shot[i] = 1.0;
                 self.reload[i] = SHOOT_EVERY;
+                self.trigger_cooldown[i] = MIN_TRIGGER_GAP;
                 self.strikes |= 1u32.checked_shl(u32::from(lamp.number)).unwrap_or(0);
                 self.wave(lamp.pos, rgb, 1.0, 0.8 * self.height as f32);
             } else if self.reload[i] <= 0.0 {
@@ -351,7 +379,7 @@ impl MarbleRun {
             let shot = self.shot[i];
             let r = h * (0.032 + 0.05 * ease_out(1.0 - shot) * shot.sqrt());
             ring(out, lamp.pos, r, 2.0 + 0.008 * h, |off| {
-                light::tint(tone, strength * (0.6 + 0.4 * shot) * hump(off), shot)
+                light::tint(tone, strength * (0.6 + 0.4 * shot) * hump(off), 0.5 * shot)
             });
         }
         self.sparks.draw(out, &mut self.glow, strength);
@@ -387,7 +415,7 @@ fn glass(out: &mut Rgba, b: &Ball, rgb: [f32; 3], strength: f32) {
         light::tint(
             body.map(|c| c * k.min(1.0)),
             strength * soft * (0.55 + 0.45 * k.min(1.0)),
-            (shine + 0.35 * eye * (1.0 - d) + 0.25 * gathered).min(1.0),
+            (0.55 * shine + 0.25 * eye * (1.0 - d) + 0.18 * gathered).min(0.6),
         )
     });
 }

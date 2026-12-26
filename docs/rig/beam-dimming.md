@@ -29,6 +29,9 @@ lumap does about it depends on the cameras you have.
 
 The card then says what happens to each projector: clear, dimmed, dark, or not protected, how much
 of its picture the camera can watch, and how well that camera's delay lets it protect people.
+While beam dimming is on, the host's *Full remote* phone page also shows one read-only status line:
+*Dimming on people: on*, or *Dimming on people: camera lost* when the camera stopped, was turned, or
+has not sent a picture yet. Scoped phone links (Show, Room, Guest, Game) never see this line.
 
 ## What it does
 

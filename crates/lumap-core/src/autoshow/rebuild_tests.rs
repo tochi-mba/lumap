@@ -75,7 +75,8 @@ fn rebuilding_a_song_puts_its_made_cues_back_and_leaves_every_other_byte() {
     edited.cues[k].name = "Edited".into();
     edited.cues[k].fade_seconds = 0.1;
     edited.cues[k].values.clear();
-    let made = rebuild_song(&mut edited, 200.0, &three_songs(), 1, &[], false).unwrap();
+    let parts = cast_surfaces(&surface_cards(&edited));
+    let made = rebuild_song(&mut edited, 200.0, &three_songs(), 1, &[], &parts, false).unwrap();
     // The hand edit in the first song and your own cue stay; the second song is as made.
     assert_eq!(edited, expected);
     assert_eq!(made.layers, 0);
@@ -91,7 +92,8 @@ fn a_rebuilt_song_stays_inside_its_stretch_and_the_follow_ons_still_chain() {
         *e = 1.0 - *e;
     }
     let mut after = before.clone();
-    let made = rebuild_song(&mut after, 200.0, &changed, 1, &[], false).unwrap();
+    let parts = cast_surfaces(&surface_cards(&after));
+    let made = rebuild_song(&mut after, 200.0, &changed, 1, &[], &parts, false).unwrap();
     let (a, b) = (32.4, 64.8);
     let (old_t, new_t) = (start_times(&before.cues), start_times(&after.cues));
     let i0 = first_at(&old_t, a);
@@ -186,7 +188,8 @@ fn your_own_cue_inside_the_song_stays_where_it_goes() {
         },
     );
     let before = p.clone();
-    rebuild_song(&mut p, 200.0, &three_songs(), 1, &[], false).unwrap();
+    let parts = cast_surfaces(&surface_cards(&p));
+    rebuild_song(&mut p, 200.0, &three_songs(), 1, &[], &parts, false).unwrap();
     assert_eq!(p, before);
 }
 
@@ -194,11 +197,14 @@ fn your_own_cue_inside_the_song_stays_where_it_goes() {
 fn rebuilding_a_song_needs_a_made_show_and_a_song_in_the_score() {
     let mut p = made_show();
     let before = p.clone();
-    assert!(rebuild_song(&mut p, 200.0, &three_songs(), 5, &[], false).is_err());
+    let parts = cast_surfaces(&surface_cards(&p));
+    assert!(rebuild_song(&mut p, 200.0, &three_songs(), 5, &[], &parts, false).is_err());
     assert_eq!(p, before);
     let mut bare = demo_project();
     let untouched = bare.clone();
-    let why = rebuild_song(&mut bare, 200.0, &three_songs(), 0, &[], false).unwrap_err();
+    let bare_parts = cast_surfaces(&surface_cards(&bare));
+    let why = rebuild_song(&mut bare, 200.0, &three_songs(), 0, &[], &bare_parts, false)
+        .unwrap_err();
     assert!(why.contains("Make the show first"), "{why}");
     assert_eq!(bare, untouched);
 }

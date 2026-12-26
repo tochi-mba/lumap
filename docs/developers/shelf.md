@@ -83,8 +83,10 @@ These may be left out:
 
 Every other key has to be there, and a key that is not listed here is refused.
 
-All of it is shown as plain text: nothing in it becomes HTML or a link, and a line break or a tab is
-refused.
+All of it is shown as plain text: nothing in it becomes HTML or a link, and a line break, a tab or a
+hidden text-direction or zero-width mark (`U+061C`, `U+200B`, `U+200E`, `U+200F`, `U+202A`-`U+202E`,
+`U+2060`, `U+2066`-`U+2069`, `U+FEFF`) is refused. Letters in Arabic, Hebrew or Hindi, accents, emoji
+joiners (`U+200D`) and non-joiners (`U+200C`) are allowed.
 
 ## The page of a thing
 

@@ -3,9 +3,10 @@
 //! and for music lumap cannot know beforehand (what another app plays) it is a slow swell of
 //! looks that lean on the beat they hear, with no hit of light at a moment nobody chose.
 
-use super::{make, Made, Moment, Score, Song, What, MAX_SECONDS, MIN_SECONDS};
+use super::{make, Made, Moment, Score, Song, SurfacePart, What, MAX_SECONDS, MIN_SECONDS};
 use crate::cues::start_times;
 use crate::project::Project;
+use std::collections::BTreeMap;
 
 /// How long the show for unheard music is before it starts again, in seconds.
 pub const PARTY_SECONDS: f64 = 1800.0;
@@ -53,11 +54,16 @@ impl Score {
 /// when it ends. A song whose parts are known changes the wall where it changes itself, all
 /// evening long. `soft` names the surfaces out of the projector's focus (see
 /// [`super::build_with`]). Fails, leaving the project as it was, when there is no visible surface.
-pub fn build_party(project: &mut Project, score: &Score, soft: &[String]) -> Result<Made, String> {
+pub fn build_party(
+    project: &mut Project,
+    score: &Score,
+    soft: &[String],
+    parts: &BTreeMap<String, SurfacePart>,
+) -> Result<Made, String> {
     let whole = Some(score.seconds()).filter(|s| s.is_finite());
     let whole = whole.unwrap_or(PARTY_SECONDS).max(MIN_SECONDS);
     let mut draft = project.clone();
-    let mut made = make(&mut draft, whole, Some(score), soft, false)?;
+    let mut made = make(&mut draft, whole, Some(score), soft, parts, false)?;
     // The fade to dark goes: the look before it stays on until the list comes round.
     let dark = draft.cues.get(made.cues - 1);
     if dark.is_some_and(|c| c.follow_seconds.is_none()) {
@@ -98,6 +104,7 @@ pub(super) fn ease_late(moments: &mut Vec<Moment>) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::autoshow::cast;
     use crate::cues::{run_seconds, Cue};
     use crate::project::demo_project;
     use crate::song_parts::{PartKind, SongPart};
@@ -138,7 +145,8 @@ mod tests {
     #[test]
     fn a_show_for_unheard_music_goes_round_without_a_single_hit() {
         let mut p = demo_project();
-        let made = build_party(&mut p, &Score::unheard(PARTY_SECONDS), &[]).unwrap();
+        let parts = cast::cast_surfaces(&cast::surface_cards(&p));
+        let made = build_party(&mut p, &Score::unheard(PARTY_SECONDS), &[], &parts).unwrap();
         goes_round(&p, PARTY_SECONDS);
         assert!((made.seconds - PARTY_SECONDS).abs() < 0.01);
         assert!(p.cues.iter().all(|c| !c.is_hit()), "nobody chose a moment");
@@ -159,7 +167,8 @@ mod tests {
         let score = Score {
             songs: vec![song(0.0, 200.0), song(196.0, 200.0)],
         };
-        build_party(&mut p, &score, &[]).unwrap();
+        let parts = cast::cast_surfaces(&cast::surface_cards(&p));
+        build_party(&mut p, &score, &[], &parts).unwrap();
         goes_round(&p, 396.0);
         assert!(p.cues.iter().any(Cue::is_hit));
     }
@@ -170,7 +179,8 @@ mod tests {
         let score = Score {
             songs: (0..30).map(|i| song(f64::from(i) * 200.0, 200.0)).collect(),
         };
-        build_party(&mut p, &score, &[]).unwrap();
+        let parts = cast::cast_surfaces(&cast::surface_cards(&p));
+        build_party(&mut p, &score, &[], &parts).unwrap();
         goes_round(&p, 6000.0);
         let starts = start_times(&p.cues);
         let late = starts.iter().filter(|t| **t > MAX_SECONDS).count();
@@ -204,7 +214,8 @@ mod tests {
             songs: songs.collect(),
         };
         let mut p = demo_project();
-        build_party(&mut p, &score, &[]).unwrap();
+        let parts = cast::cast_surfaces(&cast::surface_cards(&p));
+        build_party(&mut p, &score, &[], &parts).unwrap();
         goes_round(&p, 4000.0);
         let starts = start_times(&p.cues);
         for song in [1000.0, 3800.0] {
@@ -233,12 +244,14 @@ mod tests {
         let score = Score {
             songs: vec![song(0.0, 12.0)],
         };
-        build_party(&mut p, &score, &[]).unwrap();
+        let parts = cast::cast_surfaces(&cast::surface_cards(&p));
+        build_party(&mut p, &score, &[], &parts).unwrap();
         goes_round(&p, MIN_SECONDS);
 
         let mut empty = Project::default();
         let before = empty.clone();
-        assert!(build_party(&mut empty, &Score::unheard(60.0), &[]).is_err());
+        let parts = cast::cast_surfaces(&cast::surface_cards(&empty));
+        assert!(build_party(&mut empty, &Score::unheard(60.0), &[], &parts).is_err());
         assert_eq!(empty, before);
     }
 }

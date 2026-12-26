@@ -114,6 +114,7 @@ fn room_inner(
         view: CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     let there = Arc::clone(person);
     let bg = Arc::clone(wall_luma);
@@ -224,6 +225,7 @@ fn first_tick_asks_for_acknowledgement_and_second_camera_does_not() {
         view: CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     h.run_steps(2);
     assert_eq!(

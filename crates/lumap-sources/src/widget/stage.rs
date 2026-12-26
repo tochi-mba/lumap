@@ -234,6 +234,18 @@ impl Scene {
             op.id = mark_of(&(op.id, Arc::as_ptr(photo) as usize));
         }
     }
+
+    /// Every text item placed in this scene and its pixel height (for tests).
+    #[cfg(test)]
+    pub(crate) fn text_sizes(&self) -> Vec<(String, f32)> {
+        self.ops
+            .iter()
+            .filter_map(|op| match &op.what {
+                What::Text(s, how) => Some((s.clone(), how.size)),
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 /// How far a point is from an op's edge, in pixels, for the ops whose distance is a true one.

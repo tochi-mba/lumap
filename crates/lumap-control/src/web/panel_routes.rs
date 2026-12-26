@@ -1,7 +1,9 @@
-//! HTTP routing helpers for Batch 6 Phone Remote panels (Nightstand Dock, Palette
-//! Sampler, Wall Sketchpad, Spatial Soundboard, NFC Shortcuts, and Second Screen).
+//! HTTP routing helpers for Nightstand Dock, Palette Sampler, Wall Sketchpad, Spatial
+//! Soundboard, NFC Shortcuts (including public `/go/<id>` links), Second Screen, and inbound
+//! webhooks.
 
 use super::dock::{dock_state_from_remote, parse_dock_route};
+use super::intake;
 use super::palette::handle_palette_route;
 use super::roles::RemoteRole;
 use super::routes::ParsedWebRequest;
@@ -10,7 +12,7 @@ use super::sketchpad::handle_sketch_json_route;
 use super::soundboard::{
     handle_shortcut_manage_route, handle_shortcut_public_route, handle_soundboard_route,
 };
-use super::{RemoteCommand, RemoteState, FORBIDDEN};
+use super::{RemoteCommand, RemoteState, RequestMeta, Served, FORBIDDEN};
 use serde::Deserialize;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -25,60 +27,9 @@ fn now_unix_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// True when `role` and `caller_seat` are a non-host phone (`Guest` or `Game`) trying to
-/// mutate host-only round controls (`difficulty` between or during rounds, or `restart`).
+/// Attempts to handle any panel JSON/static route, returning `Some` when matched.
 #[must_use]
-pub(super) fn difficulty_blocked_while_running(
-    role: RemoteRole,
-    caller_seat: Option<u8>,
-    state: &RemoteState,
-) -> bool {
-    !super::roles::may_change_round_in(state.game.as_ref(), caller_seat, role == RemoteRole::Full)
-}
-
-/// Builds the JSON payload returned by `POST /api/game/join` so phones immediately know
-/// their assigned `seat`, `is_host`, `pad_kind`, and `hex_color`.
-#[must_use]
-pub(super) fn build_game_join_response(
-    state: &RemoteState,
-    seat_id: &str,
-    role: RemoteRole,
-) -> String {
-    let existing_seat = state.seat_map.get(seat_id).copied();
-    let used: std::collections::HashSet<u8> = state.seat_map.values().copied().collect();
-    let free_seat = (1..=8_u8).find(|s| !used.contains(s));
-    let overflowed_to_crowd = existing_seat.is_none() && free_seat.is_none();
-    let assigned_seat = existing_seat.or(free_seat).unwrap_or(1);
-    let is_host = !overflowed_to_crowd
-        && (role == RemoteRole::Full
-            || assigned_seat == 1
-            || state
-                .game
-                .as_ref()
-                .and_then(|g| g.seats.iter().find(|s| s.seat == assigned_seat))
-                .is_some_and(|s| s.is_host));
-    let pad_kind = state
-        .game
-        .as_ref()
-        .map_or(lumap_core::arcade::lobby_seat::PadKind::Paddle, |g| {
-            g.pad_kind
-        });
-    let rgb = lumap_core::arcade::player_rgb(assigned_seat.saturating_sub(1));
-    let hex_color = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
-    serde_json::json!({
-        "ok": true,
-        "seat": assigned_seat,
-        "overflowed_to_crowd": overflowed_to_crowd,
-        "is_host": is_host,
-        "pad_kind": pad_kind,
-        "hex_color": hex_color,
-    })
-    .to_string()
-}
-
-/// Attempts to handle any Batch 6 JSON/static route, returning `Some` when matched.
-#[must_use]
-pub(super) fn parse_batch6_route(
+pub(super) fn parse_panel_route(
     role: RemoteRole,
     method: &str,
     path: &str,
@@ -241,4 +192,90 @@ pub(super) fn handle_public_shortcut_http(
         res.body,
         act.map(RemoteCommand::Shortcut),
     )
+}
+
+pub(super) fn serve_public_shortcut(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    fixed_empty_body: bool,
+) {
+    let method = meta.method.as_str();
+    let (request, body) = if method == "POST" {
+        let Some((r, b)) = intake::read(request, false, served.gate) else {
+            return;
+        };
+        (r, b)
+    } else {
+        if !fixed_empty_body && !served.gate.complete(&request) {
+            served.gate.drop_addr(request.remote_addr().copied());
+            return;
+        }
+        (request, String::new())
+    };
+    let snap = served.hub.snapshot();
+    let (st, mime, text, cmd) =
+        handle_public_shortcut_http(method, &meta.url, &meta.headers, &body, &snap);
+    if let Some(c) = cmd {
+        let _ = served.tx.send(c);
+        served.wake.notify();
+    }
+    super::send_http_text(request, st, mime, text, None);
+}
+
+pub(super) fn hook_secret_from(meta: &RequestMeta) -> Option<String> {
+    if let Some(s) = meta
+        .header("X-Webhook-Secret")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(s.to_string());
+    }
+    if let Some(auth_val) = meta.header("Authorization") {
+        let trimmed = auth_val.trim();
+        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
+            let tok = trimmed[7..].trim();
+            if !tok.is_empty() {
+                return Some(tok.to_string());
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn dispatch_inbound_hook(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    body: String,
+) {
+    let hook_id = meta.path().strip_prefix("/api/hook/").unwrap_or("").trim();
+    if hook_id.is_empty() || hook_id.contains('/') {
+        super::send_http_text(
+            request,
+            400,
+            "application/json",
+            r#"{"error":"invalid hook id"}"#.into(),
+            None,
+        );
+        return;
+    }
+    let payload_json = if body.trim().is_empty() {
+        "{}".to_string()
+    } else {
+        body
+    };
+    let _ = served.tx.send(RemoteCommand::InboundHook {
+        hook_id: hook_id.to_string(),
+        secret: hook_secret_from(meta),
+        payload_json,
+    });
+    served.wake.notify();
+    super::send_http_text(
+        request,
+        202,
+        "application/json",
+        r#"{"ok":true}"#.into(),
+        None,
+    );
 }

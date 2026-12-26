@@ -263,3 +263,323 @@ fn a_well_read_drawn_room_keeps_as_good_a_wall_by_its_errors() {
     assert!(judged >= 8, "{}", report.join("\n"));
     assert_eq!(worse, 0, "{}", report.join("\n"));
 }
+
+#[test]
+fn local_map_with_errors_downweights_bad_readings_and_matches_band_when_none() {
+    let (mut corr, layer) = made([2.0, -2.0], [5.0, 5.0]);
+    corr.band = (0..corr.proj.len()).map(|i| (i % 4) as u8).collect();
+    let at = Vec2::new(112.0, 90.0);
+    let truth = leaning().map(at).unwrap();
+    let plain = crate::outline::local_map(&corr, at, 12.0).unwrap();
+    let none = crate::outline::local_map_with_errors(&corr, at, 12.0, None).unwrap();
+    assert_eq!(plain, none);
+    let empty = Rgba {
+        width: 0,
+        height: 0,
+        data: Vec::new(),
+    };
+    assert_eq!(
+        plain,
+        crate::outline::local_map_with_errors(&corr, at, 12.0, Some(&empty)).unwrap()
+    );
+    let by_error = crate::outline::local_map_with_errors(&corr, at, 12.0, Some(&layer)).unwrap();
+    let band_miss = plain.0.distance(truth);
+    let error_miss = by_error.0.distance(truth);
+    assert!(
+        error_miss < band_miss / 3.0,
+        "local_map error_miss={error_miss:.3} px, band_miss={band_miss:.3} px"
+    );
+}
+
+#[test]
+fn steps_with_errors_matches_steps_when_none_and_forgets_cleaned_outliers() {
+    let (mut corr, mut layer) = made([0.0, 0.0], [0.1, 0.1]);
+    corr.band = (0..corr.proj.len()).map(|i| (i % 4) as u8).collect();
+    let plain = crate::depth::steps(&corr);
+    assert_eq!(plain, crate::depth::steps_with_errors(&corr, None));
+
+    // Confirm `outline::corrected_with_errors` also matches `corrected` when `errors` is `None`.
+    let drawn = [
+        Vec2::new(120.0, 80.0),
+        Vec2::new(280.0, 80.0),
+        Vec2::new(280.0, 200.0),
+        Vec2::new(120.0, 200.0),
+    ];
+    let measured = crate::outline::Offsets {
+        points: vec![
+            Vec2::new(160.0, 90.0),
+            Vec2::new(180.0, 90.0),
+            Vec2::new(180.0, 110.0),
+            Vec2::new(160.0, 110.0),
+        ],
+        median: 1.5,
+        worst: 1.5,
+        seen: 1.0,
+        offsets: vec![Some(1.5); 4],
+    };
+    assert_eq!(
+        crate::outline::corrected(&drawn, &measured, &corr),
+        crate::outline::corrected_with_errors(&drawn, &measured, &corr, None)
+    );
+
+    // Replace one reading with a wild value carrying a tiny sigma; `forget_moved` drops its stale
+    // error entry once `corr.clean()` removes/moves it.
+    let i = 90 * CAM.0 as usize + 160;
+    let orig = corr.proj;
+    let mut moved = orig.clone();
+    moved[i] = [10.0, 10.0];
+    let tiny = ReadingError {
+        sigma: [0.02, 0.02],
+        wrong: 0.0,
+        reason: KIND_FIT,
+    }
+    .encode();
+    layer.data[i * 4..i * 4 + 4].copy_from_slice(&tiny);
+    let cleaned = forget_moved(&layer, &orig, &moved);
+    corr.proj = moved;
+    assert_eq!(error_at(&cleaned, &corr, i).unwrap().kind(), KIND_OLD);
+    let with_err = crate::depth::steps_with_errors(&corr, Some(&layer));
+    assert_eq!(with_err.size, plain.size);
+    assert_eq!(with_err.spacing, plain.spacing);
+}
+
+#[test]
+fn relief_with_errors_projects_sigma_and_flags_true_misread_without_overflagging_good_wall() {
+    // Rank-2 F with vertical epipolar lines `proj.x = cam.x`, so normal is `[1, 0]`.
+    let rule = crate::homography::TwoViewRule::from_matrix(
+        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
+        0.1,
+        0.1,
+        0.2,
+        0.0,
+        200,
+    )
+    .unwrap();
+    let cam = Vec2::new(100.5, 90.5);
+    let on_line = Vec2::new(100.5, 110.5);
+    assert_eq!(
+        rule.relief(cam, on_line, 2),
+        rule.relief_with_errors(cam, on_line, 2, None)
+    );
+
+    // Good reading off by 0.3 px on a 0.1 px wall: within `3 * hypot(0.1, PLANE_PX)`, not misread.
+    let good = rule
+        .relief_with_errors(cam, Vec2::new(100.8, 110.5), 2, Some([0.1, 0.1]))
+        .unwrap();
+    assert!(!good.misread, "good wall reading should not be flagged");
+
+    // True 2.0 px misread on a 0.1 px wall: over `3 * hypot(0.1, PLANE_PX)`, flagged.
+    let bad = rule
+        .relief_with_errors(cam, Vec2::new(102.5, 110.5), 2, Some([0.1, 0.1]))
+        .unwrap();
+    assert!(bad.misread, "2 px off-line reading must be flagged");
+
+    // Anisotropic projection onto vertical epipolar line normal `[1, 0]`.
+    let sure_x = rule
+        .relief_with_errors(cam, on_line, 2, Some([0.2, 5.0]))
+        .unwrap();
+    let sure_y = rule
+        .relief_with_errors(cam, on_line, 2, Some([5.0, 0.2]))
+        .unwrap();
+    let ratio = sure_y.error / sure_x.error;
+    assert!((ratio - 25.0).abs() < 1e-6, "expected 25x ratio, got {ratio}");
+
+    // `ReliefMap::from_corr_with_errors` matches `from_corr` bit-for-bit when `errors` is `None`.
+    let (corr, _) = made([0.0, 0.0], [0.1, 0.1]);
+    let plain_map = crate::lens::ReliefMap::from_corr(&corr, None, rule);
+    let none_map = crate::lens::ReliefMap::from_corr_with_errors(&corr, None, rule, None);
+    assert_eq!(plain_map.cam_w, none_map.cam_w);
+    assert_eq!(plain_map.cam_h, none_map.cam_h);
+    assert_eq!(plain_map.rule, none_map.rule);
+    assert_eq!(plain_map.misread, none_map.misread);
+    assert!(plain_map
+        .k
+        .iter()
+        .zip(&none_map.k)
+        .all(|(a, b)| a.to_bits() == b.to_bits()));
+    assert!(plain_map
+        .error
+        .iter()
+        .zip(&none_map.error)
+        .all(|(a, b)| a.to_bits() == b.to_bits()));
+}
+
+#[test]
+fn flat_wall_lens_fit_with_errors_beats_bands_on_bad_patch_and_matches_when_none() {
+    let truth = leaning();
+    let true_k1 = -0.25;
+    let bent = crate::lens::LensDistortion {
+        k1: true_k1,
+        k2: 0.0,
+        ..crate::lens::LensDistortion::identity(CAM.0, CAM.1)
+    };
+    let (mut proj, mut layer, mut clean_proj, mut uniform) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for y in 0..CAM.1 {
+        for x in 0..CAM.0 {
+            let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let p = truth.map(bent.undistort(c)).unwrap();
+            let lit =
+                (0.0..f64::from(PROJ.0)).contains(&p.x) && (0.0..f64::from(PROJ.1)).contains(&p.y);
+            if !lit {
+                proj.push([f32::NAN; 2]);
+                clean_proj.push([f32::NAN; 2]);
+                layer.extend([0u8; 4]);
+                uniform.extend([0u8; 4]);
+                continue;
+            }
+            let (miss, says) = if x < 105 {
+                ([3.0, -3.0], [4.0, 4.0])
+            } else {
+                ([0.0, 0.0], [0.1, 0.1])
+            };
+            proj.push([(p.x + miss[0]) as f32, (p.y + miss[1]) as f32]);
+            clean_proj.push([p.x as f32, p.y as f32]);
+            layer.extend(
+                ReadingError {
+                    sigma: says,
+                    wrong: 0.0,
+                    reason: KIND_FIT,
+                }
+                .encode(),
+            );
+            uniform.extend(
+                ReadingError {
+                    sigma: [0.5, 0.5],
+                    wrong: 0.0,
+                    reason: KIND_FIT,
+                }
+                .encode(),
+            );
+        }
+    }
+    let corr_clean = Correspondence {
+        cam_w: CAM.0,
+        cam_h: CAM.1,
+        proj_w: PROJ.0,
+        proj_h: PROJ.1,
+        confidence: vec![255; clean_proj.len()],
+        band: vec![3; clean_proj.len()],
+        proj: clean_proj,
+    };
+    let corr = Correspondence {
+        cam_w: CAM.0,
+        cam_h: CAM.1,
+        proj_w: PROJ.0,
+        proj_h: PROJ.1,
+        confidence: vec![255; proj.len()],
+        band: vec![3; proj.len()],
+        proj,
+    };
+    let err_layer = Rgba {
+        width: CAM.0,
+        height: CAM.1,
+        data: layer,
+    };
+    let uni_layer = Rgba {
+        width: CAM.0,
+        height: CAM.1,
+        data: uniform,
+    };
+
+    let by_band = crate::lens::fit_from_scan_with_photo(&corr, None).unwrap();
+    let by_none = crate::lens::fit_from_scan_with_errors(&corr, None, None).unwrap();
+    assert_eq!(by_band, by_none);
+
+    let by_err = crate::lens::fit_from_scan_with_errors(&corr, None, Some(&err_layer)).unwrap();
+    let err_miss = (by_err.lens.k1 - true_k1).abs();
+    let band_miss = (by_band.lens.k1 - true_k1).abs();
+    assert!(
+        err_miss < band_miss,
+        "lens k1 error_miss={err_miss:.4} (k1={:.4}) vs band_miss={band_miss:.4} (k1={:.4})",
+        by_err.lens.k1,
+        by_band.lens.k1
+    );
+
+    // On a clean wall where both paths take `fit_flat_wall_inner`, uniform errors match equal bands.
+    let clean_band = crate::lens::fit_from_scan_with_photo(&corr_clean, None).unwrap();
+    let clean_uni =
+        crate::lens::fit_from_scan_with_errors(&corr_clean, None, Some(&uni_layer)).unwrap();
+    assert!(
+        (clean_uni.lens.k1 - clean_band.lens.k1).abs() < 0.01,
+        "uniform={:.4} vs band={:.4}",
+        clean_uni.lens.k1,
+        clean_band.lens.k1
+    );
+}
+
+#[test]
+fn relief_map_with_errors_flags_more_true_misreads_without_extra_false_flags() {
+    let (w, h) = (40u32, 3u32);
+    let n = (w * h) as usize;
+    let rule = crate::homography::TwoViewRule::from_matrix(
+        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0],
+        0.1,
+        0.1,
+        0.2,
+        0.0,
+        200,
+    )
+    .unwrap();
+    let rows = [(0.2_f64, 0.1_f64, false), (2.5, 0.1, true), (3.5, 2.0, false)];
+    let mut proj = Vec::with_capacity(n);
+    let mut layer = Vec::with_capacity(n * 4);
+    let mut truth = Vec::with_capacity(n);
+    for (y, &(dx, sigma, bad)) in rows.iter().enumerate() {
+        for x in 0..w {
+            let px = f64::from(x) + 0.5 + dx;
+            let py = f64::from(y as u32) + 0.5;
+            proj.push([px as f32, py as f32]);
+            layer.extend(
+                ReadingError {
+                    sigma: [sigma, sigma],
+                    wrong: 0.0,
+                    reason: KIND_FIT,
+                }
+                .encode(),
+            );
+            truth.push(bad);
+        }
+    }
+    let corr = Correspondence {
+        cam_w: w,
+        cam_h: h,
+        proj_w: w + 10,
+        proj_h: h + 10,
+        confidence: vec![255; n],
+        band: vec![1; n],
+        proj,
+    };
+    let err_layer = Rgba {
+        width: w,
+        height: h,
+        data: layer,
+    };
+    let rates = |flags: &[bool]| -> (f64, f64) {
+        let (mut tp, mut pos, mut fp, mut neg) = (0usize, 0usize, 0usize, 0usize);
+        for (&f, &is_bad) in flags.iter().zip(&truth) {
+            if is_bad {
+                pos += 1;
+                if f {
+                    tp += 1;
+                }
+            } else {
+                neg += 1;
+                if f {
+                    fp += 1;
+                }
+            }
+        }
+        (tp as f64 / pos as f64, fp as f64 / neg as f64)
+    };
+    let by_band = crate::lens::ReliefMap::from_corr(&corr, None, rule);
+    let by_err = crate::lens::ReliefMap::from_corr_with_errors(&corr, None, rule, Some(&err_layer));
+    let (band_tp, band_fp) = rates(&by_band.misread);
+    let (err_tp, err_fp) = rates(&by_err.misread);
+    assert!(
+        err_tp > band_tp && err_fp <= band_fp,
+        "err=({err_tp:.2}, {err_fp:.2}) vs band=({band_tp:.2}, {band_fp:.2})"
+    );
+    assert!((err_tp - 1.0).abs() < 1e-12 && err_fp.abs() < 1e-12);
+    assert!(band_tp.abs() < 1e-12 && (band_fp - 0.5).abs() < 1e-12);
+}

@@ -710,7 +710,7 @@ fn handle_select_click(
     let hits: Vec<&str> = surfaces
         .iter()
         .rev()
-        .filter(|(_, w, ..)| contains(w, p))
+        .filter(|(_, w, _, locked)| !locked && contains(w, p))
         .map(|(id, ..)| id.as_str())
         .collect();
     let Some(&top) = hits.first() else {

@@ -131,6 +131,21 @@ pub(crate) fn detect_monitors_with_editor(
     (list, editor_mon)
 }
 
+/// Shared Windows Extend-display guidance shown whenever a projector has no connected display.
+pub(crate) const EXTEND_HINT: &str = "Plug in your projector and set Windows to Extend (Win+P).";
+
+/// Plain-English refusal when scanning a projector that is not on a connected display.
+pub(crate) fn unplaced_scan_error(projector: Option<&str>) -> String {
+    match projector {
+        Some(p) => format!(
+            "Projector {p} is not on a display yet. In Rig, pick its Display, then scan. {EXTEND_HINT}"
+        ),
+        None => format!(
+            "No projector is on a display yet. In Rig, pick each projector's Display, then scan. {EXTEND_HINT}"
+        ),
+    }
+}
+
 impl LumapApp {
     /// Handles the top-bar "Show on wall / Projector on" button cleanly, auto-placing any
     /// unplaced or stale-display outputs and reporting clear display/Win+P guidance.
@@ -199,9 +214,7 @@ impl LumapApp {
                  there by itself."
             )
         } else if self.monitors.len() <= 1 {
-            "Opened floating preview - only 1 display detected. Plug in your projector and set \
-             Windows to Extend (Win+P)."
-                .into()
+            format!("Opened floating preview - only 1 display detected. {EXTEND_HINT}")
         } else {
             "Opened floating preview - pick a display for it in Rig.".into()
         };
@@ -381,6 +394,64 @@ impl LumapApp {
             self.editor.status = unplug_message(&gone.join(", "));
         }
     }
+}
+
+/// Chooses target projector ids to scan (auto-placing unplaced projectors when starting a full
+/// scan across all projectors), returning `(ids, skipped_unplaced)`.
+pub(super) fn scan_targets(
+    editor: &mut super::Editor,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
+    is_full: bool,
+    projector: Option<&str>,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut unplaced = editor.unplaced_projectors(monitors);
+    if let Some(p) = projector.filter(|p| !monitors.is_empty() && unplaced.iter().any(|id| id == p))
+    {
+        return Err(unplaced_scan_error(Some(p)));
+    }
+    let find_ids = |ed: &super::Editor, skip: &[String]| -> Vec<String> {
+        match projector {
+            Some(p) => vec![p.to_string()],
+            None => ed
+                .project
+                .outputs
+                .iter()
+                .filter(|o| !skip.contains(&o.id))
+                .filter(|o| {
+                    if is_full {
+                        o.enabled
+                    } else {
+                        ed.scans.get(&o.id).is_some()
+                    }
+                })
+                .map(|o| o.id.clone())
+                .collect(),
+        }
+    };
+    let mut ids = find_ids(editor, &unplaced);
+    if projector.is_none() && is_full && ids.is_empty() && !unplaced.is_empty() {
+        editor.place_on_free_displays_excluding(monitors, editor_monitor);
+        unplaced = editor.unplaced_projectors(monitors);
+        if unplaced.len() == 1 && !monitors.is_empty() {
+            editor.place_on_free_displays(monitors);
+            unplaced = editor.unplaced_projectors(monitors);
+        }
+        ids = find_ids(editor, &unplaced);
+    }
+    if ids.is_empty() {
+        return Err(match (is_full, unplaced.is_empty()) {
+            (true, false) => unplaced_scan_error(None),
+            (true, true) => "There is no projector to scan.".into(),
+            (false, _) => "No projector has a scan yet.".into(),
+        });
+    }
+    let skipped = if projector.is_none() && is_full {
+        unplaced
+    } else {
+        Vec::new()
+    };
+    Ok((ids, skipped))
 }
 
 #[cfg(test)]

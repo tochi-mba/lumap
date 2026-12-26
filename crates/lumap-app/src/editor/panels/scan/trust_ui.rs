@@ -6,16 +6,25 @@ use crate::editor::panels::Actions;
 use crate::editor::scan::{Kind, ScanData};
 use crate::theme::{INFO, LINE, LIVE, MUTED, RAISED, SIGNAL, WARNING};
 use eframe::egui::{self, Color32, Pos2, RichText, Stroke};
+use lumap_session::scan::room3d::LensOutcome;
 use lumap_session::state::try_out::STOP_FIRST;
 use lumap_vision::calib::trust::{Knows, Tested, Trust};
 
-/// Shows the cached trust verdict for `scan` without recomputing it each frame.
+/// Shows the cached trust verdict and camera lens note for `scan` without recomputing each frame.
 pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, show_mode: bool, actions: &mut Actions) {
     let trust = scan.trust();
-    draw(ui, &trust, &scan.projector, show_mode, actions);
+    let lens = scan.lens_outcome();
+    draw(ui, &trust, &lens, &scan.projector, show_mode, actions);
 }
 
-fn draw(ui: &mut egui::Ui, trust: &Trust, projector: &str, show_mode: bool, actions: &mut Actions) {
+fn draw(
+    ui: &mut egui::Ui,
+    trust: &Trust,
+    lens: &LensOutcome,
+    projector: &str,
+    show_mode: bool,
+    actions: &mut Actions,
+) {
     let border = if matches!(trust.knows, Knows::Disagrees(_)) {
         LIVE
     } else {
@@ -34,6 +43,11 @@ fn draw(ui: &mut egui::Ui, trust: &Trust, projector: &str, show_mode: bool, acti
                 let shown = ui.add(egui::Label::new(RichText::new(says).small()).wrap());
                 shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, says));
             });
+            if let Some(lens_line) = lens.finish_sentence() {
+                ui.add_space(2.0);
+                let shown = ui.add(egui::Label::new(RichText::new(lens_line).small()).wrap());
+                shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, lens_line));
+            }
             if matches!(trust.knows, Knows::Disagrees(_)) {
                 ui.add_space(4.0);
                 if ui
@@ -46,7 +60,7 @@ fn draw(ui: &mut egui::Ui, trust: &Trust, projector: &str, show_mode: bool, acti
                 }
             }
             ui.add_space(2.0);
-            expert_details(ui, &trust.tested);
+            expert_details(ui, &trust.tested, lens);
         });
     ui.add_space(6.0);
 }
@@ -107,11 +121,12 @@ fn icon(ui: &mut egui::Ui, knows: Knows) {
 }
 
 /// Folded section listing the tested numbers for experts, avoiding technical jargon.
-fn expert_details(ui: &mut egui::Ui, tested: &Tested) {
+fn expert_details(ui: &mut egui::Ui, tested: &Tested, lens: &LensOutcome) {
     ui.collapsing("Room measurement details", |ui| {
         let mut line = |text: String| {
             ui.label(RichText::new(text).weak().small());
         };
+        line(lens.detail_line());
         line(format!("Clean readings: {}", tested.readings));
         line(format!(
             "Share off the main wall: {:.1}%",
@@ -146,6 +161,9 @@ mod tests {
     use super::*;
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
     use egui_kittest::Harness;
+    use lumap_vision::calib::focal::{
+        self, FocalEstimate, FocalSource, LensKey, KNOWN_LENS_SENTENCE, PROJECTOR_MOVED_DETAIL,
+    };
     use lumap_vision::calib::trust::Disagreement;
     use lumap_vision::correspondence::Correspondence;
     use lumap_vision::{Gray, Rgba};
@@ -219,7 +237,8 @@ mod tests {
                         ui.ctx().request_repaint();
                         return;
                     }
-                    draw(ui, trust, "left", *show_mode, act);
+                    let lens = LensOutcome::Guess(focal::guess(1280, 720));
+                    draw(ui, trust, &lens, "left", *show_mode, act);
                 },
                 (trust, false, Actions::default()),
             );
@@ -257,5 +276,85 @@ mod tests {
             }
             assert!(!knows.says().contains('\u{2014}'));
         }
+    }
+
+    #[test]
+    fn known_lens_shows_finish_sentence_and_detail_line_without_jargon() {
+        let trust = Trust {
+            knows: Knows::Full,
+            infinity: None,
+            tested: Tested {
+                readings: 400,
+                off_plane: 0.35,
+                ..Tested::default()
+            },
+        };
+        let lens = LensOutcome::Known {
+            key: LensKey::new("Phone", 1280, 720),
+            estimate: FocalEstimate {
+                focal_px: 911.0,
+                error_share: 0.013,
+                source: FocalSource::TurnedPhone,
+                k1: Some(-0.03),
+            },
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 260.0))
+            .build_ui_state(
+                |ui, (trust, lens, act): &mut (Trust, LensOutcome, Actions)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    draw(ui, trust, lens, "left", false, act);
+                },
+                (trust, lens, Actions::default()),
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label(KNOWN_LENS_SENTENCE).is_some());
+        h.get_by_label("Room measurement details").click();
+        h.run_steps(2);
+        let detail = "Lens: 911 px, +/- 1.3 %, from a turned phone";
+        assert!(h.query_by_label(detail).is_some());
+        assert!(!KNOWN_LENS_SENTENCE
+            .to_ascii_lowercase()
+            .contains("focal length"));
+        assert!(!detail.to_ascii_lowercase().contains("focal length"));
+    }
+
+    #[test]
+    fn projector_moved_stays_quiet_and_explains_in_details() {
+        let trust = Trust {
+            knows: Knows::OneFlatWall,
+            infinity: None,
+            tested: Tested {
+                readings: 300,
+                off_plane: 0.02,
+                ..Tested::default()
+            },
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 260.0))
+            .build_ui_state(
+                |ui, (trust, act): &mut (Trust, Actions)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    draw(ui, trust, &LensOutcome::ProjectorMoved, "left", false, act);
+                },
+                (trust, Actions::default()),
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label(KNOWN_LENS_SENTENCE).is_none());
+        assert!(h.query_by_label(PROJECTOR_MOVED_DETAIL).is_none());
+        h.get_by_label("Room measurement details").click();
+        h.run_steps(2);
+        assert!(h.query_by_label(PROJECTOR_MOVED_DETAIL).is_some());
+        assert!(!PROJECTOR_MOVED_DETAIL
+            .to_ascii_lowercase()
+            .contains("focal length"));
     }
 }

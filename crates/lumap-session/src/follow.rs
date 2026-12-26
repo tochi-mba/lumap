@@ -406,6 +406,9 @@ pub fn evaluate_slide(
             let mut affected_pieces = Vec::new();
             let mut piece_specs = Vec::new();
             for piece in &editor.project.ambient.pieces {
+                if !piece.visible {
+                    continue;
+                }
                 let Some(s) = editor.project.surface(&piece.surface) else {
                     continue;
                 };
@@ -419,16 +422,9 @@ pub fn evaluate_slide(
                 affected_pieces.push(piece.id.clone());
                 piece_specs.push((piece.id.clone(), s.id.clone(), surface_area_norm(&q)));
             }
-            if !affected_pieces.is_empty() {
-                let to_stop = affected_pieces.clone();
-                editor.edit_ambient(|p| {
-                    for piece in &mut p.ambient.pieces {
-                        if to_stop.contains(&piece.id) {
-                            piece.visible = false;
-                        }
-                    }
-                });
-            }
+            // Keep paused piece ids on the alert without mutating `project.ambient` so saving or
+            // reopening while the alert stands never loses pieces, and ignoring the alert adds no
+            // Undo entry that could hide them again.
             let proposals = propose_redesign(&piece_specs, candidates);
             let alert = MovedAlert {
                 projector: projector.to_string(),
@@ -481,6 +477,12 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
         }
     });
     editor.status = format!("Re-fitted {} ambient surfaces", alert.projector);
+}
+
+/// Applies `"Leave it where it is"` from a [`MovedAlert`]: dismisses the alert without moving
+/// surfaces or adding an Undo entry, leaving every piece as it was before the bump.
+pub fn ignore_alert(editor: &mut Editor, alert: &MovedAlert) {
+    editor.status = format!("Left {} where it is", alert.projector);
 }
 
 pub(crate) fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {

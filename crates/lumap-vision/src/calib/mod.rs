@@ -2,5 +2,8 @@
 //! the room a scan can know.
 
 pub mod directions;
+pub mod focal;
 mod lines;
+pub mod polish;
 pub mod trust;
+pub mod upgrade;

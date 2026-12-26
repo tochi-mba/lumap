@@ -4,7 +4,7 @@
 use super::vision;
 use super::LumapApp;
 use lumap_core::camlearn::{is_blackout, is_camera_hands, starts_a_recording};
-use lumap_core::cammap::{CamEvent, CamKey};
+use lumap_core::cammap::{CamEvent, CamKey, RELEASE_AT};
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use std::time::Instant;
@@ -107,9 +107,11 @@ impl LumapApp {
         }
     }
 
-    /// Sends non-blackout release patches when the camera stops, and lifts Blackout ONLY if a
-    /// camera sign or zone was holding it (never a person-pressed Blackout).
-    pub(super) fn let_go_safe(&mut self, seen: &mut vision::Seen, clock: f64) {
+    /// Sends non-blackout, non-master release patches when the camera stops, and lifts Blackout
+    /// ONLY if a camera sign or zone was holding it (never a person-pressed Blackout or one kept
+    /// when hands went off). Returns `true` when Blackout remains on because a held mapping was
+    /// kept.
+    pub(super) fn let_go_safe(&mut self, seen: &mut vision::Seen, clock: f64) -> bool {
         let _ = seen;
         self.sync_hands_blackout_transitions();
         let epoch = self.editor.sync_blackout_epoch();
@@ -132,8 +134,15 @@ impl LumapApp {
             .collect();
         let previous = self.live.previous.clone();
         let mappings = self.editor.project.camera.map.mappings.clone();
+        let had_blackout_mapping = mappings.iter().any(|m| {
+            is_blackout(&m.address)
+                && previous
+                    .iter()
+                    .any(|e| e.key == m.key && e.value >= RELEASE_AT)
+        });
+        let blackout_kept = self.editor.project.blackout && !lift_blackout && had_blackout_mapping;
         for m in &mappings {
-            if is_blackout(&m.address) {
+            if is_blackout(&m.address) || is_master(&m.address) {
                 continue;
             }
             let single = lumap_core::cammap::CamMap {
@@ -153,6 +162,7 @@ impl LumapApp {
             }
         }
         self.live.previous = nothing;
+        blackout_kept
     }
 
     fn apply_blackout_patch(&mut self, on: bool, clock: f64) {
@@ -164,7 +174,15 @@ impl LumapApp {
             self.editor.handle_control(&patch, clock);
         }
     }
+}
 
+/// Whether `address` is the show's Master level (`/show/master`).
+fn is_master(address: &str) -> bool {
+    ParamAddress::parse(address)
+        .is_ok_and(|a| a.seg(0) == Some("show") && a.seg(1) == Some("master") && a.seg(2).is_none())
+}
+
+impl LumapApp {
     /// Ensures camera events read `self.signs` at `Instant::now()` cleanly.
     pub(super) fn camera_events_now(&mut self, seen: &vision::Seen) {
         self.camera_events_at(seen, Instant::now());

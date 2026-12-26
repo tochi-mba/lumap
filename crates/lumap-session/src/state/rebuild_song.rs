@@ -52,9 +52,10 @@ impl Editor {
             })
             .map(|s| s.id.clone())
             .collect();
+        let parts = self.surface_parts();
         let keep = self.project.beatmap.keep_surfaces;
         let mut draft = self.project.clone();
-        let made = match autoshow::rebuild_song(&mut draft, seconds, &score, song, &soft, keep) {
+        let made = match autoshow::rebuild_song(&mut draft, seconds, &score, song, &soft, &parts, keep) {
             Ok(made) => made,
             Err(why) => {
                 self.problem(why);

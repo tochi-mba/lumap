@@ -116,8 +116,19 @@ fn doubt_px(scan: &ScanData, corners: &[Vec2]) -> f64 {
         };
         let x = (at.x.max(0.0) as u32).min(corr.cam_w.saturating_sub(1));
         let y = (at.y.max(0.0) as u32).min(corr.cam_h.saturating_sub(1));
-        let band = corr.band((y * corr.cam_w + x) as usize);
-        let coarse = Correspondence::band_sigma(band) * to_camera * 0.25;
+        let idx = (y * corr.cam_w + x) as usize;
+        let band = corr.band(idx);
+        let sigma = scan
+            .light
+            .has_errors((corr.cam_w, corr.cam_h))
+            .then(|| scan.light.error_at(corr, idx))
+            .flatten()
+            .filter(|e| e.kind() != lumap_vision::reading_error::KIND_OLD)
+            .map_or_else(
+                || Correspondence::band_sigma(band),
+                |e| e.sigma[0].max(e.sigma[1]),
+            );
+        let coarse = sigma * to_camera * 0.25;
         let step = (scan.steps.at(at).map(f64::from))
             .filter(|jump| *jump >= STEP_JUMP)
             .map_or(0.0, |jump| (jump * to_camera * 0.15).min(4.0));

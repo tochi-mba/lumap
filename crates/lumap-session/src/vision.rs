@@ -296,6 +296,8 @@ pub struct Shared {
     delay_ms: AtomicU64,
     /// Where `delay_ms` came from ([`DelaySource`] encoded as `u8`).
     delay_source: AtomicU8,
+    /// Night vision mode override (`0` = Auto, `1` = On, `2` = Off).
+    night_vision_mode: AtomicU8,
     shown_queue: Mutex<Vec<ShownUpdate>>,
     active_projectors: Mutex<Option<Vec<String>>>,
     /// Optional external depth/body bridge receiver polled each frame.
@@ -349,6 +351,16 @@ impl Vision {
             stream,
             started: started_at,
         }
+    }
+
+    /// Sets the camera's Night vision detection mode (`Auto` / `On` / `Off`) on the worker.
+    pub fn set_night_vision_mode(&self, mode: lumap_core::project::NightVisionMode) {
+        let code = match mode {
+            lumap_core::project::NightVisionMode::Auto => 0,
+            lumap_core::project::NightVisionMode::On => 1,
+            lumap_core::project::NightVisionMode::Off => 2,
+        };
+        self.shared.night_vision_mode.store(code, Ordering::Relaxed);
     }
 
     /// Records a newly shown projector luma frame for the shared expectation store.
@@ -591,6 +603,7 @@ struct VisionDetectors<'a> {
     hand_rgba: Rgba,
     fps: f32,
     depth: DepthIngestState,
+    ir_detector: lumap_vision::ir_detect::NightVisionDetector,
 }
 
 fn expect_delay(det: &VisionDetectors<'_>) -> Option<f64> {
@@ -683,6 +696,7 @@ fn run(
         hand_rgba: Rgba::default(),
         fps: 0.0,
         depth: DepthIngestState::default(),
+        ir_detector: lumap_vision::ir_detect::NightVisionDetector::default(),
     };
     // A person walking past a repeating look can make the pictures fit best a whole round of
     // the look late, and the clock of hands and shadows would stop for as long: see
@@ -765,6 +779,16 @@ fn ingest_fresh_frame(
     det.last_delay_known = stamp.delay_known;
     det.last_delay_source = stamp.source;
     poll_depth_bridge(det, t_arrived);
+    match det.shared.night_vision_mode.load(Ordering::Relaxed) {
+        1 => lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, true),
+        2 => lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, false),
+        _ => {
+            let active = det
+                .ir_detector
+                .observe(t_arrived, &frame.rgba, frame.width, frame.height);
+            lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, active);
+        }
+    }
     (expected_range, stamp)
 }
 

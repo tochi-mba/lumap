@@ -66,7 +66,9 @@ If you do not leave the room running, one button brings back last night.
 You should see one sentence that says what came back, above the picture. Press **Noted** to put it away.
 
 - **What comes back:** the show, each projector's window, the master, the cue, the ambient scene (on or off) and the
-  workspace you were in. If the wall was blacked out, it still is.
+  workspace you were in. If the wall was blacked out, it still is. The cue's look comes back on the wall, and its music
+  stays silent until you press **GO**, play, or move along the song strip. Even a cue list that moves on by itself waits
+  for that press before starting music again.
 - **A projector that is off:** its window waits, and opens on it the moment you turn it on. It never opens on
   the laptop's screen.
 - **Two displays of the same size:** lumap does not guess which is which. Press *Identify* in Rig and pick where

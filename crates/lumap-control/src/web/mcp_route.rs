@@ -211,6 +211,15 @@ pub(super) fn paused_reply(body: &str) -> Reply {
 /// the no-answer error rather than given yet another thread.
 pub(super) const MAX_WAITING_PREVIEWS: usize = 8;
 
+/// Responses larger than this are written on a worker thread so a slow or stalled reader (for
+/// example an 11 MB camera view over Wi-Fi) cannot hold up the phone server's request thread.
+pub(super) const LARGE_REPLY_BYTES: usize = 64 * 1024;
+
+/// At most this many large MCP replies stream on background writer threads at once.
+pub(super) const MAX_LARGE_WRITERS: usize = 8;
+
+static LARGE_WRITERS: AtomicUsize = AtomicUsize::new(0);
+
 type Reply = tiny_http::Response<std::io::Cursor<Vec<u8>>>;
 
 /// What the MCP endpoint answers: a response now, or a call that waits for the editor.
@@ -331,7 +340,8 @@ pub(super) fn answer_later(request: tiny_http::Request, wait: McpWait, waiting: 
     };
     if waiting.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING_PREVIEWS {
         waiting.fetch_sub(1, Ordering::SeqCst);
-        let _ = request.respond(json_reply(200, Some(&finish_now(&wait))));
+        let body = finish_now(&wait);
+        send_reply(request, json_reply(200, Some(&body)));
         return;
     }
     let count = Arc::clone(waiting);
@@ -352,6 +362,92 @@ pub(super) fn answer_later(request: tiny_http::Request, wait: McpWait, waiting: 
     }
 }
 
+/// Sends an MCP reply inline when small (<= [`LARGE_REPLY_BYTES`]), or off the request thread
+/// on a bounded worker so a slow or stalled reader never holds up phones or live Blackout.
+pub(super) fn send_reply(request: tiny_http::Request, response: Reply) {
+    send_reply_with(request, response, &LARGE_WRITERS);
+}
+
+/// Dispatches `POST /api/companion/mcp`.
+pub(super) fn dispatch_companion_mcp(
+    request: tiny_http::Request,
+    served: &super::Served<'_>,
+    meta: &super::RequestMeta,
+    body: &str,
+    snapshot: &RemoteState,
+) {
+    let keyed = super::caller::mcp_key_profile(served.auth, &meta.headers, &meta.url);
+    let profile = match choose_profile(keyed, super::auth::query_value(&meta.url, "profile")) {
+        Ok(profile) => profile,
+        Err((status, why)) => {
+            let _ = request.respond(reply(status, "text/plain", why));
+            return;
+        }
+    };
+    let client_hint = meta
+        .header("X-Lumap-Lab-Client")
+        .or_else(|| meta.header("User-Agent"));
+    // Record the keyed profile backing this token, not a narrower `?profile=` query, so revoking
+    // the assistant always rotates the real key it presented.
+    if let Some(keyed_profile) = keyed {
+        served
+            .mcp_gate
+            .record_seen(keyed_profile, client_hint, super::unix_secs());
+    }
+    if served.mcp_gate.is_paused() && is_mutating_call(body, profile) {
+        let _ = request.respond(paused_reply(body));
+        return;
+    }
+    let answer = respond(
+        body,
+        snapshot,
+        served.view,
+        served.view_req,
+        served.tx,
+        profile,
+    );
+    served.wake.notify();
+    match answer {
+        McpAnswer::Now(response) => send_reply(request, response),
+        McpAnswer::Wait(wait) => {
+            answer_later(request, wait, served.previews);
+        }
+    }
+}
+
+fn send_reply_with(request: tiny_http::Request, response: Reply, writers: &'static AtomicUsize) {
+    let is_large = response
+        .data_length()
+        .is_none_or(|len| len > LARGE_REPLY_BYTES);
+    if !is_large {
+        let _ = request.respond(response);
+        return;
+    }
+    if writers.fetch_add(1, Ordering::SeqCst) >= MAX_LARGE_WRITERS {
+        writers.fetch_sub(1, Ordering::SeqCst);
+        let busy = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": Value::Null,
+            "error": {
+                "code": -32000,
+                "message": "Too many large MCP responses are still sending; try again shortly.",
+            }
+        });
+        let _ = request.respond(json_reply(503, Some(&busy)));
+        return;
+    }
+    let worker = std::thread::Builder::new()
+        .name("lumap-mcp-write".into())
+        .spawn(move || {
+            let _ = request.respond(response);
+            writers.fetch_sub(1, Ordering::SeqCst);
+        });
+    if let Err(e) = worker {
+        writers.fetch_sub(1, Ordering::SeqCst);
+        log::warn!("phone remote: no thread to write a large MCP reply: {e}");
+    }
+}
+
 fn json_reply(status: u16, response: Option<&Value>) -> Reply {
     let text = response.map_or_else(String::new, |v| {
         serde_json::to_string(v).unwrap_or_else(|_| "{}".into())
@@ -366,4 +462,127 @@ pub(super) fn reply(status: u16, mime: &str, text: String) -> Reply {
         response = response.with_header(h);
     }
     response
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Instant;
+
+    #[test]
+    fn slow_11mb_mcp_reply_does_not_delay_phone_blackout() {
+        static TEST_WRITERS: AtomicUsize = AtomicUsize::new(0);
+        let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+        let addr = server.server_addr().to_ip().unwrap();
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let srv = Arc::clone(&server);
+        let dispatch = std::thread::spawn(move || {
+            for req in srv.incoming_requests() {
+                match req.url() {
+                    "/slow" => {
+                        let big = "a".repeat(11 * 1024 * 1024);
+                        send_reply_with(req, reply(200, "application/json", big), &TEST_WRITERS);
+                        let _ = started_tx.send(());
+                    }
+                    "/blackout" => {
+                        send_reply_with(
+                            req,
+                            reply(200, "application/json", "{\"ok\":true}".into()),
+                            &TEST_WRITERS,
+                        );
+                    }
+                    "/stop" => {
+                        let _ = req.respond(reply(200, "text/plain", "bye".into()));
+                        break;
+                    }
+                    _ => {
+                        let _ = req.respond(reply(404, "text/plain", "nope".into()));
+                    }
+                }
+            }
+        });
+
+        let mut slow = TcpStream::connect(addr).unwrap();
+        slow.write_all(b"GET /slow HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+
+        // Simulate a stalled reader reading only a tiny chunk and sleeping.
+        let mut tiny = [0_u8; 1024];
+        let _ = slow.read(&mut tiny).unwrap();
+
+        let t0 = Instant::now();
+        let mut phone = TcpStream::connect(addr).unwrap();
+        phone
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        phone
+            .write_all(b"POST /blackout HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        let mut out = String::new();
+        phone.read_to_string(&mut out).unwrap();
+        let elapsed = t0.elapsed();
+        assert!(
+            out.contains("200 OK") && out.contains("\"ok\":true"),
+            "{out}"
+        );
+        assert!(
+            elapsed < Duration::from_millis(100),
+            "phone blackout delayed by slow 11 MB MCP reply: {elapsed:?}"
+        );
+
+        // Close the stalled reader and wait for the writer thread to release its slot.
+        drop(slow);
+        let mut stop = TcpStream::connect(addr).unwrap();
+        stop.write_all(b"GET /stop HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        dispatch.join().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while TEST_WRITERS.load(Ordering::SeqCst) != 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(TEST_WRITERS.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn large_reply_returns_503_immediately_when_writer_limit_is_full() {
+        static FULL_WRITERS: AtomicUsize = AtomicUsize::new(MAX_LARGE_WRITERS);
+        let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+        let addr = server.server_addr().to_ip().unwrap();
+        let srv = Arc::clone(&server);
+        let dispatch = std::thread::spawn(move || {
+            for req in srv.incoming_requests().take(2) {
+                if req.url() == "/big" {
+                    let big = "b".repeat(LARGE_REPLY_BYTES + 1);
+                    send_reply_with(req, reply(200, "application/json", big), &FULL_WRITERS);
+                } else {
+                    send_reply_with(
+                        req,
+                        reply(200, "application/json", "{\"ok\":true}".into()),
+                        &FULL_WRITERS,
+                    );
+                }
+            }
+        });
+
+        let mut c1 = TcpStream::connect(addr).unwrap();
+        c1.write_all(b"GET /big HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        let mut big_out = String::new();
+        c1.read_to_string(&mut big_out).unwrap();
+        assert!(big_out.contains("503"), "{big_out}");
+
+        let mut c2 = TcpStream::connect(addr).unwrap();
+        c2.write_all(b"GET /small HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        let mut small_out = String::new();
+        c2.read_to_string(&mut small_out).unwrap();
+        assert!(small_out.contains("200 OK"), "{small_out}");
+
+        dispatch.join().unwrap();
+        assert_eq!(FULL_WRITERS.load(Ordering::SeqCst), MAX_LARGE_WRITERS);
+    }
 }

@@ -45,6 +45,7 @@ fn with_extra(id: &str, device: &str, colour: [u8; 4]) -> Harness<'static, Lumap
         view: CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     // An action camera's address, as if typed here: nothing is asked about it.
     let kind = editor.project.camera.views[0].kind.clone();
@@ -514,6 +515,7 @@ fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
             view: CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
     });
     click(&mut h, CHECK_AND_FINE_TUNE);

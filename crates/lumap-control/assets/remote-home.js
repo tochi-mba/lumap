@@ -73,9 +73,19 @@ function phoneIsKnown() {
   return menu && typeof menu.phoneKnown === 'function' ? menu.phoneKnown() : null;
 }
 
+function renderLastNight() {
+  const box = $('last-night-banner');
+  if (!box) return;
+  const mayShow = state.role === 'full' || state.role === 'show';
+  const text = mayShow && state.last_night ? String(state.last_night) : '';
+  box.hidden = !text;
+  if (text) setText($('last-night-text'), text);
+}
+
 function renderHome() {
   if (sync.locked) return;
   placePhoneCard();
+  renderLastNight();
   renderGuest();
   renderMore();
 }
@@ -83,4 +93,6 @@ function renderHome() {
 function bindHome() {
   onTap($('guest-play'), () => switchTab('game'));
   onTap($('guest-draw'), () => openMore('more-point', $('sketchpad-panel-slot')));
+  const noted = $('last-night-noted');
+  if (noted) onTap(noted, () => post('/api/last-night/noted', {}, false, noted));
 }

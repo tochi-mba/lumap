@@ -20,8 +20,12 @@ Let the camera find the wall, the doors and the boxes your projectors light.
 4. Step out of the light, and leave the camera and the projectors alone until it is done.
 5. Read what it found, and press **Use these** to make a surface on every place.
 
-**You should see:** each projector in turn go white, black and striped while the others stay black. Then the room's
-edges glow on the real wall for a few seconds.
+**You should see:** each projector in turn pause briefly on black, then a steady mid-grey picture
+while the sheet says **Letting the camera settle**, then go white, black and striped while the
+others stay black. Then the room's edges glow on the real wall for a few seconds. The widest stripe
+pair is balanced to light about half the wall so the camera's auto-exposure stays steady; if a
+camera keeps changing its brightness, the scan continues and says: *"The camera kept changing its
+brightness. Edges may be less exact."*
 
 | How long | Time |
 | --- | --- |
@@ -58,14 +62,16 @@ stays white, and its outline follows the camera as you move it.
 3. Hold the camera still. After a second and a half the scan looks again by itself. If it does not, press
    **Check again**.
 
-**Scan anyway** scans with the view as it is. What the camera cannot see is then missing.
+**Scan anyway** scans with the view as it is. What the camera cannot see is then missing. When the camera cannot see
+any of the projector's light, **Scan anyway** is not offered: turn the camera towards the lit wall or switch cameras.
 
-- **The wall comes out pure white.** lumap turns its own light down first. If it still asks: for the projector's light,
-  put a lamp on, or lower the exposure in the camera's own app. For the room's light, close the curtain or switch the
-  lamp off.
+- **The wall comes out pure white.** lumap checks for burnt light before cut-off edges and turns its own light down
+  first. If it still asks: for the projector's light, put a lamp on, or lower the exposure in the camera's own app. For
+  the room's light, close the curtain or switch the lamp off.
 - **The camera is far off.** lumap says to come closer when the light fills less than 30 % of the picture, because edges
   come out coarse. It never stops a scan for this.
-- **A phone stands upright.** Turn it on its side: black bars take up much of its picture.
+- **A phone stands upright.** "The camera's picture is upright. Turn the phone on its side." is shown first, and dark
+  gaps explained by the black bars are not reported as something blocking the light. You can still choose **Scan anyway**.
 
 <details>
 <summary>How it works</summary>
@@ -265,6 +271,22 @@ time lumap starts.
 If the disk is full or too slow, lumap gives the photos up and says so in the result. The scan itself goes on.
 
 More in [How a scan works](scan-details.md#photos-kept-with-a-scan).
+
+## What the scan verdict means
+
+When a scan finishes, the top of its card gives one of three words (with a short mark so it does not rely on colour alone) and one sentence with the main fix:
+
+- **Good** (`OK`): lumap read at least 70 % of the lit wall with clean contrast and no movement.
+- **Usable** (`!`): the scan works, but part of the wall was missed, soft, washed out, or needed extra tries. Surfaces there may sit slightly off.
+- **Scan again** (`X`): under 15 % of the lit wall was read, contrast was too low (under 12 levels), or the closing check saw the camera or light change during the scan.
+
+Open **Scan details** under the verdict for the decoded share, contrast, lens residual, precision, suspect stripe pairs, and closing check.
+
+## Automatic wall cut-outs
+
+When you map a room from a scan, lumap cuts holes in a parent wall for confident child surfaces inside it (such as a door panel, a picture frame, or a TV) and for sharp dark interior obstacles on a bright wall.
+
+Hiding a flat panel fills the wall back in by default, while hiding an object in front keeps its cut-out dark. You can change that on the child's **Masks & Pins** tab (*When this is hidden: the wall fills in / it stays dark*), remove a cut on the wall's tab, or delete the child to fill the wall back in. One Undo brings it back.
 
 ## It looks wrong
 

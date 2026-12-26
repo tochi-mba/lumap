@@ -40,7 +40,8 @@ Right-click a cue for more: **GO this cue**, **Quick fade**, **Duplicate this cu
 the wall do their [big moment](../design/room-effects.md#big-moment-now) once the cue has faded in.
 
 When a controller is the room lamp, a cue with its light in it has a small colour beside its name. Click
-it to change that colour.
+it to change that colour. On the Storyboard, a cue card that holds individual lamps also shows *Also keeps
+1 lamp* or *Also keeps N lamps*.
 
 ## Put the cues in order
 
@@ -113,13 +114,21 @@ A cue keeps, for the whole show:
 - each surface: whether it shows, and how strong;
 - each projector: on or off, brightness, contrast and gamma;
 - each film: playing or not, looping or not, and its speed;
-- the room lamp's colour and brightness, when there is one.
+- the room lamp's colour and brightness, when there is one;
+- each controller lamp's colour, brightness, and whether it follows the room's colour (never where the lamp
+  stands, or which controller it is).
+
+A cue saved before a lamp was added leaves that lamp alone. If a lamp is removed after the cue was saved,
+the cue skips it without a message. If a lamp's controller is switched off, it keeps the cue's value and
+takes it when it comes back.
 
 It does not keep **Master**, **Blackout** or the blend widths. Those stay as you set them, whichever cue
 comes.
 
-In a fade, numbers such as brightness slide from the old value to the new. Things that are on or off
-switch half way.
+In a fade, numbers such as brightness slide from the old value to the new, and a lamp fading from one
+colour of its own to another blends smoothly through red, green and blue. Things that are on or off switch
+half way, and switching a lamp between its own colour and the room's colour applies the new setting
+without blending.
 
 ## If it goes wrong
 

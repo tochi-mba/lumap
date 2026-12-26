@@ -130,9 +130,13 @@ pub(super) fn show(
     if let Some(l) = layers {
         painter.image(l.developed.id(), projector, uv(), Color32::WHITE);
     } else {
-        let waiting = match session.pattern() {
-            Some(PatternFrame::White | PatternFrame::Black) => "Finding the projector's light",
-            _ => "Nothing placed yet",
+        let waiting = if let Some(line) = session.settle_line() {
+            line
+        } else {
+            match session.pattern() {
+                Some(PatternFrame::White | PatternFrame::Black) => "Finding the projector's light",
+                _ => "Nothing placed yet",
+            }
         };
         painter.text(
             projector.center(),

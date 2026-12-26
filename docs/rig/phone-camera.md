@@ -50,7 +50,9 @@ lumap keeps trying by itself, so you never have to restart lumap. For the other 
 - [A phone camera stops, freezes or shows black](../reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black)
 - The scan is very slow: close what keeps the computer busy, let the phone cool down, and use a cable. With a hot
   phone on a busy computer one projector can take ten minutes and more.
-- The picture is on its side: see [A camera on its side](camera.md#a-camera-on-its-side).
+- The picture is on its side or upright: if lumap says "The camera's picture is upright. Turn the phone on its side.",
+  rotate the phone sideways before scanning so black bars do not hide part of the wall. See
+  [A camera on its side](camera.md#a-camera-on-its-side).
 
 <details>
 <summary>How it works</summary>

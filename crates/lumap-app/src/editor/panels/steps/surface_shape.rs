@@ -64,8 +64,9 @@ pub(super) fn shape_section(
         WarpKind::Bezier(b) => curved(ui, editor, state, id, b),
     }
     if ui
-        .button("Fill the whole picture")
+        .add_enabled(!surface.locked, egui::Button::new("Fill the whole picture"))
         .on_hover_text("Its corners go to the corners of the projector. Undo puts them back")
+        .on_disabled_hover_text("Locked. Press L to unlock.")
         .clicked()
     {
         editor.set_warp(id, WarpKind::default());
@@ -84,17 +85,24 @@ fn room_view_note(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Su
         return;
     }
     egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.colored_label(crate::theme::LIVE, "Corners locked by Room View");
-        ui.label(
-            RichText::new(
-                "This surface draws through the whole-room scan mesh rather than corner pins.",
-            )
-            .weak()
-            .small(),
+        ui.colored_label(
+            crate::theme::LIVE,
+            "This surface follows the room scan, so its corners cannot be dragged.",
         );
-        if ui.small_button("Convert to Quad").clicked() {
+        if ui
+            .small_button("Let me move it myself")
+            .on_hover_text(
+                "Turn this into a normal four-corner surface so you can drag its corners.",
+            )
+            .clicked()
+        {
             editor.convert_room_view_surface_to_quad(id);
         }
+        ui.label(
+            RichText::new("It will stop following the scan. Ctrl+Z brings that back.")
+                .weak()
+                .small(),
+        );
     });
     ui.add_space(4.0);
 }
@@ -173,6 +181,35 @@ fn four_corners(
         }
     });
     fit_to_scan(ui, editor, state, id, has_scan);
+    if has_scan && surface.guessed.is_none() && surface.masks.is_empty() {
+        ui.add_space(2.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("This surface was made before lumap learned true shapes.")
+                    .weak()
+                    .small(),
+            );
+            let (enabled, disabled_why) = if editor.show_mode {
+                (false, "Stop the show first")
+            } else if surface.locked {
+                (false, "Locked. Press L to unlock.")
+            } else {
+                (true, "")
+            };
+            if ui
+                .add_enabled(enabled, egui::Button::new("Remake it true"))
+                .on_hover_text(
+                    "Straighten this surface onto its wall plane from the scan. Undo puts it back.",
+                )
+                .on_disabled_hover_text(disabled_why)
+                .clicked()
+            {
+                if let Err(why) = lumap_session::outline_surface::remake_surface_true(editor, id) {
+                    state.error = Some(why);
+                }
+            }
+        });
+    }
 }
 
 /// Fit to scan: the ways a four-corner surface follows what the scan saw, in one menu. With
@@ -325,6 +362,16 @@ fn curved(
     id: &str,
     b: &BezierMesh,
 ) {
+    // Sync the steppers whenever another curve is selected or the curve's own size changes
+    // (after Apply patches or Undo), without overwriting edits while the user adjusts them.
+    let key = egui::Id::unique("lumap-mesh-stepper-for");
+    let current = (id.to_string(), b.cols, b.rows);
+    let synced: Option<(String, u32, u32)> = ui.data(|d| d.get_temp(key));
+    if synced.as_ref() != Some(&current) {
+        state.mesh_cols = b.cols;
+        state.mesh_rows = b.rows;
+        ui.data_mut(|d| d.insert_temp(key, current));
+    }
     ui.label(
         RichText::new(format!(
             "Curved: {}×{} patches. Drag the control points onto the curve.",
@@ -339,8 +386,8 @@ fn curved(
         let differs = (state.mesh_cols, state.mesh_rows) != (b.cols, b.rows);
         if ui
             .add_enabled(differs, egui::Button::new("Apply patches").small())
-            .on_hover_text("Redraw the curve with this many patches, keeping its shape")
-            .on_disabled_hover_text("The curve already has this many patches.")
+            .on_hover_text("More or fewer points. The shape stays.")
+            .on_disabled_hover_text("Already this size")
             .clicked()
         {
             apply_patches(editor, id, b, state.mesh_cols, state.mesh_rows);
@@ -360,22 +407,15 @@ fn curved(
     });
 }
 
-/// Gives a curve `cols` by `rows` patches, keeping the shape it has.
+/// Gives a curve `cols` by `rows` patches, keeping the shape it has via [`BezierMesh::resample`].
 fn apply_patches(editor: &mut Editor, id: &str, b: &BezierMesh, cols: u32, rows: u32) {
-    let Ok(mut resampled) = BezierMesh::flat(cols, rows) else {
-        return;
-    };
-    let gw = resampled.width();
-    let gh = resampled.height();
-    for j in 0..gh {
-        let v = f64::from(j) / f64::from(gh - 1);
-        for i in 0..gw {
-            let u = f64::from(i) / f64::from(gw - 1);
-            resampled.set_point(i, j, b.evaluate(u, v));
+    match b.resample(cols, rows) {
+        Ok(resampled) => {
+            editor.set_warp(id, WarpKind::Bezier(resampled));
+            editor.commit();
         }
+        Err(e) => editor.problem(e.to_string()),
     }
-    editor.set_warp(id, WarpKind::Bezier(resampled));
-    editor.commit();
 }
 
 /// One picture across surfaces: the selected ones, or every scanned surface in the room.

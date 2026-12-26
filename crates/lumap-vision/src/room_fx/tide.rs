@@ -15,8 +15,11 @@
 #![allow(clippy::verbose_bit_mask, clippy::decimal_literal_representation)]
 mod swimmers;
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
-use super::wonder_kit::{ease, finish, finish_glowing, hash01, mix, noise, v2, Moments, Wonder};
+use super::wonder_kit::{
+    ease, finish, finish_glowing_faded, hash01, mix, noise, v2, Moments, Wonder,
+};
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
 use crate::room_fields::{Rail, RoomFields};
@@ -75,6 +78,7 @@ pub struct Tide {
     net: Vec<f32>,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
@@ -138,6 +142,7 @@ impl Tide {
             net: net_of_light(seed),
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         }
     }
@@ -401,6 +406,7 @@ impl Wonder for Tide {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         let t = drive.clock() as f32;
         self.advance(drive, dt);
         self.heap(drive, dt);
@@ -420,7 +426,7 @@ impl Wonder for Tide {
             }
         }
         self.draw_ledges(out, drive, t);
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.7);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.7, &self.fade);
     }
 }
 

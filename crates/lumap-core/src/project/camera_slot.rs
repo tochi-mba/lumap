@@ -639,7 +639,6 @@ impl CameraKind {
 }
 
 /// Infrared (IR) Night Vision override for a camera slot.
-#[allow(dead_code)] // Pending pub use in project/mod.rs and CameraSlot field migration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NightVisionMode {
@@ -652,7 +651,7 @@ pub enum NightVisionMode {
     Off,
 }
 
-#[allow(dead_code, clippy::trivially_copy_pass_by_ref)]
+#[allow(clippy::trivially_copy_pass_by_ref)]
 impl NightVisionMode {
     /// All modes in menu order.
     pub const ALL: [Self; 3] = [Self::Auto, Self::On, Self::Off];
@@ -695,6 +694,9 @@ pub struct CameraSlot {
     /// What it looks at, when that is not what its role says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looks_at: Option<super::LooksAt>,
+    /// Infrared Night Vision detection mode (`Auto` / `On` / `Off`).
+    #[serde(default, skip_serializing_if = "NightVisionMode::is_auto")]
+    pub night_vision: NightVisionMode,
 }
 
 impl CameraSlot {
@@ -737,6 +739,7 @@ mod tests {
             view: crate::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: NightVisionMode::default(),
         }
     }
 

@@ -41,19 +41,66 @@ fn last_knock_store() -> &'static KnockCache {
     KNOCKS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct SavedSpeakerProfiles {
+    profiles: Vec<SpeakerSetup>,
+}
+
+fn speakers_path() -> Option<std::path::PathBuf> {
+    crate::folders::config_dir_in(std::env::var_os("LUMAP_CONFIG_DIR"))
+        .map(|dir| dir.join("speakers.toml"))
+}
+
+fn upsert_saved_speaker(path: &Path, mut setup: SpeakerSetup) {
+    let mut book: SavedSpeakerProfiles = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| toml::from_str(&s).ok())
+        .unwrap_or_default();
+    setup.device_names = lumap_core::room_sound::canonical_devices(&setup.device_names);
+    let sig = setup.device_names.join(" | ");
+    if let Some(slot) = book.profiles.iter_mut().find(|p| {
+        lumap_core::room_sound::canonical_devices(&p.device_names).join(" | ") == sig
+            && p.topology == setup.topology
+    }) {
+        *slot = setup;
+    } else {
+        book.profiles.push(setup);
+    }
+    if let Ok(text) = toml::to_string_pretty(&book) {
+        let _ = crate::settings::write_whole(path, &text);
+    }
+}
+
+fn restore_saved_speakers(path: &Path, before_file: Option<&str>) {
+    if let Some(text) = before_file {
+        let _ = crate::settings::write_whole(path, text);
+    } else {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 #[derive(Debug, Clone)]
 struct SetWalkSpeakerSetup {
     before: Option<SpeakerSetup>,
     after: SpeakerSetup,
+    path: Option<std::path::PathBuf>,
+    before_file: Option<String>,
 }
 
 impl Command<Project> for SetWalkSpeakerSetup {
     fn apply(&self, _p: &mut Project) {
         set_active_speaker_setup(Some(self.after.clone()));
+        if let Some(path) = &self.path {
+            upsert_saved_speaker(path, self.after.clone());
+        }
     }
 
     fn revert(&self, _p: &mut Project) {
         set_active_speaker_setup(self.before.clone());
+        if let Some(path) = &self.path {
+            restore_saved_speakers(path, self.before_file.as_deref());
+        }
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -388,12 +435,18 @@ impl Editor {
         } else {
             directional
         };
+        let path = speakers_path();
+        let before_file = path
+            .as_deref()
+            .and_then(|p| std::fs::read_to_string(p).ok());
         self.history.push_named(
             &mut self.project,
             "Walk the Room: speakers",
             Box::new(SetWalkSpeakerSetup {
                 before,
                 after: after.clone(),
+                path,
+                before_file,
             }),
         );
         if bell_walk {
@@ -715,6 +768,53 @@ mod tests {
         assert!(editor.undo());
         let reverted = active_speaker_setup().unwrap();
         assert_eq!(reverted.speakers[0].angle_deg, -30.0);
+        set_active_speaker_setup(None);
+    }
+
+    #[test]
+    fn walk_speaker_angles_persist_to_speakers_toml_and_undo_restores_previous_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("speakers.toml");
+        let first = SpeakerSetup::from_topology(SpeakerTopology::Stereo);
+        let mut second = first.clone();
+        second.speakers[0].angle_deg = -45.0;
+        let mut third = second.clone();
+        third.speakers[0].angle_deg = -60.0;
+
+        let mut p = demo_project();
+        let cmd1 = SetWalkSpeakerSetup {
+            before: Some(first.clone()),
+            after: second.clone(),
+            path: Some(path.clone()),
+            before_file: None,
+        };
+        cmd1.apply(&mut p);
+        let saved: SavedSpeakerProfiles =
+            toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.profiles.len(), 1);
+        assert_eq!(saved.profiles[0].speakers[0].angle_deg, -45.0);
+
+        let before_second = std::fs::read_to_string(&path).ok();
+        let cmd2 = SetWalkSpeakerSetup {
+            before: Some(second.clone()),
+            after: third,
+            path: Some(path.clone()),
+            before_file: before_second,
+        };
+        cmd2.apply(&mut p);
+        let saved2: SavedSpeakerProfiles =
+            toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved2.profiles[0].speakers[0].angle_deg, -60.0);
+
+        // Undo second write restores the earlier saved angle (-45.0).
+        cmd2.revert(&mut p);
+        let undone: SavedSpeakerProfiles =
+            toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(undone.profiles[0].speakers[0].angle_deg, -45.0);
+
+        // Undo first write removes the newly created speakers.toml.
+        cmd1.revert(&mut p);
+        assert!(!path.exists());
         set_active_speaker_setup(None);
     }
 }

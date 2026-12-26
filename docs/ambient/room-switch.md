@@ -125,9 +125,12 @@ screens, wind-down and grab settings. A show file can name its room with `room =
 shows without a room id use the `default` room.
 
 If you used an older lumap with a single `ambient-room.toml`, lumap copies it once into
-`rooms/default/ambient-room.toml` and leaves the original file untouched as a copy. A new show or
-another show in the same room keeps that room's scene, while a show naming a different room uses
-its own room file instead.
+`rooms/default/ambient-room.toml` and leaves the original file untouched as a copy. **New** and
+**New show, keep the projectors** stay in the same room. Opening a show never merges another
+show's pins, followers, surfaces, or ambient pieces into it, and never marks the show unsaved;
+opening a show from another room switches cleanly to that room's own saved file (and says so in
+the status line when that room has a scene). An older show with no room id joins the room that is
+open without changing the show file.
 
 What you change on the card while live is written into the show file a couple of seconds later, so you do
 not have to stop the room to give it a clock.

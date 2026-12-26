@@ -39,7 +39,8 @@ const blankState = () => ({
   secure_port: null, wall: '',
   room_surfaces: [], wall_items: [], phone_pointers: [],
   sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
-  allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false,
+  allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false, beam_dimming: null,
+  last_night: '',
 });
 const state = blankState();
 const sync = {
@@ -446,6 +447,8 @@ function applyState(s) {
   state.allow_phone_pointer = !!s.allow_phone_pointer;
   state.allow_remote_keyboard = !!s.allow_remote_keyboard;
   state.auto_locked = !!s.auto_locked;
+  state.beam_dimming = s.beam_dimming || null;
+  state.last_night = s.last_night || '';
   applyRole(s.role);
   playFromState(state.game);
   watchRoomLight();
@@ -602,6 +605,10 @@ function renderChrome() {
   if (sync.online) setStatus(state.name || 'connected');
   $('wall-line').hidden = !state.wall;
   $('wall-line').textContent = state.wall;
+  const beam = $('beam-line');
+  const beamText = state.role === 'full' && state.beam_dimming ? String(state.beam_dimming) : '';
+  beam.hidden = !beamText;
+  beam.textContent = beamText;
   $('room-dot').hidden = !(state.ambient && state.ambient.showing);
   $('game-dot').hidden = !(state.game && state.game.active);
 }
@@ -636,6 +643,18 @@ function renderShow() {
 // Room, board, ambient, edge and lamp renderers live in remote-companion.js alongside
 // tap tracking and bindRoom().
 
+function renderHands() {
+  const card = $('hands-card');
+  const btn = $('hands-toggle');
+  const hasHands = typeof state.params['/camera/hands'] === 'boolean';
+  card.hidden = !hasHands || (state.role !== 'full' && state.role !== 'room');
+  if (card.hidden) return;
+  const on = state.params['/camera/hands'] !== false;
+  setButtonText(btn, on ? 'Hands on' : 'Hands off');
+  setLit(btn, on);
+  $('hands-state').textContent = on ? 'on' : 'off';
+}
+
 function render() {
   if (sync.locked) return;
   settlePress();
@@ -645,6 +664,7 @@ function render() {
   renderTransport();
   renderBoards();
   renderAmbient();
+  renderHands();
   if (typeof renderPins === 'function') renderPins();
   renderEdges();
   renderMoments();
@@ -833,6 +853,9 @@ function bindShow() {
   document.querySelectorAll('.tab').forEach(btn => onTap(btn, () => switchTab(btn.dataset.tab)));
   bindCues();
   onTap($('put-back'), () => post('/api/put-back', {}, false, $('put-back')));
+  onTap($('hands-toggle'), () => {
+    setParam('/camera/hands', state.params['/camera/hands'] === false, $('hands-toggle'));
+  });
   onTap($('record'), () => {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording, $('record'));
   });

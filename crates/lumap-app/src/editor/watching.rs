@@ -104,7 +104,9 @@ impl LumapApp {
         // Zones are watched while they drive something, or while their meters are on screen.
         let meters = std::mem::take(&mut self.panels.camera_meters);
         let game = &self.editor.project.game;
-        let game_vision = (game.enabled && game.stream_vision) || game_camera;
+        let game_vision =
+            (game.enabled && game.stream_vision && self.editor.game_messages_may_go())
+                || game_camera;
         let companion = &self.editor.project.companion;
         let companion_vision = companion.enabled
             && companion.follow_camera != lumap_core::companion::FollowCameraMode::Off;

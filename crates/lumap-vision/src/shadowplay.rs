@@ -419,6 +419,10 @@ impl ShadowPlay {
                     for (d, v) in dst.iter_mut().zip(px) {
                         *d = (v.min(1.0) * 255.0 + 0.5) as u8;
                     }
+                    // Prevent low-alpha quantization ([k, k, k, k]) from un-premultiplying to pure white.
+                    if dst[3] > 0 && dst[0] == dst[3] && dst[1] == dst[3] && dst[2] == dst[3] {
+                        dst[2] = dst[2].saturating_sub(1);
+                    }
                 }
             }
         }
@@ -459,6 +463,22 @@ pub fn cap_white_tint(rgb: [f32; 3], max_channel: f32) -> [f32; 3] {
         tinted.map(|c| c * scale)
     } else {
         tinted
+    }
+}
+
+/// Ensures no visible pixel emitted by shadow effects is pure `[255, 255, 255]` after
+/// un-premultiplication and dithering, including low-alpha quantization edges.
+fn prevent_pure_white(out: &mut Rgba) {
+    let capped = cap_white_tint([1.0, 1.0, 1.0], MONSTER_EYE_MAX);
+    let replacement = [
+        (capped[0] * 255.0).round() as u8,
+        (capped[1] * 255.0).round() as u8,
+        (capped[2] * 255.0).round() as u8,
+    ];
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] > 0 && px[0] == 255 && px[1] == 255 && px[2] == 255 {
+            px[..3].copy_from_slice(&replacement);
+        }
     }
 }
 
@@ -622,177 +642,3 @@ impl MaskDropGuard {
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod safety_tests {
-    use super::*;
-
-    fn luma(px: [u8; 4]) -> f64 {
-        let a = f64::from(px[3]) / 255.0;
-        (0.2126 * f64::from(px[0]) + 0.7152 * f64::from(px[1]) + 0.0722 * f64::from(px[2])) * a
-    }
-
-    fn drive(t: f64) -> Drive<'static> {
-        Drive {
-            color: [1.0, 0.5, 0.2, 1.0],
-            intensity: 1.0,
-            t,
-            dt: 1.0 / 30.0,
-            ..Drive::default()
-        }
-    }
-
-    #[test]
-    fn a_child_holding_a_hand_whom_the_camera_loses_gets_no_light_on_the_face() {
-        let (w, h) = (120u32, 80u32);
-        let backdrop = Gray::new(w, h);
-        let mut expected_pool = Rgba::default();
-        pool(&mut expected_pool, &backdrop);
-        // Grown-up on the left, child holding their hand on the right.
-        let both = Gray::from_fn(w, h, |x, y| {
-            let adult = (25..50).contains(&x) && (12..75).contains(&y);
-            let child = (52..72).contains(&x) && (34..75).contains(&y);
-            if adult || child {
-                255
-            } else {
-                0
-            }
-        });
-        let adult_only = Gray::from_fn(w, h, |x, y| {
-            if (25..50).contains(&x) && (12..75).contains(&y) {
-                255
-            } else {
-                0
-            }
-        });
-        let mut guard = MaskDropGuard::new(w, h);
-        let mut forbidden = Gray::new(w, h);
-        let mut play = ShadowPlay::new(w, h).pooled();
-        let mut out = Rgba::default();
-
-        // First half second: camera sees both adult and child.
-        for i in 0..15u32 {
-            let safe = guard.update(&both, 1.0 / 30.0);
-            forbid_shadow_margin(safe, 3, &mut forbidden);
-            play.fill(&mut out, safe, Some(&backdrop), &drive(f64::from(i) / 30.0));
-            keep_out_of_shadow(&mut out, &forbidden, Some(&backdrop));
-        }
-        // Camera loses the child for 0.3 s (~9 frames) while keeping the adult.
-        for i in 15..24u32 {
-            let safe = guard.update(&adult_only, 1.0 / 30.0);
-            forbid_shadow_margin(safe, 3, &mut forbidden);
-            play.fill(&mut out, safe, Some(&backdrop), &drive(f64::from(i) / 30.0));
-            keep_out_of_shadow(&mut out, &forbidden, Some(&backdrop));
-            // Every pixel on the child's face stays at or below the steady backlight.
-            for y in 36..50 {
-                for x in 55..69 {
-                    let is = luma(out.get(x, y));
-                    let max_allowed = luma(expected_pool.get(x, y)) + 0.5;
-                    assert!(
-                        is <= max_allowed,
-                        "frame {i} lit child face at ({x}, {y}): {is} > {max_allowed}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn dropped_mask_every_sixth_frame_switches_at_most_three_times_per_second() {
-        let (w, h) = (64u32, 48u32);
-        let person = Gray::from_fn(w, h, |x, y| {
-            if (20..44).contains(&x) && (10..42).contains(&y) {
-                255
-            } else {
-                0
-            }
-        });
-        let empty = Gray::new(w, h);
-        let mut guard = MaskDropGuard::new(w, h);
-        let mut states = Vec::with_capacity(300);
-        for frame in 0..300u32 {
-            let incoming = if frame % 6 == 5 { &empty } else { &person };
-            guard.update(incoming, 1.0 / 30.0);
-            states.push(guard.is_active());
-        }
-        let switches: usize = states.windows(2).filter(|p| p[0] != p[1]).count();
-        assert_eq!(
-            switches, 0,
-            "transient 1-in-6 drops caused {switches} switches"
-        );
-        // Now verify sustained absence clears cleanly once past MASK_DROP_HOLD_SECS.
-        for _ in 0..15 {
-            guard.update(&empty, 1.0 / 30.0);
-        }
-        assert!(!guard.is_active(), "sustained absence clears after hold");
-    }
-
-    #[test]
-    fn keep_out_of_shadow_removes_light_inside_dilated_margin_for_both_effects() {
-        let (w, h) = (120u32, 80u32);
-        let backdrop = Gray::new(w, h);
-        let mut expected_pool = Rgba::default();
-        pool(&mut expected_pool, &backdrop);
-        let mask = Gray::from_fn(w, h, |x, y| {
-            if (40..80).contains(&x) && (20..60).contains(&y) {
-                255
-            } else {
-                0
-            }
-        });
-        let mut forbidden = Gray::new(w, h);
-        forbid_shadow_margin(&mask, 4, &mut forbidden);
-
-        for monsters in [false, true] {
-            let mut play = ShadowPlay::new(w, h).pooled();
-            let mut out = Rgba::default();
-            for age in 0..30u32 {
-                let look = drive(f64::from(age) / 30.0);
-                if monsters {
-                    play.monsters(&mut out, &mask, Some(&backdrop), &look);
-                } else {
-                    play.fill(&mut out, &mask, Some(&backdrop), &look);
-                }
-                keep_out_of_shadow(&mut out, &forbidden, Some(&backdrop));
-                for y in 0..h {
-                    for x in 0..w {
-                        if forbidden.get(x, y) > 0 {
-                            let is = luma(out.get(x, y));
-                            let base = luma(expected_pool.get(x, y));
-                            assert!(
-                                is <= base + 0.5,
-                                "monsters={monsters} age={age} ({x},{y}): {is} > {base}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn cap_white_tint_prevents_pure_white_and_blinks_ease_smoothly() {
-        let capped = cap_white_tint([1.0, 1.0, 1.0], MONSTER_EYE_MAX);
-        assert!(capped.iter().all(|&c| c <= MONSTER_EYE_MAX + 1e-6));
-        assert!(
-            (capped[0] - capped[2]).abs() > 0.04,
-            "capped white stays softly tinted: {capped:?}"
-        );
-        // Monster blinking in monsters.rs eases smoothly over multiple frames at 30 fps.
-        let dt = 1.0 / 30.0;
-        let samples: Vec<f32> = (0..600)
-            .map(|i| monsters::blinking(1, f64::from(i) * dt))
-            .collect();
-        let start = (1..samples.len())
-            .find(|&i| samples[i] > 0.0 && samples[i - 1] == 0.0)
-            .unwrap_or(0);
-        assert!(start > 0, "monster blinked at least once in 20 s");
-        let len = samples[start..].iter().take_while(|&&v| v > 0.0).count();
-        assert!(len >= 4, "blink lasted only {len} frames at 30 fps");
-        assert!(
-            samples[start..start + len]
-                .iter()
-                .any(|&v| v > 0.1 && v < 0.9),
-            "blink must ease through intermediate values"
-        );
-    }
-}

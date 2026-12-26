@@ -21,6 +21,8 @@ pub const MORE: &str = "More for this camera";
 
 pub(crate) use super::camera_aim::paint_aim_overlay;
 pub(crate) use super::camera_scan::{time_each, why_not};
+#[cfg(test)]
+pub(crate) use super::camera_scan::BLACKOUT_SCAN_HINT;
 
 pub use super::camera_slots::CamerasUiState;
 
@@ -130,6 +132,10 @@ fn card_body(
         if health.reason != Reason::Idle {
             camera_light::pill(ui, &health);
         }
+        camera_light::night_vision_pill(
+            ui,
+            lumap_sources::camera_hub::health::ir_night_vision(&device),
+        );
     });
     super::camera_slots::main_wifi_status_row(ui, editor, &device);
     if health.reason.is_trouble() {

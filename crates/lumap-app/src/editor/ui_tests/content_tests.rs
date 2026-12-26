@@ -145,6 +145,71 @@ fn a_lights_settings_open_with_it_and_a_drag_is_one_undo_step() {
 }
 
 #[test]
+fn every_light_tile_turns_on_shows_on_and_keeps_settings_when_pressed_again() {
+    use crate::editor::panels::steps::content::ON_HINT;
+    use lumap_core::lamps::{light_of, LightShape};
+    use lumap_core::params::ParamValue;
+
+    let mut h = on_content();
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "logo".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Light");
+
+    let prior = source_of(&h, "logo");
+    for shape in LightShape::OFFERED {
+        let label = shape.label();
+        click(&mut h, label);
+        let id = source_of(&h, "logo");
+        assert_eq!(
+            light_of(&h.state().editor.project, &id).map(|l| l.shape),
+            Some(shape),
+            "{label} should apply {shape:?}"
+        );
+        h.get_by_label(label).scroll_to_me();
+        settle(&mut h);
+        h.get_by_label(label).hover();
+        h.run_steps(6);
+        assert!(
+            h.query_all_by_label_contains(ON_HINT).count() >= 1,
+            "{label} tile should show {ON_HINT} when active"
+        );
+        let e = &mut h.state_mut().editor;
+        assert!(e.set_param(
+            &format!("/source/{id}/brightness"),
+            ParamValue::Number(0.42)
+        ));
+        assert!(e.set_param(&format!("/source/{id}/warmth"), ParamValue::Number(2150.0)));
+        assert!(e.set_param(&format!("/source/{id}/softness"), ParamValue::Number(0.75)));
+        e.commit();
+        settle(&mut h);
+
+        click(&mut h, label);
+        assert_eq!(
+            source_of(&h, "logo"),
+            prior,
+            "second click on {label} should take it off"
+        );
+
+        click(&mut h, label);
+        assert_eq!(
+            source_of(&h, "logo"),
+            id,
+            "third click on {label} should reuse the same light"
+        );
+        let kept = light_of(&h.state().editor.project, &id).unwrap();
+        assert!((kept.brightness - 0.42).abs() < 1e-4, "{label} brightness");
+        assert!((kept.warmth_k - 2150.0).abs() < 0.5, "{label} warmth");
+        assert!((kept.softness() - 0.75).abs() < 1e-4, "{label} softness");
+
+        click(&mut h, label);
+        assert_eq!(source_of(&h, "logo"), prior, "cleanup click on {label}");
+    }
+}
+
+#[test]
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
@@ -392,6 +457,86 @@ fn every_widget_mote_pet_and_3d_illusions_are_creatable_from_gui() {
         h.state().editor.project.source(&ill_src).map(|s| &s.kind),
         Some(SourceKind::Illusion(_))
     ));
+}
+
+#[test]
+fn widget_groups_are_unique_keyboard_foldable_and_search_matches_aliases() {
+    use crate::editor::panels::steps::content::{WidgetGroup, WidgetPreset};
+    use egui_kittest::kittest::NodeT as _;
+
+    let mut h = on_content();
+    click(&mut h, "Widgets");
+
+    // Every group header is present with its accessible name and starts expanded,
+    // and every preset appears in exactly one group and once in the UI.
+    let mut total_grouped = 0usize;
+    for group in WidgetGroup::ALL {
+        let count = WidgetPreset::ALL
+            .into_iter()
+            .filter(|p| p.group() == group)
+            .count();
+        assert!(count > 0, "empty group {}", group.label());
+        total_grouped += count;
+        let header_label = format!("{} ({count})", group.label());
+        let header = h.get_by_label(&header_label);
+        assert_eq!(
+            header.accesskit_node().data().is_expanded(),
+            Some(true),
+            "{header_label} should start expanded"
+        );
+    }
+    assert_eq!(total_grouped, WidgetPreset::ALL.len());
+    for preset in WidgetPreset::ALL {
+        assert_eq!(
+            h.query_all_by_label(preset.label()).count(),
+            1,
+            "`{}` must appear in exactly one group",
+            preset.label()
+        );
+    }
+
+    // Group headers can be reached and folded by keyboard (Space).
+    h.get_by_label("Clocks (8)").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Clocks (8)").focus();
+    settle(&mut h);
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(
+        h.get_by_label("Clocks (8)")
+            .accesskit_node()
+            .data()
+            .is_expanded(),
+        Some(false)
+    );
+    assert!(h.query_by_label("Pulse clock").is_none());
+    assert!(h.query_by_label("Timer & Pomodoro").is_some());
+
+    // Pressing Space again opens the group back up.
+    h.get_by_label("Clocks (8)").focus();
+    settle(&mut h);
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(
+        h.get_by_label("Clocks (8)")
+            .accesskit_node()
+            .data()
+            .is_expanded(),
+        Some(true)
+    );
+    assert!(h.query_by_label("Pulse clock").is_some());
+
+    // Searching the old alias "Device status" finds the renamed "Battery & Wi-Fi" preset.
+    h.state_mut().panels.library.search = "Device status".into();
+    settle(&mut h);
+    assert!(h.query_by_label("This computer (1)").is_some());
+    assert!(h.query_by_label("Battery & Wi-Fi").is_some());
+    assert!(h.query_by_label("Clocks (8)").is_none());
+
+    // Searching "tiles" still finds "Split flap clock" after removing jargon from its blurb.
+    h.state_mut().panels.library.search = "tiles".into();
+    settle(&mut h);
+    assert!(h.query_by_label("Split flap clock").is_some());
 }
 
 #[test]

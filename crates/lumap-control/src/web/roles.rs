@@ -16,6 +16,8 @@ const GAME_DIFFICULTY: &str = "/game/difficulty";
 const GAME_PAUSE: &str = "/game/pause";
 /// Resuming the running built-in game from a seated player's link (never over Blackout).
 const GAME_RESUME: &str = "/game/resume";
+/// Turning camera hand tracking on or off from the owner's or room phone.
+const CAMERA_HANDS: &str = "/camera/hands";
 
 /// What a phone-remote link may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -113,6 +115,7 @@ impl RemoteRole {
             ]),
             Self::Room => {
                 address == "/show/blackout"
+                    || address == CAMERA_HANDS
                     || is_big_moment(address)
                     || under(&["/ambient/", "/lightbar/", "/companion/"])
             }
@@ -487,9 +490,10 @@ mod tests {
     #[test]
     fn each_role_sets_only_its_own_parameters() {
         use RemoteRole::{Full, Game, Guest, Room, Show};
-        let table: [(&str, &[RemoteRole]); 15] = [
+        let table: [(&str, &[RemoteRole]); 16] = [
             ("/show/master", &[Full, Show]),
             ("/show/blackout", &[Full, Show, Room]),
+            ("/camera/hands", &[Full, Room]),
             ("/surface/wall/opacity", &[Full, Show]),
             ("/output/left/brightness", &[Full, Show]),
             ("/record/active", &[Full, Show]),
@@ -524,6 +528,8 @@ mod tests {
         assert!(!Guest.may_see("/show/master"));
         // A prefix is a whole segment: `/showcase/x` is not under `/show/`.
         assert!(!Show.may_set("/showcase/x"));
+        assert!(!Room.may_set("/camera/hands/x") && !Room.may_set("/camera/enabled"));
+        assert!(!Guest.may_see("/camera/hands") && !Game.may_see("/camera/hands"));
         // The difficulty, pause and resume are whole addresses, not prefixes.
         assert!(!Game.may_set("/game/difficulty/x") && !Guest.may_set("/game/vibration"));
         assert!(!Game.may_set("/game/pause/x") && !Guest.may_set("/game/resume/x"));

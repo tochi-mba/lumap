@@ -11,6 +11,8 @@ use super::content_drop::{filters, header_add_menu, render_light_and_setup};
 use super::content_previews::tile_response;
 #[cfg(test)]
 pub use super::content_previews::MOVES_WITH_MUSIC;
+#[cfg(test)]
+pub use super::content_widgets::WidgetGroup;
 pub use super::content_widgets::WidgetPreset;
 use super::library_menu::LibraryMenu;
 use super::{content_drop, content_widgets};
@@ -58,6 +60,8 @@ pub enum Tile {
     Widget(WidgetPreset),
     /// A Set up calibration test pattern.
     Pattern(TestPattern),
+    /// A fine grid drawn through the scan's own map of a flat wall (Tool stage).
+    FineGridFromScan,
     /// A light: a lamp, a candle, a wash.
     Light(LightShape),
     /// Last Light whole-projector time-of-day scenery effect.
@@ -155,6 +159,12 @@ impl std::fmt::Debug for LibraryState {
 }
 
 /// The test patterns offered in Set up, with their names.
+/// Label for the scan-derived fine grid test card.
+pub const FINE_GRID_LABEL: &str = "Fine grid from the scan";
+/// Hover copy for the scan-derived fine grid test card.
+pub const FINE_GRID_HOVER: &str =
+    "Lines should look straight on a flat wall. Waves or steps mean: scan again.";
+
 pub const PATTERNS: [(&str, TestPattern); 4] = [
     ("Grid", TestPattern::Grid),
     ("Colour bars", TestPattern::Bars),
@@ -210,7 +220,8 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         | Tile::Light(_)
         | Tile::Screen
         | Tile::HiddenStrip
-        | Tile::SnowDome => return None,
+        | Tile::SnowDome
+        | Tile::FineGridFromScan => return None,
     })
 }
 
@@ -604,7 +615,9 @@ fn render_library_scroll(
                     take((s, c));
                 }
                 if matches!(filter, Filter::All | Filter::Widgets) {
-                    take(render_widgets_section(ui, editor, state, query, menu));
+                    take(content_widgets::render_section(
+                        ui, editor, state, query, menu,
+                    ));
                 }
                 if matches!(filter, Filter::All | Filter::Creatures3d) {
                     take(render_creatures_section(ui, editor, query, menu));
@@ -632,44 +645,6 @@ fn render_library_scroll(
             }
         });
     (clicked, anim, shown)
-}
-
-fn render_widgets_section(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    state: &mut PanelState,
-    query: &str,
-    menu: &mut LibraryMenu,
-) -> (bool, Option<Tile>) {
-    let widgets: Vec<WidgetPreset> = WidgetPreset::ALL
-        .into_iter()
-        .filter(|p| matches_query(query, p.label(), &format!("widget {}", p.blurb())))
-        .collect();
-    if widgets.is_empty() {
-        return (false, None);
-    }
-    let mut clicked = None;
-    crate::theme::section_header(ui, &format!("Live widgets ({})", widgets.len()));
-    grid(ui, |ui| {
-        for preset in widgets {
-            let lib = &mut state.library;
-            add_tile(
-                ui,
-                editor,
-                menu,
-                &mut clicked,
-                Tile::Widget(preset),
-                preset.label(),
-                preset.blurb(),
-                |ctx| {
-                    let h = content_widgets::preview_texture(ctx, &mut lib.widgets, preset);
-                    let [w, hp] = h.size();
-                    Some((h.id(), (w as u32, hp as u32)))
-                },
-            );
-        }
-    });
-    (true, clicked)
 }
 
 fn render_creatures_section(
@@ -760,22 +735,18 @@ pub(in crate::editor) fn press_tile_at(
     {
         return;
     }
-    let pattern_before = editor.tool_up().map(|up| {
-        let ToolKind::Pattern(p) = up.kind;
-        p
-    });
+    let tool_before = editor.tool_up().map(|up| up.kind);
     press_tile(editor, canvas, library, t.clone());
     // When turning a tile or Tool-stage pattern on, remember when it was clicked so a quick
     // second click is ignored.
     let turned_on_tile = library.pressed.as_ref().is_some_and(|p| p.tile == t);
-    let turned_on_pattern = matches!(
-        t,
-        Tile::Pattern(p)
-            if pattern_before != Some(p)
-                && editor
-                    .tool_up()
-                    .is_some_and(|up| up.kind == ToolKind::Pattern(p))
-    );
+    let tool_kind = match t {
+        Tile::Pattern(p) => Some(ToolKind::Pattern(p)),
+        Tile::FineGridFromScan => Some(ToolKind::FineGridFromScan),
+        _ => None,
+    };
+    let turned_on_pattern = tool_kind
+        .is_some_and(|k| tool_before != Some(k) && editor.tool_up().is_some_and(|up| up.kind == k));
     if turned_on_tile || turned_on_pattern {
         library.last_click = Some((t, now));
     } else {
@@ -796,12 +767,17 @@ pub(in crate::editor) fn press_tile(
         editor.problem(NO_PROJECTOR);
         return;
     }
-    if let Tile::Pattern(pattern) = t {
+    let tool_kind = match &t {
+        Tile::Pattern(pattern) => Some(ToolKind::Pattern(*pattern)),
+        Tile::FineGridFromScan => Some(ToolKind::FineGridFromScan),
+        _ => None,
+    };
+    if let Some(kind) = tool_kind {
         let preferred = super::map::current_projector(editor, canvas);
         let projector = super::room::target_projector(editor, preferred.as_deref());
         match projector {
             Some(projector) => {
-                editor.toggle_tool_stage(&projector, ToolKind::Pattern(pattern));
+                editor.toggle_tool_stage(&projector, kind);
             }
             None => editor.problem(NO_PROJECTOR),
         }

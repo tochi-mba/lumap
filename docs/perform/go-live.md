@@ -46,7 +46,7 @@ You can also start live from a terminal, with `lumap show project.lumap.toml`.
 - **The LIVE LOCK bar**, at the top: the show's name, **BLACKOUT** with *Press B to bring the light
   back* when blacked out, **Put it back** for a bumped projector, **Record show**, **Hands on** /
   **Hands off**, **Practice wall** and **Unlock editor**.
-- **The safety bus:** **GO**, **Back**, **Stop all**, **Take it back** (for 10 seconds after Stop all), **Start again from here** (after that, with the **Show position** scrub), the countdown, the clock, the fade bar,
+- **The safety bus:** **GO**, **Back**, **Stop all** (works after a GO by hand too, so a bumped projector can be stopped before **Put it back**), **Take it back** (for 10 seconds after Stop all), **Start again from here** (after that, with the **Show position** scrub), the countdown, the clock, the fade bar,
   **Blackout**, **Master**, **Music level** and the sound meter. The [console page](console.md) explains
   each.
 - **The health pills:** projector, camera, MIDI, OSC, remote, sound and power. Under them is the last

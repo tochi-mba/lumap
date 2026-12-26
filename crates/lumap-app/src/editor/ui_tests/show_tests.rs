@@ -907,3 +907,65 @@ fn media_dialog_accepts_video_when_ffmpeg_exists() {
         "the show panel is not visible now"
     );
 }
+
+#[test]
+fn stop_all_works_in_a_list_run_by_hand() {
+    let mut p = demo_project();
+    p.outputs[0].scan = Some("demo.scan/left".into());
+    p.cues.clear();
+    let mut e = Editor::new(p, None);
+    e.store_cue("one", 0.0);
+    e.store_cue("two", 0.0);
+    e.store_cue("three", 0.0);
+    e.show_mode = true;
+    let mut h = harness(e);
+    workspace(&mut h, "Perform");
+    settle(&mut h);
+
+    // Before the first GO, nothing holds the room.
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(!h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // After GO on a list with no follow-on and no music, the fade ends yet the list still
+    // holds the room: Stop all is enabled and Put it back waits for it.
+    click(&mut h, "GO");
+    let now = h.state().editor.sources.time();
+    assert!(h.state().editor.cues.fade.is_none());
+    assert!(h.state().editor.transport(now).is_none());
+    assert_eq!(h.state().editor.cues.current, Some(0));
+    assert!(!h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // Pressing Stop all gives the room back so Put it back can run.
+    click(&mut h, "Stop all");
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(!h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // On the last cue the room is already given back, so Stop all stays disabled.
+    h.state_mut().editor.last_go = None;
+    click(&mut h, "GO two");
+    h.state_mut().editor.last_go = None;
+    click(&mut h, "GO three");
+    assert_eq!(h.state().editor.cues.current, Some(2));
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(!h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // An empty list also leaves Stop all disabled.
+    h.state_mut().editor.cue_stop();
+    h.state_mut().editor.project.cues.clear();
+    h.state_mut().editor.cues.current = None;
+    settle(&mut h);
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+}

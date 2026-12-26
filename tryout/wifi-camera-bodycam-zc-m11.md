@@ -45,6 +45,12 @@ remote and the internet to drop meanwhile.
 7. Press **Forget password** on its row. Close and open lumap. *See:* it asks again.
 8. If you still have the old `ActionCam_` camera: join it the same way. *See:* its own
    keep-alive and exposure controls, as before.
+9. Turn the room lights off so the camera switches into infrared **Night vision** (black and
+   white). Wait about 10 to 15 seconds. *See:* the **Night vision** badge appears on its row with
+   "Good for seeing people in the dark", and **Night vision** lets you pick **Find out by
+   itself**, **On**, or **Off**. Open **Borrow a Colour** in **Design** while it is in night
+   vision. *See:* the monochrome notice and **Choose another camera** button. Turn night vision
+   off (or use a colour camera) before running a visible room scan if stripes wash out.
 
 ## What good looks like
 

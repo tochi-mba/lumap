@@ -10,9 +10,11 @@
 //! flare white. A beat makes them all flare. Every located controller holds a laser of its
 //! own: an upright line through it in its light bar's colour, bent by all it crosses.
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    bar_colour, finish, finish_glowing, hot_line, noise, occluders, v2, Due, Hot, Moments, Wonder,
+    bar_colour, finish, finish_glowing_faded, hot_line, noise, occluders, v2, Due, Hot, Moments,
+    Wonder,
 };
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
@@ -68,6 +70,7 @@ pub struct LaserSweep {
     due: Due,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
@@ -127,6 +130,7 @@ impl LaserSweep {
             due: Due::new(seed, 9.0, 14.0, 26.0),
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         };
         if !fits(fields, w, h) {
@@ -360,7 +364,9 @@ impl Wonder for LaserSweep {
             finish(out, fields, drive);
             return;
         }
-        self.advance(drive, drive.step());
+        let dt = drive.step();
+        self.fade.step(dt, true);
+        self.advance(drive, dt);
         let rgb = tinted(LASER, drive.rgb(), 0.6);
         let strength = drive.strength();
         let full = unit(strength * 1.25);
@@ -415,7 +421,7 @@ impl Wonder for LaserSweep {
             }
         }
         self.hits = hits;
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.9);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.9, &self.fade);
     }
 }
 

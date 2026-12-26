@@ -4,8 +4,30 @@
 //! The maths takes a `measure(text, size) -> width` so it is tested with a made-up font; the
 //! widgets pass the real one (see [`measure_with`]).
 
+pub use crate::status::canvas::missing_letters;
 use crate::status::canvas::{Canvas, Ink};
 use ab_glyph::FontRef;
+
+/// Formats the inspector warning for letters the font cannot draw, naming up to twelve
+/// code points and telling the owner what to do next. Returns `None` when every letter can
+/// be drawn.
+#[must_use]
+pub fn missing_letters_notice(missing: &[char]) -> Option<String> {
+    if missing.is_empty() {
+        return None;
+    }
+    let few: Vec<String> = missing
+        .iter()
+        .take(12)
+        .map(|c| format!("U+{:04X}", *c as u32))
+        .collect();
+    let more = if missing.len() > 12 { " and more" } else { "" };
+    Some(format!(
+        "The wall cannot draw these letters: {}{more}. They are left out. Pick another font or \
+         change the words.",
+        few.join(", ")
+    ))
+}
 
 /// How far apart lines are, in ems.
 pub const LINE_HEIGHT: f32 = 1.28;
@@ -395,5 +417,24 @@ mod tests {
         };
         assert_eq!((row(2000.0, 240.0), row(242.0, 600.0)), (6, 1));
         assert_eq!(row(402.0, 242.0), 3);
+    }
+
+    #[test]
+    fn missing_letters_notice_names_code_points_and_next_step() {
+        assert_eq!(missing_letters_notice(&[]), None);
+        assert_eq!(
+            missing_letters_notice(&['\u{4f60}', '\u{597d}']).as_deref(),
+            Some(
+                "The wall cannot draw these letters: U+4F60, U+597D. They are left out. Pick \
+                 another font or change the words."
+            )
+        );
+        let many: Vec<char> = (0..14).filter_map(|i| char::from_u32(0x4e00 + i)).collect();
+        let notice = missing_letters_notice(&many).unwrap();
+        assert!(notice.contains(" and more. They are left out."), "{notice}");
+        assert!(
+            notice.contains("U+4E0B") && !notice.contains("U+4E0C"),
+            "{notice}"
+        );
     }
 }

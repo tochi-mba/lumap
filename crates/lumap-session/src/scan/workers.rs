@@ -133,9 +133,17 @@ impl ScanSession {
         let mut pending = Vec::new();
         for rx in std::mem::take(&mut self.workers) {
             match rx.try_recv() {
-                Ok(Ok(Finished::Scan(d, unknown))) => {
+                Ok(Ok(Finished::Scan(mut d, unknown))) => {
                     if unknown {
                         self.note_of(&d.projector, LIGHT_END.into());
+                    }
+                    if self.attach_scan_troubles(&mut d) {
+                        let path = d.folder.join("scan.toml");
+                        if path.exists() {
+                            if let Ok(text) = toml::to_string_pretty(&d.stats) {
+                                let _ = crate::settings::write_whole(&path, &text);
+                            }
+                        }
                     }
                     self.scans.push(*d);
                 }
@@ -265,7 +273,14 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
         g_b,
         &scan.glow.data,
     );
-    let mut data = ScanData::build(
+    // Direct light decides what the projector reaches: a shadow that only glows with bounced
+    // light is not reached. Errors are forgotten for moved readings before fitting the wall.
+    let light = crate::scan::ScanLight {
+        direct: scan.direct,
+        glow: scan.glow,
+        error: scan.error,
+    };
+    let mut data = ScanData::build_with_light(
         &id,
         job.folder,
         &job.camera,
@@ -274,6 +289,8 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
         scan.black,
         job.color,
         &scan.stats,
+        light,
+        &decoded,
     );
     data.taken_through(view, raw_size);
     data.stats.troubles = troubles.iter().map(Into::into).collect();
@@ -281,15 +298,6 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
     data.stats.merged = merged;
     data.stats.gains = scan.exposure.gains;
     data.set_sharp(scan.sharp);
-    // Direct light decides what the projector reaches: a shadow that only glows with bounced
-    // light is not reached. Saved with the scan. So is how far off each reading may be
-    // (`cam2proj-error.png`).
-    let light = crate::scan::ScanLight {
-        direct: scan.direct,
-        glow: scan.glow,
-        error: scan.error,
-    };
-    data.set_light(light.forget_moved(&decoded, &data.corr.proj));
     for t in &data.stats.troubles {
         log::warn!("{id}'s scan: {}", t.text);
     }

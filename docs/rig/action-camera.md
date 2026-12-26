@@ -58,10 +58,11 @@ Nothing joins a network until you press the button. When joining would cut somet
 **Cancel** or **Keep my connection** leaves everything as it is. Joining is off while a show is live or a projector
 window is open.
 
-**The Wi-Fi password.** lumap writes it into no show, settings file or log. But it hands it to Windows, and Windows keeps
-it for your Windows account, as for any network you join. That can be so even when joining failed. Whoever uses that
-account may be able to look it up. To take it back, open the list of known Wi-Fi networks in the Windows settings and
-forget the camera's network.
+**The Wi-Fi password.** lumap writes it into no show, settings file or log. It hands it to Windows, and Windows keeps
+it for your Windows account once the join succeeds, as for any network you join. If lumap added a new profile for a
+join that failed, lumap deletes that profile again. A profile that was already in Windows is never deleted. Whoever
+uses your Windows account may be able to look up a saved password. To take it back, open the list of known Wi-Fi
+networks in the Windows settings and forget the camera's network.
 
 ### Keep the internet meanwhile
 
@@ -93,6 +94,8 @@ card.
 
 To change it later, press **Edit / Re-test** on the camera's row, then **Re-test stream** and **Save changes**.
 
+**Note:** Many Wi-Fi body and network cameras switch on infrared LEDs in the dark, and lumap marks them with a **Night vision** badge. That helps in a dark room, though if the camera's night light washes out the stripes during a scan, turn night vision off on the camera for the scan and back on afterwards.
+
 ## If it does not work
 
 | lumap says | What it means | What to do |
@@ -102,7 +105,8 @@ To change it later, press **Edit / Re-test** on the camera's row, then **Re-test
 | "No spare Wi-Fi adapter is available" | Every Wi-Fi adapter belongs to a camera on the show's list already, perhaps to this one, or this computer has none | Join the camera in Windows yourself, or plug in another adapter |
 | "Needs the Wi-Fi password printed on the camera" | Most often, Windows has no password for this network. The words in brackets give its answer | Type it, or press **Use 12345678**, then **Connect** |
 | "authentication failed or timed out" | Windows did not take the password, or the camera did not answer in time | Type it again, close to the camera. A Wi-Fi password has at least 8 characters. If the camera's network is marked "WPA3", join it in Windows yourself |
-| "Connected ... to ...", and then "Camera didn't expose a standard stream" | lumap says "Connected" as soon as Windows has taken the request. Windows may still be joining, or the password may be wrong. The rest can then be about another device, such as your own router | Look in Windows which network it is on. On the camera's: press **Scan nearby Wi-Fi** and **Detect & connect stream**. On another or none: press the join button again and type the password, even if Windows knows the network |
+| "Windows did not join ..." | lumap waited up to about 15 seconds for Windows to connect to the camera's network and get an address, and it did not | Check the password and that the camera is close enough, then press **Connect** again. Nothing is probed until Windows has joined |
+| "Connected ... to ...", and then "Camera didn't expose a standard stream" | Windows joined the network and got an address, but nothing at that address answered as a standard camera stream | Look in Windows which network it is on and check the camera's address. On another or none: press the join button again and type the password, even if Windows knows the network |
 | "all common camera ports" | Nothing answered as a camera at that address, whatever else the line says | Check that this computer is on the camera's network and that the address is right |
 | "asked for a username and password" | The camera has a login of its own | Make sure that this computer is on the camera's network, so that the password does not go to another device. Press **Enter custom RTSP/HTTP URL manually** when lumap offers it. Under **Network camera / URL**, type the name and password and press **Test stream** |
 | "port 8899 open" | The camera probably speaks only to its maker's app | See below |

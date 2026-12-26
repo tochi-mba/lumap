@@ -1,8 +1,10 @@
 //! What the room model keeps, what it calls round, and how flat it says the wall is.
 
+use super::build::{accept_circle_facet, accept_flat_facet, honest_facet_sure};
 use super::validate::polygon_intersection_area;
 use super::*;
 use crate::correspondence::Correspondence;
+use crate::facets::PlaneFit;
 use crate::features::polygon_area;
 use crate::find::{Suggestion, SuggestionKind};
 use crate::{screen, Rgba};
@@ -218,4 +220,270 @@ fn a_flat_wall_in_a_full_room_is_told_by_its_own_area() {
     let plane = &model.plane[0];
     assert!(plane.share_fitting > 0.95, "{plane:?}");
     assert!(plane.flat > 0.9, "{plane:?}");
+}
+
+fn identity_plane(flat: f64, share_fitting: f64) -> PlaneFit {
+    PlaneFit {
+        map: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        error_px: 0.5,
+        readings: 100,
+        share_fitting,
+        flat,
+    }
+}
+
+fn face_on_plane(id: &str, outline: Vec<Vec2>, seen: f64, plane: PlaneFit) -> CandidateFace {
+    let hint = EdgeHint {
+        kind: LineKind::Step,
+        seen,
+        from: vec!["camera.png".into()],
+        behind: None,
+    };
+    CandidateFace {
+        id: Some(id.into()),
+        edge_hints: vec![hint; outline.len()],
+        outline,
+        curve: None,
+        kind: "panel".into(),
+        name: id.into(),
+        name_from: "bench".into(),
+        size: None,
+        sure: 0.8,
+        plane_fit: Some(plane),
+    }
+}
+
+#[test]
+fn scan3_nested_curtain_strips_do_not_form_overlapping_stacks() {
+    let p = identity_plane(0.85, 0.90);
+    // Five overlapping curtain strips each ~93% of the previous one (previously produced a 5-deep
+    // Russian-doll stack with 64%-100% overlaps across cousins and siblings).
+    let strips = vec![
+        face_on_plane("s0", rect(100.0, 100.0, 600.0, 700.0), 0.7, p),
+        face_on_plane("s1", rect(110.0, 110.0, 590.0, 690.0), 0.7, p),
+        face_on_plane("s2", rect(120.0, 120.0, 580.0, 680.0), 0.7, p),
+        face_on_plane("s3", rect(130.0, 130.0, 570.0, 670.0), 0.7, p),
+        face_on_plane("s4", rect(140.0, 140.0, 560.0, 660.0), 0.7, p),
+    ];
+    let model = build_model("scan-3", Some(p), strips);
+    assert_eq!(model.validate(), Ok(()));
+    assert_eq!(
+        model.face.len(),
+        1,
+        "curtain strips deduped: {:?}",
+        model.face
+    );
+    assert!(model.face[0].parent.is_none());
+}
+
+#[test]
+fn scan4_duplicate_panel_and_overlapping_curtain_are_deduped_and_cousins_do_not_overlap() {
+    let p = identity_plane(0.85, 0.90);
+    let wall = face_on_plane("wall", rect(0.0, 0.0, 1000.0, 800.0), 0.9, p);
+    // Genuine inset door (25% of wall, depth 1).
+    let door = face_on_plane("door", rect(100.0, 100.0, 500.0, 600.0), 0.9, p);
+    // 93%-overlapping duplicate of the door panel.
+    let dup_door = face_on_plane("dup-door", rect(105.0, 105.0, 490.0, 590.0), 0.9, p);
+    // Inset panel on the door (30% of door, depth 2).
+    let inset = face_on_plane("inset", rect(150.0, 150.0, 350.0, 450.0), 0.9, p);
+    // 3rd-level box inside inset (would exceed depth 2; must not create a 3-deep stack or overlap).
+    let too_deep = face_on_plane("too-deep", rect(180.0, 180.0, 280.0, 330.0), 0.9, p);
+    // Weakly seen fragment overlapping the door (must not nest inside door).
+    let unseen_child = face_on_plane("unseen", rect(260.0, 380.0, 420.0, 560.0), 0.10, p);
+
+    let model = build_model(
+        "scan-4",
+        Some(p),
+        vec![wall, door, dup_door, inset, too_deep, unseen_child],
+    );
+    assert_eq!(model.validate(), Ok(()));
+    let ids: Vec<&str> = model.face.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(ids, vec!["wall", "door", "inset"], "{ids:?}");
+    let door_f = model.face.iter().find(|f| f.id == "door").unwrap();
+    let inset_f = model.face.iter().find(|f| f.id == "inset").unwrap();
+    assert_eq!(door_f.parent.as_deref(), Some("wall"));
+    assert_eq!(inset_f.parent.as_deref(), Some("door"));
+}
+
+#[test]
+fn scan1_low_flatness_blob_is_not_emitted_as_round_lamp_and_sure_is_honest() {
+    let weak = identity_plane(0.07, 0.09);
+    let outline = rect(100.0, 100.0, 702.0, 702.0);
+    let good_hints = vec![
+        EdgeHint {
+            kind: LineKind::Colour,
+            seen: 0.9,
+            from: vec!["camera.png".into()],
+            behind: None,
+        };
+        4
+    ];
+    assert_eq!(
+        accept_circle_facet(0.07, Some(&weak), &outline, &good_hints),
+        None
+    );
+    assert_eq!(
+        accept_flat_facet(0.07, Some(&weak), &outline, &good_hints),
+        None
+    );
+    let sure = honest_facet_sure(0.07, Some(&weak));
+    assert!(sure < 0.20, "must not clamp 0.07 up to 0.50: {sure}");
+
+    // Good flatness + strong plane fit still emits honestly.
+    let strong = identity_plane(0.75, 0.85);
+    let accepted = accept_circle_facet(0.80, Some(&strong), &outline, &good_hints).unwrap();
+    assert!((0.75..=0.85).contains(&accepted), "{accepted}");
+}
+
+#[test]
+fn scan2_narrow_sliver_and_unseen_edge_fragment_are_rejected() {
+    let strong = identity_plane(0.80, 0.85);
+    let good_hints = vec![
+        EdgeHint {
+            kind: LineKind::Step,
+            seen: 0.8,
+            from: vec!["camera.png".into()],
+            behind: None,
+        };
+        4
+    ];
+    let sliver = rect(100.0, 100.0, 150.0, 361.0); // 50 x 261 px
+    assert_eq!(
+        accept_flat_facet(0.85, Some(&strong), &sliver, &good_hints),
+        None
+    );
+    assert_eq!(
+        accept_circle_facet(0.85, Some(&strong), &sliver, &good_hints),
+        None
+    );
+
+    let wide = rect(100.0, 100.0, 300.0, 280.0);
+    let unseen_hints = vec![
+        EdgeHint {
+            kind: LineKind::Step,
+            seen: 0.15,
+            from: Vec::new(),
+            behind: None,
+        };
+        4
+    ];
+    assert_eq!(
+        accept_flat_facet(0.85, Some(&strong), &wide, &unseen_hints),
+        None
+    );
+    assert_eq!(
+        accept_circle_facet(0.85, Some(&strong), &wide, &unseen_hints),
+        None
+    );
+
+    // Valid face with good size, flatness, plane, and edge support is kept.
+    assert!(accept_flat_facet(0.85, Some(&strong), &wide, &good_hints).is_some());
+}
+
+#[test]
+fn child_plane_inside_wall_is_kept_while_same_size_duplicate_is_dropped() {
+    let p_wall = identity_plane(0.90, 0.95);
+    let mut p_door = identity_plane(0.90, 0.95);
+    p_door.map[2] = 15.0; // Distinct plane standing off the wall.
+    let wall = face_on_plane("wall", rect(0.0, 0.0, 1000.0, 800.0), 0.9, p_wall);
+    let wall_area = polygon_area(&wall.outline);
+    let dup_wall = rect(8.0, 8.0, 990.0, 792.0);
+    let child_door = rect(200.0, 150.0, 460.0, 650.0);
+    let existing = [wall];
+    assert!(build::is_duplicate_candidate(
+        &dup_wall,
+        polygon_area(&dup_wall),
+        Some(&p_wall),
+        &existing,
+        0.75,
+    ));
+    // Flush coplanar poster/door inside a wall is kept (never dropped as a wall duplicate).
+    assert!(!build::is_duplicate_candidate(
+        &child_door,
+        polygon_area(&child_door),
+        Some(&p_wall),
+        &existing,
+        0.75,
+    ));
+    // Standing-off door/box inside a wall is also kept.
+    assert!(!build::is_duplicate_candidate(
+        &child_door,
+        polygon_area(&child_door),
+        Some(&p_door),
+        &existing,
+        0.75,
+    ));
+    let model = build_model(
+        "dup-child",
+        Some(p_wall),
+        vec![
+            face_on_plane("wall", rect(0.0, 0.0, 1000.0, 800.0), 0.9, p_wall),
+            face_on_plane("dup", dup_wall, 0.9, p_wall),
+            face_on_plane("door", child_door, 0.9, p_door),
+        ],
+    );
+    assert_eq!(model.validate(), Ok(()));
+    assert_eq!(
+        model.face.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(),
+        vec!["wall", "door"]
+    );
+    assert_eq!(model.face[1].parent.as_deref(), Some("wall"));
+    assert!(wall_area > polygon_area(&model.face_polygon(&model.face[1]).unwrap()));
+}
+
+#[test]
+fn noisy_or_non_solid_polygon_is_not_promoted_to_round_lamp() {
+    // 1. Small circle polygon (r = 8 < MIN_CIRCLE_RADIUS_PX = 10) on a bright disc stays "object".
+    let tiny_pts: Vec<Vec2> = (0..12)
+        .map(|i| {
+            let a = std::f64::consts::TAU * f64::from(i) / 12.0;
+            Vec2::new(160.0 + 8.0 * a.cos(), 90.0 + 8.0 * a.sin())
+        })
+        .collect();
+    let tiny_disc = |p: Vec2| p.distance(Vec2::new(160.0, 90.0)) <= 8.0;
+    let tiny = called(tiny_pts, SuggestionKind::Polygon, &tiny_disc);
+    assert_eq!((tiny.kind.as_str(), tiny.curve), ("object", None));
+
+    // 2. Concave star/non-solid polygon with vertices near r = 50 fails solidity and area ratio.
+    let star: Vec<Vec2> = (0..12)
+        .map(|i| {
+            let a = std::f64::consts::TAU * f64::from(i) / 12.0;
+            let r = if i % 2 == 0 { 50.0 } else { 15.0 };
+            Vec2::new(160.0 + r * a.cos(), 90.0 + r * a.sin())
+        })
+        .collect();
+    let disc = |p: Vec2| p.distance(Vec2::new(160.0, 90.0)) <= 50.0;
+    let not_solid = called(star, SuggestionKind::Polygon, &disc);
+    assert_eq!((not_solid.kind.as_str(), not_solid.curve), ("object", None));
+
+    // 3. Low-confidence circle suggestion (score = 0.2 < MIN_FACET_FLATNESS) stays "object".
+    let photo = Rgba::from_fn(320, 180, |x, y| {
+        if Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5).distance(Vec2::new(160.0, 90.0)) <= 50.0
+        {
+            [240, 236, 220, 255]
+        } else {
+            [110, 110, 110, 255]
+        }
+    });
+    let low = Suggestion {
+        kind: SuggestionKind::Circle,
+        points: on_a_circle(12),
+        score: 0.2,
+        label: "Noisy".into(),
+    };
+    let model = from_scan_inputs(
+        "scan-low",
+        &Rgba::new(0, 0),
+        &photo,
+        &plain(320, 180),
+        None,
+        &[low],
+        &[],
+        "camera.png",
+    );
+    assert_eq!(model.face.len(), 1);
+    assert_eq!(
+        (model.face[0].kind.as_str(), model.face[0].curve.clone()),
+        ("object", None)
+    );
 }

@@ -13,7 +13,7 @@ pub use aim::{AimCameraStatus, AimSession, AimStatus, AIM_TIMEOUT, GOT_IT_HOLD};
 use crate::camera::CameraHub;
 use crate::state::Editor;
 use lumap_core::camview::CameraView;
-use lumap_core::project::Output;
+use lumap_core::project::{DisplayIdentity, Output};
 use lumap_sources::Frame;
 use lumap_vision::sighting::{self, Answer, Doubt, Judge, Patchwork, Sighting, Still};
 use serde::{Deserialize, Serialize};
@@ -107,6 +107,9 @@ struct Kept {
     size: (u32, u32),
     /// Where the projector's picture went (see [`shown_on`]).
     shown_on: String,
+    /// Identity of the physical display the projector stood on when checked, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    display_identity: Option<DisplayIdentity>,
     /// What stood still in the picture.
     still: Vec<Option<u8>>,
     /// How many of the camera's pixels the projector's light fills.
@@ -167,6 +170,11 @@ pub struct Sightings {
 /// Where a projector's picture goes: another size or another display is another picture.
 fn shown_on(output: &Output) -> String {
     format!("{}x{} {:?}", output.width, output.height, output.placement)
+}
+
+/// The monitor identity currently standing behind `output`, if known.
+fn display_identity_of(output: &Output) -> Option<DisplayIdentity> {
+    output.display_mark().and_then(|m| m.identity.clone())
 }
 
 impl Sightings {
@@ -288,6 +296,7 @@ impl Editor {
         let standing = self.sightings.standing.get(key)?;
         let fits = standing.same
             && kept.shown_on == shown_on(output)
+            && kept.display_identity == display_identity_of(output)
             && kept.view == self.project.camera.view_of(key);
         fits.then_some(kept)
     }
@@ -582,6 +591,7 @@ impl Check {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let output = editor.project.output(id).map(shown_on).unwrap_or_default();
+        let display_identity = editor.project.output(id).and_then(display_identity_of);
         for camera in self.watching.drain(..) {
             let said = camera.said.unwrap_or(NOTHING);
             log::info!(
@@ -605,6 +615,7 @@ impl Check {
                 view: editor.project.camera.view_of(&camera.key),
                 size: camera.size,
                 shown_on: output.clone(),
+                display_identity: display_identity.clone(),
                 still: camera.judge.still().spots,
                 light: light_px(&said, camera.size),
                 camera: camera.key.clone(),

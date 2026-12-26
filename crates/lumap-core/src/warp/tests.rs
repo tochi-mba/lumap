@@ -308,3 +308,72 @@ fn a_mesh_whose_points_do_not_fit_its_size_flips_to_itself() {
     );
     assert!(matches!(&broken.flip_vertical(), WarpKind::Bezier(b) if b.control_points.len() == 2));
 }
+
+#[test]
+fn bezier_resample_preserves_bent_mesh_2x2_to_4x4_within_a_pixel() {
+    let mut b = BezierMesh::flat(2, 2).unwrap();
+    // Bend both boundary and interior handles into a pronounced curve.
+    b.set_point(1, 0, Vec2::new(0.18, 0.06));
+    b.set_point(3, 0, Vec2::new(0.50, -0.04));
+    b.set_point(2, 2, Vec2::new(0.36, 0.42));
+    b.set_point(4, 3, Vec2::new(0.71, 0.55));
+    b.set_point(3, 6, Vec2::new(0.52, 1.05));
+    b.set_point(0, 3, Vec2::new(0.06, 0.52));
+
+    let finer = b.resample(4, 4).unwrap();
+    assert_eq!((finer.cols, finer.rows), (4, 4));
+    finer.validate().unwrap();
+    let one_px_4k = 1.0 / 3840.0;
+    for j in 0..10 {
+        let v = f64::from(j) / 9.0;
+        for i in 0..20 {
+            let u = f64::from(i) / 19.0;
+            let dist = b.evaluate(u, v).distance(finer.evaluate(u, v));
+            assert!(
+                dist < one_px_4k && dist < 1e-9,
+                "({u:.3}, {v:.3}) drifted by {dist}"
+            );
+        }
+    }
+    // Coarsening back from an exact subdivision recovers the original 2x2 curve.
+    let back = finer.resample(2, 2).unwrap();
+    for j in 0..10 {
+        let v = f64::from(j) / 9.0;
+        for i in 0..20 {
+            let u = f64::from(i) / 19.0;
+            assert!(b.evaluate(u, v).distance(back.evaluate(u, v)) < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn bezier_resample_handles_identity_non_multiples_and_invalid_inputs() {
+    let mut single = BezierMesh::flat(1, 1).unwrap();
+    single.set_point(1, 1, Vec2::new(0.42, 0.25));
+    single.set_point(2, 2, Vec2::new(0.60, 0.78));
+    assert_eq!(single.resample(1, 1).unwrap(), single);
+
+    // Non-multiple resample of a single cubic patch stays exact (1 -> 3 -> 2).
+    let three = single.resample(3, 3).unwrap();
+    let two = three.resample(2, 2).unwrap();
+    for j in 0..=8 {
+        let v = f64::from(j) / 8.0;
+        for i in 0..=8 {
+            let u = f64::from(i) / 8.0;
+            assert!(single.evaluate(u, v).distance(two.evaluate(u, v)) < 1e-9);
+        }
+    }
+
+    // Flat mesh stays identity across arbitrary aspect ratios.
+    let flat = BezierMesh::flat(2, 3).unwrap().resample(5, 4).unwrap();
+    assert_eq!((flat.cols, flat.rows), (5, 4));
+    for (u, v) in [(0.0, 0.0), (0.37, 0.81), (1.0, 1.0)] {
+        assert!(flat.evaluate(u, v).distance(Vec2::new(u, v)) < 1e-9);
+    }
+
+    assert!(single.resample(0, 2).is_err());
+    assert!(single.resample(2, BezierMesh::MAX_PATCHES + 1).is_err());
+    let mut broken = single;
+    broken.control_points.pop();
+    assert!(broken.resample(2, 2).is_err());
+}

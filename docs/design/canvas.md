@@ -27,13 +27,13 @@ With more than one projector, the tabs above the canvas choose which one *Projec
 
 | Do this | What happens |
 |---|---|
-| Drag a corner, a side or a point | Moves it. With `Alt` it catches on nothing. |
+| Drag a corner, a side or a point | Moves it. With `Alt` it catches on nothing, and pulling past the snap range lets go of a snap line. |
 | Drag inside a surface | Moves all of it |
 | Hold `Shift` and click | Adds a surface to the ones you chose |
 | Drag a box on empty canvas | Chooses every surface it touches |
 | Hold `Alt` and click | Goes through surfaces that lie on each other |
 | Arrow keys | Move by one projector pixel; with `Shift` ten, with `Alt` a tenth |
-| `Tab` | Goes to the next corner, then the sides |
+| `Tab` | Goes to the next corner, then the sides (on a curve it visits every point) |
 | Scroll | Zooms |
 | Drag with the middle button, or hold `Space` or `Ctrl` and drag | Moves the picture about |
 | `0` | Shows all of the picture again |
@@ -44,6 +44,8 @@ With more than one projector, the tabs above the canvas choose which one *Projec
 | `Ctrl+D` | Makes a copy of the surface |
 
 [Keyboard shortcuts](../reference/shortcuts.md) has every key.
+
+On a curved surface, tangent handles show only for the selected point (and its owning anchor's arms); other tangents are drawn as small dots so dense grids stay readable. Changing the grid with *Apply patches* resamples the curve so its shape stays put.
 
 ## What is drawn over the picture
 

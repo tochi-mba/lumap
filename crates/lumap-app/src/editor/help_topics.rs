@@ -167,6 +167,272 @@ pub fn card_target(card: CardHelp) -> &'static str {
     goes_to(card.term_name()).unwrap_or(DOCUMENTATION_TARGET)
 }
 
+/// Maps common on-screen error phrases to anchors in `docs/reference/troubleshooting.md`.
+///
+/// Checked against real headings in `docs/reference/troubleshooting.md` by unit tests and
+/// `cargo xtask check-docs`.
+pub(crate) const ERROR_TOPICS: &[(&str, &str)] = &[
+    (
+        "no picture",
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show",
+    ),
+    (
+        "cannot be shown",
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show",
+    ),
+    (
+        "video behind",
+        "reference/troubleshooting.md#a-video-will-not-play",
+    ),
+    (
+        "video will not play",
+        "reference/troubleshooting.md#a-video-will-not-play",
+    ),
+    (
+        "ffmpeg",
+        "reference/troubleshooting.md#a-video-will-not-play",
+    ),
+    ("no sound", "reference/troubleshooting.md#no-sound"),
+    ("ffplay", "reference/troubleshooting.md#no-sound"),
+    ("speakers", "reference/troubleshooting.md#no-sound"),
+    (
+        "computer is busy",
+        "reference/troubleshooting.md#the-show-stutters",
+    ),
+    (
+        "is slow here",
+        "reference/troubleshooting.md#the-show-stutters",
+    ),
+    (
+        "no graphics card",
+        "reference/troubleshooting.md#the-show-stutters",
+    ),
+    (
+        "camera moved",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "moved since the scan",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "moved since its scan",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "stands in the light",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "no display",
+        "reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected",
+    ),
+    (
+        "disconnected",
+        "reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected",
+    ),
+    (
+        "blackout is on",
+        "reference/troubleshooting.md#nothing-on-the-wall",
+    ),
+    (
+        "master is at 0",
+        "reference/troubleshooting.md#nothing-on-the-wall",
+    ),
+    (
+        "missing on the disk",
+        "reference/troubleshooting.md#media-moved",
+    ),
+    (
+        "lost its file",
+        "reference/troubleshooting.md#media-moved",
+    ),
+    (
+        "fix the camera first",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "runs off the",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "fills only",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "come closer",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "black bars",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "turned its own light down",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "daylight",
+        "reference/troubleshooting.md#the-scan-fails-in-daylight",
+    ),
+    (
+        "washed out",
+        "reference/troubleshooting.md#the-scan-fails-in-daylight",
+    ),
+    (
+        "camera did not start",
+        "reference/troubleshooting.md#starting-the-camera-never-ends",
+    ),
+    (
+        "camera is busy",
+        "reference/troubleshooting.md#starting-the-camera-never-ends",
+    ),
+    (
+        "camera trouble",
+        "reference/troubleshooting.md#starting-the-camera-never-ends",
+    ),
+    (
+        "did not say which cameras",
+        "reference/troubleshooting.md#the-camera-card-says-the-computer-did-not-say-which-cameras-it-has",
+    ),
+    (
+        "camera is frozen",
+        "reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black",
+    ),
+    (
+        "stopped sending pictures",
+        "reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black",
+    ),
+    (
+        "standard stream",
+        "reference/troubleshooting.md#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect",
+    ),
+    (
+        "osc message refused",
+        "reference/troubleshooting.md#osc-messages-do-not-arrive",
+    ),
+    (
+        "osc is not listening",
+        "reference/troubleshooting.md#osc-messages-do-not-arrive",
+    ),
+    (
+        "osc port",
+        "reference/troubleshooting.md#osc-messages-do-not-arrive",
+    ),
+    (
+        "midi",
+        "reference/troubleshooting.md#a-midi-controller-is-not-listed-or-stops-answering",
+    ),
+    (
+        "voice is not working",
+        "reference/troubleshooting.md#ai-companion",
+    ),
+    (
+        "voice stopped answering",
+        "reference/troubleshooting.md#ai-companion",
+    ),
+    ("notification", "reference/troubleshooting.md#notifications"),
+    ("quiet hours", "reference/troubleshooting.md#quiet-hours"),
+    ("party now", "reference/troubleshooting.md#party"),
+    (
+        "light up my wall",
+        "reference/troubleshooting.md#light-up-my-wall",
+    ),
+    (
+        "safety copy",
+        "reference/troubleshooting.md#lumap-cannot-save-a-safety-copy-next-to-your-show",
+    ),
+    (
+        "not being kept",
+        "reference/troubleshooting.md#lumap-cannot-save-a-safety-copy-next-to-your-show",
+    ),
+    (
+        "file is in use",
+        "reference/troubleshooting.md#the-file-is-in-use-by-another-program-often-onedrive",
+    ),
+    (
+        "could not be opened",
+        "reference/troubleshooting.md#a-show-will-not-open-at-start-up",
+    ),
+    (
+        "update",
+        "reference/troubleshooting.md#an-update-will-not-install",
+    ),
+    (
+        "spout",
+        "reference/troubleshooting.md#a-spout-sender-is-not-found",
+    ),
+];
+
+/// Maps a visible error phrase to its troubleshooting anchor in `docs/reference/troubleshooting.md`,
+/// falling back to [`TROUBLESHOOTING_TARGET`].
+#[must_use]
+pub fn error_topic(text: &str) -> &'static str {
+    let lower = text.to_ascii_lowercase();
+    for (phrase, target) in ERROR_TOPICS {
+        if lower.contains(phrase) {
+            return target;
+        }
+    }
+    TROUBLESHOOTING_TARGET
+}
+
+/// Plain-English heading matching a troubleshooting `target` from [`error_topic`].
+#[must_use]
+pub fn error_heading(target: &str) -> &'static str {
+    match target {
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show" => {
+            "A picture or film does not show"
+        }
+        "reference/troubleshooting.md#a-video-will-not-play" => "A video will not play",
+        "reference/troubleshooting.md#no-sound" => "No sound",
+        "reference/troubleshooting.md#the-show-stutters" => "The show stutters",
+        "reference/troubleshooting.md#a-projector-was-bumped" => "A projector was bumped",
+        "reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected" => {
+            "The window opened on the wrong display, or the pill says DISCONNECTED"
+        }
+        "reference/troubleshooting.md#nothing-on-the-wall" => "Nothing on the wall",
+        "reference/troubleshooting.md#media-moved" => "Media moved",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first" => {
+            "The scan stops at \"Fix the camera first\""
+        }
+        "reference/troubleshooting.md#the-scan-fails-in-daylight" => "The scan fails in daylight",
+        "reference/troubleshooting.md#starting-the-camera-never-ends" => {
+            "\"Starting the camera\" never ends"
+        }
+        "reference/troubleshooting.md#the-camera-card-says-the-computer-did-not-say-which-cameras-it-has" => {
+            "The camera card says \"The computer did not say which cameras it has\""
+        }
+        "reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black" => {
+            "A phone camera stops, freezes or shows black"
+        }
+        "reference/troubleshooting.md#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect" => {
+            "A Wi-Fi camera didn't expose a standard stream or fails to connect"
+        }
+        "reference/troubleshooting.md#osc-messages-do-not-arrive" => "OSC messages do not arrive",
+        "reference/troubleshooting.md#a-midi-controller-is-not-listed-or-stops-answering" => {
+            "A MIDI controller is not listed or stops answering"
+        }
+        "reference/troubleshooting.md#ai-companion" => "AI Companion",
+        "reference/troubleshooting.md#notifications" => "Notifications",
+        "reference/troubleshooting.md#quiet-hours" => "Quiet hours",
+        "reference/troubleshooting.md#party" => "Party",
+        "reference/troubleshooting.md#light-up-my-wall" => "Light up my wall",
+        "reference/troubleshooting.md#lumap-cannot-save-a-safety-copy-next-to-your-show" => {
+            "lumap cannot save a safety copy next to your show"
+        }
+        "reference/troubleshooting.md#the-file-is-in-use-by-another-program-often-onedrive" => {
+            "The file is in use by another program (often OneDrive)"
+        }
+        "reference/troubleshooting.md#a-show-will-not-open-at-start-up" => {
+            "A show will not open at start-up"
+        }
+        "reference/troubleshooting.md#an-update-will-not-install" => "An update will not install",
+        "reference/troubleshooting.md#a-spout-sender-is-not-found" => "A Spout sender is not found",
+        _ => "Troubleshooting",
+    }
+}
+
 /// Maps a Go-Live check line to its troubleshooting entry in `docs/reference/troubleshooting.md`.
 #[must_use]
 pub fn go_live_topic(check_text: &str) -> &'static str {
@@ -417,6 +683,25 @@ pub fn help_link_button(
     resp
 }
 
+/// Renders a projector-safe `"Why?"` button for an error message, opening its troubleshooting
+/// entry with accessible name `"Why? Opens: <heading>"`.
+pub fn why_link_button(
+    ui: &mut egui::Ui,
+    error_text: &str,
+    show_mode: bool,
+    outputs_open: bool,
+) -> egui::Response {
+    let target = error_topic(error_text);
+    let heading = error_heading(target);
+    let a11y = format!("Why? Opens: {heading}");
+    let resp = help_link_button(ui, "Why?", heading, target, show_mode, outputs_open);
+    resp.widget_info({
+        let a11y = a11y.clone();
+        move || egui::WidgetInfo::labeled(egui::Role::Button, !show_mode, a11y.clone())
+    });
+    resp
+}
+
 /// Renders a projector-safe external link button (disabled in `show_mode`, sheet+QR when
 /// projectors are open, browser link otherwise).
 pub fn external_url_button(
@@ -456,7 +741,7 @@ pub fn workspace_help_button(
         .on_disabled_hover_text(DISABLED_IN_SHOW_MODE);
     resp.widget_info({
         let a11y = a11y.clone();
-        move || egui::WidgetInfo::labeled(egui::accesskit::Role::Button, !show_mode, a11y.clone())
+        move || egui::WidgetInfo::labeled(egui::Role::Button, !show_mode, a11y.clone())
     });
     if resp.clicked() {
         open_target(ui.ctx(), ws.label(), target, show_mode, outputs_open);

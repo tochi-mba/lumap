@@ -794,26 +794,17 @@ impl Editor {
     }
 
     /// Counts `env`, just run, as somebody at the controls when a person plainly sent it. A
-    /// notice, a program's answer over OSC, the companion and rules are not; what may be either
-    /// is taken as not, so nothing automatic wakes a sleeping room. Nor is a value repeated by
-    /// a controller that sends its faders over and over: `was` is what it was before
-    /// ([`Self::value_sent`]). Asking for the Path Light is for a room that sleeps on.
-    pub(crate) fn note_person(&mut self, env: &CommandEnvelope, was: Option<&ParamValue>) {
-        let moved = || was.is_none() || was != self.value_sent(env).as_ref();
+    /// notice, OSC, MIDI, the companion and rules are not (a program is not a person); what may
+    /// be either is taken as not, so nothing automatic wakes a sleeping room. Asking for the
+    /// Path Light is for a room that sleeps on.
+    pub(crate) fn note_person(&mut self, env: &CommandEnvelope, _was: Option<&ParamValue>) {
         let person = match (env.actor, &env.command) {
             (_, BusCommand::DispatchNotification { .. }) => false,
-            (Actor::PhoneRemote | Actor::Midi, BusCommand::SetParam { address, .. }) => {
-                address != "/ambient/path_light"
-                    && !address.starts_with("/notify")
-                    && (env.actor == Actor::PhoneRemote || moved())
-            }
+            (
+                Actor::Person | Actor::Palette | Actor::Shortcut | Actor::PhoneRemote,
+                BusCommand::SetParam { address, .. },
+            ) => address != "/ambient/path_light" && !address.starts_with("/notify"),
             (Actor::Person | Actor::Palette | Actor::Shortcut | Actor::PhoneRemote, _) => true,
-            (Actor::Osc, BusCommand::SetParam { address, .. }) => {
-                ["/show/", "/surface/", "/output/", "/source/", "/cue/"]
-                    .iter()
-                    .any(|of_a_show| address.starts_with(of_a_show))
-                    && moved()
-            }
             _ => false,
         };
         if person {

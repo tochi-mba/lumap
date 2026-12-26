@@ -409,27 +409,49 @@ fn messages_from_programs_never_wake_a_sleeping_room_and_a_control_does() {
     let (mut e, _output) = room_started_live(false);
     e.tick_show(90.0);
     assert!(e.night_status().asleep);
-    let sent = ["/game/hello", "/notify/doorbell", "/ambient/path_light"];
-    for (address, at) in sent.into_iter().zip([91.0, 92.0, 93.0]) {
+    let sent = [
+        "/game/hello",
+        "/notify/doorbell",
+        "/ambient/path_light",
+        "/show/master",
+    ];
+    for (address, at) in sent.into_iter().zip([91.0, 92.0, 93.0, 94.0]) {
         e.sources.set_time(at);
-        over_osc(&mut e, address, 1.0);
+        over_osc(&mut e, address, 0.7);
         e.tick_show(at);
-        assert!(e.night_status().asleep, "{address} woke the room");
+        assert!(e.night_status().asleep, "{address} over OSC woke the room");
     }
     assert!(e.path_light_remaining_secs(94.0) > 50.0, "the glow is on");
 
-    over_osc(&mut e, "/show/master", 0.7);
+    // MIDI is also not a person (D12).
+    let midi_cmd = lumap_core::command::Command::SetParam {
+        address: "/show/master".into(),
+        value: ParamValue::Number(0.6),
+    };
+    let _ = e.dispatch(CommandEnvelope::new(Actor::Midi, midi_cmd), 94.5);
+    e.tick_show(94.5);
+    assert!(e.night_status().asleep, "MIDI must not wake the room");
+
+    let person_cmd = lumap_core::command::Command::SetParam {
+        address: "/show/master".into(),
+        value: ParamValue::Number(0.75),
+    };
+    let _ = e.dispatch(CommandEnvelope::new(Actor::Person, person_cmd), 95.0);
     e.tick_show(95.0);
-    assert!(!e.night_status().asleep, "a hand on the fader wakes it");
+    assert!(!e.night_status().asleep, "a person on the fader wakes it");
 }
 
 #[test]
 fn a_person_working_the_room_is_never_slept_on() {
     let (mut e, _output) = room_started_live(false);
-    // A fader moved every 30 s, nobody seen by the camera.
+    // A person adjusting the room every 30 s, nobody seen by the camera.
     for (at, value) in [(40.0, 0.7), (70.0, 0.8), (100.0, 0.7), (130.0, 0.8)] {
         e.tick_show(at - 10.0);
-        over_osc(&mut e, "/show/master", value);
+        let cmd = lumap_core::command::Command::SetParam {
+            address: "/show/master".into(),
+            value: ParamValue::Number(value),
+        };
+        let _ = e.dispatch(CommandEnvelope::new(Actor::Person, cmd), at);
         e.tick_show(at);
         assert!(!e.night_status().asleep, "slept on at {at}");
     }
@@ -652,17 +674,141 @@ fn blackout_off_on_the_dock_brings_a_sleeping_rooms_light_back() {
 }
 
 #[test]
-fn a_controller_repeating_its_fader_lets_the_room_sleep_and_a_moved_one_wakes_it() {
+fn osc_and_midi_faders_never_wake_a_dimmed_or_sleeping_room() {
     let (mut e, _output) = room_started_live(false);
+    e.project.ambient.presence = lumap_core::presence::PresenceConfig {
+        enabled: true,
+        rest_after_secs: 10.0,
+        dark_after_secs: 30.0,
+        fade_secs: 4.0,
+        wake_secs: 0.4,
+        ..lumap_core::presence::PresenceConfig::default()
+    };
+    let nobody = crate::state::ambient_presence::PresenceReading::default();
+    e.feed_presence(0.0, Some(nobody));
+    e.feed_presence(15.0, Some(nobody));
+    assert_eq!(
+        e.presence_state(),
+        lumap_core::presence::PresenceState::Resting
+    );
+
     for step in 0..=9 {
-        let at = 11.0 + 10.0 * f64::from(step);
+        let at = 16.0 + 10.0 * f64::from(step);
         over_osc(&mut e, "/show/master", 0.7);
+        e.feed_presence(at, Some(nobody));
         e.tick_show(at);
     }
-    assert!(e.night_status().asleep, "only its first message was a move");
-    over_osc(&mut e, "/show/master", 0.75);
-    e.tick_show(102.0);
-    assert!(!e.night_status().asleep, "a fader that moved is a hand");
+    assert!(
+        e.night_status().asleep,
+        "OSC repeated fader leaves room asleep"
+    );
+    assert_eq!(
+        e.presence_state(),
+        lumap_core::presence::PresenceState::Dark,
+        "OSC repeated fader leaves room dimmed/dark"
+    );
+
+    // Moving the fader over OSC or MIDI still must not wake either state (D12).
+    over_osc(&mut e, "/show/master", 0.55);
+    let midi_cmd = lumap_core::command::Command::SetParam {
+        address: "/show/master".into(),
+        value: ParamValue::Number(0.45),
+    };
+    let _ = e.dispatch(CommandEnvelope::new(Actor::Midi, midi_cmd), 120.0);
+    e.feed_presence(120.0, Some(nobody));
+    e.tick_show(120.0);
+    assert!(e.night_status().asleep, "OSC/MIDI move must not wake sleep");
+    assert_eq!(
+        e.presence_state(),
+        lumap_core::presence::PresenceState::Dark,
+        "OSC/MIDI move must not wake absence-dimmed room"
+    );
+    assert!(!e.presence.at_controls);
+}
+
+#[test]
+fn window_touch_eases_absence_dimmed_room_to_hours_level_and_night_level() {
+    use lumap_core::presence::{PresenceConfig, PresenceState};
+    let mut p = demo_project();
+    let (surface, source) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
+    p.ambient.pieces = vec![Piece::new("all-day", &surface, &source)];
+    p.ambient.enabled = true;
+    p.ambient.level = 0.6;
+    p.ambient.fade_seconds = 1.0;
+    p.ambient.presence = PresenceConfig {
+        enabled: true,
+        rest_after_secs: 10.0,
+        dark_after_secs: 25.0,
+        rest_level: 0.2,
+        fade_secs: 4.0,
+        greet_secs: 2.0,
+        wake_secs: 0.4,
+        ..PresenceConfig::default()
+    };
+    let mut e = Editor::new(p, None);
+    e.fixed_clock_secs = Some(12.0 * 3600.0);
+    let nobody = crate::state::ambient_presence::PresenceReading::default();
+    e.feed_presence(0.0, Some(nobody));
+    e.feed_presence(15.0, Some(nobody));
+    assert_eq!(e.presence_state(), PresenceState::Resting);
+    assert!((e.presence_look().level_scale - 0.2).abs() < 1e-6);
+
+    // One window touch wakes immediately past wake_secs debounce, easing level_scale upward
+    // instead of jumping to full.
+    e.window_touched();
+    e.feed_presence(15.5, Some(nobody));
+    assert!(e.presence.at_controls);
+    assert_eq!(e.presence_state(), PresenceState::Greeting);
+    let step1 = e.presence_look().level_scale;
+    assert!(step1 > 0.2 && step1 < 0.5, "eased step, not jump: {step1}");
+    assert!(
+        e.project.ambient.level * step1 < 0.6,
+        "never above the hour's level"
+    );
+
+    // Advance over the rest of the fade; settles at the hour's level (0.6), not full (1.0).
+    for step in 1..=10 {
+        e.feed_presence(15.5 + 0.5 * f64::from(step), Some(nobody));
+    }
+    assert!(e.presence.at_controls, "still lit from window touch");
+    assert_eq!(e.presence_state(), PresenceState::Active);
+    let day_target = e.project.ambient.level * e.presence_look().level_scale;
+    assert!(
+        (day_target - 0.6).abs() < 1e-6,
+        "settled at hour level 0.6, got {day_target}"
+    );
+
+    // At night (21:00) with Evening wind-down on, waking eases up to the night level, not full.
+    let (mut ne, _out) = room_started_live(false);
+    ne.project.ambient.presence = PresenceConfig {
+        enabled: true,
+        rest_after_secs: 10.0,
+        dark_after_secs: 25.0,
+        rest_level: 0.2,
+        fade_secs: 4.0,
+        greet_secs: 2.0,
+        wake_secs: 0.4,
+        ..PresenceConfig::default()
+    };
+    let cap = f64::from(ne.night_status().max_luminance);
+    assert!(cap < 0.9, "night dims the room: {cap}");
+    ne.feed_presence(10.0, Some(nobody));
+    ne.feed_presence(20.0, Some(nobody));
+    assert_eq!(ne.presence_state(), PresenceState::Resting);
+    ne.window_touched();
+    ne.feed_presence(20.5, Some(nobody));
+    assert!(ne.presence.at_controls);
+    let early = ne.presence_look().level_scale;
+    assert!(early > 0.2 && early < 0.5, "night wake eased: {early}");
+    for step in 1..=10 {
+        ne.feed_presence(20.5 + 0.5 * f64::from(step), Some(nobody));
+    }
+    let night_eff = ne.effective_project_for_night().unwrap();
+    assert!(
+        f64::from(night_eff.night_mode.max_luminance) <= cap + 1e-3,
+        "night wake capped at night level {cap}, got {}",
+        night_eff.night_mode.max_luminance
+    );
 }
 
 #[test]

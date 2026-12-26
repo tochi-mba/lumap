@@ -14,6 +14,8 @@ light before it scans, and says what to do when it does not.
    seconds.
 3. Read the card.
 
+To turn the camera while watching the wall instead of the laptop, press **Aim it** on the camera card first: dots and an arrow guide the turn until the wall says **Got it**. See [The camera](camera.md#choose-and-aim-a-camera).
+
 | The card says | What to do |
 | --- | --- |
 | **Sees all of it** | Nothing. The camera is ready for a scan |

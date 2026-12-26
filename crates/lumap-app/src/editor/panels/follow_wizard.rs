@@ -157,6 +157,15 @@ fn moved_alert_banner(
                         RichText::new(format!("{} shifted {:.0} px", alert.projector, alert.px))
                             .color(crate::theme::MUTED),
                     );
+                    if !alert.stopped_pieces.is_empty() {
+                        ui.label(
+                            RichText::new(format!(
+                                "The pieces on {} are hidden until you choose.",
+                                alert.projector
+                            ))
+                            .color(crate::theme::MUTED),
+                        );
+                    }
                     let back = crate::theme::primary_button(ui, crate::editor::put_back::PUT_BACK)
                         .on_hover_text(crate::editor::put_back::PUT_BACK_HOW);
                     let name =
@@ -175,7 +184,10 @@ fn moved_alert_banner(
                     }
                     if ui
                         .small_button("Leave it where it is")
-                        .on_hover_text("Dismiss this alert and leave surfaces where they are")
+                        .on_hover_text(
+                            "Dismiss this alert, leave surfaces where they are, and show the \
+                             pieces it hid again",
+                        )
                         .clicked()
                     {
                         actions.follow_ignore = true;

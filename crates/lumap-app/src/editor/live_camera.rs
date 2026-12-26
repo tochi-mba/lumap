@@ -195,7 +195,10 @@ impl LumapApp {
         let (game, comp) = (&self.editor.project.game, &self.editor.project.companion);
         let comp_on =
             comp.enabled && comp.follow_camera != lumap_core::companion::FollowCameraMode::Off;
-        if self.editor.camera_plays_game() || (game.enabled && game.stream_vision) || comp_on {
+        if self.editor.camera_plays_game()
+            || (game.enabled && game.stream_vision && self.editor.game_messages_may_go())
+            || comp_on
+        {
             projectors.extend(
                 self.editor
                     .scans
@@ -264,15 +267,23 @@ impl LumapApp {
     }
 
     /// The camera stopped, froze or is not watched any more: whatever a zone or a hand held is
-    /// let go, except a Blackout pressed by a person. `seen` is the last report, emptied here.
+    /// let go, except a Blackout pressed by a person or kept when hands go off. Master also stays
+    /// where it is. `seen` is the last report, emptied here.
     pub(super) fn let_go(&mut self, seen: &mut vision::Seen) {
         seen.let_go();
         self.live.hands.camera_gone(&seen.camera);
         let held = self.live.previous.iter().any(|e| e.value >= PRESS_AT);
         let clock = self.editor.sources.time();
         self.live.presses.let_go();
-        self.let_go_safe(seen, clock);
-        if held {
+        let blackout_kept = self.let_go_safe(seen, clock);
+        if !self.editor.hands_enabled() {
+            let mut msg =
+                "Hands off: hand signs are paused. Zones and Blackout still work.".to_string();
+            if blackout_kept {
+                msg.push_str(" The wall is still dark; press B to light it.");
+            }
+            self.editor.status = msg;
+        } else if held {
             self.editor.status =
                 "The camera stopped, so what a hand or a zone was holding is let go.".into();
         }
@@ -848,5 +859,67 @@ mod tests {
                 assert!(*got[0].projected.data.iter().max().unwrap() < 130);
             }
         }
+    }
+
+    #[test]
+    fn foreign_show_local_game_port_blocks_spot_inputs_and_osc_until_consent() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        sock.set_read_timeout(Some(Duration::from_millis(120)))
+            .unwrap();
+        let port = sock.local_addr().unwrap().port();
+
+        let mut p = demo_project();
+        p.game.enabled = true;
+        p.game.stream_vision = true;
+        p.game.osc_host = "127.0.0.1".into();
+        p.game.osc_port = port;
+        let show_path = dir.path().join("foreign-game.lumap.toml");
+        p.save(&show_path).unwrap();
+
+        let cameras: Arc<dyn lumap_sources::live_input::camera::CameraBackend> = Arc::new(
+            lumap_sources::live_input::camera::FakeCamera::solid("Test camera", 64, 36, [0; 4]),
+        );
+        let editor =
+            Editor::open_in(&show_path, cameras, Some(dir.path().join("computer"))).unwrap();
+        let mut app = crate::editor::ui_tests::app(editor);
+        app.editor
+            .scans
+            .put(crate::editor::wall::tests::leaning_scan("left"));
+
+        let hand = lumap_vision::gestures::HandPose {
+            landmarks: [Vec2::new(80.0, 45.0); 21],
+            handedness: 1.0,
+            score: 1.0,
+            track: 1,
+            carried: false,
+        };
+        let seen = vision::Seen {
+            hands: vec![hand],
+            size: (160, 90),
+            ..vision::Seen::default()
+        };
+        let t0 = Instant::now();
+        let mut buf = [0_u8; 2048];
+
+        // Before consent: no spot inputs, no OSC packets sent to 127.0.0.1:<port>.
+        assert!(!app.editor.game_messages_may_go());
+        assert!(app.spot_inputs(t0).is_empty());
+        app.stream_game_vision(&seen);
+        assert!(
+            sock.recv_from(&mut buf).is_err(),
+            "foreign show sent OSC before consent"
+        );
+
+        // After consent: spot inputs are active and OSC packets arrive on the local port.
+        let asked = app.editor.asked_game().unwrap();
+        app.editor.allow_address(&asked);
+        assert!(app.editor.game_messages_may_go());
+        let inputs = app.spot_inputs(t0);
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].projector, "left");
+        app.stream_game_vision(&seen);
+        let (n, _) = sock.recv_from(&mut buf).unwrap();
+        assert!(n > 0);
     }
 }

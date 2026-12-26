@@ -831,6 +831,82 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
     Ok(problems)
 }
 
+fn heading_slug(text: &str) -> String {
+    text.trim()
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            '-' | '_' => Some(c),
+            c if c.is_alphanumeric() => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+fn troubleshooting_anchors(root: &Path) -> anyhow::Result<Vec<String>> {
+    let help = read(root, "crates/lumap-app/src/editor/help_topics.rs")?;
+    let md = read(root, "docs/reference/troubleshooting.md")?;
+    let mut ids = std::collections::BTreeSet::new();
+    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+    let mut in_code = false;
+    for line in md.lines() {
+        let t = line.trim();
+        if t.starts_with("```") {
+            in_code = !in_code;
+            continue;
+        }
+        if in_code || !t.starts_with('#') {
+            continue;
+        }
+        let hashes = t.bytes().take_while(|&b| b == b'#').count();
+        if !(1..=6).contains(&hashes) {
+            continue;
+        }
+        let base = heading_slug(t[hashes..].trim().trim_end_matches(" (Studio only)"));
+        let n = counts.entry(base.clone()).or_insert(0);
+        ids.insert(if *n == 0 { base } else { format!("{base}-{n}") });
+        *n += 1;
+    }
+    let Some(start) = help.find("pub(crate) const ERROR_TOPICS") else {
+        return Ok(vec![
+            "crates/lumap-app/src/editor/help_topics.rs: missing ERROR_TOPICS table".into(),
+        ]);
+    };
+    let rest = &help[start..];
+    let Some(end) = rest.find("];") else {
+        return Ok(vec![
+            "crates/lumap-app/src/editor/help_topics.rs: unterminated ERROR_TOPICS table".into(),
+        ]);
+    };
+    let block = &rest[..end];
+    let prefix = "\"reference/troubleshooting.md#";
+    let mut problems = Vec::new();
+    let mut checked = 0usize;
+    let mut cursor = block;
+    while let Some(pos) = cursor.find(prefix) {
+        let after = &cursor[pos + prefix.len()..];
+        let Some(quote) = after.find('"') else {
+            break;
+        };
+        let anchor = &after[..quote];
+        checked += 1;
+        if !ids.contains(anchor) {
+            problems.push(format!(
+                "crates/lumap-app/src/editor/help_topics.rs: ERROR_TOPICS anchor #{anchor} missing in docs/reference/troubleshooting.md"
+            ));
+        }
+        cursor = &after[quote + 1..];
+    }
+    if checked == 0 {
+        problems.push(
+            "crates/lumap-app/src/editor/help_topics.rs: ERROR_TOPICS has no troubleshooting anchors"
+                .into(),
+        );
+    }
+    Ok(problems)
+}
+
 /// Every drift between the documents under `root` and its code.
 ///
 /// # Errors
@@ -845,6 +921,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     problems.extend(label_problems(root, &docs)?);
     problems.extend(screen::check(&root.join("crates"))?);
     problems.extend(screen::screen_reader(&read(root, "Cargo.lock")?));
+    problems.extend(troubleshooting_anchors(root)?);
     for file in docs {
         let text = read(root, &file)?;
         problems.extend(stale_counts(&file, &text, &rules));

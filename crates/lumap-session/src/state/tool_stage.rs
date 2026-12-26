@@ -21,6 +21,9 @@ pub const LEFT_ALONE: Duration = Duration::from_mins(20);
 pub enum ToolKind {
     /// A Set up test pattern drawn pixel for pixel at the projector's native resolution.
     Pattern(TestPattern),
+    /// A fine grid (about 20 projector pixels apart) drawn through the scan's own map of a flat
+    /// wall, so waves or steps in the scan show directly.
+    FineGridFromScan,
 }
 
 impl ToolKind {
@@ -32,6 +35,7 @@ impl ToolKind {
             Self::Pattern(TestPattern::Bars) => "Colour bars",
             Self::Pattern(TestPattern::Checker) => "Checker",
             Self::Pattern(TestPattern::Ramp) => "Grey ramp",
+            Self::FineGridFromScan => "Fine grid from the scan",
         }
     }
 }
@@ -104,6 +108,28 @@ impl Editor {
             ));
             return false;
         }
+        let frame = match kind {
+            ToolKind::Pattern(pattern) => {
+                Arc::new(lumap_sources::pattern::generate(pattern, width, height))
+            }
+            ToolKind::FineGridFromScan => {
+                let Some(scan) = self.scans.get(projector) else {
+                    self.problem(format!(
+                        "{name} needs a scan of projector {projector} first. Scan the room in Rig."
+                    ));
+                    return false;
+                };
+                let Some(wall) = scan.wall.as_ref() else {
+                    self.problem(format!(
+                        "{name} needs a flat wall in the scan of projector {projector}. Scan again."
+                    ));
+                    return false;
+                };
+                Arc::new(crate::scan::fine_grid::render(
+                    &scan.map, wall, width, height,
+                ))
+            }
+        };
         // Another tool on this projector hands its window on; one elsewhere gives its own back.
         let hands_on = self
             .tool_up()
@@ -116,8 +142,6 @@ impl Editor {
         if !self.window_open(projector) {
             self.open_outputs.push(projector.to_string());
         }
-        let ToolKind::Pattern(pattern) = kind;
-        let frame = Arc::new(lumap_sources::pattern::generate(pattern, width, height));
         self.tool = ToolStage {
             active: Some(ActiveTool {
                 up: ToolUp {

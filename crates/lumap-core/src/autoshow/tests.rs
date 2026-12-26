@@ -448,7 +448,8 @@ fn the_addresses_of_made_things_are_told_apart() {
 fn keeping_your_surfaces_leaves_their_levels_out_of_every_cue() {
     let mut p = scanned_demo();
     let before = p.clone();
-    let made = build_keeping(&mut p, 60.0, None, &[], true).unwrap();
+    let parts = cast_surfaces(&surface_cards(&p));
+    let made = build_keeping(&mut p, 60.0, None, &[], &parts, true).unwrap();
     assert_eq!(made.cues, p.cues.len());
     for cue in &p.cues {
         for s in &before.surfaces {
@@ -470,7 +471,8 @@ fn keeping_your_surfaces_leaves_their_levels_out_of_every_cue() {
     assert!(!dark.values.is_empty());
     // Not keeping them is what build does.
     let mut q = scanned_demo();
-    build_keeping(&mut q, 60.0, None, &[], false).unwrap();
+    let q_parts = cast_surfaces(&surface_cards(&q));
+    build_keeping(&mut q, 60.0, None, &[], &q_parts, false).unwrap();
     let mut r = scanned_demo();
     build(&mut r, 60.0, None).unwrap();
     assert_eq!(q, r);

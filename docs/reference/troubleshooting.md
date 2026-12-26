@@ -10,6 +10,8 @@ Each entry gives the message lumap shows, when there is one, the likely causes (
 and the steps. If nothing here helps, see [Get help](#get-help) at the end.
 
 With lumap open, **It looks wrong** above the canvas asks what you see and helps you find the cause.
+Errors in the status bar, on the scan framing screen, and on the recording card also have a **Why?**
+link that opens the matching section below (it stays disabled during a live show).
 
 Before a show, the quickest check is **Go live** (`F10`): it lists what the show still needs, and
 most lines have a button that fixes them. Its lines are explained in
@@ -128,10 +130,17 @@ file moved, will not open, or stopped, or a video has no ffmpeg. The wall never 
 the Library's tile is magenta and black, and the canvas says why over the surface.
 
 1. Point at *No picture: ...* in the status bar, or select the content, to read the reason.
-2. If the file moved, press **Relink file...** in the Library's row (or **Relink file…** in the
+2. If it says *This photo is not all there yet. lumap will try again when the copy has finished.*,
+   wait for the copy to finish: lumap checks again by itself and shows the photo once it is all
+   there. If a copy stopped for good and the file does not change for a minute, lumap shows the
+   part that arrived rather than leaving the surface empty.
+3. If the file moved, press **Relink file...** in the Library's row (or **Relink file…** in the
    inspector) and pick it again. If its drive was unplugged, plug it in: lumap shows the picture
    again by itself.
-3. If it is a video, see the next entry.
+4. If it is a video, see the next entry.
+5. If a film says *This film ends at ... of ...: the file looks cut off. Copy it again.*, the copy
+   or download stopped before the end. Copy the whole film back: lumap keeps the last picture up
+   (or loops as set) and plays the full film once the file is replaced.
 
 ### A video will not play
 
@@ -300,6 +309,8 @@ surfaces: close the curtains or scan after dark.*
 2. Drag the corners onto the real edges by hand: a scan places the projector, your corners
    place the surface.
 3. Scan again with the camera nearer, so the projection fills most of its picture.
+4. If the scan says "Depth not sure: the walls did not line up with the edges in the photo",
+   scan again from another spot so lumap can verify the room's depth.
 
 ### The camera's picture is on its side
 
@@ -315,9 +326,21 @@ or **Rotate right** (and **Mirror** if needed). See [The camera](../rig/camera.m
    - When this computer's password store did not give lumap the password, sign in to the computer as the person who saved it, then press the retry button on the camera's row, or type the password again. See [the password of a network camera](../rig/action-camera.md#the-password-of-a-network-camera).
 4. **Offline after setup:** Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi.
 5. **There is no button to join the camera's Wi-Fi:** this computer has one Wi-Fi adapter and it is on your own network. Plug in a second one, or join the camera in Windows yourself.
-6. **lumap says "Connected" and then finds no camera:** the Wi-Fi password may be wrong, or Windows is still joining. Look in Windows which network it is on.
+6. **lumap says "Windows did not join ..." (or "Connected" and then finds no camera):** lumap waits up to about 15 seconds for Windows to connect and get an address before saying **Connected** or probing. If it says *Windows did not join ...*, the password may be wrong, or the camera may be too far away: the password box stays open so you can check it and try again, and any new profile lumap added for that failed join is removed. If it still finds no camera after **Connected**, check in Windows which network the adapter is on.
 
 Every message and what to do about it: [If it does not work](../rig/action-camera.md#if-it-does-not-work).
+
+### A night-vision camera shows black and white or washes out scan stripes
+
+1. **Borrow a Colour cannot pick a colour:** Cameras using infrared (IR) night vision send a
+   black-and-white picture. Turn night vision off on the camera, or press **Choose another camera**
+   to switch to a colour camera on **Rig**.
+2. **Visible scan stripes wash out:** Bright 850 nm or 940 nm IR LEDs can flood the wall in
+   monochrome light. If the scan fails, turn night vision off on the camera for the scan, then turn
+   it back on afterwards for dark-room tracking.
+3. **Wrong Night vision badge:** Open the camera's row in **Rig** and set **Night vision** to
+   **Find out by itself**, **On**, or **Off**. Automatic detection waits 10 seconds before changing
+   state so a brief flicker cannot flip it mid-show.
 
 ## Control
 
@@ -649,6 +672,14 @@ when some are not ticked. The `?` beside a line opens the page that explains it.
 | *Camera trouble: ...* | **Open Rig** |
 | *The computer is busy (running at ... fps ...)* | See [The show stutters](#the-show-stutters) |
 | *... uncovered, guests will see it* | **Cover** (see [Screens and windows](../design/screens.md)) |
+
+## My pictures went dark after the show
+
+When a made show ends, clears, or is rebuilt, lumap restores your own surfaces' opacities (and
+leaves your content alone when **Keep my surface content** is ticked on **Show maker**). If a
+surface moved after making the show, **Beat & energy** (or **Show maker** without songs) marks it
+*Out of date* and says *The show was made before you moved `<surface>`. Make it again to follow it.*
+with **Make it again**.
 
 ## Get help
 

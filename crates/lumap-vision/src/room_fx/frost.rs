@@ -12,8 +12,9 @@
 //! snap that pushes the front on. A located controller is warm: the frost keeps away from it.
 //! With the camera's reaction on, a hand or a shadow melts what it covers.
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive, Rng};
-use super::wonder_kit::{ease, finish, finish_glowing, hash01, Due, Moments, Wonder};
+use super::wonder_kit::{ease, finish, finish_glowing_faded, hash01, Due, Moments, Wonder};
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
@@ -56,6 +57,7 @@ pub struct Frost {
     due: Due,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
@@ -148,6 +150,7 @@ impl Frost {
             due: Due::new(seed, 14.0, 20.0, 40.0),
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         };
         if !fits(fields, w, h) || w == 0 || h == 0 {
@@ -263,6 +266,7 @@ impl Wonder for Frost {
         }
         let short = w.min(h) as f32;
         let dt = drive.step();
+        self.fade.step(dt, true);
         let now = self.moments.read(drive);
         if now.beat {
             self.snap = (self.snap + short * 0.012).min(short * 0.1);
@@ -296,6 +300,7 @@ impl Wonder for Frost {
         let people = drive.people_at(w, h);
         let warm = !drive.lamps.within(w, h).is_empty();
         let slot = (drive.clock() * 4.0) as u32;
+        let twinkle = ((drive.clock() * 4.0).fract() as f32 * std::f32::consts::PI).sin();
         // Where the sparkle is now: it crosses the picture slantwise, over and over.
         let (span, wide) = ((w + h) as f32 * 1.3, short * 0.22);
         let sweep = (drive.clock() as f32 * short * 0.28).rem_euclid(span) - span * 0.1;
@@ -325,22 +330,23 @@ impl Wonder for Frost {
                 if behind >= 0.0 {
                     let flash = (-behind).exp();
                     a += 1.2 * flash;
-                    white += flash;
+                    white += 0.65 * flash;
                 }
             }
-            // Crystals catch the light, a different few each quarter of a second, and many
+            // Crystals catch the light smoothly over each quarter-second window, and many
             // more where the sparkle is passing.
             let off = ((x + y) as f32 - sweep) / wide;
             let shine = (-off * off).exp();
             a += 0.3 * shine * bright;
             if hash01(x, y ^ slot.wrapping_mul(7919), self.seed) > 0.994 - 0.035 * shine {
-                a = 1.6;
-                white = 1.0;
+                a += 0.65 * twinkle;
+                white += 0.45 * twinkle;
             }
             let a = unit(a * strength);
+            let white = white.min(0.85);
             light::blend(out, i64::from(x), i64::from(y), light::tint(rgb, a, white));
         }
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.7);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.7, &self.fade);
     }
 }
 

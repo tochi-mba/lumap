@@ -85,9 +85,31 @@ fn try_load_for_scan(folder: &Path, expected_scan_id: &str) -> LoadOutcome {
     LoadOutcome::Loaded(model)
 }
 
+/// Recorded decoded camera-pixel share, falling back to `scan.corr`'s actual finite share when
+/// synthetic or legacy scan stats left `valid_fraction == 0.0`.
+#[must_use]
+pub(crate) fn effective_valid_fraction(scan: &ScanData) -> f64 {
+    let recorded = scan.stats.valid_fraction;
+    if recorded.abs() > 0.0 || !recorded.is_finite() || scan.corr.proj.is_empty() {
+        return recorded;
+    }
+    let valid = scan
+        .corr
+        .proj
+        .iter()
+        .filter(|p| p[0].is_finite() && p[1].is_finite())
+        .count();
+    valid as f64 / scan.corr.proj.len() as f64
+}
+
 /// Builds a fresh validated [`RoomModel`] from `scan`'s photos, correspondence, wall, and edges.
+/// Returns an empty model when pixel decode collapsed so no bogus faces are emitted from glare.
 #[must_use]
 pub fn build_from_scan(scan: &ScanData, camera_photo: Option<&Rgba>) -> RoomModel {
+    let id = scan_id(&scan.projector, &scan.stats);
+    if !(effective_valid_fraction(scan) >= lumap_vision::doubt::MIN_VALID_DECODE) {
+        return RoomModel::new(&id);
+    }
     let loaded_cam;
     let cam: &Rgba = if let Some(img) = camera_photo {
         img
@@ -98,8 +120,10 @@ pub fn build_from_scan(scan: &ScanData, camera_photo: Option<&Rgba>) -> RoomMode
         loaded_cam = (*scan.camera_photo()).clone();
         &loaded_cam
     };
-    let id = scan_id(&scan.projector, &scan.stats);
-    facets::to_room_model(
+    let lens = scan.lens();
+    let planes = facets::Planes::find(&scan.corr, lens.as_ref(), scan.rule())
+        .filter(|p| p.share >= crate::scan::planes_job::FALLBACK_SHARE);
+    lumap_vision::room_model::from_scan_inputs_with_planes(
         &id,
         cam,
         &scan.photo,
@@ -108,7 +132,16 @@ pub fn build_from_scan(scan: &ScanData, camera_photo: Option<&Rgba>) -> RoomMode
         &scan.found,
         &scan.features,
         "camera.png",
+        planes.as_ref(),
     )
+}
+
+fn collapsed_notice(scan: &ScanData) -> Option<String> {
+    lumap_vision::doubt::collapsed_decode_warning(
+        effective_valid_fraction(scan),
+        scan.stats.lens.is_some(),
+    )
+    .map(|w| w.text)
 }
 
 /// Makes `scan`'s room model from `camera_photo`, its colour photo, unless it has one.
@@ -116,7 +149,7 @@ pub(in crate::scan) fn make(scan: &ScanData, camera_photo: &Rgba) {
     let _ = scan.room.get_or_init(|| {
         Mutex::new(RoomState {
             model: build_from_scan(scan, Some(camera_photo)),
-            notice: None,
+            notice: collapsed_notice(scan),
         })
     });
 }
@@ -129,7 +162,7 @@ pub(in crate::scan) fn save_for_scan(
         let lock = scan.room.get_or_init(|| {
             Mutex::new(RoomState {
                 model: build_from_scan(scan, camera_photo),
-                notice: None,
+                notice: collapsed_notice(scan),
             })
         });
         let guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -138,21 +171,50 @@ pub(in crate::scan) fn save_for_scan(
     save_room_model(&scan.folder, &scan.room_as_kept(model))
 }
 
+fn replay_valid_edits(model: &mut RoomModel, edits: &[RoomEdit]) -> usize {
+    let base = model.clone();
+    model.replay_edits(edits);
+    if model.validate().is_ok() {
+        return 0;
+    }
+    if base.validate().is_err() {
+        *model = base;
+        return edits.len();
+    }
+    let mut kept = base;
+    let mut skipped = 0usize;
+    for edit in edits {
+        let mut trial = kept.clone();
+        trial.replay_edits(std::slice::from_ref(edit));
+        if trial.validate().is_ok() {
+            kept = trial;
+        } else {
+            skipped += 1;
+        }
+    }
+    *model = kept;
+    skipped
+}
+
 pub(in crate::scan) fn load_into_scan(scan: &ScanData, camera_photo: Option<&Rgba>) {
     let expected = scan_id(&scan.projector, &scan.stats);
     let state = match try_load_for_scan(&scan.folder, &expected) {
         LoadOutcome::Loaded(model) => RoomState {
             model,
-            notice: None,
+            notice: collapsed_notice(scan),
         },
         LoadOutcome::Rebuild { edits, reason } => {
             let mut model = build_from_scan(scan, camera_photo);
-            if !edits.is_empty() {
-                model.replay_edits(&edits);
+            let mut notice = collapsed_notice(scan).unwrap_or_else(|| reason.to_string());
+            if !edits.is_empty() && collapsed_notice(scan).is_none() {
+                let skipped = replay_valid_edits(&mut model, &edits);
+                if skipped > 0 {
+                    notice = format!("{notice} ({skipped} saved edit(s) skipped)");
+                }
             }
             RoomState {
                 model,
-                notice: Some(reason.to_string()),
+                notice: Some(notice),
             }
         }
     };
@@ -171,7 +233,7 @@ impl ScanData {
         let lock = self.room.get_or_init(|| {
             Mutex::new(RoomState {
                 model: build_from_scan(self, None),
-                notice: None,
+                notice: collapsed_notice(self),
             })
         });
         lock.lock()
@@ -204,7 +266,7 @@ impl ScanData {
         let lock = self.room.get_or_init(|| {
             Mutex::new(RoomState {
                 model: build_from_scan(self, None),
-                notice: None,
+                notice: collapsed_notice(self),
             })
         });
         let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -399,5 +461,54 @@ mod tests {
         let target_face = renamed_face.face(&first_id).unwrap();
         assert_eq!(target_face.name, "Saved Door Name");
         assert_eq!(target_face.name_from, "user");
+
+        // 5. An invalid replayed edit is skipped safely without losing valid edits or the base model.
+        let mut with_bad_edit = edited;
+        with_bad_edit.edit.push(RoomEdit {
+            kind: EditKind::Split,
+            target: first_id.clone(),
+            detail: Some("missing-parent".into()),
+            coords: Vec::new(),
+            text: None,
+            value: None,
+        });
+        save_room_model(dir.path(), &with_bad_edit).unwrap();
+        let rebuilt_safe = ScanData::load("wall", dir.path()).unwrap();
+        let safe_model = rebuilt_safe.room_model();
+        assert_eq!(safe_model.validate(), Ok(()));
+        assert_eq!(safe_model.face(&first_id).unwrap().name, "Saved Door Name");
+        assert!(rebuilt_safe
+            .room_notice()
+            .is_some_and(|n| n.contains("skipped")));
     }
+
+    #[test]
+    fn collapsed_scan_builds_empty_room_model_with_no_bogus_faces() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut scan, color) = synthetic_furnished_scan(dir.path());
+        scan.stats.valid_fraction = 0.036;
+        scan.stats.lens = None;
+        let model = build_from_scan(&scan, Some(&color));
+        assert_eq!(model.validate(), Ok(()));
+        assert!(model.face.is_empty(), "got bogus faces: {:?}", model.face);
+        // Lazy room_model() also returns zero faces and records the notice.
+        let fresh_dir = tempfile::tempdir().unwrap();
+        let (mut lazy_scan, lazy_color) = synthetic_furnished_scan(fresh_dir.path());
+        lazy_scan.stats.valid_fraction = 0.036;
+        lazy_scan.stats.lens = None;
+        lazy_scan.room = OnceLock::new();
+        assert!(lazy_scan.room_model().face.is_empty());
+        assert!(lazy_scan.room_notice().is_some_and(|n| n.contains("3.6 %")));
+        // Zero-valid correspondence with valid_fraction == 0.0 also stays collapsed.
+        let mut empty_corr = lazy_scan;
+        empty_corr.stats.valid_fraction = 0.0;
+        empty_corr.corr.proj.fill([f32::NAN, f32::NAN]);
+        empty_corr.room = OnceLock::new();
+        assert!(empty_corr.room_model().face.is_empty());
+        assert!(empty_corr
+            .room_notice()
+            .is_some_and(|n| n.contains("0.0 %")));
+        drop(lazy_color);
+    }
+
 }

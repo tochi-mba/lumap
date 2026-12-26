@@ -90,9 +90,12 @@ pub fn sheet(
         });
     }
     checks.extend(cpu_check(cpu));
+    let camera_off = state.camera_busy;
+    let mut turn_camera_on = false;
     // Keep remediation first without changing the order inside either group.
     checks.sort_by_key(|check| check.ok);
-    let ready = checks.iter().all(|c| c.ok) && screen_checks.iter().all(|sc| sc.check.ok);
+    let ready =
+        !camera_off && checks.iter().all(|c| c.ok) && screen_checks.iter().all(|sc| sc.check.ok);
     let mut fix = None;
     let mut go = false;
     let mut close = false;
@@ -109,7 +112,7 @@ pub fn sheet(
             } else {
                 "Before you go live"
             });
-            let total_checks = checks.len() + screen_checks.len();
+            let total_checks = checks.len() + screen_checks.len() + usize::from(camera_off);
             let ok_count = checks.iter().filter(|c| c.ok).count()
                 + screen_checks.iter().filter(|sc| sc.check.ok).count();
             readiness_track(ui, ok_count, total_checks);
@@ -128,6 +131,26 @@ pub fn sheet(
                     .num_columns(3)
                     .spacing(egui::vec2(8.0, 8.0))
                     .show(ui, |ui| {
+                        if camera_off {
+                            mark(ui, false);
+                            let line_h = ui.text_style_height(&egui::TextStyle::Body);
+                            ui.allocate_ui(egui::vec2(text_w, line_h), |ui| {
+                                ui.set_width(text_w);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(
+                                            "Cameras are turned off in lumap: zones, shadows, hands and scans do nothing until you turn them back on.",
+                                        )
+                                        .color(crate::theme::TEXT),
+                                    )
+                                    .wrap(),
+                                );
+                            });
+                            if ui.small_button(super::camera_pill::TURN_ON).clicked() {
+                                turn_camera_on = true;
+                            }
+                            ui.end_row();
+                        }
                         for check in &checks {
                             mark(ui, check.ok);
                             // As tall as one line from the start, so it lines up with its mark.
@@ -236,6 +259,9 @@ pub fn sheet(
                 }
             });
         });
+    if turn_camera_on {
+        actions.camera_busy_toggle = true;
+    }
     if let Some(sid) = cover_screen_id {
         let now_s = editor.sources.time();
         editor.cover_screens.cover_screen(&sid, now_s);

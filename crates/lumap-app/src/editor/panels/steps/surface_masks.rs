@@ -5,7 +5,8 @@ use super::super::super::{Editor, Selection};
 use super::surface_values::{parse_percent, percent_text, FEATHER_HINT};
 use eframe::egui::{self, RichText};
 use lumap_core::mask::Mask;
-use lumap_core::project::Surface;
+use lumap_core::project::{CutWhenHidden, Surface};
+use lumap_session::scan::map_room;
 
 /// How to add a point to a shape, said under the selected one.
 pub const ADD_POINT_TIP: &str = "Tip: double-click an edge of the shape on the canvas to add a \
@@ -50,6 +51,7 @@ pub(super) fn cut_outs(
     mask: Option<usize>,
     surface: &Surface,
 ) {
+    linked_cuts_section(ui, editor, id);
     crate::theme::section_header(ui, "Cut-outs");
     if surface.masks.is_empty() {
         ui.label(
@@ -76,6 +78,124 @@ pub(super) fn cut_outs(
         if selected {
             selected_shape(ui, editor, id, i, m, surface);
         }
+    }
+}
+
+/// Shows lumap-made parent/child cut links on this surface: `"Cut out for: <child>"` with
+/// *Remove this cut* on a parent wall, and `"When this is hidden:"` choices on a child.
+fn linked_cuts_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    let parent_locked = editor.project.surface(id).is_some_and(|s| s.locked);
+    let cuts = editor.project.cut_by_of(id);
+    for entry in &cuts {
+        let child_locked = editor.project.surface(&entry.child).is_some_and(|s| s.locked);
+        let locked = parent_locked || child_locked;
+        let can_edit = !editor.show_mode && !locked;
+        let blocked_msg = if editor.show_mode {
+            "Stop the live show to edit cuts."
+        } else {
+            "Locked. Press L to unlock."
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("Cut out for: {}", entry.child));
+            let btn = ui
+                .add_enabled_ui(can_edit, |ui| ui.small_button("Remove this cut"))
+                .inner
+                .on_hover_text(
+                    "Remove this automatic cut so the wall lights here again. Ctrl+Z brings it back.",
+                )
+                .on_disabled_hover_text(blocked_msg);
+            if btn.clicked() {
+                map_room::remove_linked_cut(editor, id, &entry.child);
+            }
+        });
+        let uncertain = editor
+            .project
+            .surface(&entry.child)
+            .is_some_and(|c| c.shape_guess().is_some());
+        if uncertain {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("lumap is not sure this is a thing.")
+                        .weak()
+                        .small(),
+                );
+                if ui
+                    .add_enabled_ui(can_edit, |ui| {
+                        ui.small_button("It is only a shadow: fill the wall in")
+                    })
+                    .inner
+                    .on_hover_text(
+                        "Removes this uncertain surface and fills the wall back in. Ctrl+Z brings it back.",
+                    )
+                    .on_disabled_hover_text(blocked_msg)
+                    .clicked()
+                {
+                    map_room::delete_child_filling_wall(editor, &entry.child);
+                }
+            });
+        }
+    }
+    child_cut_when_hidden_row(ui, editor, id, parent_locked, !cuts.is_empty());
+}
+
+fn child_cut_when_hidden_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    parent_locked: bool,
+    had_cuts: bool,
+) {
+    let as_child = editor
+        .project
+        .all_cut_by()
+        .into_iter()
+        .find_map(|(parent_id, entries)| {
+            entries
+                .into_iter()
+                .find(|e| e.child == id)
+                .map(|e| (parent_id, e))
+        });
+    if let Some((parent_id, entry)) = as_child {
+        let locked = parent_locked
+            || editor
+                .project
+                .surface(&parent_id)
+                .is_some_and(|s| s.locked);
+        let can_edit = !editor.show_mode && !locked;
+        let blocked_msg = if editor.show_mode {
+            "Stop the live show to edit cuts."
+        } else {
+            "Locked. Press L to unlock."
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label("When this is hidden:");
+            for (choice, label, hint) in [
+                (
+                    CutWhenHidden::FillWall,
+                    "the wall fills in",
+                    "Remove the cut while this is hidden so the wall lights behind it",
+                ),
+                (
+                    CutWhenHidden::StayDark,
+                    "it stays dark",
+                    "Keep the cut dark even while this is hidden",
+                ),
+            ] {
+                let btn = ui
+                    .add_enabled_ui(can_edit, |ui| {
+                        crate::theme::choice(ui, entry.when_hidden == choice, label)
+                    })
+                    .inner
+                    .on_hover_text(hint)
+                    .on_disabled_hover_text(blocked_msg);
+                if btn.clicked() && entry.when_hidden != choice {
+                    map_room::set_cut_when_hidden(editor, id, choice);
+                }
+            }
+        });
+        ui.add_space(4.0);
+    } else if had_cuts {
+        ui.add_space(4.0);
     }
 }
 

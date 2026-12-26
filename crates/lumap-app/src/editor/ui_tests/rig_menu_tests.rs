@@ -165,6 +165,7 @@ fn an_extra_cameras_menu_changes_what_it_is_for_renames_and_removes_it() {
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
     });
     settle(&mut h);

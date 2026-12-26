@@ -627,6 +627,15 @@ impl Editor {
                 self.person_touched();
                 Ok(self.set_friends_here(here))
             }
+            RemoteCommand::Param(p)
+                if p.address.to_string() == lumap_control::web::wire::LAST_NIGHT_NOTED_PARAM =>
+            {
+                let had = self.stage.last_night.take().is_some();
+                if had {
+                    self.remote_dirty = true;
+                }
+                Ok(had)
+            }
             RemoteCommand::Param(p) => self
                 .dispatch(
                     lumap_core::command::CommandEnvelope::new(

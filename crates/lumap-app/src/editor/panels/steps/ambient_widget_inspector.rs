@@ -21,23 +21,43 @@ pub fn widget_controls(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    use lumap_core::project::WidgetStyle;
     let SourceKind::Widget(cfg) = kind else {
         return;
     };
     ui.separator();
     wall_notes(ui, editor, id, cfg);
     let mut next = cfg.clone();
-    let mut changed = false;
     let mut discrete = false;
+    let w = (ui.available_width() - 12.0).clamp(80.0, 190.0);
+    let (mut changed, col_r) = widget_basic_fields(ui, id, &mut next, &mut discrete, state, w);
+    if widget_kind_controls(ui, editor, id, &mut next, &mut discrete, state, actions, w) {
+        changed = true;
+    }
+    if changed {
+        apply_widget(editor, id, cfg, next, discrete);
+    }
+    finish_drag(editor, &col_r);
+    colour_menu(&col_r, editor, id);
+    super::text_places_ui::offer(ui, editor, id, 36);
+}
 
+fn widget_basic_fields(
+    ui: &mut egui::Ui,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    w: f32,
+) -> (bool, egui::Response) {
+    use lumap_core::project::WidgetStyle;
+    let mut changed = false;
     egui::ComboBox::from_label("Widget kind")
         .selected_text(next.kind.label())
         .show_ui(ui, |ui| {
             for k in WidgetKind::ALL {
                 if ui.selectable_value(&mut next.kind, k, k.label()).changed() {
                     changed = true;
-                    discrete = true;
+                    *discrete = true;
                 }
             }
         });
@@ -47,11 +67,10 @@ pub fn widget_controls(
             for s in WidgetStyle::ALL {
                 if ui.selectable_value(&mut next.style, s, s.label()).changed() {
                     changed = true;
-                    discrete = true;
+                    *discrete = true;
                 }
             }
         });
-    let w = (ui.available_width() - 12.0).clamp(80.0, 190.0);
     ui.horizontal(|ui| {
         let lbl = ui.label("Title");
         let (r, done) = draft_field(
@@ -66,7 +85,7 @@ pub fn widget_controls(
         if let Some(t) = done {
             next.title = t;
             changed = true;
-            discrete = true;
+            *discrete = true;
         }
     });
     let lbl = ui.label("Text");
@@ -83,7 +102,7 @@ pub fn widget_controls(
     if let Some(t) = done {
         next.text = t;
         changed = true;
-        discrete = true;
+        *discrete = true;
     }
     if ui
         .checkbox(&mut next.wide, "Wide widget layout")
@@ -94,7 +113,7 @@ pub fn widget_controls(
         .changed()
     {
         changed = true;
-        discrete = true;
+        *discrete = true;
     }
     let col_r = ui
         .horizontal(|ui| {
@@ -104,35 +123,66 @@ pub fn widget_controls(
         })
         .inner;
     changed |= col_r.changed();
-    if widget_kind_controls(ui, editor, id, &mut next, &mut discrete, state, actions, w) {
-        changed = true;
-    }
-    if changed {
-        apply_widget(editor, id, cfg, next, discrete);
-    }
-    finish_drag(editor, &col_r);
-    colour_menu(&col_r, editor, id);
-    super::text_places_ui::offer(ui, editor, id, 36);
+    (changed, col_r)
 }
 
-/// What the wall does not say: what to do for a widget with nothing to show yet, the letters its
-/// font does not have, and the surfaces it is stretched on.
+/// Counts `(open_count, total)` across all non-empty lines of a to-do text, matching the wall
+/// widget's `[x]` / `[X]` / `[ ]` / `-` / `*` rules.
+fn todo_counts(text: &str) -> (usize, usize) {
+    let mut open = 0usize;
+    let mut done = 0usize;
+    for raw in text.lines() {
+        let s = raw.trim();
+        let (is_done, body) = if let Some(rest) = s
+            .strip_prefix("[x]")
+            .or_else(|| s.strip_prefix("[X]"))
+        {
+            (true, rest.trim())
+        } else if let Some(rest) = s
+            .strip_prefix("[ ]")
+            .or_else(|| s.strip_prefix("- "))
+            .or_else(|| s.strip_prefix("* "))
+        {
+            (false, rest.trim())
+        } else {
+            (false, s)
+        };
+        if !body.is_empty() {
+            if is_done {
+                done += 1;
+            } else {
+                open += 1;
+            }
+        }
+    }
+    (open, open + done)
+}
+
+fn todo_status_line(cfg: &WidgetConfig) -> Option<String> {
+    const MAX_TODO_SHOWN: usize = 6;
+    if cfg.kind != WidgetKind::TodoList {
+        return None;
+    }
+    let (open, total) = todo_counts(&cfg.text);
+    (total > MAX_TODO_SHOWN).then(|| format!("Showing {MAX_TODO_SHOWN} of {total}: {open} still to do."))
+}
+
+/// What the wall does not say: what to do for a widget with nothing to show yet, to-do count
+/// guidance, the letters its font does not have, and the surfaces it is stretched on.
 fn wall_notes(ui: &mut egui::Ui, editor: &Editor, id: &str, cfg: &WidgetConfig) {
     if let Some(said) = advice(cfg) {
-        ui.label(said);
+        ui.label(&said)
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     }
-    let missing = letters_left_out(cfg);
-    if !missing.is_empty() {
-        let few: Vec<String> = missing
-            .iter()
-            .take(12)
-            .map(|c| format!("U+{:04X}", *c as u32))
-            .collect();
-        let more = if missing.len() > 12 { " and more" } else { "" };
-        ui.label(format!(
-            "lumap's font does not have these letters, so the wall leaves them out: {}{more}.",
-            few.join(", ")
-        ));
+    if let Some(line) = todo_status_line(cfg) {
+        ui.label(&line)
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &line));
+    }
+    if let Some(notice) =
+        lumap_sources::widget::layout::missing_letters_notice(&letters_left_out(cfg))
+    {
+        ui.label(&notice)
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &notice));
     }
     let stretched = lumap_sources::stretched_on(&editor.project, id);
     if !stretched.is_empty() {
@@ -231,50 +281,66 @@ fn widget_kind_controls(
             | WidgetKind::DayAgenda
             | WidgetKind::KineticType
     ) {
-        ui.horizontal(|ui| {
-            let lbl = ui.label("Local folder / file");
-            let (r, done) = draft_field(
-                ui,
-                &mut state.draft,
-                &format!("widget-path:{id}"),
-                &next.path,
-                (w - 56.0).max(56.0),
-                "Path to folder or file",
-            );
-            r.labelled_by(lbl.id);
-            if let Some(p) = done {
-                next.path = p;
-                changed = true;
-                *discrete = true;
-            }
-            if ui.small_button("Browse...").clicked() {
-                actions.browse_widget_path =
-                    Some((id.to_string(), next.kind == WidgetKind::PhotoFrame));
-            }
-        });
-        if next.kind == WidgetKind::PhotoFrame {
-            let mut secs = next.photo_seconds;
-            let r = ui
-                .add(egui::Slider::new(&mut secs, 2.0..=120.0).text("Seconds per photo"))
-                .on_hover_text(format!(
-                    "How long each photo stays before the next fades in. OSC: \
-                     /source/{id}/photo_seconds"
-                ));
-            param_menu(
-                &r,
-                editor,
-                &format!("/source/{id}/photo_seconds"),
-                Some((2.0, 120.0)),
-                plain,
-            );
-            if moved(&r) {
-                next.photo_seconds = secs;
-                changed = true;
-            }
-            finish_drag(editor, &r);
-        }
+        changed |= path_widget_controls(ui, editor, id, next, discrete, state, actions, w);
     }
     changed |= internet_controls(ui, editor, id, next, discrete, state, w);
+    changed
+}
+
+#[allow(clippy::too_many_arguments)]
+fn path_widget_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    w: f32,
+) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Local folder / file");
+        let (r, done) = draft_field(
+            ui,
+            &mut state.draft,
+            &format!("widget-path:{id}"),
+            &next.path,
+            (w - 56.0).max(56.0),
+            "Path to folder or file",
+        );
+        r.labelled_by(lbl.id);
+        if let Some(p) = done {
+            next.path = p;
+            changed = true;
+            *discrete = true;
+        }
+        if ui.small_button("Browse...").clicked() {
+            actions.browse_widget_path =
+                Some((id.to_string(), next.kind == WidgetKind::PhotoFrame));
+        }
+    });
+    if next.kind == WidgetKind::PhotoFrame {
+        let mut secs = next.photo_seconds;
+        let r = ui
+            .add(egui::Slider::new(&mut secs, 2.0..=120.0).text("Seconds per photo"))
+            .on_hover_text(format!(
+                "How long each photo stays before the next fades in. OSC: \
+                 /source/{id}/photo_seconds"
+            ));
+        param_menu(
+            &r,
+            editor,
+            &format!("/source/{id}/photo_seconds"),
+            Some((2.0, 120.0)),
+            plain,
+        );
+        if moved(&r) {
+            next.photo_seconds = secs;
+            changed = true;
+        }
+        finish_drag(editor, &r);
+    }
     changed
 }
 
@@ -333,10 +399,11 @@ fn weather_trouble(ui: &mut egui::Ui, editor: &Editor, place: &str) {
         return;
     };
     ui.label(
-        egui::RichText::new(says)
+        egui::RichText::new(&says)
             .small()
             .color(crate::theme::WARNING),
-    );
+    )
+    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &says));
     if ui
         .small_button("Ask for the weather now")
         .on_hover_text("Asks the weather service again at once, if the widget is on the wall.")

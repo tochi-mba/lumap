@@ -194,6 +194,12 @@ impl ScanSession {
         self.story.verify.closing_check
     }
 
+    /// Records any frozen-stream finding from the closing check or suspect pairs onto `scan`
+    /// so it persists in `scan.toml` and displays on the finished scan sheet.
+    pub fn record_stream_troubles(&self, scan: &mut ScanData) {
+        self.story.verify.attach_frozen_trouble(scan);
+    }
+
     /// White and black baseline snapshots captured during this projector scan, oldest first.
     pub fn baselines(&self) -> &[BaselineSnapshot] {
         &self.story.verify.baselines
@@ -400,10 +406,14 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
                 }
             }
         }
-        Problem::Bars(_) => (
+        Problem::Bars(b) => (
             AimKind::Guided,
             AimArrow::None,
-            "Turn the phone".to_string(),
+            if b.upright {
+                "Turn the phone".to_string()
+            } else {
+                "Wider camera picture".to_string()
+            },
         ),
         Problem::Small(_) | Problem::Far(_) => {
             (AimKind::Guided, AimArrow::None, "Move closer".to_string())
@@ -420,10 +430,14 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
             (AimKind::Unsure, AimArrow::None, "Cannot tell".to_string())
         }
     };
+    let detail = match first {
+        Problem::Blocked(area) => format!("Something is in the light, {area}. {}", first.advice()),
+        _ => first.advice(),
+    };
     AimGuide {
         kind,
         words,
-        detail: first.advice(),
+        detail,
         arrow,
         border_signal: false,
         squares: None,
@@ -432,6 +446,213 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
         delay: None,
         floor: 0.0,
         doubt: None,
+    }
+}
+
+/// Projector coverage at or above this share earns a **Good** scan verdict when contrast and
+/// stability are clean. Matches the practical bar where most mapped walls fill the frame.
+pub const MIN_GOOD_COVERAGE: f64 = 0.70;
+/// Minimum projector coverage for a **Usable** scan; below this both the results card and the
+/// assistant pre-flight check tell the user to scan again.
+pub const MIN_USABLE_COVERAGE: f64 = 0.15;
+/// Minimum mean white-minus-black brightness difference (0..=255 levels) for a **Usable** scan;
+/// shared between the results card and the assistant pre-flight check.
+pub const MIN_GOOD_CONTRAST: f64 = 12.0;
+
+/// Overall quality word shown at the top of a finished scan's results card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanQuality {
+    /// Clean coverage, contrast, and stability.
+    Good,
+    /// Works, with a noted caution so surfaces may sit slightly off or need another try.
+    Usable,
+    /// Too little read, too dim, or the camera moved during capture.
+    ScanAgain,
+}
+
+impl ScanQuality {
+    /// Plain-English verdict label.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Good => "Good",
+            Self::Usable => "Usable",
+            Self::ScanAgain => "Scan again",
+        }
+    }
+
+    /// Short non-colour shape cue paired with [`Self::word`].
+    #[must_use]
+    pub const fn mark(self) -> &'static str {
+        match self {
+            Self::Good => "OK",
+            Self::Usable => "!",
+            Self::ScanAgain => "X",
+        }
+    }
+}
+
+/// Top-level scan verdict and one plain-English sentence naming the main fix.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanVerdict {
+    /// Good / Usable / Scan again.
+    pub quality: ScanQuality,
+    /// Single actionable sentence shown under the verdict.
+    pub sentence: String,
+}
+
+/// Trouble `kind` written to `scan.toml` when the camera stream froze mid-scan.
+pub const FROZEN_TROUBLE_KIND: &str = "frozen";
+/// Plain-English trouble line shown when the camera stream froze mid-scan.
+pub const FROZEN_TROUBLE_TEXT: &str =
+    "The camera's picture froze during the scan. Scan again, and keep the phone awake and on Wi-Fi.";
+
+/// Records a frozen-stream trouble entry into `scan.stats.troubles` (idempotent) so it persists
+/// in `scan.toml` and surfaces in the finish sheet with Scan again.
+pub fn record_frozen_trouble(scan: &mut ScanData) {
+    if scan
+        .stats
+        .troubles
+        .iter()
+        .any(|t| t.kind == FROZEN_TROUBLE_KIND)
+    {
+        return;
+    }
+    scan.stats.troubles.push(crate::scan::data::Trouble {
+        kind: FROZEN_TROUBLE_KIND.to_string(),
+        area: [0, 0, scan.corr.cam_w, scan.corr.cam_h],
+        clipped: 0.0,
+        unread: 0,
+        text: FROZEN_TROUBLE_TEXT.to_string(),
+    });
+}
+
+/// Whole-scan quality warnings (exposure swings, high ambient floor, collapsed decode).
+#[must_use]
+pub fn scan_warnings(scan: &ScanData) -> Vec<lumap_vision::doubt::ScanWarning> {
+    lumap_vision::doubt::scan_quality_warnings(
+        &scan.stats.gains,
+        &scan.black,
+        crate::scan::store::room_model_io::effective_valid_fraction(scan),
+        scan.stats.lens.is_some(),
+    )
+}
+
+fn closing_verdict(reason: RepeatReason) -> ScanVerdict {
+    let sentence = match reason {
+        RepeatReason::CameraMoved => {
+            "Scan again. The camera moved during the scan. Stand it on something firm."
+        }
+        RepeatReason::Daylight => {
+            "Scan again. The room light changed during the scan. Close curtains or hold lamps steady."
+        }
+        RepeatReason::MovedObject => {
+            "Scan again. Something moved in front of the wall during the scan. Keep the light clear."
+        }
+        RepeatReason::Late => {
+            "Scan again. The camera fell behind during the scan. Close other apps and try again."
+        }
+    };
+    ScanVerdict {
+        quality: ScanQuality::ScanAgain,
+        sentence: sentence.to_string(),
+    }
+}
+
+/// Judges a finished scan using the shared coverage, contrast, closing-check, and suspect-pair
+/// thresholds.
+#[must_use]
+pub fn judge_scan(
+    scan: &ScanData,
+    closing_check: Option<RepeatReason>,
+    suspect_pairs: usize,
+) -> ScanVerdict {
+    let pct = scan.stats.coverage * 100.0;
+    if let Some(reason) = closing_check {
+        return closing_verdict(reason);
+    }
+    if scan
+        .stats
+        .troubles
+        .iter()
+        .any(|t| t.kind == FROZEN_TROUBLE_KIND)
+    {
+        return ScanVerdict {
+            quality: ScanQuality::ScanAgain,
+            sentence: FROZEN_TROUBLE_TEXT.to_string(),
+        };
+    }
+    if let Some(w) = lumap_vision::doubt::collapsed_decode_warning(
+        crate::scan::store::room_model_io::effective_valid_fraction(scan),
+        scan.stats.lens.is_some(),
+    ) {
+        return ScanVerdict {
+            quality: ScanQuality::ScanAgain,
+            sentence: format!("Scan again. {}", w.text),
+        };
+    }
+    if scan.stats.coverage < MIN_USABLE_COVERAGE {
+        return ScanVerdict {
+            quality: ScanQuality::ScanAgain,
+            sentence: format!(
+                "Scan again. Only {pct:.0} % of the wall was read. Darken the room or turn the projector up."
+            ),
+        };
+    }
+    if scan.stats.mean_contrast < MIN_GOOD_CONTRAST {
+        return ScanVerdict {
+            quality: ScanQuality::ScanAgain,
+            sentence: "Scan again. The room was too bright for the stripes to stand out. Darken the room or turn the projector up."
+                .to_string(),
+        };
+    }
+    if let Some(w) = lumap_vision::doubt::exposure_swing_warning(&scan.stats.gains) {
+        return ScanVerdict {
+            quality: ScanQuality::Usable,
+            sentence: format!("Usable. {}", w.text),
+        };
+    }
+    if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
+        return ScanVerdict {
+            quality: ScanQuality::Usable,
+            sentence: "Usable. Daylight washed out part of the wall. Close the curtains or scan after dark."
+                .to_string(),
+        };
+    }
+    if let Some(w) = lumap_vision::doubt::ambient_floor_warning(&scan.black) {
+        return ScanVerdict {
+            quality: ScanQuality::Usable,
+            sentence: format!("Usable. {}", w.text),
+        };
+    }
+    if suspect_pairs > 0 {
+        return ScanVerdict {
+            quality: ScanQuality::Usable,
+            sentence: format!(
+                "Usable. {pairs} needed extra tries during the scan. Hold still and keep the light steady next time.",
+                pairs = lumap_core::words::count(suspect_pairs, "stripe pair")
+            ),
+        };
+    }
+    if scan.stats.coverage < MIN_GOOD_COVERAGE {
+        return ScanVerdict {
+            quality: ScanQuality::Usable,
+            sentence: format!(
+                "Usable. Only {pct:.0} % of the lit wall was read. Aim the camera so more of the wall fills the picture."
+            ),
+        };
+    }
+    if !scan.stats.troubles.is_empty() {
+        return ScanVerdict {
+            quality: ScanQuality::Usable,
+            sentence:
+                "Usable. Part of the wall was soft or bright. Surfaces there may sit a little off."
+                    .to_string(),
+        };
+    }
+    ScanVerdict {
+        quality: ScanQuality::Good,
+        sentence: format!("Good. lumap read {pct:.0} % of the lit wall."),
     }
 }
 
@@ -447,3 +668,115 @@ fn halved(g: &Gray) -> Gray {
 #[cfg(test)]
 #[path = "story_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod verdict_tests {
+    use super::*;
+
+    fn sample(coverage: f64, contrast: f64) -> ScanData {
+        let mut scan = crate::scan::leaning_scan("left");
+        scan.stats.coverage = coverage;
+        scan.stats.mean_contrast = contrast;
+        scan.stats.troubles.clear();
+        scan
+    }
+
+    #[test]
+    fn judge_scan_returns_good_usable_and_scan_again_with_shared_thresholds() {
+        let good = judge_scan(&sample(0.92, 40.0), None, 0);
+        assert_eq!(good.quality, ScanQuality::Good);
+        assert!(good.sentence.contains("92 %"));
+
+        let partial = judge_scan(&sample(0.45, 40.0), None, 0);
+        assert_eq!(partial.quality, ScanQuality::Usable);
+        assert!(partial.sentence.contains("45 %"));
+
+        let suspect = judge_scan(&sample(0.92, 40.0), None, 2);
+        assert_eq!(suspect.quality, ScanQuality::Usable);
+        assert!(suspect.sentence.contains("2 stripe pairs"));
+
+        let low_cov = judge_scan(&sample(0.06, 40.0), None, 0);
+        assert_eq!(low_cov.quality, ScanQuality::ScanAgain);
+        assert!(low_cov.sentence.contains("6 %"));
+
+        let dim = judge_scan(&sample(0.92, 8.0), None, 0);
+        assert_eq!(dim.quality, ScanQuality::ScanAgain);
+        assert!(dim.sentence.contains("too bright"));
+
+        let moved = judge_scan(&sample(0.96, 40.0), Some(RepeatReason::CameraMoved), 0);
+        assert_eq!(moved.quality, ScanQuality::ScanAgain);
+        assert!(moved.sentence.contains("camera moved"));
+
+        // Collapsed decode (< 8% valid decode, missing lens) always judges Scan again.
+        let mut collapsed = sample(0.90, 40.0);
+        collapsed.stats.valid_fraction = 0.036;
+        collapsed.stats.lens = None;
+        let cv = judge_scan(&collapsed, None, 0);
+        assert_eq!(cv.quality, ScanQuality::ScanAgain);
+        assert!(cv.sentence.contains("3.6 %"), "{}", cv.sentence);
+
+        // Frozen stream recorded in stats persists across save/load and judges Scan again.
+        let dir = tempfile::tempdir().unwrap();
+        let mut frozen = sample(0.92, 40.0);
+        frozen.folder = dir.path().join("frozen-scan");
+        record_frozen_trouble(&mut frozen);
+        record_frozen_trouble(&mut frozen); // idempotent
+        assert_eq!(frozen.stats.troubles.len(), 1);
+        let photo = frozen.camera_photo();
+        frozen.save(&photo).unwrap();
+        let loaded = ScanData::load("left", &frozen.folder).unwrap();
+        assert_eq!(loaded.stats.troubles.len(), 1);
+        assert_eq!(loaded.stats.troubles[0].kind, FROZEN_TROUBLE_KIND);
+        let fv = judge_scan(&loaded, None, 0);
+        assert_eq!(fv.quality, ScanQuality::ScanAgain);
+        assert_eq!(fv.sentence, FROZEN_TROUBLE_TEXT);
+
+        // Exposure swing and high ambient floor surface in scan_warnings.
+        let mut bad = sample(0.92, 40.0);
+        bad.stats.gains = vec![0.33, 1.35];
+        bad.black = Gray::from_fn(bad.black.width, bad.black.height, |_, _| 31);
+        let warns = scan_warnings(&bad);
+        assert!(warns.iter().any(|w| w.kind == "exposure_swing"));
+        assert!(warns.iter().any(|w| w.kind == "ambient_floor"));
+        assert_eq!(judge_scan(&bad, None, 0).quality, ScanQuality::Usable);
+    }
+
+    #[test]
+    fn aim_guide_reports_upright_bars_and_burnt_wall_before_cut_off() {
+        let wall = |x: u32, y: u32| 60 + ((x * 7 + y * 3) % 40) as u8;
+        let black = Gray::from_fn(320, 180, |x, y| {
+            if (110..210).contains(&x) {
+                wall(x, y)
+            } else {
+                2
+            }
+        });
+        let white = Gray::from_fn(320, 180, |x, y| {
+            let lit = (118..202).contains(&x) && (30..150).contains(&y);
+            match ((110..210).contains(&x), lit) {
+                (true, true) => wall(x, y).saturating_add(110),
+                (true, false) => wall(x, y),
+                (false, _) => 3,
+            }
+        });
+        let guide = guide_from_framing(&framing::check(&white, &black));
+        assert_eq!(guide.words, "Turn the phone");
+        assert_eq!(
+            guide.detail,
+            "The camera's picture is upright. Turn the phone on its side."
+        );
+
+        let bw = Gray::from_fn(160, 90, |x, y| {
+            if x < 110 && (15..75).contains(&y) {
+                255
+            } else {
+                20
+            }
+        });
+        let bb = Gray::from_fn(160, 90, |_, _| 20);
+        let burnt_guide = guide_from_framing(&framing::check(&bw, &bb));
+        assert_eq!(burnt_guide.words, "Too bright");
+        assert!(burnt_guide.detail.contains("pure white"));
+    }
+}

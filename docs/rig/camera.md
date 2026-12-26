@@ -19,8 +19,11 @@ With a camera lumap can scan the room, find surfaces and react to people.
 1. In Rig, find the **Camera** card on the left, under the projectors.
 2. Choose the camera in the picker. If yours is not in the list, plug it in and press **Refresh**.
 3. Press **Look through it**.
-4. Press **Aim it**. The wall turns into an aiming screen: follow its arrow and its words until the camera sees
-   everything. `Esc` or **Stop aiming** ends it.
+4. Press **Aim it**. The wall turns into an aiming screen: a steady dot marks each square the camera sees, an empty
+   ring marks one it does not, and an arrow with a few words guides the turn until the border lights up and says
+   **Got it**. It ends 3 seconds after **Got it**, after 3 minutes, when a show starts, or on `Esc` or
+   **Stop aiming**. **Aiming tick sound** plays a soft tick each time the answer changes, and a connected
+   controller buzzes once on **Got it**.
 5. If the picture is on its side, press **Rotate left** or **Rotate right**.
 6. Press **Check now** to see whether the camera sees the projectors' light.
 
@@ -163,9 +166,12 @@ The camera runs only while something uses it: its picture where you can see it, 
 gesture that drives something. While it does, the top bar says "Camera on", or how many are on, in every workspace and
 over a live show.
 
-1. Click it to see what the camera is used for, whether a film is being made, and what may be sent on.
+1. Click it to see what the camera is used for, whether a film or scan photo is kept, and what may be sent on.
 2. Press **Turn the camera off** to make everything let go of every camera. A camera's picture on the wall goes black,
-   and a film under way ends.
+   a film under way ends, every live camera preview (including the companion's camera preview and published
+   `/api/companion/view.png`) is cleared immediately, and **The camera is off** is shown with **Turn the camera on
+   again**. This choice is saved in your computer's settings, stays off after a restart, and appears on the
+   **Before you go live** check.
 3. Press **Turn the camera on again** when you want them back.
 
 **Show a small dot on the wall while it is on** puts a dot in the corner of every projector, for guests.
@@ -175,8 +181,8 @@ over a live show.
 
 A camera that was still starting when you turned it off is closed the moment it answers, and nothing sees its picture,
 even after you turn the cameras on again. While the cameras are off, looking for a Wi-Fi camera tries nothing and says
-that the cameras are turned off, a search under way stops asking the camera anything, and a picture that a search or
-**Re-test stream** showed is taken off the screen.
+that the cameras are turned off, a search under way stops asking the camera anything, and a picture that a search,
+**Re-test stream**, or the companion's preview showed is taken off the screen and removed from memory.
 
 An action camera keeps sending, because it would not start again, but nothing looks at its picture, and a picture it
 sent before is not kept.
@@ -186,7 +192,12 @@ sent before is not kept.
 ## Where the pictures go
 
 Camera pictures, scans and recordings stay on this computer: scans in `<show>.scan/`, films in `recordings` beside the
-show file. Three things can send a picture further, and each is off until you turn it on:
+show file. While a scan runs or has a kept room photo (`camera.png`), the camera mark says so instead of saying
+"Nothing is recorded": **"The scan keeps one photo of your room, in this show's folder. Nothing leaves this
+computer."** From there you can press **Show the photo**, toggle **Do not keep photos** (which stops future scans from
+writing `camera.png`, though Wall Sim cannot show your room and edges cannot be found again without it), or press
+**Delete kept photos** with a one-step confirmation. Three things can send a picture further, and each is off until
+you turn it on:
 
 - **The Co-Pilot** sends a room photo to Claude only with **Allow sending room photos to Claude** ticked. A step that
   needs a photo asks first, with **Allow photos & approve**.
@@ -204,8 +215,10 @@ show file. Three things can send a picture further, and each is off until you tu
 <summary>How it works</summary>
 
 With the companion's view on the live camera and the phone remote on, a program that asks the remote for the
-companion's view (`/api/companion/view.png`) gets the camera's picture up to twice a second, whether or not anyone is
-talking to the companion. Unticking it (or the permission going off any other way), turning the companion off, or
+companion's view (`/api/companion/view.png`) gets the camera's picture (up to twice a second) only during the 30-second
+window opened when a person asks that program something: by voice, in lumap, or on a paired phone. A program that only
+asks for the picture gets none, and neither a guest's phone nor lumap's own automatic actions open that window. Turning
+the camera off, unticking the permission (or the permission going off any other way), turning the companion off, or
 opening another show takes that picture down at once. The remote then answers with no picture until a new one is
 allowed.
 

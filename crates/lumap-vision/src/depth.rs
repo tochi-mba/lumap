@@ -14,8 +14,9 @@
 //! place, and across a step they disagree by the parallax.
 
 use crate::correspondence::Correspondence;
-use crate::outline::local_map_precleaned;
-use crate::Gray;
+use crate::outline::local_map_precleaned_with_errors;
+use crate::reading_error;
+use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 
 /// The spacing of the spots the map is looked at, in camera pixels.
@@ -90,7 +91,17 @@ impl Steps {
 
 /// Finds the steps of a scan.
 pub fn steps(corr: &Correspondence) -> Steps {
+    steps_with_errors(corr, None)
+}
+
+/// Finds the steps of a scan, weighing local planes by each reading's own error in `errors`
+/// (forgetting any reading replaced by `corr.clean()`). Passing `None` matches [`steps`]
+/// bit-for-bit.
+pub fn steps_with_errors(corr: &Correspondence, errors: Option<&Rgba>) -> Steps {
     let clean = corr.clean();
+    let clean_err = errors
+        .filter(|e| (e.width, e.height) == (corr.cam_w, corr.cam_h))
+        .map(|layer| reading_error::forget_moved(layer, &corr.proj, &clean.proj));
     let spacing = SPACING;
     let (w, h) = (
         clean.cam_w.div_ceil(spacing) as usize,
@@ -101,7 +112,9 @@ pub fn steps(corr: &Correspondence) -> Steps {
         Vec2::new((x as f64 + 0.5) * s, (y as f64 + 0.5) * s)
     };
     let planes: Vec<Option<(Vec2, [[f64; 2]; 2])>> = (0..w * h)
-        .map(|i| local_map_precleaned(&clean, centre(i % w, i / w), RADIUS))
+        .map(|i| {
+            local_map_precleaned_with_errors(&clean, centre(i % w, i / w), RADIUS, clean_err.as_ref())
+        })
         .collect();
     // What a spot's plane says about a place `d` camera pixels from it.
     let says = |plane: &(Vec2, [[f64; 2]; 2]), d: Vec2| {
@@ -129,38 +142,6 @@ pub fn steps(corr: &Correspondence) -> Steps {
     let s = f64::from(spacing) * f64::from(APART);
     let k = APART as usize;
     let thresh = JUMP as f32;
-    let mark_peaks_1d = |scores: &[Option<f32>],
-                         step_indices: &mut dyn FnMut(usize) -> usize,
-                         jump: &mut [Option<f32>]| {
-        let mut x = 0usize;
-        while x < scores.len() {
-            if scores[x].is_none_or(|v| v < thresh) {
-                x += 1;
-                continue;
-            }
-            let start = x;
-            while x < scores.len() && scores[x].is_some_and(|v| v >= thresh) {
-                x += 1;
-            }
-            // Pick the maximum score inside this contiguous run, breaking ties near the run centre.
-            let mid = (start + x - 1) as f32 * 0.5;
-            let best = (start..x)
-                .max_by(|&a, &b| {
-                    let va = scores[a].unwrap_or(0.0);
-                    let vb = scores[b].unwrap_or(0.0);
-                    va.total_cmp(&vb).then_with(|| {
-                        let da = (a as f32 - mid).abs();
-                        let db = (b as f32 - mid).abs();
-                        db.total_cmp(&da)
-                    })
-                })
-                .unwrap_or(start);
-            let target = step_indices(best);
-            if let Some(val) = scores[best] {
-                jump[target] = Some(jump[target].map_or(val, |j| j.max(val)));
-            }
-        }
-    };
 
     if w > k {
         let mut row_scores = vec![None; w - k];
@@ -171,6 +152,7 @@ pub fn steps(corr: &Correspondence) -> Steps {
             }
             mark_peaks_1d(
                 &row_scores,
+                thresh,
                 &mut |px| y * w + (px + k.div_ceil(2)),
                 &mut jump,
             );
@@ -185,6 +167,7 @@ pub fn steps(corr: &Correspondence) -> Steps {
             }
             mark_peaks_1d(
                 &col_scores,
+                thresh,
                 &mut |py| (py + k.div_ceil(2)) * w + x,
                 &mut jump,
             );
@@ -194,6 +177,42 @@ pub fn steps(corr: &Correspondence) -> Steps {
         spacing,
         size: (w, h),
         jump,
+    }
+}
+
+/// Picks the maximum score inside each contiguous run above `thresh`, breaking ties near center.
+fn mark_peaks_1d(
+    scores: &[Option<f32>],
+    thresh: f32,
+    step_indices: &mut dyn FnMut(usize) -> usize,
+    jump: &mut [Option<f32>],
+) {
+    let mut x = 0usize;
+    while x < scores.len() {
+        if scores[x].is_none_or(|v| v < thresh) {
+            x += 1;
+            continue;
+        }
+        let start = x;
+        while x < scores.len() && scores[x].is_some_and(|v| v >= thresh) {
+            x += 1;
+        }
+        let mid = (start + x - 1) as f32 * 0.5;
+        let best = (start..x)
+            .max_by(|&a, &b| {
+                let va = scores[a].unwrap_or(0.0);
+                let vb = scores[b].unwrap_or(0.0);
+                va.total_cmp(&vb).then_with(|| {
+                    let da = (a as f32 - mid).abs();
+                    let db = (b as f32 - mid).abs();
+                    db.total_cmp(&da)
+                })
+            })
+            .unwrap_or(start);
+        let target = step_indices(best);
+        if let Some(val) = scores[best] {
+            jump[target] = Some(jump[target].map_or(val, |j| j.max(val)));
+        }
     }
 }
 

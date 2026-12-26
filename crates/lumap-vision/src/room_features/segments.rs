@@ -7,6 +7,7 @@
 //! pixels, so a line's angle and place are far finer than a pixel. A lens, a bottle or a lead
 //! crossing an edge breaks it in pieces: [`merge`] puts pieces of one line back together.
 
+use crate::lens::LensDistortion;
 use crate::Gray;
 use lumap_core::geom::Vec2;
 
@@ -192,12 +193,23 @@ impl Fit {
 /// what clutter is made of.
 #[must_use]
 pub fn find(g: &Gray, long: f64) -> (Vec<Segment>, Gray) {
+    find_with_lens(g, long, None)
+}
+
+/// Same as [`find`], straightening ridge positions and directions through `lens` before
+/// gathering and fitting straight lines. Pixel ownership (`loose`) stays on the raw photo grid.
+#[must_use]
+pub fn find_with_lens(g: &Gray, long: f64, lens: Option<&LensDistortion>) -> (Vec<Segment>, Gray) {
     let (w, h) = (g.width as usize, g.height as usize);
     let mut loose = Gray::new(g.width, g.height);
     if w < 16 || h < 16 || !g.is_consistent() {
         return (Vec::new(), loose);
     }
-    let ridge = ridges(g);
+    let raw = ridges(g);
+    let ridge = match lens {
+        Some(l) if !l.is_identity() => straighten_ridges(&raw, l),
+        _ => raw,
+    };
     let mut order: Vec<usize> = (0..w * h).filter(|i| ridge[*i].is_some()).collect();
     let height = |i: usize| ridge[i].map_or(0.0, |r| r.height);
     order.sort_by(|a, b| height(*b).total_cmp(&height(*a)).then(a.cmp(b)));
@@ -224,6 +236,37 @@ pub fn find(g: &Gray, long: f64) -> (Vec<Segment>, Gray) {
     }
     out.sort_by(|a, b| b.length().total_cmp(&a.length()));
     (out, loose)
+}
+
+/// Maps ridge positions and normal directions into undistorted camera coordinates.
+fn straighten_ridges(raw: &[Option<Ridge>], lens: &LensDistortion) -> Vec<Option<Ridge>> {
+    raw.iter()
+        .map(|slot| {
+            let r = (*slot)?;
+            let p0 = lens.undistort(Vec2::new(f64::from(r.at[0]), f64::from(r.at[1])));
+            let t_raw = Vec2::new(f64::from(-r.way[1]), f64::from(r.way[0]));
+            let p1 = lens.undistort(Vec2::new(
+                f64::from(r.at[0]) + t_raw.x * 0.5,
+                f64::from(r.at[1]) + t_raw.y * 0.5,
+            ));
+            let dt = p1 - p0;
+            let len = dt.length();
+            let way = if len > 1e-6 && dt.is_finite() {
+                let mut n = [((dt.y / len) as f32), ((-dt.x / len) as f32)];
+                if n[0] * r.way[0] + n[1] * r.way[1] < 0.0 {
+                    n = [-n[0], -n[1]];
+                }
+                n
+            } else {
+                r.way
+            };
+            Some(Ridge {
+                at: [p0.x as f32, p0.y as f32],
+                way,
+                height: r.height,
+            })
+        })
+        .collect()
 }
 
 /// Gathers the ridge pixels that run on from `seed` in one straight line into `members`.

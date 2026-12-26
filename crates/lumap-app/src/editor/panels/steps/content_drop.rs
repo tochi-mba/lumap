@@ -6,7 +6,8 @@ use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 use super::content::{
-    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS, SPOUT_FOLD,
+    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, FINE_GRID_HOVER,
+    FINE_GRID_LABEL, PATTERNS, SPOUT_FOLD,
 };
 pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
 use super::content_previews::pattern_preview;
@@ -258,7 +259,7 @@ fn render_light_group(
     if matches!(state.library.filter, Filter::All | Filter::Light) {
         super::roomview::hidden_strip_controls(ui, editor);
         super::last_light_ui::last_light_controls(ui, editor);
-        super::borrow_colour_ui::borrow_colour_controls(ui, editor);
+        super::borrow_colour_ui::borrow_colour_controls(ui, editor, state);
     }
     (true, clicked)
 }
@@ -344,7 +345,7 @@ fn render_setup_group(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &mut PanelState,
-    _canvas: &CanvasState,
+    canvas: &CanvasState,
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
@@ -352,11 +353,18 @@ fn render_setup_group(
         .into_iter()
         .filter(|(name, _)| matches_query(query, name, "set up tool pattern calibration"))
         .collect();
-    if pats.is_empty() {
+    let show_fine = !editor.show_mode
+        && matches_query(
+            query,
+            FINE_GRID_LABEL,
+            "set up tool pattern calibration scan grid wall",
+        );
+    if pats.is_empty() && !show_fine {
         return (false, None);
     }
     let mut clicked = None;
-    crate::theme::section_header(ui, &format!("Set up ({})", pats.len()));
+    let total = pats.len() + usize::from(show_fine);
+    crate::theme::section_header(ui, &format!("Set up ({total})"));
     grid(ui, |ui| {
         for (name, p) in pats {
             let lib = &mut state.library;
@@ -383,6 +391,45 @@ fn render_setup_group(
                 );
             }
         }
+        if show_fine {
+            let preferred = super::map::current_projector(editor, canvas);
+            let target = super::room::target_projector(editor, preferred.as_deref());
+            let held = match target.as_deref().and_then(|id| editor.scans.get(id)) {
+                None => Some("Scan this projector first to draw a grid from its map."),
+                Some(scan) if scan.wall.is_none() => {
+                    Some("This scan has no flat wall map yet. Scan the wall again.")
+                }
+                Some(_) => None,
+            };
+            let active = editor
+                .tool_up()
+                .is_some_and(|up| up.kind == ToolKind::FineGridFromScan);
+            let r = ui
+                .add_enabled_ui(held.is_none(), |ui| {
+                    super::content::add_tagged_tile(
+                        ui,
+                        editor,
+                        menu,
+                        &mut clicked,
+                        Tile::FineGridFromScan,
+                        FINE_GRID_LABEL,
+                        FINE_GRID_HOVER,
+                        TAG_WHOLE_PROJECTOR,
+                        |_| None,
+                    )
+                })
+                .inner;
+            if let Some(why) = held {
+                r.on_disabled_hover_text(why);
+            } else if active {
+                ui.painter().rect_stroke(
+                    r.rect,
+                    8.0,
+                    Stroke::new(2.0, crate::theme::SIGNAL),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
     });
     (true, clicked)
 }
@@ -396,6 +443,21 @@ fn media_hint(desc: &str, live: bool) -> String {
     }
 }
 
+fn owned_media_tiles(editor: &Editor, state: &PanelState, query: &str) -> Vec<(String, bool, String)> {
+    editor.project.sources.iter().filter(|s| {
+        !s.id.starts_with(OWN_SOURCE)
+            && !s.id.starts_with("look-")
+            && (state.show_made || !lumap_core::autoshow::is_made(&s.id))
+            && !matches!(s.kind, SourceKind::TestPattern { .. } | SourceKind::Solid { .. })
+    }).filter_map(|s| {
+        let desc = describe(&s.kind);
+        matches_query(query, &s.id, &desc).then(|| {
+            let live = matches!(s.kind, SourceKind::Spout { .. } | SourceKind::Camera { .. } | SourceKind::Screen(_));
+            (s.id.clone(), live, desc)
+        })
+    }).collect()
+}
+
 /// Renders Project Media and Live input sections.
 pub(super) fn render_media_section(
     ui: &mut egui::Ui,
@@ -407,35 +469,7 @@ pub(super) fn render_media_section(
 ) -> (bool, Option<Tile>) {
     let mut shown_any = false;
     let mut clicked = None;
-    let media: Vec<(String, bool, String)> = editor
-        .project
-        .sources
-        .iter()
-        .filter(|s| {
-            !s.id.starts_with(OWN_SOURCE)
-                && !s.id.starts_with("look-")
-                && (state.show_made || !lumap_core::autoshow::is_made(&s.id))
-                && !matches!(
-                    s.kind,
-                    SourceKind::TestPattern { .. } | SourceKind::Solid { .. }
-                )
-        })
-        .filter_map(|s| {
-            let desc = describe(&s.kind);
-            matches_query(query, &s.id, &desc).then(|| {
-                (
-                    s.id.clone(),
-                    matches!(
-                        s.kind,
-                        SourceKind::Spout { .. }
-                            | SourceKind::Camera { .. }
-                            | SourceKind::Screen(_)
-                    ),
-                    desc,
-                )
-            })
-        })
-        .collect();
+    let media = owned_media_tiles(editor, state, query);
     let show_cam = matches_query(query, "Camera", "live input webcam video");
     let show_screen = matches_query(
         query,

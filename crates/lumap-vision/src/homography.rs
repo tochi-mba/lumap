@@ -741,6 +741,21 @@ impl TwoViewRule {
 
     /// Converts one `(cam_undist, proj)` reading with `band` into projective relief `k` and error `g`.
     pub fn relief(&self, cam_undist: Vec2, proj: Vec2, band: u8) -> Option<ReadingRelief> {
+        self.relief_with_errors(cam_undist, proj, band, None)
+    }
+
+    /// Converts one `(cam_undist, proj)` reading into projective relief `k`, uncertainty `error`,
+    /// and a `misread` flag. When per-axis reading errors `sigma_xy` are supplied, the reading's
+    /// error is projected onto the epipolar line's normal for `error`, and `misread` allows for
+    /// [`crate::reading_error::PLANE_PX`] residual slide so good walls are not over-flagged.
+    /// Passing `None` matches [`Self::relief`] bit-for-bit.
+    pub fn relief_with_errors(
+        &self,
+        cam_undist: Vec2,
+        proj: Vec2,
+        band: u8,
+        sigma_xy: Option<[f64; 2]>,
+    ) -> Option<ReadingRelief> {
         if !cam_undist.is_finite() || !proj.is_finite() {
             return None;
         }
@@ -750,10 +765,11 @@ impl TwoViewRule {
         if !nl.is_finite() || nl < 1e-12 {
             return None;
         }
+        let (nx, ny) = (l[0] / nl, l[1] / nl);
         let line_err_px = (l[0] * proj.x + l[1] * proj.y + l[2]) / nl;
         let y_line = [
-            proj.x - line_err_px * l[0] / nl,
-            proj.y - line_err_px * l[1] / nl,
+            proj.x - line_err_px * nx,
+            proj.y - line_err_px * ny,
             1.0,
         ];
         let sx = mul3v(&self.s, x);
@@ -764,16 +780,25 @@ impl TwoViewRule {
         }
         let k = dot3(cross3(y_line, sx), w) / w2;
         let lambda = sx[2] + k * self.e[2];
-        let u = [-l[1] / nl, l[0] / nl, 0.0];
+        let u = [-ny, nx, 0.0];
         let uy = cross3(u, y_line);
         let g = (lambda.abs() * dot3(uy, uy).sqrt() / w2.sqrt()).max(1e-12);
-        let sigma_p = crate::correspondence::Correspondence::band_sigma(band);
+        let (sigma_p, misread_sigma) = match sigma_xy {
+            Some([sx_err, sy_err]) => {
+                let s_line = (nx * sx_err).hypot(ny * sy_err);
+                (s_line, s_line.hypot(crate::reading_error::PLANE_PX))
+            }
+            None => {
+                let s_band = crate::correspondence::Correspondence::band_sigma(band);
+                (s_band, s_band)
+            }
+        };
         Some(ReadingRelief {
             k,
             g,
             error: g * sigma_p,
             line_err_px,
-            misread: line_err_px.abs() > 3.0 * sigma_p,
+            misread: line_err_px.abs() > 3.0 * misread_sigma,
         })
     }
 }

@@ -11,8 +11,11 @@ A script talks to lumap over **HTTP**, the way a web browser asks for a page, an
 
 Start `lumap --lab` to open the normal editor with a local automation service. It listens only
 on `127.0.0.1`, rejects browser-originated requests, and requires the random token written to
-the platform data folder under `lumap/lab/session.json`. The token and camera images stay on the
-machine.
+the platform data folder under `lumap/lab/session.json`. The token stays on this computer. Camera
+images are served only to the local client connected to the lab, which may forward them if it is an
+external AI tool; proof-sheet replies include base64 camera images only when **Allow sending room
+photos to Claude** is ticked in Settings. The lab cannot grant itself live camera access for the AI
+Companion (`allow_camera_view: true` is refused).
 
 The standard-library client reads that session automatically:
 

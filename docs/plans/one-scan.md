@@ -21,6 +21,12 @@ built on it. Each part is a task in `todo/`; this page holds what they share.
 8 Proof        eight photos of coded light -> keep or undo -> spill -> "96 % proven"
 ```
 
+Status, 2026-12-26: balanced coarsest Gray-code stripes (`graycode_balance.rs`) and the half-lit settle lead-in
+(**Letting the camera settle**, continuing with a note if brightness keeps pumping) are implemented so the widest
+stripe pair lights 45% to 55% of rows on 720, 768, 800, 1080, 1200 and 2160-row projectors; legacy unbalanced scans
+still decode via `GrayCode::with_balanced_top(false)`. The half-lit white/black patchwork pair remains reasoned-only,
+for rig comparison.
+
 Status, 2026-12-20: the first step of stage three is built (`depth-for-every-reading`, ADR 0010). One two-view rule and
 one lens bend are fitted for the whole room in `lens::fit_from_scan_with_photo` and kept in `scan.toml`; every reading gets
 a relief `k` with its error, readings that cannot be right are flagged (`ReliefMap::misread`), and the results show the
@@ -97,8 +103,10 @@ Several studies found the same thing from different sides. Each is built once:
   chance wrong combines the bits whose flip would move the reading far (flipping Gray bit `b` mirrors it about
   that bit's edge), the fit's own chance of a place over 2 px away and "no neighbour agrees". A reading the median filter, an earlier
   scan or a close-up replaced falls back to its band, as does a scan saved before. *Snap to edges*
-  weighs by it. `screen::wall_with_errors` can fit the main wall by it, but the app does not use that yet
-  (`wall-fit-gets-the-scans-own-errors`); everything else in stages three to five still reads `band`. Still to build: noise per pixel from the spread of the frames
+  weighs by it. `ScanData::derive` now feeds `cam2proj-error.png` into both the main wall fit
+  (`screen::wall_with_errors`) and the surface finder (`find::in_scan_with_errors`, falling back
+  bit for bit to band weights on scans without errors or `KIND_OLD` pixels); the lens fit, local
+  maps and merge still read `band`. Still to build: noise per pixel from the spread of the frames
   (`camera.rs` drops it), the field's error from `hold-the-picture-still`, the 2 % line-rule check, frames
   finer than one level, and the "unsure" picture.
 - **Check each pair and shoot it again** (`scan/verify.rs`, `verify_math.rs`): after every stripe pair the sum rule

@@ -182,12 +182,25 @@ pub(crate) fn surface_context_menu(
         ui.close();
     }
     surface_group_menu_items(ui, editor, sid);
-    if ui.button("Fill the whole picture").clicked() {
+    if ui
+        .add_enabled(!locked, egui::Button::new("Fill the whole picture"))
+        .on_disabled_hover_text("Locked. Press L to unlock.")
+        .clicked()
+    {
         editor.set_warp(sid, WarpKind::default());
         editor.commit();
         ui.close();
     }
-    if crate::theme::danger_button(ui, "Delete this surface").clicked() {
+    if ui
+        .add_enabled(
+            !locked,
+            egui::Button::new(
+                egui::RichText::new("Delete this surface").color(crate::theme::DANGER_FG),
+            ),
+        )
+        .on_disabled_hover_text("Locked. Press L to unlock.")
+        .clicked()
+    {
         editor.selection = Selection::Surface {
             id: sid.to_string(),
             mask: None,
@@ -379,7 +392,13 @@ fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) 
     }
     let more = ui.menu_button("More", |ui| {
         for (label, hint, action) in MORE {
-            if ui.button(label).on_hover_text(hint).clicked() {
+            let enabled = !surface.locked || matches!(action, MoreAction::Send(_));
+            if ui
+                .add_enabled(enabled, egui::Button::new(label))
+                .on_hover_text(hint)
+                .on_disabled_hover_text("Locked. Press L to unlock.")
+                .clicked()
+            {
                 match action {
                     MoreAction::Align(op) => {
                         editor.align(id, op);

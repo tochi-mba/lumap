@@ -578,6 +578,7 @@ fn camera_content_that_names_no_camera_shows_the_one_with_the_main_role() {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     let (mut set, _) = SourceSet::open_with(&show, Path::new("."), &backend);
     assert!(eventually(|| {

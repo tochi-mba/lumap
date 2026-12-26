@@ -15,9 +15,10 @@
 //! [`FLOWERS`] flowers, the oldest withering away as new ones grow (a ring), and at most
 //! [`SPORES`] spores of pollen. A stem does not cross another, so it never becomes a scribble.
 
-use super::fx_kit::{light_edges_near, overshoot, swell, Afterglow, BigMoments};
+use super::fx_kit::{light_edges_near, overshoot, swell, Afterglow, BigMoments, FadeEnvelope};
 use super::nature::{share, Drive};
 use super::nature_kit::{bit, dot, lamp_tone, mix, shade, turned, vec, Grain, Pulls};
+use super::wonder_kit::cap_out_rgb;
 use super::{Lamp, MAX_LAMPS};
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
@@ -162,6 +163,7 @@ pub struct ShadowVines {
     shed: u64,
     glow: Afterglow,
     bloom: Bloom,
+    fade: FadeEnvelope,
 }
 
 /// `v` at unit length, or `fallback` when it has none.
@@ -287,6 +289,7 @@ impl ShadowVines {
             shed: 0,
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
         }
     }
 
@@ -297,6 +300,7 @@ impl ShadowVines {
         }
         let dt = dt.min(0.1);
         self.time += dt;
+        self.fade.step(dt, true);
         self.glow.fade(dt, 0.8);
         let beat = share(drive.beat);
         if drive.hit() > 0.6 && self.beat_was <= 0.6 {
@@ -772,6 +776,8 @@ impl ShadowVines {
             dot(out, s.p, light::tint(tone, alpha * fade * blink, 0.35));
         }
         self.bloom.finish(out, 1.0);
+        cap_out_rgb(out);
+        self.fade.apply(out);
     }
 
     /// How much of segment `k` is left before it withers or is grown over, 0 to 1.

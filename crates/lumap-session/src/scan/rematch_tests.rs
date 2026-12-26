@@ -727,6 +727,7 @@ fn a_place_that_folds_the_shape_is_refused() {
         from,
         to,
         made_from_it: false,
+        followed: true,
     };
     assert!(mv.carried(&quad(from)).is_none(), "mirrored");
     let same = FaceMove { to: from, ..mv };
@@ -935,6 +936,7 @@ fn a_shape_past_the_horizon_or_far_off_the_picture_is_refused() {
         from,
         to,
         made_from_it: false,
+        followed: true,
     };
     let mut mesh = BezierMesh::flat(1, 1).unwrap();
     for c in &mut mesh.control_points {

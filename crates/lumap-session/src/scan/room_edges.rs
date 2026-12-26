@@ -16,6 +16,7 @@ impl ScanData {
     pub(super) fn find_room_edges(&mut self) {
         let sharp = (self.sharp.width, self.sharp.height) == (self.corr.cam_w, self.corr.cam_h);
         let reach = Reach::of_scan(&self.corr, &self.map);
+        let lens = self.lens();
         self.features = room_features::extract(&Scanned {
             white: &self.white,
             black: &self.black,
@@ -23,6 +24,7 @@ impl ScanData {
             wall: self.wall.as_ref(),
             sharp: sharp.then_some(&self.sharp),
             reach: Some(&reach),
+            lens: lens.as_ref(),
         });
     }
 

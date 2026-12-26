@@ -108,6 +108,7 @@ impl CameraSetup {
                     view: self.view,
                     beam_dimming: false,
                     looks_at: self.looks_at,
+                    night_vision: crate::project::NightVisionMode::default(),
                 },
             );
         }
@@ -122,6 +123,7 @@ impl CameraSetup {
                 view: crate::camview::CameraView::default(),
                 beam_dimming: false,
                 looks_at: None,
+                night_vision: crate::project::NightVisionMode::default(),
             });
         }
         out

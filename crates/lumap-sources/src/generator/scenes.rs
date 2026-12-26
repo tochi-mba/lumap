@@ -14,6 +14,168 @@ use std::sync::{Arc, OnceLock};
 /// never quite black, and a projector shows that as a grey haze over the whole surface.
 pub(super) const DARK_FLOOR: f64 = 0.02;
 
+/// Maximum aspect-ratio mismatch before a fixed-aspect scene stops cropping and instead
+/// shows the picture whole with soft mirrored side fills.
+pub(super) const ASPECT_CROP_LIMIT: f64 = 1.35;
+
+/// How a fixed-aspect scene is fitted onto a surface of a different shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AspectFit {
+    /// Shapes are within [`ASPECT_CROP_LIMIT`]: fill the surface by cropping evenly.
+    Crop,
+    /// Shapes differ by more than [`ASPECT_CROP_LIMIT`]: show the picture whole and fill
+    /// the remaining margins with a soft, dimmed mirror of its edges.
+    MirrorSides,
+}
+
+/// Chooses [`AspectFit::Crop`] when the two aspect ratios are within [`ASPECT_CROP_LIMIT`],
+/// and [`AspectFit::MirrorSides`] otherwise.
+pub(super) fn aspect_fit(src_aspect: f64, dst_aspect: f64) -> AspectFit {
+    if !src_aspect.is_finite() || !dst_aspect.is_finite() || src_aspect <= 0.0 || dst_aspect <= 0.0
+    {
+        return AspectFit::Crop;
+    }
+    let ratio = (src_aspect / dst_aspect).max(dst_aspect / src_aspect);
+    if ratio <= ASPECT_CROP_LIMIT {
+        AspectFit::Crop
+    } else {
+        AspectFit::MirrorSides
+    }
+}
+
+/// Triangle-wave reflection mapping any real coordinate smoothly into `0..=1`.
+#[inline]
+fn mirror_coord(t: f64) -> f64 {
+    let p = t.rem_euclid(2.0);
+    if p <= 1.0 {
+        p
+    } else {
+        2.0 - p
+    }
+}
+
+/// Samples a softly blurred mirrored version of `src` at `(su, sv)` using a 5x5 tent kernel.
+fn sample_soft_mirror(src: &Frame, su: f64, sv: f64) -> [f64; 4] {
+    const WEIGHTS: [f64; 5] = [1.0, 2.0, 3.0, 2.0, 1.0];
+    let step_u = 2.0 / f64::from(src.width.max(1));
+    let step_v = 2.0 / f64::from(src.height.max(1));
+    let mut acc = [0.0; 4];
+    let mut total = 0.0;
+    for (oy, &wy) in WEIGHTS.iter().enumerate() {
+        let v = mirror_coord(sv + (oy as f64 - 2.0) * step_v);
+        for (ox, &wx) in WEIGHTS.iter().enumerate() {
+            let u = mirror_coord(su + (ox as f64 - 2.0) * step_u);
+            let w = wx * wy;
+            let s = src.sample_bilinear(u, v);
+            for ch in 0..4 {
+                acc[ch] += s[ch] * w;
+            }
+            total += w;
+        }
+    }
+    let inv = 1.0 / total;
+    [acc[0] * inv, acc[1] * inv, acc[2] * inv, acc[3] * inv]
+}
+
+/// Zeroes RGB on the outermost 1-pixel border while preserving alpha.
+pub(super) fn zero_rgb_border(frame: &mut Frame) {
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    if w == 0 || h == 0 || !frame.is_consistent() {
+        return;
+    }
+    for x in 0..w {
+        for y in [0, h - 1] {
+            let i = (y * w + x) * 4;
+            frame.rgba[i] = 0;
+            frame.rgba[i + 1] = 0;
+            frame.rgba[i + 2] = 0;
+        }
+    }
+    for y in 0..h {
+        for x in [0, w - 1] {
+            let i = (y * w + x) * 4;
+            frame.rgba[i] = 0;
+            frame.rgba[i + 1] = 0;
+            frame.rgba[i + 2] = 0;
+        }
+    }
+}
+
+/// Fits a fixed-aspect frame `src` onto `dst_w` by `dst_h` without stretching:
+/// crops evenly when shapes are within [`ASPECT_CROP_LIMIT`], or shows `src` whole
+/// with soft mirrored, dimmed sides otherwise. Preserves alpha and keeps the outer
+/// 1-pixel border RGB black in [`AspectFit::MirrorSides`] mode.
+pub(super) fn fit_frame(src: &Frame, dst_w: u32, dst_h: u32) -> Frame {
+    let (dst_w, dst_h) = (dst_w.max(2), dst_h.max(2));
+    if (src.width, src.height) == (dst_w, dst_h) {
+        return src.clone();
+    }
+    let src_aspect = f64::from(src.width.max(1)) / f64::from(src.height.max(1));
+    let dst_aspect = f64::from(dst_w) / f64::from(dst_h);
+    let to_byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+
+    match aspect_fit(src_aspect, dst_aspect) {
+        AspectFit::Crop => {
+            let (u_span, v_span) = if dst_aspect >= src_aspect {
+                (1.0, src_aspect / dst_aspect)
+            } else {
+                (dst_aspect / src_aspect, 1.0)
+            };
+            let (u0, v0) = (0.5 * (1.0 - u_span), 0.5 * (1.0 - v_span));
+            Frame::from_fn(dst_w, dst_h, |x, y| {
+                let u = (f64::from(x) + 0.5) / f64::from(dst_w);
+                let v = (f64::from(y) + 0.5) / f64::from(dst_h);
+                let s = src.sample_bilinear(u0 + u * u_span, v0 + v * v_span);
+                [to_byte(s[0]), to_byte(s[1]), to_byte(s[2]), to_byte(s[3])]
+            })
+        }
+        AspectFit::MirrorSides => {
+            let (inner_u, inner_v) = if dst_aspect >= src_aspect {
+                (src_aspect / dst_aspect, 1.0)
+            } else {
+                (1.0, dst_aspect / src_aspect)
+            };
+            let (u0, v0) = (0.5 * (1.0 - inner_u), 0.5 * (1.0 - inner_v));
+            let mut out = Frame::from_fn(dst_w, dst_h, |x, y| {
+                let u = (f64::from(x) + 0.5) / f64::from(dst_w);
+                let v = (f64::from(y) + 0.5) / f64::from(dst_h);
+                let su = (u - u0) / inner_u;
+                let sv = (v - v0) / inner_v;
+                if (0.0..=1.0).contains(&su) && (0.0..=1.0).contains(&sv) {
+                    let s = src.sample_bilinear(su, sv);
+                    [to_byte(s[0]), to_byte(s[1]), to_byte(s[2]), to_byte(s[3])]
+                } else {
+                    let du = if su < 0.0 {
+                        (0.0 - su) * inner_u / u0.max(1e-6)
+                    } else if su > 1.0 {
+                        (su - 1.0) * inner_u / u0.max(1e-6)
+                    } else {
+                        0.0
+                    };
+                    let dv = if sv < 0.0 {
+                        (0.0 - sv) * inner_v / v0.max(1e-6)
+                    } else if sv > 1.0 {
+                        (sv - 1.0) * inner_v / v0.max(1e-6)
+                    } else {
+                        0.0
+                    };
+                    let dist = du.max(dv).clamp(0.0, 1.0);
+                    let gain = 0.45 * (1.0 - 0.65 * smoothstep(0.0, 1.0, dist));
+                    let s = sample_soft_mirror(src, su, sv);
+                    [
+                        to_byte(s[0] * gain),
+                        to_byte(s[1] * gain),
+                        to_byte(s[2] * gain),
+                        to_byte(s[3]),
+                    ]
+                }
+            });
+            zero_rgb_border(&mut out);
+            out
+        }
+    }
+}
+
 pub(super) struct EmbeddedTex {
     width: usize,
     height: usize,

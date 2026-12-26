@@ -309,6 +309,25 @@ impl LumapApp {
 
     /// Goes on with the check, and between checks notices a camera that was moved.
     pub(crate) fn tick_sight(&mut self, now: Instant) {
+        if self.editor.sightings.is_aiming() {
+            if self.panels.workspace != panels::shell::Workspace::Rig {
+                self.editor.stop_wall_aim();
+                self.editor.status = "Aiming stopped.".into();
+            } else {
+                let was_got_it = self
+                    .editor
+                    .sightings
+                    .aim_status()
+                    .is_some_and(|s| s.primary.kind == lumap_vision::sighting::AimKind::GotIt);
+                if self.editor.tick_wall_aim(&mut self.camera, now) {
+                    if was_got_it {
+                        self.editor.game.pending_rumble =
+                            Some(lumap_core::haptics::RumblePulse::new(0.65, 0.65, 180));
+                    }
+                    self.editor.status = "Aiming stopped.".into();
+                }
+            }
+        }
         self.tick_spot_test(now);
         self.panels.sees.compares = self.settings.prove_camera;
         let root = self.editor.scan_root();

@@ -369,6 +369,13 @@ impl Editor {
         let Ok(addr) = ParamAddress::parse(address) else {
             return false;
         };
+        let segs = addr.segments();
+        if segs.len() >= 3 && segs[0] == "surface" && segs[2] == "corner" {
+            let sid = segs[1].clone();
+            if self.refuse_if_locked(&sid) {
+                return false;
+            }
+        }
         // A widget's file, folder or place is set in its inspector, never as a value: the
         // project refuses the patch, so no undo step that changes nothing is left behind.
         if lumap_core::project::owner_only_address(address) {
@@ -422,7 +429,7 @@ impl Editor {
 
     /// Replaces a surface's warp through the history.
     pub fn set_warp(&mut self, surface: &str, warp: WarpKind) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_if_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.warp.clone()) else {
@@ -534,7 +541,7 @@ impl Editor {
 
     /// Replaces a surface's masks through the history.
     pub fn set_masks(&mut self, surface: &str, masks: Vec<Mask>) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_if_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.masks.clone()) else {

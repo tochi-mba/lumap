@@ -52,7 +52,6 @@ pub fn night_vision_pill(ui: &mut egui::Ui, active: bool) {
 }
 
 /// Gentle warning shown for colour-sampling jobs when only a Night vision camera is active.
-#[allow(dead_code)] // Ready for borrow_colour_ui.rs wiring (outside this slot's file ownership).
 pub fn night_vision_borrow_colour_notice(ui: &mut egui::Ui, ir_active: bool) {
     if !ir_active {
         return;
@@ -68,7 +67,6 @@ pub fn night_vision_borrow_colour_notice(ui: &mut egui::Ui, ir_active: bool) {
 }
 
 /// One-line hint shown during visible scans when a camera's IR night light may wash out stripes.
-#[allow(dead_code)] // Ready for camera_scan.rs wiring (outside this slot's file ownership).
 pub fn night_vision_scan_hint(ui: &mut egui::Ui, ir_active: bool) {
     if !ir_active {
         return;
@@ -84,12 +82,61 @@ pub fn night_vision_scan_hint(ui: &mut egui::Ui, ir_active: bool) {
 }
 
 /// Plain-English note shown for dark-room presence and beam-dimming camera jobs.
-#[allow(dead_code)] // Ready for camera job / sees.rs wiring (outside this slot's file ownership).
 pub fn night_vision_dark_job_hint(ui: &mut egui::Ui, ir_active: bool) {
     if !ir_active {
         return;
     }
     ui.label(RichText::new(NIGHT_VISION_DARK_JOB_HINT).weak().small());
+}
+
+/// Selector for a camera slot's Night vision detection mode (`Find out by itself`, `On`, `Off`).
+pub fn night_vision_selector(
+    ui: &mut egui::Ui,
+    editor: &mut crate::editor::Editor,
+    slot: &lumap_core::project::CameraSlot,
+) {
+    use lumap_core::project::NightVisionMode;
+    let mut mode = slot.night_vision;
+    let key = slot.hub_key();
+    let sid = slot.id.clone();
+    ui.horizontal_wrapped(|ui| {
+        let combo = egui::ComboBox::from_id_salt(("lumap-camera-night-vision", &slot.id))
+            .selected_text(mode.label())
+            .show_ui(ui, |ui| {
+                for choice in NightVisionMode::ALL {
+                    ui.selectable_value(&mut mode, choice, choice.label());
+                }
+            });
+        let name = format!("Night vision for {}", slot.id);
+        combo
+            .response
+            .widget_info(move || egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
+        ui.label("Night vision").on_hover_text(NIGHT_VISION_HOVER);
+        let active = match mode {
+            NightVisionMode::On => true,
+            NightVisionMode::Off => false,
+            NightVisionMode::Auto => lumap_sources::camera_hub::health::ir_night_vision(&key),
+        };
+        night_vision_pill(ui, active);
+    });
+    if mode != slot.night_vision {
+        match mode {
+            NightVisionMode::On => {
+                lumap_sources::camera_hub::health::set_ir_night_vision(&key, true)
+            }
+            NightVisionMode::Off => {
+                lumap_sources::camera_hub::health::set_ir_night_vision(&key, false)
+            }
+            NightVisionMode::Auto => {
+                lumap_sources::camera_hub::health::clear_ir_night_vision(&key)
+            }
+        }
+        editor.edit(move |p| {
+            if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
+                v.night_vision = mode;
+            }
+        });
+    }
 }
 
 /// Under a camera in trouble: what it means, and the button that opens it again where that

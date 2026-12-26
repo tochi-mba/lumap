@@ -59,21 +59,42 @@ struct ShiftSurfaces {
     after: Vec<(String, WarpKind)>,
 }
 
-impl Command<Project> for ShiftSurfaces {
-    fn apply(&self, p: &mut Project) {
-        for (id, warp) in &self.after {
+impl ShiftSurfaces {
+    fn apply_warps(p: &mut Project, warps: &[(String, WarpKind)]) {
+        let moved: std::collections::HashSet<&str> =
+            warps.iter().map(|(id, _)| id.as_str()).collect();
+        let before: Vec<(&str, Vec<Vec2>)> = warps
+            .iter()
+            .filter_map(|(id, _)| {
+                let s = p.surface(id)?;
+                let outline = crate::scan::map_room::cutouts::visible_outline(s)?;
+                Some((id.as_str(), outline))
+            })
+            .collect();
+        for (id, warp) in warps {
             if let Some(s) = p.surface_mut(id) {
                 s.warp.clone_from(warp);
+            }
+        }
+        for (id, old) in before {
+            let parent_moved = p
+                .all_cut_by()
+                .iter()
+                .any(|(pid, es)| moved.contains(pid.as_str()) && es.iter().any(|e| e.child == id));
+            if !parent_moved {
+                crate::scan::map_room::cutouts::sync_parent_cutouts(p, id, &old);
             }
         }
     }
+}
+
+impl Command<Project> for ShiftSurfaces {
+    fn apply(&self, p: &mut Project) {
+        Self::apply_warps(p, &self.after);
+    }
 
     fn revert(&self, p: &mut Project) {
-        for (id, warp) in &self.before {
-            if let Some(s) = p.surface_mut(id) {
-                s.warp.clone_from(warp);
-            }
-        }
+        Self::apply_warps(p, &self.before);
     }
 
     fn coalesce_key(&self) -> Option<String> {

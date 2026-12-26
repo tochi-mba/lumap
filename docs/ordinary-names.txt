@@ -467,7 +467,6 @@ Controller shaken
 Controller stick / buttons
 Controllers and roles
 Controllers may vibrate
-Convert to Quad
 Cool Daylight
 Cool mist
 Copied the rule's trace line
@@ -1729,7 +1728,6 @@ Saved in password store
 Saved spot
 Scale
 Scan a projector first
-Scan again
 Scan once more
 Scan anyway
 Scan carefully (slower, for daylight)
@@ -2797,6 +2795,7 @@ Sunlit window
 A second camera
 A tile's menu
 After a new scan
+Collapsed decode
 Edges lumap is less sure of
 Export & Import
 From the command line
@@ -2839,3 +2838,87 @@ Put content on new surface
 Toggle movement wakes at night
 Turn hand signs on or off
 Why? Opens: The go-live check
+
+# Plain widget group headers (Split 1)
+Clocks
+Photos
+This computer
+Time & dates
+Words & lists
+
+# Troubleshooting headings linked by Why?
+A picture or film does not show
+A projector was bumped
+A show will not open at start-up
+A video will not play
+An update will not install
+Media moved
+No sound
+Nothing on the wall
+The scan fails in daylight
+The show stutters
+
+# Meet your companion wizard plain labels
+A model on this computer
+Back to drawn face
+Byte
+Calm floating light
+Change the room's light
+Choose sprite sheet image
+Evening bedtime schedule
+For developers
+Friendly wall pal
+How chatty
+How it behaves
+Its brain
+Its looks
+Make things
+My own AI
+Name it answers to
+No brain yet (offline only)
+Old-school screen buddy
+Pick a friend
+Pip
+Say hello
+Separate layers
+Set bedtime
+Set quiet hours
+Simple ring and dot
+Speak to guests
+Talk to me
+Use own picture
+What may it do
+
+# Surface shape and cut-out controls
+Already this size
+Let me move it myself
+Remake it true
+Remove this cut
+Show me
+
+# Plain scan, room, camera, and co-pilot labels (0.16)
+Almost the whole picture
+Bright room floor
+Bring it
+Bring room scene
+Change things
+Closing the microphone...
+Connected
+Delete kept photos
+Dimming on people: on
+Fable 5.2
+Haiku 5.5
+Leave this show as it is
+Model
+More found (N)
+Opus 5.6 (Recommended)
+Play it on the wall now
+Put it on another thing
+Rename room
+Room name
+Show the photo
+Somebody at the controls
+Sonnet 5.6
+Too slanted
+Too small to light
+Updating the list...

@@ -133,7 +133,7 @@ fn eye(
             return Some((lid.map(|c| c * crease), alpha * on));
         }
         let ball = 1.0 - 0.3 * d * d * d;
-        let mut rgb = [ball, ball, ball * 0.97];
+        let mut rgb = super::cap_white_tint([ball, ball, ball * 0.97], super::MONSTER_EYE_MAX);
         let (x, y) = (u - look[0], v - look[1]);
         let e = x.hypot(y);
         let step = |edge: f32| ((edge - e) / soft + 0.5).clamp(0.0, 1.0);
@@ -150,7 +150,10 @@ fn eye(
         // A window in it.
         let shine = hump((x + 0.2).hypot(y + 0.22) / 0.19).min(0.5) * 2.0;
         let shine = shine.max(0.7 * hump((x - 0.17).hypot(y - 0.18) / 0.12));
-        Some((rgb.map(|c| c + (1.0 - c) * shine), alpha * on))
+        Some((
+            super::cap_white_tint(rgb.map(|c| c + (1.0 - c) * shine), super::MONSTER_EYE_MAX),
+            alpha * on,
+        ))
     });
 }
 
@@ -207,7 +210,8 @@ fn mouth(
             let short = 0.7 * bite * tooth(u, teeth) * k.max(0.0).sqrt() * open.sqrt();
             let bit = ((up + long - v).max(v - (low - short)) / soft + 0.5).clamp(0.0, 1.0);
             let white = 0.93 - 0.12 * u * u;
-            rgb = std::array::from_fn(|c| rgb[c] + (white - rgb[c]) * bit);
+            let tooth_rgb = super::cap_white_tint([white, white, white], super::MONSTER_EYE_MAX);
+            rgb = std::array::from_fn(|c| rgb[c] + (tooth_rgb[c] - rgb[c]) * bit);
             Some((rgb, alpha * inside))
         },
     );
@@ -272,16 +276,28 @@ pub(super) fn horns(out: &mut Rgba, f: &Face, alpha: f32, least: &impl Fn(u32, u
                 let ridge = 0.8 + 0.2 * (s * 26.0).sin();
                 let rgb = std::array::from_fn(|c| (base[c] + (tip[c] - base[c]) * s) * ridge);
                 let rgb = super::lifted(rgb, floor);
-                light::tint(rgb, alpha * on, 0.35 * hump((d / half) as f32))
+                let cap = super::MONSTER_EYE_MAX.max(floor);
+                let shine = 0.35 * hump((d / half) as f32);
+                let lit_rgb = super::cap_white_tint(
+                    rgb.map(|c| c + (super::MONSTER_EYE_MAX - c).max(0.0) * shine),
+                    cap,
+                );
+                light::tint(lit_rgb, alpha * on, 0.0)
             });
         }
         if kind == 1 {
             let ball = f64::from(0.13 * r).max(1.5);
-            let tip = super::lifted(tip, floor);
+            let cap = super::MONSTER_EYE_MAX.max(floor);
+            let tip = super::cap_white_tint(super::lifted(tip, floor), cap);
             light::radial(out, at(1.0), ball * 2.2, |d, _| {
                 let halo = 0.5 * light::glow(d, ball * 1.1);
                 let on = light::disc(d, ball);
-                light::tint(tip, alpha * on.max(halo), 0.6 * hump((d / ball) as f32))
+                let shine = 0.6 * hump((d / ball) as f32);
+                let lit_rgb = super::cap_white_tint(
+                    tip.map(|c| c + (super::MONSTER_EYE_MAX - c).max(0.0) * shine),
+                    cap,
+                );
+                light::tint(lit_rgb, alpha * on.max(halo), 0.0)
             });
         }
     }

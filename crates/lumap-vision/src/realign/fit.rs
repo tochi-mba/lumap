@@ -95,7 +95,7 @@ impl CameraMove {
         if self.measured {
             "Something big in the room may have moved or be in the way (a cabinet, a door, a \
              person), or the room is too dim or plain to check, so lumap cannot tell how far the \
-             projector moved. Step out of the picture and check again, or scan again."
+             projector moved. Nothing was changed. Scan again."
                 .into()
         } else {
             "The room has too little texture for the camera's own position to be checked, so a \
@@ -327,10 +327,13 @@ fn fit_a_moved_projector(
                 .into(),
         };
     }
-    // A room that hardly looks like the scan any more, and dots that show that the projector
-    // stayed: a thing no surface is mapped on moved, and the fit took in some of its dots. A
-    // bumped projector in a dim or plain room scores as low, but leaves no such dots.
-    if cam.score < CAMERA_TRUST && still_projector(pairs, corr, settings).is_some() {
+    // Dots that show that the projector stayed (spread over the picture, with no single
+    // plausible move explaining the rest): a thing no surface is mapped on moved, and the fit
+    // took in some of its dots. Reading this at any correlation also catches a small cabinet
+    // whose room still correlates strongly with the scan (for example 0.93) and whose camera
+    // measure stayed under a camera pixel. A bumped projector leaves no such still dots, and a
+    // one-corner keystone shift is already allowed by `one_move_explains`.
+    if still_projector(pairs, corr, settings).is_some() {
         return RealignVerdict::ScanAgain {
             reason: cam.why_not_trusted(),
         };
@@ -758,6 +761,28 @@ mod tests {
             panic!("expected scan again, got {v:?}");
         };
         assert!(reason.contains("Something big in the room"), "{reason}");
+        assert!(reason.contains("Nothing was changed."), "{reason}");
+        assert!(reason.contains("Scan again."), "{reason}");
+    }
+
+    #[test]
+    fn a_pulled_cabinet_nobody_mapped_is_refused_even_at_high_correlation() {
+        let pairs: Vec<(Vec2, Vec2)> = UNMAPPED_CABINET
+            .iter()
+            .map(|&(x, y, dx, dy)| (Vec2::new(x - dx, y - dy), Vec2::new(x, y)))
+            .collect();
+        // A small cabinet whose room still correlates at 0.93 with the camera measure under a
+        // pixel: reading `still_projector` at any correlation refuses it with no repair.
+        let cam = CameraMove::from_measure(
+            (Homography::identity(), 0.93, 0.5),
+            &RealignSettings::default(),
+        );
+        let v = verdict(&pairs, &[None; 21], cam);
+        let RealignVerdict::ScanAgain { reason } = &v else {
+            panic!("expected scan again, got {v:?}");
+        };
+        assert!(reason.contains("Nothing was changed."), "{reason}");
+        assert!(reason.contains("Scan again."), "{reason}");
     }
 
     #[test]

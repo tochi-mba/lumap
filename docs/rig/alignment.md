@@ -70,9 +70,12 @@ What lumap does goes by what moved:
 
 - **The projector**, a little: moves all its surfaces along, curves too.
 - **The camera**: leaves the surfaces, and moves the scan to where the camera is now.
-- **One object**: changes nothing, and names the surface to fit again. lumap checks that a thing that moved is not
-  taken for a bumped projector. It can still be misled, most of all by something that fills a quarter of the picture
-  or more: after moving that, scan again. If a repair looks wrong, **Undo** takes it back.
+- **One object**: changes nothing, and names what moved and where it is (for example,
+  *"The cabinet on the left has moved; the projector has not. Nothing needs putting back."*).
+  lumap checks that a thing that moved is not taken for a bumped projector, even when the room
+  still correlates strongly with the scan, and rejects a candidate camera move when unchanged
+  wall tiles still match the scan where they were. If a repair looks wrong, **Undo** takes it
+  back.
 - **Nothing**, or less than one camera pixel: changes nothing.
 
 **If it goes wrong:**
@@ -84,7 +87,7 @@ What lumap does goes by what moved:
   never by itself, and not under **Blackout** or in show mode.
 - While something else has the wall, *Re-align* says what, and does nothing later. Press it again when the wall is
   free.
-- **Put it back** does not start: the status line says what it waits for.
+- **Put it back** does not start: the status line says what it waits for. In a live show run by hand, press **Stop all** first so the room is given back.
 - The message ends *Save to keep it.*: your show had other changes. Save it.
 
 <details>
@@ -98,8 +101,10 @@ When the dots, with the camera's own move taken out, sit within a camera pixel o
 moved and is left alone.
 
 The photos cannot tell when half the dots are unread, when somebody stands in most of the picture, when a fit is not clearly
-better than what is there, when something big moved or stands in the picture, when the room is so dim or plain that the camera's own move cannot be told, and when the projector
-moved further or more slanted than a knock gives. Then nothing changes.
+better than what is there, when something big moved or stands in the picture (in which case lumap says nothing was changed and
+to scan again), when the room is so dim or plain that the camera's own move cannot be told, and when the projector
+moved further or more slanted than a knock gives. Then nothing changes. The log and `/lab/projector_check` also record the
+measured camera shift and ECC correlation score for troubleshooting.
 
 It never runs under a blackout, because the dots are light, and nothing else lights the wall meanwhile.
 
@@ -117,13 +122,13 @@ lumap then lights the whole wall white and then black for a few seconds, one sca
 looks. It puts a slip of up to 20 pixels right by itself, and a message says so. When it waits is in
 [If the projector is knocked](../ambient/room-switch.md#if-the-projector-is-knocked).
 
-After a bigger move a bar asks what to do:
+After a bigger move lumap hides the visible ambient pieces on that projector (leaving pieces you hid by hand alone) and a bar asks what to do:
 
 | Press | When | What happens |
 | --- | --- | --- |
-| **Put it back** | The projector was knocked | Two photos, and every picture is back where it belongs |
-| **Choose new places** | The projector stays in its new place, and pieces no longer land on their own part of the wall | You see a new place for each piece on the sheet **Redesign ambient layout**, and nothing moves yet |
-| **Leave it where it is** | You like it as it is | Nothing moves, and the bar goes |
+| **Put it back** | The projector was knocked | Two photos, every picture is back where it belongs, and the pieces the bar hid come back |
+| **Choose new places** | The projector stays in its new place, and pieces no longer land on their own part of the wall | You see a new place for each visible piece on the sheet **Redesign ambient layout**, and nothing moves yet; **Apply redesign** brings back the pieces the bar hid |
+| **Leave it where it is** | You like it as it is | No surface moves, the pieces the bar hid come back, and the bar goes |
 
 On the sheet, **Apply redesign** takes the new places and **Cancel** goes back to the bar. **Hand to lab** changes nothing on the wall. It
 closes the sheet, and the status line says how far the projector moved. It is meant for somebody who drives lumap with a program,

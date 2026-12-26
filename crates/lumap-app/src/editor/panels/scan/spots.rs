@@ -147,6 +147,20 @@ impl Pointing {
     }
 }
 
+/// Whole-scan trouble kinds shown at the top of the scan card rather than as spot markers.
+const WHOLE_SCAN_KINDS: [&str; 5] = [
+    "frozen",
+    "exposure_swing",
+    "ambient_floor",
+    "collapsed_decode",
+    "brightness_unstable",
+];
+
+/// True when `kind` represents a localised trouble area (not a whole-scan warning).
+pub(super) fn is_spot_trouble(kind: &str) -> bool {
+    !WHOLE_SCAN_KINDS.contains(&kind)
+}
+
 /// How many trouble areas there are of each sort, in listing order, leaving out sorts with none.
 pub(super) fn tally(scan: &ScanData) -> Vec<(Sort, usize)> {
     Sort::ALL
@@ -156,7 +170,7 @@ pub(super) fn tally(scan: &ScanData) -> Vec<(Sort, usize)> {
                 .stats
                 .troubles
                 .iter()
-                .filter(|t| Sort::of(&t.kind) == sort)
+                .filter(|t| is_spot_trouble(&t.kind) && Sort::of(&t.kind) == sort)
                 .count();
             (n > 0).then_some((sort, n))
         })
@@ -184,7 +198,7 @@ pub(super) fn found_rows(
     menu: &mut dyn FnMut(&mut egui::Ui),
 ) -> Did {
     let mut did = Did::default();
-    for (i, place) in places.iter().enumerate() {
+    for (i, place) in places.iter().take(super::mapped::MAX_CHOSEN).enumerate() {
         if pointing.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
             if let Some(name) = rename_field(ui, i, pointing) {
                 did.renamed = Some((i, name));
@@ -296,7 +310,7 @@ pub(super) fn trouble_rows(
             }
             let mut number = 0;
             for (i, trouble) in scan.stats.troubles.iter().enumerate() {
-                if Sort::of(&trouble.kind) != sort {
+                if !is_spot_trouble(&trouble.kind) || Sort::of(&trouble.kind) != sort {
                     continue;
                 }
                 number += 1;
@@ -367,6 +381,9 @@ pub(super) fn paint_troubles(
 ) {
     let mut numbers = [0usize; 3];
     for (i, trouble) in scan.stats.troubles.iter().enumerate() {
+        if !is_spot_trouble(&trouble.kind) {
+            continue;
+        }
         let sort = Sort::of(&trouble.kind);
         let slot = Sort::ALL.iter().position(|s| *s == sort).unwrap_or(0);
         numbers[slot] += 1;

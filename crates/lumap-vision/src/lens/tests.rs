@@ -284,7 +284,7 @@ fn a_bend_that_explains_nothing_is_refused() {
             (c, Vec2::new(c.x * 2.0, c.y * 2.0))
         })
         .collect();
-    let own = own_error(&pairs, &[1.0; 100]);
+    let own = flat::own_error(&pairs, &[1.0; 100]);
     assert!((own - 0.5).abs() < 1e-9, "{own}");
 
     // A wall that is waves all over, up to 60 projector pixels deep: whatever is fitted to it,
@@ -295,7 +295,7 @@ fn a_bend_that_explains_nothing_is_refused() {
             c.y * 2.0 + 60.0 * (c.x / 31.0).sin(),
         ))
     });
-    if let Some((fit, _)) = fit_flat_wall_inner(&waves) {
+    if let Some((fit, _)) = fit_flat_wall_inner(&waves, None) {
         assert!(fit.lens.is_identity() || fit.rms_after <= 1.5, "{fit:?}");
     }
 }

@@ -105,7 +105,7 @@ impl Handed {
             .filter_map(|entry| entry.ok().map(|e| e.path()))
             .filter(|p| !p.is_dir() && source_kind_for(p).is_some())
             .collect();
-        inside.sort();
+        inside.sort_by(|a, b| lumap_sources::sequence::numbered_order(a, b));
         if inside.is_empty() {
             let why = "is a folder with no pictures or films in it.";
             self.refused.push((name(dir), why.into()));

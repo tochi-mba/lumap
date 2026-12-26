@@ -379,3 +379,84 @@ fn a_thing_adds_one_line_to_the_page_and_to_the_index() {
     let (two, three) = (lines(2), lines(3));
     assert_eq!([two[0] + 1, two[1] + 1], three);
 }
+
+#[test]
+fn hidden_direction_and_zero_width_marks_are_refused_in_every_text_key() {
+    let marks: [char; 12] = [
+        '\u{061C}', '\u{200B}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}', '\u{202C}',
+        '\u{202D}', '\u{202E}', '\u{2060}', '\u{2066}', '\u{FEFF}',
+    ];
+    let all_marks: Vec<char> = marks
+        .into_iter()
+        .chain(['\u{2067}', '\u{2068}', '\u{2069}'])
+        .collect();
+    let base = || lanterns() + "words = [\"glow\"]\n";
+    let fields: [(&str, &str, &str); 10] = [
+        ("name", "Paper <lanterns>", "name"),
+        (
+            "line",
+            "Lanterns drift up the wall & gather round a lamp.",
+            "line",
+        ),
+        (
+            "about",
+            "Paper lanterns rise slowly. They like the light.",
+            "about",
+        ),
+        ("alt", "Paper lanterns over a dark wall", "alt"),
+        ("made_by", "lumap", "made_by"),
+        ("words", "glow", "words"),
+        ("does", "Gathers round a lamp", "does"),
+        ("settings", "Colour", "settings"),
+        (
+            "without.lamps",
+            "They drift by themselves.",
+            "without.lamps",
+        ),
+        ("changed", "They rise more slowly.", "changed"),
+    ];
+    for (idx, &mark) in all_marks.iter().enumerate() {
+        let code = format!("U+{:04X}", mark as u32);
+        for (label, needle, key) in fields {
+            let repo = Repo::new(&format!("bidi-{idx}-{label}"));
+            let words = base().replacen(needle, &format!("{needle}{mark}"), 1);
+            repo.thing("lanterns", &words, "lanterns.toml", b"lamp");
+            let wrong = repo.wrong();
+            let want = format!("{key} holds a hidden character, {code}; take it out");
+            assert!(wrong.contains(&want), "missing `{want}` in {wrong}");
+        }
+        // Taken-down form checks both `name` and `why`.
+        for (label, text) in [
+            (
+                "removed-name",
+                format!("name = \"Old{mark}\"\nremoved = \"2026-12-22\"\nwhy = \"Done\"\n"),
+            ),
+            (
+                "removed-why",
+                format!("name = \"Old\"\nremoved = \"2026-12-22\"\nwhy = \"Done{mark}\"\n"),
+            ),
+        ] {
+            let key = if label == "removed-name" {
+                "name"
+            } else {
+                "why"
+            };
+            let repo = Repo::new(&format!("bidi-{idx}-{label}"));
+            repo.write("shelf/old/thing.toml", text.as_bytes());
+            let wrong = repo.wrong();
+            let want = format!("{key} holds a hidden character, {code}; take it out");
+            assert!(wrong.contains(&want), "missing `{want}` in {wrong}");
+        }
+    }
+    // Arabic, Hebrew, Hindi (with ZWNJ U+200C), and joined emoji (with ZWJ U+200D) pass.
+    let repo = Repo::new("bidi-valid-scripts");
+    let valid = lanterns()
+        .replace("Paper <lanterns>", "فوانيس ورقية")
+        .replace("lumap", "פנסי נייר")
+        .replace(
+            "Paper lanterns rise slowly. They like the light.",
+            "कागज\u{200C}लालटेन धीरे उठते हैं \u{200D}👨\u{200D}👩\u{200D}👧",
+        );
+    repo.thing("lanterns", &valid, "lanterns.toml", b"lamp");
+    build(&repo.0).unwrap();
+}

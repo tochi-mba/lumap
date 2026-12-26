@@ -69,34 +69,7 @@ impl Editor {
                 *ray = None;
             }
         }
-        if (self.project.blackout
-            || !self.project.companion.enabled
-            || !self.project.companion.speak_audio
-            || self.companion_voice_silenced(now_secs))
-            && self.companion.voice.is_speaking()
-        {
-            self.companion.voice.stop();
-        }
-        let voice_hidden = !self.project.companion.enabled
-            || with_manners(
-                self.session_id,
-                lumap_core::companion::manners::CompanionManners::is_hidden,
-            );
-        let voice_out = self.companion_projector();
-        let voice_x =
-            self.room_x_for_output_x(voice_out.as_deref(), f64::from(self.companion.position[0]));
-        let (v_place, v_lp) = lumap_sources::voice::companion_voice_place(
-            voice_x,
-            0.0,
-            voice_hidden,
-            self.project.companion.spatial_voice,
-        );
-        self.companion.voice.set_place(v_place, v_lp);
-        self.companion.voice_tick = self.companion.voice.tick();
-        self.say_lost_voice();
-        let duck = self.companion.voice.ducking();
-        self.jukebox.set_voice_duck(duck);
-        self.ambient_sound.set_voice_duck(duck);
+        self.tick_companion_voice(now_secs);
         if !self.project.companion.enabled {
             self.companion.last_tick = Some(now_inst);
             return;
@@ -474,6 +447,42 @@ impl Editor {
             self.companion.mood = fx.mood;
         }
         self.companion.turn_effects = fx;
+        self.tick_companion_idle_sleep(now_inst, now_secs, spoken_to);
+    }
+
+    fn tick_companion_voice(&mut self, now_secs: f64) {
+        if (self.project.blackout
+            || !self.project.companion.enabled
+            || !self.project.companion.speak_audio
+            || self.companion_voice_silenced(now_secs))
+            && self.companion.voice.is_speaking()
+        {
+            self.companion.voice.stop();
+        }
+        let voice_hidden = !self.project.companion.enabled
+            || self.project.companion.hidden_until_called
+            || with_manners(
+                self.session_id,
+                lumap_core::companion::manners::CompanionManners::is_hidden,
+            );
+        let voice_out = self.companion_projector();
+        let voice_x =
+            self.room_x_for_output_x(voice_out.as_deref(), f64::from(self.companion.position[0]));
+        let (v_place, v_lp) = lumap_sources::voice::companion_voice_place(
+            voice_x,
+            0.0,
+            voice_hidden,
+            self.project.companion.spatial_voice,
+        );
+        self.companion.voice.set_place(v_place, v_lp);
+        self.companion.voice_tick = self.companion.voice.tick();
+        self.say_lost_voice();
+        let duck = self.companion.voice.ducking();
+        self.jukebox.set_voice_duck(duck);
+        self.ambient_sound.set_voice_duck(duck);
+    }
+
+    fn tick_companion_idle_sleep(&mut self, now_inst: Instant, now_secs: f64, spoken_to: bool) {
         if !spoken_to
             && self.companion.speech.is_none()
             && matches!(self.companion.turn.turn, CompanionTurn::Idle)
@@ -565,20 +574,7 @@ impl Editor {
         let fx = &self.companion.turn_effects;
         let life_look = self.life_render_look();
         let (active_page, page_index, page_count) = self.companion_active_bubble(now_secs);
-        let out_id = self.companion_projector();
-        let proj_size = out_id
-            .as_deref()
-            .and_then(|id| self.project.output(id))
-            .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
-        let blur_px = self.companion_blur_at(self.companion.position);
-        let separate_bubble = out_id
-            .as_deref()
-            .is_some_and(|id| self.companion_bubble_rect(id).is_some());
-        let suppress_bubble = !separate_bubble
-            && cfg.stay_on_mapped_surfaces
-            && out_id
-                .as_deref()
-                .is_some_and(|id| !self.companion_surface_rects(id).is_empty());
+        let (proj_size, blur_px, separate_bubble, suppress_bubble) = self.companion_bubble_layout();
         let mut accent = cfg.accent;
         if self.companion.face_dimmed {
             accent[0] *= 0.25;
@@ -586,7 +582,11 @@ impl Editor {
             accent[2] *= 0.25;
         }
         let (hushed, hidden, nodding) = with_manners(self.session_id, |m| {
-            (m.is_hushed(now_secs), m.is_hidden(), m.is_nodding(now_secs))
+            (
+                m.is_hushed(now_secs),
+                m.is_hidden() || self.project.companion.hidden_until_called,
+                m.is_nodding(now_secs),
+            )
         });
         let keep_private = self.keep_personal_on_phone();
         let focus_active = self.is_focus_active();
@@ -652,6 +652,24 @@ impl Editor {
         if *guard != next {
             *guard = next;
         }
+    }
+
+    fn companion_bubble_layout(&self) -> ((u32, u32), f32, bool, bool) {
+        let out_id = self.companion_projector();
+        let proj_size = out_id
+            .as_deref()
+            .and_then(|id| self.project.output(id))
+            .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
+        let blur_px = self.companion_blur_at(self.companion.position);
+        let separate_bubble = out_id
+            .as_deref()
+            .is_some_and(|id| self.companion_bubble_rect(id).is_some());
+        let suppress_bubble = !separate_bubble
+            && self.project.companion.stay_on_mapped_surfaces
+            && out_id
+                .as_deref()
+                .is_some_and(|id| !self.companion_surface_rects(id).is_empty());
+        (proj_size, blur_px, separate_bubble, suppress_bubble)
     }
 
     /// Standardized `lumap.companion.v1` state JSON for `/api/companion` and `/lab/state`.
@@ -729,7 +747,7 @@ impl Editor {
                 "talk_policy": m.talk_policy.slug(),
                 "hushed": m.is_hushed(self.companion.turn_clock),
                 "quiet_until": m.quiet_until_label(self.companion.turn_clock),
-                "hidden": m.is_hidden(),
+                "hidden": m.is_hidden() || self.project.companion.hidden_until_called,
                 "focus_active": self.is_focus_active(),
             })),
             "turns": self.companion.tell.recent_turns(4),
@@ -789,6 +807,7 @@ impl Editor {
             || self.is_silent(lumap_core::quiet::RoomKind::Voice)
             || self.companion.tell.is_quiet()
             || self.companion.tell.focus_mode
+            || self.project.companion.hidden_until_called
             || with_manners(self.session_id, |m| {
                 m.is_hushed(now_secs) || m.is_hidden() || m.talk_policy == TalkPolicy::NeverSpeaks
             })

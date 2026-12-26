@@ -259,6 +259,9 @@ pub struct VideoSource {
     retired: Vec<Arc<Frame>>,
     /// Set when the decoder could not be (re)started; shown to the user.
     pub error: Option<String>,
+    /// Set when the film ended cleanly well before its probed length; shown to the user while
+    /// the wall keeps its last picture or loops as set.
+    cut_short: Option<String>,
     /// Non-fatal note for the user (e.g. HDR film when the ffmpeg build lacks tone-mapping).
     warning: Option<String>,
     /// When a film that stopped is tried again.
@@ -291,6 +294,7 @@ impl VideoSource {
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
             error: None,
+            cut_short: None,
             warning,
             retry: Retry::default(),
             began: 0.0,
@@ -322,6 +326,7 @@ impl VideoSource {
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
             error: None,
+            cut_short: None,
             warning: None,
             retry: Retry::default(),
             began: 0.0,
@@ -356,6 +361,7 @@ impl VideoSource {
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
             error: None,
+            cut_short: None,
             warning: None,
             retry: Retry::default(),
             began: 0.0,
@@ -663,7 +669,7 @@ impl FrameSource for VideoSource {
     fn buffer_error(&self) -> Option<&str> {
         match &self.probe {
             ProbeState::Failed(msg) => Some(msg.as_str()),
-            _ => self.error.as_deref(),
+            _ => self.error.as_deref().or(self.cut_short.as_deref()),
         }
     }
 

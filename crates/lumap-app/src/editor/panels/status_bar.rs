@@ -51,10 +51,12 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
         cpu,
     } = *ctx;
     let vp_w = ui.ctx().content_rect().width();
+    let show_mode = editor.show_mode;
+    let outputs_open = !editor.open_outputs.is_empty();
     egui::Panel::bottom("lumap-status").show(ui, |ui| {
         ui.horizontal(|ui| {
             update_banner(ui, banner, actions);
-            camera_moved(ui, moved, actions);
+            camera_moved(ui, moved, show_mode, outputs_open, actions);
             if editor.power.eco_active || editor.power.pad_low {
                 let pill_label = if editor.power.pad_low && !editor.power.eco_active {
                     "Pad low"
@@ -106,14 +108,21 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         .family(crate::theme::strong_family()),
                 )
                 .on_hover_text(said);
+                super::dialogs::help_topics::why_link_button(
+                    ui,
+                    "No graphics card",
+                    show_mode,
+                    outputs_open,
+                );
                 ui.separator();
             }
             if let Some(msg) = pace.busy_message() {
                 ui.label(
-                    RichText::new(msg)
+                    RichText::new(&msg)
                         .color(crate::theme::DANGER_FG)
                         .family(crate::theme::strong_family()),
                 );
+                super::dialogs::help_topics::why_link_button(ui, &msg, show_mode, outputs_open);
                 ui.separator();
             }
             slow_look_notice(ui, editor);
@@ -129,12 +138,30 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         .color(crate::theme::WARNING),
                 )
                 .on_hover_text(tip);
+                super::dialogs::help_topics::why_link_button(
+                    ui,
+                    "video behind",
+                    show_mode,
+                    outputs_open,
+                );
                 ui.separator();
             }
             if crate::editor::trouble_marks::status(ui, editor) {
+                super::dialogs::help_topics::why_link_button(
+                    ui,
+                    "no picture",
+                    show_mode,
+                    outputs_open,
+                );
                 ui.separator();
             }
             if crate::editor::panels::show_mode::osc_refused_ui::status(ui, editor) {
+                super::dialogs::help_topics::why_link_button(
+                    ui,
+                    "osc message refused",
+                    show_mode,
+                    outputs_open,
+                );
                 ui.separator();
             }
             if crate::editor::shortcuts::live_keys::is_live_sound_muted(ui.ctx()) {
@@ -147,6 +174,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
             }
             if let Some(mark) = editor.autosave_status_mark() {
                 ui.label(RichText::new(mark).color(crate::theme::WARNING).small());
+                super::dialogs::help_topics::why_link_button(ui, mark, show_mode, outputs_open);
                 ui.separator();
             }
             let selected = editor.selected_surfaces();
@@ -381,11 +409,23 @@ fn slow_look_notice(ui: &mut egui::Ui, editor: &Editor) {
             d.insert_temp(egui::Id::unique("lumap.lighter_source"), id.clone());
         });
     }
+    super::dialogs::help_topics::why_link_button(
+        ui,
+        "is slow here",
+        editor.show_mode,
+        !editor.open_outputs.is_empty(),
+    );
     ui.separator();
 }
 
 /// "Camera moved N px since the scan", with safe recovery choices. Quiet when it has not.
-fn camera_moved(ui: &mut egui::Ui, moved: &crate::editor::moved::Watch, actions: &mut Actions) {
+fn camera_moved(
+    ui: &mut egui::Ui,
+    moved: &crate::editor::moved::Watch,
+    show_mode: bool,
+    outputs_open: bool,
+    actions: &mut Actions,
+) {
     let Some(text) = moved.notice() else {
         return;
     };
@@ -399,23 +439,23 @@ fn camera_moved(ui: &mut egui::Ui, moved: &crate::editor::moved::Watch, actions:
         ui.separator();
         return;
     }
-    if let Some((dx, dy)) = moved.can_realign() {
-        if ui
-            .button("Re-align")
-            .on_hover_text("Move the scans to where the camera stands now: nothing is projected")
-            .clicked()
-        {
-            actions.follow_camera = Some((dx, dy));
-        }
-    }
     if (moved.moved.is_some() || moved.can_realign().is_some())
-        && ui
-            .button("Scan the room again")
+        && crate::theme::primary_button(ui, "Scan the room again")
             .on_hover_text("Scan the room again with the camera where it is")
             .clicked()
     {
         actions.scan = Some((crate::editor::scan::Kind::Full, None));
     }
+    if let Some((dx, dy)) = moved.can_realign() {
+        if ui
+            .button("Re-align")
+            .on_hover_text("Only if the camera was nudged a little and nothing else moved.")
+            .clicked()
+        {
+            actions.follow_camera = Some((dx, dy));
+        }
+    }
+    super::dialogs::help_topics::why_link_button(ui, &text, show_mode, outputs_open);
     ui.separator();
 }
 
