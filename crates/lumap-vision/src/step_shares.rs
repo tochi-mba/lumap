@@ -514,7 +514,7 @@ pub fn place_step_window(
 
     let shadow_thresh = config.shadow_swing_frac * input.albedo_front.min(input.albedo_back);
     if let Some((s, e)) = find_shadow_span(input.pixels, shadow_thresh) {
-        let mid = (s + e) / 2;
+        let mid = usize::midpoint(s, e);
         let left = &input.pixels[..mid.max(s + 1).min(input.pixels.len() - 1)];
         let right = &input.pixels[mid.min(e - 1).max(1)..];
         let (front_slice, back_slice) = if input.front_is_low {

@@ -477,6 +477,10 @@ impl BringToLife {
     ///
     /// Strictly clips all drawing to the wall side of the active hiding edge so zero lit pixels
     /// ever land on the furniture side.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "This pass shares intermediate image data."
+    )]
     pub fn render(&mut self, dt: f32, frame: &mut Rgba) {
         let (w, h) = (frame.width, frame.height);
         let expected = w as usize * h as usize * 4;

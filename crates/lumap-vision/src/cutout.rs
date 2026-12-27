@@ -311,6 +311,10 @@ fn rounded_card_mask(width: u32, height: u32, radius_share: f64) -> SubjectMask 
 ///
 /// Returns `(cropped_image, cropped_mask, [x, y, w, h])` with normalized crop coordinates.
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "This pass shares intermediate image data."
+)]
 pub fn trim_and_feather_alpha(
     image: &Rgba,
     mask: &SubjectMask,

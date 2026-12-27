@@ -140,6 +140,10 @@ fn median_of(mut vals: Vec<f64>) -> f64 {
 }
 
 /// Votes for candidate lines of a single polarity.
+#[allow(
+    clippy::too_many_lines,
+    reason = "This pass shares intermediate image data."
+)]
 fn vote_polarity(sampled: &SampledSide, lighter: bool, reach: f64) -> Vec<VotedCandidate> {
     let indices: Vec<usize> = sampled
         .peaks

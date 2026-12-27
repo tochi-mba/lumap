@@ -321,7 +321,7 @@ fn score_shadows_glare_border(ev: &EdgeEvidence, s: &mut [f64; 7]) {
     }
 
     if let Some(dist) = ev.projector_border_dist_px.filter(|v| v.is_finite()) {
-        if dist >= 0.0 && dist <= PICTURE_BORDER_PX {
+        if (0.0..=PICTURE_BORDER_PX).contains(&dist) {
             s[6] += 8.0;
         }
     }

@@ -375,12 +375,11 @@ pub fn compose_preview_frame(
         .is_some_and(|p| p.width == w && p.height == h && p.is_consistent() && w > 0 && h > 0);
     let fallback;
     let base = if has_photo {
-        match room_photo {
-            Some(p) => p,
-            None => {
-                fallback = render_archetype_room(config.fallback_archetype, w, h);
-                &fallback
-            }
+        if let Some(p) = room_photo {
+            p
+        } else {
+            fallback = render_archetype_room(config.fallback_archetype, w, h);
+            &fallback
         }
     } else {
         fallback = render_archetype_room(config.fallback_archetype, w, h);

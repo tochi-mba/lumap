@@ -221,7 +221,7 @@ pub const fn check_friends_action(
     }
 
     if matches!(caller.actor, Actor::PhoneRemote) {
-        return check_phone_action(action, caller, policy);
+        return check_phone_action(action, *caller, policy);
     }
 
     // Every other actor (Lab, OSC, MIDI, MCP, Assistant, Companion, Rule) is a program:
@@ -241,7 +241,7 @@ pub const fn check_friends_action(
 
 const fn check_phone_action(
     action: PrivilegedAction,
-    caller: &CallerContext,
+    caller: CallerContext,
     policy: HumanCheckPolicy,
 ) -> GuardDecision {
     if !matches!(

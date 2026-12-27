@@ -10,7 +10,7 @@
 //! exact black on borders, keep-dark clutter, and people.
 
 use super::nature::Drive;
-use crate::image::{Gray, Rgba};
+use crate::image::Rgba;
 use crate::room_fields::RoomFields;
 
 /// Target simulation grid width for drawing the soft eye pairs.
@@ -302,7 +302,7 @@ impl EyesInGaps {
         };
         let sx = self.out_w as f32 / self.gw as f32;
         let sy = self.out_h as f32 / self.gh as f32;
-        let positions: [([f32; 2]); MAX_RESIDENTS] =
+        let positions: [[f32; 2]; MAX_RESIDENTS] =
             std::array::from_fn(|i| self.residents.get(i).map_or([0.0, 0.0], |r| r.pos));
         for i in 0..count {
             let r = &mut self.residents[i];
@@ -583,6 +583,7 @@ mod tests {
     use super::*;
     use crate::reach::Reach;
     use crate::room_fields::{Field, Layers};
+    use crate::Gray;
 
     const SIZE: (u32, u32) = (160, 90);
 

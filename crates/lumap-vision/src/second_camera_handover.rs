@@ -62,6 +62,10 @@ impl CameraLossReason {
 
 /// Instantaneous health and trust snapshot for one camera.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "The flags describe independent conditions."
+)]
 pub struct CameraHealth {
     /// Stable camera identifier.
     pub camera_id: u32,

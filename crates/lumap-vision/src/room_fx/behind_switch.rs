@@ -568,7 +568,7 @@ fn to_u8(v: f32) -> u8 {
     let mut lo = 0u16;
     let mut hi = 255u16;
     while lo <= hi {
-        let mid = (lo + hi) / 2;
+        let mid = u16::midpoint(lo, hi);
         if f32::from(mid) <= scaled {
             best = u8::try_from(mid).unwrap_or(255);
             lo = mid + 1;

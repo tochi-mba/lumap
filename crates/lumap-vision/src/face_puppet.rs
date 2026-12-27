@@ -386,9 +386,9 @@ mod tests {
         let _ = rig.step(Some(&open), 0.0, false, 0.033);
         let expr2 = rig.step(Some(&open), 0.0, false, 0.033);
         assert!(expr2.mouth_open >= 0.95, "mouth_open={}", expr2.mouth_open);
-        assert_eq!(rig.state(), PuppetState::AwakeTracking);
         assert!(expr2.brow_raise > 0.3);
         assert!(expr2.turn.yaw_rad > 0.2);
+        assert_eq!(rig.state(), PuppetState::AwakeTracking);
 
         let shut = sample_measure(0.0, 82.0, 0.0);
         let _ = rig.step(Some(&shut), 0.0, false, 0.033);

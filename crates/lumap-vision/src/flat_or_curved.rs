@@ -208,9 +208,8 @@ pub fn classify_flat_or_curved(
     let hinge_h = fit_hinge_rss(&cells, CreaseAxis::Horizontal);
     let best_hinge = match (hinge_v, hinge_h) {
         (Some(rv), Some(rh)) if rv <= rh => Some((CreaseAxis::Vertical, rv)),
-        (Some(_), Some(rh)) => Some((CreaseAxis::Horizontal, rh)),
+        (_, Some(rh)) => Some((CreaseAxis::Horizontal, rh)),
         (Some(rv), None) => Some((CreaseAxis::Vertical, rv)),
-        (None, Some(rh)) => Some((CreaseAxis::Horizontal, rh)),
         (None, None) => None,
     };
 
@@ -347,11 +346,12 @@ fn solve_linear_6(a_in: &[[f64; 6]; 6], b_in: &[f64; 6]) -> Option<[f64; 6]> {
         }
         a.swap(col, pivot);
         b.swap(col, pivot);
-        let diag = a[col][col];
+        let pivot_row = a[col];
+        let diag = pivot_row[col];
         for r in (col + 1)..6 {
             let f = a[r][col] / diag;
-            for c in col..6 {
-                a[r][c] -= f * a[col][c];
+            for (entry, &other) in a[r].iter_mut().zip(&pivot_row).skip(col) {
+                *entry -= f * other;
             }
             b[r] -= f * b[col];
         }
@@ -377,11 +377,12 @@ fn solve_linear_4(a_in: &[[f64; 4]; 4], b_in: &[f64; 4]) -> Option<[f64; 4]> {
         }
         a.swap(col, pivot);
         b.swap(col, pivot);
-        let diag = a[col][col];
+        let pivot_row = a[col];
+        let diag = pivot_row[col];
         for r in (col + 1)..4 {
             let f = a[r][col] / diag;
-            for c in col..4 {
-                a[r][c] -= f * a[col][c];
+            for (entry, &other) in a[r].iter_mut().zip(&pivot_row).skip(col) {
+                *entry -= f * other;
             }
             b[r] -= f * b[col];
         }

@@ -125,7 +125,7 @@ fn build_solved_face(
         let a = face.edges[i];
         let b = face.edges[(i + 1) % n];
         if let Some(pt) = canonical_corner(a, b, lines, cache) {
-            corners.push(pt)
+            corners.push(pt);
         } else {
             guessed = true;
             corners.push([0.0, 0.0]);

@@ -177,9 +177,8 @@ pub fn solve_closed_dp(
     let big = 1e18_f64;
     let total_steps = cols * 2;
     let mut prev = vec![0.0_f64; rows];
-    for r in 0..rows {
-        let cell = cell_cost(costs, blocked, 0, r, rows, big);
-        prev[r] = cell;
+    for (r, previous) in prev.iter_mut().enumerate() {
+        *previous = cell_cost(costs, blocked, 0, r, rows, big);
     }
     let mut back = vec![0usize; total_steps * rows];
 
@@ -195,8 +194,8 @@ pub fn solve_closed_dp(
             let r_hi = (r + MAX_ROW_STEP).min(rows - 1);
             let mut best_val = big;
             let mut best_prev = r;
-            for pr in r_lo..=r_hi {
-                let cand = prev[pr] + smooth * (r.abs_diff(pr) as f64) + cell;
+            for (pr, &cost) in prev.iter().enumerate().take(r_hi + 1).skip(r_lo) {
+                let cand = cost + smooth * (r.abs_diff(pr) as f64) + cell;
                 if cand < best_val {
                     best_val = cand;
                     best_prev = pr;

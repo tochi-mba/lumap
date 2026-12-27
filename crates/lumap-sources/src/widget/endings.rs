@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn ending_envelope_is_under_ten_seconds_below_white_and_flash_safe() {
-        assert!(TIMER_DONE_SECS <= 10.0 && COUNTDOWN_CELEBRATE_SECS <= 10.0);
+        const { assert!(TIMER_DONE_SECS <= 10.0 && COUNTDOWN_CELEBRATE_SECS <= 10.0) };
         let mut prev = 0.0_f32;
         let mut rises = 0_u32;
         let mut rising = false;

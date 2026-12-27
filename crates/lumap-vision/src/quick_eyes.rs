@@ -33,6 +33,10 @@ pub struct UnusedCamera {
 
 /// Snapshot of the current camera setup evaluated by [`recommend_quick_eyes`].
 #[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "The flags describe independent conditions."
+)]
 pub struct CameraSituation {
     /// Measured delay of the active camera in seconds.
     pub active_delay_secs: f64,

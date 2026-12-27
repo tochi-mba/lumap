@@ -115,6 +115,10 @@ pub fn shadow_geometry(
 
 /// Configuration for [`UnseenMoth`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "The flags describe independent conditions."
+)]
 pub struct UnseenMothConfig {
     /// Lamp pin in normalized frame coordinates (`0..=1`). `None` draws nothing.
     pub lamp_pos: Option<[f32; 2]>,

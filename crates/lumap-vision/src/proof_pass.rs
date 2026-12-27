@@ -128,6 +128,10 @@ pub struct SurfaceProofOutcome {
 
 /// Interruption flags that must stop the proof pass immediately.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "The flags describe independent conditions."
+)]
 pub struct StopSignal {
     /// A live show began.
     pub show_started: bool,

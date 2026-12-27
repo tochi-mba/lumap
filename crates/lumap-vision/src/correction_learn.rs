@@ -267,13 +267,13 @@ fn shift_side(mut corners: [[f64; 2]; 4], side_index: usize, delta: [f64; 2]) ->
     corners
 }
 
-fn resolve_rival_snap<'a>(
+fn resolve_rival_snap(
     axis: LineAxis,
     side_pos: f64,
-    rivals: &'a [RivalEdge],
+    rivals: &[RivalEdge],
     skip_snap: bool,
     mut delta: [f64; 2],
-) -> ([f64; 2], Option<String>, Option<&'a str>) {
+) -> ([f64; 2], Option<String>, Option<&str>) {
     if skip_snap {
         return (delta, None, None);
     }

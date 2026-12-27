@@ -338,12 +338,6 @@ impl SourceCore {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn poll_one(&mut self, id: &str, cache: &mut HashMap<String, Arc<Frame>>) {
-        let mut looks = HashMap::new();
-        self.poll_one_with_looks(id, cache, &mut looks);
-    }
-
     pub(crate) fn poll_one_with_looks(
         &mut self,
         id: &str,
@@ -385,16 +379,6 @@ impl SourceCore {
             self.record_ms(id, started.elapsed().as_secs_f32() * 1000.0);
             cache.insert(id.to_string(), f);
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn poll_shown(
-        &mut self,
-        cache: &mut HashMap<String, Arc<Frame>>,
-        shown: impl Fn(&str) -> bool,
-    ) {
-        let mut looks = HashMap::new();
-        self.poll_shown_with_looks(cache, &mut looks, shown);
     }
 
     pub(crate) fn poll_shown_with_looks(

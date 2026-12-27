@@ -327,8 +327,9 @@ impl ClockAsideState {
         }
 
         let (pos, scale, status_line) = match (self.phase, self.aside) {
-            (AsidePhase::ShownAside, Some(s)) => ([s.x, s.y], s.scale, Some(ASIDE_STATUS_LINE)),
-            (AsidePhase::FadingBackHome, Some(s)) => ([s.x, s.y], s.scale, Some(ASIDE_STATUS_LINE)),
+            (AsidePhase::ShownAside | AsidePhase::FadingBackHome, Some(s)) => {
+                ([s.x, s.y], s.scale, Some(ASIDE_STATUS_LINE))
+            }
             _ => (self.home, 1.0, None),
         };
         let gain = if input.blackout {
