@@ -33,13 +33,8 @@ pub const GLASS_LAGOON_PALETTES: &[&str] = &[
 ];
 
 /// Shared aero-family search keywords from `todo/fx-pieces-are-library-items.md`.
-pub const GLASS_LAGOON_SHARED_TAGS: &[&str] = &[
-    "aero",
-    "frutiger aero",
-    "glossy",
-    "bubbles",
-    "aqua",
-];
+pub const GLASS_LAGOON_SHARED_TAGS: &[&str] =
+    &["aero", "frutiger aero", "glossy", "bubbles", "aqua"];
 
 /// Light-safety contract recorded for each built-in FX Library item.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -127,7 +122,8 @@ pub const BUILTIN_FX_ITEMS: &[FxPieceItem] = &[
     FxPieceItem {
         id: GLASS_LAGOON_ID,
         name: "Glass Lagoon",
-        summary: "Glossy aqua water, rising bubbles, sky ribbons, and a dew meadow across your room.",
+        summary:
+            "Glossy aqua water, rising bubbles, sky ribbons, and a dew meadow across your room.",
         parent_effect_id: GLASS_LAGOON_ID,
         parent_effect_name: "Glass Lagoon",
         kind: Kind::RoomEffect,
@@ -165,7 +161,14 @@ pub const BUILTIN_FX_ITEMS: &[FxPieceItem] = &[
         parent_effect_name: "Glass Lagoon",
         kind: Kind::Look,
         is_standalone_piece: true,
-        tags: &["aero", "frutiger aero", "glossy", "bubbles", "aqua", "glass"],
+        tags: &[
+            "aero",
+            "frutiger aero",
+            "glossy",
+            "bubbles",
+            "aqua",
+            "glass",
+        ],
         palettes: GLASS_LAGOON_PALETTES,
         rules: LightRules::STANDARD,
     },
@@ -219,7 +222,15 @@ pub const BUILTIN_FX_ITEMS: &[FxPieceItem] = &[
         parent_effect_name: "Glass Lagoon",
         kind: Kind::Look,
         is_standalone_piece: false,
-        tags: &["aero", "frutiger aero", "glossy", "bubbles", "aqua", "style pack", "palette"],
+        tags: &[
+            "aero",
+            "frutiger aero",
+            "glossy",
+            "bubbles",
+            "aqua",
+            "style pack",
+            "palette",
+        ],
         palettes: GLASS_LAGOON_PALETTES,
         rules: LightRules::STANDARD,
     },
@@ -285,7 +296,10 @@ pub fn filter_by_kind(items: &[FxPieceItem], kind: Kind) -> Vec<&FxPieceItem> {
 /// Returns only the standalone pieces that can be placed on a single surface by themselves.
 #[must_use]
 pub fn standalone_pieces(items: &[FxPieceItem]) -> Vec<&FxPieceItem> {
-    items.iter().filter(|item| item.is_standalone_piece).collect()
+    items
+        .iter()
+        .filter(|item| item.is_standalone_piece)
+        .collect()
 }
 
 /// Returns every standalone piece exported by `effect_id`.
@@ -332,10 +346,7 @@ pub fn validate_fx_catalog(items: &[FxPieceItem], notes: &[FxExposureNote]) -> V
 
     for note in notes {
         if note.piece_ids.is_empty() {
-            if note
-                .omission_reason
-                .is_none_or(|r| r.trim().is_empty())
-            {
+            if note.omission_reason.is_none_or(|r| r.trim().is_empty()) {
                 errors.push(format!(
                     "effect '{}' exports no standalone pieces and gives no reason",
                     note.effect_id
@@ -431,7 +442,9 @@ mod tests {
         }];
         let errors = validate_fx_catalog(&bad_items, &bad_notes);
         assert!(errors.iter().any(|e| e.contains("no built-in palettes")));
-        assert!(errors.iter().any(|e| e.contains("fails light-safety rules")));
+        assert!(errors
+            .iter()
+            .any(|e| e.contains("fails light-safety rules")));
         assert!(errors.iter().any(|e| e.contains("gives no reason")));
     }
 

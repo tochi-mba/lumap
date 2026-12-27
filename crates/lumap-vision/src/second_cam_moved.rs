@@ -240,7 +240,11 @@ impl SecondCamGuard {
 /// Samples a deterministic `4 x 3` grid of textured patches in `reference` and searches up to
 /// `max_search_px` in `current` using coarse-to-fine mean-normalised absolute difference.
 #[must_use]
-pub fn assess_frame_shift(reference: &Gray, current: &Gray, max_search_px: i64) -> FrameMatchReport {
+pub fn assess_frame_shift(
+    reference: &Gray,
+    current: &Gray,
+    max_search_px: i64,
+) -> FrameMatchReport {
     let size_matches = reference.width == current.width
         && reference.height == current.height
         && reference.width > 0
@@ -283,7 +287,9 @@ pub fn assess_frame_shift(reference: &Gray, current: &Gray, max_search_px: i64) 
                 continue;
             }
             eligible += 1;
-            if let Some((dx, dy, err)) = find_best_shift(reference, current, (cx, cy, ref_mean), search) {
+            if let Some((dx, dy, err)) =
+                find_best_shift(reference, current, (cx, cy, ref_mean), search)
+            {
                 if err <= ref_spread * 0.45 {
                     shifts.push((dx as f64).hypot(dy as f64));
                 }
@@ -322,7 +328,12 @@ fn patch_stats(img: &Gray, cx: i64, cy: i64) -> (f64, f64) {
     (sum / n.max(1.0), max_v - min_v)
 }
 
-fn patch_error(reference: &Gray, current: &Gray, (cx, cy, ref_mean): (i64, i64, f64), (sx, sy): (i64, i64)) -> f64 {
+fn patch_error(
+    reference: &Gray,
+    current: &Gray,
+    (cx, cy, ref_mean): (i64, i64, f64),
+    (sx, sy): (i64, i64),
+) -> f64 {
     let (w, h) = (i64::from(current.width), i64::from(current.height));
     if cx + sx - PATCH_RADIUS < 0
         || cx + sx + PATCH_RADIUS >= w
@@ -395,8 +406,14 @@ mod tests {
             let sx = i64::from(x) - shift_x;
             let sy = i64::from(y) - shift_y;
             let wave = ((sx as f64 * 0.21).sin() * (sy as f64 * 0.17).cos() * 0.5 + 0.5) * 160.0;
-            let stripe = if ((sx / 18) + (sy / 14)) % 2 == 0 { 45.0 } else { 0.0 };
-            ((wave + stripe + 30.0) * brightness).round().clamp(0.0, 255.0) as u8
+            let stripe = if ((sx / 18) + (sy / 14)) % 2 == 0 {
+                45.0
+            } else {
+                0.0
+            };
+            ((wave + stripe + 30.0) * brightness)
+                .round()
+                .clamp(0.0, 255.0) as u8
         })
     }
 

@@ -779,15 +779,12 @@ impl TwoViewRule {
         let u = [-ny, nx, 0.0];
         let uy = cross3(u, y_line);
         let g = (lambda.abs() * dot3(uy, uy).sqrt() / w2.sqrt()).max(1e-12);
-        let (sigma_p, misread_sigma) = match sigma_xy {
-            Some([sx_err, sy_err]) => {
-                let s_line = (nx * sx_err).hypot(ny * sy_err);
-                (s_line, s_line.hypot(crate::reading_error::PLANE_PX))
-            }
-            None => {
-                let s_band = crate::correspondence::Correspondence::band_sigma(band);
-                (s_band, s_band)
-            }
+        let (sigma_p, misread_sigma) = if let Some([sx_err, sy_err]) = sigma_xy {
+            let s_line = (nx * sx_err).hypot(ny * sy_err);
+            (s_line, s_line.hypot(crate::reading_error::PLANE_PX))
+        } else {
+            let s_band = crate::correspondence::Correspondence::band_sigma(band);
+            (s_band, s_band)
         };
         Some(ReadingRelief {
             k,

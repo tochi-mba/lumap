@@ -198,7 +198,11 @@ impl PreviewSession {
     }
 
     /// Starts a preview unless a live show is currently running.
-    pub fn enter(&mut self, in_live_show: bool, matched_surfaces: usize) -> Result<(), &'static str> {
+    pub fn enter(
+        &mut self,
+        in_live_show: bool,
+        matched_surfaces: usize,
+    ) -> Result<(), &'static str> {
         if in_live_show {
             return Err("Preview is not offered while a live show is running.");
         }
@@ -266,11 +270,7 @@ impl PreviewSession {
 
     /// Scrubs the playhead to `secs` (clamped non-negative).
     pub fn set_playhead_secs(&mut self, secs: f64) {
-        self.playhead_secs = if secs.is_finite() {
-            secs.max(0.0)
-        } else {
-            0.0
-        };
+        self.playhead_secs = if secs.is_finite() { secs.max(0.0) } else { 0.0 };
     }
 
     /// Confirmation line shown before *Use in my show* applies the film in one undo step.
@@ -344,7 +344,11 @@ fn archetype_albedo(archetype: RoomArchetype, u: f32, v: f32) -> [f32; 3] {
         }
         RoomArchetype::StudioCorner => {
             let side = if u < 0.52 { 1.0 } else { 0.84 };
-            [184.0 * shade * side, 184.0 * shade * side, 188.0 * shade * side]
+            [
+                184.0 * shade * side,
+                184.0 * shade * side,
+                188.0 * shade * side,
+            ]
         }
         RoomArchetype::HallwayNiche => {
             if (0.30..=0.70).contains(&u) && (0.24..=0.66).contains(&v) {
@@ -588,7 +592,11 @@ mod tests {
         assert_eq!(dark_out.frame.get(0, 0)[0], expected_left);
 
         let lit_out = compose_preview_frame(Some(&room), &white, &[], &cfg);
-        for (wp, lp) in room.data.chunks_exact(4).zip(lit_out.frame.data.chunks_exact(4)) {
+        for (wp, lp) in room
+            .data
+            .chunks_exact(4)
+            .zip(lit_out.frame.data.chunks_exact(4))
+        {
             assert!(lp[0] <= wp[0] && lp[1] <= wp[1] && lp[2] <= wp[2]);
             assert!(lp[0] > dark_out.frame.get(0, 0)[0]);
         }

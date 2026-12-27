@@ -97,7 +97,11 @@ pub fn resample_bezier_mesh(
     control_points[(wv - 1) * wu + (wu - 1)] = corners[2];
     control_points[(wv - 1) * wu] = corners[3];
 
-    let out = BezierMesh { cols: new_cols, rows: new_rows, control_points };
+    let out = BezierMesh {
+        cols: new_cols,
+        rows: new_rows,
+        control_points,
+    };
     out.validate()?;
     Ok(out)
 }
@@ -189,7 +193,12 @@ pub fn visible_handles(
 
 /// Advances keyboard focus (`Tab` / `Shift+Tab`) to the next on-curve knot.
 #[must_use]
-pub fn tab_next_knot(current: Option<(u32, u32)>, cols: u32, rows: u32, forward: bool) -> (u32, u32) {
+pub fn tab_next_knot(
+    current: Option<(u32, u32)>,
+    cols: u32,
+    rows: u32,
+    forward: bool,
+) -> (u32, u32) {
     let total_x = cols + 1;
     let total_y = rows + 1;
     let total = (total_x * total_y) as usize;
@@ -226,15 +235,25 @@ pub const fn apply_patches_state(
     requested_rows: u32,
 ) -> ApplyPatchesState {
     if current_cols == requested_cols && current_rows == requested_rows {
-        ApplyPatchesState { enabled: false, hint: ALREADY_THIS_SIZE }
+        ApplyPatchesState {
+            enabled: false,
+            hint: ALREADY_THIS_SIZE,
+        }
     } else {
-        ApplyPatchesState { enabled: true, hint: APPLY_PATCHES_HOVER }
+        ApplyPatchesState {
+            enabled: true,
+            hint: APPLY_PATCHES_HOVER,
+        }
     }
 }
 
 /// Computes the `k x m` Moore-Penrose-like normal-equation matrix `(A^T A)^{-1} A^T` for the
 /// 1D piecewise cubic Bezier basis over `samples` in `[0, 1]`.
-fn build_basis_pseudoinverse(samples: &[f64], patches: u32, k: usize) -> Result<Vec<f64>, WarpError> {
+fn build_basis_pseudoinverse(
+    samples: &[f64],
+    patches: u32,
+    k: usize,
+) -> Result<Vec<f64>, WarpError> {
     let m = samples.len();
     let mut a = vec![0.0_f64; m * k];
     for (row, &u) in samples.iter().enumerate() {
@@ -283,7 +302,8 @@ fn invert_matrix(src: &[f64], n: usize) -> Option<Vec<f64>> {
         inv[i * n + i] = 1.0;
     }
     for col in 0..n {
-        let pivot = (col..n).max_by(|&a, &b| m[a * n + col].abs().total_cmp(&m[b * n + col].abs()))?;
+        let pivot =
+            (col..n).max_by(|&a, &b| m[a * n + col].abs().total_cmp(&m[b * n + col].abs()))?;
         let pv = m[pivot * n + col];
         if pv.abs() < 1e-14 || !pv.is_finite() {
             return None;
@@ -387,11 +407,17 @@ mod tests {
     fn apply_patches_state_disables_when_size_matches_and_enables_on_change() {
         assert_eq!(
             apply_patches_state(2, 2, 2, 2),
-            ApplyPatchesState { enabled: false, hint: ALREADY_THIS_SIZE }
+            ApplyPatchesState {
+                enabled: false,
+                hint: ALREADY_THIS_SIZE
+            }
         );
         assert_eq!(
             apply_patches_state(2, 2, 4, 4),
-            ApplyPatchesState { enabled: true, hint: APPLY_PATCHES_HOVER }
+            ApplyPatchesState {
+                enabled: true,
+                hint: APPLY_PATCHES_HOVER
+            }
         );
     }
 }

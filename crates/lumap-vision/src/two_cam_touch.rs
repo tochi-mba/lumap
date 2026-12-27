@@ -206,7 +206,13 @@ impl TwoCamTouchSession {
         lag_b_secs: f64,
         samples_b: &[TimedTipSample],
     ) -> Option<TwoCamTouchOutcome> {
-        let pair = match_tip_pair(samples_a, lag_a_secs, samples_b, lag_b_secs, self.max_skew_secs)?;
+        let pair = match_tip_pair(
+            samples_a,
+            lag_a_secs,
+            samples_b,
+            lag_b_secs,
+            self.max_skew_secs,
+        )?;
         let state = classify_two_view_hand_touch(
             cam_a,
             pair.tip_a,
@@ -326,8 +332,7 @@ mod tests {
             received_at_secs: 1.5,
             tip_px: project(&cam_b, hover_pt),
         }];
-        let Some(h) = session.evaluate_streams(&cam_a, 0.1, &hover_a, &cam_b, 0.5, &hover_b)
-        else {
+        let Some(h) = session.evaluate_streams(&cam_a, 0.1, &hover_a, &cam_b, 0.5, &hover_b) else {
             panic!("expected hover classification");
         };
         assert!(matches!(h.state, TouchState::Hover { .. }));

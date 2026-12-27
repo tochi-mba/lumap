@@ -305,8 +305,7 @@ mod tests {
             wrong: 0.5,
             reason: KIND_FIT,
         };
-        let (corr, err_layer, pixels) =
-            make_patch(5, 5, Some((4, 4, [150.0, 180.0], bad_err)));
+        let (corr, err_layer, pixels) = make_patch(5, 5, Some((4, 4, [150.0, 180.0], bad_err)));
         let corners_cam = [
             Vec2::new(0.5, 0.5),
             Vec2::new(4.5, 0.5),
@@ -342,8 +341,7 @@ mod tests {
             wrong: 0.0,
             reason: KIND_FIT,
         };
-        let (corr, err_layer, pixels) =
-            make_patch(3, 3, Some((1, 1, [13.0, 24.5], asym_err)));
+        let (corr, err_layer, pixels) = make_patch(3, 3, Some((1, 1, [13.0, 24.5], asym_err)));
         let (samples, stats) = collect_finder_samples(&corr, Some(&err_layer), &pixels, 2.0);
         assert_eq!(stats.used_error_layer, 9);
         assert_eq!(stats.used_band_fallback, 0);

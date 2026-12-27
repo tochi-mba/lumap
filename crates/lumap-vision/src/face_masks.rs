@@ -149,10 +149,12 @@ impl CustomMaskPins {
     #[must_use]
     pub fn is_valid(self) -> bool {
         let pts = [self.left_eye, self.right_eye, self.mouth];
-        if pts
-            .iter()
-            .any(|p| !p[0].is_finite() || !p[1].is_finite() || !(0.0..=1.0).contains(&p[0]) || !(0.0..=1.0).contains(&p[1]))
-        {
+        if pts.iter().any(|p| {
+            !p[0].is_finite()
+                || !p[1].is_finite()
+                || !(0.0..=1.0).contains(&p[0])
+                || !(0.0..=1.0).contains(&p[1])
+        }) {
             return false;
         }
         let eye_dx = self.right_eye[0] - self.left_eye[0];

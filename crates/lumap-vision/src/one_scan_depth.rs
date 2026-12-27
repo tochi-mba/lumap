@@ -114,7 +114,11 @@ pub fn depth_from_ray_and_planes(
     {
         return None;
     }
-    let dq = [q_face[0] - q_inf[0], q_face[1] - q_inf[1], q_face[2] - q_inf[2]];
+    let dq = [
+        q_face[0] - q_inf[0],
+        q_face[1] - q_inf[1],
+        q_face[2] - q_inf[2],
+    ];
     let denom = scale * (dq[0] * ray[0] + dq[1] * ray[1] + dq[2] * ray[2]);
     if !denom.is_finite() || denom <= MIN_POSITIVE_DEPTH_DENOM {
         return None;
@@ -189,9 +193,14 @@ pub fn summarize_face_depth(
     let mut rels = Vec::new();
     for &ray in sample_rays {
         let sig_face = fit.sigma_at(ray[0], ray[1]);
-        if let Some(est) =
-            depth_from_ray_and_planes(ray, q_face, room.infinity, sig_face, sigma_q_inf, room.scale)
-        {
+        if let Some(est) = depth_from_ray_and_planes(
+            ray,
+            q_face,
+            room.infinity,
+            sig_face,
+            sigma_q_inf,
+            room.scale,
+        ) {
             depths.push(est.z);
             sigmas.push(est.sigma_z);
             rels.push(est.rel_sigma);
@@ -327,8 +336,8 @@ mod tests {
         let q_wall = [0.0, 0.0, 0.5];
         // Side face normal along +X: q_side - q_inf = (0.002, 0, 0.0) -> K*dq = (1.0, 0, 0).
         let q_side = [0.002, 0.0, 0.0];
-        let est = depth_from_ray_and_planes([0.0, 0.0, 1.0], q_wall, q_inf, 0.02, 0.01, 1.0)
-            .unwrap();
+        let est =
+            depth_from_ray_and_planes([0.0, 0.0, 1.0], q_wall, q_inf, 0.02, 0.01, 1.0).unwrap();
         assert!((est.z - 2.0).abs() < 1e-9);
         assert!(est.sigma_z > 0.0);
         assert!(est.confidence > 0.5);
@@ -337,15 +346,27 @@ mod tests {
         let n_wall = face_normal_3d(q_wall, q_inf, focal, 1.0).unwrap();
         let n_side = face_normal_3d(q_side, q_inf, focal, 1.0).unwrap();
         let angle = angle_between_normals_deg(n_wall, n_side);
-        assert!((angle - 90.0).abs() < 0.1, "expected ~90 deg, got {angle:.3}");
+        assert!(
+            (angle - 90.0).abs() < 0.1,
+            "expected ~90 deg, got {angle:.3}"
+        );
     }
 
     #[test]
     fn behind_camera_and_zero_denom_return_none() {
         let q_inf = [0.0, 0.0, 1.0];
-        assert!(depth_from_ray_and_planes([0.0, 0.0, 1.0], [0.0, 0.0, 0.5], q_inf, 0.01, 0.01, 1.0)
-            .is_none());
-        assert!(depth_from_ray_and_planes([0.0, 0.0, 1.0], q_inf, q_inf, 0.01, 0.01, 1.0).is_none());
+        assert!(depth_from_ray_and_planes(
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 0.5],
+            q_inf,
+            0.01,
+            0.01,
+            1.0
+        )
+        .is_none());
+        assert!(
+            depth_from_ray_and_planes([0.0, 0.0, 1.0], q_inf, q_inf, 0.01, 0.01, 1.0).is_none()
+        );
         assert!(face_normal_3d(q_inf, q_inf, 500.0, 1.0).is_none());
     }
 

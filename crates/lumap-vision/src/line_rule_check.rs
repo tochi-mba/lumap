@@ -237,11 +237,7 @@ mod tests {
     /// Simple horizontal-scanline epipolar rule: projector `y == camera y` (`0*px + 1*py - cy = 0`).
     fn horizontal_rule() -> FundamentalRule {
         FundamentalRule {
-            f: [
-                [0.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0],
-                [0.0, -1.0, 0.0],
-            ],
+            f: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
         }
     }
 
@@ -298,7 +294,11 @@ mod tests {
         assert_eq!(report.detail_line, Some(LESS_EXACT_MSG));
         let before = error_at(&layer, &corr, 0).map_or(0.0, |e| e.sigma[0]);
         let after = error_at(&doubled, &corr, 0).map_or(0.0, |e| e.sigma[0]);
-        assert!((after / before - 2.0).abs() < 0.08, "ratio={}", after / before);
+        assert!(
+            (after / before - 2.0).abs() < 0.08,
+            "ratio={}",
+            after / before
+        );
 
         // Reloading with already_doubled = true never doubles a second time.
         let (reloaded, report2) = check_and_double_errors(&corr, &doubled, Some(&rule), true);

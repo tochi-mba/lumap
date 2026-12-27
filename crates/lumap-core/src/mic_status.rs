@@ -114,7 +114,16 @@ pub fn looks_like_wrapper_command(cmd: &str) -> bool {
     }
     matches!(
         basename.as_str(),
-        "cmd" | "cmd.exe" | "sh" | "bash" | "dash" | "zsh" | "powershell" | "powershell.exe" | "pwsh" | "pwsh.exe"
+        "cmd"
+            | "cmd.exe"
+            | "sh"
+            | "bash"
+            | "dash"
+            | "zsh"
+            | "powershell"
+            | "powershell.exe"
+            | "pwsh"
+            | "pwsh.exe"
     )
 }
 
@@ -171,7 +180,9 @@ pub fn report_mic_status(listeners: &[MicListener]) -> MicStatusReport {
                 closing.push(listener.name.clone());
             }
             MicHelperState::Listening if !listener.muted => active.push(listener.name.clone()),
-            MicHelperState::Stopped | MicHelperState::Closing { .. } | MicHelperState::Listening => {}
+            MicHelperState::Stopped
+            | MicHelperState::Closing { .. }
+            | MicHelperState::Listening => {}
         }
     }
 
@@ -298,9 +309,17 @@ mod tests {
             "/usr/bin/lumap-ears",
             "whisper-cli",
         ] {
-            assert!(!looks_like_wrapper_command(direct), "false positive {direct}");
+            assert!(
+                !looks_like_wrapper_command(direct),
+                "false positive {direct}"
+            );
         }
-        let report = report_mic_status(&[listener("AI Companion", true, MicHelperState::Stopped, true)]);
+        let report = report_mic_status(&[listener(
+            "AI Companion",
+            true,
+            MicHelperState::Stopped,
+            true,
+        )]);
         assert_eq!(report.wrapper_warning, Some(WRAPPER_WARNING_MESSAGE));
     }
 

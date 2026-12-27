@@ -390,7 +390,12 @@ impl BehindSwitch {
         self.update_cuckoo(h, dt);
 
         if out_window {
-            if self.room_light_on && matches!(self.phase, SwitchPhase::OutWalking | SwitchPhase::Emerging | SwitchPhase::CaughtFrozen) {
+            if self.room_light_on
+                && matches!(
+                    self.phase,
+                    SwitchPhase::OutWalking | SwitchPhase::Emerging | SwitchPhase::CaughtFrozen
+                )
+            {
                 self.phase = SwitchPhase::CaughtFrozen;
                 return;
             }
@@ -462,7 +467,8 @@ impl BehindSwitch {
             someone,
             input.dt_secs,
         );
-        if self.fade <= 0.0 || (!self.plate.has_pin && matches!(self.phase, SwitchPhase::InsideOff)) {
+        if self.fade <= 0.0 || (!self.plate.has_pin && matches!(self.phase, SwitchPhase::InsideOff))
+        {
             return;
         }
         let cap = if input.wall_is_pale {

@@ -124,7 +124,11 @@ pub fn drop_unsupported(
     let h = corr.cam_h as usize;
     let n = w.saturating_mul(h);
     if w == 0 || h == 0 || corr.proj.len() != n || corr.confidence.len() != n {
-        return CleanReport { kept_count: 0, dropped_count: 0, values_modified: 0 };
+        return CleanReport {
+            kept_count: 0,
+            dropped_count: 0,
+            values_modified: 0,
+        };
     }
     let ev = evidence.filter(|slice| slice.len() == n);
     let old = corr.proj.clone();
@@ -164,7 +168,11 @@ pub fn drop_unsupported(
             }
         }
     }
-    CleanReport { kept_count, dropped_count, values_modified: 0 }
+    CleanReport {
+        kept_count,
+        dropped_count,
+        values_modified: 0,
+    }
 }
 
 /// Counts how many neighbours in the 5x5 window predict `cur` within `3 * sigma + slope * dist`.
@@ -286,7 +294,10 @@ mod tests {
                 }
             }
         }
-        assert!(bar_kept * 10 >= bar_total * 9, "bar_kept={bar_kept}/{bar_total}");
+        assert!(
+            bar_kept * 10 >= bar_total * 9,
+            "bar_kept={bar_kept}/{bar_total}"
+        );
         // Isolated speck was dropped.
         assert!(!corr.proj[5 * w as usize + 5][0].is_finite());
     }
@@ -294,7 +305,13 @@ mod tests {
     #[test]
     fn evidence_drops_stage_four_line_outliers_and_risky_unsupported_readings() {
         let mut corr = empty_corr(10, 10);
-        let mut ev = vec![ReadingEvidence { chance_wrong: 0.01, line_residual_sigma: Some(0.5) }; 100];
+        let mut ev = vec![
+            ReadingEvidence {
+                chance_wrong: 0.01,
+                line_residual_sigma: Some(0.5)
+            };
+            100
+        ];
         for y in 2..5_usize {
             for x in 2..5_usize {
                 corr.proj[y * 10 + x] = [100.0 + x as f32, 100.0 + y as f32];
@@ -306,7 +323,10 @@ mod tests {
         // Unsupported risky reading at (8, 8) is removed.
         corr.proj[8 * 10 + 8] = [300.0, 300.0];
         corr.confidence[8 * 10 + 8] = 100;
-        ev[8 * 10 + 8] = ReadingEvidence { chance_wrong: 0.12, line_residual_sigma: Some(0.4) };
+        ev[8 * 10 + 8] = ReadingEvidence {
+            chance_wrong: 0.12,
+            line_residual_sigma: Some(0.4),
+        };
 
         let before = corr.clone();
         let rep = drop_unsupported(&mut corr, Some(&ev), CleanOptions::default());

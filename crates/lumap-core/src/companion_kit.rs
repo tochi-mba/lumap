@@ -239,9 +239,7 @@ impl DevToolRegistry {
     /// Returns `true` only if `name` is registered and explicitly approved by the owner.
     #[must_use]
     pub fn may_run(&self, name: &str) -> bool {
-        self.tools
-            .get(name)
-            .is_some_and(|t| t.approved_by_owner)
+        self.tools.get(name).is_some_and(|t| t.approved_by_owner)
     }
 }
 
@@ -392,9 +390,21 @@ mod tests {
     #[test]
     fn event_stream_filters_strictly_by_profile_rights() {
         let events = vec![
-            StreamEvent { seq: 1, kind: StreamEventKind::PersonEntered, summary: "in".into() },
-            StreamEvent { seq: 2, kind: StreamEventKind::SongChanged, summary: "track".into() },
-            StreamEvent { seq: 3, kind: StreamEventKind::UserMessage, summary: "hi".into() },
+            StreamEvent {
+                seq: 1,
+                kind: StreamEventKind::PersonEntered,
+                summary: "in".into(),
+            },
+            StreamEvent {
+                seq: 2,
+                kind: StreamEventKind::SongChanged,
+                summary: "track".into(),
+            },
+            StreamEvent {
+                seq: 3,
+                kind: StreamEventKind::UserMessage,
+                summary: "hi".into(),
+            },
         ];
         let comp = filter_stream_events(&events, ClientProfile::CompanionOnly, 0);
         assert_eq!(comp.len(), 1);

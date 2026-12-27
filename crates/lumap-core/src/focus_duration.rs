@@ -277,7 +277,9 @@ mod tests {
         let mut inside: FocusSchedule = toml::from_str(&saved).unwrap_or_default();
         assert!(!inside.reconcile_at(start + 1_800));
         assert!(inside.enabled);
-        assert!(inside.status_line(start + 1_800, &quiet).contains("30 min left"));
+        assert!(inside
+            .status_line(start + 1_800, &quiet)
+            .contains("30 min left"));
 
         let mut after: FocusSchedule = toml::from_str(&saved).unwrap_or_default();
         assert!(after.reconcile_at(start + 7_200));

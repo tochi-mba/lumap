@@ -109,7 +109,11 @@ pub fn check_flat_agreement(observations: &[SharedObservation], seed: u64) -> Me
     }
     let pairs: Vec<(Vec2, Vec2)> = valid.iter().map(|(_, o)| (o.cam_a, o.cam_b)).collect();
     let trust = vec![PairTrust::round(1.0, 2.5); pairs.len()];
-    let settings = RansacSettings { threshold: 2.5, iterations: 240, seed };
+    let settings = RansacSettings {
+        threshold: 2.5,
+        iterations: 240,
+        seed,
+    };
 
     let Some((h, _)) = ransac_trusted(&pairs, &trust, &settings) else {
         return moved_report(valid.len(), &valid, None, None);
@@ -196,7 +200,11 @@ fn summarize_residuals(residuals: &[(usize, f64, bool)]) -> MeaningfulAgreement 
             median_err_px: None,
             sigma_px: None,
             unsure_indices: residuals.iter().map(|(i, _, _)| *i).collect(),
-            mirror_indices: residuals.iter().filter(|(_, _, m)| *m).map(|(i, _, _)| *i).collect(),
+            mirror_indices: residuals
+                .iter()
+                .filter(|(_, _, m)| *m)
+                .map(|(i, _, _)| *i)
+                .collect(),
             headline: MOVED_MESSAGE.to_owned(),
             action_label: Some(SCAN_AGAIN_LABEL),
         };
@@ -353,7 +361,11 @@ mod tests {
         let obs = grid_homography_obs(80, 3);
         let rep = check_flat_agreement(&obs, 7);
         assert_eq!(rep.verdict, AgreementVerdict::Agreed);
-        assert!(rep.unsure_share <= 0.05, "unsure_share={}", rep.unsure_share);
+        assert!(
+            rep.unsure_share <= 0.05,
+            "unsure_share={}",
+            rep.unsure_share
+        );
         assert_eq!(rep.mirror_indices, vec![0, 1, 2]);
         assert!(rep.headline.starts_with("These two looks fit together ("));
     }
@@ -361,11 +373,7 @@ mod tests {
     #[test]
     fn epipolar_agreement_accepts_consistent_pair_and_rejects_moved_projector() {
         // Horizontal stereo translation along X: y_a == y_b => F = [[0,0,0],[0,0,-1],[0,1,0]].
-        let f = [
-            [0.0, 0.0, 0.0],
-            [0.0, 0.0, -1.0],
-            [0.0, 1.0, 0.0],
-        ];
+        let f = [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]];
         let mut good = Vec::new();
         for i in 0..80 {
             let x = (i % 10) as f64 * 30.0;

@@ -157,7 +157,10 @@ impl OfferCountdown {
     /// Creates a fresh countdown starting at [`OFFER_TIMEOUT_SECS`].
     #[must_use]
     pub const fn new() -> Self {
-        Self { remaining: OFFER_TIMEOUT_SECS, paused: false }
+        Self {
+            remaining: OFFER_TIMEOUT_SECS,
+            paused: false,
+        }
     }
 
     /// Stops the countdown the moment the person touches anything.
@@ -170,7 +173,11 @@ impl OfferCountdown {
         if self.paused {
             return CountdownState::PausedByUser;
         }
-        let dt = if dt_secs.is_finite() && dt_secs > 0.0 { dt_secs } else { 0.0 };
+        let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+            dt_secs
+        } else {
+            0.0
+        };
         self.remaining = (self.remaining - dt).max(0.0);
         if self.remaining <= 0.0 {
             CountdownState::ExpiredDone
@@ -269,7 +276,9 @@ pub fn check_agreement(shared_points: usize, disagreeing_points: usize) -> Agree
             message: DISAGREE_MESSAGE,
         }
     } else {
-        AgreementResult::Accepted { disagree_share: share }
+        AgreementResult::Accepted {
+            disagree_share: share,
+        }
     }
 }
 
@@ -371,7 +380,8 @@ pub fn fuse_outlines(first: &[SurfaceOutline], second: &[SurfaceOutline]) -> Fus
         if let Some(j) = match_idx {
             used_second[j] = true;
             let b = &second[j];
-            let (rect, unsure) = merge_rects(a.rect, unit(a.confidence), b.rect, unit(b.confidence));
+            let (rect, unsure) =
+                merge_rects(a.rect, unit(a.confidence), b.rect, unit(b.confidence));
             outlines.push(FusedOutline {
                 id: a.id.clone(),
                 rect,
@@ -408,7 +418,11 @@ pub fn fuse_outlines(first: &[SurfaceOutline], second: &[SurfaceOutline]) -> Fus
         1 => "Found 1 more surface".to_owned(),
         n => format!("Found {n} more surfaces"),
     };
-    FusionSummary { outlines, added_count, summary_line }
+    FusionSummary {
+        outlines,
+        added_count,
+        summary_line,
+    }
 }
 
 fn overlap_ratio(a: [f64; 4], b: [f64; 4]) -> f64 {
@@ -422,7 +436,11 @@ fn overlap_ratio(a: [f64; 4], b: [f64; 4]) -> f64 {
     let area_a = (a[2] - a[0]).max(0.0) * (a[3] - a[1]).max(0.0);
     let area_b = (b[2] - b[0]).max(0.0) * (b[3] - b[1]).max(0.0);
     let union = area_a + area_b - inter;
-    if union > 1e-9 { inter / union } else { 0.0 }
+    if union > 1e-9 {
+        inter / union
+    } else {
+        0.0
+    }
 }
 
 fn merge_rects(a: [f64; 4], wa: f64, b: [f64; 4], wb: f64) -> ([f64; 4], bool) {
@@ -444,7 +462,11 @@ fn merge_rects(a: [f64; 4], wa: f64, b: [f64; 4], wb: f64) -> ([f64; 4], bool) {
 
 #[inline]
 fn unit(v: f64) -> f64 {
-    if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -453,22 +475,40 @@ mod tests {
 
     #[test]
     fn offer_only_fires_when_needed_and_never_during_a_live_show() {
-        assert_eq!(maybe_offer_second_look(FirstLookNeeds::default(), false, None), None);
         assert_eq!(
-            maybe_offer_second_look(FirstLookNeeds { has_hidden_shadow: true, ..Default::default() }, true, None),
+            maybe_offer_second_look(FirstLookNeeds::default(), false, None),
+            None
+        );
+        assert_eq!(
+            maybe_offer_second_look(
+                FirstLookNeeds {
+                    has_hidden_shadow: true,
+                    ..Default::default()
+                },
+                true,
+                None
+            ),
             None
         );
         let offer = maybe_offer_second_look(
-            FirstLookNeeds { has_hidden_shadow: true, ..Default::default() },
+            FirstLookNeeds {
+                has_hidden_shadow: true,
+                ..Default::default()
+            },
             false,
             Some("The cupboard"),
         )
         .unwrap_or_else(|| panic!("expected offer"));
-        assert!(offer.prompt.contains("The cupboard hides part of the wall."));
+        assert!(offer
+            .prompt
+            .contains("The cupboard hides part of the wall."));
         assert_eq!(offer.timing_note, "about 40 photos, under 2 minutes");
 
         let mut cd = OfferCountdown::new();
-        assert_eq!(cd.tick(5.0), CountdownState::Counting { remaining_secs: 15 });
+        assert_eq!(
+            cd.tick(5.0),
+            CountdownState::Counting { remaining_secs: 15 }
+        );
         assert_eq!(cd.status_line().as_deref(), Some("Finishing in 15 s"));
         cd.touch();
         assert_eq!(cd.tick(30.0), CountdownState::PausedByUser);
@@ -480,12 +520,24 @@ mod tests {
 
     #[test]
     fn pre_pass_view_checks_and_disagreement_rejection_work() {
-        assert!(matches!(check_second_view(0.4, 20.0), SecondViewCheck::TooLittleLight { .. }));
-        assert!(matches!(check_second_view(0.8, 5.0), SecondViewCheck::TooClose { .. }));
-        assert!(matches!(check_second_view(0.8, 45.0), SecondViewCheck::TooFar { .. }));
+        assert!(matches!(
+            check_second_view(0.4, 20.0),
+            SecondViewCheck::TooLittleLight { .. }
+        ));
+        assert!(matches!(
+            check_second_view(0.8, 5.0),
+            SecondViewCheck::TooClose { .. }
+        ));
+        assert!(matches!(
+            check_second_view(0.8, 45.0),
+            SecondViewCheck::TooFar { .. }
+        ));
         assert_eq!(check_second_view(0.75, 22.0), SecondViewCheck::Ready);
 
-        assert!(matches!(check_agreement(100, 10), AgreementResult::Accepted { .. }));
+        assert!(matches!(
+            check_agreement(100, 10),
+            AgreementResult::Accepted { .. }
+        ));
         assert!(matches!(
             check_agreement(100, 11),
             AgreementResult::Rejected { message, .. } if message == DISAGREE_MESSAGE
@@ -494,26 +546,62 @@ mod tests {
 
     #[test]
     fn glare_rescue_picks_unclipped_view_and_averages_clean_views() {
-        let clipped = ViewReading { value: 255.0, confidence: 1.0, clipped: true };
-        let clean = ViewReading { value: 140.0, confidence: 0.8, clipped: false };
+        let clipped = ViewReading {
+            value: 255.0,
+            confidence: 1.0,
+            clipped: true,
+        };
+        let clean = ViewReading {
+            value: 140.0,
+            confidence: 0.8,
+            clipped: false,
+        };
         assert_eq!(pick_glare_free_reading(clipped, clean), Some(140.0));
         assert_eq!(pick_glare_free_reading(clean, clipped), Some(140.0));
         assert_eq!(pick_glare_free_reading(clipped, clipped), None);
 
-        let a = ViewReading { value: 100.0, confidence: 0.25, clipped: false };
-        let b = ViewReading { value: 200.0, confidence: 0.75, clipped: false };
+        let a = ViewReading {
+            value: 100.0,
+            confidence: 0.25,
+            clipped: false,
+        };
+        let b = ViewReading {
+            value: 200.0,
+            confidence: 0.75,
+            clipped: false,
+        };
         assert_eq!(pick_glare_free_reading(a, b), Some(175.0));
     }
 
     #[test]
     fn fuse_outlines_keeps_first_adds_hidden_side_and_flags_large_side_gap() {
         let view1 = [
-            SurfaceOutline { id: "box-front".to_owned(), rect: [100.0, 100.0, 200.0, 200.0], confidence: 0.9, clean_map: true },
-            SurfaceOutline { id: "wall".to_owned(), rect: [0.0, 0.0, 500.0, 400.0], confidence: 0.8, clean_map: true },
+            SurfaceOutline {
+                id: "box-front".to_owned(),
+                rect: [100.0, 100.0, 200.0, 200.0],
+                confidence: 0.9,
+                clean_map: true,
+            },
+            SurfaceOutline {
+                id: "wall".to_owned(),
+                rect: [0.0, 0.0, 500.0, 400.0],
+                confidence: 0.8,
+                clean_map: true,
+            },
         ];
         let view2 = [
-            SurfaceOutline { id: "box-front-2".to_owned(), rect: [100.0, 100.0, 206.0, 200.0], confidence: 0.5, clean_map: true },
-            SurfaceOutline { id: "box-side".to_owned(), rect: [200.0, 100.0, 260.0, 200.0], confidence: 0.85, clean_map: true },
+            SurfaceOutline {
+                id: "box-front-2".to_owned(),
+                rect: [100.0, 100.0, 206.0, 200.0],
+                confidence: 0.5,
+                clean_map: true,
+            },
+            SurfaceOutline {
+                id: "box-side".to_owned(),
+                rect: [200.0, 100.0, 260.0, 200.0],
+                confidence: 0.85,
+                clean_map: true,
+            },
         ];
         let fused = fuse_outlines(&view1, &view2);
         assert_eq!(fused.outlines.len(), 3);

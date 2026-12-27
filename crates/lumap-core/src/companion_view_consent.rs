@@ -154,7 +154,8 @@ impl CompanionViewGate {
     pub const fn is_window_open_at(&self, now_unix_secs: i64) -> bool {
         match self.last_human_ask_unix_secs {
             Some(ask_at) => {
-                now_unix_secs >= ask_at && now_unix_secs.saturating_sub(ask_at) < VIEW_ASK_WINDOW_SECS
+                now_unix_secs >= ask_at
+                    && now_unix_secs.saturating_sub(ask_at) < VIEW_ASK_WINDOW_SECS
             }
             None => false,
         }
@@ -165,7 +166,8 @@ impl CompanionViewGate {
     /// Returns `true` when an expired window was cleared.
     pub fn expire_if_elapsed(&mut self, now_unix_secs: i64) -> bool {
         if let Some(ask_at) = self.last_human_ask_unix_secs {
-            if now_unix_secs < ask_at || now_unix_secs.saturating_sub(ask_at) >= VIEW_ASK_WINDOW_SECS
+            if now_unix_secs < ask_at
+                || now_unix_secs.saturating_sub(ask_at) >= VIEW_ASK_WINDOW_SECS
             {
                 self.last_human_ask_unix_secs = None;
                 return true;
@@ -237,9 +239,10 @@ impl CompanionViewGate {
     /// Plain-English line shown directly under the companion camera-view tick.
     #[must_use]
     pub fn last_sent_line(&self) -> String {
-        self.last_sent
-            .as_ref()
-            .map_or_else(|| NOT_SENT_TODAY_MSG.to_string(), LastSentRecord::format_line)
+        self.last_sent.as_ref().map_or_else(
+            || NOT_SENT_TODAY_MSG.to_string(),
+            LastSentRecord::format_line,
+        )
     }
 
     /// Always `false`: nothing about companion camera sending ever renders on the projector wall.

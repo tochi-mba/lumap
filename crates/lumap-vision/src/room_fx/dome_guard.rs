@@ -200,7 +200,7 @@ impl DomeGuard {
         } else {
             0.0
         };
-        let cap_u8 = (MAX_DOME_BRIGHTNESS * 255.0).round() as f32;
+        let cap_u8 = (MAX_DOME_BRIGHTNESS * 255.0).round();
         self.block_sum.fill(0.0);
         self.block_count.fill(0);
 

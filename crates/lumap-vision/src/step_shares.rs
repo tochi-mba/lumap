@@ -322,11 +322,7 @@ pub fn solve_pixel_share(
     Some((num / den).clamp(0.0, 1.0))
 }
 
-fn edge_from_shares(
-    pixels: &[EdgePixel],
-    shares: &[f64],
-    front_is_low: bool,
-) -> Option<f64> {
+fn edge_from_shares(pixels: &[EdgePixel], shares: &[f64], front_is_low: bool) -> Option<f64> {
     if pixels.is_empty() || pixels.len() != shares.len() {
         return None;
     }
@@ -463,7 +459,8 @@ fn solve_segment(
         .ok_or(StepRefusal::NoDecisivePairs)?;
         shares.push(s);
     }
-    let x_edge = edge_from_shares(pixels, &shares, front_is_low).ok_or(StepRefusal::InvalidInput)?;
+    let x_edge =
+        edge_from_shares(pixels, &shares, front_is_low).ok_or(StepRefusal::InvalidInput)?;
     let (sigma_px, fit_rms) = estimate_sigma_and_rms(
         pixels,
         &shares,
@@ -606,7 +603,11 @@ pub fn place_step_edge_2d(
 /// slice of signed placement residuals (`estimated - truth`, camera pixels).
 #[must_use]
 pub fn summarize_errors(signed_errors: &[f64]) -> ErrorSummary {
-    let valid: Vec<f64> = signed_errors.iter().copied().filter(|v| v.is_finite()).collect();
+    let valid: Vec<f64> = signed_errors
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
     if valid.is_empty() {
         return ErrorSummary {
             count: 0,
@@ -877,7 +878,8 @@ mod tests {
                 pair_back_m: &pb,
                 pixels: &pixels,
             };
-            let placed = place_step_edge_2d(Vec2::new(10.0, 20.0), Vec2::new(1.0, 0.0), &input, &cfg);
+            let placed =
+                place_step_edge_2d(Vec2::new(10.0, 20.0), Vec2::new(1.0, 0.0), &input, &cfg);
             assert!(placed.is_ok());
             if let Ok(StepPlacement::Single(edge)) = placed {
                 errs.push(edge.x_edge - truth);

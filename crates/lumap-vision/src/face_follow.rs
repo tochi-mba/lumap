@@ -144,7 +144,11 @@ pub fn estimate_distance_m(
 ) -> Option<f32> {
     let base = if let Some(d) = stereo_distance_m.filter(|v| v.is_finite() && *v > 0.1) {
         d
-    } else if face_width_px.is_finite() && face_width_px > 2.0 && focal_px.is_finite() && focal_px > 1.0 {
+    } else if face_width_px.is_finite()
+        && face_width_px > 2.0
+        && focal_px.is_finite()
+        && focal_px > 1.0
+    {
         AVG_FACE_WIDTH_M * focal_px / face_width_px
     } else {
         return None;
@@ -228,7 +232,9 @@ impl EyePatchPair {
     /// Combined light multiplier (`0.0` if inside either eye core).
     #[must_use]
     pub fn light_multiplier(&self, p: [f32; 2]) -> f32 {
-        self.left.light_multiplier(p).min(self.right.light_multiplier(p))
+        self.left
+            .light_multiplier(p)
+            .min(self.right.light_multiplier(p))
     }
 }
 
@@ -443,9 +449,7 @@ impl FaceFollowTracker {
         self.fade = (1.0 - self.lost_elapsed_secs / LOST_FADE_SECS).clamp(0.0, 1.0);
         let speed = self.velocity_px[0].hypot(self.velocity_px[1]);
         let held_pose = self.last_pose.clone();
-        let patches = held_pose
-            .as_ref()
-            .map(|p| EyePatchPair::for_face(p, speed));
+        let patches = held_pose.as_ref().map(|p| EyePatchPair::for_face(p, speed));
         let brightness = self.apply_flash_guard(self.skin_cap * self.fade, now_secs);
         FaceFollowOutput {
             active: true,

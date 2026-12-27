@@ -163,7 +163,9 @@ pub fn evaluate_drop(path: &Path, probe: &DropProbe) -> DropVerdict {
                 output_path,
             });
         }
-        actions.push(DropAction::Cancel { label: CANCEL_LABEL });
+        actions.push(DropAction::Cancel {
+            label: CANCEL_LABEL,
+        });
         let codec_detail = probe
             .video_codec
             .as_deref()
@@ -298,7 +300,10 @@ pub enum ConvertProgress {
 
 /// Parses a single line of `ffmpeg -progress pipe:1` output against `duration_secs`.
 #[must_use]
-pub fn parse_ffmpeg_progress_line(line: &str, duration_secs: Option<f64>) -> Option<ConvertProgress> {
+pub fn parse_ffmpeg_progress_line(
+    line: &str,
+    duration_secs: Option<f64>,
+) -> Option<ConvertProgress> {
     let trimmed = line.trim();
     if trimmed == "progress=end" {
         return Some(ConvertProgress::Done);
@@ -356,7 +361,13 @@ mod tests {
             panic!("expected Notice");
         };
         assert_eq!(actions.len(), 1);
-        assert!(matches!(actions[0], DropAction::AddAsSong { label: ADD_AS_SONG_LABEL, .. }));
+        assert!(matches!(
+            actions[0],
+            DropAction::AddAsSong {
+                label: ADD_AS_SONG_LABEL,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -387,7 +398,10 @@ mod tests {
             panic!("expected Notice");
         };
         assert_eq!(primary, DropLoss::AudioDropped);
-        assert_eq!(losses, vec![DropLoss::AudioDropped, DropLoss::Downscaled1080p]);
+        assert_eq!(
+            losses,
+            vec![DropLoss::AudioDropped, DropLoss::Downscaled1080p]
+        );
         assert!(line.contains(AUDIO_DROPPED_LINE));
         assert!(line.contains(DOWNSCALED_1080P_LINE));
         assert_eq!(actions.len(), 1);
@@ -407,7 +421,12 @@ mod tests {
         assert!(verdict.blocks_wall());
         assert_eq!(verdict.warning_line(), Some(UNSUPPORTED_CODEC_LINE));
         assert!(verdict.has_loss(DropLoss::UnsupportedCodec));
-        let DropVerdict::Blocked { actions, codec_detail, .. } = verdict else {
+        let DropVerdict::Blocked {
+            actions,
+            codec_detail,
+            ..
+        } = verdict
+        else {
             panic!("expected Blocked");
         };
         assert_eq!(codec_detail.as_deref(), Some("Codec: exotic_v9"));
@@ -419,8 +438,8 @@ mod tests {
     #[test]
     fn convert_command_uses_typed_argv_and_rejects_bad_paths() {
         let input = Path::new("clips/my movie;rm.mkv");
-        let output = converted_output_path(input)
-            .unwrap_or_else(|| panic!("expected sibling output"));
+        let output =
+            converted_output_path(input).unwrap_or_else(|| panic!("expected sibling output"));
         assert_eq!(output, PathBuf::from("clips/my movie;rm.lumap-ready.mp4"));
         let cmd = build_convert_command(Path::new("ffmpeg"), input, &output)
             .unwrap_or_else(|e| panic!("expected command: {e:?}"));
@@ -452,7 +471,10 @@ mod tests {
             parse_ffmpeg_progress_line("progress=end", Some(60.0)),
             Some(ConvertProgress::Done)
         );
-        assert_eq!(parse_ffmpeg_progress_line("out_time_us=-5", Some(60.0)), None);
+        assert_eq!(
+            parse_ffmpeg_progress_line("out_time_us=-5", Some(60.0)),
+            None
+        );
         assert_eq!(parse_ffmpeg_progress_line("out_time_us=10", None), None);
         for text in [
             AUDIO_DROPPED_LINE,

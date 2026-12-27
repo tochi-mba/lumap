@@ -86,19 +86,28 @@ impl CameraOffState {
     /// Default state for a fresh computer with no prior settings file (camera allowed).
     #[must_use]
     pub const fn allowed() -> Self {
-        Self { camera_off: false, failed_closed_on_read: false }
+        Self {
+            camera_off: false,
+            failed_closed_on_read: false,
+        }
     }
 
     /// Explicit camera-off state.
     #[must_use]
     pub const fn off() -> Self {
-        Self { camera_off: true, failed_closed_on_read: false }
+        Self {
+            camera_off: true,
+            failed_closed_on_read: false,
+        }
     }
 
     /// Fails closed when saved settings could not be read or parsed.
     #[must_use]
     pub const fn failed_closed() -> Self {
-        Self { camera_off: true, failed_closed_on_read: true }
+        Self {
+            camera_off: true,
+            failed_closed_on_read: true,
+        }
     }
 
     /// True while the camera must stay closed.
@@ -143,7 +152,11 @@ impl CameraOffState {
     /// Label shown on the camera pill.
     #[must_use]
     pub const fn pill_label(&self) -> &'static str {
-        if self.camera_off { PILL_OFF_LABEL } else { PILL_ON_LABEL }
+        if self.camera_off {
+            PILL_OFF_LABEL
+        } else {
+            PILL_ON_LABEL
+        }
     }
 
     /// Optional note shown on the go-live sheet when the camera is off.

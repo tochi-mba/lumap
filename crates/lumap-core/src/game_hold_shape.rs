@@ -83,51 +83,320 @@ pub struct PoseShape {
 }
 
 const STAR_PTS: &[[f32; 2]] = &[
-    [0.50, 0.05], [0.62, 0.36], [0.95, 0.38], [0.68, 0.58], [0.78, 0.92],
-    [0.50, 0.72], [0.22, 0.92], [0.32, 0.58], [0.05, 0.38], [0.38, 0.36],
+    [0.50, 0.05],
+    [0.62, 0.36],
+    [0.95, 0.38],
+    [0.68, 0.58],
+    [0.78, 0.92],
+    [0.50, 0.72],
+    [0.22, 0.92],
+    [0.32, 0.58],
+    [0.05, 0.38],
+    [0.38, 0.36],
 ];
 const BOX_PTS: &[[f32; 2]] = &[[0.20, 0.15], [0.80, 0.15], [0.80, 0.85], [0.20, 0.85]];
-const ARCH_PTS: &[[f32; 2]] = &[[0.15, 0.90], [0.15, 0.40], [0.32, 0.12], [0.68, 0.12], [0.85, 0.40], [0.85, 0.90]];
-const HOUSE_PTS: &[[f32; 2]] = &[[0.50, 0.08], [0.88, 0.40], [0.78, 0.40], [0.78, 0.90], [0.22, 0.90], [0.22, 0.40], [0.12, 0.40]];
-const TREE_PTS: &[[f32; 2]] = &[[0.50, 0.06], [0.82, 0.48], [0.66, 0.48], [0.88, 0.80], [0.58, 0.80], [0.58, 0.94], [0.42, 0.94], [0.42, 0.80], [0.12, 0.80], [0.34, 0.48], [0.18, 0.48]];
+const ARCH_PTS: &[[f32; 2]] = &[
+    [0.15, 0.90],
+    [0.15, 0.40],
+    [0.32, 0.12],
+    [0.68, 0.12],
+    [0.85, 0.40],
+    [0.85, 0.90],
+];
+const HOUSE_PTS: &[[f32; 2]] = &[
+    [0.50, 0.08],
+    [0.88, 0.40],
+    [0.78, 0.40],
+    [0.78, 0.90],
+    [0.22, 0.90],
+    [0.22, 0.40],
+    [0.12, 0.40],
+];
+const TREE_PTS: &[[f32; 2]] = &[
+    [0.50, 0.06],
+    [0.82, 0.48],
+    [0.66, 0.48],
+    [0.88, 0.80],
+    [0.58, 0.80],
+    [0.58, 0.94],
+    [0.42, 0.94],
+    [0.42, 0.80],
+    [0.12, 0.80],
+    [0.34, 0.48],
+    [0.18, 0.48],
+];
 const DIAMOND_PTS: &[[f32; 2]] = &[[0.50, 0.08], [0.88, 0.50], [0.50, 0.92], [0.12, 0.50]];
 const TRIANGLE_PTS: &[[f32; 2]] = &[[0.50, 0.10], [0.90, 0.88], [0.10, 0.88]];
-const HEART_PTS: &[[f32; 2]] = &[[0.50, 0.88], [0.14, 0.52], [0.16, 0.24], [0.34, 0.14], [0.50, 0.30], [0.66, 0.14], [0.84, 0.24], [0.86, 0.52]];
-const LETTER_T_PTS: &[[f32; 2]] = &[[0.12, 0.14], [0.88, 0.14], [0.88, 0.32], [0.60, 0.32], [0.60, 0.90], [0.40, 0.90], [0.40, 0.32], [0.12, 0.32]];
-const LETTER_Y_PTS: &[[f32; 2]] = &[[0.14, 0.12], [0.32, 0.12], [0.50, 0.42], [0.68, 0.12], [0.86, 0.12], [0.60, 0.56], [0.60, 0.90], [0.40, 0.90], [0.40, 0.56]];
-const LETTER_X_PTS: &[[f32; 2]] = &[[0.16, 0.12], [0.34, 0.12], [0.50, 0.38], [0.66, 0.12], [0.84, 0.12], [0.62, 0.50], [0.84, 0.88], [0.66, 0.88], [0.50, 0.62], [0.34, 0.88], [0.16, 0.88], [0.38, 0.50]];
-const LETTER_L_PTS: &[[f32; 2]] = &[[0.26, 0.12], [0.46, 0.12], [0.46, 0.72], [0.80, 0.72], [0.80, 0.90], [0.26, 0.90]];
-const ARROW_PTS: &[[f32; 2]] = &[[0.50, 0.08], [0.86, 0.44], [0.64, 0.44], [0.64, 0.90], [0.36, 0.90], [0.36, 0.44], [0.14, 0.44]];
-const CACTUS_PTS: &[[f32; 2]] = &[[0.42, 0.10], [0.58, 0.10], [0.58, 0.42], [0.80, 0.42], [0.80, 0.22], [0.90, 0.22], [0.90, 0.56], [0.58, 0.56], [0.58, 0.92], [0.42, 0.92], [0.42, 0.60], [0.12, 0.60], [0.12, 0.30], [0.22, 0.30], [0.22, 0.48], [0.42, 0.48]];
-const TEAPOT_PTS: &[[f32; 2]] = &[[0.36, 0.16], [0.64, 0.16], [0.68, 0.28], [0.88, 0.36], [0.84, 0.52], [0.74, 0.50], [0.74, 0.80], [0.26, 0.80], [0.26, 0.56], [0.10, 0.38], [0.18, 0.30], [0.28, 0.40], [0.32, 0.28]];
-const CROWN_PTS: &[[f32; 2]] = &[[0.12, 0.82], [0.12, 0.28], [0.34, 0.50], [0.50, 0.16], [0.66, 0.50], [0.88, 0.28], [0.88, 0.82]];
-const ROCKET_PTS: &[[f32; 2]] = &[[0.50, 0.05], [0.66, 0.28], [0.66, 0.64], [0.84, 0.84], [0.64, 0.80], [0.50, 0.92], [0.36, 0.80], [0.16, 0.84], [0.34, 0.64], [0.34, 0.28]];
-const BOLT_PTS: &[[f32; 2]] = &[[0.58, 0.06], [0.22, 0.54], [0.48, 0.54], [0.38, 0.94], [0.78, 0.44], [0.52, 0.44]];
-const PENGUIN_PTS: &[[f32; 2]] = &[[0.50, 0.08], [0.66, 0.20], [0.68, 0.42], [0.82, 0.62], [0.70, 0.66], [0.66, 0.90], [0.34, 0.90], [0.30, 0.66], [0.18, 0.62], [0.32, 0.42], [0.34, 0.20]];
-const MOON_PTS: &[[f32; 2]] = &[[0.62, 0.08], [0.38, 0.22], [0.26, 0.50], [0.38, 0.78], [0.62, 0.92], [0.46, 0.72], [0.42, 0.50], [0.46, 0.28]];
+const HEART_PTS: &[[f32; 2]] = &[
+    [0.50, 0.88],
+    [0.14, 0.52],
+    [0.16, 0.24],
+    [0.34, 0.14],
+    [0.50, 0.30],
+    [0.66, 0.14],
+    [0.84, 0.24],
+    [0.86, 0.52],
+];
+const LETTER_T_PTS: &[[f32; 2]] = &[
+    [0.12, 0.14],
+    [0.88, 0.14],
+    [0.88, 0.32],
+    [0.60, 0.32],
+    [0.60, 0.90],
+    [0.40, 0.90],
+    [0.40, 0.32],
+    [0.12, 0.32],
+];
+const LETTER_Y_PTS: &[[f32; 2]] = &[
+    [0.14, 0.12],
+    [0.32, 0.12],
+    [0.50, 0.42],
+    [0.68, 0.12],
+    [0.86, 0.12],
+    [0.60, 0.56],
+    [0.60, 0.90],
+    [0.40, 0.90],
+    [0.40, 0.56],
+];
+const LETTER_X_PTS: &[[f32; 2]] = &[
+    [0.16, 0.12],
+    [0.34, 0.12],
+    [0.50, 0.38],
+    [0.66, 0.12],
+    [0.84, 0.12],
+    [0.62, 0.50],
+    [0.84, 0.88],
+    [0.66, 0.88],
+    [0.50, 0.62],
+    [0.34, 0.88],
+    [0.16, 0.88],
+    [0.38, 0.50],
+];
+const LETTER_L_PTS: &[[f32; 2]] = &[
+    [0.26, 0.12],
+    [0.46, 0.12],
+    [0.46, 0.72],
+    [0.80, 0.72],
+    [0.80, 0.90],
+    [0.26, 0.90],
+];
+const ARROW_PTS: &[[f32; 2]] = &[
+    [0.50, 0.08],
+    [0.86, 0.44],
+    [0.64, 0.44],
+    [0.64, 0.90],
+    [0.36, 0.90],
+    [0.36, 0.44],
+    [0.14, 0.44],
+];
+const CACTUS_PTS: &[[f32; 2]] = &[
+    [0.42, 0.10],
+    [0.58, 0.10],
+    [0.58, 0.42],
+    [0.80, 0.42],
+    [0.80, 0.22],
+    [0.90, 0.22],
+    [0.90, 0.56],
+    [0.58, 0.56],
+    [0.58, 0.92],
+    [0.42, 0.92],
+    [0.42, 0.60],
+    [0.12, 0.60],
+    [0.12, 0.30],
+    [0.22, 0.30],
+    [0.22, 0.48],
+    [0.42, 0.48],
+];
+const TEAPOT_PTS: &[[f32; 2]] = &[
+    [0.36, 0.16],
+    [0.64, 0.16],
+    [0.68, 0.28],
+    [0.88, 0.36],
+    [0.84, 0.52],
+    [0.74, 0.50],
+    [0.74, 0.80],
+    [0.26, 0.80],
+    [0.26, 0.56],
+    [0.10, 0.38],
+    [0.18, 0.30],
+    [0.28, 0.40],
+    [0.32, 0.28],
+];
+const CROWN_PTS: &[[f32; 2]] = &[
+    [0.12, 0.82],
+    [0.12, 0.28],
+    [0.34, 0.50],
+    [0.50, 0.16],
+    [0.66, 0.50],
+    [0.88, 0.28],
+    [0.88, 0.82],
+];
+const ROCKET_PTS: &[[f32; 2]] = &[
+    [0.50, 0.05],
+    [0.66, 0.28],
+    [0.66, 0.64],
+    [0.84, 0.84],
+    [0.64, 0.80],
+    [0.50, 0.92],
+    [0.36, 0.80],
+    [0.16, 0.84],
+    [0.34, 0.64],
+    [0.34, 0.28],
+];
+const BOLT_PTS: &[[f32; 2]] = &[
+    [0.58, 0.06],
+    [0.22, 0.54],
+    [0.48, 0.54],
+    [0.38, 0.94],
+    [0.78, 0.44],
+    [0.52, 0.44],
+];
+const PENGUIN_PTS: &[[f32; 2]] = &[
+    [0.50, 0.08],
+    [0.66, 0.20],
+    [0.68, 0.42],
+    [0.82, 0.62],
+    [0.70, 0.66],
+    [0.66, 0.90],
+    [0.34, 0.90],
+    [0.30, 0.66],
+    [0.18, 0.62],
+    [0.32, 0.42],
+    [0.34, 0.20],
+];
+const MOON_PTS: &[[f32; 2]] = &[
+    [0.62, 0.08],
+    [0.38, 0.22],
+    [0.26, 0.50],
+    [0.38, 0.78],
+    [0.62, 0.92],
+    [0.46, 0.72],
+    [0.42, 0.50],
+    [0.46, 0.28],
+];
 
 /// All 20 built-in shapes ordered from easy to hard.
 pub const SHAPES: [PoseShape; 20] = [
-    PoseShape { id: "box", name: "Tall box", difficulty: ShapeDifficulty::Easy, points: BOX_PTS },
-    PoseShape { id: "triangle", name: "Mountain", difficulty: ShapeDifficulty::Easy, points: TRIANGLE_PTS },
-    PoseShape { id: "diamond", name: "Diamond", difficulty: ShapeDifficulty::Easy, points: DIAMOND_PTS },
-    PoseShape { id: "arch", name: "Doorway", difficulty: ShapeDifficulty::Easy, points: ARCH_PTS },
-    PoseShape { id: "house", name: "House", difficulty: ShapeDifficulty::Easy, points: HOUSE_PTS },
-    PoseShape { id: "heart", name: "Heart", difficulty: ShapeDifficulty::Easy, points: HEART_PTS },
-    PoseShape { id: "star", name: "Star", difficulty: ShapeDifficulty::Medium, points: STAR_PTS },
-    PoseShape { id: "tree", name: "Pine tree", difficulty: ShapeDifficulty::Medium, points: TREE_PTS },
-    PoseShape { id: "letter_t", name: "Letter T", difficulty: ShapeDifficulty::Medium, points: LETTER_T_PTS },
-    PoseShape { id: "letter_y", name: "Letter Y", difficulty: ShapeDifficulty::Medium, points: LETTER_Y_PTS },
-    PoseShape { id: "letter_x", name: "Letter X", difficulty: ShapeDifficulty::Medium, points: LETTER_X_PTS },
-    PoseShape { id: "letter_l", name: "Letter L", difficulty: ShapeDifficulty::Medium, points: LETTER_L_PTS },
-    PoseShape { id: "arrow", name: "Up arrow", difficulty: ShapeDifficulty::Medium, points: ARROW_PTS },
-    PoseShape { id: "crown", name: "Crown", difficulty: ShapeDifficulty::Medium, points: CROWN_PTS },
-    PoseShape { id: "cactus", name: "Cactus", difficulty: ShapeDifficulty::Hard, points: CACTUS_PTS },
-    PoseShape { id: "teapot", name: "Teapot", difficulty: ShapeDifficulty::Hard, points: TEAPOT_PTS },
-    PoseShape { id: "rocket", name: "Rocket", difficulty: ShapeDifficulty::Hard, points: ROCKET_PTS },
-    PoseShape { id: "bolt", name: "Lightning", difficulty: ShapeDifficulty::Hard, points: BOLT_PTS },
-    PoseShape { id: "penguin", name: "Penguin", difficulty: ShapeDifficulty::Hard, points: PENGUIN_PTS },
-    PoseShape { id: "moon", name: "Crescent", difficulty: ShapeDifficulty::Hard, points: MOON_PTS },
+    PoseShape {
+        id: "box",
+        name: "Tall box",
+        difficulty: ShapeDifficulty::Easy,
+        points: BOX_PTS,
+    },
+    PoseShape {
+        id: "triangle",
+        name: "Mountain",
+        difficulty: ShapeDifficulty::Easy,
+        points: TRIANGLE_PTS,
+    },
+    PoseShape {
+        id: "diamond",
+        name: "Diamond",
+        difficulty: ShapeDifficulty::Easy,
+        points: DIAMOND_PTS,
+    },
+    PoseShape {
+        id: "arch",
+        name: "Doorway",
+        difficulty: ShapeDifficulty::Easy,
+        points: ARCH_PTS,
+    },
+    PoseShape {
+        id: "house",
+        name: "House",
+        difficulty: ShapeDifficulty::Easy,
+        points: HOUSE_PTS,
+    },
+    PoseShape {
+        id: "heart",
+        name: "Heart",
+        difficulty: ShapeDifficulty::Easy,
+        points: HEART_PTS,
+    },
+    PoseShape {
+        id: "star",
+        name: "Star",
+        difficulty: ShapeDifficulty::Medium,
+        points: STAR_PTS,
+    },
+    PoseShape {
+        id: "tree",
+        name: "Pine tree",
+        difficulty: ShapeDifficulty::Medium,
+        points: TREE_PTS,
+    },
+    PoseShape {
+        id: "letter_t",
+        name: "Letter T",
+        difficulty: ShapeDifficulty::Medium,
+        points: LETTER_T_PTS,
+    },
+    PoseShape {
+        id: "letter_y",
+        name: "Letter Y",
+        difficulty: ShapeDifficulty::Medium,
+        points: LETTER_Y_PTS,
+    },
+    PoseShape {
+        id: "letter_x",
+        name: "Letter X",
+        difficulty: ShapeDifficulty::Medium,
+        points: LETTER_X_PTS,
+    },
+    PoseShape {
+        id: "letter_l",
+        name: "Letter L",
+        difficulty: ShapeDifficulty::Medium,
+        points: LETTER_L_PTS,
+    },
+    PoseShape {
+        id: "arrow",
+        name: "Up arrow",
+        difficulty: ShapeDifficulty::Medium,
+        points: ARROW_PTS,
+    },
+    PoseShape {
+        id: "crown",
+        name: "Crown",
+        difficulty: ShapeDifficulty::Medium,
+        points: CROWN_PTS,
+    },
+    PoseShape {
+        id: "cactus",
+        name: "Cactus",
+        difficulty: ShapeDifficulty::Hard,
+        points: CACTUS_PTS,
+    },
+    PoseShape {
+        id: "teapot",
+        name: "Teapot",
+        difficulty: ShapeDifficulty::Hard,
+        points: TEAPOT_PTS,
+    },
+    PoseShape {
+        id: "rocket",
+        name: "Rocket",
+        difficulty: ShapeDifficulty::Hard,
+        points: ROCKET_PTS,
+    },
+    PoseShape {
+        id: "bolt",
+        name: "Lightning",
+        difficulty: ShapeDifficulty::Hard,
+        points: BOLT_PTS,
+    },
+    PoseShape {
+        id: "penguin",
+        name: "Penguin",
+        difficulty: ShapeDifficulty::Hard,
+        points: PENGUIN_PTS,
+    },
+    PoseShape {
+        id: "moon",
+        name: "Crescent",
+        difficulty: ShapeDifficulty::Hard,
+        points: MOON_PTS,
+    },
 ];
 
 /// Scales a normalised shape outline around `center` to fit a player's measured height.

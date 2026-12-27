@@ -32,7 +32,11 @@ impl PhotoLine {
     /// Unit undirected direction along the line, or `None` for degenerate/non-finite lines.
     #[must_use]
     pub fn dir(&self) -> Option<Vec2> {
-        if !self.a.is_finite() || !self.b.is_finite() || !self.weight.is_finite() || self.weight <= 0.0 {
+        if !self.a.is_finite()
+            || !self.b.is_finite()
+            || !self.weight.is_finite()
+            || self.weight <= 0.0
+        {
             return None;
         }
         let d = self.b - self.a;
@@ -173,7 +177,9 @@ pub fn check_face_normal_against_axes(
         let Some(a) = unit3(axis) else {
             continue;
         };
-        let dot = (n[0] * a[0] + n[1] * a[1] + n[2] * a[2]).abs().clamp(0.0, 1.0);
+        let dot = (n[0] * a[0] + n[1] * a[1] + n[2] * a[2])
+            .abs()
+            .clamp(0.0, 1.0);
         let angle = dot.acos().to_degrees();
         // Either parallel (0 deg) or perpendicular (90 deg) agrees with an orthogonal room frame.
         let err = angle.min((90.0 - angle).abs());
@@ -182,9 +188,13 @@ pub fn check_face_normal_against_axes(
     if !best_err.is_finite() {
         FaceCheck::NotChecked
     } else if best_err > limit {
-        FaceCheck::Disagrees { angle_deg: best_err }
+        FaceCheck::Disagrees {
+            angle_deg: best_err,
+        }
     } else {
-        FaceCheck::Agrees { angle_deg: best_err }
+        FaceCheck::Agrees {
+            angle_deg: best_err,
+        }
     }
 }
 
@@ -279,7 +289,9 @@ mod tests {
     fn rotate(poly: &[Vec2], deg: f64) -> Vec<Vec2> {
         let r = deg.to_radians();
         let (s, c) = (r.sin(), r.cos());
-        poly.iter().map(|p| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c)).collect()
+        poly.iter()
+            .map(|p| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c))
+            .collect()
     }
 
     fn wall_quad() -> Vec<Vec2> {
@@ -297,8 +309,16 @@ mod tests {
             id: "back_wall".into(),
             outline: wall_quad(),
             lines_on_face: vec![
-                PhotoLine { a: Vec2::new(10.0, 20.0), b: Vec2::new(190.0, 20.0), weight: 180.0 },
-                PhotoLine { a: Vec2::new(50.0, 10.0), b: Vec2::new(50.0, 110.0), weight: 100.0 },
+                PhotoLine {
+                    a: Vec2::new(10.0, 20.0),
+                    b: Vec2::new(190.0, 20.0),
+                    weight: 180.0,
+                },
+                PhotoLine {
+                    a: Vec2::new(50.0, 10.0),
+                    b: Vec2::new(50.0, 110.0),
+                    weight: 100.0,
+                },
             ],
         };
         let verdict = check_room_depth(&[face], MAX_FACE_EDGE_ANGLE_DEG);
@@ -352,7 +372,10 @@ mod tests {
             outline: wall_quad(),
             lines_on_face: Vec::new(),
         };
-        assert_eq!(check_face_against_edges(&bare, MAX_FACE_EDGE_ANGLE_DEG), FaceCheck::NotChecked);
+        assert_eq!(
+            check_face_against_edges(&bare, MAX_FACE_EDGE_ANGLE_DEG),
+            FaceCheck::NotChecked
+        );
         let verdict = check_room_depth(&[bare], MAX_FACE_EDGE_ANGLE_DEG);
         assert_eq!(verdict, RoomDepthCheck::Unchecked { unchecked_faces: 1 });
         assert!(!verdict.is_refused());

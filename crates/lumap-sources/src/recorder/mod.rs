@@ -28,6 +28,7 @@ pub mod finish;
 mod finish_tests;
 pub mod montage;
 pub mod multicam;
+pub mod phone_film;
 pub mod sound;
 #[cfg(test)]
 mod sound_tests;

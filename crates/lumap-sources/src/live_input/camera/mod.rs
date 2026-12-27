@@ -51,6 +51,7 @@ mod quiet_tests;
 mod reap;
 #[cfg(test)]
 mod reap_tests;
+pub mod redirect_guard;
 mod remembered;
 mod reopen;
 mod source;

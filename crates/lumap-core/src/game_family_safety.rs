@@ -70,7 +70,10 @@ pub fn split_launcher_tiles(tiles: &[LauncherTile]) -> LauncherSplit<'_> {
             LauncherAudience::Developer => developer_links.push(tile),
         }
     }
-    LauncherSplit { family_tiles, developer_links }
+    LauncherSplit {
+        family_tiles,
+        developer_links,
+    }
 }
 
 /// Plain family options offered when zero hardware controllers are connected.
@@ -120,7 +123,10 @@ impl HandStartHold {
     /// Creates a fresh idle dwell gate.
     #[must_use]
     pub const fn new() -> Self {
-        Self { elapsed_secs: 0.0, fired: false }
+        Self {
+            elapsed_secs: 0.0,
+            fired: false,
+        }
     }
 
     /// Progress fraction (`0.0..=1.0`) for drawing a smooth fill ring on START.
@@ -136,7 +142,11 @@ impl HandStartHold {
             self.fired = false;
             return false;
         }
-        let dt = if dt_secs.is_finite() && dt_secs > 0.0 { dt_secs.min(0.25) } else { 0.0 };
+        let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+            dt_secs.min(0.25)
+        } else {
+            0.0
+        };
         self.elapsed_secs = (self.elapsed_secs + dt).min(HAND_START_HOLD_SECS * 2.0);
         if !self.fired && self.elapsed_secs >= HAND_START_HOLD_SECS {
             self.fired = true;
@@ -184,7 +194,11 @@ impl WinGlow {
         if blackout || !self.active {
             return self.limiter.limit_brightness(now_secs, 0.0);
         }
-        let dt = if dt_secs.is_finite() && dt_secs > 0.0 { dt_secs.min(0.5) } else { 0.0 };
+        let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+            dt_secs.min(0.5)
+        } else {
+            0.0
+        };
         self.elapsed_secs += dt;
         let total = WIN_EASE_IN_SECS + WIN_EASE_OUT_SECS;
         let raw = if self.elapsed_secs < WIN_EASE_IN_SECS {
@@ -208,21 +222,35 @@ mod tests {
     #[test]
     fn launcher_hides_developer_tools_behind_footer_link_and_offers_family_options() {
         let tiles = [
-            LauncherTile { id: "breaker".to_owned(), title: "Room Breaker".to_owned(), audience: LauncherAudience::Family },
-            LauncherTile { id: "spout".to_owned(), title: "Connect your own game".to_owned(), audience: LauncherAudience::Developer },
+            LauncherTile {
+                id: "breaker".to_owned(),
+                title: "Room Breaker".to_owned(),
+                audience: LauncherAudience::Family,
+            },
+            LauncherTile {
+                id: "spout".to_owned(),
+                title: "Connect your own game".to_owned(),
+                audience: LauncherAudience::Developer,
+            },
         ];
         let split = split_launcher_tiles(&tiles);
         assert_eq!(split.family_tiles.len(), 1);
         assert_eq!(split.family_tiles[0].id, "breaker");
         assert_eq!(split.developer_links.len(), 1);
-        assert_eq!(no_controller_options(), ["Use your phone", "Use your hands"]);
+        assert_eq!(
+            no_controller_options(),
+            ["Use your phone", "Use your hands"]
+        );
         assert_eq!(player_short_label(2), "P2");
         assert_eq!(END_GAME_LABEL, "End the game");
     }
 
     #[test]
     fn camera_hand_gets_hand_prompt_and_can_hold_to_start() {
-        assert_eq!(start_prompt_for(PlayerInputMode::CameraHands), "Hold your hand on START");
+        assert_eq!(
+            start_prompt_for(PlayerInputMode::CameraHands),
+            "Hold your hand on START"
+        );
         let mut hold = HandStartHold::new();
         assert!(!hold.update(true, 0.2));
         assert!(!hold.update(true, 0.4));

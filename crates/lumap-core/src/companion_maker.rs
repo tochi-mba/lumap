@@ -155,7 +155,8 @@ pub fn validate_make_request(perms: MakerPermissions, req: &MakeRequest) -> Make
     if req.live_show_running {
         return MakeOutcome::SuggestOnly {
             thing,
-            message: "A live show is running, so the companion suggested this without changing the wall.",
+            message:
+                "A live show is running, so the companion suggested this without changing the wall.",
         };
     }
     MakeOutcome::PreviewTry(PendingMadeTry {
@@ -196,7 +197,11 @@ impl CompanionTrySlot {
     }
 
     /// Approves the pending try for keeping in the Library (human-only under Decision D12).
-    pub fn keep(&mut self, actor: KeepActor, perms: MakerPermissions) -> Result<MadeThing, &'static str> {
+    pub fn keep(
+        &mut self,
+        actor: KeepActor,
+        perms: MakerPermissions,
+    ) -> Result<MadeThing, &'static str> {
         if !actor.may_keep(perms) {
             return Err("Only a person in the room can keep what the companion made.");
         }
@@ -249,39 +254,68 @@ version = 1
 
     #[test]
     fn raw_code_and_unpermitted_shaders_and_bad_recipes_are_refused() {
-        let perms = MakerPermissions { may_make_things: true, ..MakerPermissions::off() };
+        let perms = MakerPermissions {
+            may_make_things: true,
+            ..MakerPermissions::off()
+        };
         let mut raw = req(VALID_SNOW_TOML);
         raw.contains_raw_code = true;
-        assert!(matches!(validate_make_request(perms, &raw), MakeOutcome::Refused(_)));
+        assert!(matches!(
+            validate_make_request(perms, &raw),
+            MakeOutcome::Refused(_)
+        ));
 
         let mut shader = req(VALID_SNOW_TOML);
         shader.contains_shader = true;
-        assert!(matches!(validate_make_request(perms, &shader), MakeOutcome::Refused(_)));
+        assert!(matches!(
+            validate_make_request(perms, &shader),
+            MakeOutcome::Refused(_)
+        ));
 
-        let shader_ok = MakerPermissions { may_write_shaders: true, ..perms };
-        assert!(matches!(validate_make_request(shader_ok, &shader), MakeOutcome::PreviewTry(_)));
+        let shader_ok = MakerPermissions {
+            may_write_shaders: true,
+            ..perms
+        };
+        assert!(matches!(
+            validate_make_request(shader_ok, &shader),
+            MakeOutcome::PreviewTry(_)
+        ));
 
         let bad = req("form = 1\nid = \"bad id\"\nname = \"\"\nkind = \"room_effect\"\n");
-        assert!(matches!(validate_make_request(perms, &bad), MakeOutcome::Refused(_)));
+        assert!(matches!(
+            validate_make_request(perms, &bad),
+            MakeOutcome::Refused(_)
+        ));
     }
 
     #[test]
     fn live_show_only_suggests_and_only_human_in_room_can_keep_with_one_press_undo() {
-        let perms = MakerPermissions { may_make_things: true, ..MakerPermissions::off() };
+        let perms = MakerPermissions {
+            may_make_things: true,
+            ..MakerPermissions::off()
+        };
         let mut slot = CompanionTrySlot::new();
         let mut live = req(VALID_SNOW_TOML);
         live.live_show_running = true;
-        assert!(matches!(slot.submit(perms, &live), MakeOutcome::SuggestOnly { .. }));
+        assert!(matches!(
+            slot.submit(perms, &live),
+            MakeOutcome::SuggestOnly { .. }
+        ));
         assert!(slot.pending().is_none());
 
-        assert!(matches!(slot.submit(perms, &req(VALID_SNOW_TOML)), MakeOutcome::PreviewTry(p) if p.made_by_companion));
+        assert!(
+            matches!(slot.submit(perms, &req(VALID_SNOW_TOML)), MakeOutcome::PreviewTry(p) if p.made_by_companion)
+        );
         assert!(slot.keep(KeepActor::Mcp, perms).is_err());
         assert!(slot.keep(KeepActor::SpokenYes, perms).is_err());
         assert!(slot.keep(KeepActor::OwnerPhone, perms).is_ok());
         assert_eq!(slot.undo_companion_made().as_deref(), Some("soft-snow"));
 
         // Spoken yes works once the owner allows voice approval.
-        let voice_perms = MakerPermissions { voice_yes_allowed: true, ..perms };
+        let voice_perms = MakerPermissions {
+            voice_yes_allowed: true,
+            ..perms
+        };
         let _ = slot.submit(voice_perms, &req(VALID_SNOW_TOML));
         assert!(slot.keep(KeepActor::SpokenYes, voice_perms).is_ok());
     }

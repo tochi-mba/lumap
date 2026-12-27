@@ -341,7 +341,7 @@ mod tests {
         assert!((guard.apply(&[0.0], 0.0)[0] - 0.0).abs() < 1e-6); // step 1 (down)
         assert!((guard.apply(&[1.0], 0.1)[0] - 1.0).abs() < 1e-6); // step 2 (up)
         assert!((guard.apply(&[0.0], 0.2)[0] - 0.0).abs() < 1e-6); // step 3 (down)
-        // 4th sharp step is upward inside 1.0 s -> blocked at safe dark level 0.0.
+                                                                   // 4th sharp step is upward inside 1.0 s -> blocked at safe dark level 0.0.
         assert!((guard.apply(&[1.0], 0.3)[0] - 0.0).abs() < 1e-6);
         // After the 1.0 s window clears, brightening is allowed again.
         assert!((guard.apply(&[1.0], 1.3)[0] - 1.0).abs() < 1e-6);

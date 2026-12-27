@@ -41,7 +41,7 @@ pub(crate) fn wait_for_join(
         if elapsed >= timeout || interval.is_zero() {
             return Err(format!("Windows did not join {ssid}. The password may be wrong, or the camera is too far away."));
         }
-        let step = interval.min(timeout - elapsed);
+        let step = interval.min(timeout.saturating_sub(elapsed));
         sleep(step);
         elapsed += step;
     }

@@ -38,8 +38,7 @@ pub const WAITING_FOR_CAMERA_WORDS: &str =
     "Waiting for the camera to come back. The room stays as it is.";
 
 /// Additional Presence card guidance once a camera gap has lasted at least one minute.
-pub const STILL_NO_PICTURE_WORDS: &str =
-    "Still no picture. Check the camera's cable or Wi-Fi.";
+pub const STILL_NO_PICTURE_WORDS: &str = "Still no picture. Check the camera's cable or Wi-Fi.";
 
 /// State of the camera picture stream as seen by presence, night mode, and camera zones.
 #[derive(Debug, Clone, Copy, PartialEq)]

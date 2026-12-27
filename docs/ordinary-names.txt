@@ -2946,7 +2946,6 @@ Lively
 Put the pet on a surface first
 Quiet to noisy
 Shy to bold
-Story Pack
 Stroke
 Sweet to cheeky
 Throw a ball

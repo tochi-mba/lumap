@@ -44,7 +44,7 @@ pub struct ChoiceTuning {
     pub max_light_share: f64,
     /// Maximum share of a non-wall face's outline sitting on the projector frame.
     pub max_frame_edge_share: f64,
-    /// IoU overlap threshold above which same-plane faces count as near doubles.
+    /// `IoU` overlap threshold above which same-plane faces count as near doubles.
     pub double_overlap_iou: f64,
     /// Hard cap on chosen surfaces shown by default.
     pub max_chosen: usize,

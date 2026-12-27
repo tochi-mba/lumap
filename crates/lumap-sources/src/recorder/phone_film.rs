@@ -114,7 +114,9 @@ impl UploadToken {
         if now_secs >= self.expires_at_secs {
             return Err(UploadRefusal::Expired);
         }
-        if self.secret.is_empty() || !constant_time_eq(self.secret.as_bytes(), presented_token.as_bytes()) {
+        if self.secret.is_empty()
+            || !constant_time_eq(self.secret.as_bytes(), presented_token.as_bytes())
+        {
             return Err(UploadRefusal::BadToken);
         }
         Ok(())
@@ -277,11 +279,7 @@ pub enum SyncResult {
 /// Both slices must share the same envelope hop rate `sample_rate_hz`. Positive `offset_secs`
 /// means the phone clip begins `offset_secs` after index `0` of `show_ref`.
 #[must_use]
-pub fn align_by_loudness(
-    show_ref: &[f32],
-    phone_env: &[f32],
-    sample_rate_hz: f64,
-) -> SyncResult {
+pub fn align_by_loudness(show_ref: &[f32], phone_env: &[f32], sample_rate_hz: f64) -> SyncResult {
     align_envelope(show_ref, phone_env, sample_rate_hz, WRONG_SHOW_MSG)
 }
 
@@ -423,7 +421,9 @@ mod tests {
         let mut out = Vec::with_capacity(len);
         for i in 0..len {
             // Deterministic LCG mixed with slow musical phrase modulation.
-            s = s.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             let pulse = (((s >> 40) & 0xff) as f32) / 255.0;
             let phrase = 0.5 + 0.5 * (i as f32 * 0.07).sin();
             out.push((0.15 + 0.65 * pulse) * phrase);
@@ -451,7 +451,11 @@ mod tests {
             Err(UploadRefusal::BadToken)
         );
         assert_eq!(
-            token.authorize(UploadLinkRole::OwnerUpload, "tok-secret-123", 1000 + UPLOAD_TOKEN_TTL_SECS),
+            token.authorize(
+                UploadLinkRole::OwnerUpload,
+                "tok-secret-123",
+                1000 + UPLOAD_TOKEN_TTL_SECS
+            ),
             Err(UploadRefusal::Expired)
         );
         token.mark_completed();
@@ -502,7 +506,12 @@ mod tests {
 
         let res = align_by_loudness(&show, &phone, rate_hz);
         assert!(matches!(res, SyncResult::Aligned { .. }));
-        if let SyncResult::Aligned { offset_secs, confidence, .. } = res {
+        if let SyncResult::Aligned {
+            offset_secs,
+            confidence,
+            ..
+        } = res
+        {
             let err = (offset_secs - (true_lag as f64 / rate_hz)).abs();
             assert!(err <= MAX_SYNC_ERROR_SECS, "offset err {err:.4}s > 40ms");
             assert!(confidence > 0.8);

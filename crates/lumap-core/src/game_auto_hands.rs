@@ -212,7 +212,8 @@ impl AutoHandsTracker {
         camera: CameraHandsState,
     ) -> (AutoHandsDecision, HandsTransition) {
         let decision = evaluate_auto_hands(consumers, camera);
-        let blocked = consumers.game_mode_wants_hands() && !matches!(camera, CameraHandsState::Ready);
+        let blocked =
+            consumers.game_mode_wants_hands() && !matches!(camera, CameraHandsState::Ready);
 
         let transition = if decision.follow_hands && !self.was_following {
             HandsTransition::Started
@@ -279,7 +280,10 @@ mod tests {
         };
         let kept = evaluate_auto_hands(with_rule, CameraHandsState::Ready);
         assert!(kept.follow_hands, "rule keeps hands alive");
-        assert!(!kept.send_to_game_osc, "Game Mode OSC stays silent when unticked");
+        assert!(
+            !kept.send_to_game_osc,
+            "Game Mode OSC stays silent when unticked"
+        );
         assert!(!kept.stop_camera_work);
     }
 
@@ -349,7 +353,13 @@ mod tests {
             ..HandsConsumers::default()
         };
         assert!(!both.only_trying());
-        assert!(AutoHandsTracker::game_osc_allowed(both, CameraHandsState::Ready));
-        assert!(!AutoHandsTracker::game_osc_allowed(try_only, CameraHandsState::Ready));
+        assert!(AutoHandsTracker::game_osc_allowed(
+            both,
+            CameraHandsState::Ready
+        ));
+        assert!(!AutoHandsTracker::game_osc_allowed(
+            try_only,
+            CameraHandsState::Ready
+        ));
     }
 }

@@ -209,7 +209,10 @@ pub(in crate::scan) fn load_into_scan(scan: &ScanData, camera_photo: Option<&Rgb
             if !edits.is_empty() && collapsed_notice(scan).is_none() {
                 let skipped = replay_valid_edits(&mut model, &edits);
                 if skipped > 0 {
-                    notice = format!("{notice} ({skipped} saved edit(s) skipped)");
+                    notice = format!(
+                        "{notice} ({} skipped)",
+                        lumap_core::words::count(skipped, "saved edit")
+                    );
                 }
             }
             RoomState {

@@ -322,7 +322,8 @@ impl SentenceApp {
 ///
 /// Sentences that can do nothing return a plain explanation and a concrete alternative to pick.
 pub fn validate_sentence(app: &SentenceApp) -> Result<(), SentenceIssue> {
-    if app.who == Who::Clap && matches!(app.action, Action::DrawLine | Action::Zoom | Action::Move) {
+    if app.who == Who::Clap && matches!(app.action, Action::DrawLine | Action::Zoom | Action::Move)
+    {
         return Err(SentenceIssue {
             reason: format!("A clap cannot {}.", app.action.label()),
             suggestion: "Choose 'a hand' or 'change the colour'.".to_string(),
@@ -340,9 +341,7 @@ pub fn validate_sentence(app: &SentenceApp) -> Result<(), SentenceIssue> {
             suggestion: "Choose 'two hands' or 'move'.".to_string(),
         });
     }
-    if app.verb == Verb::DrawsOn
-        && matches!(app.action, Action::PlaySound | Action::WriteTime)
-    {
+    if app.verb == Verb::DrawsOn && matches!(app.action, Action::PlaySound | Action::WriteTime) {
         return Err(SentenceIssue {
             reason: format!("Drawing does not suit '{}'.", app.action.label()),
             suggestion: "Choose 'draw a line' or 'touches'.".to_string(),
@@ -409,7 +408,10 @@ mod tests {
             }
         }
         assert!(valid > 0 && rejected > 0);
-        assert_eq!(valid + rejected, Who::ALL.len() * Verb::ALL.len() * Where::ALL.len() * Action::ALL.len());
+        assert_eq!(
+            valid + rejected,
+            Who::ALL.len() * Verb::ALL.len() * Where::ALL.len() * Action::ALL.len()
+        );
     }
 
     #[test]
@@ -419,8 +421,14 @@ mod tests {
         assert_eq!(starters[0].name, "Endless canvas");
         assert_eq!(starters[1].name, "Whiteboard");
         assert_eq!(starters[2].name, "Photo wall");
-        assert_eq!(starters[0].sentence(), "When a hand draws on anywhere, draw a line.");
-        assert_eq!(starters[2].sentence(), "When two hands pinch anywhere, zoom.");
+        assert_eq!(
+            starters[0].sentence(),
+            "When a hand draws on anywhere, draw a line."
+        );
+        assert_eq!(
+            starters[2].sentence(),
+            "When two hands pinch anywhere, zoom."
+        );
         for app in &starters {
             assert!(validate_sentence(app).is_ok(), "{} invalid", app.name);
         }
@@ -429,16 +437,27 @@ mod tests {
     #[test]
     fn clap_cannot_draw_line_and_phone_app_shows_on_remote() {
         let clap = SentenceApp::new(Who::Clap, Verb::Touches, Where::Anywhere, Action::DrawLine);
-        let issue = validate_sentence(&clap).err()
+        let issue = validate_sentence(&clap)
+            .err()
             .unwrap_or_else(|| panic!("expected clap draw line to fail"));
         assert!(issue.reason.contains("A clap cannot draw a line"));
         assert!(issue.suggestion.contains("a hand"));
 
-        let clap_colour = SentenceApp::new(Who::Clap, Verb::Touches, Where::Anywhere, Action::ChangeColour);
+        let clap_colour = SentenceApp::new(
+            Who::Clap,
+            Verb::Touches,
+            Where::Anywhere,
+            Action::ChangeColour,
+        );
         assert!(validate_sentence(&clap_colour).is_ok());
         assert_eq!(clap_colour.max_colour_changes_per_sec(), 3);
 
-        let phone = SentenceApp::new(Who::Phone, Verb::Touches, Where::Anywhere, Action::PlacePicture);
+        let phone = SentenceApp::new(
+            Who::Phone,
+            Verb::Touches,
+            Where::Anywhere,
+            Action::PlacePicture,
+        );
         assert!(phone.shows_on_phone_remote());
         assert!(validate_sentence(&phone).is_ok());
     }
@@ -453,7 +472,9 @@ mod tests {
             action: Action::DrawLine,
             surface_id: Some("door".to_string()),
         };
-        let json = app.to_json().unwrap_or_else(|e| panic!("encode failed: {e}"));
+        let json = app
+            .to_json()
+            .unwrap_or_else(|e| panic!("encode failed: {e}"));
         let back = SentenceApp::from_json(&json).unwrap_or_else(|e| panic!("decode failed: {e}"));
         assert_eq!(back, app);
     }
@@ -462,9 +483,20 @@ mod tests {
     fn missing_hardware_hints_and_safety_policy_strict() {
         let none = InputAvailability::default();
         assert_eq!(Who::OneHand.menu_label(&none), "a hand (needs the camera)");
-        assert_eq!(Who::Controller.menu_label(&none), "a controller (none connected)");
-        let app = SentenceApp::new(Who::OneHand, Verb::DrawsOn, Where::Anywhere, Action::DrawLine);
-        assert_eq!(app.accessible_gap_label("Who", &none), "Who: a hand (needs the camera)");
+        assert_eq!(
+            Who::Controller.menu_label(&none),
+            "a controller (none connected)"
+        );
+        let app = SentenceApp::new(
+            Who::OneHand,
+            Verb::DrawsOn,
+            Where::Anywhere,
+            Action::DrawLine,
+        );
+        assert_eq!(
+            app.accessible_gap_label("Who", &none),
+            "Who: a hand (needs the camera)"
+        );
         assert!(app.safety_policy().eye_patches_on());
         assert!(!app.safety_policy().allow_fast_strobe);
     }

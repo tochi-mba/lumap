@@ -94,7 +94,12 @@ pub struct SurfaceContentMark {
 impl SurfaceContentMark {
     /// Builds a mark with the canonical accessible name `"<label>: <reason>"`.
     #[must_use]
-    pub fn new(surface_id: &str, surface_label: &str, source_id: &str, reason: MissingReason) -> Self {
+    pub fn new(
+        surface_id: &str,
+        surface_label: &str,
+        source_id: &str,
+        reason: MissingReason,
+    ) -> Self {
         let label = if surface_label.trim().is_empty() {
             surface_id
         } else {

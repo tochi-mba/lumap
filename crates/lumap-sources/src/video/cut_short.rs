@@ -98,7 +98,9 @@ pub fn allowed_shortfall_secs(probed_duration_secs: f64, fps: f64) -> f64 {
     } else {
         0.25
     };
-    (total * SHORTFALL_SHARE).max(MIN_SHORTFALL_SECS).max(frame_pad)
+    (total * SHORTFALL_SHARE)
+        .max(MIN_SHORTFALL_SECS)
+        .max(frame_pad)
 }
 
 /// Evaluates whether a film ended clearly before its probed length.
@@ -166,7 +168,13 @@ pub fn format_duration_clock(seconds: f64) -> String {
 mod tests {
     use super::*;
 
-    fn check(ended: f64, total: f64, fps: f64, reason: EndReason, looping: bool) -> Option<CutShortNotice> {
+    fn check(
+        ended: f64,
+        total: f64,
+        fps: f64,
+        reason: EndReason,
+        looping: bool,
+    ) -> Option<CutShortNotice> {
         detect_cut_short(EndCheckInput {
             decoded_end_secs: ended,
             probed_duration_secs: total,
@@ -216,7 +224,10 @@ mod tests {
             EndReason::StoppedByUser,
             EndReason::DecoderError,
         ] {
-            assert!(check(12.0, 220.0, 30.0, reason, false).is_none(), "{reason:?}");
+            assert!(
+                check(12.0, 220.0, 30.0, reason, false).is_none(),
+                "{reason:?}"
+            );
         }
     }
 

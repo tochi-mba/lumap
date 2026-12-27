@@ -40,20 +40,20 @@ impl Bounds {
 /// Slow recurring event schedule (period in 20..=40 s, smooth raised-cosine bell).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct EventSpec {
-    pub(super) period_s: f64,
-    pub(super) center_s: f64,
-    pub(super) half_width_s: f64,
+    pub(super) period: f64,
+    pub(super) center: f64,
+    pub(super) half_width: f64,
 }
 
 impl EventSpec {
     /// Returns `0.0` outside the event window and rises smoothly to `1.0` at its midpoint.
     pub(super) fn pulse(self, t: f64) -> f64 {
-        let phase = t.rem_euclid(self.period_s);
-        let dist = (phase - self.center_s).abs();
-        if dist >= self.half_width_s {
+        let phase = t.rem_euclid(self.period);
+        let dist = (phase - self.center).abs();
+        if dist >= self.half_width {
             return 0.0;
         }
-        0.5 * (1.0 + (std::f64::consts::PI * dist / self.half_width_s).cos())
+        0.5 * (1.0 + (std::f64::consts::PI * dist / self.half_width).cos())
     }
 }
 
@@ -83,31 +83,31 @@ const STORM_BOUNDS: Bounds = Bounds {
 };
 
 pub(super) const ABYSSAL_EVENT: EventSpec = EventSpec {
-    period_s: 30.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 30.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 pub(super) const AIRLOCK_EVENT: EventSpec = EventSpec {
-    period_s: 36.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 36.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 pub(super) const FOREST_EVENT: EventSpec = EventSpec {
-    period_s: 32.0,
-    center_s: 15.5,
-    half_width_s: 3.5,
+    period: 32.0,
+    center: 15.5,
+    half_width: 3.5,
 };
 pub(super) const STORM_EVENT: EventSpec = EventSpec {
-    period_s: 28.0,
-    center_s: 15.5,
-    half_width_s: 3.0,
+    period: 28.0,
+    center: 15.5,
+    half_width: 3.0,
 };
 
 /// Smooth periodic parallax shift `(du, dv)` whose magnitude never exceeds [`MAX_PARALLAX`].
 pub(super) fn parallax_shift(phase: f64, depth: f64, amp_u: f64, amp_v: f64) -> (f64, f64) {
     let d = depth.clamp(0.0, 1.0);
     let len = amp_u.hypot(amp_v);
-    let scale = if len > MAX_PARALLAX && len > 0.0 {
+    let scale = if len > MAX_PARALLAX {
         MAX_PARALLAX / len
     } else {
         1.0
@@ -150,8 +150,7 @@ pub(super) fn render_abyssal(
     let rays_u = 0.5 + 0.16 * phase.sin();
     let fish_u = (cycle * 1.3 - 0.15).rem_euclid(1.3) - 0.15;
     let fish_v = 0.54 + 0.05 * (phase * 2.0).sin();
-    let beam_u =
-        0.22 + 0.56 * ((t.rem_euclid(ABYSSAL_EVENT.period_s) - 12.5) / 7.0).clamp(0.0, 1.0);
+    let beam_u = 0.22 + 0.56 * ((t.rem_euclid(ABYSSAL_EVENT.period) - 12.5) / 7.0).clamp(0.0, 1.0);
 
     let mut bubbles = c.layer();
     for k in 0..18 {
@@ -253,7 +252,7 @@ pub(super) fn render_paper_forest(
     let phase = cycle * TAU;
     let breathe = 0.5 + 0.5 * phase.sin();
     let ev = FOREST_EVENT.pulse(t);
-    let ray_u = 0.28 + 0.44 * ((t.rem_euclid(FOREST_EVENT.period_s) - 12.0) / 7.0).clamp(0.0, 1.0);
+    let ray_u = 0.28 + 0.44 * ((t.rem_euclid(FOREST_EVENT.period) - 12.0) / 7.0).clamp(0.0, 1.0);
 
     let mut paper = c.layer();
     for k in 0..CRANES {
@@ -382,7 +381,7 @@ mod tests {
     #[test]
     fn event_pulses_fire_between_twenty_and_forty_seconds_and_close_cleanly() {
         for spec in [ABYSSAL_EVENT, AIRLOCK_EVENT, FOREST_EVENT, STORM_EVENT] {
-            assert!((20.0..=40.0).contains(&spec.period_s));
+            assert!((20.0..=40.0).contains(&spec.period));
             assert_eq!(spec.pulse(0.0), 0.0);
             assert_eq!(spec.pulse(12.0), 0.0);
             assert_eq!(spec.pulse(20.0), 0.0);
@@ -396,10 +395,10 @@ mod tests {
     #[test]
     fn living_scenes_crop_move_stage_events_and_keep_black_borders() {
         let cases = [
-            (GeneratorKind::AbyssalHallway, ABYSSAL_EVENT.center_s),
-            (GeneratorKind::OrbitalAirlock, AIRLOCK_EVENT.center_s),
-            (GeneratorKind::PaperForest, FOREST_EVENT.center_s),
-            (GeneratorKind::UkiyoeStorm, STORM_EVENT.center_s),
+            (GeneratorKind::AbyssalHallway, ABYSSAL_EVENT.center),
+            (GeneratorKind::OrbitalAirlock, AIRLOCK_EVENT.center),
+            (GeneratorKind::PaperForest, FOREST_EVENT.center),
+            (GeneratorKind::UkiyoeStorm, STORM_EVENT.center),
         ];
         for (kind, peak_t) in cases {
             let c = Canvas::new(96, 170);

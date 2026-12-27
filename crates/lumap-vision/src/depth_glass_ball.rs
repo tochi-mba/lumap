@@ -133,11 +133,36 @@ struct Bubble {
 }
 
 const BUBBLES: [Bubble; BUBBLE_COUNT] = [
-    Bubble { radius_orbit: 0.28, phase: 0.4, z_bias: 0.15, size_norm: 0.055 },
-    Bubble { radius_orbit: 0.44, phase: 1.9, z_bias: -0.25, size_norm: 0.042 },
-    Bubble { radius_orbit: 0.36, phase: 3.1, z_bias: 0.32, size_norm: 0.036 },
-    Bubble { radius_orbit: 0.56, phase: 4.5, z_bias: 0.10, size_norm: 0.032 },
-    Bubble { radius_orbit: 0.22, phase: 5.4, z_bias: -0.18, size_norm: 0.048 },
+    Bubble {
+        radius_orbit: 0.28,
+        phase: 0.4,
+        z_bias: 0.15,
+        size_norm: 0.055,
+    },
+    Bubble {
+        radius_orbit: 0.44,
+        phase: 1.9,
+        z_bias: -0.25,
+        size_norm: 0.042,
+    },
+    Bubble {
+        radius_orbit: 0.36,
+        phase: 3.1,
+        z_bias: 0.32,
+        size_norm: 0.036,
+    },
+    Bubble {
+        radius_orbit: 0.56,
+        phase: 4.5,
+        z_bias: 0.10,
+        size_norm: 0.032,
+    },
+    Bubble {
+        radius_orbit: 0.22,
+        phase: 5.4,
+        z_bias: -0.18,
+        size_norm: 0.048,
+    },
 ];
 
 /// Per-frame external input driving the glass ball.
@@ -172,7 +197,9 @@ impl GlassBall {
     #[must_use]
     pub fn new(bounds: LedgeBounds, settings: GlassBallSettings) -> Self {
         let clamped = sanitize_settings(settings);
-        let r = clamped.radius_px.min(((bounds.right_x - bounds.left_x) * 0.45).max(4.0));
+        let r = clamped
+            .radius_px
+            .min(((bounds.right_x - bounds.left_x) * 0.45).max(4.0));
         let mid_x = (bounds.left_x + bounds.right_x) * 0.5;
         Self {
             settings: clamped,
@@ -516,7 +543,8 @@ fn fallback_room_rgb(u: f32, v: f32) -> [u8; 3] {
 fn apply_safety_masks(out: &mut Rgba, clutter_keep: Option<&[f32]>, people: Option<&Gray>) {
     let (w, h) = (out.width as usize, out.height as usize);
     let clutter_ok = clutter_keep.filter(|c| c.len() == w * h);
-    let people_ok = people.filter(|p| p.width == out.width && p.height == out.height && p.is_consistent());
+    let people_ok =
+        people.filter(|p| p.width == out.width && p.height == out.height && p.is_consistent());
 
     for y in 0..h {
         for x in 0..w {
@@ -584,10 +612,10 @@ mod tests {
             let right = x >= w / 2;
             let bottom = y >= h / 2;
             match (right, bottom) {
-                (false, false) => [210, 40, 40, 255],  // top-left: red
-                (true, false) => [40, 200, 60, 255],   // top-right: green
-                (false, true) => [40, 80, 210, 255],   // bottom-left: blue
-                (true, true) => [210, 190, 40, 255],   // bottom-right: yellow
+                (false, false) => [210, 40, 40, 255], // top-left: red
+                (true, false) => [40, 200, 60, 255],  // top-right: green
+                (false, true) => [40, 80, 210, 255],  // bottom-left: blue
+                (true, true) => [210, 190, 40, 255],  // bottom-right: yellow
             }
         })
     }
@@ -634,10 +662,16 @@ mod tests {
         let [cx, cy] = ball.position();
         // Top-left quadrant of the ball sees bottom-right (yellow: red + green > blue).
         let tl = frame.get((cx - 12.0) as u32, (cy - 12.0) as u32);
-        assert!(tl[0] > tl[2] && tl[1] > tl[2], "expected yellow-ish, got {tl:?}");
+        assert!(
+            tl[0] > tl[2] && tl[1] > tl[2],
+            "expected yellow-ish, got {tl:?}"
+        );
         // Bottom-right quadrant of the ball sees top-left (red: red > green && red > blue).
         let br = frame.get((cx + 12.0) as u32, (cy + 12.0) as u32);
-        assert!(br[0] > br[1] && br[0] > br[2], "expected red-ish, got {br:?}");
+        assert!(
+            br[0] > br[1] && br[0] > br[2],
+            "expected red-ish, got {br:?}"
+        );
     }
 
     #[test]
@@ -650,7 +684,11 @@ mod tests {
         let mut ball = GlassBall::new(bounds, GlassBallSettings::default());
         let r = ball.effective_radius();
         for i in 0..600 {
-            let tilt = if (i / 100).is_multiple_of(2) { 1.0 } else { -1.0 };
+            let tilt = if (i / 100).is_multiple_of(2) {
+                1.0
+            } else {
+                -1.0
+            };
             ball.step(
                 0.05,
                 BallDrive {
@@ -733,7 +771,13 @@ mod tests {
         people.set(px + 2, py, 255);
 
         let mut frame = Rgba::new(w, h);
-        ball.step(2.0, BallDrive { intensity: 1.0, ..BallDrive::default() });
+        ball.step(
+            2.0,
+            BallDrive {
+                intensity: 1.0,
+                ..BallDrive::default()
+            },
+        );
         ball.render(&mut frame, &white_photo, Some(&clutter), Some(&people), 1.0);
 
         assert_eq!(frame.get(px, py), [0, 0, 0, 0]);
@@ -766,7 +810,14 @@ mod tests {
             },
         );
         let mut frame = Rgba::new(w, h);
-        let mut clear = GlassBall::new(bounds, GlassBallSettings { radius_px: 40.0, glass: GlassTint::Clear, ..GlassBallSettings::default() });
+        let mut clear = GlassBall::new(
+            bounds,
+            GlassBallSettings {
+                radius_px: 40.0,
+                glass: GlassTint::Clear,
+                ..GlassBallSettings::default()
+            },
+        );
         let mut clear_frame = Rgba::new(w, h);
         amber.step(2.0, BallDrive::default());
         clear.step(2.0, BallDrive::default());

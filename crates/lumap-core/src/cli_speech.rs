@@ -318,7 +318,10 @@ mod tests {
     #[test]
     fn strips_ansi_escapes_and_normalises_crlf() {
         let colored = "\x1b[31mError\x1b[0m: missing file";
-        assert_eq!(sanitize_terminal_text(colored, false), "Error: missing file");
+        assert_eq!(
+            sanitize_terminal_text(colored, false),
+            "Error: missing file"
+        );
         assert_eq!(sanitize_terminal_text(colored, true), colored);
         assert_eq!(to_crlf("a\nb\r\nc"), "a\r\nb\r\nc");
     }

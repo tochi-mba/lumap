@@ -227,7 +227,11 @@ impl GuestPalette {
             if !pos.is_finite() {
                 continue;
             }
-            if let Some(idx) = self.slots.iter().position(|s| s.key == Some(key) && !s.active) {
+            if let Some(idx) = self
+                .slots
+                .iter()
+                .position(|s| s.key == Some(key) && !s.active)
+            {
                 self.activate(idx, key, pos, now_secs, &mut out);
             } else {
                 pending.push((key, pos));
@@ -288,7 +292,9 @@ impl GuestPalette {
         self.slots
             .iter()
             .enumerate()
-            .filter(|(_, s)| !s.active && (s.key.is_none() || now_secs - s.last_seen > RETURN_GRACE_SECS))
+            .filter(|(_, s)| {
+                !s.active && (s.key.is_none() || now_secs - s.last_seen > RETURN_GRACE_SECS)
+            })
             .min_by(|(_, a), (_, b)| a.last_seen.total_cmp(&b.last_seen))
             .map(|(i, _)| i)
     }
@@ -355,7 +361,11 @@ impl TorchMatcher {
     }
 
     /// Matches up to four `(position, optional_rgb)` spots by nearest distance and colour hint.
-    pub fn match_spots(&mut self, spots: &[(Vec2, Option<[u8; 3]>)], now_secs: f64) -> Vec<TorchSeat> {
+    pub fn match_spots(
+        &mut self,
+        spots: &[(Vec2, Option<[u8; 3]>)],
+        now_secs: f64,
+    ) -> Vec<TorchSeat> {
         if !now_secs.is_finite() {
             return Vec::new();
         }
@@ -397,7 +407,10 @@ fn torch_cost(slot: &TorchSlot, pos: Vec2, colour: Option<[u8; 3]>) -> f64 {
     let dist = (slot.pos - pos).length();
     let colour_pen = match (slot.rgb, colour) {
         (Some(a), Some(b)) => {
-            f64::from(oklab_dist(simulated_oklab(a, VisionKind::Normal), simulated_oklab(b, VisionKind::Normal))) * 0.4
+            f64::from(oklab_dist(
+                simulated_oklab(a, VisionKind::Normal),
+                simulated_oklab(b, VisionKind::Normal),
+            )) * 0.4
         }
         _ => 0.0,
     };
@@ -490,11 +503,17 @@ mod tests {
         let mut m = TorchMatcher::new();
         let red = Some([240, 40, 40]);
         let blue = Some([40, 120, 240]);
-        let f1 = m.match_spots(&[(Vec2::new(0.2, 0.2), red), (Vec2::new(0.8, 0.8), blue)], 0.0);
+        let f1 = m.match_spots(
+            &[(Vec2::new(0.2, 0.2), red), (Vec2::new(0.8, 0.8), blue)],
+            0.0,
+        );
         assert_eq!(f1[0].seat, 1);
         assert_eq!(f1[1].seat, 2);
 
-        let f2 = m.match_spots(&[(Vec2::new(0.79, 0.81), blue), (Vec2::new(0.21, 0.22), red)], 0.2);
+        let f2 = m.match_spots(
+            &[(Vec2::new(0.79, 0.81), blue), (Vec2::new(0.21, 0.22), red)],
+            0.2,
+        );
         assert_eq!(f2[0].seat, 2);
         assert_eq!(f2[1].seat, 1);
         assert_eq!(f2[0].rgb, [40, 120, 240]);

@@ -6,7 +6,7 @@ related: [requirements.md]
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 43 supported, macos: 27 supported, linux: 27 supported.
+Totals: windows: 43 supported, macos: 27 supported, linux: 28 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ Totals: windows: 43 supported, macos: 27 supported, linux: 27 supported.
 | Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live | supported | planned | planned | `windows_media_reader_matches_os_capabilities` |
 | React to any music this computer plays: live system audio in bands with its beat (WASAPI loopback on Windows) | supported | planned | planned | `tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start` |
 | Notifications banner: the computer's own notifications scroll across the wall as they arrive | supported | planned | planned | `only_windows_has_a_reader_and_it_ends_with_lumap` |
-| Paste a picture or files copied in another program onto a surface | supported | planned | planned | `what_the_reader_prints_is_files_a_picture_or_nothing` |
+| Paste a picture or files copied in another program onto a surface | supported | planned | supported | `copied_files_win_over_a_picture_on_linux` |
 | System HUD widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput) | supported | supported | supported | `crates/lumap-sources/src/live_input/telemetry.rs` |
 | System HUD temperature: the warmest thermal zone, read without administrator rights | supported | n/a | supported | `the_windows_line_reads_into_percentages_and_unknowns` |
 | Built and tested on every push | supported | supported | supported | `.github/workflows/ci.yml` |

@@ -253,7 +253,11 @@ impl CueSelection {
 /// Copies the selected cues in list order for pasting into the same or another show.
 #[must_use]
 pub fn copy_cues(cues: &[Cue], indices: &[usize]) -> Vec<Cue> {
-    let unique: BTreeSet<usize> = indices.iter().copied().filter(|&i| i < cues.len()).collect();
+    let unique: BTreeSet<usize> = indices
+        .iter()
+        .copied()
+        .filter(|&i| i < cues.len())
+        .collect();
     unique.into_iter().map(|i| cues[i].clone()).collect()
 }
 
@@ -290,8 +294,7 @@ pub fn paste_cues(
         seq += 1;
     }
     let mut out = target.to_vec();
-    let at = insert_after
-        .map_or(out.len(), |i| i.saturating_add(1).min(out.len()));
+    let at = insert_after.map_or(out.len(), |i| i.saturating_add(1).min(out.len()));
     for (offset, cue) in pasted.into_iter().enumerate() {
         out.insert(at + offset, cue);
     }

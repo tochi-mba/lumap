@@ -172,7 +172,10 @@ impl CameraTruthTracker {
     /// True only when a running scan is permitted to write a room photo to disk.
     #[must_use]
     pub const fn may_write_scan_photo(&self) -> bool {
-        matches!(self.activity, CameraActivity::Scanning { keep_photos: true })
+        matches!(
+            self.activity,
+            CameraActivity::Scanning { keep_photos: true }
+        )
     }
 
     /// Current camera activity.
@@ -260,7 +263,11 @@ impl CameraTruthTracker {
         CameraPillView {
             headline,
             detail,
-            show_photo_button: has_kept || matches!(self.activity, CameraActivity::Scanning { keep_photos: true }),
+            show_photo_button: has_kept
+                || matches!(
+                    self.activity,
+                    CameraActivity::Scanning { keep_photos: true }
+                ),
             offer_delete_photos: has_kept,
             announce_for_screen_reader: announce,
             show_on_wall: false,
@@ -269,15 +276,19 @@ impl CameraTruthTracker {
 
     fn pill_copy(&self) -> (String, String) {
         match self.activity {
-            CameraActivity::Off => (
-                "Camera is off.".to_string(),
-                NOTHING_LEAVES_MSG.to_string(),
-            ),
+            CameraActivity::Off => ("Camera is off.".to_string(), NOTHING_LEAVES_MSG.to_string()),
             CameraActivity::Idle => {
                 if self.kept.count > 0 {
-                    let noun = if self.kept.count == 1 { "photo" } else { "photos" };
+                    let noun = if self.kept.count == 1 {
+                        "photo"
+                    } else {
+                        "photos"
+                    };
                     (
-                        format!("{} {noun} kept in {}.", self.kept.count, self.kept.folder_label),
+                        format!(
+                            "{} {noun} kept in {}.",
+                            self.kept.count, self.kept.folder_label
+                        ),
                         NOTHING_LEAVES_MSG.to_string(),
                     )
                 } else {
@@ -410,7 +421,8 @@ mod tests {
 
     #[test]
     fn sanitizes_json_busy_and_raw_errors_to_plain_english() {
-        let busy_raw = r#"The camera is busy until it is released with {"do": "camera", "busy": false}."#;
+        let busy_raw =
+            r#"The camera is busy until it is released with {"do": "camera", "busy": false}."#;
         let sanitized = sanitize_camera_error_for_user(busy_raw);
         assert_eq!(sanitized, LAB_BUSY_USER_MSG);
         assert!(!contains_json_leak(&sanitized));

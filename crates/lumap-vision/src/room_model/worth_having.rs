@@ -12,7 +12,7 @@
 use super::choose::{ChoiceResult, LeftOutWhy, NOTHING_WORTH_LIGHTING};
 use lumap_core::geom::Vec2;
 
-/// Default IoU overlap bar used when comparing chosen faces against hand-made shows.
+/// Default `IoU` overlap bar used when comparing chosen faces against hand-made shows.
 pub const DEFAULT_MATCH_IOU: f64 = 0.70;
 /// Plain-English tip shown when a scan yields no surfaces worth lighting.
 pub const EMPTY_TRY_DARKER: &str = "Turn the room light down and scan again";
@@ -138,7 +138,7 @@ pub fn max_corner_shift_px(base: &[Vec2], variants: &[Vec<Vec2>]) -> f64 {
     worst
 }
 
-/// Computes axis-aligned bounding-box IoU between two polygons (`0.0..=1.0`).
+/// Computes axis-aligned bounding-box `IoU` between two polygons (`0.0..=1.0`).
 #[must_use]
 pub fn overlap_iou(a: &[Vec2], b: &[Vec2]) -> f64 {
     let (Some((ax0, ay0, ax1, ay1)), Some((bx0, by0, bx1, by1))) = (bbox(a), bbox(b)) else {
@@ -157,7 +157,7 @@ pub fn overlap_iou(a: &[Vec2], b: &[Vec2]) -> f64 {
     }
 }
 
-/// Evaluates `result.chosen` against human-mapped `truth` using greedy 1-to-1 IoU matching.
+/// Evaluates `result.chosen` against human-mapped `truth` using greedy 1-to-1 `IoU` matching.
 #[must_use]
 pub fn evaluate_against_truth(
     result: &ChoiceResult,

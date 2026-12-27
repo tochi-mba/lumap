@@ -263,7 +263,11 @@ impl FacePuppetRig {
         let brow_target = estimate_brow_raise(&m.pose);
         self.expr.brow_raise = lerp(self.expr.brow_raise, brow_target, BROW_SMOOTH_ALPHA);
         self.expr.turn = HeadTurn {
-            yaw_rad: lerp(self.expr.turn.yaw_rad, m.pose.turn.yaw_rad, TURN_SMOOTH_ALPHA),
+            yaw_rad: lerp(
+                self.expr.turn.yaw_rad,
+                m.pose.turn.yaw_rad,
+                TURN_SMOOTH_ALPHA,
+            ),
             pitch_rad: lerp(
                 self.expr.turn.pitch_rad,
                 m.pose.turn.pitch_rad,

@@ -81,54 +81,54 @@ const VILLAGE_BOUNDS: Bounds = Bounds {
 };
 
 const ESCHER_EVENT: EventSpec = EventSpec {
-    period_s: 34.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 34.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 const JELLY_EVENT: EventSpec = EventSpec {
-    period_s: 32.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 32.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 const RIFT_EVENT: EventSpec = EventSpec {
-    period_s: 36.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 36.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 const SATURN_EVENT: EventSpec = EventSpec {
-    period_s: 38.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 38.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 const ALLEY_EVENT: EventSpec = EventSpec {
-    period_s: 28.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 28.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 const TESSERACT_EVENT: EventSpec = EventSpec {
-    period_s: 30.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 30.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 const WORKSHOP_EVENT: EventSpec = EventSpec {
-    period_s: 34.0,
-    center_s: 15.5,
-    half_width_s: 3.0,
+    period: 34.0,
+    center: 15.5,
+    half_width: 3.0,
 };
 const SUBWAY_EVENT: EventSpec = EventSpec {
-    period_s: 30.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 30.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 const GLASS_EVENT: EventSpec = EventSpec {
-    period_s: 32.0,
-    center_s: 15.5,
-    half_width_s: 3.0,
+    period: 32.0,
+    center: 15.5,
+    half_width: 3.0,
 };
 const VILLAGE_EVENT: EventSpec = EventSpec {
-    period_s: 36.0,
-    center_s: 16.0,
-    half_width_s: 3.5,
+    period: 36.0,
+    center: 16.0,
+    half_width: 3.5,
 };
 
 fn clock_of(t: f64) -> (f64, f64, f64) {
@@ -597,7 +597,7 @@ mod tests {
             GLASS_EVENT,
             VILLAGE_EVENT,
         ] {
-            assert!((20.0..=40.0).contains(&spec.period_s));
+            assert!((20.0..=40.0).contains(&spec.period));
             for seam in [0.0, 12.0, 20.0, 24.0] {
                 assert_eq!(spec.pulse(seam), 0.0, "non-zero at {seam} s");
             }
@@ -614,44 +614,32 @@ mod tests {
             (
                 GeneratorKind::EscherStairwell,
                 (72, 96),
-                ESCHER_EVENT.center_s,
+                ESCHER_EVENT.center,
             ),
-            (
-                GeneratorKind::BiolumJellyfish,
-                (72, 72),
-                JELLY_EVENT.center_s,
-            ),
-            (GeneratorKind::MonolithRift, (72, 96), RIFT_EVENT.center_s),
-            (
-                GeneratorKind::FloatingSaturn,
-                (72, 72),
-                SATURN_EVENT.center_s,
-            ),
-            (
-                GeneratorKind::NocturnalAlley,
-                (72, 128),
-                ALLEY_EVENT.center_s,
-            ),
+            (GeneratorKind::BiolumJellyfish, (72, 72), JELLY_EVENT.center),
+            (GeneratorKind::MonolithRift, (72, 96), RIFT_EVENT.center),
+            (GeneratorKind::FloatingSaturn, (72, 72), SATURN_EVENT.center),
+            (GeneratorKind::NocturnalAlley, (72, 128), ALLEY_EVENT.center),
             (
                 GeneratorKind::TesseractPrism,
                 (72, 72),
-                TESSERACT_EVENT.center_s,
+                TESSERACT_EVENT.center,
             ),
             (
                 GeneratorKind::GhibliWorkshop,
                 (72, 96),
-                WORKSHOP_EVENT.center_s,
+                WORKSHOP_EVENT.center,
             ),
-            (GeneratorKind::NeonSubway, (72, 128), SUBWAY_EVENT.center_s),
+            (GeneratorKind::NeonSubway, (72, 128), SUBWAY_EVENT.center),
             (
                 GeneratorKind::StainedGlassWaltz,
                 (72, 128),
-                GLASS_EVENT.center_s,
+                GLASS_EVENT.center,
             ),
             (
                 GeneratorKind::StopmotionVillage,
                 (72, 96),
-                VILLAGE_EVENT.center_s,
+                VILLAGE_EVENT.center,
             ),
         ];
         for (kind, (w, h), peak_t) in cases {

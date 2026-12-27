@@ -286,7 +286,7 @@ Open **Scan details** under the verdict for the decoded share, contrast, lens re
 
 When you map a room from a scan, lumap cuts holes in a parent wall for confident child surfaces inside it (such as a door panel, a picture frame, or a TV) and for sharp dark interior obstacles on a bright wall.
 
-Hiding a flat panel fills the wall back in by default, while hiding an object in front keeps its cut-out dark. You can change that on the child's **Masks & Pins** tab (*When this is hidden: the wall fills in / it stays dark*), remove a cut on the wall's tab, or delete the child to fill the wall back in. One Undo brings it back.
+Hiding a flat panel fills the wall back in by default, while hiding an object in front keeps its cut-out dark. You can change that on the child's **Masks & Pins** tab (the options for what happens when the child is hidden), remove a cut on the wall's tab, or delete the child to fill the wall back in. One Undo brings it back.
 
 ## It looks wrong
 

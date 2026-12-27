@@ -1,6 +1,9 @@
 //! Next-generation room effects, each drawn from a scan's [`crate::room_fields::RoomFields`]
 //! and what is happening in the room, each in its own file.
 
+pub mod behind_switch;
+pub mod copycat;
+pub mod eyes_in_gaps;
 pub mod fx_kit;
 mod lamps;
 pub(crate) mod play_kit;
@@ -34,10 +37,15 @@ pub use topography::{Ground, Topography};
 
 // Physics and nature
 pub mod fireflies;
+pub mod generative_five;
+pub mod kit_audit;
 pub mod nature;
 mod nature_kit;
 pub mod ripples;
+pub mod room_ears;
+pub mod shove_up;
 pub mod snow;
+pub mod unseen_moth;
 pub mod vines;
 pub mod waterfall;
 

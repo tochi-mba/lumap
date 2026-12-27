@@ -312,11 +312,7 @@ impl HandoverState {
         self.build_output(cameras, in_live_show)
     }
 
-    fn transition_away_from_primary(
-        &mut self,
-        cameras: &[CameraHealth],
-        reason: CameraLossReason,
-    ) {
+    fn transition_away_from_primary(&mut self, cameras: &[CameraHealth], reason: CameraLossReason) {
         if let Some(backup) = pick_backup(self.primary_id, cameras, &self.config) {
             self.phase = HandoverPhase::OnSecondary {
                 primary_id: self.primary_id,
@@ -340,7 +336,8 @@ impl HandoverState {
         match &self.phase {
             HandoverPhase::OnPrimary { camera_id } => {
                 let raw_ptr = find_camera(cameras, *camera_id).and_then(|c| c.pointer);
-                let pointer = blend_pointer(self.restore_from_pointer, raw_ptr, self.restore_fade_t);
+                let pointer =
+                    blend_pointer(self.restore_from_pointer, raw_ptr, self.restore_fade_t);
                 if pointer.is_some() {
                     self.last_pointer = pointer;
                 }
@@ -401,8 +398,7 @@ pub fn loss_reason(cam: &CameraHealth, config: &HandoverConfig) -> Option<Camera
     {
         return Some(CameraLossReason::Unplugged);
     }
-    if !cam.seconds_since_change.is_finite()
-        || cam.seconds_since_change >= config.frozen_after_secs
+    if !cam.seconds_since_change.is_finite() || cam.seconds_since_change >= config.frozen_after_secs
     {
         return Some(CameraLossReason::Frozen);
     }
@@ -455,7 +451,10 @@ pub fn status_message(phase: &HandoverPhase) -> String {
             ..
         } => format!("Hands now through {secondary_name}: {}.", reason.phrase()),
         HandoverPhase::StayDim { reason, .. } => {
-            format!("Hands paused and dim: {}, and no safe backup camera.", reason.phrase())
+            format!(
+                "Hands paused and dim: {}, and no safe backup camera.",
+                reason.phrase()
+            )
         }
     }
 }

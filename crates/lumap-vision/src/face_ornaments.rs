@@ -316,7 +316,11 @@ pub fn assign_ornaments(faces: &[FacePose], prev_slots: &[(u8, [f32; 2])]) -> As
     let mut used_faces = vec![false; take_n];
     let mut items = Vec::with_capacity(take_n);
 
-    let anchors: Vec<OrnamentAnchor> = faces.iter().take(take_n).map(OrnamentAnchor::from_face).collect();
+    let anchors: Vec<OrnamentAnchor> = faces
+        .iter()
+        .take(take_n)
+        .map(OrnamentAnchor::from_face)
+        .collect();
 
     // Pass 1: preserve previous slot bindings by nearest head centre.
     let mut pairs: Vec<(f32, usize, u8)> = Vec::new();
@@ -326,7 +330,8 @@ pub fn assign_ornaments(faces: &[FacePose], prev_slots: &[(u8, [f32; 2])]) -> As
             continue;
         }
         for (fi, anchor) in anchors.iter().enumerate() {
-            let d = (anchor.head_center[0] - prev_pos[0]).hypot(anchor.head_center[1] - prev_pos[1]);
+            let d =
+                (anchor.head_center[0] - prev_pos[0]).hypot(anchor.head_center[1] - prev_pos[1]);
             if d.is_finite() {
                 pairs.push((d, fi, slot));
             }
@@ -465,7 +470,11 @@ mod tests {
             nose_tip: [cx, cy + width * 0.15],
             mouth_left: [cx - width * 0.15, cy + width * 0.3],
             mouth_right: [cx + width * 0.15, cy + width * 0.3],
-            turn: HeadTurn { yaw_rad: 0.0, pitch_rad: 0.0, roll_rad },
+            turn: HeadTurn {
+                yaw_rad: 0.0,
+                pitch_rad: 0.0,
+                roll_rad,
+            },
             face_width_px: width,
             confidence: 0.95,
         }
@@ -480,11 +489,32 @@ mod tests {
         let tilted = OrnamentAnchor::from_face(&make_face(200.0, 200.0, 100.0, 0.35));
         assert!(tilted.halo_center[0] > 200.0);
 
-        let halo_rim = [tilted.halo_center[0] + 56.0 * 0.35_f32.cos(), tilted.halo_center[1] + 56.0 * 0.35_f32.sin()];
+        let halo_rim = [
+            tilted.halo_center[0] + 56.0 * 0.35_f32.cos(),
+            tilted.halo_center[1] + 56.0 * 0.35_f32.sin(),
+        ];
         assert!(raw_shape_intensity(OrnamentKind::Halo, &tilted, halo_rim, 1.0, 0.0) > 0.5);
-        assert!(raw_shape_intensity(OrnamentKind::Crown, &small, small.brow_center, 1.0, 0.0) > 0.5);
-        assert!(raw_shape_intensity(OrnamentKind::Wings, &small, [small.shoulder_left[0] - 25.0, small.shoulder_left[1] - 18.0], 1.0, 0.0) > 0.1);
-        assert!(raw_shape_intensity(OrnamentKind::Antlers, &small, [small.brow_center[0] + 15.0, small.brow_center[1] - 3.0], 1.0, 0.0) > 0.5);
+        assert!(
+            raw_shape_intensity(OrnamentKind::Crown, &small, small.brow_center, 1.0, 0.0) > 0.5
+        );
+        assert!(
+            raw_shape_intensity(
+                OrnamentKind::Wings,
+                &small,
+                [small.shoulder_left[0] - 25.0, small.shoulder_left[1] - 18.0],
+                1.0,
+                0.0
+            ) > 0.1
+        );
+        assert!(
+            raw_shape_intensity(
+                OrnamentKind::Antlers,
+                &small,
+                [small.brow_center[0] + 15.0, small.brow_center[1] - 3.0],
+                1.0,
+                0.0
+            ) > 0.5
+        );
     }
 
     #[test]
@@ -494,7 +524,10 @@ mod tests {
             unfold: 1.0,
             beat_pulse: 0.25,
             brightness_cap: MAX_SKIN_CAP,
-            bubble_gate: BubbleGate { companion_and_mic_on: true, friends_are_here: false },
+            bubble_gate: BubbleGate {
+                companion_and_mic_on: true,
+                friends_are_here: false,
+            },
         };
         for kind in OrnamentKind::ALL {
             for eye in [face.left_eye, face.right_eye] {
@@ -512,7 +545,10 @@ mod tests {
             unfold: 1.0,
             beat_pulse: 0.35,
             brightness_cap: 1.0,
-            bubble_gate: BubbleGate { companion_and_mic_on: true, friends_are_here: false },
+            bubble_gate: BubbleGate {
+                companion_and_mic_on: true,
+                friends_are_here: false,
+            },
         };
         let rim = [anchor.halo_center[0] + 56.0, anchor.halo_center[1]];
         let v = sample_ornament_safe(OrnamentKind::Halo, &face, 0.0, rim, params);
@@ -543,7 +579,11 @@ mod tests {
         assert_eq!(batch0.items.len(), 2);
         assert!(batch0.status_note.is_none());
 
-        let prev: Vec<(u8, [f32; 2])> = batch0.items.iter().map(|i| (i.slot, i.head_center)).collect();
+        let prev: Vec<(u8, [f32; 2])> = batch0
+            .items
+            .iter()
+            .map(|i| (i.slot, i.head_center))
+            .collect();
         // Order swaps in input slice, but nearest-head matching keeps slot 1 on left, slot 2 on right.
         let right_t1 = make_face(470.0, 202.0, 90.0, 0.0);
         let left_t1 = make_face(150.0, 198.0, 90.0, 0.0);
@@ -556,7 +596,9 @@ mod tests {
 
     #[test]
     fn more_than_four_people_caps_at_four_with_plain_note() {
-        let faces: Vec<FacePose> = (0..6).map(|i| make_face(80.0 + i as f32 * 90.0, 200.0, 70.0, 0.0)).collect();
+        let faces: Vec<FacePose> = (0..6)
+            .map(|i| make_face(80.0 + i as f32 * 90.0, 200.0, 70.0, 0.0))
+            .collect();
         let batch = assign_ornaments(&faces, &[]);
         assert_eq!(batch.items.len(), MAX_ORNAMENT_PEOPLE);
         assert_eq!(batch.status_note, Some(FOUR_AT_A_TIME_MSG));
@@ -567,17 +609,50 @@ mod tests {
         let face = make_face(200.0, 200.0, 80.0, 0.0);
         let anchor = OrnamentAnchor::from_face(&face);
         let mk = |companion_and_mic_on, friends_are_here| OrnamentDrawParams {
-            bubble_gate: BubbleGate { companion_and_mic_on, friends_are_here },
+            bubble_gate: BubbleGate {
+                companion_and_mic_on,
+                friends_are_here,
+            },
             ..OrnamentDrawParams::default()
         };
-        assert_eq!(sample_ornament_safe(OrnamentKind::SpeechBubble, &face, 0.0, anchor.bubble_center, mk(false, false)), 0.0);
-        assert_eq!(sample_ornament_safe(OrnamentKind::SpeechBubble, &face, 0.0, anchor.bubble_center, mk(true, true)), 0.0);
-        assert!(sample_ornament_safe(OrnamentKind::SpeechBubble, &face, 0.0, anchor.bubble_center, mk(true, false)) > 0.0);
+        assert_eq!(
+            sample_ornament_safe(
+                OrnamentKind::SpeechBubble,
+                &face,
+                0.0,
+                anchor.bubble_center,
+                mk(false, false)
+            ),
+            0.0
+        );
+        assert_eq!(
+            sample_ornament_safe(
+                OrnamentKind::SpeechBubble,
+                &face,
+                0.0,
+                anchor.bubble_center,
+                mk(true, true)
+            ),
+            0.0
+        );
+        assert!(
+            sample_ornament_safe(
+                OrnamentKind::SpeechBubble,
+                &face,
+                0.0,
+                anchor.bubble_center,
+                mk(true, false)
+            ) > 0.0
+        );
     }
 
     #[test]
     fn no_em_dashes_in_ui_copy() {
-        for s in [BEHIND_ME_ROW_LABEL, STAND_ONE_STEP_PROMPT, FOUR_AT_A_TIME_MSG] {
+        for s in [
+            BEHIND_ME_ROW_LABEL,
+            STAND_ONE_STEP_PROMPT,
+            FOUR_AT_A_TIME_MSG,
+        ] {
             assert!(!s.contains('\u{2014}'));
         }
         for k in OrnamentKind::ALL {

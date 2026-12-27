@@ -428,9 +428,11 @@ mod tests {
         let (pw, ph) = (10u32, 10u32);
         let mut cam = Vec::with_capacity((pw * ph) as usize);
         for y in 0..ph {
-            let fy = f32::from(u16::try_from(y).unwrap_or(0)) / f32::from(u16::try_from(ph - 1).unwrap_or(1));
+            let fy = f32::from(u16::try_from(y).unwrap_or(0))
+                / f32::from(u16::try_from(ph - 1).unwrap_or(1));
             for x in 0..pw {
-                let fx = f32::from(u16::try_from(x).unwrap_or(0)) / f32::from(u16::try_from(pw - 1).unwrap_or(1));
+                let fx = f32::from(u16::try_from(x).unwrap_or(0))
+                    / f32::from(u16::try_from(pw - 1).unwrap_or(1));
                 cam.push([x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy]);
             }
         }
@@ -458,22 +460,46 @@ mod tests {
     #[test]
     fn refuses_different_cameras_and_different_sizes_with_plain_words() {
         let a = scan("p1", "cam-a", 1280, 720, rect_map(0.0, 0.0, 600.0, 500.0));
-        let b_cam = scan("p2", "cam-b", 1280, 720, rect_map(400.0, 0.0, 1000.0, 500.0));
+        let b_cam = scan(
+            "p2",
+            "cam-b",
+            1280,
+            720,
+            rect_map(400.0, 0.0, 1000.0, 500.0),
+        );
         let err = measure_per_camera_blends(&[a.clone(), b_cam], &[]);
-        assert!(matches!(err, Err(MeasuredBlendError::DifferentCameras { .. })));
+        assert!(matches!(
+            err,
+            Err(MeasuredBlendError::DifferentCameras { .. })
+        ));
         if let Err(e) = err {
             assert_eq!(e.message(), DIFFERENT_CAMERA_MSG);
         }
 
-        let b_size = scan("p2", "cam-a", 1920, 1080, rect_map(400.0, 0.0, 1000.0, 500.0));
+        let b_size = scan(
+            "p2",
+            "cam-a",
+            1920,
+            1080,
+            rect_map(400.0, 0.0, 1000.0, 500.0),
+        );
         let err2 = measure_per_camera_blends(&[a, b_size], &[]);
-        assert!(matches!(err2, Err(MeasuredBlendError::DifferentSizes { .. })));
+        assert!(matches!(
+            err2,
+            Err(MeasuredBlendError::DifferentSizes { .. })
+        ));
     }
 
     #[test]
     fn clears_stale_blend_when_overlap_is_gone_and_undo_restores_all() {
         let a = scan("p1", "cam-a", 1280, 720, rect_map(0.0, 0.0, 400.0, 400.0));
-        let b = scan("p2", "cam-a", 1280, 720, rect_map(600.0, 0.0, 1000.0, 400.0));
+        let b = scan(
+            "p2",
+            "cam-a",
+            1280,
+            720,
+            rect_map(600.0, 0.0, 1000.0, 400.0),
+        );
         let existing = vec![BlendEdgeSetting {
             projector_id: "p1".to_string(),
             edge: Edge::Right,
@@ -485,7 +511,10 @@ mod tests {
         assert_eq!(c.blended_seams, 0);
         assert_eq!(c.cleared_edges, 1);
         assert!(find_edge_width(&c.next, "p1", Edge::Right).abs() < 1e-12);
-        assert_eq!(c.status_line, "Took the blend off 1 edge that no longer overlaps.");
+        assert_eq!(
+            c.status_line,
+            "Took the blend off 1 edge that no longer overlaps."
+        );
         let restored = undo_blend_change(&c);
         assert_eq!(restored, existing);
     }
@@ -493,7 +522,13 @@ mod tests {
     #[test]
     fn overlapping_same_camera_scans_blend_seam_and_trigger_offer() {
         let a = scan("p1", "cam-a", 1280, 720, rect_map(0.0, 0.0, 600.0, 400.0));
-        let b = scan("p2", "cam-a", 1280, 720, rect_map(450.0, 0.0, 1050.0, 400.0));
+        let b = scan(
+            "p2",
+            "cam-a",
+            1280,
+            720,
+            rect_map(450.0, 0.0, 1050.0, 400.0),
+        );
         let offer = overlap_offer_after_scan(&[a.clone(), b.clone()]);
         assert!(offer.is_some());
         if let Some(o) = offer {

@@ -95,9 +95,7 @@ impl SnapReleaseState {
                 SnapAxis::X => start_x_edges,
                 SnapAxis::Y => start_y_edges,
             };
-            if min_edge_distance(edges, line.coord) <= REST_MATCH_EPS
-                && !self.is_suppressed(line)
-            {
+            if min_edge_distance(edges, line.coord) <= REST_MATCH_EPS && !self.is_suppressed(line) {
                 self.suppressed.push(line);
             }
         }

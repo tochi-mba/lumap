@@ -40,11 +40,9 @@ const MAX_HOLD_WINDOWS: usize = 8;
 pub const PRIVACY_LINE: &str =
     "Sound is turned into words on this computer and then thrown away. No recording is kept.";
 /// Notice shown beside the optional wake-name mode.
-pub const WAKE_ON_NOTICE: &str =
-    "The microphone is on while this is on. Nothing is kept or sent.";
+pub const WAKE_ON_NOTICE: &str = "The microphone is on while this is on. Nothing is kept or sent.";
 /// Plain recovery line when no microphone is available.
-pub const NO_MIC_MESSAGE: &str =
-    "lumap found no microphone. Plug one in, or type instead.";
+pub const NO_MIC_MESSAGE: &str = "lumap found no microphone. Plug one in, or type instead.";
 /// Plain notice when a slow laptop drops down to the smaller local model.
 pub const TOO_SLOW_MESSAGE: &str =
     "This computer is too slow to listen while a show plays. Using the smaller model.";
@@ -427,7 +425,8 @@ impl CompanionEarsState {
     ) -> Option<UtteranceDecision> {
         match event {
             EarEvent::Open => {
-                self.helper_open = matches!(evaluate_helper_policy(policy), HelperDecision::Run { .. });
+                self.helper_open =
+                    matches!(evaluate_helper_policy(policy), HelperDecision::Run { .. });
                 None
             }
             EarEvent::Close | EarEvent::Error { .. } => {
@@ -436,13 +435,15 @@ impl CompanionEarsState {
                 None
             }
             EarEvent::Level { rms } => {
-                self.level = if rms.is_finite() { rms.clamp(0.0, 1.0) } else { 0.0 };
+                self.level = if rms.is_finite() {
+                    rms.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 None
             }
             EarEvent::Partial { .. } => None,
-            EarEvent::Final { text, audio } => {
-                Some(self.filter_utterance(policy, &text, audio))
-            }
+            EarEvent::Final { text, audio } => Some(self.filter_utterance(policy, &text, audio)),
         }
     }
 

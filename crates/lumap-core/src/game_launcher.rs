@@ -10,7 +10,8 @@
 use crate::arcade::{most_players, player_rgb, GameKind};
 
 /// Line shown when no players/controllers are active yet.
-pub const NOBODY_HERE_LINE: &str = "Switch on a controller, scan the code with a phone, or use the arrows and Space";
+pub const NOBODY_HERE_LINE: &str =
+    "Switch on a controller, scan the code with a phone, or use the arrows and Space";
 /// Primary accent button label.
 pub const PLAY_LABEL: &str = "Play";
 /// Pause button label while a game runs.
@@ -464,7 +465,10 @@ mod tests {
     fn play_pause_escape_and_folded_sections_behave_cleanly() {
         let mut st = LauncherState::default();
         assert!(!st.settings_open && !st.light_open && !st.devs_open);
-        assert_eq!(st.confirm_play(&RoomReadiness::default()), Ok(GameKind::RoomBreaker));
+        assert_eq!(
+            st.confirm_play(&RoomReadiness::default()),
+            Ok(GameKind::RoomBreaker)
+        );
         assert_eq!(st.running, Some(GameKind::RoomBreaker));
         st.toggle_pause();
         assert!(st.paused);

@@ -4,7 +4,7 @@ related: [library.md, media.md, ../developers/game-kit.md]
 ---
 # Story packs
 
-A **Story Pack** lets a visual artist, VJ, or storyteller build one mapped show (`story.json` plus
+A story pack lets a visual artist, VJ, or storyteller build one mapped show (`story.json` plus
 media files) that fits any bedroom or stage automatically.
 
 Instead of naming one room's exact surface IDs, each layer declares the **part of the room** it

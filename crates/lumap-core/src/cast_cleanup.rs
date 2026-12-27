@@ -110,33 +110,40 @@ pub fn plan_remote_stop_cleanup(
     for entry in entries {
         let norm = normalize_path(&entry.path);
         if !is_safe_relative_path(&norm) {
-            plan.to_keep.push((entry.path.clone(), KeepReason::UnsafePath));
+            plan.to_keep
+                .push((entry.path.clone(), KeepReason::UnsafePath));
             continue;
         }
         if ctx.live_show_running {
-            plan.to_keep.push((entry.path.clone(), KeepReason::LiveShowRunning));
+            plan.to_keep
+                .push((entry.path.clone(), KeepReason::LiveShowRunning));
             continue;
         }
         if entry.kind == CastFileKind::QrPicture {
-            plan.to_keep.push((entry.path.clone(), KeepReason::QrPicture));
+            plan.to_keep
+                .push((entry.path.clone(), KeepReason::QrPicture));
             continue;
         }
         if ctx.this_session_id.is_empty()
             || entry.owner_session_id.as_deref() != Some(ctx.this_session_id.as_str())
         {
-            plan.to_keep.push((entry.path.clone(), KeepReason::OtherOrUnknownOwner));
+            plan.to_keep
+                .push((entry.path.clone(), KeepReason::OtherOrUnknownOwner));
             continue;
         }
         if entry.kept_by_user {
-            plan.to_keep.push((entry.path.clone(), KeepReason::KeptByUser));
+            plan.to_keep
+                .push((entry.path.clone(), KeepReason::KeptByUser));
             continue;
         }
         if show_norm.contains(&norm) {
-            plan.to_keep.push((entry.path.clone(), KeepReason::ReferencedByShow));
+            plan.to_keep
+                .push((entry.path.clone(), KeepReason::ReferencedByShow));
             continue;
         }
         if undo_norm.contains(&norm) {
-            plan.to_keep.push((entry.path.clone(), KeepReason::ReferencedByUndo));
+            plan.to_keep
+                .push((entry.path.clone(), KeepReason::ReferencedByUndo));
             continue;
         }
         plan.to_delete.push(entry.path.clone());
@@ -245,7 +252,8 @@ fn is_safe_relative_path(norm: &str) -> bool {
     if norm.starts_with('/') || (norm.len() >= 2 && norm.as_bytes()[1] == b':') {
         return false;
     }
-    norm.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+    norm.split('/')
+        .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 #[cfg(test)]
@@ -261,7 +269,10 @@ mod tests {
 
         let plan = ledger.plan_stop(false, BTreeSet::new(), BTreeSet::new());
         assert_eq!(plan.to_delete, vec!["cast-2.mp4"]);
-        assert_eq!(plan.to_keep, vec![("cast-1.jpg".to_owned(), KeepReason::KeptByUser)]);
+        assert_eq!(
+            plan.to_keep,
+            vec![("cast-1.jpg".to_owned(), KeepReason::KeptByUser)]
+        );
 
         ledger.forget_deleted(&plan.to_delete);
         assert_eq!(ledger.len(), 1);
@@ -270,12 +281,42 @@ mod tests {
     #[test]
     fn protects_live_show_qr_other_instance_show_ref_undo_ref_and_unsafe_paths() {
         let entries = vec![
-            CastFileEntry { path: "qr.png".to_owned(), kind: CastFileKind::QrPicture, owner_session_id: Some("run-1".to_owned()), kept_by_user: false },
-            CastFileEntry { path: "other.jpg".to_owned(), kind: CastFileKind::UploadedMedia, owner_session_id: Some("run-2".to_owned()), kept_by_user: false },
-            CastFileEntry { path: "unknown.jpg".to_owned(), kind: CastFileKind::UploadedMedia, owner_session_id: None, kept_by_user: false },
-            CastFileEntry { path: "in-show.jpg".to_owned(), kind: CastFileKind::UploadedMedia, owner_session_id: Some("run-1".to_owned()), kept_by_user: false },
-            CastFileEntry { path: "in-undo.jpg".to_owned(), kind: CastFileKind::UploadedMedia, owner_session_id: Some("run-1".to_owned()), kept_by_user: false },
-            CastFileEntry { path: "../escape.jpg".to_owned(), kind: CastFileKind::UploadedMedia, owner_session_id: Some("run-1".to_owned()), kept_by_user: false },
+            CastFileEntry {
+                path: "qr.png".to_owned(),
+                kind: CastFileKind::QrPicture,
+                owner_session_id: Some("run-1".to_owned()),
+                kept_by_user: false,
+            },
+            CastFileEntry {
+                path: "other.jpg".to_owned(),
+                kind: CastFileKind::UploadedMedia,
+                owner_session_id: Some("run-2".to_owned()),
+                kept_by_user: false,
+            },
+            CastFileEntry {
+                path: "unknown.jpg".to_owned(),
+                kind: CastFileKind::UploadedMedia,
+                owner_session_id: None,
+                kept_by_user: false,
+            },
+            CastFileEntry {
+                path: "in-show.jpg".to_owned(),
+                kind: CastFileKind::UploadedMedia,
+                owner_session_id: Some("run-1".to_owned()),
+                kept_by_user: false,
+            },
+            CastFileEntry {
+                path: "in-undo.jpg".to_owned(),
+                kind: CastFileKind::UploadedMedia,
+                owner_session_id: Some("run-1".to_owned()),
+                kept_by_user: false,
+            },
+            CastFileEntry {
+                path: "../escape.jpg".to_owned(),
+                kind: CastFileKind::UploadedMedia,
+                owner_session_id: Some("run-1".to_owned()),
+                kept_by_user: false,
+            },
         ];
         let mut ctx = CleanupContext::new("run-1", false);
         ctx.show_references.insert("in-show.jpg".to_owned());

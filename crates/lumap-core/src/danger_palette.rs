@@ -171,7 +171,11 @@ impl NoticeTone {
 pub fn relative_luminance(rgb: [u8; 3]) -> f64 {
     let lin = |c: u8| {
         let v = f64::from(c) / 255.0;
-        if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        if v <= 0.040_45 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     };
     0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
 }
@@ -201,11 +205,19 @@ pub fn toast_duration_secs(message: &str) -> f64 {
 /// Advances a toast's remaining lifetime, pausing while the pointer hovers over it.
 #[must_use]
 pub fn tick_toast_remaining(remaining_secs: f64, dt_secs: f64, hovered: bool) -> f64 {
-    let rem = if remaining_secs.is_finite() { remaining_secs.max(0.0) } else { 0.0 };
+    let rem = if remaining_secs.is_finite() {
+        remaining_secs.max(0.0)
+    } else {
+        0.0
+    };
     if hovered {
         return rem;
     }
-    let dt = if dt_secs.is_finite() && dt_secs > 0.0 { dt_secs } else { 0.0 };
+    let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+        dt_secs
+    } else {
+        0.0
+    };
     (rem - dt).max(0.0)
 }
 
@@ -233,10 +245,22 @@ mod tests {
 
     #[test]
     fn destructive_verbs_match_whole_leading_words() {
-        assert_eq!(classify_destructive_verb("Delete selected"), Some(DestructiveVerb::Delete));
-        assert_eq!(classify_destructive_verb("Remove surface"), Some(DestructiveVerb::Remove));
-        assert_eq!(classify_destructive_verb("Clear everything"), Some(DestructiveVerb::Clear));
-        assert_eq!(classify_destructive_verb("Forget camera"), Some(DestructiveVerb::Forget));
+        assert_eq!(
+            classify_destructive_verb("Delete selected"),
+            Some(DestructiveVerb::Delete)
+        );
+        assert_eq!(
+            classify_destructive_verb("Remove surface"),
+            Some(DestructiveVerb::Remove)
+        );
+        assert_eq!(
+            classify_destructive_verb("Clear everything"),
+            Some(DestructiveVerb::Clear)
+        );
+        assert_eq!(
+            classify_destructive_verb("Forget camera"),
+            Some(DestructiveVerb::Forget)
+        );
         assert!(!is_destructive_label("Clearance check"));
         assert!(!is_destructive_label("Deleted yesterday"));
         assert!(!is_destructive_label("Save show"));

@@ -58,7 +58,9 @@ pub const MAX_STROKE_CHANNEL: u8 = 235;
 pub const MIN_VISIBLE_SHARE: f64 = 0.000_5;
 
 /// Integer address of one square tile at zoom level `depth`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 pub struct TileKey {
     /// Zoom octave (`MIN_DEPTH..=MAX_DEPTH`).
     pub depth: i32,
@@ -70,7 +72,11 @@ pub struct TileKey {
 
 impl TileKey {
     /// Root tile at depth 0, origin `(0, 0)`.
-    pub const ROOT: Self = Self { depth: 0, tx: 0, ty: 0 };
+    pub const ROOT: Self = Self {
+        depth: 0,
+        tx: 0,
+        ty: 0,
+    };
 
     /// Converts a position in this tile plus `local` offset into `target_depth` coordinates.
     ///
@@ -147,7 +153,11 @@ pub struct CanvasView {
 
 impl Default for CanvasView {
     fn default() -> Self {
-        Self { anchor: TileKey::ROOT, local: [0.5, 0.5], frac_depth: 0.0 }
+        Self {
+            anchor: TileKey::ROOT,
+            local: [0.5, 0.5],
+            frac_depth: 0.0,
+        }
     }
 }
 
@@ -179,7 +189,11 @@ impl CanvasView {
 
     /// Applies a clamped zoom step in octaves over `dt_secs` (never faster than doubling in 0.5 s).
     pub fn zoom_by(&mut self, requested_octaves: f64, dt_secs: f64) {
-        let dt = if dt_secs.is_finite() && dt_secs > 0.0 { dt_secs.min(1.0) } else { 0.0 };
+        let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+            dt_secs.min(1.0)
+        } else {
+            0.0
+        };
         let max_step = MAX_ZOOM_DEPTH_PER_SEC * dt;
         let step = clean(requested_octaves).clamp(-max_step, max_step);
         let next = (self.depth_value() + step).clamp(f64::from(MIN_DEPTH), f64::from(MAX_DEPTH));
@@ -200,7 +214,11 @@ impl CanvasView {
         let (re_tile, re_pt) = if diff.abs() <= 40 {
             tile.reexpress(pt, self.anchor.depth)
         } else {
-            return if diff < 0 { [0.0, 0.0] } else { [f64::INFINITY, f64::INFINITY] };
+            return if diff < 0 {
+                [0.0, 0.0]
+            } else {
+                [f64::INFINITY, f64::INFINITY]
+            };
         };
         let dx = (re_tile.tx.saturating_sub(self.anchor.tx)) as f64 + (re_pt[0] - self.local[0]);
         let dy = (re_tile.ty.saturating_sub(self.anchor.ty)) as f64 + (re_pt[1] - self.local[1]);
@@ -219,7 +237,10 @@ impl TwoHandZoomGate {
     /// Creates an unarmed zoom gate.
     #[must_use]
     pub const fn new() -> Self {
-        Self { held_secs: 0.0, armed: false }
+        Self {
+            held_secs: 0.0,
+            armed: false,
+        }
     }
 
     /// Updates the gate with whether two hands are currently seen over `dt_secs`.
@@ -231,7 +252,11 @@ impl TwoHandZoomGate {
             self.armed = false;
             return false;
         }
-        let dt = if dt_secs.is_finite() && dt_secs > 0.0 { dt_secs.min(0.25) } else { 0.0 };
+        let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+            dt_secs.min(0.25)
+        } else {
+            0.0
+        };
         self.held_secs = (self.held_secs + dt).min(10.0);
         self.armed = self.held_secs >= TWO_HAND_ZOOM_HOLD_SECS;
         self.armed
@@ -285,13 +310,23 @@ impl EndlessCanvas {
             return None;
         }
         let id = self.next_id;
-        let stroke = CanvasStroke { id, tile, points, color_rgb, width }.sanitized();
+        let stroke = CanvasStroke {
+            id,
+            tile,
+            points,
+            color_rgb,
+            width,
+        }
+        .sanitized();
         if stroke.points.is_empty() {
             return None;
         }
         self.next_id = self.next_id.saturating_add(1);
         self.tiles.entry(tile).or_default().push(stroke);
-        self.undo_stack.push(UndoEntry::Added { tile, stroke_id: id });
+        self.undo_stack.push(UndoEntry::Added {
+            tile,
+            stroke_id: id,
+        });
         Some(id)
     }
 
@@ -362,7 +397,9 @@ impl EndlessCanvas {
         let mut best: Option<(f64, [f64; 2])> = None;
         for (tile, list) in &self.tiles {
             for s in list {
-                let Some(&pt) = s.points.first() else { continue };
+                let Some(&pt) = s.points.first() else {
+                    continue;
+                };
                 let p = view.project_point(*tile, pt);
                 if !p[0].is_finite() || !p[1].is_finite() {
                     continue;
@@ -396,12 +433,23 @@ fn normalize_tile(depth: i32, tx: i64, ty: i64, lx: f64, ly: f64) -> (TileKey, [
     let ny = ty.saturating_add(shift_y as i64);
     let fx = (lx - shift_x).clamp(0.0, 1.0 - f64::EPSILON);
     let fy = (ly - shift_y).clamp(0.0, 1.0 - f64::EPSILON);
-    (TileKey { depth, tx: nx, ty: ny }, [fx, fy])
+    (
+        TileKey {
+            depth,
+            tx: nx,
+            ty: ny,
+        },
+        [fx, fy],
+    )
 }
 
 #[inline]
 fn clean(v: f64) -> f64 {
-    if v.is_finite() { v } else { 0.0 }
+    if v.is_finite() {
+        v
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -412,15 +460,48 @@ mod tests {
     fn precision_holds_across_three_depths_forty_octaves_apart() {
         let mut canvas = EndlessCanvas::new();
         let t0 = TileKey::ROOT;
-        let t20 = TileKey { depth: 20, tx: 1 << 19, ty: 1 << 19 };
-        let t40 = TileKey { depth: 40, tx: 1 << 39, ty: 1 << 39 };
+        let t20 = TileKey {
+            depth: 20,
+            tx: 1 << 19,
+            ty: 1 << 19,
+        };
+        let t40 = TileKey {
+            depth: 40,
+            tx: 1 << 39,
+            ty: 1 << 39,
+        };
 
-        let _ = canvas.add_stroke(t0, vec![[0.25, 0.25], [0.75, 0.75]], [255, 255, 255], 0.02, false);
-        let _ = canvas.add_stroke(t20, vec![[0.10, 0.20], [0.90, 0.80]], [100, 220, 255], 0.02, false);
-        let _ = canvas.add_stroke(t40, vec![[0.333_333_333, 0.444_444_444], [0.666_666_666, 0.555_555_555]], [255, 180, 90], 0.02, false);
+        let _ = canvas.add_stroke(
+            t0,
+            vec![[0.25, 0.25], [0.75, 0.75]],
+            [255, 255, 255],
+            0.02,
+            false,
+        );
+        let _ = canvas.add_stroke(
+            t20,
+            vec![[0.10, 0.20], [0.90, 0.80]],
+            [100, 220, 255],
+            0.02,
+            false,
+        );
+        let _ = canvas.add_stroke(
+            t40,
+            vec![
+                [0.333_333_333, 0.444_444_444],
+                [0.666_666_666, 0.555_555_555],
+            ],
+            [255, 180, 90],
+            0.02,
+            false,
+        );
 
         assert_eq!(canvas.stroke_count(), 3);
-        let view40 = CanvasView { anchor: t40, local: [0.333_333_333, 0.444_444_444], frac_depth: 0.0 };
+        let view40 = CanvasView {
+            anchor: t40,
+            local: [0.333_333_333, 0.444_444_444],
+            frac_depth: 0.0,
+        };
         let proj = view40.project_point(t40, [0.666_666_666, 0.555_555_555]);
         assert!((proj[0] - 0.333_333_333).abs() < 1e-9);
         assert!((proj[1] - 0.111_111_111).abs() < 1e-9);
@@ -452,9 +533,28 @@ mod tests {
     #[test]
     fn blackout_blocks_drawing_and_undo_clear_save_round_trip() {
         let mut canvas = EndlessCanvas::new();
-        assert_eq!(canvas.add_stroke(TileKey::ROOT, vec![[0.1, 0.1]], [200, 100, 50], 0.02, true), None);
-        assert!(canvas.add_stroke(TileKey::ROOT, vec![[0.1, 0.1], [0.2, 0.2]], [200, 100, 50], 0.02, false).is_some());
-        assert!(canvas.add_stroke(TileKey::ROOT, vec![[0.5, 0.5], [0.6, 0.6]], [50, 200, 100], 0.02, false).is_some());
+        assert_eq!(
+            canvas.add_stroke(TileKey::ROOT, vec![[0.1, 0.1]], [200, 100, 50], 0.02, true),
+            None
+        );
+        assert!(canvas
+            .add_stroke(
+                TileKey::ROOT,
+                vec![[0.1, 0.1], [0.2, 0.2]],
+                [200, 100, 50],
+                0.02,
+                false
+            )
+            .is_some());
+        assert!(canvas
+            .add_stroke(
+                TileKey::ROOT,
+                vec![[0.5, 0.5], [0.6, 0.6]],
+                [50, 200, 100],
+                0.02,
+                false
+            )
+            .is_some());
 
         canvas.clear_all();
         assert_eq!(canvas.stroke_count(), 0);
@@ -469,7 +569,17 @@ mod tests {
     #[test]
     fn nearest_stroke_direction_guides_lost_viewer_back_to_drawing() {
         let mut canvas = EndlessCanvas::new();
-        let _ = canvas.add_stroke(TileKey { depth: 0, tx: 5, ty: 0 }, vec![[0.5, 0.5]], [200, 200, 200], 0.02, false);
+        let _ = canvas.add_stroke(
+            TileKey {
+                depth: 0,
+                tx: 5,
+                ty: 0,
+            },
+            vec![[0.5, 0.5]],
+            [200, 200, 200],
+            0.02,
+            false,
+        );
         let dir = canvas
             .nearest_stroke_direction(CanvasView::default())
             .unwrap_or_else(|| panic!("expected direction"));

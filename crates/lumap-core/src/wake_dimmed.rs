@@ -54,7 +54,10 @@ impl ControlOrigin {
     /// True only for human actions that may wake a dimmed room.
     #[must_use]
     pub const fn is_person(self) -> bool {
-        matches!(self, Self::EditorPointer | Self::EditorKey | Self::JoinedPhone)
+        matches!(
+            self,
+            Self::EditorPointer | Self::EditorKey | Self::JoinedPhone
+        )
     }
 }
 
@@ -77,7 +80,10 @@ impl DimReason {
     /// True when the room is currently dimmed or dark rather than actively lit.
     #[must_use]
     pub const fn is_dimmed(self) -> bool {
-        matches!(self, Self::DimmedByAbsence | Self::DarkByAbsence | Self::StartedDark)
+        matches!(
+            self,
+            Self::DimmedByAbsence | Self::DarkByAbsence | Self::StartedDark
+        )
     }
 }
 
@@ -270,7 +276,11 @@ impl WakeOnControl {
 
 #[inline]
 fn unit(v: f64) -> f64 {
-    if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]

@@ -81,7 +81,9 @@ impl GenerativeKind {
     pub const fn moment(self) -> &'static str {
         match self {
             Self::WindTunnel => "You see the wake behind your own lamp.",
-            Self::SlimeRoads => "It has drawn the map of your room without being told where anything is.",
+            Self::SlimeRoads => {
+                "It has drawn the map of your room without being told where anything is."
+            }
             Self::TuringSkin => "The shelf is a zebra and the wall behind it a leopard.",
             Self::CoralEdge => "It reaches the picture frame and folds round it.",
             Self::RoomBends => "A wall you know is flat is breathing.",
@@ -104,7 +106,9 @@ impl GenerativeKind {
             };
         }
         if self.needs_depth() && !has_depth {
-            return Availability::NeedsDepth { message: NO_DEPTH_MESSAGE };
+            return Availability::NeedsDepth {
+                message: NO_DEPTH_MESSAGE,
+            };
         }
         Availability::Ready
     }
@@ -201,7 +205,10 @@ impl GenerativeEffect {
             GenerativeKind::CoralEdge => EffectInner::Coral(CoralEdge::new(fields, seed)),
             GenerativeKind::RoomBends => EffectInner::Bends(RoomBends::new(fields, bends)),
         };
-        Self { inner, wall_luma: mean_wall_luma(fields) }
+        Self {
+            inner,
+            wall_luma: mean_wall_luma(fields),
+        }
     }
 
     /// Which of the five generative effects this instance runs.
@@ -287,8 +294,8 @@ impl GenerativeEffect {
             respect_clutter: input.respect_clutter,
             real_dt: Some(dt),
         };
-        let people_opt = (input.people.width == w && input.people.height == h)
-            .then_some(input.people);
+        let people_opt =
+            (input.people.width == w && input.people.height == h).then_some(input.people);
         match &mut self.inner {
             EffectInner::Wind(e) => e.render(out, &nature_drive, &settings.wind, dt),
             EffectInner::Slime(e) => e.render(out, &nature_drive, &settings.slime, dt),
@@ -303,7 +310,11 @@ impl GenerativeEffect {
                     lamps: input.lamps,
                     trigger: 0.0,
                     people: people_opt,
-                    t: if input.clock_s.is_finite() { input.clock_s.max(0.0) } else { 0.0 },
+                    t: if input.clock_s.is_finite() {
+                        input.clock_s.max(0.0)
+                    } else {
+                        0.0
+                    },
                     dt: f64::from(dt),
                     real_dt: Some(f64::from(dt)),
                 };
@@ -347,7 +358,8 @@ pub fn enforce_shared_safety(
     }
     let cap_u8 = (unit(peak_cap) * 255.0).round() as u8;
     let has_clutter = respect_clutter && fields.clutter_keep.data.len() == n;
-    let has_people = people.is_some_and(|p| p.width == out.width && p.height == out.height && p.data.len() == n);
+    let has_people =
+        people.is_some_and(|p| p.width == out.width && p.height == out.height && p.data.len() == n);
 
     for y in 0..h {
         let on_y_border = y == 0 || y + 1 == h;
@@ -393,17 +405,29 @@ fn mean_wall_luma(fields: &RoomFields) -> f32 {
             count += 1;
         }
     }
-    if count == 0 { 0.35 } else { (sum / count as f64) as f32 }
+    if count == 0 {
+        0.35
+    } else {
+        (sum / count as f64) as f32
+    }
 }
 
 #[inline]
 fn clean_dt(dt: f32) -> f32 {
-    if dt.is_finite() && dt > 0.0 { dt.min(0.25) } else { 0.0 }
+    if dt.is_finite() && dt > 0.0 {
+        dt.min(0.25)
+    } else {
+        0.0
+    }
 }
 
 #[inline]
 fn unit(v: f32) -> f32 {
-    if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -414,7 +438,9 @@ mod tests {
     fn test_room(w: u32, h: u32, albedo: f32, with_depth: bool) -> RoomFields {
         let n = (w * h) as usize;
         let relief_data: Vec<f32> = if with_depth {
-            (0..n).map(|i| ((i % w as usize) as f32 / w.max(1) as f32) * 0.8).collect()
+            (0..n)
+                .map(|i| ((i % w as usize) as f32 / w.max(1) as f32) * 0.8)
+                .collect()
         } else {
             vec![0.0; n]
         };
@@ -429,10 +455,26 @@ mod tests {
         RoomFields {
             width: w,
             height: h,
-            edge_dt: Field { width: w, height: h, data: vec![4.0; n] },
-            relief: Field { width: w, height: h, data: relief_data },
-            clutter_keep: Field { width: w, height: h, data: clutter },
-            albedo_luma: Field { width: w, height: h, data: vec![albedo; n] },
+            edge_dt: Field {
+                width: w,
+                height: h,
+                data: vec![4.0; n],
+            },
+            relief: Field {
+                width: w,
+                height: h,
+                data: relief_data,
+            },
+            clutter_keep: Field {
+                width: w,
+                height: h,
+                data: clutter,
+            },
+            albedo_luma: Field {
+                width: w,
+                height: h,
+                data: vec![albedo; n],
+            },
             ..RoomFields::default()
         }
     }
@@ -446,21 +488,34 @@ mod tests {
                 }
             }
         }
-        Gray { width: w, height: h, data }
+        Gray {
+            width: w,
+            height: h,
+            data,
+        }
     }
 
     #[test]
     fn availability_gates_missing_scan_and_flat_depth_for_room_bends() {
         assert!(matches!(
             GenerativeKind::WindTunnel.availability(false, false),
-            Availability::NeedsScan { message: "Needs a room scan", .. }
+            Availability::NeedsScan {
+                message: "Needs a room scan",
+                ..
+            }
         ));
-        assert_eq!(GenerativeKind::WindTunnel.availability(true, false), Availability::Ready);
+        assert_eq!(
+            GenerativeKind::WindTunnel.availability(true, false),
+            Availability::Ready
+        );
         assert!(matches!(
             GenerativeKind::RoomBends.availability(true, false),
             Availability::NeedsDepth { message } if message == NO_DEPTH_MESSAGE
         ));
-        assert_eq!(GenerativeKind::RoomBends.availability(true, true), Availability::Ready);
+        assert_eq!(
+            GenerativeKind::RoomBends.availability(true, true),
+            Availability::Ready
+        );
     }
 
     #[test]
@@ -496,9 +551,17 @@ mod tests {
                     let clutter = room.clutter_keep.get(x, y) <= 0.0;
                     let person = people.get(x, y) > 0;
                     if border || clutter || person {
-                        assert_eq!(&out.data[off..off + 4], &[0, 0, 0, 0], "{kind:?} at ({x},{y})");
+                        assert_eq!(
+                            &out.data[off..off + 4],
+                            &[0, 0, 0, 0],
+                            "{kind:?} at ({x},{y})"
+                        );
                     } else {
-                        assert!(out.data[off] <= cap_u8 && out.data[off + 1] <= cap_u8 && out.data[off + 2] <= cap_u8);
+                        assert!(
+                            out.data[off] <= cap_u8
+                                && out.data[off + 1] <= cap_u8
+                                && out.data[off + 2] <= cap_u8
+                        );
                     }
                 }
             }
@@ -516,7 +579,10 @@ mod tests {
                 lamps: Lamps::default(),
             };
             fx.render(&quiet, &settings, &mut out);
-            assert!(out.data.iter().all(|&b| b == 0), "{kind:?} did not stay black after cut_black");
+            assert!(
+                out.data.iter().all(|&b| b == 0),
+                "{kind:?} did not stay black after cut_black"
+            );
         }
     }
 

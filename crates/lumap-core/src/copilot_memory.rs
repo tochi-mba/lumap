@@ -117,7 +117,8 @@ pub fn translate_copilot_error(raw: &str) -> FriendlyError {
     if lower.contains("max_tokens") || lower.contains("truncated") {
         return FriendlyError {
             kind: CopilotErrorKind::TruncatedMaxTokens,
-            message: "Co-Pilot's reply was cut off before it finished. Ask again for a shorter step.",
+            message:
+                "Co-Pilot's reply was cut off before it finished. Ask again for a shorter step.",
             action_label: TRY_AGAIN_LABEL,
         };
     }
@@ -408,7 +409,10 @@ mod tests {
         b.finish_run(40);
         assert!(matches!(
             b.try_enqueue(1, 20),
-            Err(FriendlyError { kind: CopilotErrorKind::DailyCapReached, .. })
+            Err(FriendlyError {
+                kind: CopilotErrorKind::DailyCapReached,
+                ..
+            })
         ));
         assert_eq!(b.spend_label(), "Co-Pilot today: $0.40 / $0.50");
 

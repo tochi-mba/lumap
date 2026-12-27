@@ -318,7 +318,8 @@ pub fn failure_copy(failure: &FirstLightFailure) -> FailureCopy {
         }
         FirstLightFailure::CameraWakeTimeout => FailureCopy {
             title: CAMERA_WAKE_TIMEOUT_TITLE,
-            next_step: "Make sure the camera is plugged in and not used by another app.".to_string(),
+            next_step: "Make sure the camera is plugged in and not used by another app."
+                .to_string(),
             primary_action: TRY_AGAIN_LABEL,
             secondary_action: Some(PICK_ANOTHER_CAMERA_LABEL),
         },
@@ -406,7 +407,10 @@ pub fn order_cameras(cameras: &[CameraChoice]) -> Vec<CameraChoice> {
 ///
 /// Never lands on the laptop screen unless single-display projector mode was explicitly confirmed.
 #[must_use]
-pub const fn may_emit_warm_light(target_is_laptop_screen: bool, single_display_confirmed: bool) -> bool {
+pub const fn may_emit_warm_light(
+    target_is_laptop_screen: bool,
+    single_display_confirmed: bool,
+) -> bool {
     !target_is_laptop_screen || single_display_confirmed
 }
 
@@ -476,7 +480,10 @@ mod tests {
         assert_eq!(g.press_keep(19.0), SingleDisplayOutcome::ConfirmedProjector);
 
         let mut g2 = SingleDisplayGuard::new();
-        assert_eq!(g2.choose_this_screen(10.0), SingleDisplayOutcome::Previewing);
+        assert_eq!(
+            g2.choose_this_screen(10.0),
+            SingleDisplayOutcome::Previewing
+        );
         assert_eq!(g2.tick(19.9), SingleDisplayOutcome::Previewing);
         assert_eq!(g2.tick(20.0), SingleDisplayOutcome::Reverted);
         assert_eq!(g2.phase(), SingleDisplayPhase::Choosing);

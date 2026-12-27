@@ -598,7 +598,8 @@ impl UnseenMoth {
                 let raw_loss = self.shadow_atten_at(px, lamp_px, ctrl_px, pool_r);
                 let capped_loss = raw_loss.clamp(0.0, MAX_SHADOW_LOSS_SHARE);
 
-                let lum = (base_glow * (1.0 - capped_loss) * peak).clamp(0.0, self.config.peak_cap());
+                let lum =
+                    (base_glow * (1.0 - capped_loss) * peak).clamp(0.0, self.config.peak_cap());
                 if lum <= 1e-4 {
                     continue;
                 }
@@ -671,10 +672,7 @@ fn moth_wall_pose(m: &Moth, center: [f32; 2], pool_r: f32) -> ([f32; 2], ShadowG
         MothBehavior::Shooed => {
             let z = 0.62;
             let r = pool_r * 0.65;
-            let pos = [
-                center[0] + m.orbit_angle.cos() * r,
-                center[1] - r * 0.6,
-            ];
+            let pos = [center[0] + m.orbit_angle.cos() * r, center[1] - r * 0.6];
             let geom = shadow_geometry(BULB_DEPTH, z, base_span, bulb_radius);
             let fold = 0.45 + 0.55 * m.flap_phase.cos().abs();
             (pos, geom, fold)
@@ -805,16 +803,27 @@ mod tests {
         for z in [0.1, 0.25, 0.45, 0.65, 0.8] {
             let g = shadow_geometry(BULB_DEPTH, z, 20.0, 10.0);
             assert!((g.scale - BULB_DEPTH / (BULB_DEPTH - z)).abs() < 1e-5);
-            assert!(g.projected_span_px > prev_s && g.penumbra_px > prev_p && g.speed_mult > prev_v);
+            assert!(
+                g.projected_span_px > prev_s && g.penumbra_px > prev_p && g.speed_mult > prev_v
+            );
             (prev_s, prev_p, prev_v) = (g.projected_span_px, g.penumbra_px, g.speed_mult);
         }
     }
 
     #[test]
     fn unpinned_draws_nothing_and_prompts_clearly() {
-        assert_eq!(UnseenMothConfig::pin_prompt(true), "Click your lamp in the picture.");
-        assert_eq!(UnseenMothConfig::pin_prompt(false), "Click where your lamp is on the canvas.");
-        assert_eq!(REAL_LAMP_OFF_NOTE, "Leave the real lamp off. lumap makes its glow.");
+        assert_eq!(
+            UnseenMothConfig::pin_prompt(true),
+            "Click your lamp in the picture."
+        );
+        assert_eq!(
+            UnseenMothConfig::pin_prompt(false),
+            "Click where your lamp is on the canvas."
+        );
+        assert_eq!(
+            REAL_LAMP_OFF_NOTE,
+            "Leave the real lamp off. lumap makes its glow."
+        );
         let (fields, people) = (test_fields(64, 48), Gray::new(64, 48));
         let mut fx = UnseenMoth::new(UnseenMothConfig::default());
         run_frames(&mut fx, &fields, &people, 10, 0.25);
@@ -827,8 +836,11 @@ mod tests {
     fn shadow_never_exceeds_one_third_of_pool_and_peak_is_capped() {
         let (fields, people) = (test_fields(96, 72), Gray::new(96, 72));
         let mut fx = UnseenMoth::new(UnseenMothConfig {
-            lamp_pos: Some([0.5, 0.5]), moth_count: MAX_MOTHS,
-            glow_radius: 0.35, restlessness: 1.0, pale_wall: true,
+            lamp_pos: Some([0.5, 0.5]),
+            moth_count: MAX_MOTHS,
+            glow_radius: 0.35,
+            restlessness: 1.0,
+            pale_wall: true,
             ..UnseenMothConfig::default()
         });
         run_frames(&mut fx, &fields, &people, 12, 0.25);
@@ -836,22 +848,38 @@ mod tests {
         input.music_energy = 1.0;
         let mut out = Rgba::new(96, 72);
         fx.render(&input, &mut out);
-        let max_rgb = out.data.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).max().unwrap_or(0);
+        let max_rgb = out
+            .data
+            .chunks_exact(4)
+            .flat_map(|p| [p[0], p[1], p[2]])
+            .max()
+            .unwrap_or(0);
         assert!(max_rgb <= (PALE_WALL_CAP * 255.0).round() as u8 + 1);
-        assert!(fx.shadow_atten_at([48.0, 36.0], [48.0, 36.0], [48.0, 36.0], 32.0) <= MAX_SHADOW_LOSS_SHARE + 1e-6);
+        assert!(
+            fx.shadow_atten_at([48.0, 36.0], [48.0, 36.0], [48.0, 36.0], 32.0)
+                <= MAX_SHADOW_LOSS_SHARE + 1e-6
+        );
     }
 
     #[test]
     fn crossings_stay_strictly_under_three_hz_at_max_restlessness_and_music() {
         let (fields, people) = (test_fields(64, 48), Gray::new(64, 48));
         let mut fx = UnseenMoth::new(UnseenMothConfig {
-            lamp_pos: Some([0.5, 0.5]), moth_count: 1, restlessness: 1.0,
+            lamp_pos: Some([0.5, 0.5]),
+            moth_count: 1,
+            restlessness: 1.0,
             ..UnseenMothConfig::default()
         });
         let mut input = base_input(&fields, &people, 0.05);
         input.music_energy = 1.0;
-        for _ in 0..200 { fx.step(&input); }
-        assert!((fx.crossing_count() as f32) < 30.0, "exceeded 3 Hz: {}", fx.crossing_count());
+        for _ in 0..200 {
+            fx.step(&input);
+        }
+        assert!(
+            (fx.crossing_count() as f32) < 30.0,
+            "exceeded 3 Hz: {}",
+            fx.crossing_count()
+        );
     }
 
     #[test]
@@ -860,13 +888,22 @@ mod tests {
         fields.clutter_keep.data[18 * 48 + 24] = 0.0;
         let mut people = Gray::new(48, 36);
         people.set(20, 18, 255);
-        let mut fx = UnseenMoth::new(UnseenMothConfig { lamp_pos: Some([0.5, 0.5]), ..UnseenMothConfig::default() });
+        let mut fx = UnseenMoth::new(UnseenMothConfig {
+            lamp_pos: Some([0.5, 0.5]),
+            ..UnseenMothConfig::default()
+        });
         run_frames(&mut fx, &fields, &people, 12, 0.25);
         let input = base_input(&fields, &people, 0.05);
         let mut out = Rgba::new(48, 36);
         fx.render(&input, &mut out);
-        for x in 0..48 { assert_eq!(out.get(x, 0), [0; 4]); assert_eq!(out.get(x, 35), [0; 4]); }
-        for y in 0..36 { assert_eq!(out.get(0, y), [0; 4]); assert_eq!(out.get(47, y), [0; 4]); }
+        for x in 0..48 {
+            assert_eq!(out.get(x, 0), [0; 4]);
+            assert_eq!(out.get(x, 35), [0; 4]);
+        }
+        for y in 0..36 {
+            assert_eq!(out.get(0, y), [0; 4]);
+            assert_eq!(out.get(47, y), [0; 4]);
+        }
         assert_eq!(out.get(20, 18), [0; 4]);
         assert_eq!(out.get(24, 18), [0; 4]);
         fx.cut_black();
@@ -878,7 +915,10 @@ mod tests {
     #[test]
     fn controller_flight_dims_lamp_and_second_projector_does_not_double() {
         let (fields, people) = (test_fields(64, 48), Gray::new(64, 48));
-        let mut fx = UnseenMoth::new(UnseenMothConfig { lamp_pos: Some([0.25, 0.5]), ..UnseenMothConfig::default() });
+        let mut fx = UnseenMoth::new(UnseenMothConfig {
+            lamp_pos: Some([0.25, 0.5]),
+            ..UnseenMothConfig::default()
+        });
         run_frames(&mut fx, &fields, &people, 10, 0.25);
         let mut fly_in = base_input(&fields, &people, 0.25);
         fly_in.controller_pos = Some([0.8, 0.5]);
@@ -886,10 +926,16 @@ mod tests {
         fx.step(&fly_in);
         assert_eq!(fx.moth_behavior(0), Some(MothBehavior::FlyingUnseen));
         assert_eq!(fx.moth_target(0), Some(LightTarget::Controller));
-        for _ in 0..12 { fx.step(&fly_in); }
+        for _ in 0..12 {
+            fx.step(&fly_in);
+        }
         assert_eq!(fx.moth_behavior(0), Some(MothBehavior::Circling));
         assert!(fx.lamp_pool_mix() < 0.05 && fx.controller_pool_mix() > 0.95);
-        let mut secondary = UnseenMoth::new(UnseenMothConfig { lamp_pos: Some([0.25, 0.5]), projector_owner: false, ..UnseenMothConfig::default() });
+        let mut secondary = UnseenMoth::new(UnseenMothConfig {
+            lamp_pos: Some([0.25, 0.5]),
+            projector_owner: false,
+            ..UnseenMothConfig::default()
+        });
         run_frames(&mut secondary, &fields, &people, 10, 0.25);
         let mut out = Rgba::new(64, 48);
         secondary.render(&fly_in, &mut out);
@@ -899,7 +945,10 @@ mod tests {
     #[test]
     fn midnight_rests_flat_on_wall() {
         let (fields, people) = (test_fields(64, 48), Gray::new(64, 48));
-        let mut fx = UnseenMoth::new(UnseenMothConfig { lamp_pos: Some([0.5, 0.5]), ..UnseenMothConfig::default() });
+        let mut fx = UnseenMoth::new(UnseenMothConfig {
+            lamp_pos: Some([0.5, 0.5]),
+            ..UnseenMothConfig::default()
+        });
         let mut midnight = base_input(&fields, &people, 0.2);
         midnight.local_hour = Some(0.5);
         fx.step(&midnight);

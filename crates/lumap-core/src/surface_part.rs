@@ -258,7 +258,10 @@ mod tests {
     fn chip_and_inspector_labels_match_expected_words() {
         assert_eq!(chip_label(SurfacePart::Star, "door"), "Star: door");
         assert_eq!(chip_label(SurfacePart::KeepDark, "  "), "Keep dark");
-        assert_eq!(inspector_line(SurfacePart::Star), "Part in a made show: Star");
+        assert_eq!(
+            inspector_line(SurfacePart::Star),
+            "Part in a made show: Star"
+        );
     }
 
     #[test]
@@ -281,13 +284,21 @@ mod tests {
     #[test]
     fn keep_dark_prevents_made_layers_and_undo_restores_previous() {
         let mut manual = BTreeMap::new();
-        let step = set_part_choice(&mut manual, "door", PartChoice::Chosen(SurfacePart::KeepDark));
+        let step = set_part_choice(
+            &mut manual,
+            "door",
+            PartChoice::Chosen(SurfacePart::KeepDark),
+        );
         let order = vec!["door".to_string()];
         let mut auto = BTreeMap::new();
         auto.insert("door".to_string(), SurfacePart::Star);
 
         let cast = apply_manual_parts(&order, &auto, &manual);
-        let part = cast.parts.get("door").copied().unwrap_or(SurfacePart::Stage);
+        let part = cast
+            .parts
+            .get("door")
+            .copied()
+            .unwrap_or(SurfacePart::Stage);
         assert_eq!(part, SurfacePart::KeepDark);
         assert!(!allows_made_layer(part));
 
@@ -301,7 +312,11 @@ mod tests {
     fn manual_choices_survive_new_auto_scan_assignment() {
         let order = vec!["door".to_string()];
         let mut manual = BTreeMap::new();
-        let _ = set_part_choice(&mut manual, "door", PartChoice::Chosen(SurfacePart::ReadingPlace));
+        let _ = set_part_choice(
+            &mut manual,
+            "door",
+            PartChoice::Chosen(SurfacePart::ReadingPlace),
+        );
         let mut rescanned = BTreeMap::new();
         rescanned.insert("door".to_string(), SurfacePart::Chorus);
 

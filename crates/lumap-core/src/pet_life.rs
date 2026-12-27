@@ -81,7 +81,11 @@ impl PetCharacter {
         let c = self.sanitised();
         let e = if c.energy >= 0.5 { "Lively" } else { "Lazy" };
         let b = if c.boldness >= 0.5 { "bold" } else { "shy" };
-        let k = if c.cheekiness >= 0.5 { "cheeky" } else { "sweet" };
+        let k = if c.cheekiness >= 0.5 {
+            "cheeky"
+        } else {
+            "sweet"
+        };
         let n = if c.noise >= 0.5 { "noisy" } else { "quiet" };
         format!("{e}, {b}, {k}, {n}")
     }

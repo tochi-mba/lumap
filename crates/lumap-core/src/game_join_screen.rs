@@ -280,10 +280,14 @@ impl WallJoinScreen {
             return JoinSlotResult::NotWaiting;
         }
         if let Some(existing) = self.seats.iter().find(|s| s.id == id) {
-            return JoinSlotResult::AlreadyJoined { seat: existing.seat };
+            return JoinSlotResult::AlreadyJoined {
+                seat: existing.seat,
+            };
         }
         let Some(seat_num) = self.next_free_seat() else {
-            return JoinSlotResult::FullCrowd { message: FULL_CROWD_LINE };
+            return JoinSlotResult::FullCrowd {
+                message: FULL_CROWD_LINE,
+            };
         };
         let color_name = seat_color_name(seat_num);
         let name = display_name
@@ -343,7 +347,11 @@ impl WallJoinScreen {
 
     /// Advances smooth timers and returns the current wall/card snapshot.
     pub fn step(&mut self, dt_secs: f64, remote_running: bool, blackout: bool) -> JoinView {
-        let dt = if dt_secs.is_finite() && dt_secs > 0.0 { dt_secs.min(1.0) } else { 0.0 };
+        let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+            dt_secs.min(1.0)
+        } else {
+            0.0
+        };
         if self.phase == JoinPhase::Waiting {
             if self.seats.is_empty() {
                 self.elapsed_empty_secs += dt;
@@ -363,7 +371,10 @@ impl WallJoinScreen {
                 self.ready_ring = (self.ready_ring - dt * 2.0).max(0.0);
             }
         }
-        let headline = if let Some(left) = self.solo_countdown.filter(|_| self.phase == JoinPhase::Waiting) {
+        let headline = if let Some(left) = self
+            .solo_countdown
+            .filter(|_| self.phase == JoinPhase::Waiting)
+        {
             format!("Starting in {}", left.ceil().max(1.0) as u32)
         } else if self.seats.is_empty() {
             PRESS_ANY_BUTTON_LINE.to_owned()
@@ -386,8 +397,7 @@ impl WallJoinScreen {
     }
 
     fn next_free_seat(&self) -> Option<u8> {
-        (1..=MAX_WALL_SEATS as u8)
-            .find(|num| !self.seats.iter().any(|s| s.seat == *num))
+        (1..=MAX_WALL_SEATS as u8).find(|num| !self.seats.iter().any(|s| s.seat == *num))
     }
 
     fn update_solo_timer(&mut self) {
@@ -406,11 +416,23 @@ mod tests {
     #[test]
     fn joins_three_of_four_pads_and_starts_with_three() {
         let mut s = WallJoinScreen::new(PadFace::Xbox);
-        assert_eq!(s.join_player("pad-1", SeatInputKind::Controller, Some("Red Pad")), JoinSlotResult::Joined { seat: 1 });
-        assert_eq!(s.join_player("pad-2", SeatInputKind::Phone, None), JoinSlotResult::Joined { seat: 2 });
-        assert_eq!(s.join_player("pad-3", SeatInputKind::Controller, None), JoinSlotResult::Joined { seat: 3 });
+        assert_eq!(
+            s.join_player("pad-1", SeatInputKind::Controller, Some("Red Pad")),
+            JoinSlotResult::Joined { seat: 1 }
+        );
+        assert_eq!(
+            s.join_player("pad-2", SeatInputKind::Phone, None),
+            JoinSlotResult::Joined { seat: 2 }
+        );
+        assert_eq!(
+            s.join_player("pad-3", SeatInputKind::Controller, None),
+            JoinSlotResult::Joined { seat: 3 }
+        );
 
-        assert_eq!(s.seats()[1].spoken_label(), "Player 2, blue triangle, phone");
+        assert_eq!(
+            s.seats()[1].spoken_label(),
+            "Player 2, blue triangle, phone"
+        );
         let mid = s.step(0.5, true, false);
         assert!(mid.show_phone_code);
         assert_eq!(mid.headline, "Hold A when everybody is in");
@@ -431,7 +453,10 @@ mod tests {
     #[test]
     fn one_pad_alone_auto_starts_after_two_seconds() {
         let mut s = WallJoinScreen::new(PadFace::PlayStation);
-        assert_eq!(s.join_player("solo", SeatInputKind::Controller, None), JoinSlotResult::Joined { seat: 1 });
+        assert_eq!(
+            s.join_player("solo", SeatInputKind::Controller, None),
+            JoinSlotResult::Joined { seat: 1 }
+        );
         let v1 = s.step(0.2, false, false);
         assert_eq!(v1.headline, "Starting in 2");
         assert!(!v1.show_phone_code);
@@ -457,7 +482,9 @@ mod tests {
         }
         assert_eq!(
             s.join_player("p9", SeatInputKind::Phone, None),
-            JoinSlotResult::FullCrowd { message: FULL_CROWD_LINE }
+            JoinSlotResult::FullCrowd {
+                message: FULL_CROWD_LINE
+            }
         );
         assert!(s.leave_player("p2"));
         assert_eq!(s.seats().len(), 7);

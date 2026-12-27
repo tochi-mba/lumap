@@ -353,7 +353,14 @@ impl ShoveUp {
             let bird = &mut self.birds[idx];
             bird.look_x += (look_bias - bird.look_x) * (dt * 6.0).min(1.0);
 
-            let want_open = wants_beak_open(idx, count, drive.audio, self.settings.sings_with_music, bands, dusk);
+            let want_open = wants_beak_open(
+                idx,
+                count,
+                drive.audio,
+                self.settings.sings_with_music,
+                bands,
+                dusk,
+            );
             bird.beak_cooldown = (bird.beak_cooldown - dt).max(0.0);
             if bird.beak_cooldown <= 0.0 && want_open != bird.beak_open {
                 bird.beak_open = want_open;
@@ -374,7 +381,8 @@ impl ShoveUp {
                 }
                 BirdState::Shoved => {
                     bird.state_timer -= dt;
-                    bird.pos[0] += (target[0] + bird.radius * 0.28 - bird.pos[0]) * (dt * 14.0).min(1.0);
+                    bird.pos[0] +=
+                        (target[0] + bird.radius * 0.28 - bird.pos[0]) * (dt * 14.0).min(1.0);
                     bird.pos[1] += (target[1] - bird.pos[1]) * (dt * 10.0).min(1.0);
                     bird.tilt = 0.18;
                     if bird.state_timer <= 0.0 {
@@ -383,7 +391,8 @@ impl ShoveUp {
                 }
                 BirdState::Teetering => {
                     bird.state_timer -= dt;
-                    let phase = (1.0 - (bird.state_timer / TEETER_SECS).clamp(0.0, 1.0)) * std::f32::consts::PI;
+                    let phase = (1.0 - (bird.state_timer / TEETER_SECS).clamp(0.0, 1.0))
+                        * std::f32::consts::PI;
                     bird.tilt = 0.25 + 0.45 * phase.sin();
                     bird.pos[0] = target[0] + bird.radius * 0.35;
                     bird.pos[1] = target[1] - bird.radius * 0.08 * phase.sin();
@@ -421,7 +430,10 @@ impl ShoveUp {
                     bird.flight_t += dt * 0.7;
                     let t = bird.flight_t.clamp(0.0, 1.0);
                     let lift = (h * 0.30).min(52.0) * (t * std::f32::consts::PI).sin();
-                    bird.pos[0] = target[0] + (idx as f32 - count as f32 * 0.5) * 3.0 * (t * std::f32::consts::PI).sin();
+                    bird.pos[0] = target[0]
+                        + (idx as f32 - count as f32 * 0.5)
+                            * 3.0
+                            * (t * std::f32::consts::PI).sin();
                     bird.pos[1] = target[1] - lift;
                     bird.tilt = 0.25 * (t * std::f32::consts::TAU).sin();
                     if bird.flight_t >= 1.0 {
@@ -464,7 +476,12 @@ impl ShoveUp {
 fn pick_shelf_rail(size: (u32, u32), fields: &RoomFields, shelf_index: Option<usize>) -> Rail {
     let mut best: Option<Rail> = None;
     let mut level_idx = 0_usize;
-    for rail in fields.anchors.ledges.iter().chain(fields.anchors.lips.iter()) {
+    for rail in fields
+        .anchors
+        .ledges
+        .iter()
+        .chain(fields.anchors.lips.iter())
+    {
         if !rail.is_level() || rail.length() < 12.0 {
             continue;
         }
@@ -593,7 +610,10 @@ fn draw_bird(out: &mut Rgba, bird: &Bird, strength: f32) {
     draw_disc(out, cx, cy, r, body_col);
 
     // Wing patch slightly darker.
-    let wing_col = scale_rgb([base[0] / 2 + 12, base[1] / 2 + 12, base[2] / 2 + 12], strength);
+    let wing_col = scale_rgb(
+        [base[0] / 2 + 12, base[1] / 2 + 12, base[2] / 2 + 12],
+        strength,
+    );
     draw_disc(out, cx - r * 0.22, cy + r * 0.12, r * 0.45, wing_col);
 
     if bird.state == BirdState::Tucked {
@@ -603,18 +623,35 @@ fn draw_bird(out: &mut Rgba, bird: &Bird, strength: f32) {
     // Dot eye shifted softly toward any nearby person.
     let eye_x = cx + r * (0.28 + 0.14 * bird.look_x);
     let eye_y = cy - r * 0.26;
-    draw_disc(out, eye_x, eye_y, (r * 0.16).max(1.0), scale_rgb([24, 24, 28], strength));
+    draw_disc(
+        out,
+        eye_x,
+        eye_y,
+        (r * 0.16).max(1.0),
+        scale_rgb([24, 24, 28], strength),
+    );
 
     // Small beak (opens gently when singing, never bright white).
     let beak_col = scale_rgb([224, 154, 62], strength);
     let beak_x0 = cx + r * 0.58;
     let beak_y0 = cy - r * 0.14;
     let beak_h = if bird.beak_open { r * 0.34 } else { r * 0.18 };
-    draw_rect(out, beak_x0, beak_y0, beak_x0 + r * 0.42, beak_y0 + beak_h, beak_col);
+    draw_rect(
+        out,
+        beak_x0,
+        beak_y0,
+        beak_x0 + r * 0.42,
+        beak_y0 + beak_h,
+        beak_col,
+    );
 }
 
 fn scale_rgb(rgb: [u8; 3], factor: f32) -> [u8; 3] {
-    let f = if factor.is_finite() { factor.clamp(0.0, 1.0) } else { 0.0 };
+    let f = if factor.is_finite() {
+        factor.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     [
         ((f32::from(rgb[0]) * f).round() as u32).min(u32::from(MAX_CHANNEL)) as u8,
         ((f32::from(rgb[1]) * f).round() as u32).min(u32::from(MAX_CHANNEL)) as u8,
@@ -694,8 +731,8 @@ fn mask_and_cap(out: &mut Rgba, drive: &Drive<'_>) {
 mod tests {
     use super::*;
     use crate::image::Gray;
-    use crate::room_fx::nature::fixture;
     use crate::room_features::FeatureKind;
+    use crate::room_fx::nature::fixture;
 
     const SIZE: (u32, u32) = (160, 90);
 
@@ -714,12 +751,20 @@ mod tests {
 
         // 3600 seconds at 10 Hz steps = 36,000 ticks (simulated hour).
         for tick in 0..36_000_usize {
-            drive.audio = if (tick / 5).is_multiple_of(2) { 0.8 } else { 0.1 };
+            drive.audio = if (tick / 5).is_multiple_of(2) {
+                0.8
+            } else {
+                0.1
+            };
             drive.trigger = if tick.is_multiple_of(600) { 1.0 } else { 0.0 };
             fx.step_with_bands(0.1, &drive, Some(&bands));
             assert_eq!(fx.bird_count(), DEFAULT_BIRDS);
         }
-        assert!(fx.fall_count() > 50, "expected repeated falls, got {}", fx.fall_count());
+        assert!(
+            fx.fall_count() > 50,
+            "expected repeated falls, got {}",
+            fx.fall_count()
+        );
         assert!(fx.shove_count() > fx.fall_count());
     }
 
@@ -785,8 +830,15 @@ mod tests {
                 prev_open = fx.birds()[0].beak_open;
             }
         }
-        assert_eq!(fx.scatter_count(), 1, "cooldown must block rapid re-scatter");
-        assert!(beak_flips <= 6, "beak transitions exceeded 3 Hz cap: {beak_flips}");
+        assert_eq!(
+            fx.scatter_count(),
+            1,
+            "cooldown must block rapid re-scatter"
+        );
+        assert!(
+            beak_flips <= 6,
+            "beak transitions exceeded 3 Hz cap: {beak_flips}"
+        );
     }
 
     #[test]
@@ -830,8 +882,16 @@ mod tests {
         fx.step(2.0, &drive);
         fx.render(&mut frame, &drive);
 
-        assert_eq!(frame.get(bx, by), [0, 0, 0, 0], "people pixel must stay black");
-        assert_eq!(frame.get(bx + 2, by), [0, 0, 0, 0], "clutter pixel must stay black");
+        assert_eq!(
+            frame.get(bx, by),
+            [0, 0, 0, 0],
+            "people pixel must stay black"
+        );
+        assert_eq!(
+            frame.get(bx + 2, by),
+            [0, 0, 0, 0],
+            "clutter pixel must stay black"
+        );
         for x in 0..SIZE.0 {
             assert_eq!(frame.get(x, 0), [0, 0, 0, 0]);
             assert_eq!(frame.get(x, SIZE.1 - 1), [0, 0, 0, 0]);

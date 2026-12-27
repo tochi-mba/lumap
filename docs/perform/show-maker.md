@@ -16,7 +16,7 @@ Let lumap build a whole show from your surfaces and your songs.
 
 1. Open **Perform**, then the **Show** tab on the right.
 2. On the **Show maker** card, leave **As long as the music** ticked. Or untick it and set **Show length**
-   in minutes. For music longer than 60 minutes, the box says **The first 60 minutes (the music is ...)**.
+   in minutes. For music longer than 60 minutes, the box says **The first 60 minutes (the music is 90:00)** for a 90-minute track.
 3. Press **Make the show**.
 4. Press **GO**.
 

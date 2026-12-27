@@ -111,7 +111,10 @@ impl NudgeTarget {
                 corner_index,
                 surface_name,
                 ..
-            } => Some(format!("Move corner {} of {surface_name}", corner_index + 1)),
+            } => Some(format!(
+                "Move corner {} of {surface_name}",
+                corner_index + 1
+            )),
             Self::Surfaces { undo_label, .. } => Some(undo_label.clone()),
             Self::ReservedForTextField | Self::Locked | Self::NothingSelected => None,
         }
@@ -398,7 +401,10 @@ mod tests {
             text_field_focused: true,
             ..surface_ctx
         };
-        assert_eq!(resolve_nudge_target(&text_ctx), NudgeTarget::ReservedForTextField);
+        assert_eq!(
+            resolve_nudge_target(&text_ctx),
+            NudgeTarget::ReservedForTextField
+        );
 
         let locked_ctx = NudgeContext {
             selection_locked: true,

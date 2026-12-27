@@ -136,7 +136,12 @@ pub struct FittedRect {
 #[must_use]
 pub fn fit_clock_rect(face: ClockFace, surface_w: f64, surface_h: f64) -> FittedRect {
     if !surface_w.is_finite() || !surface_h.is_finite() || surface_w <= 0.0 || surface_h <= 0.0 {
-        return FittedRect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
+        return FittedRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
     }
     let nat_aspect = match face {
         ClockFace::Analog | ClockFace::Orbit | ClockFace::Word | ClockFace::Bauhaus => 1.0,
@@ -330,12 +335,18 @@ mod tests {
     fn fit_clock_rect_keeps_round_dials_round_on_1_to_3_and_3_to_1_surfaces() {
         for (sw, sh) in [(300.0, 900.0), (900.0, 300.0)] {
             let r = fit_clock_rect(ClockFace::Orbit, sw, sh);
-            assert!((r.width - r.height).abs() < 1e-6, "dial stretched on {sw}x{sh}: {r:?}");
+            assert!(
+                (r.width - r.height).abs() < 1e-6,
+                "dial stretched on {sw}x{sh}: {r:?}"
+            );
             assert!(r.width <= sw + 1e-6 && r.height <= sh + 1e-6);
             assert!(r.x >= -1e-6 && r.y >= -1e-6);
 
             let p = fit_clock_rect(ClockFace::Pulse, sw, sh);
-            assert!((p.width / p.height - 2.2).abs() < 1e-6, "digits stretched on {sw}x{sh}: {p:?}");
+            assert!(
+                (p.width / p.height - 2.2).abs() < 1e-6,
+                "digits stretched on {sw}x{sh}: {p:?}"
+            );
         }
     }
 
@@ -396,21 +407,42 @@ mod tests {
 
         let mut night = HourMomentState::new();
         let _ = night.step(ClockFace::Analog, before, &settings, true, false);
-        assert!(!night.step(ClockFace::Analog, on_hour, &settings, true, false).active);
+        assert!(
+            !night
+                .step(ClockFace::Analog, on_hour, &settings, true, false)
+                .active
+        );
 
         let mut night_ok = HourMomentState::new();
-        let ok_set = HourMomentSettings { also_at_night: true, ..settings };
+        let ok_set = HourMomentSettings {
+            also_at_night: true,
+            ..settings
+        };
         let _ = night_ok.step(ClockFace::Analog, before, &ok_set, true, false);
-        assert!(night_ok.step(ClockFace::Analog, on_hour, &ok_set, true, false).active);
+        assert!(
+            night_ok
+                .step(ClockFace::Analog, on_hour, &ok_set, true, false)
+                .active
+        );
 
         let mut held = HourMomentState::new();
         let _ = held.step(ClockFace::Analog, before, &settings, false, true);
-        assert!(!held.step(ClockFace::Analog, on_hour, &settings, false, true).active);
+        assert!(
+            !held
+                .step(ClockFace::Analog, on_hour, &settings, false, true)
+                .active
+        );
 
         let mut off = HourMomentState::new();
-        let off_set = HourMomentSettings { mark_the_hour: false, ..settings };
+        let off_set = HourMomentSettings {
+            mark_the_hour: false,
+            ..settings
+        };
         let _ = off.step(ClockFace::Analog, before, &off_set, false, false);
-        assert!(!off.step(ClockFace::Analog, on_hour, &off_set, false, false).active);
+        assert!(
+            !off.step(ClockFace::Analog, on_hour, &off_set, false, false)
+                .active
+        );
     }
 
     #[test]
@@ -422,9 +454,19 @@ mod tests {
             ..HourMomentSettings::default()
         };
         let _ = state.step(ClockFace::Word, 3599.5, &settings, false, false);
-        assert!(state.step(ClockFace::Word, 3600.0, &settings, false, false).active);
+        assert!(
+            state
+                .step(ClockFace::Word, 3600.0, &settings, false, false)
+                .active
+        );
         for s in 1..=6 {
-            let f = state.step(ClockFace::Word, 3600.0 + f64::from(s), &settings, false, false);
+            let f = state.step(
+                ClockFace::Word,
+                3600.0 + f64::from(s),
+                &settings,
+                false,
+                false,
+            );
             assert!(f.brightness_boost <= MAX_MOMENT_BRIGHTNESS_BOOST + 1e-9);
             if s == 6 {
                 assert!(!f.active);
@@ -440,7 +482,13 @@ mod tests {
             assert!(!idle.active);
             assert_eq!(idle.brightness_boost, 0.0);
         }
-        assert_ne!(moment_kind_for(ClockFace::Analog), moment_kind_for(ClockFace::Word));
-        assert_ne!(moment_kind_for(ClockFace::Orbit), moment_kind_for(ClockFace::Bauhaus));
+        assert_ne!(
+            moment_kind_for(ClockFace::Analog),
+            moment_kind_for(ClockFace::Word)
+        );
+        assert_ne!(
+            moment_kind_for(ClockFace::Orbit),
+            moment_kind_for(ClockFace::Bauhaus)
+        );
     }
 }

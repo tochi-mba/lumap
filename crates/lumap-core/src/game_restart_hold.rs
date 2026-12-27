@@ -115,9 +115,7 @@ pub fn route_game_key(key: &str, game_over: bool, is_repeat: bool) -> GameKeyRou
         return GameKeyRoute::Escape;
     }
     if game_over
-        && (norm.eq_ignore_ascii_case("space")
-            || norm == " "
-            || norm.eq_ignore_ascii_case("cross"))
+        && (norm.eq_ignore_ascii_case("space") || norm == " " || norm.eq_ignore_ascii_case("cross"))
     {
         return GameKeyRoute::PlayAgain;
     }

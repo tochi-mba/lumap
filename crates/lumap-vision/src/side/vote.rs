@@ -192,7 +192,7 @@ fn vote_polarity(sampled: &SampledSide, lighter: bool, reach: f64) -> Vec<VotedC
     seeds.sort_by(|x, y| y.0.total_cmp(&x.0));
     let mut out: Vec<VotedCandidate> = Vec::new();
     for (_, sa, sb) in seeds {
-        if out.len() >= MAX_CANDIDATES + 1 {
+        if out.len() > MAX_CANDIDATES {
             break;
         }
         let seed_line = Line {

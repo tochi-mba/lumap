@@ -485,7 +485,12 @@ mod tests {
         for i in 0..frames {
             // Chewing/talking spikes last 0.15 s (< 0.333 s) then close.
             let s = if i % 6 < 3 { &talk } else { &shut };
-            let out = engine.step(Some(s), false, f64::from(u16::try_from(i).unwrap_or(0)) * 0.05, 0.05);
+            let out = engine.step(
+                Some(s),
+                false,
+                f64::from(u16::try_from(i).unwrap_or(0)) * 0.05,
+                0.05,
+            );
             if !out.emissions.is_empty() {
                 fires += 1;
             }
@@ -513,8 +518,14 @@ mod tests {
         assert!(fired.active_labels.contains(&"Brows raised"));
         assert!(fired.active_labels.contains(&"Smiling"));
         assert!(fired.active_labels.contains(&"Head turn"));
-        assert!(fired.emissions.iter().any(|e| e.action == WallEffectAction::BreatheFire));
-        assert!(fired.emissions.iter().any(|e| e.action == WallEffectAction::DropStars));
+        assert!(fired
+            .emissions
+            .iter()
+            .any(|e| e.action == WallEffectAction::BreatheFire));
+        assert!(fired
+            .emissions
+            .iter()
+            .any(|e| e.action == WallEffectAction::DropStars));
         assert!(fired.warmth_shift > 0.0);
         assert!(fired.wind[0] > 0.0);
     }

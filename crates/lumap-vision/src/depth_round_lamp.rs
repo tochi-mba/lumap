@@ -276,13 +276,23 @@ impl RoundLampSim {
         align_on_phrase: bool,
         lamps: &Lamps,
     ) -> Vec<MoonState> {
-        let t = if t_secs.is_finite() { t_secs.max(0.0) } else { 0.0 };
+        let t = if t_secs.is_finite() {
+            t_secs.max(0.0)
+        } else {
+            0.0
+        };
         let mean_band = if band_energy.is_empty() {
             0.0
         } else {
             let sum: f32 = band_energy
                 .iter()
-                .map(|&v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 })
+                .map(|&v| {
+                    if v.is_finite() {
+                        v.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                })
                 .sum();
             sum / u16::try_from(band_energy.len()).map_or(1.0, f32::from)
         };

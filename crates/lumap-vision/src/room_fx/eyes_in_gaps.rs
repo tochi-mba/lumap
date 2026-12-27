@@ -128,7 +128,11 @@ impl EyesInGaps {
     #[must_use]
     pub fn new(fields: &RoomFields, seed: u64) -> Self {
         let (out_w, out_h) = (fields.width, fields.height);
-        let gw = if out_w == 0 { 0 } else { (out_w as usize).min(SIM_WIDTH) };
+        let gw = if out_w == 0 {
+            0
+        } else {
+            (out_w as usize).min(SIM_WIDTH)
+        };
         let gh = if out_w == 0 || out_h == 0 {
             0
         } else {
@@ -298,9 +302,8 @@ impl EyesInGaps {
         };
         let sx = self.out_w as f32 / self.gw as f32;
         let sy = self.out_h as f32 / self.gh as f32;
-        let positions: [([f32; 2]); MAX_RESIDENTS] = std::array::from_fn(|i| {
-            self.residents.get(i).map_or([0.0, 0.0], |r| r.pos)
-        });
+        let positions: [([f32; 2]); MAX_RESIDENTS] =
+            std::array::from_fn(|i| self.residents.get(i).map_or([0.0, 0.0], |r| r.pos));
         for i in 0..count {
             let r = &mut self.residents[i];
             if beat_blink && i % 2 == ((self.time * 0.5) as usize % 2) {
@@ -310,7 +313,8 @@ impl EyesInGaps {
             let cycle = (self.time + r.blink_offset) % r.blink_period;
             let natural_blink = cycle > r.blink_period - 0.26;
             let near_person = drive.person_at([r.pos[0] * sx, r.pos[1] * sy]);
-            let target_open = if r.dismissed || near_person || r.blink_timer > 0.0 || natural_blink {
+            let target_open = if r.dismissed || near_person || r.blink_timer > 0.0 || natural_blink
+            {
                 0.0
             } else {
                 // Shy eyes rest calmer and half shut; never snap all open at once.
@@ -425,7 +429,11 @@ fn place_residents(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng) -> 
             let (px, py) = (p[0] * sx, p[1] * sy);
             // Prefer 15..30 px outside an unreached rim, plus darker wall spots.
             let rim_dist = fields.unreached_dt.sample(px, py);
-            let rim_score = if (6.0..=30.0).contains(&rim_dist) { 1.0 } else { 0.0 };
+            let rim_score = if (6.0..=30.0).contains(&rim_dist) {
+                1.0
+            } else {
+                0.0
+            };
             let dark_score = fields.darkness_pref.sample(px, py);
             let score = rim_score * 1.4 + dark_score + rng.f32() * 0.25;
             cands.push((score, p));
@@ -447,7 +455,10 @@ fn place_residents(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng) -> 
     // Calm fallback when scan is empty or heavily stepped.
     for k in out.len()..MAX_RESIDENTS {
         let u = (k as f32 + 0.5) / MAX_RESIDENTS as f32;
-        let p = [12.0 + u * (gw as f32 - 24.0), gh as f32 * (0.35 + 0.30 * rng.f32())];
+        let p = [
+            12.0 + u * (gw as f32 - 24.0),
+            gh as f32 * (0.35 + 0.30 * rng.f32()),
+        ];
         if pair_is_safe(fields, p, (sx, sy)) {
             out.push(make_resident(p, rng, k as u8));
         }
@@ -489,12 +500,23 @@ fn make_resident(pos: [f32; 2], rng: &mut Rng, hue_pick: u8) -> Resident {
 }
 
 fn sanitize_dt(dt: f32) -> f32 {
-    if dt.is_finite() { dt.clamp(0.0, 0.25) } else { 0.0 }
+    if dt.is_finite() {
+        dt.clamp(0.0, 0.25)
+    } else {
+        0.0
+    }
 }
 
 fn mean_luma(fields: &RoomFields) -> f32 {
-    if fields.albedo_luma.data.is_empty() { return 0.4; }
-    let sum: f64 = fields.albedo_luma.data.iter().map(|&v| if v.is_finite() { f64::from(v) } else { 0.0 }).sum();
+    if fields.albedo_luma.data.is_empty() {
+        return 0.4;
+    }
+    let sum: f64 = fields
+        .albedo_luma
+        .data
+        .iter()
+        .map(|&v| if v.is_finite() { f64::from(v) } else { 0.0 })
+        .sum();
     (sum / fields.albedo_luma.data.len() as f64) as f32
 }
 
@@ -621,7 +643,10 @@ mod tests {
             assert!(fx.resident_count() >= MIN_RESIDENTS);
             for i in 0..fx.resident_count() {
                 let p = fx.resident_pos(i).unwrap_or([0.0, 0.0]);
-                assert!(pair_is_safe(&fields, p, (sx, sy)), "seed {seed} pair {i} straddled step");
+                assert!(
+                    pair_is_safe(&fields, p, (sx, sy)),
+                    "seed {seed} pair {i} straddled step"
+                );
             }
         }
     }
@@ -653,7 +678,11 @@ mod tests {
     fn stays_black_on_borders_clutter_people_and_night_hours() {
         let fields = fields_with(90, None, Some([40, 20, 70, 70]));
         let people = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
-            if (95..125).contains(&x) && (15..75).contains(&y) { 255 } else { 0 }
+            if (95..125).contains(&x) && (15..75).contains(&y) {
+                255
+            } else {
+                0
+            }
         });
         let drive = Drive::quiet(&fields, &people, 1.0);
         let mut fx = EyesInGaps::new(&fields, 7);
@@ -679,7 +708,10 @@ mod tests {
         for _ in 0..90 {
             fx.render_default(&mut out, &drive, 1.0 / 30.0);
         }
-        assert!(out.data.iter().all(|&b| b == 0), "must sleep unlit during night hours");
+        assert!(
+            out.data.iter().all(|&b| b == 0),
+            "must sleep unlit during night hours"
+        );
     }
 
     #[test]

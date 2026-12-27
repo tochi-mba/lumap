@@ -223,10 +223,16 @@ impl BumpHideState {
         blackout: bool,
     ) -> PieceRenderState {
         if !saved_visible || blackout {
-            return PieceRenderState { draw: false, gain: 0.0 };
+            return PieceRenderState {
+                draw: false,
+                gain: 0.0,
+            };
         }
         if self.hidden_ids.contains(piece_id) {
-            return PieceRenderState { draw: false, gain: 0.0 };
+            return PieceRenderState {
+                draw: false,
+                gain: 0.0,
+            };
         }
         if self.fading_ids.contains(piece_id) {
             return PieceRenderState {
@@ -234,7 +240,10 @@ impl BumpHideState {
                 gain: self.fade_gain,
             };
         }
-        PieceRenderState { draw: true, gain: 1.0 }
+        PieceRenderState {
+            draw: true,
+            gain: 1.0,
+        }
     }
 }
 
@@ -296,7 +305,10 @@ mod tests {
             state.step_fade(0.6, false);
             assert_eq!(
                 state.render_state("shown-piece", true, false),
-                PieceRenderState { draw: true, gain: 1.0 }
+                PieceRenderState {
+                    draw: true,
+                    gain: 1.0
+                }
             );
             assert!(!state.render_state("manual-hidden", false, false).draw);
         }
@@ -310,11 +322,17 @@ mod tests {
         state.step_fade(2.0, true);
         assert_eq!(
             state.render_state("shown-piece", true, true),
-            PieceRenderState { draw: false, gain: 0.0 }
+            PieceRenderState {
+                draw: false,
+                gain: 0.0
+            }
         );
         assert_eq!(
             state.render_state("shown-piece", true, false),
-            PieceRenderState { draw: false, gain: 0.0 }
+            PieceRenderState {
+                draw: false,
+                gain: 0.0
+            }
         );
         // Once Blackout lifts, fade begins softly from 0.
         state.step_fade(0.5, false);

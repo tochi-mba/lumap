@@ -110,7 +110,9 @@ pub fn classify_widget_file(
 pub fn file_name_of(path: &str) -> String {
     let trimmed = path.trim();
     let parts = split_parts(trimmed);
-    parts.last().map_or_else(|| trimmed.to_owned(), |s| (*s).to_owned())
+    parts
+        .last()
+        .map_or_else(|| trimmed.to_owned(), |s| (*s).to_owned())
 }
 
 /// Formats a path the way a person says it: up to the last two folders and the file name.
@@ -346,7 +348,14 @@ mod tests {
     #[test]
     fn files_beside_the_show_read_without_asking_while_escapes_ask() {
         let book = WidgetFileConsents::new();
-        let ok_rel = book.check_read("pc-1", "show-a", "/shows/demo", "notes/todo.txt", false, false);
+        let ok_rel = book.check_read(
+            "pc-1",
+            "show-a",
+            "/shows/demo",
+            "notes/todo.txt",
+            false,
+            false,
+        );
         assert!(ok_rel.can_read_contents());
 
         let ok_abs = book.check_read(
@@ -383,7 +392,14 @@ mod tests {
         let symlink = book.check_read("pc-1", "show-a", "/shows/demo", "link.txt", true, false);
         assert!(!symlink.can_read_contents());
 
-        let unc = book.check_read("pc-1", "show-a", "/shows/demo", "\\\\host\\share\\a.txt", false, false);
+        let unc = book.check_read(
+            "pc-1",
+            "show-a",
+            "/shows/demo",
+            "\\\\host\\share\\a.txt",
+            false,
+            false,
+        );
         assert!(matches!(unc, FileReadOutcome::RefusedUnsafe { .. }));
     }
 
@@ -397,37 +413,82 @@ mod tests {
             ConsentActor::Sdk,
             ConsentActor::Automation,
         ] {
-            assert!(book.set_answer(non_owner, key_pc1.clone(), ConsentAnswer::ShowIt).is_err());
+            assert!(book
+                .set_answer(non_owner, key_pc1.clone(), ConsentAnswer::ShowIt)
+                .is_err());
         }
-        assert!(book.set_answer(ConsentActor::OwnerAtEditor, key_pc1.clone(), ConsentAnswer::ShowIt).is_ok());
+        assert!(book
+            .set_answer(
+                ConsentActor::OwnerAtEditor,
+                key_pc1.clone(),
+                ConsentAnswer::ShowIt
+            )
+            .is_ok());
 
         // Allowed on pc-1, still asks on pc-2.
         assert!(book
-            .check_read("pc-1", "show-a", "/shows/demo", "/home/alex/Documents/todo.txt", false, false)
+            .check_read(
+                "pc-1",
+                "show-a",
+                "/shows/demo",
+                "/home/alex/Documents/todo.txt",
+                false,
+                false
+            )
             .can_read_contents());
         assert!(matches!(
-            book.check_read("pc-2", "show-a", "/shows/demo", "/home/alex/Documents/todo.txt", false, false),
+            book.check_read(
+                "pc-2",
+                "show-a",
+                "/shows/demo",
+                "/home/alex/Documents/todo.txt",
+                false,
+                false
+            ),
             FileReadOutcome::AskOwner { .. }
         ));
 
         // Revoking removes access immediately.
         assert_eq!(book.revoke(ConsentActor::OwnerAtEditor, &key_pc1), Ok(true));
         assert!(!book
-            .check_read("pc-1", "show-a", "/shows/demo", "/home/alex/Documents/todo.txt", false, false)
+            .check_read(
+                "pc-1",
+                "show-a",
+                "/shows/demo",
+                "/home/alex/Documents/todo.txt",
+                false,
+                false
+            )
             .can_read_contents());
     }
 
     #[test]
     fn live_show_waits_quietly_and_declined_answer_is_remembered() {
         let mut book = WidgetFileConsents::new();
-        let live = book.check_read("pc-1", "show-a", "/shows/demo", "/tmp/list.txt", false, true);
+        let live = book.check_read(
+            "pc-1",
+            "show-a",
+            "/shows/demo",
+            "/tmp/list.txt",
+            false,
+            true,
+        );
         assert!(matches!(live, FileReadOutcome::WaitQuietInLiveShow { .. }));
         assert!(!live.can_read_contents());
 
         let key = WidgetFileConsentKey::new("pc-1", "show-a", "/tmp/list.txt");
-        assert!(book.set_answer(ConsentActor::OwnerAtEditor, key, ConsentAnswer::NotThisOne).is_ok());
+        assert!(book
+            .set_answer(ConsentActor::OwnerAtEditor, key, ConsentAnswer::NotThisOne)
+            .is_ok());
         assert_eq!(
-            book.check_read("pc-1", "show-a", "/shows/demo", "/tmp/list.txt", false, false),
+            book.check_read(
+                "pc-1",
+                "show-a",
+                "/shows/demo",
+                "/tmp/list.txt",
+                false,
+                false
+            ),
             FileReadOutcome::Denied
         );
     }

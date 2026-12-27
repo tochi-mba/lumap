@@ -68,15 +68,15 @@ impl BaselineGeometry {
         {
             return None;
         }
-        let dz_m = (self.distance_m * self.distance_m * px.abs()) / (self.focal_px * self.baseline_m);
+        let dz_m =
+            (self.distance_m * self.distance_m * px.abs()) / (self.focal_px * self.baseline_m);
         Some(dz_m * 1_000.0)
     }
 
     /// True when the baseline is too narrow to distinguish a 15 mm bow at [`MIN_BOW_PX`].
     #[must_use]
     pub fn too_close_to_tell(self) -> bool {
-        self.depth_mm_for_px(MIN_BOW_PX)
-            .is_none_or(|mm| mm > 25.0)
+        self.depth_mm_for_px(MIN_BOW_PX).is_none_or(|mm| mm > 25.0)
     }
 }
 
@@ -419,7 +419,11 @@ mod tests {
             let v = (iy as f64 + 0.5) / 8.0;
             for ix in 0..8 {
                 let u = (ix as f64 + 0.5) / 8.0;
-                out.push(PlaneResidual { u, v, residual_px: f(u, v) });
+                out.push(PlaneResidual {
+                    u,
+                    v,
+                    residual_px: f(u, v),
+                });
             }
         }
         out
@@ -427,7 +431,11 @@ mod tests {
 
     #[test]
     fn flat_wall_stays_flat_and_bowed_panel_is_called_gently_curved() {
-        let geom = BaselineGeometry { distance_m: 2.5, focal_px: 1_000.0, baseline_m: 0.5 };
+        let geom = BaselineGeometry {
+            distance_m: 2.5,
+            focal_px: 1_000.0,
+            baseline_m: 0.5,
+        };
         // Small flat-wall jitter well below 0.3 px.
         let mut idx = 0_u32;
         let flat = sample_grid(|_, _| {
@@ -465,7 +473,11 @@ mod tests {
 
     #[test]
     fn narrow_baseline_and_sparse_readings_stay_honest() {
-        let narrow = BaselineGeometry { distance_m: 3.0, focal_px: 1_000.0, baseline_m: 0.05 };
+        let narrow = BaselineGeometry {
+            distance_m: 3.0,
+            focal_px: 1_000.0,
+            baseline_m: 0.05,
+        };
         let data = sample_grid(|u, _| (u * 2.0 - 1.0).powi(2));
         assert_eq!(
             classify_flat_or_curved(&data, Some(narrow)).verdict,

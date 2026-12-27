@@ -251,8 +251,16 @@ impl ClockAsideState {
 
     /// Advances the step-aside state machine by `input.dt` seconds.
     pub fn step(&mut self, input: &AsideInput<'_>) -> AsideFrame {
-        let dt = if input.dt.is_finite() && input.dt > 0.0 { input.dt.min(10.0) } else { 0.0 };
-        let now = if input.now_secs.is_finite() { input.now_secs.max(0.0) } else { 0.0 };
+        let dt = if input.dt.is_finite() && input.dt > 0.0 {
+            input.dt.min(10.0)
+        } else {
+            0.0
+        };
+        let now = if input.now_secs.is_finite() {
+            input.now_secs.max(0.0)
+        } else {
+            0.0
+        };
         let blocked = input.camera_has_frame
             && input.home_blocked_share.is_finite()
             && input.home_blocked_share > BLOCKED_SHARE;
@@ -260,7 +268,9 @@ impl ClockAsideState {
             && input.camera_has_frame
             && (!input.live_show_running || input.cue_allows_move)
             && !(self.is_message && self.message_moved)
-            && self.last_move_secs.is_none_or(|prev| now - prev >= MOVE_COOLDOWN_SECS);
+            && self
+                .last_move_secs
+                .is_none_or(|prev| now - prev >= MOVE_COOLDOWN_SECS);
 
         match self.phase {
             AsidePhase::AtHome => {
@@ -317,8 +327,18 @@ impl ClockAsideState {
             (AsidePhase::FadingBackHome, Some(s)) => ([s.x, s.y], s.scale, Some(ASIDE_STATUS_LINE)),
             _ => (self.home, 1.0, None),
         };
-        let gain = if input.blackout { 0.0 } else { self.gain.clamp(0.0, 1.0) };
-        AsideFrame { pos, scale, gain, phase: self.phase, status_line }
+        let gain = if input.blackout {
+            0.0
+        } else {
+            self.gain.clamp(0.0, 1.0)
+        };
+        AsideFrame {
+            pos,
+            scale,
+            gain,
+            phase: self.phase,
+            status_line,
+        }
     }
 
     fn return_home_immediately(&mut self) {
@@ -332,7 +352,11 @@ impl ClockAsideState {
 
 #[inline]
 fn unit(v: f64) -> f64 {
-    if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 }
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        0.5
+    }
 }
 
 #[cfg(test)]
@@ -401,9 +425,18 @@ mod tests {
     #[test]
     fn no_free_spot_keeps_piece_home_at_full_light_and_avoids_keep_out_and_windows() {
         let bad = [
-            CandidateSpot { is_keep_out: true, ..free_spot() },
-            CandidateSpot { is_window_or_mirror: true, ..free_spot() },
-            CandidateSpot { blocked_share: 0.4, ..free_spot() },
+            CandidateSpot {
+                is_keep_out: true,
+                ..free_spot()
+            },
+            CandidateSpot {
+                is_window_or_mirror: true,
+                ..free_spot()
+            },
+            CandidateSpot {
+                blocked_share: 0.4,
+                ..free_spot()
+            },
         ];
         let mut st = ClockAsideState::new(PeoplePolicy::KeepReadable, [0.3, 0.3], false);
         let f = st.step(&input(3.0, 3.0, 0.5, true, &bad));
@@ -422,7 +455,10 @@ mod tests {
 
         // Live show without cue permission causes no move.
         let mut live = ClockAsideState::new(PeoplePolicy::KeepReadable, [0.3, 0.3], false);
-        let live_in = AsideInput { live_show_running: true, ..input(5.0, 5.0, 0.9, true, &spots) };
+        let live_in = AsideInput {
+            live_show_running: true,
+            ..input(5.0, 5.0, 0.9, true, &spots)
+        };
         let _ = live.step(&live_in);
         assert_eq!(live.total_moves(), 0);
 
@@ -437,7 +473,10 @@ mod tests {
         assert_eq!(msg.total_moves(), 1);
 
         // Blackout hides in both places.
-        let black = msg.step(&AsideInput { blackout: true, ..input(0.1, 41.0, 0.0, true, &spots) });
+        let black = msg.step(&AsideInput {
+            blackout: true,
+            ..input(0.1, 41.0, 0.0, true, &spots)
+        });
         assert_eq!(black.gain, 0.0);
 
         // Turning off returns home immediately.

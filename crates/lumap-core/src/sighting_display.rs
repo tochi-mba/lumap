@@ -163,7 +163,9 @@ impl<T> DisplayBoundSighting<T> {
     /// Returns the payload only when verified for light/beam masks on the exact same display.
     #[must_use]
     pub fn get_for_light(&self, current: &DisplayStamp) -> Option<&T> {
-        self.check(current).allowed_for_light().then_some(&self.value)
+        self.check(current)
+            .allowed_for_light()
+            .then_some(&self.value)
     }
 
     /// Returns the payload when valid for harmless UI hints.
@@ -224,14 +226,23 @@ mod tests {
         let legacy = stamp(None, 1920, 1080, "pos(0,0)");
         let with_id = stamp(Some(id_a()), 1920, 1080, "pos(0,0)");
 
-        assert_eq!(check_display_match(&legacy, &legacy), SightingMatch::SamePlacementLegacy);
+        assert_eq!(
+            check_display_match(&legacy, &legacy),
+            SightingMatch::SamePlacementLegacy
+        );
         assert!(!trust_allows_beam_mask(&legacy, &legacy));
         assert!(check_display_match(&legacy, &legacy).allowed_for_ui());
 
-        assert_eq!(check_display_match(&legacy, &with_id), SightingMatch::MissingKeptIdentity);
+        assert_eq!(
+            check_display_match(&legacy, &with_id),
+            SightingMatch::MissingKeptIdentity
+        );
         assert!(!trust_allows_beam_mask(&legacy, &with_id));
 
-        assert_eq!(check_display_match(&with_id, &legacy), SightingMatch::MissingCurrentIdentity);
+        assert_eq!(
+            check_display_match(&with_id, &legacy),
+            SightingMatch::MissingCurrentIdentity
+        );
         assert!(!trust_allows_beam_mask(&with_id, &legacy));
     }
 
@@ -241,8 +252,14 @@ mod tests {
         let resized = stamp(Some(id_a()), 1280, 720, "pos(0,0)");
         let moved = stamp(Some(id_a()), 1920, 1080, "pos(1920,0)");
 
-        assert_eq!(check_display_match(&kept, &resized), SightingMatch::DifferentPlacementOrSize);
-        assert_eq!(check_display_match(&kept, &moved), SightingMatch::DifferentPlacementOrSize);
+        assert_eq!(
+            check_display_match(&kept, &resized),
+            SightingMatch::DifferentPlacementOrSize
+        );
+        assert_eq!(
+            check_display_match(&kept, &moved),
+            SightingMatch::DifferentPlacementOrSize
+        );
         assert!(!trust_allows_beam_mask(&kept, &resized));
         assert!(!trust_allows_beam_mask(&kept, &moved));
     }

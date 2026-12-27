@@ -348,11 +348,7 @@ pub struct EvictionPlan {
 /// Computes which oldest-used cache entries must be evicted to store `needed_bytes` within
 /// `limit_bytes`.
 #[must_use]
-pub fn plan_evictions(
-    entries: &[CacheEntry],
-    limit_bytes: u64,
-    needed_bytes: u64,
-) -> EvictionPlan {
+pub fn plan_evictions(entries: &[CacheEntry], limit_bytes: u64, needed_bytes: u64) -> EvictionPlan {
     if needed_bytes > limit_bytes {
         return EvictionPlan {
             fits: false,
@@ -360,7 +356,10 @@ pub fn plan_evictions(
             bytes_freed: 0,
         };
     }
-    let mut used: u64 = entries.iter().map(|e| e.size_bytes).fold(0, u64::saturating_add);
+    let mut used: u64 = entries
+        .iter()
+        .map(|e| e.size_bytes)
+        .fold(0, u64::saturating_add);
     if used.saturating_add(needed_bytes) <= limit_bytes {
         return EvictionPlan {
             fits: true,
@@ -493,17 +492,26 @@ mod tests {
 
     #[test]
     fn planner_gates_live_show_duration_encoder_and_disk_space() {
-        assert!(matches!(plan_make_ready(&sample_input()), ReadyPlan::Encode { .. }));
+        assert!(matches!(
+            plan_make_ready(&sample_input()),
+            ReadyPlan::Encode { .. }
+        ));
 
         let mut cached = sample_input();
         cached.already_cached = true;
-        assert!(matches!(plan_make_ready(&cached), ReadyPlan::UseCachedCopy { .. }));
+        assert!(matches!(
+            plan_make_ready(&cached),
+            ReadyPlan::UseCachedCopy { .. }
+        ));
 
         let mut live = sample_input();
         live.in_live_show = true;
         assert!(matches!(
             plan_make_ready(&live),
-            ReadyPlan::WaitForLiveShow { message: WAITING_LIVE_MSG, .. }
+            ReadyPlan::WaitForLiveShow {
+                message: WAITING_LIVE_MSG,
+                ..
+            }
         ));
 
         let mut long = sample_input();
@@ -514,14 +522,18 @@ mod tests {
         no_ff.ffmpeg_available = false;
         assert_eq!(
             plan_make_ready(&no_ff),
-            ReadyPlan::SkipNoEncoder { message: FAILED_MSG }
+            ReadyPlan::SkipNoEncoder {
+                message: FAILED_MSG
+            }
         );
 
         let mut no_space = sample_input();
         no_space.free_disk_bytes = 1_000;
         assert_eq!(
             plan_make_ready(&no_space),
-            ReadyPlan::SkipNoDiskSpace { message: NO_SPACE_MSG }
+            ReadyPlan::SkipNoDiskSpace {
+                message: NO_SPACE_MSG
+            }
         );
     }
 
@@ -545,9 +557,21 @@ mod tests {
     #[test]
     fn oldest_first_eviction_and_cache_clear_guard_protect_user_files() {
         let entries = [
-            CacheEntry { digest: "old".to_owned(), size_bytes: 6, last_used_unix_secs: 10 },
-            CacheEntry { digest: "mid".to_owned(), size_bytes: 6, last_used_unix_secs: 20 },
-            CacheEntry { digest: "new".to_owned(), size_bytes: 6, last_used_unix_secs: 30 },
+            CacheEntry {
+                digest: "old".to_owned(),
+                size_bytes: 6,
+                last_used_unix_secs: 10,
+            },
+            CacheEntry {
+                digest: "mid".to_owned(),
+                size_bytes: 6,
+                last_used_unix_secs: 20,
+            },
+            CacheEntry {
+                digest: "new".to_owned(),
+                size_bytes: 6,
+                last_used_unix_secs: 30,
+            },
         ];
         let plan = plan_evictions(&entries, 20, 8);
         assert!(plan.fits);
@@ -561,7 +585,11 @@ mod tests {
         let user_media = [PathBuf::from("C:/Users/me/Videos")];
         assert!(is_safe_cache_clear_target(cache, true, &user_media));
         assert!(!is_safe_cache_clear_target(cache, false, &user_media));
-        assert!(!is_safe_cache_clear_target(Path::new("/"), true, &user_media));
+        assert!(!is_safe_cache_clear_target(
+            Path::new("/"),
+            true,
+            &user_media
+        ));
         assert!(!is_safe_cache_clear_target(
             Path::new("C:/Users/me/Videos/sub"),
             true,
@@ -581,9 +609,13 @@ mod tests {
             format_cache_usage(used, DEFAULT_CACHE_LIMIT_BYTES),
             "Films made ready: 3.2 GB of 20 GB"
         );
-        let (s, e) = select_sequence_window(4 * 1024 * 1024, 2000, 100, IMAGE_SEQ_CACHE_LIMIT_BYTES);
+        let (s, e) =
+            select_sequence_window(4 * 1024 * 1024, 2000, 100, IMAGE_SEQ_CACHE_LIMIT_BYTES);
         assert_eq!(e - s, 16);
         assert!(s <= 100 && 100 < e);
-        assert_eq!(select_sequence_window(4 * 1024 * 1024, 0, 0, IMAGE_SEQ_CACHE_LIMIT_BYTES), (0, 0));
+        assert_eq!(
+            select_sequence_window(4 * 1024 * 1024, 0, 0, IMAGE_SEQ_CACHE_LIMIT_BYTES),
+            (0, 0)
+        );
     }
 }

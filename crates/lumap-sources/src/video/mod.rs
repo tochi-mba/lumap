@@ -8,6 +8,9 @@
 
 mod again;
 mod colour;
+pub mod cut_short;
+pub mod drop_check;
+pub mod make_ready;
 pub mod probe;
 pub(crate) mod retry;
 

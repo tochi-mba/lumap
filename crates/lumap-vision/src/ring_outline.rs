@@ -256,7 +256,11 @@ fn cell_cost(
         return big;
     }
     let v = costs[idx];
-    if v.is_finite() { v } else { big }
+    if v.is_finite() {
+        v
+    } else {
+        big
+    }
 }
 
 /// Solves a closed ring around `rough_outline` using caller-supplied cell costs at each `(point)`.
@@ -356,10 +360,7 @@ fn hugs_border(row_path: &[usize], rows: usize) -> bool {
     if row_path.is_empty() || rows <= 4 {
         return false;
     }
-    let hugging = row_path
-        .iter()
-        .filter(|&&r| r < 2 || r + 2 >= rows)
-        .count();
+    let hugging = row_path.iter().filter(|&&r| r < 2 || r + 2 >= rows).count();
     (hugging as f64) / (row_path.len() as f64) > BORDER_HUG_FRACTION
 }
 
@@ -506,10 +507,7 @@ mod tests {
         });
         assert!(!sol.unsure);
         assert!(sol.rival_points.is_some());
-        assert!(sol
-            .status
-            .iter()
-            .any(|&s| s == ColumnStatus::TwoEdgesHere));
+        assert!(sol.status.iter().any(|&s| s == ColumnStatus::TwoEdgesHere));
         // Adjacent offsets stay smooth (never jumping 6 px between mouldings).
         for pair in sol.offsets_px.windows(2) {
             assert!((pair[1] - pair[0]).abs() <= 1.05, "jump: {pair:?}");

@@ -273,7 +273,7 @@ pub fn check_border_black(frame: &Rgba, border_px: u32, max_luma: f64) -> CheckR
     let detail = if passed {
         format!("all {border_px} px edge pixels <= {max_luma:.4}")
     } else {
-        format!("{leaks} border pixel(s) exceeded {max_luma:.4} (worst {worst:.4})")
+        format!("Border pixels over the limit: {leaks} exceeded {max_luma:.4} (worst {worst:.4})")
     };
     CheckResult {
         invariant: InvariantKind::BorderBlack,
@@ -326,9 +326,9 @@ pub fn check_clutter_keep(frame: &Rgba, clutter_keep: &Field, max_luma: f64) -> 
     }
     let passed = leaks == 0 && worst <= max_luma;
     let detail = if passed {
-        format!("{checked} keep-dark clutter pixel(s) <= {max_luma:.4}")
+        format!("Keep-dark clutter pixels checked: {checked} at or below {max_luma:.4}")
     } else {
-        format!("{leaks}/{checked} keep-dark pixel(s) leaked (worst {worst:.4})")
+        format!("Keep-dark pixels leaking light: {leaks}/{checked} (worst {worst:.4})")
     };
     CheckResult {
         invariant: InvariantKind::ClutterKeep,
@@ -381,9 +381,9 @@ pub fn check_people_mask(frame: &Rgba, people: &Gray, max_luma: f64) -> CheckRes
     }
     let passed = leaks == 0 && worst <= max_luma;
     let detail = if passed {
-        format!("{covered} masked person pixel(s) <= {max_luma:.4}")
+        format!("Masked person pixels checked: {covered} at or below {max_luma:.4}")
     } else {
-        format!("{leaks}/{covered} masked person pixel(s) exceeded {max_luma:.4} (worst {worst:.4})")
+        format!("Masked person pixels over the limit: {leaks}/{covered} exceeded {max_luma:.4} (worst {worst:.4})")
     };
     CheckResult {
         invariant: InvariantKind::PeopleMask,
@@ -652,7 +652,8 @@ pub fn audit_effect_frame(
         thresholds.max_peak_channel,
         thresholds.max_white_share,
     ));
-    let mut envelope = FadeEnvelope::with_durations(thresholds.fade_in_secs, thresholds.fade_out_secs);
+    let mut envelope =
+        FadeEnvelope::with_durations(thresholds.fade_in_secs, thresholds.fade_out_secs);
     checks.push(check_fade_envelope(&mut envelope, frame, thresholds));
     checks.push(check_cut_black(&mut envelope, frame));
 
@@ -782,7 +783,9 @@ mod tests {
 
     #[test]
     fn mean_flash_rate_distinguishes_calm_from_strobe() {
-        let calm: Vec<f64> = (0..90).map(|i| 0.25 + 0.05 * (i as f64 * 0.1).sin()).collect();
+        let calm: Vec<f64> = (0..90)
+            .map(|i| 0.25 + 0.05 * (i as f64 * 0.1).sin())
+            .collect();
         assert!(check_mean_flash_rate(&calm, 30, 3).passed);
 
         let strobe: Vec<f64> = (0..90)

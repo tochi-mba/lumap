@@ -422,7 +422,9 @@ pub fn propagate_side_correction(
     ];
     let (ca, cb) = side_corners(side);
     let side_pos = match axis {
-        LineAxis::Horizontal => (target.corners[ca][1] + target.corners[cb][1]) * 0.5 + raw_delta[1],
+        LineAxis::Horizontal => {
+            (target.corners[ca][1] + target.corners[cb][1]) * 0.5 + raw_delta[1]
+        }
         LineAxis::Vertical => (target.corners[ca][0] + target.corners[cb][0]) * 0.5 + raw_delta[0],
     };
 
@@ -606,7 +608,10 @@ mod tests {
             },
         );
         assert!((snapped.line_shift_px[0] - 5.0).abs() < 1e-9);
-        assert_eq!(snapped.snapped_edge.as_deref(), Some("Snapped to the door's frame"));
+        assert_eq!(
+            snapped.snapped_edge.as_deref(),
+            Some("Snapped to the door's frame")
+        );
         assert_eq!(snapped.moved.len(), 2);
 
         let no_snap = propagate_side_correction(

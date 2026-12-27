@@ -212,7 +212,7 @@ pub fn choose_quad(sides: [FittedSide; 4], input_corners: [Vec2; 4], reach: f64)
         }
     }
     ranked.sort_by(|a, b| b.2.total_cmp(&a.2));
-    let Some((chosen, corners, score)) = ranked.first().cloned() else {
+    let Some((chosen, corners, score)) = ranked.first().copied() else {
         return ChosenQuad {
             sides,
             chosen: [None; 4],
@@ -223,7 +223,7 @@ pub fn choose_quad(sides: [FittedSide; 4], input_corners: [Vec2; 4], reach: f64)
             margin: 0.0,
         };
     };
-    let rival = ranked.get(1).cloned();
+    let rival = ranked.get(1).copied();
     let margin = rival.as_ref().map_or(f64::INFINITY, |r| score - r.2);
     let any_soft = sides.iter().any(|s| s.soft_edge);
     let unsure = any_soft || margin < UNSURE_MARGIN;

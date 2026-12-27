@@ -224,7 +224,10 @@ pub fn fit_moved_surface(req: &FaceSurfaceRefitRequest<'_>) -> MovedSurfaceVerdi
             "No single surface was named, so nothing changed.".to_string(),
         );
     }
-    if req.proj_w == 0 || req.proj_h == 0 || !req.proj_per_cam.is_finite() || req.proj_per_cam <= 0.0
+    if req.proj_w == 0
+        || req.proj_h == 0
+        || !req.proj_per_cam.is_finite()
+        || req.proj_per_cam <= 0.0
     {
         return unsure(
             face,
@@ -600,9 +603,18 @@ mod tests {
         let corners = rect_corners();
         let shift = Vec2::new(18.0, -10.0);
         let pairs = vec![
-            (Vec2::new(440.0, 260.0), Vec2::new(440.0 + shift.x, 260.0 + shift.y)),
-            (Vec2::new(520.0, 340.0), Vec2::new(520.0 + shift.x, 340.0 + shift.y)),
-            (Vec2::new(600.0, 420.0), Vec2::new(600.0 + shift.x, 420.0 + shift.y)),
+            (
+                Vec2::new(440.0, 260.0),
+                Vec2::new(440.0 + shift.x, 260.0 + shift.y),
+            ),
+            (
+                Vec2::new(520.0, 340.0),
+                Vec2::new(520.0 + shift.x, 340.0 + shift.y),
+            ),
+            (
+                Vec2::new(600.0, 420.0),
+                Vec2::new(600.0 + shift.x, 420.0 + shift.y),
+            ),
         ];
         let req = FaceSurfaceRefitRequest {
             face: "Door",

@@ -138,8 +138,8 @@ pub fn recommend_quick_eyes(sit: &CameraSituation) -> QuickEyesAdvice {
     if sit.is_live_show || sit.is_scanning {
         return QuickEyesAdvice::default();
     }
-    let projector_advice = (sit.shadows_in_middle && !sit.projector_got_it)
-        .then_some(LOW_PROJECTOR_LINE);
+    let projector_advice =
+        (sit.shadows_in_middle && !sit.projector_got_it).then_some(LOW_PROJECTOR_LINE);
     let camera_advice = decide_camera_advice(sit);
     QuickEyesAdvice {
         camera_advice,
@@ -236,9 +236,7 @@ fn decide_camera_advice(sit: &CameraSituation) -> Option<CameraAdvice> {
         hover_detail,
         try_button_label: format!("Try it: {name}"),
         not_now_button_label: format!("Not now: {name}"),
-        placement_hint: format!(
-            "Place it at least {SIDE_OFFSET_METRES:.0} m to the side."
-        ),
+        placement_hint: format!("Place it at least {SIDE_OFFSET_METRES:.0} m to the side."),
         speedup_measured,
     })
 }
@@ -273,7 +271,11 @@ fn pick_best_unused(
 }
 
 fn finite_non_neg(v: f64) -> f64 {
-    if v.is_finite() { v.max(0.0) } else { 0.0 }
+    if v.is_finite() {
+        v.max(0.0)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -353,7 +355,9 @@ mod tests {
         let advice = recommend_quick_eyes(&sit);
         assert_eq!(
             advice.camera_advice,
-            Some(CameraAdvice::AskConsent { line: ASK_CONSENT_LINE })
+            Some(CameraAdvice::AskConsent {
+                line: ASK_CONSENT_LINE
+            })
         );
         assert_eq!(advice.projector_advice, Some(LOW_PROJECTOR_LINE));
 
@@ -363,7 +367,8 @@ mod tests {
 
     #[test]
     fn evaluates_measured_gain_and_failure_honestly() {
-        let ok = evaluate_second_camera_gain(1.6, 0.1, 0.82, Some("Touch works on the right half."));
+        let ok =
+            evaluate_second_camera_gain(1.6, 0.1, 0.82, Some("Touch works on the right half."));
         assert_eq!(
             ok,
             GainOutcome::Improved {

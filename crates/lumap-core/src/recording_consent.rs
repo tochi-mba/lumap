@@ -672,7 +672,10 @@ mod tests {
             assert!(!decision.is_allowed());
             let msg = decision.message().unwrap_or("");
             assert!(!msg.is_empty(), "empty refusal for {asker:?}");
-            assert!(!msg.contains('\u{2014}'), "em dash in refusal for {asker:?}");
+            assert!(
+                !msg.contains('\u{2014}'),
+                "em dash in refusal for {asker:?}"
+            );
         }
     }
 
@@ -707,11 +710,10 @@ mod tests {
             RecordingAsker::from_actor(Actor::Osc, defaults),
             RecordingAsker::OscNetwork
         );
-        assert!(!check_recording_permission(RecordingAsker::from_actor(
-            Actor::Osc,
-            defaults
-        ))
-        .is_allowed());
+        assert!(
+            !check_recording_permission(RecordingAsker::from_actor(Actor::Osc, defaults))
+                .is_allowed()
+        );
         assert!(check_recording_permission(RecordingAsker::from_actor(
             Actor::PhoneRemote,
             ActorContext::full_phone()
@@ -889,22 +891,18 @@ mod tests {
 
     #[test]
     fn pending_program_request_requires_local_human_and_respects_ttl() {
-        assert!(
-            PendingRecordingRequest::try_create(
-                RecordingAsker::CameraMovement,
-                RecordingAction::Start,
-                1.0
-            )
-            .is_none()
-        );
-        assert!(
-            PendingRecordingRequest::try_create(
-                RecordingAsker::HandSign,
-                RecordingAction::Start,
-                1.0
-            )
-            .is_none()
-        );
+        assert!(PendingRecordingRequest::try_create(
+            RecordingAsker::CameraMovement,
+            RecordingAction::Start,
+            1.0
+        )
+        .is_none());
+        assert!(PendingRecordingRequest::try_create(
+            RecordingAsker::HandSign,
+            RecordingAction::Start,
+            1.0
+        )
+        .is_none());
         let req =
             PendingRecordingRequest::try_create(RecordingAsker::Mcp, RecordingAction::Start, 10.0);
         assert!(req.is_some());

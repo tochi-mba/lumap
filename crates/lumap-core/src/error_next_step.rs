@@ -46,7 +46,12 @@ impl NextStepError {
     /// Formats a combined line suitable for MCP/lab text output.
     #[must_use]
     pub fn full_message(&self) -> String {
-        format!("{} {} Fix: {}", self.error.trim(), self.because.trim(), self.fix.trim())
+        format!(
+            "{} {} Fix: {}",
+            self.error.trim(),
+            self.because.trim(),
+            self.fix.trim()
+        )
     }
 }
 
@@ -260,7 +265,10 @@ impl NextStepError {
         let fix = if near.is_empty() {
             format!("Check GET /lab/state?brief=1 and pick a listed {kind}.")
         } else {
-            format!("Try one of these nearest {kind} names: {}.", near.join(", "))
+            format!(
+                "Try one of these nearest {kind} names: {}.",
+                near.join(", ")
+            )
         };
         Self {
             error: format!("Unknown {kind} '{wanted}'."),
@@ -308,9 +316,7 @@ fn edit_distance(a: &str, b: &str) -> usize {
         cur[0] = i + 1;
         for (j, &cb) in b_chars.iter().enumerate() {
             let cost = usize::from(ca != cb);
-            cur[j + 1] = (prev[j + 1] + 1)
-                .min(cur[j] + 1)
-                .min(prev[j] + cost);
+            cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + cost);
         }
         std::mem::swap(&mut prev, &mut cur);
     }
@@ -334,20 +340,30 @@ mod tests {
             assert!(!s.because.contains('\u{2014}'));
             assert!(!s.fix.contains('\u{2014}'));
             if s.owner == FixOwner::Person {
-                assert!(!s.fix.contains("/lab/"), "human fix {} should not name a route", s.code);
+                assert!(
+                    !s.fix.contains("/lab/"),
+                    "human fix {} should not name a route",
+                    s.code
+                );
             }
         }
     }
 
     #[test]
     fn json_round_trip_keeps_old_error_field_and_new_fields() {
-        let err = error_for_code("window_not_open")
-            .unwrap_or_else(|| panic!("expected window_not_open"));
+        let err =
+            error_for_code("window_not_open").unwrap_or_else(|| panic!("expected window_not_open"));
         let json = serde_json::to_string(&err).unwrap_or_else(|e| panic!("encode: {e}"));
         let val: serde_json::Value =
             serde_json::from_str(&json).unwrap_or_else(|e| panic!("parse: {e}"));
-        assert_eq!(val.get("error").and_then(|v| v.as_str()), Some("The projector window is not open."));
-        assert_eq!(val.get("code").and_then(|v| v.as_str()), Some("window_not_open"));
+        assert_eq!(
+            val.get("error").and_then(|v| v.as_str()),
+            Some("The projector window is not open.")
+        );
+        assert_eq!(
+            val.get("code").and_then(|v| v.as_str()),
+            Some("window_not_open")
+        );
         assert!(val.get("because").is_some());
         assert!(val.get("fix").is_some());
         assert!(val.get("retry_after_ms").is_none());
@@ -355,8 +371,8 @@ mod tests {
 
     #[test]
     fn phone_sentence_hides_machine_code() {
-        let err = error_for_code("camera_asleep")
-            .unwrap_or_else(|| panic!("expected camera_asleep"));
+        let err =
+            error_for_code("camera_asleep").unwrap_or_else(|| panic!("expected camera_asleep"));
         let sentence = err.phone_sentence();
         assert!(sentence.contains("camera is asleep"));
         assert!(!sentence.contains("camera_asleep"));
@@ -379,7 +395,11 @@ mod tests {
     fn markdown_table_lists_every_refusal_code() {
         let table = refusal_table_markdown();
         for s in COMMON_REFUSALS {
-            assert!(table.contains(s.code), "missing {} from markdown table", s.code);
+            assert!(
+                table.contains(s.code),
+                "missing {} from markdown table",
+                s.code
+            );
         }
     }
 }

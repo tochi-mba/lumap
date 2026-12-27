@@ -249,7 +249,10 @@ mod tests {
     #[test]
     fn reuses_canonical_talk_policy_labels_and_defaults() {
         let opts = combo_options();
-        assert_eq!(opts[0], ("Only when I talk to it", TalkPolicy::OnlyWhenAsked));
+        assert_eq!(
+            opts[0],
+            ("Only when I talk to it", TalkPolicy::OnlyWhenAsked)
+        );
         assert_eq!(opts[1], ("Now and then", TalkPolicy::NowAndThen));
         assert_eq!(opts[2], ("Never speaks", TalkPolicy::NeverSpeaks));
         assert_eq!(SavedTalkChoice::default().policy, TalkPolicy::OnlyWhenAsked);
@@ -273,8 +276,11 @@ mod tests {
     #[test]
     fn only_when_asked_answers_direct_questions_but_holds_due_remarks() {
         assert!(
-            evaluate_speech(&ctx(TalkPolicy::OnlyWhenAsked, SpeechTrigger::AskedByPerson))
-                .speak_aloud
+            evaluate_speech(&ctx(
+                TalkPolicy::OnlyWhenAsked,
+                SpeechTrigger::AskedByPerson
+            ))
+            .speak_aloud
         );
         let due = evaluate_speech(&ctx(TalkPolicy::OnlyWhenAsked, SpeechTrigger::DueRemark));
         assert!(!due.speak_aloud);
@@ -322,7 +328,9 @@ mod tests {
     #[test]
     fn persists_across_json_round_trip_and_restricts_phone_to_owner_link() {
         let saved = SavedTalkChoice::new(TalkPolicy::NowAndThen);
-        let json = saved.to_json().unwrap_or_else(|e| panic!("encode failed: {e}"));
+        let json = saved
+            .to_json()
+            .unwrap_or_else(|e| panic!("encode failed: {e}"));
         assert_eq!(SavedTalkChoice::from_json_or_default(&json), saved);
         assert_eq!(
             SavedTalkChoice::from_json_or_default("{not valid json"),

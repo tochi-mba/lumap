@@ -223,9 +223,8 @@ pub fn uv_to_face_px(uv: [f32; 2], pose: &FacePose) -> [f32; 2] {
 
     let uv_eye_span = (UV_RIGHT_EYE[0] - UV_LEFT_EYE[0]).max(0.05);
     let uv_eye_to_mouth = (UV_MOUTH[1] - UV_LEFT_EYE[1]).max(0.05);
-    let live_eye_to_mouth = ((mouth_mid[0] - eye_mid[0]) * ay[0]
-        + (mouth_mid[1] - eye_mid[1]) * ay[1])
-        .max(iod * 0.45);
+    let live_eye_to_mouth =
+        ((mouth_mid[0] - eye_mid[0]) * ay[0] + (mouth_mid[1] - eye_mid[1]) * ay[1]).max(iod * 0.45);
 
     let local_x = ((uv[0] - 0.5) / uv_eye_span) * iod;
     let local_y = ((uv[1] - UV_LEFT_EYE[1]) / uv_eye_to_mouth) * live_eye_to_mouth;
@@ -559,7 +558,12 @@ mod tests {
 
     fn sample_face(dx: f32) -> FacePose {
         FacePose {
-            outline: vec![[80.0 + dx, 60.0], [160.0 + dx, 60.0], [160.0 + dx, 180.0], [80.0 + dx, 180.0]],
+            outline: vec![
+                [80.0 + dx, 60.0],
+                [160.0 + dx, 60.0],
+                [160.0 + dx, 180.0],
+                [80.0 + dx, 180.0],
+            ],
             left_eye: [100.0 + dx, 100.0],
             right_eye: [140.0 + dx, 100.0],
             left_brow: [[92.0 + dx, 88.0], [108.0 + dx, 88.0]],
@@ -640,11 +644,23 @@ mod tests {
         let mut canvas = FacePaintCanvas::new();
         for c in [PaintColor::SkyBlue, PaintColor::Mint, PaintColor::Violet] {
             assert!(canvas
-                .add_stroke(PainterRole::Owner, c, false, 0.03, &[[0.4, 0.7], [0.6, 0.7]])
+                .add_stroke(
+                    PainterRole::Owner,
+                    c,
+                    false,
+                    0.03,
+                    &[[0.4, 0.7], [0.6, 0.7]]
+                )
                 .is_ok());
         }
         assert!(canvas
-            .add_sticker(PainterRole::Owner, StickerKind::Star, PaintColor::WarmGold, [0.3, 0.6], 0.07)
+            .add_sticker(
+                PainterRole::Owner,
+                StickerKind::Star,
+                PaintColor::WarmGold,
+                [0.3, 0.6],
+                0.07
+            )
             .is_ok());
         let f1 = sample_face(0.0);
         let f2 = sample_face(50.0);
@@ -663,7 +679,13 @@ mod tests {
     fn lost_face_fades_keeps_paint_for_one_minute_then_clears() {
         let mut canvas = FacePaintCanvas::new();
         assert!(canvas
-            .add_stroke(PainterRole::Owner, PaintColor::Coral, false, 0.03, &[[0.5, 0.7]])
+            .add_stroke(
+                PainterRole::Owner,
+                PaintColor::Coral,
+                false,
+                0.03,
+                &[[0.5, 0.7]]
+            )
             .is_ok());
         let face = sample_face(0.0);
         let on = canvas.step(Some(&face), 0.0, true, false, 0.5);

@@ -190,8 +190,7 @@ pub fn measure_corner_rounding(
     if !(interior_angle_deg.is_finite()
         && bisector_gap_px.is_finite()
         && gap_sigma_px.is_finite()
-        && interior_angle_deg >= MIN_CORNER_ANGLE_DEG
-        && interior_angle_deg < 179.0
+        && (MIN_CORNER_ANGLE_DEG..179.0).contains(&interior_angle_deg)
         && bisector_gap_px > 0.0)
     {
         return None;

@@ -17,6 +17,7 @@ pub mod docs_reference;
 mod e2e_tests;
 mod event_loop;
 mod file_drop;
+mod film_kit_chooser;
 mod first_light;
 mod flight;
 mod focus_view;

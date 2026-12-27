@@ -165,7 +165,7 @@ fn basis_at(v: f32) -> ([f64; PIECES - 1], f64) {
     let f = t - i as f64;
     let mut b = [0.0_f64; PIECES - 1];
     let mut c = 0.0;
-    if i >= 1 && i < PIECES {
+    if (1..PIECES).contains(&i) {
         b[i - 1] += 1.0 - f;
     }
     if i + 1 >= 1 && i + 1 < PIECES {
@@ -371,7 +371,7 @@ fn parabola_offset(left: f32, mid: f32, right: f32) -> f64 {
 pub fn best_swap_gamma(p: &Gray, q: &Gray) -> (f64, f64, usize) {
     let mut best = (FALLBACK_GAMMA, f64::INFINITY, 0usize);
     for step in 0..=24 {
-        let g = 0.8 + step as f64 * 0.1;
+        let g = 0.8 + f64::from(step) * 0.1;
         let curve = CameraResponse::from_gamma(g, ResponseSource::SwapTest, 0, 0.0);
         let (pull, count) = swap_test_pull(p, q, &curve);
         if count > 0 && pull < best.1 {

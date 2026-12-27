@@ -90,8 +90,8 @@ pub fn parse_camera_url(raw: &str) -> Result<ParsedCameraUrl, &'static str> {
         return Err("Camera address must start with http://, https://, rtsp://, or rtsps://.");
     };
     let scheme = raw_scheme.to_ascii_lowercase();
-    let default_port = default_port_for(&scheme)
-        .ok_or("Camera address must use http, https, rtsp, or rtsps.")?;
+    let default_port =
+        default_port_for(&scheme).ok_or("Camera address must use http, https, rtsp, or rtsps.")?;
 
     let (authority, path_and_query) = match rest.find(['/', '?', '#']) {
         Some(idx) => {
@@ -224,7 +224,11 @@ impl Ipv4Subnet {
     /// True when `ip` lies inside this interface subnet.
     #[must_use]
     pub const fn contains(self, ip: [u8; 4]) -> bool {
-        let bits = if self.prefix_len > 32 { 32 } else { self.prefix_len };
+        let bits = if self.prefix_len > 32 {
+            32
+        } else {
+            self.prefix_len
+        };
         if bits == 0 {
             return true;
         }
@@ -262,7 +266,8 @@ fn parse_host_port(host_port: &str, default_port: u16) -> Result<(String, u16), 
         let port = if rest.is_empty() {
             default_port
         } else if let Some(p) = rest.strip_prefix(':') {
-            p.parse::<u16>().map_err(|_| "Invalid port in camera address.")?
+            p.parse::<u16>()
+                .map_err(|_| "Invalid port in camera address.")?
         } else {
             return Err("Invalid port in camera address.");
         };
@@ -270,7 +275,9 @@ fn parse_host_port(host_port: &str, default_port: u16) -> Result<(String, u16), 
     }
     match host_port.rsplit_once(':') {
         Some((h, p)) if !h.is_empty() => {
-            let port = p.parse::<u16>().map_err(|_| "Invalid port in camera address.")?;
+            let port = p
+                .parse::<u16>()
+                .map_err(|_| "Invalid port in camera address.")?;
             Ok((h.to_ascii_lowercase(), port))
         }
         Some(_) => Err("Camera address is missing a host."),
@@ -282,7 +289,10 @@ fn format_clean_url(origin: &UrlOrigin, path_and_query: &str, default_port: u16)
     if origin.port == default_port {
         format!("{}://{}{}", origin.scheme, origin.host, path_and_query)
     } else {
-        format!("{}://{}:{}{}", origin.scheme, origin.host, origin.port, path_and_query)
+        format!(
+            "{}://{}:{}{}",
+            origin.scheme, origin.host, origin.port, path_and_query
+        )
     }
 }
 
@@ -325,8 +335,8 @@ mod tests {
 
     #[test]
     fn same_origin_relative_redirect_and_header_stripping_work() {
-        let src = parse_camera_url("rtsp://cam:pw@192.168.1.5/main")
-            .unwrap_or_else(|e| panic!("{e}"));
+        let src =
+            parse_camera_url("rtsp://cam:pw@192.168.1.5/main").unwrap_or_else(|e| panic!("{e}"));
         let rel = evaluate_redirect(&src, "/backup", 0, false);
         assert_eq!(
             rel,
@@ -341,13 +351,19 @@ mod tests {
             ("User-Agent".to_owned(), "lumap".to_owned()),
         ];
         let stripped = filter_redirect_headers(&headers, false);
-        assert_eq!(stripped, vec![("User-Agent".to_owned(), "lumap".to_owned())]);
+        assert_eq!(
+            stripped,
+            vec![("User-Agent".to_owned(), "lumap".to_owned())]
+        );
         assert_eq!(filter_redirect_headers(&headers, true).len(), 3);
     }
 
     #[test]
     fn local_subnet_matching_checks_actual_interfaces_not_all_private_ranges() {
-        let nics = [Ipv4Subnet { addr: [192, 168, 50, 12], prefix_len: 24 }];
+        let nics = [Ipv4Subnet {
+            addr: [192, 168, 50, 12],
+            prefix_len: 24,
+        }];
         assert!(is_ip_on_local_networks([192, 168, 50, 200], &nics));
         assert!(!is_ip_on_local_networks([192, 168, 1, 5], &nics));
         assert!(!is_ip_on_local_networks([10, 0, 0, 9], &nics));

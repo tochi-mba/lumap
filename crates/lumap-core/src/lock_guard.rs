@@ -135,8 +135,8 @@ pub fn classify_surface_param(field: &str) -> SurfaceEdit {
     let f = field.trim().to_ascii_lowercase();
     let head = f.split('/').next().unwrap_or("");
     match head {
-        "opacity" | "level" | "brightness" | "visible" | "enabled" | "source" | "mute"
-        | "cue" | "blend" => SurfaceEdit::LivePlaybackValue,
+        "opacity" | "level" | "brightness" | "visible" | "enabled" | "source" | "mute" | "cue"
+        | "blend" => SurfaceEdit::LivePlaybackValue,
         "mask" | "masks" | "warp" | "mesh" => SurfaceEdit::MaskOrWarp,
         "order" | "z" | "layer" => SurfaceEdit::Reorder,
         "delete" | "remove" => SurfaceEdit::Delete,
@@ -204,14 +204,29 @@ mod tests {
 
     #[test]
     fn param_field_classifier_guards_shape_and_allows_live_playback() {
-        assert_eq!(classify_surface_param("opacity"), SurfaceEdit::LivePlaybackValue);
-        assert_eq!(classify_surface_param("level"), SurfaceEdit::LivePlaybackValue);
-        assert_eq!(classify_surface_param("corner/0/x"), SurfaceEdit::ParameterShapePatch);
-        assert_eq!(classify_surface_param("x"), SurfaceEdit::ParameterShapePatch);
+        assert_eq!(
+            classify_surface_param("opacity"),
+            SurfaceEdit::LivePlaybackValue
+        );
+        assert_eq!(
+            classify_surface_param("level"),
+            SurfaceEdit::LivePlaybackValue
+        );
+        assert_eq!(
+            classify_surface_param("corner/0/x"),
+            SurfaceEdit::ParameterShapePatch
+        );
+        assert_eq!(
+            classify_surface_param("x"),
+            SurfaceEdit::ParameterShapePatch
+        );
         assert_eq!(classify_surface_param("warp/grid"), SurfaceEdit::MaskOrWarp);
         assert_eq!(classify_surface_param("order"), SurfaceEdit::Reorder);
         assert_eq!(classify_surface_param("delete"), SurfaceEdit::Delete);
-        assert_eq!(classify_surface_param("unknown_new_field"), SurfaceEdit::ParameterShapePatch);
+        assert_eq!(
+            classify_surface_param("unknown_new_field"),
+            SurfaceEdit::ParameterShapePatch
+        );
     }
 
     #[test]

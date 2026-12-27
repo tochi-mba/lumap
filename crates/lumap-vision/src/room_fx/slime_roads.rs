@@ -654,6 +654,7 @@ mod tests {
     use super::*;
     use crate::reach::Reach;
     use crate::room_fields::{Field, Layers};
+    use crate::Gray;
 
     const SIZE: (u32, u32) = (160, 90);
 

@@ -110,7 +110,11 @@ impl CopycatSettings {
         } else {
             DEFAULT_MOVE_AFTER_SECS
         };
-        Self { size_share, move_after_secs, startles: self.startles }
+        Self {
+            size_share,
+            move_after_secs,
+            startles: self.startles,
+        }
     }
 }
 
@@ -163,7 +167,11 @@ pub fn patch_colourfulness(photo: &Rgba, rect: PatchRect) -> f32 {
             count += 1;
         }
     }
-    if count == 0 { 0.0 } else { (sum / count as f64) as f32 }
+    if count == 0 {
+        0.0
+    } else {
+        (sum / count as f64) as f32
+    }
 }
 
 /// Picks the index of the most colourful candidate patch in `photo`.
@@ -233,7 +241,11 @@ impl Copycat {
             last_beat_s: f64::NEG_INFINITY,
             time_s: 0.0,
             wall_luma: mean_wall_luma(fields),
-            rng: if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed },
+            rng: if seed == 0 {
+                0x9E37_79B9_7F4A_7C15
+            } else {
+                seed
+            },
         };
         out.fill_fallback_skin([0.24, 0.38, 0.46]);
         out
@@ -437,8 +449,13 @@ impl Copycat {
         self.startle_cooldown = (self.startle_cooldown - dt).max(0.0);
         self.blush = (self.blush - dt * 0.6).max(0.0);
 
-        let beat_in = if beat.is_finite() { beat.clamp(0.0, 1.0) } else { 0.0 };
-        if beat_in > 0.65 && clock_s.is_finite() && clock_s - self.last_beat_s >= MIN_BEAT_GAP_SECS {
+        let beat_in = if beat.is_finite() {
+            beat.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if beat_in > 0.65 && clock_s.is_finite() && clock_s - self.last_beat_s >= MIN_BEAT_GAP_SECS
+        {
             self.last_beat_s = clock_s;
             self.beat_env = 1.0;
         } else {
@@ -595,12 +612,20 @@ fn mean_wall_luma(fields: &RoomFields) -> f32 {
             count += 1;
         }
     }
-    if count == 0 { 0.35 } else { (sum / count as f64) as f32 }
+    if count == 0 {
+        0.35
+    } else {
+        (sum / count as f64) as f32
+    }
 }
 
 #[inline]
 fn clean_dt(dt: f32) -> f32 {
-    if dt.is_finite() && dt > 0.0 { dt.min(0.25) } else { 0.0 }
+    if dt.is_finite() && dt > 0.0 {
+        dt.min(0.25)
+    } else {
+        0.0
+    }
 }
 
 #[inline]
@@ -623,8 +648,16 @@ mod tests {
         RoomFields {
             width: w,
             height: h,
-            clutter_keep: Field { width: w, height: h, data: vec![1.0; n] },
-            albedo_luma: Field { width: w, height: h, data: vec![albedo; n] },
+            clutter_keep: Field {
+                width: w,
+                height: h,
+                data: vec![1.0; n],
+            },
+            albedo_luma: Field {
+                width: w,
+                height: h,
+                data: vec![albedo; n],
+            },
             ..RoomFields::default()
         }
     }
@@ -647,11 +680,30 @@ mod tests {
                 data[off..off + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
             }
         }
-        let photo = Rgba { width: w, height: h, data };
+        let photo = Rgba {
+            width: w,
+            height: h,
+            data,
+        };
         let patches = [
-            PatchRect { x: 0, y: 0, w: 10, h: 10 },
-            PatchRect { x: 10, y: 0, w: 10, h: 10 },
-            PatchRect { x: 20, y: 0, w: 10, h: 10 },
+            PatchRect {
+                x: 0,
+                y: 0,
+                w: 10,
+                h: 10,
+            },
+            PatchRect {
+                x: 10,
+                y: 0,
+                w: 10,
+                h: 10,
+            },
+            PatchRect {
+                x: 20,
+                y: 0,
+                w: 10,
+                h: 10,
+            },
         ];
         assert_eq!(pick_most_colourful_patch(&photo, &patches), Some(2));
     }
@@ -664,12 +716,25 @@ mod tests {
         let mut data = Vec::with_capacity(48 * 48 * 4);
         for y in 0..48_u32 {
             for x in 0..48_u32 {
-                let v = if ((x / 2) + (y / 2)) % 2 == 0 { 240 } else { 15 };
+                let v = if ((x / 2) + (y / 2)) % 2 == 0 {
+                    240
+                } else {
+                    15
+                };
                 data.extend_from_slice(&[v, v, v, 255]);
             }
         }
-        let text_photo = Rgba { width: 48, height: 48, data };
-        let rect = PatchRect { x: 0, y: 0, w: 48, h: 48 };
+        let text_photo = Rgba {
+            width: 48,
+            height: 48,
+            data,
+        };
+        let rect = PatchRect {
+            x: 0,
+            y: 0,
+            w: 48,
+            h: 48,
+        };
 
         // Refuses when people are in the photo or consent is off.
         c.sample_skin_from_photo(Some(&text_photo), rect, false, false, [0.2, 0.3, 0.4]);
@@ -685,7 +750,10 @@ mod tests {
             .windows(2)
             .map(|w| (w[0][0] - w[1][0]).abs())
             .fold(0.0_f32, f32::max);
-        assert!(max_adj_jump < 0.20, "sharp text edge survived blur: {max_adj_jump}");
+        assert!(
+            max_adj_jump < 0.20,
+            "sharp text edge survived blur: {max_adj_jump}"
+        );
     }
 
     #[test]
@@ -694,9 +762,23 @@ mod tests {
         let mut c = Copycat::new(&room, 5);
         let mut out = Rgba::new(200, 200);
         for _ in 0..80 {
-            c.render(&room, None, None, CopycatSettings::default(), true, 0.0, 0.0, 0.05, &mut out);
+            c.render(
+                &room,
+                None,
+                None,
+                CopycatSettings::default(),
+                true,
+                0.0,
+                0.0,
+                0.05,
+                &mut out,
+            );
         }
-        let lit = out.data.chunks_exact(4).filter(|p| p[0] > 0 || p[1] > 0 || p[2] > 0).count();
+        let lit = out
+            .data
+            .chunks_exact(4)
+            .filter(|p| p[0] > 0 || p[1] > 0 || p[2] > 0)
+            .count();
         let share = lit as f64 / (200.0 * 200.0);
         assert!(share < 0.01, "hiding lit share={share:.4}");
 
@@ -739,7 +821,17 @@ mod tests {
 
         c.cut_black();
         assert!(!c.is_active());
-        c.render(&room, Some(&people), None, CopycatSettings::default(), true, 0.0, 5.0, 0.1, &mut out);
+        c.render(
+            &room,
+            Some(&people),
+            None,
+            CopycatSettings::default(),
+            true,
+            0.0,
+            5.0,
+            0.1,
+            &mut out,
+        );
         assert!(out.data.iter().all(|&b| b == 0));
     }
 }

@@ -272,7 +272,8 @@ impl RoomEars {
     }
 
     fn accept_pulse(last: &mut Option<f32>, now_s: f32) -> bool {
-        let allowed = last.is_none_or(|prev| now_s < prev || (now_s - prev) >= MIN_PULSE_GAP_S - 1e-6);
+        let allowed =
+            last.is_none_or(|prev| now_s < prev || (now_s - prev) >= MIN_PULSE_GAP_S - 1e-6);
         if allowed {
             *last = Some(now_s);
         }
@@ -310,7 +311,10 @@ impl RoomEars {
         self.trigger_env = (self.trigger_env - step_dt * 1.8).max(0.0);
 
         let raw_beat = share(drive.beat).max(share(drive.raw_beat));
-        if audio_scale > 0.0 && raw_beat > 0.5 && Self::accept_pulse(&mut self.last_beat_s, self.time_s) {
+        if audio_scale > 0.0
+            && raw_beat > 0.5
+            && Self::accept_pulse(&mut self.last_beat_s, self.time_s)
+        {
             self.beat_env = self.beat_env.max(raw_beat);
         }
         let trig = share(drive.trigger);
@@ -319,7 +323,10 @@ impl RoomEars {
         }
 
         let lamp_share = share(drive.lamps.len() as f32 / 4.0);
-        let lamp_lift = (self.trigger_env.max(lamp_share * 0.25 * (audio_scale + camera_scale))).clamp(0.0, 1.0);
+        let lamp_lift = (self
+            .trigger_env
+            .max(lamp_share * 0.25 * (audio_scale + camera_scale)))
+        .clamp(0.0, 1.0);
         let audio_level = share(drive.audio) * audio_scale;
         let beat_lift = (self.beat_env * audio_scale).clamp(0.0, 1.0);
 
@@ -330,8 +337,9 @@ impl RoomEars {
             0.0
         };
 
-        let boost = (beat_lift * 0.18 + audio_level * 0.10 + lamp_lift * 0.16 + person_share * 0.12)
-            .min(MAX_REACTIVE_GAIN - 1.0);
+        let boost =
+            (beat_lift * 0.18 + audio_level * 0.10 + lamp_lift * 0.16 + person_share * 0.12)
+                .min(MAX_REACTIVE_GAIN - 1.0);
         let target_gain = (intensity * (1.0 + boost)).clamp(0.0, MAX_REACTIVE_GAIN);
         let max_rise = MAX_GAIN_RISE_PER_SEC * step_dt;
         if target_gain > self.smooth_gain && max_rise > 0.0 {
@@ -541,7 +549,12 @@ mod tests {
         assert!(FirstSevenEffect::Snow.has_particles());
         for fx in FirstSevenEffect::ALL {
             assert!(fx.supports_clutter_toggle());
-            for text in [fx.label(), fx.intensity_hover(), fx.audio_hover(), fx.camera_hover()] {
+            for text in [
+                fx.label(),
+                fx.intensity_hover(),
+                fx.audio_hover(),
+                fx.camera_hover(),
+            ] {
                 assert!(!text.is_empty());
                 assert!(!text.contains('\u{2014}'));
             }

@@ -304,7 +304,16 @@ mod tests {
 
     #[test]
     fn detects_ipv4_ipv6_and_localhost_loopback_variants() {
-        for host in ["127.0.0.1", "127.5.6.7", "localhost", "LOCALHOST", "::1", "[::1]", "0.0.0.0", "::"] {
+        for host in [
+            "127.0.0.1",
+            "127.5.6.7",
+            "localhost",
+            "LOCALHOST",
+            "::1",
+            "[::1]",
+            "0.0.0.0",
+            "::",
+        ] {
             let t = GamePortTarget::new(host, 8080)
                 .unwrap_or_else(|| panic!("expected valid host {host}"));
             assert!(t.is_loopback(), "{host} should count as loopback");

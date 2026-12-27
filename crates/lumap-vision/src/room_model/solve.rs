@@ -124,12 +124,11 @@ fn build_solved_face(
     for i in 0..n {
         let a = face.edges[i];
         let b = face.edges[(i + 1) % n];
-        match canonical_corner(a, b, lines, cache) {
-            Some(pt) => corners.push(pt),
-            None => {
-                guessed = true;
-                corners.push([0.0, 0.0]);
-            }
+        if let Some(pt) = canonical_corner(a, b, lines, cache) {
+            corners.push(pt)
+        } else {
+            guessed = true;
+            corners.push([0.0, 0.0]);
         }
     }
     SolvedFace {

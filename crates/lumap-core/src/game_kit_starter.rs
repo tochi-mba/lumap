@@ -127,7 +127,8 @@ pub fn default_starter_manifest(engine: StarterEngine, stage_json: &str) -> Star
         spout_sender: DEFAULT_SPOUT_SENDER.to_string(),
         osc_host: DEFAULT_OSC_HOST.to_string(),
         osc_port: DEFAULT_OSC_PORT,
-        verified_versions_note: "Not yet tested inside the engine editor on a physical rig.".to_string(),
+        verified_versions_note: "Not yet tested inside the engine editor on a physical rig."
+            .to_string(),
         files,
     }
 }
@@ -149,7 +150,10 @@ pub fn validate_starter_manifest(manifest: &StarterManifest) -> Result<(), Vec<S
             issues.push(format!("Unsafe export path: '{}'.", file.relative_path));
         }
         if file.contents.trim().is_empty() {
-            issues.push(format!("Empty file in starter export: '{}'.", file.relative_path));
+            issues.push(format!(
+                "Empty file in starter export: '{}'.",
+                file.relative_path
+            ));
         }
     }
     let has_file = |suffix: &str| {
@@ -178,7 +182,10 @@ pub fn validate_starter_manifest(manifest: &StarterManifest) -> Result<(), Vec<S
                         && f.contents.contains(KLAKSPOUT_PACKAGE)
                 });
             if !reg_ok {
-                issues.push("Unity Packages/manifest.json must include the KlakSpout registry and package.".to_string());
+                issues.push(
+                    "Unity Packages/manifest.json must include the KlakSpout registry and package."
+                        .to_string(),
+                );
             }
         }
         StarterEngine::Godot4 => {
@@ -252,7 +259,8 @@ pub fn check_my_game(input: &GameCheckInput<'_>) -> Vec<GameCheckRow> {
             detail: if input.sender_connected && input.receiving_lit_pixels {
                 "Receiving lit frames.".to_string()
             } else {
-                "Picture is black. Check the game camera output texture and vertical flip.".to_string()
+                "Picture is black. Check the game camera output texture and vertical flip."
+                    .to_string()
             },
         },
         GameCheckRow {
@@ -294,7 +302,8 @@ pub const fn starter_guide_steps(engine: StarterEngine) -> [GuideStep; 4] {
             GuideStep {
                 number: 2,
                 action: "Open the exported Unity folder in Unity Hub.",
-                if_it_fails: "If KlakSpout is missing, check Packages/manifest.json has the registry entry.",
+                if_it_fails:
+                    "If KlakSpout is missing, check Packages/manifest.json has the registry entry.",
             },
             GuideStep {
                 number: 3,
@@ -326,7 +335,8 @@ pub const fn starter_guide_steps(engine: StarterEngine) -> [GuideStep; 4] {
             GuideStep {
                 number: 4,
                 action: "Open Check my game in lumap and confirm video and input are green.",
-                if_it_fails: "If the wall is black, confirm your main viewport feeds the Spout sender.",
+                if_it_fails:
+                    "If the wall is black, confirm your main viewport feeds the Spout sender.",
             },
         ],
     }
@@ -342,7 +352,8 @@ fn is_safe_relative_path(path: &str) -> bool {
     {
         return false;
     }
-    path.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+    path.split('/')
+        .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 #[cfg(test)]
@@ -405,7 +416,12 @@ mod tests {
             osc_port: DEFAULT_OSC_PORT,
         });
         assert_eq!(rows.len(), 3);
-        assert!(!rows[0].ok && rows[0].detail.contains("Waiting for Spout sender 'lumap-game'"));
+        assert!(
+            !rows[0].ok
+                && rows[0]
+                    .detail
+                    .contains("Waiting for Spout sender 'lumap-game'")
+        );
         assert!(!rows[1].ok && rows[1].detail.contains("black"));
         assert!(!rows[2].ok && rows[2].detail.contains("9001"));
     }

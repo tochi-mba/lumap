@@ -273,12 +273,17 @@ impl FilmAuditReport {
     /// True when no blocking [`FilmSeverity::Error`] issues exist.
     #[must_use]
     pub fn is_ready_to_film(&self) -> bool {
-        !self.issues.iter().any(|i| i.severity == FilmSeverity::Error)
+        !self
+            .issues
+            .iter()
+            .any(|i| i.severity == FilmSeverity::Error)
     }
 
     /// Iterates over blocking errors only.
     pub fn errors(&self) -> impl Iterator<Item = &FilmIssue> {
-        self.issues.iter().filter(|i| i.severity == FilmSeverity::Error)
+        self.issues
+            .iter()
+            .filter(|i| i.severity == FilmSeverity::Error)
     }
 
     /// Iterates over non-blocking warnings only.
@@ -315,18 +320,22 @@ pub fn clamp_rgb_for_lens(rgb: [u8; 3], max_channel: u8) -> [u8; 3] {
     }
     let scale = f32::from(cap) / f32::from(peak);
     [
-        (f32::from(rgb[0]) * scale).round().clamp(0.0, f32::from(cap)) as u8,
-        (f32::from(rgb[1]) * scale).round().clamp(0.0, f32::from(cap)) as u8,
-        (f32::from(rgb[2]) * scale).round().clamp(0.0, f32::from(cap)) as u8,
+        (f32::from(rgb[0]) * scale)
+            .round()
+            .clamp(0.0, f32::from(cap)) as u8,
+        (f32::from(rgb[1]) * scale)
+            .round()
+            .clamp(0.0, f32::from(cap)) as u8,
+        (f32::from(rgb[2]) * scale)
+            .round()
+            .clamp(0.0, f32::from(cap)) as u8,
     ]
 }
 
 /// Returns true when a flash rate is finite, non-negative, and within the 3 Hz safety cap.
 #[must_use]
 pub fn is_safe_flash_rate(flashes_per_sec: f32) -> bool {
-    flashes_per_sec.is_finite()
-        && flashes_per_sec >= 0.0
-        && flashes_per_sec <= MAX_FLASHES_PER_SEC
+    flashes_per_sec.is_finite() && flashes_per_sec >= 0.0 && flashes_per_sec <= MAX_FLASHES_PER_SEC
 }
 
 /// Resolves a show-clock timestamp (`t_secs >= 0`) to the active shot and local offset within
@@ -579,7 +588,10 @@ fn audit_plan_totals(
             FilmSeverity::Error,
             FilmIssueKind::TooFewShots,
             None,
-            format!("shot list has {} shots, needs at least {MIN_SHOTS}", plan.shots.len()),
+            format!(
+                "shot list has {} shots, needs at least {MIN_SHOTS}",
+                plan.shots.len()
+            ),
         );
     }
     if upright_count < MIN_UPRIGHT_SHOTS {
@@ -588,7 +600,9 @@ fn audit_plan_totals(
             FilmSeverity::Error,
             FilmIssueKind::TooFewUpright,
             None,
-            format!("shot list has {upright_count} upright shots, needs at least {MIN_UPRIGHT_SHOTS}"),
+            format!(
+                "shot list has {upright_count} upright shots, needs at least {MIN_UPRIGHT_SHOTS}"
+            ),
         );
     }
     if loop_count < MIN_LOOPING_SHOTS {
@@ -642,7 +656,11 @@ pub fn format_tryout_checklist(plan: &FilmedShowPlan) -> String {
             None => "unreviewed",
         };
         let loop_tag = if shot.loop_seamless { ", loop" } else { "" };
-        let pick_tag = if shot.picked_for_promo { ", picked" } else { "" };
+        let pick_tag = if shot.picked_for_promo {
+            ", picked"
+        } else {
+            ""
+        };
         let frame_ms = match shot.worst_frame_ms {
             Some(ms) => format!("{ms:.1} ms"),
             None => "n/a".to_owned(),
@@ -696,18 +714,84 @@ mod tests {
 
     fn valid_plan() -> FilmedShowPlan {
         let mut shots = vec![
-            sample_shot("s01", ShotAspect::Wide, false, LumapStrength::PerspectiveDepth, 16.0),
-            sample_shot("s02", ShotAspect::Upright, true, LumapStrength::EdgeLockedLight, 16.0),
-            sample_shot("s03", ShotAspect::Wide, false, LumapStrength::BehindRealEdge, 16.0),
-            sample_shot("s04", ShotAspect::Upright, false, LumapStrength::BeatHit, 16.0),
-            sample_shot("s05", ShotAspect::Wide, true, LumapStrength::RoomEffect, 16.0),
-            sample_shot("s06", ShotAspect::Upright, false, LumapStrength::GameOrLamp, 16.0),
-            sample_shot("s07", ShotAspect::Wide, false, LumapStrength::PerspectiveDepth, 16.0),
-            sample_shot("s08", ShotAspect::Upright, false, LumapStrength::EdgeLockedLight, 16.0),
-            sample_shot("s09", ShotAspect::Wide, false, LumapStrength::BehindRealEdge, 16.0),
+            sample_shot(
+                "s01",
+                ShotAspect::Wide,
+                false,
+                LumapStrength::PerspectiveDepth,
+                16.0,
+            ),
+            sample_shot(
+                "s02",
+                ShotAspect::Upright,
+                true,
+                LumapStrength::EdgeLockedLight,
+                16.0,
+            ),
+            sample_shot(
+                "s03",
+                ShotAspect::Wide,
+                false,
+                LumapStrength::BehindRealEdge,
+                16.0,
+            ),
+            sample_shot(
+                "s04",
+                ShotAspect::Upright,
+                false,
+                LumapStrength::BeatHit,
+                16.0,
+            ),
+            sample_shot(
+                "s05",
+                ShotAspect::Wide,
+                true,
+                LumapStrength::RoomEffect,
+                16.0,
+            ),
+            sample_shot(
+                "s06",
+                ShotAspect::Upright,
+                false,
+                LumapStrength::GameOrLamp,
+                16.0,
+            ),
+            sample_shot(
+                "s07",
+                ShotAspect::Wide,
+                false,
+                LumapStrength::PerspectiveDepth,
+                16.0,
+            ),
+            sample_shot(
+                "s08",
+                ShotAspect::Upright,
+                false,
+                LumapStrength::EdgeLockedLight,
+                16.0,
+            ),
+            sample_shot(
+                "s09",
+                ShotAspect::Wide,
+                false,
+                LumapStrength::BehindRealEdge,
+                16.0,
+            ),
             sample_shot("s10", ShotAspect::Wide, false, LumapStrength::BeatHit, 16.0),
-            sample_shot("s11", ShotAspect::Wide, false, LumapStrength::RoomEffect, 16.0),
-            sample_shot("s12", ShotAspect::Wide, false, LumapStrength::Blackout, 16.0),
+            sample_shot(
+                "s11",
+                ShotAspect::Wide,
+                false,
+                LumapStrength::RoomEffect,
+                16.0,
+            ),
+            sample_shot(
+                "s12",
+                ShotAspect::Wide,
+                false,
+                LumapStrength::Blackout,
+                16.0,
+            ),
         ];
         shots[1].picked_for_promo = true;
         FilmedShowPlan {
@@ -783,12 +867,17 @@ mod tests {
         assert!(err_kinds.contains(&FilmIssueKind::TooFewLoops));
         assert!(err_kinds.contains(&FilmIssueKind::MissingDarkOpening));
         assert!(err_kinds.contains(&FilmIssueKind::MissingBlackoutEnding));
-        assert!(report.warnings().any(|i| i.kind == FilmIssueKind::MissingStrengthCoverage));
+        assert!(report
+            .warnings()
+            .any(|i| i.kind == FilmIssueKind::MissingStrengthCoverage));
     }
 
     #[test]
     fn clamp_rgb_preserves_hue_and_respects_lens_cap() {
-        assert_eq!(clamp_rgb_for_lens([200, 100, 50], MAX_SAFE_CHANNEL), [200, 100, 50]);
+        assert_eq!(
+            clamp_rgb_for_lens([200, 100, 50], MAX_SAFE_CHANNEL),
+            [200, 100, 50]
+        );
         let clamped = clamp_rgb_for_lens([255, 128, 0], 242);
         assert_eq!(clamped[0], 242);
         assert!((f64::from(clamped[1]) - 121.0).abs() <= 1.0);

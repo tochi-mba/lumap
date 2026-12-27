@@ -478,7 +478,8 @@ fn build_chapters(
             &mut last_hush_bar,
         );
         let fade_len = chapter_fade_secs(part.kind, hush.is_some(), beat_secs);
-        let midpoint_bar = (bar_count > LONG_PART_MID_CHANGE_BARS).then_some(start_bar + bar_count / 2);
+        let midpoint_bar =
+            (bar_count > LONG_PART_MID_CHANGE_BARS).then_some(start_bar + bar_count / 2);
 
         chapters.push(ChapterPlan {
             index: idx,
@@ -603,9 +604,9 @@ fn build_hits(chapters: &[ChapterPlan], score: &StoryScore, mood: StoryMood) -> 
             continue;
         }
         let ch = chapter_at(chapters, time_secs);
-        let in_hush = ch.and_then(|c| c.hush).is_some_and(|h| {
-            time_secs >= h.start_secs - 1e-6 && time_secs < h.end_secs - 1e-6
-        });
+        let in_hush = ch
+            .and_then(|c| c.hush)
+            .is_some_and(|h| time_secs >= h.start_secs - 1e-6 && time_secs < h.end_secs - 1e-6);
         if in_hush {
             continue;
         }

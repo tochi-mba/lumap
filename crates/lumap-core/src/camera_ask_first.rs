@@ -241,7 +241,11 @@ fn fallback_action(feature: CameraFeature, sight: WallSight) -> FeatureAction {
             disable_crop: false,
         },
         CameraFeature::GamePointer => FeatureAction::RunWithFallback {
-            note: if sight.sees_all() { None } else { Some("Using camera width share") },
+            note: if sight.sees_all() {
+                None
+            } else {
+                Some("Using camera width share")
+            },
             primary: None,
             secondary: None,
             disable_crop: false,
@@ -311,20 +315,39 @@ mod tests {
                 CameraFeature::WallShadowsAndPaint => {
                     assert_eq!(
                         miss,
-                        FeatureAction::RestPaused { line: PAUSED_NO_WALL_LINE, action: AIM_IT_LABEL }
+                        FeatureAction::RestPaused {
+                            line: PAUSED_NO_WALL_LINE,
+                            action: AIM_IT_LABEL
+                        }
                     );
                 }
                 CameraFeature::PositionCheck => {
                     assert_eq!(
                         miss,
-                        FeatureAction::CannotCheck { line: CANNOT_CHECK_LINE, action: AIM_IT_LABEL }
+                        FeatureAction::CannotCheck {
+                            line: CANNOT_CHECK_LINE,
+                            action: AIM_IT_LABEL
+                        }
                     );
                 }
                 CameraFeature::Recording => {
-                    assert!(matches!(miss, FeatureAction::RunWithFallback { disable_crop: true, secondary: Some("Film anyway"), .. }));
+                    assert!(matches!(
+                        miss,
+                        FeatureAction::RunWithFallback {
+                            disable_crop: true,
+                            secondary: Some("Film anyway"),
+                            ..
+                        }
+                    ));
                 }
                 CameraFeature::ExtraCameras => {
-                    assert!(matches!(miss, FeatureAction::OpenAimFirst { secondary: Some("Scan without it"), .. }));
+                    assert!(matches!(
+                        miss,
+                        FeatureAction::OpenAimFirst {
+                            secondary: Some("Scan without it"),
+                            ..
+                        }
+                    ));
                 }
                 _ => {
                     assert!(!matches!(miss, FeatureAction::CannotCheck { .. }));
@@ -341,7 +364,10 @@ mod tests {
         // Part sight on Scan offers "Scan what it sees".
         assert!(matches!(
             camera_feature_action(CameraFeature::Scan, WallSight::Part, true, "Main"),
-            FeatureAction::OpenAimFirst { secondary: Some("Scan what it sees"), .. }
+            FeatureAction::OpenAimFirst {
+                secondary: Some("Scan what it sees"),
+                ..
+            }
         ));
     }
 
@@ -352,9 +378,21 @@ mod tests {
         assert!(!crop_box_camera_allowed("", ""));
 
         let cams = [
-            BrightnessCameraCandidate { id: "desk".to_owned(), is_desk_camera: true, sight: WallSight::All },
-            BrightnessCameraCandidate { id: "blind".to_owned(), is_desk_camera: false, sight: WallSight::No },
-            BrightnessCameraCandidate { id: "wall".to_owned(), is_desk_camera: false, sight: WallSight::All },
+            BrightnessCameraCandidate {
+                id: "desk".to_owned(),
+                is_desk_camera: true,
+                sight: WallSight::All,
+            },
+            BrightnessCameraCandidate {
+                id: "blind".to_owned(),
+                is_desk_camera: false,
+                sight: WallSight::No,
+            },
+            BrightnessCameraCandidate {
+                id: "wall".to_owned(),
+                is_desk_camera: false,
+                sight: WallSight::All,
+            },
         ];
         assert_eq!(pick_brightness_camera(&cams), Some("wall"));
         assert_eq!(pick_brightness_camera(&cams[..2]), None);

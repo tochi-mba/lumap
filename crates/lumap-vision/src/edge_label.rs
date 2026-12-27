@@ -294,7 +294,12 @@ fn score_shadows_glare_border(ev: &EdgeEvidence, s: &mut [f64; 7]) {
     if let Some(frac) = ev.proj_dark_side_fraction.filter(|v| v.is_finite()) {
         let f = frac.clamp(0.0, 1.0);
         if f > 0.65 {
-            s[4] += 4.0 + if ev.shadow_outline_confirmed { 3.5 } else { 0.0 };
+            s[4] += 4.0
+                + if ev.shadow_outline_confirmed {
+                    3.5
+                } else {
+                    0.0
+                };
             s[2] -= 1.5;
         }
     } else if ev.shadow_outline_confirmed {
@@ -439,7 +444,10 @@ mod tests {
             ..EdgeEvidence::default()
         });
         assert_eq!(room_shadow.kind, EdgeKind::RoomShadow);
-        assert_eq!(room_shadow.dropped_reason, Some("Left out: this is a shadow"));
+        assert_eq!(
+            room_shadow.dropped_reason,
+            Some("Left out: this is a shadow")
+        );
         assert!(!room_shadow.kind.can_bound_surface(true));
 
         let proj_shadow = classify_edge(&EdgeEvidence {
@@ -448,7 +456,10 @@ mod tests {
             ..EdgeEvidence::default()
         });
         assert_eq!(proj_shadow.kind, EdgeKind::ProjectorShadow);
-        assert_eq!(proj_shadow.dropped_reason, Some("Left out: this is a shadow"));
+        assert_eq!(
+            proj_shadow.dropped_reason,
+            Some("Left out: this is a shadow")
+        );
         assert!(!proj_shadow.kind.can_bound_surface(true));
     }
 

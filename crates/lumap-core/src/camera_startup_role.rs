@@ -164,7 +164,10 @@ mod tests {
         assert_eq!(cam.display_name, "Room Webcam");
         assert!(!cam.is_legacy_fallback());
         assert_eq!(lab_rig_main_camera_key(&setup).as_deref(), Some("usb-main"));
-        assert_eq!(setup.camera_for(CameraRole::Main).as_deref(), Some("usb-main"));
+        assert_eq!(
+            setup.camera_for(CameraRole::Main).as_deref(),
+            Some("usb-main")
+        );
     }
 
     #[test]
@@ -204,7 +207,10 @@ mod tests {
         };
         assert_eq!(cam.hub_key, "legacy-cam");
         assert!(cam.is_legacy_fallback());
-        assert_eq!(main_camera_display_name(&setup).as_deref(), Some("legacy-cam"));
+        assert_eq!(
+            main_camera_display_name(&setup).as_deref(),
+            Some("legacy-cam")
+        );
     }
 
     #[test]
@@ -220,7 +226,10 @@ mod tests {
             ..CameraSetup::default()
         };
         assert!(resolve_main_camera(&setup).is_none());
-        assert_eq!(plan_startup_camera(&setup, false), StartupCameraPlan::NoneConfigured);
+        assert_eq!(
+            plan_startup_camera(&setup, false),
+            StartupCameraPlan::NoneConfigured
+        );
     }
 
     #[test]
@@ -230,7 +239,10 @@ mod tests {
             views: vec![device_slot("empty", "Broken", "", CameraRole::Main)],
             ..CameraSetup::default()
         };
-        assert_eq!(plan_startup_camera(&setup, true), StartupCameraPlan::DisabledByOwner);
+        assert_eq!(
+            plan_startup_camera(&setup, true),
+            StartupCameraPlan::DisabledByOwner
+        );
         let StartupCameraPlan::Open(cam) = plan_startup_camera(&setup, false) else {
             panic!("expected open plan falling back to legacy device");
         };

@@ -17,6 +17,10 @@ pub trait FileDialogs {
     fn save_project(&mut self, suggested: Option<&Path>) -> Option<PathBuf>;
     /// Choose media files to add as sources.
     fn pick_media(&mut self) -> Vec<PathBuf>;
+    /// Choose a master video, image, or JSON markers for the Film & Story Kit.
+    fn pick_creator_film(&mut self) -> Option<PathBuf> {
+        self.pick_media().into_iter().next()
+    }
     /// Choose a folder of image frames.
     fn pick_folder(&mut self) -> Option<PathBuf>;
     /// Choose songs for the show's music.
@@ -117,6 +121,15 @@ impl FileDialogs for NativeDialogs {
                 .add_filter("media", super::super::state::MEDIA_EXTENSIONS)
                 .pick_files()
                 .unwrap_or_default()
+        })
+    }
+    fn pick_creator_film(&mut self) -> Option<PathBuf> {
+        run_native(|| {
+            let mut extensions = super::super::state::MEDIA_EXTENSIONS.to_vec();
+            extensions.push("json");
+            rfd::FileDialog::new()
+                .add_filter("Creator film or markers", &extensions)
+                .pick_file()
         })
     }
     fn pick_folder(&mut self) -> Option<PathBuf> {

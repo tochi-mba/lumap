@@ -73,12 +73,7 @@ impl CameraBackoffBook {
     /// Records a failure for `camera_id` at explicit caller time `now_secs`.
     ///
     /// Returns the rest duration (seconds) before the next attempt is allowed.
-    pub fn record_failure(
-        &mut self,
-        camera_id: &str,
-        now_secs: f64,
-        kind: FailureKind,
-    ) -> f64 {
+    pub fn record_failure(&mut self, camera_id: &str, now_secs: f64, kind: FailureKind) -> f64 {
         let now = clean_time(now_secs);
         let prev_attempts = self.entries.get(camera_id).map_or(0, |e| e.attempts);
         let attempts = prev_attempts.saturating_add(1);
@@ -144,7 +139,9 @@ impl CameraBackoffBook {
             return None;
         }
         self.handover_announced = Some(backup_camera.to_owned());
-        Some(format!("Switched to {backup_camera} while the main camera recovers."))
+        Some(format!(
+            "Switched to {backup_camera} while the main camera recovers."
+        ))
     }
 
     /// Clears the handover announcement once the main camera recovers.
@@ -155,7 +152,11 @@ impl CameraBackoffBook {
 
 #[inline]
 fn clean_time(t: f64) -> f64 {
-    if t.is_finite() && t > 0.0 { t } else { 0.0 }
+    if t.is_finite() && t > 0.0 {
+        t
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 /// Maximum nesting depth kept among picked object/part branches.
 pub const MAX_NEST_DEPTH: usize = 3;
-/// Bounding-box IoU above which two candidates on the same plane are treated as duplicates.
+/// Bounding-box `IoU` above which two candidates on the same plane are treated as duplicates.
 pub const DUPLICATE_IOU: f64 = 0.80;
 /// Minimum branch lifetime (`p_swallowed - p_born`) for an object candidate.
 pub const MIN_BRANCH_LIFETIME: f64 = 0.30;

@@ -360,7 +360,7 @@ pub fn build_dim_grid(input: &DimGridInput<'_>) -> Vec<f32> {
     } else {
         FLOOR_DIM_LEVEL
     };
-    let any_somebody = input.seen.iter().any(|&s| s == Seen::Somebody);
+    let any_somebody = input.seen.contains(&Seen::Somebody);
     let mut out = Vec::with_capacity(input.seen.len());
     for (i, &cell) in input.seen.iter().enumerate() {
         let mut level = if input.very_close {

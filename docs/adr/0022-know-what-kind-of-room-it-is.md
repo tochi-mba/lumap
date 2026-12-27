@@ -1,7 +1,3 @@
----
-updated: 2026-12-26
-related: [0013-honest-error-on-every-reading.md, 0021-the-phones-focal-length.md]
----
 # 0022: Know what kind of room a scan can measure
 
 - Status: Accepted

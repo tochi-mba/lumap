@@ -395,8 +395,14 @@ mod tests {
         let one_tap_full = CallerContext::phone(PhoneLinkRole::Full, PhoneProof::OneTapLink);
         let one_tap_room = CallerContext::phone(PhoneLinkRole::Room, PhoneProof::OneTapLink);
 
-        assert_eq!(check_friends_param(1.0, &one_tap_full, pol), GuardDecision::Allow);
-        assert_eq!(check_friends_param(1.0, &one_tap_room, pol), GuardDecision::Allow);
+        assert_eq!(
+            check_friends_param(1.0, &one_tap_full, pol),
+            GuardDecision::Allow
+        );
+        assert_eq!(
+            check_friends_param(1.0, &one_tap_room, pol),
+            GuardDecision::Allow
+        );
         assert_eq!(
             check_friends_param(0.0, &one_tap_full, pol),
             GuardDecision::Deny {

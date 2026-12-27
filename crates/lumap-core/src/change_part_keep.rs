@@ -244,7 +244,10 @@ pub fn apply_part_action(
         let msg = if target.auto_kept {
             AUTO_KEPT_NOTICE.into()
         } else {
-            format!("Part {} is kept. Unlock it to make changes.", target.index + 1)
+            format!(
+                "Part {} is kept. Unlock it to make changes.",
+                target.index + 1
+            )
         };
         return PartEditOutcome {
             changed_indices: Vec::new(),
@@ -273,7 +276,9 @@ pub fn apply_part_action(
         parts
             .iter()
             .enumerate()
-            .filter(|(i, p)| *i == target_idx || (!p.detached && !p.is_kept() && p.group == target.group))
+            .filter(|(i, p)| {
+                *i == target_idx || (!p.detached && !p.is_kept() && p.group == target.group)
+            })
             .map(|(i, _)| i)
             .collect()
     };
