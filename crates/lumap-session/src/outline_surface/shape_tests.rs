@@ -410,7 +410,7 @@ fn slanted_and_rolled_projector_renders_lumap_text_upright_and_square() {
             corners: pose
                 .outline(&wall, &wall_patch)
                 .try_into()
-                .expect("four corners"),
+                .unwrap_or_else(|_| panic!("expected four corners")),
         };
         let id = editor
             .add_surface_shaped(&output, "wall-text", WarpKind::Quad(raw_quad), Vec::new())
@@ -758,7 +758,7 @@ fn featureless_slanted_projector_wall_with_plane_normal_renders_lumap_upright_an
             corners: pose
                 .outline(&wall, &wall_patch)
                 .try_into()
-                .expect("four corners"),
+                .unwrap_or_else(|_| panic!("expected four corners")),
         };
         let id = editor
             .add_surface_shaped(

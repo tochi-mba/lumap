@@ -286,7 +286,9 @@ fn covered_corner_says_something_is_in_the_light_not_turn_the_camera() {
         }
         now += Duration::from_millis(66);
     }
-    let st = saw_guided.expect("guided answer for covered corner");
+    let Some(st) = saw_guided else {
+        panic!("expected a guided answer for the covered corner");
+    };
     assert_eq!(st.change_seq, 1);
     assert_eq!(st.primary.arrow, AimArrow::None);
     assert_eq!(st.primary.words, "Something in the light");

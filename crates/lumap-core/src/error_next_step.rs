@@ -298,8 +298,9 @@ pub fn nearest_names(query: &str, candidates: &[&str], limit: usize) -> Vec<Stri
 /// Renders the twenty-refusal catalog as a markdown table matching `docs/developers/lab.md`.
 #[must_use]
 pub fn refusal_table_markdown() -> String {
-    let mut out = String::from("| Code | Error | Because | Fix |\n| --- | --- | --- | --- |\n");
     use std::fmt::Write as _;
+
+    let mut out = String::from("| Code | Error | Because | Fix |\n| --- | --- | --- | --- |\n");
     for s in COMMON_REFUSALS {
         let _ = writeln!(
             out,

@@ -644,8 +644,10 @@ mod tests {
         ed.project.companion.enabled = true;
         ed.project.companion.mic.enabled = true;
         ed.project.companion.mic.muted = true;
-        let mut hub = CompanionMicHub::default();
-        hub.sys_closing = Arc::clone(&closing);
+        let mut hub = CompanionMicHub {
+            sys_closing: Arc::clone(&closing),
+            ..CompanionMicHub::default()
+        };
         hub.set_bridge(Box::new(stt));
         let _ = ed.poll_companion_mic(&mut hub);
         assert!(ed.ears_mic_closing());
