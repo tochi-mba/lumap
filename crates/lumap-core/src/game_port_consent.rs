@@ -244,7 +244,7 @@ impl GamePortConsent {
 mod tests {
     use super::*;
 
-    fn req<'a>(origin: ShowOrigin, host: &'a str, port: u16) -> SendRequest<'a> {
+    fn req(origin: ShowOrigin, host: &str, port: u16) -> SendRequest<'_> {
         SendRequest {
             show_id: "show_1",
             show_name: "Guest Show",

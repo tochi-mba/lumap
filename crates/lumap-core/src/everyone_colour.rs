@@ -446,7 +446,7 @@ mod tests {
 
         // Cross past each other and part: each keeps its own steady track colour.
         for step in 1..=20 {
-            let t = step as f64 / 20.0;
+            let t = f64::from(step) / 20.0;
             let frame = pal.assign(
                 &[
                     (g1, Vec2::new(0.2 + 0.6 * t, 0.5)),
@@ -479,7 +479,7 @@ mod tests {
     fn seventh_guest_reuses_oldest_seat_and_clear_drops_everything() {
         let mut pal = GuestPalette::default();
         let six: Vec<(GuestKey, Vec2)> = (1..=6)
-            .map(|i| (GuestKey::Hand(i), Vec2::new(i as f64 * 0.1, 0.5)))
+            .map(|i| (GuestKey::Hand(i), Vec2::new(f64::from(i) * 0.1, 0.5)))
             .collect();
         let assigned = pal.assign(&six, 1.0);
         assert_eq!(assigned.len(), 6);

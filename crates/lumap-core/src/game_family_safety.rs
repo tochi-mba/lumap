@@ -216,6 +216,10 @@ impl WinGlow {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "These fixtures check exact values and off states."
+)]
 mod tests {
     use super::*;
 

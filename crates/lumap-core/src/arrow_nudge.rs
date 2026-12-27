@@ -295,8 +295,7 @@ impl NudgeCoalescer {
         };
         let dt = now - self.last_time_secs;
         let same_group = self.last_key.as_deref() == Some(key.as_str())
-            && dt >= 0.0
-            && dt <= COALESCE_WINDOW_SECS;
+            && (0.0..=COALESCE_WINDOW_SECS).contains(&dt);
 
         if same_group {
             self.total_dx_px += delta_px[0];
@@ -382,6 +381,10 @@ pub fn step_zoom(current: f64, delta_steps: i32) -> f64 {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "These fixtures check exact values and off states."
+)]
 mod tests {
     use super::*;
 

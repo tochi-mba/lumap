@@ -142,8 +142,7 @@ pub fn validate_sdk_bundle(bundle: &[(String, String)]) -> KitCheckReport {
     }
     if detected_version.as_deref() != Some(PROTOCOL_VERSION) {
         issues.push(format!(
-            "Expected protocol {PROTOCOL_VERSION}, found {:?}.",
-            detected_version
+            "Expected protocol {PROTOCOL_VERSION}, found {detected_version:?}."
         ));
     }
     KitCheckReport {

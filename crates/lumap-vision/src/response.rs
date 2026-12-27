@@ -194,6 +194,7 @@ pub fn fit_half_lit_curve_with_gains(
     black: &[f32],
     (gain_p, gain_q, gain_w, gain_b): (f64, f64, f64, f64),
 ) -> Option<[f64; 9]> {
+    const M: usize = PIECES - 1;
     if !([gain_p, gain_q, gain_w, gain_b]
         .iter()
         .all(|g| g.is_finite() && *g > 0.0))
@@ -202,7 +203,6 @@ pub fn fit_half_lit_curve_with_gains(
     }
     let (ip, iq, iw, ib) = (1.0 / gain_p, 1.0 / gain_q, 1.0 / gain_w, 1.0 / gain_b);
     let n = p.len().min(q.len()).min(white.len()).min(black.len());
-    const M: usize = PIECES - 1;
     let mut ata = [[0.0_f64; M]; M];
     let mut atb = [0.0_f64; M];
     let mut used = 0usize;

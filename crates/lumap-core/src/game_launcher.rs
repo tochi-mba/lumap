@@ -291,6 +291,7 @@ impl PreviewTick {
 /// UI state for the game launcher screen (secondary sections start folded).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
+#[derive(Default)]
 pub struct LauncherState {
     /// Focused tile index inside [`GameKind::ALL`].
     pub selected_index: usize,
@@ -304,19 +305,6 @@ pub struct LauncherState {
     pub light_open: bool,
     /// True when "For game developers" is expanded.
     pub devs_open: bool,
-}
-
-impl Default for LauncherState {
-    fn default() -> Self {
-        Self {
-            selected_index: 0,
-            running: None,
-            paused: false,
-            settings_open: false,
-            light_open: false,
-            devs_open: false,
-        }
-    }
 }
 
 impl LauncherState {
@@ -365,7 +353,7 @@ impl LauncherState {
 
     /// Header message shown when `chips` is empty.
     #[must_use]
-    pub fn players_header<'a>(&self, chips: &'a [PlayerChip]) -> Option<&'static str> {
+    pub fn players_header(&self, chips: &[PlayerChip]) -> Option<&'static str> {
         if chips.is_empty() && self.running.is_none() {
             Some(NOBODY_HERE_LINE)
         } else {

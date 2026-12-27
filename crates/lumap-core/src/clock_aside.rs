@@ -157,6 +157,10 @@ pub struct AsideFrame {
 
 /// Inputs for one step of [`ClockAsideState::step`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct AsideInput<'a> {
     /// Elapsed time (seconds).
     pub dt: f64,
@@ -360,6 +364,10 @@ fn unit(v: f64) -> f64 {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "These fixtures check exact values and off states."
+)]
 mod tests {
     use super::*;
 
@@ -374,13 +382,13 @@ mod tests {
         }
     }
 
-    fn input<'a>(
+    fn input(
         dt: f64,
         now_secs: f64,
         home_blocked_share: f64,
         camera_has_frame: bool,
-        candidates: &'a [CandidateSpot],
-    ) -> AsideInput<'a> {
+        candidates: &[CandidateSpot],
+    ) -> AsideInput<'_> {
         AsideInput {
             dt,
             now_secs,

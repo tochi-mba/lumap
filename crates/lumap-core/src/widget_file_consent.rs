@@ -88,7 +88,7 @@ pub fn classify_widget_file(
         return PathClass::EscapesSymlink;
     }
     let req_parts = split_parts(raw);
-    if req_parts.iter().any(|p| *p == "..") {
+    if req_parts.contains(&"..") {
         return PathClass::EscapesTraversal;
     }
     if is_absolute_like(raw) {

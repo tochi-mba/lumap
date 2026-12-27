@@ -204,12 +204,14 @@ impl ProvenReport {
             .max_by(|a, b| a.length_px.total_cmp(&b.length_px))
         {
             if let SideVerdict::Unsure(why) = unsure.verdict {
-                line.push_str(&format!(
+                use std::fmt::Write as _;
+                let _ = write!(
+                    line,
                     " Not sure: the {} of the {} ({}).",
                     unsure.side_name,
                     unsure.surface_name,
                     why.plain()
-                ));
+                );
             }
         }
         line

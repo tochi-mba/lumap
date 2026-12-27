@@ -526,6 +526,7 @@ fn on_segment(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> bool {
 }
 
 fn segments_intersect(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> bool {
+    const EPS: f64 = 1e-9;
     if a[0].max(b[0]) < c[0].min(d[0]) - 1e-5
         || c[0].max(d[0]) < a[0].min(b[0]) - 1e-5
         || a[1].max(b[1]) < c[1].min(d[1]) - 1e-5
@@ -533,7 +534,6 @@ fn segments_intersect(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> boo
     {
         return false;
     }
-    const EPS: f64 = 1e-9;
     let o1 = orient(a, b, c);
     let o2 = orient(a, b, d);
     let o3 = orient(c, d, a);

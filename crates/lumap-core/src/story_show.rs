@@ -688,6 +688,10 @@ fn mean_energy(energy: &[f64], start: usize, end: usize) -> f64 {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "These fixtures check exact values and off states."
+)]
 mod tests {
     use super::*;
 

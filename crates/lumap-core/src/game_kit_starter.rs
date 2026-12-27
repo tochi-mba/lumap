@@ -3,7 +3,7 @@
 //!
 //! Reuses [`crate::game::DEFAULT_SPOUT_SENDER`], [`crate::game::DEFAULT_OSC_HOST`], and
 //! [`crate::game::DEFAULT_OSC_PORT`] directly (zero duplication). Refuses unsafe export paths
-//! (`..`, absolute paths, control characters), checks that Unity exports include the KlakSpout
+//! (`..`, absolute paths, control characters), checks that Unity exports include the `KlakSpout`
 //! registry inside `Packages/manifest.json`, and keeps engine-verification claims strictly
 //! honest until someone runs the starter project inside Unity or Godot.
 
@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 
 /// Format version for exported starter manifests.
 pub const STARTER_MANIFEST_VERSION: u32 = 1;
-/// KlakSpout scoped registry host required inside Unity's `Packages/manifest.json`.
+/// `KlakSpout` scoped registry host required inside Unity's `Packages/manifest.json`.
 pub const KLAKSPOUT_REGISTRY_URL: &str = "https://registry.npmjs.com";
-/// KlakSpout package name referenced in Unity's `Packages/manifest.json`.
+/// `KlakSpout` package name referenced in Unity's `Packages/manifest.json`.
 pub const KLAKSPOUT_PACKAGE: &str = "jp.keijiro.klak.spout";
 /// Opening step required at the start of both engine guides.
 pub const GUIDE_OPENING_STEP: &str = "Open lumap, go to Interactive, open the Game card, open For game developers, and press Export Complete Game Kit.";
@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn rejects_path_traversal_absolute_paths_and_empty_files() {
-        let mut bad = default_starter_manifest(StarterEngine::Godot4, r#"{}"#);
+        let mut bad = default_starter_manifest(StarterEngine::Godot4, r"{}");
         bad.files.push(StarterFile {
             relative_path: "../evil.gd".into(),
             contents: "x".into(),
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn rejects_unity_manifest_missing_klakspout_registry_and_bad_port() {
-        let mut bad = default_starter_manifest(StarterEngine::Unity, r#"{}"#);
+        let mut bad = default_starter_manifest(StarterEngine::Unity, r"{}");
         bad.osc_port = 0;
         if let Some(pkg) = bad
             .files
@@ -440,7 +440,7 @@ mod tests {
 
     #[test]
     fn reuses_canonical_defaults_and_marks_engine_testing_honest() {
-        let m = default_starter_manifest(StarterEngine::Unity, r#"{}"#);
+        let m = default_starter_manifest(StarterEngine::Unity, r"{}");
         assert_eq!(m.spout_sender, DEFAULT_SPOUT_SENDER);
         assert_eq!(m.osc_host, DEFAULT_OSC_HOST);
         assert_eq!(m.osc_port, DEFAULT_OSC_PORT);

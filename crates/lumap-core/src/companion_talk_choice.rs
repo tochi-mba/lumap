@@ -127,6 +127,10 @@ pub struct SpeechContext {
 
 /// Exact action the companion should take right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct SpeechDecision {
     /// True if spoken audio should play.
     pub speak_aloud: bool,
@@ -200,8 +204,9 @@ pub const fn evaluate_speech(ctx: &SpeechContext) -> SpeechDecision {
             why: "Ambient chatter stays silent",
         },
         SpeechTrigger::DueRemark
-        | SpeechTrigger::Unprompted(UnpromptedReason::OwnerDoorbell)
-        | SpeechTrigger::Unprompted(UnpromptedReason::OwnerRequestedAlert) => {
+        | SpeechTrigger::Unprompted(
+            UnpromptedReason::OwnerDoorbell | UnpromptedReason::OwnerRequestedAlert,
+        ) => {
             if matches!(ctx.policy, TalkPolicy::OnlyWhenAsked) {
                 SpeechDecision {
                     speak_aloud: false,

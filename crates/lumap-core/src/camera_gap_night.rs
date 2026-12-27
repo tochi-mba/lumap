@@ -169,6 +169,10 @@ pub fn presence_card_copy(state: CameraFeedState) -> PresenceCardGapCopy {
 
 /// Inputs for one step of [`StillnessHoldTimer`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct StillnessInput {
     /// Current monotonic clock time in seconds.
     pub now_secs: f64,
@@ -514,6 +518,10 @@ fn clamp_unit(value: f64) -> f64 {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "These fixtures check exact values and off states."
+)]
 mod tests {
     use super::*;
 

@@ -75,6 +75,10 @@ impl ListeningMode {
 
 /// Inputs checked before starting or stopping the local ear helper process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct EarsPolicyInput {
     /// Companion privacy tier from `companion::privacy`.
     pub tier: PrivacyTier,

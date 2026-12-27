@@ -131,6 +131,10 @@ pub enum SharpVerdict {
 
 /// Plan and measured check metadata for a single-cue shot.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct ShotSpec {
     /// Unique cue identifier so the shot can be run alone.
     pub cue_id: String,
@@ -172,6 +176,10 @@ pub struct ShotSpec {
 
 /// Complete plan for a filmed promo show.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct FilmedShowPlan {
     /// Show name.
     pub title: String,
@@ -335,7 +343,7 @@ pub fn clamp_rgb_for_lens(rgb: [u8; 3], max_channel: u8) -> [u8; 3] {
 /// Returns true when a flash rate is finite, non-negative, and within the 3 Hz safety cap.
 #[must_use]
 pub fn is_safe_flash_rate(flashes_per_sec: f32) -> bool {
-    flashes_per_sec.is_finite() && flashes_per_sec >= 0.0 && flashes_per_sec <= MAX_FLASHES_PER_SEC
+    flashes_per_sec.is_finite() && (0.0..=MAX_FLASHES_PER_SEC).contains(&flashes_per_sec)
 }
 
 /// Resolves a show-clock timestamp (`t_secs >= 0`) to the active shot and local offset within
@@ -376,6 +384,10 @@ fn push_issue(
     });
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep the complete validation checklist together."
+)]
 fn audit_shot(shot: &ShotSpec, seen_cues: &mut HashSet<String>, issues: &mut Vec<FilmIssue>) {
     let cid = shot.cue_id.as_str();
     if cid.trim().is_empty()
@@ -533,6 +545,10 @@ pub fn audit_filmed_show(plan: &FilmedShowPlan) -> FilmAuditReport {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep the complete validation checklist together."
+)]
 fn audit_plan_totals(
     plan: &FilmedShowPlan,
     total_secs: f64,

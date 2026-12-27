@@ -23,7 +23,7 @@ pub enum FixOwner {
 pub struct NextStepError {
     /// Plain sentence stating what was refused.
     pub error: String,
-    /// Stable snake_case machine code (never shown on the phone remote).
+    /// Stable `snake_case` machine code (never shown on the phone remote).
     pub code: String,
     /// Plain sentence explaining why it was refused.
     pub because: String,
@@ -299,11 +299,13 @@ pub fn nearest_names(query: &str, candidates: &[&str], limit: usize) -> Vec<Stri
 #[must_use]
 pub fn refusal_table_markdown() -> String {
     let mut out = String::from("| Code | Error | Because | Fix |\n| --- | --- | --- | --- |\n");
+    use std::fmt::Write as _;
     for s in COMMON_REFUSALS {
-        out.push_str(&format!(
-            "| `{}` | {} | {} | {} |\n",
+        let _ = writeln!(
+            out,
+            "| `{}` | {} | {} | {} |",
             s.code, s.error, s.because, s.fix
-        ));
+        );
     }
     out
 }

@@ -1,7 +1,7 @@
 //! Automatic hands-following policy and safe fallback state for Game Mode.
 //!
 //! Ensures turning on Game Mode with *Send what the camera sees to the game (OSC)* ticked is
-//! itself enough to follow hands and stream them to Unity, Godot, or TouchDesigner without
+//! itself enough to follow hands and stream them to Unity, Godot, or `TouchDesigner` without
 //! needing *Try your hands*, a hand rule, or a built-in game switched on as well.
 //!
 //! Rules carried directly from `todo/game-mode-follows-hands-by-itself.md`:
@@ -33,6 +33,10 @@ pub const STREAM_VISION_LABEL: &str = "Send what the camera sees to the game (OS
 
 /// Every reason lumap may currently want the camera to follow hands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct HandsConsumers {
     /// True while Game Mode is switched on.
     pub game_mode_on: bool,
@@ -94,6 +98,10 @@ pub enum CameraHandsState {
 
 /// Decision produced by [`evaluate_auto_hands`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct AutoHandsDecision {
     /// True when lumap should actively track hands right now.
     pub follow_hands: bool,

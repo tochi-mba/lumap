@@ -87,11 +87,11 @@ pub fn solve_whole_room(
 /// Computes the canonical intersection of lines `a` and `b`, keyed by `(min(a, b), max(a, b))`
 /// so reversed winding order yields the exact same `f64` bit pattern.
 #[must_use]
-pub fn canonical_corner(
+pub fn canonical_corner<S: std::hash::BuildHasher>(
     a: usize,
     b: usize,
     lines: &[SolvedLine],
-    cache: &mut HashMap<(usize, usize), [f64; 2]>,
+    cache: &mut HashMap<(usize, usize), [f64; 2], S>,
 ) -> Option<[f64; 2]> {
     if a == b || a >= lines.len() || b >= lines.len() {
         return None;

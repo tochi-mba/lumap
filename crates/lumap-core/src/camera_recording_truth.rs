@@ -66,6 +66,10 @@ pub enum CameraActivity {
 
 /// Laptop-only view model rendered by the camera pill.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct CameraPillView {
     /// Primary pill sentence (never `"Nothing is recorded."` while keeping photos or filming).
     pub headline: String,

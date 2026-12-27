@@ -173,7 +173,7 @@ impl BumpHideState {
         let released = std::mem::take(&mut self.hidden_ids);
         self.projector = None;
         self.last_choice = Some(choice);
-        self.fading_ids = released.clone();
+        self.fading_ids.clone_from(&released);
         self.fade_gain = 0.0;
         released
     }

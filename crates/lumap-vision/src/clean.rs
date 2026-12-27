@@ -149,16 +149,15 @@ impl CleanPhotoBuilder {
         let update_direct = (DIRECT_MIN_STRIPE_PX..=DIRECT_MAX_STRIPE_PX).contains(&stripe_px);
         let aligned_sum = resample_rgb(&sum_rgb, w, h, dx, dy, field);
         let aligned_diff = update_direct.then(|| resample_rgb(&diff_rgb, w, h, dx, dy, field));
-        for i in 0..n {
-            for c in 0..3 {
-                let v = aligned_sum[i][c];
+        for (i, sum) in aligned_sum.iter().enumerate() {
+            for (c, &v) in sum.iter().enumerate() {
                 self.sum[i][c] += v;
                 self.min_v[i][c] = self.min_v[i][c].min(v);
                 self.max_v[i][c] = self.max_v[i][c].max(v);
             }
             if let Some(d) = &aligned_diff {
-                for c in 0..3 {
-                    self.direct_max[i][c] = self.direct_max[i][c].max(d[i][c]);
+                for (c, &value) in d[i].iter().enumerate() {
+                    self.direct_max[i][c] = self.direct_max[i][c].max(value);
                 }
             }
         }

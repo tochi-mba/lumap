@@ -696,6 +696,10 @@ fn u8_from_percent(v: f32) -> u8 {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "These fixtures check exact values and off states."
+)]
 mod tests {
     use super::*;
 

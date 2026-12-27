@@ -120,7 +120,7 @@ impl SeatInputKind {
 /// Controller button layout used to name the confirm button accurately.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum PadFace {
-    /// PlayStation Cross (`X`).
+    /// `PlayStation` Cross (`X`).
     PlayStation,
     /// Xbox `A`.
     Xbox,

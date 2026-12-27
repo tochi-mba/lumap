@@ -199,11 +199,7 @@ fn run_stage(
 ) {
     let mut lambda = 1e-3_f64;
     for _ in 0..ITERS_PER_SCALE {
-        let Some((h, g, cur_cost)) =
-            accumulate_system(state, readings, active_ortho, scale, dim, false)
-        else {
-            break;
-        };
+        let (h, g, cur_cost) = accumulate_system(state, readings, active_ortho, scale, dim, false);
         let Some(delta) = solve_damped(&h, &g, lambda) else {
             lambda = (lambda * 10.0).min(1e9);
             continue;
@@ -321,7 +317,7 @@ fn accumulate_system(
     scale: f64,
     dim: usize,
     enforce_drop: bool,
-) -> Option<(Vec<f64>, Vec<f64>, f64)> {
+) -> (Vec<f64>, Vec<f64>, f64) {
     let mut h = vec![0.0_f64; dim * dim];
     let mut g = vec![0.0_f64; dim];
     let s2 = (scale * scale).max(1e-6);
@@ -388,7 +384,7 @@ fn accumulate_system(
         dim,
         enforce_drop,
     );
-    Some((h, g, cost))
+    (h, g, cost)
 }
 
 #[allow(clippy::too_many_arguments)]

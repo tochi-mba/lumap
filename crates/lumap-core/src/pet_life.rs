@@ -221,6 +221,10 @@ impl PetPhoneRole {
 
 /// Inputs sampled on each mind step (`< 0.5 ms`, pure arithmetic, zero allocations).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "These flags describe independent conditions."
+)]
 pub struct PetLifeInput {
     /// Elapsed seconds since the previous tick (may be a week; never causes sulking).
     pub dt_secs: f64,
@@ -510,6 +514,10 @@ fn clamp_unit(v: f32) -> f32 {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "These fixtures check exact values and off states."
+)]
 mod tests {
     use super::*;
 
@@ -536,11 +544,7 @@ mod tests {
                                 local_hour: hour,
                                 ..PetLifeInput::default()
                             });
-                            if !(7.0..23.0).contains(&hour) {
-                                assert_eq!(out.activity, PetActivity::NightSleep);
-                                assert!(!out.lit);
-                                assert_eq!(out.brightness, 0.0);
-                            } else {
+                            if (7.0..23.0).contains(&hour) {
                                 assert!(out.brightness <= MAX_PET_BRIGHTNESS);
                                 if out.activity == prev {
                                     cur_run += 1;
@@ -549,6 +553,10 @@ mod tests {
                                     prev = out.activity;
                                 }
                                 max_run = max_run.max(cur_run);
+                            } else {
+                                assert_eq!(out.activity, PetActivity::NightSleep);
+                                assert!(!out.lit);
+                                assert_eq!(out.brightness, 0.0);
                             }
                         }
                         assert!(max_run < 600, "state stuck too long: {max_run} min");
