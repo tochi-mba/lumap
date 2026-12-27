@@ -487,7 +487,12 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a.digest, c.digest);
         assert_ne!(a.digest, d.digest);
-        assert!(a.file_name().ends_with(".mov"));
+        assert_eq!(
+            Path::new(&a.file_name())
+                .extension()
+                .and_then(std::ffi::OsStr::to_str),
+            Some("mov")
+        );
     }
 
     #[test]

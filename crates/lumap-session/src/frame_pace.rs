@@ -114,7 +114,7 @@ impl StepDown {
     /// True when `frame_index` should draw a fresh update at this level.
     #[must_use]
     pub const fn should_render(self, frame_index: u64) -> bool {
-        frame_index % (self.divisor() as u64) == 0
+        frame_index.is_multiple_of(self.divisor() as u64)
     }
 }
 

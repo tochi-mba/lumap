@@ -21,7 +21,7 @@ enum Sim {
     Waterfall(Waterfall),
     Vines(ShadowVines),
     Ripples(AcousticRipples),
-    Fireflies(Fireflies),
+    Fireflies(Box<Fireflies>),
     Snow(Snowfall),
     GlassLagoon(Box<GlassLagoon>),
 }
@@ -82,7 +82,7 @@ impl Nature {
             RoomEffect::GlassLagoon => {
                 Sim::GlassLagoon(Box::new(GlassLagoon::new(&fields, 0x5eed_0006)))
             }
-            _ => Sim::Fireflies(Fireflies::new(&fields, 0x5eed_0004)),
+            _ => Sim::Fireflies(Box::new(Fireflies::new(&fields, 0x5eed_0004))),
         };
         Self {
             effect,

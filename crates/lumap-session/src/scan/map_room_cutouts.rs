@@ -22,7 +22,7 @@ const GRID_W: usize = 160;
 const GRID_H: usize = 90;
 /// Minimum share of the smaller surface's area for an overlap to trigger a trim (1%).
 const MIN_OVERLAP_SHARE: f64 = 0.01;
-/// Near-duplicate IoU threshold above which the weaker duplicate surface is removed.
+/// Near-duplicate `IoU` threshold above which the weaker duplicate surface is removed.
 const DUP_IOU: f64 = 0.70;
 /// Unlinked containment share above which a smaller surface nests as a child of the larger one.
 const NEST_SHARE: f64 = 0.80;
@@ -709,8 +709,8 @@ pub(super) fn apply_dark_obstacle_cutouts(
             obstacles.retain(|ob| {
                 let [x0, y0, x1, y1] = ob.bounds_px;
                 let (bw, bh) = (
-                    x1.saturating_sub(x0).max(1) as f64,
-                    y1.saturating_sub(y0).max(1) as f64,
+                    f64::from(x1.saturating_sub(x0).max(1)),
+                    f64::from(y1.saturating_sub(y0).max(1)),
                 );
                 bw.max(bh) <= MAX_DARK_ASPECT * bw.min(bh)
                     && wall_luma - ob.mean_brightness >= MIN_DARK_GAP

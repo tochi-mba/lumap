@@ -107,7 +107,10 @@ pub(crate) fn effective_valid_fraction(scan: &ScanData) -> f64 {
 #[must_use]
 pub fn build_from_scan(scan: &ScanData, camera_photo: Option<&Rgba>) -> RoomModel {
     let id = scan_id(&scan.projector, &scan.stats);
-    if !(effective_valid_fraction(scan) >= lumap_vision::doubt::MIN_VALID_DECODE) {
+    if !effective_valid_fraction(scan)
+        .partial_cmp(&lumap_vision::doubt::MIN_VALID_DECODE)
+        .is_some_and(std::cmp::Ordering::is_ge)
+    {
         return RoomModel::new(&id);
     }
     let loaded_cam;

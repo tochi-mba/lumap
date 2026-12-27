@@ -430,7 +430,9 @@ mod tests {
             )
         );
         let many: Vec<char> = (0..14).filter_map(|i| char::from_u32(0x4e00 + i)).collect();
-        let notice = missing_letters_notice(&many).unwrap();
+        let Some(notice) = missing_letters_notice(&many) else {
+            panic!("expected a notice for missing letters");
+        };
         assert!(notice.contains(" and more. They are left out."), "{notice}");
         assert!(
             notice.contains("U+4E0B") && !notice.contains("U+4E0C"),

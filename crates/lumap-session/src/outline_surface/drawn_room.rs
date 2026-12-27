@@ -197,7 +197,7 @@ impl ProjectorPose {
 
 /// What a scan of `faces` gives under the default unrotated projector.
 pub fn scan(output: &str, faces: &[Face]) -> ScanData {
-    scan_with_projector(output, faces, |f, x, y| f.lit_at(x, y))
+    scan_with_projector(output, faces, Face::lit_at)
 }
 
 /// What a scan of `faces` gives under a custom projector projection `lit_at(face, x, y)`.

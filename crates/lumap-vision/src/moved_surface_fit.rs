@@ -188,7 +188,7 @@ pub struct MovedSurfaceFit {
 #[derive(Debug, Clone, PartialEq)]
 pub enum MovedSurfaceVerdict {
     /// Safe move ready to apply to `fit.face` and no other surface.
-    Fitted(MovedSurfaceFit),
+    Fitted(Box<MovedSurfaceFit>),
     /// Evidence was too weak or contradictory: change nothing and say why.
     Unsure {
         /// Face name that was checked.
@@ -258,11 +258,11 @@ pub fn fit_moved_surface(req: &FaceSurfaceRefitRequest<'_>) -> MovedSurfaceVerdi
 
     if clean.len() >= req.settings.min_homography_spots {
         if let Some(fit) = try_homography_fit(face, &clean, req) {
-            return MovedSurfaceVerdict::Fitted(fit);
+            return MovedSurfaceVerdict::Fitted(Box::new(fit));
         }
     }
     match try_translation_fit(face, &clean, req) {
-        Some(fit) => MovedSurfaceVerdict::Fitted(fit),
+        Some(fit) => MovedSurfaceVerdict::Fitted(Box::new(fit)),
         None => unsure(
             face,
             format!(

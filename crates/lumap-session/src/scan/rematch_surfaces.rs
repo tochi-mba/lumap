@@ -455,7 +455,7 @@ impl RematchPlan {
                         if let Some(shape) =
                             new_outline_norm(sc, &to.new_face_id).and_then(|o| r.shape(&o))
                         {
-                            apply_shape(s, shape);
+                            apply_shape(s, &shape);
                             reshaped = true;
                         }
                     }

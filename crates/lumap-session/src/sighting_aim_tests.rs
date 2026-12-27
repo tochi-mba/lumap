@@ -111,7 +111,7 @@ fn step_one_camera(
             .as_ref()
             .is_some_and(AimSession::is_thinking)
     {
-        assert!(asked.elapsed() < Duration::from_secs(60), "worker stalled");
+        assert!(asked.elapsed() < Duration::from_mins(1), "worker stalled");
         std::thread::sleep(Duration::from_millis(2));
         done = editor.tick_wall_aim(hub, now);
     }
@@ -204,7 +204,7 @@ fn sofa_to_wall_emits_each_message_once_in_order_and_ends_got_it() {
             match (phase, st.primary.kind) {
                 (Phase::Sofa, AimKind::NoSignal) => (phase, phase_at) = (Phase::PanToPart, now),
                 (Phase::PanToPart, AimKind::Moving) if t >= 0.9 => {
-                    (phase, phase_at) = (Phase::HoldPart, now)
+                    (phase, phase_at) = (Phase::HoldPart, now);
                 }
                 (Phase::PanToPart, _) if t >= 1.0 => (phase, phase_at) = (Phase::HoldPart, now),
                 (Phase::HoldPart, AimKind::Guided) => {
@@ -212,7 +212,7 @@ fn sofa_to_wall_emits_each_message_once_in_order_and_ends_got_it() {
                     (phase, phase_at) = (Phase::PanToWall, now);
                 }
                 (Phase::PanToWall, AimKind::Moving) if t >= 0.9 => {
-                    (phase, phase_at) = (Phase::HoldWall, now)
+                    (phase, phase_at) = (Phase::HoldWall, now);
                 }
                 (Phase::PanToWall, _) if t >= 1.0 => (phase, phase_at) = (Phase::HoldWall, now),
                 (Phase::HoldWall, AimKind::GotIt) => {

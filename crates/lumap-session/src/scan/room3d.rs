@@ -568,7 +568,8 @@ mod tests {
     }
 
     fn room_hit(o: [f64; 3], d: [f64; 3]) -> Option<f64> {
-        let planes: &[([f64; 3], [f64; 3], [f64; 3], [f64; 3])] = &[
+        type BoundedPlane = ([f64; 3], [f64; 3], [f64; 3], [f64; 3]);
+        let planes: &[BoundedPlane] = &[
             ([0.0, 0.0, 1.0], [0.0, 0.0, 3.0], [-100.0; 3], [100.0; 3]),
             (
                 [0.0, 0.0, 1.0],

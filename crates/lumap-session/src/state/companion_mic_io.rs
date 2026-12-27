@@ -633,7 +633,9 @@ mod tests {
 
         // Past 500 ms grace (well under 20 s) while helper has not exited: reported closing.
         *lock_unpoisoned(&closing) = Some((
-            Instant::now() - Duration::from_millis(600),
+            Instant::now()
+                .checked_sub(Duration::from_millis(600))
+                .unwrap(),
             Arc::clone(&alive),
         ));
         assert!(stt.is_closing_slowly());

@@ -215,8 +215,9 @@ fn surface_of(scan: &ScanData, found: &Suggestion, guard: bool) -> Option<(Quad,
 /// True when pixel decode collapsed so no surfaces should be offered or mapped.
 fn is_collapsed(scan: &ScanData) -> bool {
     (!scan.corr.proj.is_empty() || scan.stats.valid_fraction.abs() > 0.0)
-        && !(super::store::room_model_io::effective_valid_fraction(scan)
-            >= lumap_vision::doubt::MIN_VALID_DECODE)
+        && !super::store::room_model_io::effective_valid_fraction(scan)
+            .partial_cmp(&lumap_vision::doubt::MIN_VALID_DECODE)
+            .is_some_and(std::cmp::Ordering::is_ge)
 }
 
 /// Converts one [`RoomFace`] from a validated [`RoomModel`] into a projector-pixel [`Suggestion`].

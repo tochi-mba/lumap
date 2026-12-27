@@ -458,7 +458,7 @@ impl ScanData {
         black: Gray,
         color: &Rgba,
         stats: &lumap_vision::graycode::ScanStats,
-        light: ScanLight,
+        light: &ScanLight,
         decoded: &[[f32; 2]],
     ) -> Self {
         corr.median_filter();

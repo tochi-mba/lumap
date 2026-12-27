@@ -152,7 +152,7 @@ impl Editor {
                 .stage
                 .last_night
                 .as_ref()
-                .map_or_else(String::new, |n| n.line()),
+                .map_or_else(String::new, crate::resume_note::LastNightNote::line),
             transport: self.remote_transport(now),
             ambient: self.remote_ambient(),
             room_edges: self.remote_room_edges(),

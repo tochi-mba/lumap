@@ -43,7 +43,7 @@ impl Summary {
             None
         } else {
             let mid = errs.len() / 2;
-            Some(if errs.len() % 2 == 0 {
+            Some(if errs.len().is_multiple_of(2) {
                 0.5 * (errs[mid - 1] + errs[mid])
             } else {
                 errs[mid]

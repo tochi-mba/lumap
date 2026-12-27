@@ -295,7 +295,7 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
         scan.black,
         job.color,
         &scan.stats,
-        light,
+        &light,
         &decoded,
     );
     data.taken_through(view, raw_size);

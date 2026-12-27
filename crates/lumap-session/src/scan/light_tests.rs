@@ -385,7 +385,7 @@ fn wall_fit_uses_error_picture_and_matches_without_it() {
         black,
         &color,
         &ScanStats::default(),
-        light,
+        &light,
         &proj,
     );
     let truth = h.map(Vec2::new(0.25, 0.5)).unwrap();

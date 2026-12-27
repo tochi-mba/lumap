@@ -283,14 +283,14 @@ pub fn solve_ring_outline(
     let first = solve_pass(&samples, &normals, base_r, step, &cfg, &sample_cues);
     if let Some(sol) = first {
         if !hugs_border(&sol.row_path, sol.rows) {
-            return build_output(&samples, &normals, sol, base_r, step, false);
+            return build_output(&samples, &normals, &sol, base_r, step, false);
         }
     }
 
     let widened_r = base_r * 2.0;
     if let Some(sol) = solve_pass(&samples, &normals, widened_r, step, &cfg, &sample_cues) {
         if !hugs_border(&sol.row_path, sol.rows) {
-            return build_output(&samples, &normals, sol, widened_r, step, true);
+            return build_output(&samples, &normals, &sol, widened_r, step, true);
         }
     }
 
@@ -366,7 +366,7 @@ fn hugs_border(row_path: &[usize], rows: usize) -> bool {
 fn build_output(
     samples: &[Vec2],
     normals: &[Vec2],
-    sol: PassResult,
+    sol: &PassResult,
     radius_px: f64,
     step_px: f64,
     widened: bool,

@@ -526,7 +526,9 @@ mod tests {
         }
 
         // Brightness fallback uses the same alignment accuracy.
-        phone.iter_mut().for_each(|v| *v *= 1.1);
+        for value in &mut phone {
+            *value *= 1.1;
+        }
         assert!(matches!(
             align_by_brightness(&show, &phone, rate_hz),
             SyncResult::Aligned { .. }

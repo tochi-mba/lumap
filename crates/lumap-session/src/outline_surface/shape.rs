@@ -150,7 +150,7 @@ pub(crate) fn make_true(s: &mut Surface, ruler: &Ruler<'_>) {
     if is_plain_quad && shape.guess.is_some() {
         return;
     }
-    apply_shape(s, shape);
+    apply_shape(s, &shape);
 }
 
 /// Mirrors `scan::store::room_model_io::effective_valid_fraction` (private module seam).
@@ -170,7 +170,7 @@ fn effective_valid_fraction(scan: &ScanData) -> f64 {
 
 /// Applies `shape` to `s`, preserving any existing hole cutouts by carrying them from the old
 /// quad into `shape.quad`.
-pub(crate) fn apply_shape(s: &mut Surface, shape: Shape) {
+pub(crate) fn apply_shape(s: &mut Surface, shape: &Shape) {
     let mut masks = shape.masks();
     if let (WarpKind::Quad(old_quad), Ok(to_new)) = (&s.warp, shape.quad.homography()) {
         if let Ok(from_old) = old_quad.homography() {

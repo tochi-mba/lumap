@@ -787,7 +787,7 @@ fn without_camera_preview(scan: &ScanData) -> ScanData {
         edges: scan.edges.clone(),
         found: scan.found.clone(),
         found_first: scan.found_first,
-        found_nothing: scan.found_nothing.clone(),
+        found_nothing: scan.found_nothing,
         stretch: scan.stretch.clone(),
         snap: scan.snap.clone(),
         wall: scan.wall.clone(),

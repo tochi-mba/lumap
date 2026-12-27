@@ -190,8 +190,8 @@ mod tests {
         fn next_u32(&mut self) -> u32 {
             self.0 = self
                 .0
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (self.0 >> 32) as u32
         }
 
@@ -221,12 +221,12 @@ mod tests {
             let mut frames = Vec::new();
             let mut truth = Vec::new();
             let mut t_ms = 0_u64;
-            for p in 0..num_patterns {
+            for (p, thumb) in predicted.iter().enumerate() {
                 let count = rng.range(8, 13) as usize;
                 let drops = rng.range(0, 1) as usize;
                 let gain = 0.75 + f64::from(rng.range(0, 50)) / 100.0;
                 for _ in 0..(count - drops) {
-                    let noisy: Vec<u8> = predicted[p]
+                    let noisy: Vec<u8> = thumb
                         .iter()
                         .map(|&v| {
                             let j = i32::try_from(rng.range(0, 12)).unwrap_or(6) - 6;

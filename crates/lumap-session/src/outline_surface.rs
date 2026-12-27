@@ -418,8 +418,8 @@ pub fn remake_surface_true(editor: &mut Editor, id: &str) -> Result<(), String> 
     let done = editor.edit_named(label, |p| {
         if let Some(s) = p.surface_mut(&target) {
             s.warp = updated.warp.clone();
-            s.masks = updated.masks.clone();
-            s.guessed = updated.guessed.clone();
+            s.masks.clone_from(&updated.masks);
+            s.guessed.clone_from(&updated.guessed);
         }
     });
     if done {

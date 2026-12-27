@@ -259,8 +259,8 @@ impl EyesInGaps {
         };
         let count = usize::from(look.count.clamp(MIN_RESIDENTS as u8, MAX_RESIDENTS as u8))
             .min(self.residents.len());
-        self.step_residents(count, drive, look, step, real_dt);
-        self.draw_eyes(count, look);
+        self.step_residents(count, drive, *look, step, real_dt);
+        self.draw_eyes(count, *look);
 
         let cap = if self.wall_luma >= PALE_WALL_LUMA {
             MAX_PEAK_PALE
@@ -284,7 +284,7 @@ impl EyesInGaps {
         &mut self,
         count: usize,
         drive: &Drive<'_>,
-        look: &EyesLook,
+        look: EyesLook,
         step: f32,
         real_dt: f32,
     ) {
@@ -335,7 +335,7 @@ impl EyesInGaps {
         }
     }
 
-    fn draw_eyes(&mut self, count: usize, look: &EyesLook) {
+    fn draw_eyes(&mut self, count: usize, look: EyesLook) {
         self.buf_r.fill(0.0);
         self.buf_g.fill(0.0);
         self.buf_b.fill(0.0);
