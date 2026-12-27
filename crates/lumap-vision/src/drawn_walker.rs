@@ -70,7 +70,7 @@ impl PaperQuad {
             }
             if sign == 0.0 {
                 sign = cross.signum();
-            } else if cross.signum() != sign {
+            } else if cross.is_sign_negative() != sign.is_sign_negative() {
                 return false;
             }
         }

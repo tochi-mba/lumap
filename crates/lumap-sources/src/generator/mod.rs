@@ -148,7 +148,7 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
 /// (`FrostCrystal`), dial-exact (`Stars`), heavy-CPU (`CathedralCorridor`), and composite
 /// (`TheLift`, which caps brightness at 0.92, draws its own dial halos, and already glows its
 /// inner floor scenes through `render_sized`) looks are excluded so their invariants and frame
-/// budget stay exact.
+/// budget stay exact. Plasma uses its own shader and stays identical on CPU and GPU.
 fn uses_shared_glow(kind: GeneratorKind) -> bool {
     matches!(
         kind,
@@ -161,7 +161,6 @@ fn uses_shared_glow(kind: GeneratorKind) -> bool {
             | GeneratorKind::AutumnLanterns
             | GeneratorKind::CherryDrift
             | GeneratorKind::Water
-            | GeneratorKind::Plasma
             | GeneratorKind::Kaleidoscope
             | GeneratorKind::LissajousLaser
             | GeneratorKind::AstrolabeVault

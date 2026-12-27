@@ -385,7 +385,7 @@ pub fn unsure_summary(
     }
     let percent = ((unsure * 100) + read / 2) / read;
     let mut ranked = [(shiny, "shiny"), (dark, "dark"), (fine, "fine-stripe")];
-    ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    ranked.sort_by_key(|item| std::cmp::Reverse(item.0));
     let top: Vec<&str> = ranked
         .iter()
         .filter(|(n, _)| *n > 0)

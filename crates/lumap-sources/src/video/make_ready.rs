@@ -47,7 +47,7 @@ pub enum ReadyFormat {
     /// Motion JPEG intra-frame video (widely writable by bundled LGPL ffmpeg builds).
     #[default]
     Mjpeg,
-    /// Apple ProRes intra-frame video (editing mezzanine; larger files).
+    /// Apple `ProRes` intra-frame video (editing mezzanine; larger files).
     ProRes,
     /// GPU-oriented Hap intra-frame video (requires Snappy/Hap encoder support).
     Hap,

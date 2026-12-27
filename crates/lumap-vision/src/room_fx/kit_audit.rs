@@ -789,7 +789,7 @@ mod tests {
         assert!(check_mean_flash_rate(&calm, 30, 3).passed);
 
         let strobe: Vec<f64> = (0..90)
-            .map(|i| if (i / 3).is_multiple_of(2) { 0.0 } else { 0.7 })
+            .map(|i: u32| if (i / 3).is_multiple_of(2) { 0.0 } else { 0.7 })
             .collect();
         let res = check_mean_flash_rate(&strobe, 30, 3);
         assert!(!res.passed);

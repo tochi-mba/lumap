@@ -370,9 +370,7 @@ fn competitive_focal_spread(
     best_f: f64,
     best_rms: f64,
 ) -> f64 {
-    let limit = (best_rms * START_COMPETITIVE_FACTOR)
-        .max(1e-4)
-        .min(MAX_MISFIT_PX);
+    let limit = (best_rms * START_COMPETITIVE_FACTOR).clamp(1e-4, MAX_MISFIT_PX);
     let mut spread = 0.0_f64;
     for (fit, _, _, _) in candidates {
         if fit.rms_95 <= limit && fit.rms_95.is_finite() {
@@ -487,9 +485,7 @@ fn collect_turned_starts(
 
 /// Requires at least two converged competitive starts agreeing on focal length within 2%.
 fn starts_agree(candidates: &[(TurnedFit, M3, [f64; 3], f64)], best_f: f64, best_rms: f64) -> bool {
-    let limit = (best_rms * START_COMPETITIVE_FACTOR)
-        .max(1e-4)
-        .min(MAX_MISFIT_PX);
+    let limit = (best_rms * START_COMPETITIVE_FACTOR).clamp(1e-4, MAX_MISFIT_PX);
     let mut competitive = 0usize;
     for (fit, _, _, _) in candidates {
         if fit.rms_95 <= limit && fit.rms_95.is_finite() {

@@ -370,20 +370,12 @@ impl GlassBall {
         let tint = self.settings.glass.multiplier();
         let has_photo = room_photo.width > 0 && room_photo.height > 0 && room_photo.is_consistent();
 
-        self.draw_caustic_shadow(out, r, cx, cy, lamp, strength);
+        self.draw_caustic_shadow(out, r, cx, lamp, strength);
         self.draw_sphere(out, room_photo, has_photo, r, cx, cy, lamp, tint, strength);
         apply_safety_masks(out, clutter_keep, people);
     }
 
-    fn draw_caustic_shadow(
-        &self,
-        out: &mut Rgba,
-        r: f32,
-        cx: f32,
-        cy: f32,
-        lamp: [f32; 2],
-        strength: f32,
-    ) {
+    fn draw_caustic_shadow(&self, out: &mut Rgba, r: f32, cx: f32, lamp: [f32; 2], strength: f32) {
         let (w, h) = (out.width as i32, out.height as i32);
         let sx = cx - lamp[0] * r * 0.25;
         let sy = self.bounds.surface_y + r * 0.06;
@@ -683,7 +675,7 @@ mod tests {
         };
         let mut ball = GlassBall::new(bounds, GlassBallSettings::default());
         let r = ball.effective_radius();
-        for i in 0..600 {
+        for i in 0u32..600 {
             let tilt = if (i / 100).is_multiple_of(2) {
                 1.0
             } else {

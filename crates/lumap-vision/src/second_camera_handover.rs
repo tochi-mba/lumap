@@ -565,7 +565,8 @@ mod tests {
         good_but_sharing_guard.guards_beam = true;
         good_but_sharing_guard.sharing_stops_guard = false;
 
-        let picked = pick_backup(1, &[frozen, unproved, good_but_sharing_guard], &cfg);
+        let candidates = [frozen, unproved, good_but_sharing_guard];
+        let picked = pick_backup(1, &candidates, &cfg);
         assert_eq!(picked.map(|c| c.camera_id), Some(4));
     }
 

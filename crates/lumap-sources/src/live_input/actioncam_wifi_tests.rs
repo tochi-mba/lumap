@@ -638,7 +638,7 @@ fn wait_for_join_times_out_with_plain_english_message() {
     let err = wait_for_join(
         "Wi-Fi 2",
         "ZC_M11_0123456789ab",
-        std::time::Duration::from_millis(1000),
+        std::time::Duration::from_secs(1),
         std::time::Duration::from_millis(400),
         || Ok(adapters_from_netsh(IFACE_DISCONNECTED, "")),
         |_| sleeps += 1,

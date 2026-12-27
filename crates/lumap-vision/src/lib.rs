@@ -48,7 +48,6 @@ pub mod gaps;
 pub mod gestures;
 pub mod glare;
 pub mod graycode;
-pub mod graycode_clean;
 pub mod hand_lead;
 mod hand_places;
 pub mod hand_track;

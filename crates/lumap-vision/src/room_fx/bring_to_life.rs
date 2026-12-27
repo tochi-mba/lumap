@@ -511,7 +511,12 @@ impl BringToLife {
         };
         let y_min = base_cy - draw_h * 0.5;
         let y_max = base_cy + draw_h * 0.5;
-        let max_rise = MAX_RISE_PER_SEC * dt.max(0.0).min(0.25);
+        let max_rise = MAX_RISE_PER_SEC
+            * if dt.is_finite() {
+                dt.clamp(0.0, 0.25)
+            } else {
+                0.0
+            };
 
         self.block_sum.fill(0.0);
         self.block_count.fill(0);

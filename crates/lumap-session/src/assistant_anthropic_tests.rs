@@ -226,9 +226,9 @@ fn cached_input_is_billed_at_the_models_cache_price_and_guide_prices_match() {
         turn.cache_read_input_tokens,
         turn.output_tokens,
     );
-    // Haiku 5.5 reads its cache at $0.01 a million (0.1x):
-    // 1000*0.10 + 2000*0.125 + 100000*0.01 + 100*0.50 = 100 + 250 + 1000 + 50 = 1400 -> $0.0014.
-    assert!((cost - 0.0014).abs() < 1e-9, "cost={cost}");
+    // The full prompt is 103,000 tokens, so cache reads use the $0.05 long-prompt tier.
+    // (1000*0.50 + 2000*0.625 + 100000*0.05 + 100*2.50) / 1_000_000 = $0.007.
+    assert!((cost - 0.007).abs() < 1e-9, "cost={cost}");
 }
 
 #[test]

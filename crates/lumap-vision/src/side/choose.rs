@@ -91,7 +91,7 @@ fn shape_bonus(lines: &[FittedLine; 4], corners: &[Vec2; 4], input_corners: &[Ve
         let in_b = unit(input_corners[(j + 1) % 4] - input_corners[j]);
         let err_in = angle_diff(in_a, in_b);
         let err_out = angle_diff(lines[i].dir, lines[j].dir);
-        let delta = (err_out - err_in).max(0.0).min(SOFT_ANGLE_CAP_RAD);
+        let delta = (err_out - err_in).clamp(0.0, SOFT_ANGLE_CAP_RAD);
         let fit_err = lines[i].error_bound_px.max(lines[j].error_bound_px);
         let len = input_corners[i]
             .distance(input_corners[(i + 1) % 4])

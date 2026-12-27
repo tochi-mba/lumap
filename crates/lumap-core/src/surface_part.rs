@@ -1,6 +1,6 @@
 //! Manual surface-part selection, map chip labels, single-`Star` hand-off, and
 //! backwards-compatible optional JSON storage complementing
-//! [`crate::autoshow::cast::SurfacePart`].
+//! [`crate::autoshow::SurfacePart`].
 //!
 //! Reuses [`SurfacePart`] directly (zero duplication). A surface defaults to
 //! [`PartChoice::Auto`] (`"lumap decides"`) so old show files with no `part_choice` field
@@ -10,7 +10,7 @@
 //! - [`SurfacePart::KeepDark`] prevents any made layer from drawing on that surface;
 //! - changing a part returns a single undo record restoring the previous choice.
 
-use crate::autoshow::cast::SurfacePart;
+use crate::autoshow::SurfacePart;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

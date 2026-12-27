@@ -315,7 +315,7 @@ fn patch_stats(img: &Gray, cx: i64, cy: i64) -> (f64, f64) {
     let mut sum = 0.0;
     let mut min_v = 255.0f64;
     let mut max_v = 0.0f64;
-    let mut n = 0.0;
+    let mut n = 0.0_f64;
     for dy in -PATCH_RADIUS..=PATCH_RADIUS {
         for dx in -PATCH_RADIUS..=PATCH_RADIUS {
             let v = f64::from(img.get((cx + dx) as u32, (cy + dy) as u32));
@@ -343,7 +343,7 @@ fn patch_error(
         return f64::INFINITY;
     }
     let mut cur_sum = 0.0;
-    let mut n = 0.0;
+    let mut n = 0.0_f64;
     for dy in -PATCH_RADIUS..=PATCH_RADIUS {
         for dx in -PATCH_RADIUS..=PATCH_RADIUS {
             cur_sum += f64::from(current.get((cx + sx + dx) as u32, (cy + sy + dy) as u32));

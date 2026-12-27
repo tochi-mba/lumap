@@ -18,7 +18,7 @@
 use super::fx_kit::FadeEnvelope;
 use super::nature::{share, Drive};
 use crate::image::Rgba;
-use crate::room_fields::anchors::Rail;
+use crate::room_fields::Rail;
 use crate::room_fields::RoomFields;
 
 /// Fewest birds allowed on the shelf.
@@ -821,7 +821,7 @@ mod tests {
         // Rapid alternating trigger/audio for 2 seconds.
         let mut beak_flips = 0_usize;
         let mut prev_open = fx.birds()[0].beak_open;
-        for i in 0..40 {
+        for i in 0u32..40 {
             drive.trigger = 1.0;
             drive.audio = if i.is_multiple_of(2) { 1.0 } else { 0.0 };
             fx.step(0.05, &drive);

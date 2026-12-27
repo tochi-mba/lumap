@@ -150,8 +150,10 @@ pub fn revert_edits(
     }
     report.kept.sort();
     report.kept.dedup();
-    let project: Project =
+    let mut project: Project =
         serde_json::from_value(cur).map_err(|e| format!("cannot rebuild the show: {e}"))?;
+    // File serialization omits this live state. Undo must keep the current blackout.
+    project.blackout = current.blackout;
     Ok((project, report))
 }
 

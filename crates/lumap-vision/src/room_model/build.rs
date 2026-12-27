@@ -167,7 +167,10 @@ const MIN_FACET_SOLIDITY: f64 = 0.80;
 
 /// Rejects narrow glare slivers and jagged squiggles using bounding-box side and convex solidity.
 pub(super) fn is_solid_shape(outline: &[Vec2], area: f64) -> bool {
-    if !(min_bbox_side(outline) >= MIN_FACET_SIDE_PX) {
+    if !min_bbox_side(outline)
+        .partial_cmp(&MIN_FACET_SIDE_PX)
+        .is_some_and(std::cmp::Ordering::is_ge)
+    {
         return false;
     }
     let hull_area = polygon_area(&convex_hull(outline));
@@ -324,10 +327,16 @@ pub(super) fn accept_circle_facet(
     outline: &[Vec2],
     hints: &[EdgeHint],
 ) -> Option<f64> {
-    if !(flatness >= MIN_FACET_FLATNESS)
+    if !flatness
+        .partial_cmp(&MIN_FACET_FLATNESS)
+        .is_some_and(std::cmp::Ordering::is_ge)
         || !plane_quality_ok(plane, 0.30, 0.45)
-        || !(min_bbox_side(outline) >= MIN_FACET_SIDE_PX)
-        || !(mean_seen(hints) >= MIN_FACET_SEEN)
+        || !min_bbox_side(outline)
+            .partial_cmp(&MIN_FACET_SIDE_PX)
+            .is_some_and(std::cmp::Ordering::is_ge)
+        || !mean_seen(hints)
+            .partial_cmp(&MIN_FACET_SEEN)
+            .is_some_and(std::cmp::Ordering::is_ge)
     {
         return None;
     }
@@ -340,10 +349,16 @@ pub(super) fn accept_flat_facet(
     outline: &[Vec2],
     hints: &[EdgeHint],
 ) -> Option<f64> {
-    if !(flatness >= MIN_FACET_FLATNESS)
+    if !flatness
+        .partial_cmp(&MIN_FACET_FLATNESS)
+        .is_some_and(std::cmp::Ordering::is_ge)
         || !plane_quality_ok(plane, 0.25, 0.30)
-        || !(min_bbox_side(outline) >= MIN_FACET_SIDE_PX)
-        || !(mean_seen(hints) >= MIN_FACET_SEEN)
+        || !min_bbox_side(outline)
+            .partial_cmp(&MIN_FACET_SIDE_PX)
+            .is_some_and(std::cmp::Ordering::is_ge)
+        || !mean_seen(hints)
+            .partial_cmp(&MIN_FACET_SEEN)
+            .is_some_and(std::cmp::Ordering::is_ge)
     {
         return None;
     }

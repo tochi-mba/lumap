@@ -259,11 +259,11 @@ fn normalize_gauge(state: &mut PolishState, m0_norm: f64, e0_norm: f64) {
 
 fn apply_delta(state: &PolishState, delta: &[f64]) -> PolishState {
     let mut next = state.clone();
-    for i in 0..9 {
-        next.projector_matrix[i] += delta[i];
+    for (entry, step) in next.projector_matrix.iter_mut().zip(delta) {
+        *entry += step;
     }
-    for i in 0..3 {
-        next.epipole[i] += delta[9 + i];
+    for (entry, step) in next.epipole.iter_mut().zip(&delta[9..]) {
+        *entry += step;
     }
     for (f, n) in next.normals.iter_mut().enumerate() {
         let off = 12 + f * 3;

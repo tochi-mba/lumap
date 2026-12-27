@@ -365,9 +365,8 @@ pub fn build_dim_grid(input: &DimGridInput<'_>) -> Vec<f32> {
     for (i, &cell) in input.seen.iter().enumerate() {
         let mut level = if input.very_close {
             VERY_CLOSE_DIM_LEVEL
-        } else if input.camera_lost {
-            WHOLE_DIM_LEVEL
-        } else if (input.mode == DimmingMode::DimWhole && any_somebody)
+        } else if input.camera_lost
+            || (input.mode == DimmingMode::DimWhole && any_somebody)
             || (input.mode == DimmingMode::ShapeStandingDimMoving
                 && any_somebody
                 && input.is_moving)

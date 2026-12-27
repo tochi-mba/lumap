@@ -282,7 +282,7 @@ pub fn solve_surface_step(
         sum_w += w;
     }
     let dropped_rules = filter_conflicting_rules(&corners, rules);
-    let (delta, inv_diag) = solve_8x8_with_diag(h, g);
+    let (delta, inv_diag) = solve_8x8_with_diag(&h, g);
     let scale = step_scale.clamp(0.0, 1.0);
     let mut corners_after = corners;
     let mut corner_sigma_px = [prior_sigma_proj_px; 4];
@@ -400,7 +400,7 @@ fn build_report(surface_id: &str, corners: &[Vec2; 4], samples: &[ProofSample]) 
 }
 
 /// Solves an `8 x 8` system `H * x = g` via Gauss-Jordan elimination, returning `(x, diag(H^-1))`.
-fn solve_8x8_with_diag(h: [[f64; 8]; 8], g: [f64; 8]) -> ([f64; 8], [f64; 8]) {
+fn solve_8x8_with_diag(h: &[[f64; 8]; 8], g: [f64; 8]) -> ([f64; 8], [f64; 8]) {
     let mut aug = [[0.0_f64; 17]; 8];
     for r in 0..8 {
         aug[r][..8].copy_from_slice(&h[r]);
