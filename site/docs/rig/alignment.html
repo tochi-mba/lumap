@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -259,21 +264,24 @@ old check.</p>
 <ul>
 <li><strong>The projector</strong>, a little: moves all its surfaces along, curves too.</li>
 <li><strong>The camera</strong>: leaves the surfaces, and moves the scan to where the camera is now.</li>
-<li><strong>One object</strong>: changes nothing, and names the surface to fit again. lumap checks that a thing that moved is not
-taken for a bumped projector. It can still be misled, most of all by something that fills a quarter of the picture
-or more: after moving that, scan again. If a repair looks wrong, <strong>Undo</strong> takes it back.</li>
+<li><strong>One object</strong>: changes nothing, and names what moved and where it is (for example,
+<em>&quot;The cabinet on the left has moved; the projector has not. Nothing needs putting back.&quot;</em>).
+lumap checks that a thing that moved is not taken for a bumped projector, even when the room
+still correlates strongly with the scan, and rejects a candidate camera move when unchanged
+wall tiles still match the scan where they were. If a repair looks wrong, <strong>Undo</strong> takes it
+back.</li>
 <li><strong>Nothing</strong>, or less than one camera pixel: changes nothing.</li>
 </ul>
 <p><strong>If it goes wrong:</strong></p>
 <ul>
 <li>The message says that the photos cannot tell: <a href="scan.html">scan the room again</a>.</li>
 <li><strong><a class="term" data-term="re-align" href="#before-going-live">Re-align</a></strong> in <a class="term" data-term="it-looks-wrong" href="scan.html#it-looks-wrong">It looks wrong</a> takes the same two photos, and the window stays open for
-the answer. When they could not tell, it says why and offers <strong>Scan again</strong>: that scans the projector and moves
+the answer. When they could not tell, it says why and offers <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong>: that scans the projector and moves
 its surfaces to follow. The scan puts bright patterns on the wall, so it starts only when you press that button,
-never by itself, and not under <strong>Blackout</strong> or in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>.</li>
+never by itself, and not under <strong>Blackout</strong> or in show mode.</li>
 <li>While something else has the wall, <em>Re-align</em> says what, and does nothing later. Press it again when the wall is
 free.</li>
-<li><strong>Put it back</strong> does not start: the status line says what it waits for.</li>
+<li><strong>Put it back</strong> does not start: the status line says what it waits for. In a live show run by hand, press <strong><a class="term" data-term="stop-all" href="../perform/cues.html">Stop all</a></strong> first so the room is given back.</li>
 <li>The message ends <em>Save to keep it.</em>: your show had other changes. Save it.</li>
 </ul>
 <details>
@@ -284,8 +292,10 @@ works out what moved. A scan made before lumap kept these places has them chosen
 <p>When the dots, with the camera's own move taken out, sit within a camera pixel of where the scan saw them, the projector has not
 moved and is left alone.</p>
 <p>The photos cannot tell when half the dots are unread, when somebody stands in most of the picture, when a fit is not clearly
-better than what is there, when something big moved or stands in the picture, when the room is so dim or plain that the camera's own move cannot be told, and when the projector
-moved further or more slanted than a knock gives. Then nothing changes.</p>
+better than what is there, when something big moved or stands in the picture (in which case lumap says nothing was changed and
+to scan again), when the room is so dim or plain that the camera's own move cannot be told, and when the projector
+moved further or more slanted than a knock gives. Then nothing changes. The log and <code>/lab/projector_check</code> also record the
+measured camera shift and ECC correlation score for troubleshooting.</p>
 <p>It never runs under a blackout, because the dots are light, and nothing else lights the wall meanwhile.</p>
 <p>A show that was saved before the repair is saved with it. If it had other changes nobody saved, lumap saves nothing by itself, and
 the repaired scan is kept in its folder when you save. Close without saving, and the show and its scan are both as you last saved
@@ -297,18 +307,18 @@ in <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambien
 lumap then lights the whole wall white and then black for a few seconds, one scanned projector at a time, and the camera
 looks. It puts a slip of up to 20 pixels right by itself, and a message says so. When it waits is in
 <a href="../ambient/room-switch.html#if-the-projector-is-knocked">If the projector is knocked</a>.</p>
-<p>After a bigger move a bar asks what to do:</p>
+<p>After a bigger move lumap hides the visible ambient pieces on that projector (leaving pieces you hid by hand alone) and a bar asks what to do:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: When the projector moves later"><table class="api-table">
 <thead><tr><th scope="col">Press</th><th scope="col">When</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><td><strong>Put it back</strong></td><td>The projector was knocked</td><td>Two photos, and every picture is back where it belongs</td></tr>
-<tr><td><strong>Choose new places</strong></td><td>The projector stays in its new place, and pieces no longer land on their own part of the wall</td><td>You see a new place for each piece on the sheet <strong>Redesign ambient layout</strong>, and nothing moves yet</td></tr>
-<tr><td><strong>Leave it where it is</strong></td><td>You like it as it is</td><td>Nothing moves, and the bar goes</td></tr>
+<tr><td><strong>Put it back</strong></td><td>The projector was knocked</td><td>Two photos, every picture is back where it belongs, and the pieces the bar hid come back</td></tr>
+<tr><td><strong>Choose new places</strong></td><td>The projector stays in its new place, and pieces no longer land on their own part of the wall</td><td>You see a new place for each visible piece on the sheet <strong>Redesign ambient layout</strong>, and nothing moves yet; <strong>Apply redesign</strong> brings back the pieces the bar hid</td></tr>
+<tr><td><strong>Leave it where it is</strong></td><td>You like it as it is</td><td>No surface moves, the pieces the bar hid come back, and the bar goes</td></tr>
 </tbody></table></div>
 <p>On the sheet, <strong>Apply redesign</strong> takes the new places and <strong>Cancel</strong> goes back to the bar. <strong>Hand to lab</strong> changes nothing on the wall. It
 closes the sheet, and the status line says how far the projector moved. It is meant for somebody who drives lumap with a program,
 through <a href="../developers/lab.html">the lab</a>. Everybody else can leave it alone.</p>
-<p>If something stays in the projector's light instead, such as a chair somebody moved, the bar offers <strong>Scan again</strong> and <strong>It stays there</strong>.</p>
+<p>If something stays in the projector's light instead, such as a chair somebody moved, the bar offers <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong> and <strong>It stays there</strong>.</p>
 <h2 id="what-does-not-fit-the-wall">What does not fit the wall <a class="heading-link" href="#what-does-not-fit-the-wall" aria-label="Link to: What does not fit the wall"><span aria-hidden="true">#</span></a></h2>
 <p>Under <strong>Verify &amp; refine</strong> a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> lists, in the warning colour, what its projector shows that does not fit the scanned
 wall: light across a step or into a blend's soft edge, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> on pale paint, hard edges that miss the room's, lines too thin for the

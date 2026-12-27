@@ -10,6 +10,7 @@ use super::{
 pub(super) struct WorkerState {
     core: SourceCore,
     cache: HashMap<String, Arc<Frame>>,
+    looks: HashMap<String, crate::generator::LookPicture>,
     in_flight: HashMap<u64, InFlightMeta>,
     applied_epoch: u64,
     last_project: Option<Box<Project>>,
@@ -23,6 +24,7 @@ impl WorkerState {
         Self {
             core,
             cache,
+            looks: HashMap::new(),
             in_flight: HashMap::new(),
             applied_epoch: 0,
             last_project: None,
@@ -75,13 +77,23 @@ impl WorkerState {
             }
             self.core.sources.insert(res.id.clone(), src);
             self.core.post_memo.insert(res.id.clone(), res.memo);
-            if let Some(f) = res.frame {
+            if let Some(pic) = res.look {
                 self.core
                     .source_ms
                     .entry(res.id.clone())
                     .and_modify(|prev| *prev = *prev * 0.8 + res.elapsed_ms * 0.2)
                     .or_insert(res.elapsed_ms);
-                self.cache.insert(res.id, f);
+                self.looks.insert(res.id, pic);
+            } else {
+                self.looks.remove(&res.id);
+                if let Some(f) = res.frame {
+                    self.core
+                        .source_ms
+                        .entry(res.id.clone())
+                        .and_modify(|prev| *prev = *prev * 0.8 + res.elapsed_ms * 0.2)
+                        .or_insert(res.elapsed_ms);
+                    self.cache.insert(res.id, f);
+                }
             }
         }
         had
@@ -89,6 +101,11 @@ impl WorkerState {
 
     fn apply_tick_settings(&mut self, req: &TickRequest) {
         self.core.time = req.time;
+        self.core.gpu_looks = req.gpu_looks;
+        self.core.look_sizes.clone_from(&req.look_sizes);
+        if !req.gpu_looks {
+            self.looks.clear();
+        }
         self.applied_epoch = self.applied_epoch.max(req.look_epoch);
         if !Arc::ptr_eq(&self.core.last_light_room, &req.last_light_room) {
             self.core.last_light_room = Arc::clone(&req.last_light_room);
@@ -167,6 +184,7 @@ impl WorkerState {
         }
         ContentSnapshot {
             frames: self.cache.clone(),
+            looks: self.looks.clone(),
             source_ms: self.core.source_ms.clone(),
             opened_kinds: self.core.opened_kinds.clone(),
             cameras: self.core.cameras.clone(),
@@ -192,6 +210,7 @@ impl WorkerState {
                 self.applied_epoch = self.applied_epoch.max(epoch);
                 self.mark_pending_remove(&id);
                 self.cache.remove(&id);
+                self.looks.remove(&id);
                 self.core.cameras.remove(&id);
                 self.core.source_ms.remove(&id);
                 self.core.post_memo.remove(&id);
@@ -210,6 +229,7 @@ impl WorkerState {
                 self.mark_pending_remove(&id);
                 self.core.sources.remove(&id);
                 self.cache.remove(&id);
+                self.looks.remove(&id);
                 self.core.cameras.remove(&id);
                 self.core.opened_kinds.remove(&id);
                 self.core.source_ms.remove(&id);
@@ -272,6 +292,8 @@ impl WorkerState {
                 let errs = self
                     .core
                     .reload_diff(&project, &base_dir, &cameras, &mut self.cache);
+                self.looks
+                    .retain(|id, _| self.core.opened_kinds.contains_key(id));
                 if !errs.is_empty() {
                     lock_unpoison(&shared.errors).extend(errs);
                 }
@@ -297,11 +319,13 @@ impl WorkerState {
                 self.wait_for_in_flight(shared, single.as_ref().or(req.shown.as_ref()));
                 self.apply_tick_settings(&req);
                 if let Some(id) = only {
-                    self.core.poll_one(&id, &mut self.cache);
+                    self.core
+                        .poll_one_with_looks(&id, &mut self.cache, &mut self.looks);
                 } else {
-                    self.core.poll_shown(&mut self.cache, |id| {
-                        req.shown.as_ref().is_none_or(|s| s.contains(id))
-                    });
+                    self.core
+                        .poll_shown_with_looks(&mut self.cache, &mut self.looks, |id| {
+                            req.shown.as_ref().is_none_or(|s| s.contains(id))
+                        });
                 }
                 let snap = self.snapshot();
                 *lock_unpoison(&shared.latest) = Some(self.snapshot());
@@ -359,7 +383,10 @@ impl WorkerState {
                 self.core.source_ms.remove(&id);
                 continue;
             }
-            if src.rests() && self.cache.contains_key(&id) && !shown_flag {
+            if src.rests()
+                && (self.cache.contains_key(&id) || self.looks.contains_key(&id))
+                && !shown_flag
+            {
                 src.rest(self.core.time);
                 self.core.source_ms.remove(&id);
                 continue;
@@ -374,6 +401,12 @@ impl WorkerState {
                 pending_seek: None,
                 meta: SourceMeta::of(&**src),
             };
+            let look_size = self.core.gpu_looks.then(|| {
+                self.core.look_sizes.get(&id).copied().unwrap_or((
+                    crate::generator::GENERATOR_SIZE,
+                    crate::generator::GENERATOR_SIZE,
+                ))
+            });
             if let Some(src) = self.core.sources.remove(&id) {
                 self.in_flight.insert(job_id, meta);
                 let memo = self.core.post_memo.remove(&id).flatten();
@@ -384,7 +417,7 @@ impl WorkerState {
                     .or(self.core.style_pack.as_ref())
                     .copied();
                 let kind = self.core.opened_kinds.get(&id).cloned();
-                let item = (job_id, id, src, memo, pack, kind);
+                let item = (job_id, id, src, memo, pack, kind, look_size);
                 if is_media_kind(item.5.as_ref()) {
                     media_jobs.push(item);
                 } else {
@@ -466,6 +499,7 @@ type PendingJob = (
     Option<ambient_post::PostMemo>,
     Option<lumap_core::style_pack::PackStyle>,
     Option<SourceKind>,
+    Option<(u32, u32)>,
 );
 
 fn enqueue_jobs(
@@ -480,20 +514,25 @@ fn enqueue_jobs(
         return;
     }
     let mut q = lock_unpoison(queue);
-    for (job_id, id, mut src, mut memo, pack, kind) in jobs {
+    for (job_id, id, mut src, mut memo, pack, kind, look_size) in jobs {
         let shared_w = Arc::clone(shared);
         q.jobs.push_back(Box::new(move || {
             let started = Instant::now();
-            let frame = src.frame(time).map(|f| {
-                ambient_post::post_process(
-                    kind.as_ref(),
-                    f,
-                    pack.as_ref(),
-                    room_light,
-                    time,
-                    &mut memo,
-                )
-            });
+            let look = look_size.and_then(|(w, h)| src.look_picture(time, w, h));
+            let frame = if look.is_some() {
+                None
+            } else {
+                src.frame(time).map(|f| {
+                    ambient_post::post_process(
+                        kind.as_ref(),
+                        f,
+                        pack.as_ref(),
+                        room_light,
+                        time,
+                        &mut memo,
+                    )
+                })
+            };
             let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
             let mut inbox = lock_unpoison(&shared_w.inbox);
             inbox.done_q.push_back(WorkerResult {
@@ -502,6 +541,7 @@ fn enqueue_jobs(
                 src,
                 memo,
                 frame,
+                look,
                 elapsed_ms,
             });
             shared_w.wake.notify_all();

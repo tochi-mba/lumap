@@ -228,8 +228,7 @@ fn error_weighted_carry_downweights_readings_flagged_as_likely_wrong() {
         "expected wrong-probability down-weighting closer to truth: \
          by_errors={error_err:.4} px vs by_bands={band_err:.4} px"
     );
-    let (corr_99, layer_99, truth_99) =
-        synthetic([1.6, -1.2], [0.2, 0.2], 0.99, KIND_FIT, false);
+    let (corr_99, layer_99, truth_99) = synthetic([1.6, -1.2], [0.2, 0.2], 0.99, KIND_FIT, false);
     let by_errors_99 = carry_with_errors(&outline, &corr_99, Some(&layer_99)).unwrap();
     let error_err_99 = corner_rms(&by_errors_99.points, &outline, &truth_99);
     assert!(

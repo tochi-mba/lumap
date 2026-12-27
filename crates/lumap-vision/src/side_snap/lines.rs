@@ -39,7 +39,7 @@ struct Slopes {
 }
 
 /// The part of the photos round an outline, ready to be read.
-pub(super) struct Patch {
+pub(crate) struct Patch {
     left: usize,
     top: usize,
     w: usize,
@@ -52,7 +52,7 @@ pub(super) struct Patch {
 
 /// One straight edge near a side.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Line {
+pub struct Line {
     /// How far out of the outline it runs at the side's first end, in pixels.
     pub a: f64,
     /// And at its other end.
@@ -65,19 +65,19 @@ pub(super) struct Line {
 
 impl Line {
     /// How far off the side it is at the end where it is further.
-    pub(super) fn furthest(&self) -> f64 {
+    pub fn furthest(&self) -> f64 {
         self.a.abs().max(self.b.abs())
     }
 
     /// Whether the two run apart by more than `px` somewhere on the side.
-    pub(super) fn apart(&self, other: &Self, px: f64) -> bool {
+    pub fn apart(&self, other: &Self, px: f64) -> bool {
         (self.a - other.a).abs().max((self.b - other.b).abs()) > px
     }
 }
 
 /// What the photo shows along one side.
 #[derive(Debug, Default)]
-pub(super) struct Beside {
+pub(crate) struct Beside {
     pub lines: Vec<Line>,
     /// The share of the side inside the camera's picture.
     pub inside: f64,
@@ -86,10 +86,13 @@ pub(super) struct Beside {
 }
 
 /// A side of the outline: its two ends and the way out of the outline, at unit length.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Side {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Side {
+    /// First end of the side in undistorted camera pixels.
     pub a: Vec2,
+    /// Second end of the side in undistorted camera pixels.
     pub b: Vec2,
+    /// Unit vector pointing outward from the outline.
     pub out: Vec2,
 }
 
@@ -162,7 +165,7 @@ impl Patch {
     /// The photos round `outline` (camera pixels), as far as `reach` pixels off it. `None`
     /// when none of it is in the picture. `black` helps where the white photo is burnt out; it
     /// is left out when it is not the same size.
-    pub(super) fn new(white: &Gray, black: &Gray, outline: &[Vec2], reach: f64) -> Option<Self> {
+    pub(crate) fn new(white: &Gray, black: &Gray, outline: &[Vec2], reach: f64) -> Option<Self> {
         if !white.is_consistent() || white.width < 8 || white.height < 8 {
             return None;
         }
@@ -237,7 +240,7 @@ impl Patch {
 
     /// The straight edges within `reach` pixels of `side`. `bend` takes a straightened camera
     /// point to where the lens shows it in the photo.
-    pub(super) fn beside(&self, side: Side, reach: f64, bend: &dyn Fn(Vec2) -> Vec2) -> Beside {
+    pub(crate) fn beside(&self, side: Side, reach: f64, bend: &dyn Fn(Vec2) -> Vec2) -> Beside {
         let len = side.a.distance(side.b);
         if !len.is_finite() || len < 8.0 || !reach.is_finite() {
             return Beside::default();

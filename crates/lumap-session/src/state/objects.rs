@@ -958,7 +958,15 @@ mod delete_shown_tests {
             },
         )
         .unwrap();
-        let holes = |e: &Editor| e.project.surface("wall").unwrap().masks.iter().filter(|m| m.subtract).count();
+        let holes = |e: &Editor| {
+            e.project
+                .surface("wall")
+                .unwrap()
+                .masks
+                .iter()
+                .filter(|m| m.subtract)
+                .count()
+        };
         assert_eq!(holes(&ed), 2);
 
         // Single delete fills the wall back in and Undo restores both.

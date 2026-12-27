@@ -16,6 +16,8 @@ mod ffmpeg_transport;
 mod http_proxy;
 #[path = "netcam_http.rs"]
 mod http_transport;
+#[path = "netcam_https_proxy.rs"]
+mod https_proxy;
 #[path = "netcam_kinds.rs"]
 mod kinds;
 
@@ -418,7 +420,7 @@ pub struct NetCamStream {
     /// Its ffmpeg, until the stream ends it.
     pub(super) child: Mutex<Option<Box<dyn Ending>>>,
     pub(super) socket: Option<Arc<Mutex<Option<TcpStream>>>>,
-    _proxy: Option<http_proxy::HttpAuthProxy>,
+    _proxy: Option<ffmpeg_transport::AuthProxy>,
     pub(super) metadata: Arc<MetadataEntry>,
 }
 

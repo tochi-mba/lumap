@@ -452,7 +452,7 @@ fn hidden_direction_and_zero_width_marks_are_refused_in_every_text_key() {
     let repo = Repo::new("bidi-valid-scripts");
     let valid = lanterns()
         .replace("Paper <lanterns>", "فوانيس ورقية")
-        .replace("lumap", "פנסי נייר")
+        .replace("made_by = \"lumap\"", "made_by = \"פנסי נייר\"")
         .replace(
             "Paper lanterns rise slowly. They like the light.",
             "कागज\u{200C}लालटेन धीरे उठते हैं \u{200D}👨\u{200D}👩\u{200D}👧",

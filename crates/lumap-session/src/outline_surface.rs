@@ -55,6 +55,22 @@ impl Guard<'_> {
 /// in by `by` pixels, and which sides those were. A side is on a step when most of it, seen by
 /// the camera, is.
 pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
+    guard_with_joins(scan, px, by, &[], false)
+}
+
+/// Like [`guard`], but honors optional join-derived step ownership metadata when provided.
+///
+/// When a side matches a [`lumap_vision::depth::JoinStep`] edge and `is_nearer` agrees with the
+/// face standing nearer the projector, that side is kept exact (never pulled in). Otherwise a
+/// far-side step edge or any unmatched step edge falls back to pulling in by `by` pixels.
+#[must_use]
+pub fn guard_with_joins(
+    scan: &ScanData,
+    px: &[Vec2],
+    by: f64,
+    joins: &[lumap_vision::depth::JoinStep],
+    is_nearer: bool,
+) -> (Vec<Vec2>, Vec<usize>) {
     let n = px.len();
     if n < 3 || by <= 0.0 {
         return (px.to_vec(), Vec::new());
@@ -66,7 +82,20 @@ pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
             let seen: Vec<Vec2> = (0..=parts)
                 .filter_map(|k| scan.map.sample(a + (b - a) * (k as f64 / parts as f64)))
                 .collect();
-            seen.len() * 2 > parts && scan.steps.along(&seen) >= 0.5
+            if seen.len() * 2 <= parts {
+                return false;
+            }
+            if let (Some(&first), Some(&last)) = (seen.first(), seen.last()) {
+                if let Some(nearer_is_a) = lumap_vision::depth::step_owner_for_segment(
+                    joins,
+                    first,
+                    last,
+                    f64::from(lumap_vision::depth::SPACING),
+                ) {
+                    return nearer_is_a != is_nearer;
+                }
+            }
+            scan.steps.along(&seen) >= 0.5
         })
         .collect();
     let mut sides = vec![0.0; n];
@@ -74,6 +103,32 @@ pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
         sides[*i] = by;
     }
     (lumap_core::inset::inset(px, &sides), on_step)
+}
+
+/// Normalises a quad's corner winding to clockwise in Y-down screen coordinates and rotates the
+/// corners so the top-most edge becomes `corners[0] -> corners[1]`.
+///
+/// This keeps upright text and labels from turning 90 degrees sideways on tall or narrow faces.
+#[must_use]
+pub(crate) fn normalize_top_edge(mut corners: [Vec2; 4]) -> [Vec2; 4] {
+    let area2: f64 = (0..4).map(|i| corners[i].cross(corners[(i + 1) % 4])).sum();
+    if area2 < 0.0 {
+        corners.swap(1, 3);
+    }
+    let best = (0..4)
+        .min_by(|&a, &b| {
+            let mid_y = |i: usize| f64::midpoint(corners[i].y, corners[(i + 1) % 4].y);
+            mid_y(a)
+                .total_cmp(&mid_y(b))
+                .then_with(|| corners[a].x.total_cmp(&corners[b].x))
+        })
+        .unwrap_or(0);
+    [
+        corners[best],
+        corners[(best + 1) % 4],
+        corners[(best + 2) % 4],
+        corners[(best + 3) % 4],
+    ]
 }
 
 /// A found area's name as a surface id: `"Tall panel, left 2"` gives `tall-panel-left-2`.
@@ -547,5 +602,52 @@ mod tests {
         let mut curved = parent.clone();
         curved.warp = WarpKind::Bezier(lumap_core::warp::BezierMesh::flat(2, 2).unwrap());
         assert!(cutout_in_surface(&curved, &child).is_none());
+    }
+
+    #[test]
+    fn guard_with_joins_keeps_nearer_side_and_pulls_in_far_side() {
+        let mut scan = crate::scan::leaning_scan("p");
+        let (cols, rows) = (160usize.div_ceil(6), 90usize.div_ceil(6));
+        scan.steps = lumap_vision::depth::Steps {
+            spacing: 6,
+            size: (cols, rows),
+            jump: (0..rows)
+                .flat_map(|_| (0..cols).map(|x| Some(if x * 6 > 100 { 20.0 } else { 0.0 })))
+                .collect(),
+        };
+        let rect = [
+            Vec2::new(100.0, 40.0),
+            Vec2::new(224.0, 40.0),
+            Vec2::new(224.0, 140.0),
+            Vec2::new(100.0, 140.0),
+        ];
+        let p0 = scan.map.sample(rect[1]).unwrap();
+        let p1 = scan.map.sample(rect[2]).unwrap();
+        let joins = [lumap_vision::depth::JoinStep {
+            p0,
+            p1,
+            nearer_is_a: true,
+            uncertainty_px: 0.5,
+        }];
+        let (near_pts, near_sides) = guard_with_joins(&scan, &rect, GUARD, &joins, true);
+        assert!(near_sides.is_empty(), "{near_sides:?}");
+        assert_eq!(near_pts, rect);
+
+        let (far_pts, far_sides) = guard_with_joins(&scan, &rect, GUARD, &joins, false);
+        assert_eq!(far_sides, [1], "{far_sides:?}");
+        assert!((far_pts[1].x - 220.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn normalize_top_edge_keeps_tall_narrow_quad_upright() {
+        let tl = Vec2::new(0.40, 0.10);
+        let tr = Vec2::new(0.55, 0.10);
+        let br = Vec2::new(0.55, 0.90);
+        let bl = Vec2::new(0.40, 0.90);
+
+        // Rotated 90 degrees (starts at TR) -> rotated back to [TL, TR, BR, BL].
+        assert_eq!(normalize_top_edge([tr, br, bl, tl]), [tl, tr, br, bl]);
+        // Counter-clockwise winding (starts at TL, goes down first) -> flipped clockwise.
+        assert_eq!(normalize_top_edge([tl, bl, br, tr]), [tl, tr, br, bl]);
     }
 }

@@ -127,9 +127,7 @@ pub fn night_vision_selector(
             NightVisionMode::Off => {
                 lumap_sources::camera_hub::health::set_ir_night_vision(&key, false)
             }
-            NightVisionMode::Auto => {
-                lumap_sources::camera_hub::health::clear_ir_night_vision(&key)
-            }
+            NightVisionMode::Auto => lumap_sources::camera_hub::health::clear_ir_night_vision(&key),
         }
         editor.edit(move |p| {
             if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {

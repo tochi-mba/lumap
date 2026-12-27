@@ -1,0 +1,884 @@
+//! **Slime Roads**: thousands of tiny agents leave glowing trails and follow each other's,
+//! settling into a living network of shortest paths that link the room's objects and corners.
+//!
+//! Runs deterministically on a ~160-wide simulation grid with pre-allocated agent and trail
+//! buffers (zero runtime allocations after construction and zero reuse of any other room
+//! effect's drawing). Starts as faint sparks at the seed, fades in and out over two seconds,
+//! keeps peak light under two thirds of full light (one third on pale walls), avoids people
+//! and keep-dark clutter, fades to exact black before the border of the light, and caps beat
+//! pulses and per-block brightness rises strictly within 3 Hz.
+
+use super::nature::Drive;
+use crate::image::Rgba;
+use crate::room_fields::RoomFields;
+
+/// Target simulation grid width for trail diffusion and agent motion.
+const SIM_WIDTH: usize = 160;
+/// Fixed agent pool size (zero allocations during `render`).
+const MAX_AGENTS: usize = 2048;
+/// Maximum number of food nodes pulled from scan anchors.
+const MAX_FOOD: usize = 16;
+/// Smooth fade-in and fade-out duration in real seconds.
+const FADE_SECS: f32 = 2.0;
+/// Minimum real-second spacing between beat pulses (strictly under 3 Hz).
+const MIN_PULSE_GAP_SECS: f32 = 0.45;
+/// Slow cycle duration after which roads gently forget and re-route.
+const REDRAW_SECS: f32 = 180.0;
+/// Coarse block grid for the real-time brightness-rise limiter.
+const BLOCK_COLS: usize = 8;
+const BLOCK_ROWS: usize = 6;
+/// Maximum allowed block mean luminance rise per real second.
+const MAX_RISE_PER_SEC: f32 = 0.25;
+/// Peak channel cap on dark/mid walls (two thirds of full light).
+pub const MAX_PEAK_DARK: f32 = 2.0 / 3.0;
+/// Peak channel cap on pale walls (one third of full light).
+pub const MAX_PEAK_PALE: f32 = 1.0 / 3.0;
+/// Mean wall albedo luminance above which the wall counts as pale.
+const PALE_WALL_LUMA: f32 = 0.62;
+
+/// User-adjustable settings for [`SlimeRoads`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SlimeLook {
+    /// Share of agents active, `0..=1`.
+    pub density: f32,
+    /// How fast the trails are forgotten, `0..=1`.
+    pub forget: f32,
+    /// Trail colour as straight RGB, each channel `0..=1`.
+    pub colour: [f32; 3],
+}
+
+impl Default for SlimeLook {
+    fn default() -> Self {
+        Self {
+            density: 0.70,
+            forget: 0.35,
+            colour: [0.95, 0.78, 0.34],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Agent {
+    x: f32,
+    y: f32,
+    angle: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Self(seed ^ 0xa076_1d64_78bd_642f)
+    }
+
+    fn next_u32(&mut self) -> u32 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        (z ^ (z >> 31)) as u32
+    }
+
+    fn f32(&mut self) -> f32 {
+        (self.next_u32() >> 8) as f32 / 16_777_216.0
+    }
+}
+
+#[derive(Debug, Clone)]
+struct BlockCap {
+    prev: [f32; BLOCK_COLS * BLOCK_ROWS],
+    cur: [f32; BLOCK_COLS * BLOCK_ROWS],
+    counts: [u32; BLOCK_COLS * BLOCK_ROWS],
+    scales: [f32; BLOCK_COLS * BLOCK_ROWS],
+}
+
+impl BlockCap {
+    fn new() -> Self {
+        Self {
+            prev: [0.0; BLOCK_COLS * BLOCK_ROWS],
+            cur: [0.0; BLOCK_COLS * BLOCK_ROWS],
+            counts: [0; BLOCK_COLS * BLOCK_ROWS],
+            scales: [1.0; BLOCK_COLS * BLOCK_ROWS],
+        }
+    }
+
+    fn reset(&mut self) {
+        self.prev = [0.0; BLOCK_COLS * BLOCK_ROWS];
+    }
+
+    fn apply(&mut self, buf: &mut [f32], w: usize, h: usize, cap: f32, real_dt: f32) {
+        if w == 0 || h == 0 || buf.is_empty() {
+            return;
+        }
+        let max_step = MAX_RISE_PER_SEC * real_dt.clamp(0.0, 0.25);
+        self.cur = [0.0; BLOCK_COLS * BLOCK_ROWS];
+        self.counts = [0; BLOCK_COLS * BLOCK_ROWS];
+        for (i, v) in buf.iter_mut().enumerate() {
+            *v = v.clamp(0.0, cap);
+            let cell = block_cell(i, w, h);
+            self.cur[cell] += *v;
+            self.counts[cell] += 1;
+        }
+        for c in 0..(BLOCK_COLS * BLOCK_ROWS) {
+            if self.counts[c] == 0 {
+                self.scales[c] = 1.0;
+                continue;
+            }
+            let mean = self.cur[c] / self.counts[c] as f32;
+            let allowed = self.prev[c] + max_step;
+            let s = if mean > allowed && mean > 1e-6 {
+                (allowed / mean).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            self.scales[c] = s;
+            self.prev[c] = mean * s;
+        }
+        for (i, v) in buf.iter_mut().enumerate() {
+            *v *= self.scales[block_cell(i, w, h)];
+        }
+    }
+}
+
+fn block_cell(idx: usize, w: usize, h: usize) -> usize {
+    let row = (idx / w * BLOCK_ROWS / h).min(BLOCK_ROWS - 1);
+    let col = (idx % w * BLOCK_COLS / w).min(BLOCK_COLS - 1);
+    row * BLOCK_COLS + col
+}
+
+/// Pure-Rust generative Slime Roads simulation on a ~160-wide grid.
+#[derive(Debug, Clone)]
+pub struct SlimeRoads {
+    out_w: u32,
+    out_h: u32,
+    gw: usize,
+    gh: usize,
+    seed: u64,
+    rng: Rng,
+    time: f32,
+    active: bool,
+    fade: f32,
+    pulse: f32,
+    pulse_cooldown: f32,
+    last_hit: f32,
+    wall_luma: f32,
+    food: Vec<[f32; 2]>,
+    trail: Vec<f32>,
+    next_trail: Vec<f32>,
+    limited: Vec<f32>,
+    agents: Vec<Agent>,
+    cap: BlockCap,
+}
+
+impl SlimeRoads {
+    /// Creates a new simulation sized for `fields` with deterministic `seed`.
+    #[must_use]
+    pub fn new(fields: &RoomFields, seed: u64) -> Self {
+        let (out_w, out_h) = (fields.width, fields.height);
+        let gw = if out_w == 0 {
+            0
+        } else {
+            (out_w as usize).min(SIM_WIDTH)
+        };
+        let gh = if out_w == 0 || out_h == 0 {
+            0
+        } else {
+            ((gw as f32 * out_h as f32 / out_w as f32).round() as usize).clamp(1, SIM_WIDTH)
+        };
+        let n = gw * gh;
+        let mut rng = Rng::new(seed);
+        let food = seed_food(fields, gw, gh, &mut rng);
+        let mut agents = Vec::with_capacity(MAX_AGENTS);
+        for i in 0..MAX_AGENTS {
+            let spawn = if food.is_empty() {
+                [gw as f32 * 0.5, gh as f32 * 0.5]
+            } else {
+                food[i % food.len()]
+            };
+            let spread = rng.f32() * 2.5;
+            let theta = rng.f32() * std::f32::consts::TAU;
+            agents.push(Agent {
+                x: (spawn[0] + theta.cos() * spread).clamp(1.0, (gw.saturating_sub(2)) as f32),
+                y: (spawn[1] + theta.sin() * spread).clamp(1.0, (gh.saturating_sub(2)) as f32),
+                angle: rng.f32() * std::f32::consts::TAU,
+            });
+        }
+        Self {
+            out_w,
+            out_h,
+            gw,
+            gh,
+            seed,
+            rng,
+            time: 0.0,
+            active: true,
+            fade: 0.0,
+            pulse: 0.0,
+            pulse_cooldown: 0.0,
+            last_hit: 0.0,
+            wall_luma: mean_luma(fields),
+            food,
+            trail: vec![0.0; n],
+            next_trail: vec![0.0; n],
+            limited: vec![0.0; n],
+            agents,
+            cap: BlockCap::new(),
+        }
+    }
+
+    /// Simulation grid dimensions `(width, height)`.
+    #[must_use]
+    pub fn grid_size(&self) -> (usize, usize) {
+        (self.gw, self.gh)
+    }
+
+    /// Current deterministic seed.
+    #[must_use]
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    /// Food node positions in simulation grid coordinates.
+    #[must_use]
+    pub fn food_nodes(&self) -> &[[f32; 2]] {
+        &self.food
+    }
+
+    /// Resets the simulation to a fresh pattern seed.
+    pub fn reset_seed(&mut self, fields: &RoomFields, seed: u64) {
+        *self = Self::new(fields, seed);
+    }
+
+    /// Turns the effect on or off, easing over two real seconds.
+    pub fn set_active(&mut self, active: bool) {
+        self.active = active;
+    }
+
+    /// Immediately clears all light and trails (used for blackout).
+    pub fn cut_black(&mut self) {
+        self.fade = 0.0;
+        self.pulse = 0.0;
+        self.trail.fill(0.0);
+        self.next_trail.fill(0.0);
+        self.limited.fill(0.0);
+        self.cap.reset();
+    }
+
+    /// Renders with default [`SlimeLook`].
+    pub fn render_default(&mut self, out: &mut Rgba, drive: &Drive<'_>, dt: f32) {
+        self.render(out, drive, &SlimeLook::default(), dt);
+    }
+
+    /// Advances agents, diffuses trails, and draws straight RGBA pixels into `out`.
+    pub fn render(&mut self, out: &mut Rgba, drive: &Drive<'_>, look: &SlimeLook, dt: f32) {
+        let (w, h) = (drive.fields.width, drive.fields.height);
+        if w != self.out_w || h != self.out_h {
+            *self = Self::new(drive.fields, self.seed);
+        }
+        if self.gw < 3 || self.gh < 3 {
+            out.width = w;
+            out.height = h;
+            let len = (w as usize) * (h as usize) * 4;
+            out.data.clear();
+            out.data.resize(len, 0);
+            return;
+        }
+        let step = sanitize_dt(dt);
+        let real_dt = drive.real_dt.map_or(step, sanitize_dt);
+        self.time += step;
+        self.update_fade_and_pulse(drive, real_dt);
+        self.deposit_food_scent(drive, step);
+        self.step_agents(drive, look, step);
+        self.diffuse_and_decay(look, step);
+
+        let cap = if self.wall_luma >= PALE_WALL_LUMA {
+            MAX_PEAK_PALE
+        } else {
+            MAX_PEAK_DARK
+        };
+        let gain = (0.35 + 0.65 * drive.strength()) * (1.0 + self.pulse) * self.fade;
+        self.limited.copy_from_slice(&self.trail);
+        for v in &mut self.limited {
+            *v *= gain;
+        }
+        self.cap
+            .apply(&mut self.limited, self.gw, self.gh, cap, real_dt);
+        upsample_rgba(out, (w, h), (self.gw, self.gh), &self.limited, look, drive);
+    }
+
+    fn update_fade_and_pulse(&mut self, drive: &Drive<'_>, real_dt: f32) {
+        let delta = real_dt / FADE_SECS;
+        self.fade = if self.active {
+            (self.fade + delta).min(1.0)
+        } else {
+            (self.fade - delta).max(0.0)
+        };
+        self.pulse_cooldown = (self.pulse_cooldown - real_dt).max(0.0);
+        let hit = drive.hit();
+        if hit > 0.65 && self.last_hit <= 0.65 && self.pulse_cooldown <= 0.0 {
+            self.pulse = 0.40;
+            self.pulse_cooldown = MIN_PULSE_GAP_SECS;
+        }
+        self.last_hit = hit;
+        self.pulse = (self.pulse - real_dt * 0.90).max(0.0);
+    }
+
+    fn deposit_food_scent(&mut self, drive: &Drive<'_>, dt: f32) {
+        let amount = (0.85 * dt).min(0.25);
+        for &[fx, fy] in &self.food {
+            let cx = (fx.round() as isize).clamp(1, (self.gw.saturating_sub(2)) as isize);
+            let cy = (fy.round() as isize).clamp(1, (self.gh.saturating_sub(2)) as isize);
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    let gx = (cx + dx).clamp(1, (self.gw.saturating_sub(2)) as isize) as usize;
+                    let gy = (cy + dy).clamp(1, (self.gh.saturating_sub(2)) as isize) as usize;
+                    if is_blocked(gx, gy, self.gw, self.gh, drive) {
+                        continue;
+                    }
+                    let falloff = if dx == 0 && dy == 0 { 1.0 } else { 0.45 };
+                    let idx = gy * self.gw + gx;
+                    self.trail[idx] = (self.trail[idx] + amount * falloff).min(1.0);
+                }
+            }
+        }
+    }
+
+    fn step_agents(&mut self, drive: &Drive<'_>, look: &SlimeLook, dt: f32) {
+        let active_n = ((128.0 + (MAX_AGENTS - 128) as f32 * look.density.clamp(0.0, 1.0))
+            as usize)
+            .clamp(1, MAX_AGENTS);
+        let speed = 36.0;
+        let sensor_dist = 5.5;
+        let sensor_angle = 0.48;
+        let turn_rate = 3.2 * dt;
+        let gw_f = (self.gw.saturating_sub(2)).max(1) as f32;
+        let gh_f = (self.gh.saturating_sub(2)).max(1) as f32;
+        let deposit = (1.6 * dt).min(0.24);
+        let food_len = self.food.len();
+
+        for (i, a) in self.agents.iter_mut().take(active_n).enumerate() {
+            let s_l = sample_trail(
+                &self.trail,
+                self.gw,
+                self.gh,
+                a.x,
+                a.y,
+                a.angle - sensor_angle,
+                sensor_dist,
+            );
+            let s_c = sample_trail(
+                &self.trail,
+                self.gw,
+                self.gh,
+                a.x,
+                a.y,
+                a.angle,
+                sensor_dist,
+            );
+            let s_r = sample_trail(
+                &self.trail,
+                self.gw,
+                self.gh,
+                a.x,
+                a.y,
+                a.angle + sensor_angle,
+                sensor_dist,
+            );
+
+            if s_c >= s_l && s_c >= s_r {
+                a.angle += (self.rng.f32() - 0.5) * 0.25 * turn_rate;
+            } else if s_l > s_r {
+                a.angle -= turn_rate;
+            } else if s_r > s_l {
+                a.angle += turn_rate;
+            } else {
+                a.angle += (self.rng.f32() - 0.5) * 2.0 * turn_rate;
+            }
+            // Gently pull agents along the room graph toward their next anchor node.
+            if food_len >= 2 {
+                let target = self.food[(i + (self.time * 0.08) as usize) % food_len];
+                let desired = (target[1] - a.y).atan2(target[0] - a.x);
+                let diff = wrap_angle(desired - a.angle);
+                a.angle += diff * (0.9 * dt).min(0.25);
+            }
+
+            let nx = a.x + a.angle.cos() * speed * dt;
+            let ny = a.y + a.angle.sin() * speed * dt;
+            let ix = nx.clamp(1.0, gw_f) as usize;
+            let iy = ny.clamp(1.0, gh_f) as usize;
+            if nx < 1.0
+                || nx > gw_f
+                || ny < 1.0
+                || ny > gh_f
+                || is_blocked(ix, iy, self.gw, self.gh, drive)
+            {
+                a.angle =
+                    wrap_angle(a.angle + std::f32::consts::PI * (0.55 + 0.9 * self.rng.f32()));
+                continue;
+            }
+            a.x = nx;
+            a.y = ny;
+            let idx = iy * self.gw + ix;
+            self.trail[idx] = (self.trail[idx] + deposit).min(1.0);
+        }
+    }
+
+    fn diffuse_and_decay(&mut self, look: &SlimeLook, dt: f32) {
+        let cycle_boost = if (self.time % REDRAW_SECS) > REDRAW_SECS - 12.0 {
+            0.35
+        } else {
+            0.0
+        };
+        let forget = (look.forget.clamp(0.0, 1.0) + cycle_boost).clamp(0.0, 1.0);
+        let decay = (1.0 - dt * (0.18 + 0.95 * forget)).clamp(0.70, 0.995);
+        let (gw, gh) = (self.gw, self.gh);
+        for y in 0..gh {
+            for x in 0..gw {
+                if x == 0 || y == 0 || x + 1 == gw || y + 1 == gh {
+                    self.next_trail[y * gw + x] = 0.0;
+                    continue;
+                }
+                let mut sum = 0.0;
+                for dy in -1isize..=1 {
+                    for dx in -1isize..=1 {
+                        let sx = (x as isize + dx) as usize;
+                        let sy = (y as isize + dy) as usize;
+                        sum += self.trail[sy * gw + sx];
+                    }
+                }
+                let center = self.trail[y * gw + x];
+                let blurred = sum / 9.0;
+                self.next_trail[y * gw + x] = (center * 0.45 + blurred * 0.55) * decay;
+            }
+        }
+        std::mem::swap(&mut self.trail, &mut self.next_trail);
+    }
+}
+
+fn seed_food(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng) -> Vec<[f32; 2]> {
+    let mut nodes: Vec<[f32; 2]> = Vec::with_capacity(MAX_FOOD);
+    if gw < 4 || gh < 4 || fields.width == 0 || fields.height == 0 {
+        return nodes;
+    }
+    let sx = gw as f32 / fields.width as f32;
+    let sy = gh as f32 / fields.height as f32;
+    let push_unique = |nodes: &mut Vec<[f32; 2]>, px: f32, py: f32| {
+        if nodes.len() >= MAX_FOOD || !px.is_finite() || !py.is_finite() {
+            return;
+        }
+        let gx = px * sx;
+        let gy = py * sy;
+        if gx < 2.0 || gx > (gw - 3) as f32 || gy < 2.0 || gy > (gh - 3) as f32 {
+            return;
+        }
+        let clutter = fields.clutter_keep.sample(px, py);
+        if clutter < 0.25 {
+            return;
+        }
+        if nodes.iter().any(|n| (n[0] - gx).hypot(n[1] - gy) < 8.0) {
+            return;
+        }
+        nodes.push([gx, gy]);
+    };
+
+    for peak in &fields.anchors.peaks {
+        push_unique(&mut nodes, peak.at[0], peak.at[1]);
+    }
+    for corner in &fields.anchors.corners {
+        push_unique(&mut nodes, corner.at[0], corner.at[1]);
+    }
+    for rail in &fields.anchors.ledges {
+        let m = rail.at(0.5);
+        push_unique(&mut nodes, m[0], m[1]);
+    }
+    for rail in &fields.anchors.lips {
+        let m = rail.at(0.5);
+        push_unique(&mut nodes, m[0], m[1]);
+    }
+    // Calm fallback when the scan has no detected anchors.
+    if nodes.len() < 2 {
+        let anchors = [[0.24, 0.30], [0.76, 0.30], [0.24, 0.70], [0.76, 0.70]];
+        for [ax, ay] in anchors {
+            let jx = (rng.f32() - 0.5) * 0.08;
+            let jy = (rng.f32() - 0.5) * 0.08;
+            push_unique(
+                &mut nodes,
+                (ax + jx) * fields.width as f32,
+                (ay + jy) * fields.height as f32,
+            );
+        }
+    }
+    nodes
+}
+
+fn sample_trail(trail: &[f32], gw: usize, gh: usize, x: f32, y: f32, angle: f32, dist: f32) -> f32 {
+    let sx = (x + angle.cos() * dist).round() as isize;
+    let sy = (y + angle.sin() * dist).round() as isize;
+    if sx < 1
+        || sy < 1
+        || sx >= (gw.saturating_sub(1)) as isize
+        || sy >= (gh.saturating_sub(1)) as isize
+    {
+        return -1.0;
+    }
+    trail[sy as usize * gw + sx as usize]
+}
+
+fn is_blocked(gx: usize, gy: usize, gw: usize, gh: usize, drive: &Drive<'_>) -> bool {
+    let (w, h) = (drive.fields.width, drive.fields.height);
+    if w == 0 || h == 0 || gw == 0 || gh == 0 {
+        return true;
+    }
+    let px = ((gx * w as usize / gw) as u32).min(w - 1);
+    let py = ((gy * h as usize / gh) as u32).min(h - 1);
+    let idx = py as usize * w as usize + px as usize;
+    if drive.people.width == w
+        && drive.people.height == h
+        && drive.people.is_consistent()
+        && drive.people.get(px, py) > 0
+    {
+        return true;
+    }
+    drive.respect_clutter
+        && drive.fields.clutter_keep.width == w
+        && drive.fields.clutter_keep.height == h
+        && drive
+            .fields
+            .clutter_keep
+            .data
+            .get(idx)
+            .copied()
+            .unwrap_or(1.0)
+            < 0.25
+}
+
+fn wrap_angle(mut a: f32) -> f32 {
+    while a > std::f32::consts::PI {
+        a -= std::f32::consts::TAU;
+    }
+    while a < -std::f32::consts::PI {
+        a += std::f32::consts::TAU;
+    }
+    a
+}
+
+fn sanitize_dt(dt: f32) -> f32 {
+    if dt.is_finite() {
+        dt.clamp(0.0, 0.25)
+    } else {
+        0.0
+    }
+}
+
+fn mean_luma(fields: &RoomFields) -> f32 {
+    if fields.albedo_luma.data.is_empty() {
+        return 0.4;
+    }
+    let sum: f64 = fields
+        .albedo_luma
+        .data
+        .iter()
+        .map(|&v| if v.is_finite() { f64::from(v) } else { 0.0 })
+        .sum();
+    (sum / fields.albedo_luma.data.len() as f64) as f32
+}
+
+fn upsample_rgba(
+    out: &mut Rgba,
+    (w, h): (u32, u32),
+    (gw, gh): (usize, usize),
+    trail: &[f32],
+    look: &SlimeLook,
+    drive: &Drive<'_>,
+) {
+    out.width = w;
+    out.height = h;
+    let len = (w as usize) * (h as usize) * 4;
+    if out.data.len() != len {
+        out.data.resize(len, 0);
+    }
+    let cr = if look.colour[0].is_finite() {
+        look.colour[0].clamp(0.0, 1.0)
+    } else {
+        0.95
+    };
+    let cg = if look.colour[1].is_finite() {
+        look.colour[1].clamp(0.0, 1.0)
+    } else {
+        0.78
+    };
+    let cb = if look.colour[2].is_finite() {
+        look.colour[2].clamp(0.0, 1.0)
+    } else {
+        0.34
+    };
+    let people_ok =
+        drive.people.width == w && drive.people.height == h && drive.people.is_consistent();
+    let clutter_ok = drive.respect_clutter
+        && drive.fields.clutter_keep.width == w
+        && drive.fields.clutter_keep.height == h;
+    let (wu, hu) = (w as usize, h as usize);
+    for y in 0..hu {
+        let sy = (y * gh / hu).min(gh - 1);
+        for x in 0..wu {
+            let off = (y * wu + x) * 4;
+            if x == 0 || y == 0 || x + 1 == wu || y + 1 == hu {
+                out.data[off..off + 4].copy_from_slice(&[0, 0, 0, 0]);
+                continue;
+            }
+            let sx = (x * gw / wu).min(gw - 1);
+            let mut val = trail[sy * gw + sx];
+            if clutter_ok {
+                val *= drive.fields.clutter_keep.data[y * wu + x].clamp(0.0, 1.0);
+            }
+            if people_ok && drive.people.data[y * wu + x] > 0 {
+                val = 0.0;
+            }
+            if val <= 0.004 {
+                out.data[off..off + 4].copy_from_slice(&[0, 0, 0, 0]);
+                continue;
+            }
+            let r = (val * cr * 255.0).round().clamp(0.0, 255.0) as u8;
+            let g = (val * cg * 255.0).round().clamp(0.0, 255.0) as u8;
+            let b = (val * cb * 255.0).round().clamp(0.0, 255.0) as u8;
+            out.data[off..off + 4].copy_from_slice(&[r, g, b, 255]);
+        }
+    }
+    drive.fields.reach.fade_rgba(&mut out.data);
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+mod tests {
+    use super::*;
+    use crate::reach::Reach;
+    use crate::room_fields::{Field, Layers};
+
+    const SIZE: (u32, u32) = (160, 90);
+
+    fn fields_with(albedo: u8, obstacles: &[[u32; 4]], clutter: Option<[u32; 4]>) -> RoomFields {
+        let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [albedo, albedo, albedo, 255]);
+        let mut off_wall = Field::new(SIZE.0, SIZE.1);
+        let mut edges = Gray::new(SIZE.0, SIZE.1);
+        for &[x0, y0, x1, y1] in obstacles {
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let i = y as usize * SIZE.0 as usize + x as usize;
+                    off_wall.data[i] = 0.85;
+                    if x == x0 || x + 1 == x1 || y == y0 || y + 1 == y1 {
+                        edges.set(x, y, 255);
+                    }
+                }
+            }
+        }
+        let mut fields = RoomFields::compute(&Layers {
+            size: SIZE,
+            edges: &edges,
+            off_wall: &off_wall,
+            steps: &Gray::new(SIZE.0, SIZE.1),
+            unreached: &Gray::new(SIZE.0, SIZE.1),
+            features: &[],
+            photo: &photo,
+            blur: None,
+            projector_per_px: 1.0,
+            reach: Some(&Reach::whole(SIZE.0, SIZE.1)),
+        });
+        if let Some([x0, y0, x1, y1]) = clutter {
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let i = y as usize * SIZE.0 as usize + x as usize;
+                    fields.clutter_keep.data[i] = 0.0;
+                }
+            }
+        }
+        fields
+    }
+
+    #[test]
+    fn deterministic_for_same_seed_and_time() {
+        let fields = fields_with(90, &[[28, 32, 46, 58], [114, 32, 132, 58]], None);
+        let people = Gray::new(SIZE.0, SIZE.1);
+        let drive = Drive::quiet(&fields, &people, 0.9);
+        let run = |seed: u64| {
+            let mut fx = SlimeRoads::new(&fields, seed);
+            let mut out = Rgba::default();
+            for _ in 0..45 {
+                fx.render_default(&mut out, &drive, 1.0 / 30.0);
+            }
+            out
+        };
+        assert_eq!(run(42), run(42));
+        assert_ne!(run(42), run(43));
+    }
+
+    #[test]
+    fn stays_black_on_borders_clutter_and_people() {
+        let fields = fields_with(90, &[], Some([40, 20, 70, 70]));
+        let people = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
+            if (95..125).contains(&x) && (15..75).contains(&y) {
+                255
+            } else {
+                0
+            }
+        });
+        let drive = Drive::quiet(&fields, &people, 1.0);
+        let mut fx = SlimeRoads::new(&fields, 7);
+        let mut out = Rgba::default();
+        for _ in 0..90 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
+        for y in 20..70 {
+            for x in 40..70 {
+                assert_eq!(out.get(x, y), [0, 0, 0, 0]);
+            }
+        }
+        for y in 15..75 {
+            for x in 95..125 {
+                assert_eq!(out.get(x, y), [0, 0, 0, 0]);
+            }
+        }
+        for x in 0..SIZE.0 {
+            assert_eq!(out.get(x, 0), [0, 0, 0, 0]);
+            assert_eq!(out.get(x, SIZE.1 - 1), [0, 0, 0, 0]);
+        }
+    }
+
+    #[test]
+    fn peak_caps_respect_dark_and_pale_walls() {
+        for (albedo, cap) in [(80u8, MAX_PEAK_DARK), (220u8, MAX_PEAK_PALE)] {
+            let fields = fields_with(albedo, &[], None);
+            let people = Gray::new(SIZE.0, SIZE.1);
+            let drive = Drive::quiet(&fields, &people, 1.0);
+            let mut fx = SlimeRoads::new(&fields, 13);
+            let mut out = Rgba::default();
+            let max_u8 = (cap * 255.0).ceil() as u8 + 1;
+            for _ in 0..120 {
+                fx.render_default(&mut out, &drive, 1.0 / 30.0);
+                for px in out.data.chunks_exact(4) {
+                    assert!(px[0] <= max_u8 && px[1] <= max_u8 && px[2] <= max_u8);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn beat_pulses_stay_within_three_hz_and_block_rise_limit() {
+        let fields = fields_with(90, &[[28, 32, 46, 58], [114, 32, 132, 58]], None);
+        let people = Gray::new(SIZE.0, SIZE.1);
+        let mut fx = SlimeRoads::new(&fields, 19);
+        let mut out = Rgba::default();
+        let mut history = Vec::with_capacity(600);
+        let (wu, hu) = (SIZE.0 as usize, SIZE.1 as usize);
+        for i in 0..600 {
+            let pulse = if i % 3 == 0 { 1.0 } else { 0.0 };
+            let drive = Drive {
+                fields: &fields,
+                people: &people,
+                raw_beat: pulse,
+                beat: pulse,
+                trigger: pulse,
+                audio: 1.0,
+                intensity: 1.0,
+                respect_clutter: true,
+                real_dt: Some(1.0 / 30.0),
+                lamps: Default::default(),
+            };
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+            let mut means = [0.0f32; BLOCK_COLS * BLOCK_ROWS];
+            let mut counts = [0u32; BLOCK_COLS * BLOCK_ROWS];
+            for (idx, px) in out.data.chunks_exact(4).enumerate() {
+                let cell = block_cell(idx, wu, hu);
+                let lum = (0.2126 * f32::from(px[0])
+                    + 0.7152 * f32::from(px[1])
+                    + 0.0722 * f32::from(px[2]))
+                    / 255.0;
+                means[cell] += lum;
+                counts[cell] += 1;
+            }
+            for (m, &cnt) in means.iter_mut().zip(&counts) {
+                if cnt > 0 {
+                    *m /= cnt as f32;
+                }
+            }
+            history.push(means);
+        }
+        for c in 0..(BLOCK_COLS * BLOCK_ROWS) {
+            let mut rises = Vec::new();
+            let mut low = history[0][c];
+            for (i, frame) in history.iter().enumerate() {
+                let v = frame[c];
+                if v < low {
+                    low = v;
+                }
+                if v - low >= 0.10 {
+                    rises.push(i);
+                    low = v;
+                }
+            }
+            let max_per_sec = rises
+                .iter()
+                .map(|&t| rises.iter().filter(|&&u| (t..t + 30).contains(&u)).count())
+                .max()
+                .unwrap_or(0);
+            assert!(max_per_sec <= 2, "block {c}: {max_per_sec} rises/s");
+        }
+    }
+
+    #[test]
+    fn grows_roads_between_two_obstacles() {
+        let fields = fields_with(90, &[[28, 32, 46, 58], [114, 32, 132, 58]], None);
+        let people = Gray::new(SIZE.0, SIZE.1);
+        let drive = Drive::quiet(&fields, &people, 1.0);
+        let mut fx = SlimeRoads::new(&fields, 23);
+        assert!(
+            fx.food_nodes().len() >= 2,
+            "expected anchors on both obstacles"
+        );
+        let mut out = Rgba::default();
+        for _ in 0..180 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
+        let mut lit_corridor = 0usize;
+        for y in 20..70 {
+            for x in 52..108 {
+                let px = out.get(x, y);
+                if px[0] > 0 || px[1] > 0 || px[2] > 0 {
+                    lit_corridor += 1;
+                }
+            }
+        }
+        assert!(
+            lit_corridor >= 20,
+            "expected roads linking obstacles, got {lit_corridor} px"
+        );
+    }
+
+    #[test]
+    fn fades_in_and_out_over_two_seconds_and_cuts_black() {
+        let fields = fields_with(90, &[], None);
+        let people = Gray::new(SIZE.0, SIZE.1);
+        let drive = Drive::quiet(&fields, &people, 1.0);
+        let mut fx = SlimeRoads::new(&fields, 31);
+        let mut out = Rgba::default();
+        fx.render_default(&mut out, &drive, 0.0);
+        assert!(out.data.iter().all(|&b| b == 0));
+        for _ in 0..60 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
+        assert!(out.data.iter().any(|&b| b > 0));
+        fx.set_active(false);
+        for _ in 0..60 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
+        assert!(out.data.iter().all(|&b| b == 0));
+        fx.set_active(true);
+        for _ in 0..60 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
+        assert!(out.data.iter().any(|&b| b > 0));
+        fx.cut_black();
+        fx.render_default(&mut out, &drive, 0.0);
+        assert!(out.data.iter().all(|&b| b == 0));
+    }
+}

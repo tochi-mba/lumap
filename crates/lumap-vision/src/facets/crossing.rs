@@ -134,6 +134,9 @@ pub(super) fn straighten(
             votes -= off;
         }
     }
+    if votes.abs() < 1e-6 {
+        return;
+    }
     for (i, off) in beside {
         if off.abs() > NEAR + 1.0 || (filled[i] != a && filled[i] != b) {
             continue;

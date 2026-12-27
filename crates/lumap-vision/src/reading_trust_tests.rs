@@ -382,7 +382,10 @@ fn relief_with_errors_projects_sigma_and_flags_true_misread_without_overflagging
         .relief_with_errors(cam, on_line, 2, Some([5.0, 0.2]))
         .unwrap();
     let ratio = sure_y.error / sure_x.error;
-    assert!((ratio - 25.0).abs() < 1e-6, "expected 25x ratio, got {ratio}");
+    assert!(
+        (ratio - 25.0).abs() < 1e-6,
+        "expected 25x ratio, got {ratio}"
+    );
 
     // `ReliefMap::from_corr_with_errors` matches `from_corr` bit-for-bit when `errors` is `None`.
     let (corr, _) = made([0.0, 0.0], [0.1, 0.1]);
@@ -521,7 +524,11 @@ fn relief_map_with_errors_flags_more_true_misreads_without_extra_false_flags() {
         200,
     )
     .unwrap();
-    let rows = [(0.2_f64, 0.1_f64, false), (2.5, 0.1, true), (3.5, 2.0, false)];
+    let rows = [
+        (0.2_f64, 0.1_f64, false),
+        (2.5, 0.1, true),
+        (3.5, 2.0, false),
+    ];
     let mut proj = Vec::with_capacity(n);
     let mut layer = Vec::with_capacity(n * 4);
     let mut truth = Vec::with_capacity(n);

@@ -11,7 +11,7 @@ use super::{fields, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::{
-    self, AcousticRipples, Drive, Fireflies, ShadowVines, Snowfall, Waterfall,
+    self, AcousticRipples, Drive, Fireflies, GlassLagoon, ShadowVines, Snowfall, Waterfall,
 };
 use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
@@ -23,12 +23,14 @@ enum Sim {
     Ripples(AcousticRipples),
     Fireflies(Fireflies),
     Snow(Snowfall),
+    GlassLagoon(Box<GlassLagoon>),
 }
 
 /// A running physics and nature effect.
 pub(super) struct Nature {
     effect: RoomEffect,
     fields: Arc<RoomFields>,
+    last_dt: f32,
     sim: Sim,
 }
 
@@ -49,6 +51,7 @@ pub(super) fn owns(effect: RoomEffect) -> bool {
             | RoomEffect::AcousticRipples
             | RoomEffect::Fireflies
             | RoomEffect::Snow
+            | RoomEffect::GlassLagoon
     )
 }
 
@@ -76,22 +79,28 @@ impl Nature {
             RoomEffect::ShadowVines => Sim::Vines(ShadowVines::new(&fields, 0x5eed_0002)),
             RoomEffect::AcousticRipples => Sim::Ripples(AcousticRipples::new(&fields, 0x5eed_0003)),
             RoomEffect::Snow => Sim::Snow(Snowfall::new(&fields, 0x5eed_0005)),
+            RoomEffect::GlassLagoon => {
+                Sim::GlassLagoon(Box::new(GlassLagoon::new(&fields, 0x5eed_0006)))
+            }
             _ => Sim::Fireflies(Fireflies::new(&fields, 0x5eed_0004)),
         };
         Self {
             effect,
             fields,
+            last_dt: 0.0,
             sim,
         }
     }
 
     fn step(&mut self, drive: &Drive<'_>, dt: f32) {
+        self.last_dt = dt;
         match &mut self.sim {
             Sim::Waterfall(s) => s.step(drive, dt),
             Sim::Vines(s) => s.step(drive, dt),
             Sim::Ripples(s) => s.step(drive, dt),
             Sim::Fireflies(s) => s.step(drive, dt),
             Sim::Snow(s) => s.step(drive, dt),
+            Sim::GlassLagoon(_) => {}
         }
     }
 
@@ -102,7 +111,7 @@ impl Nature {
             Sim::Vines(s) => s.take_touches(),
             Sim::Ripples(s) => s.take_touches(),
             Sim::Snow(s) => s.take_touches(),
-            Sim::Fireflies(_) => 0,
+            Sim::Fireflies(_) | Sim::GlassLagoon(_) => 0,
         }
     }
 
@@ -113,6 +122,7 @@ impl Nature {
             Sim::Ripples(s) => s.render(out, color, drive),
             Sim::Fireflies(s) => s.render(out, color, drive),
             Sim::Snow(s) => s.render(out, color, drive),
+            Sim::GlassLagoon(s) => s.render(out, drive, self.last_dt),
         }
     }
 }
@@ -191,12 +201,13 @@ mod tests {
     use lumap_core::project::SourceKind;
     use lumap_vision::room_features::{FeatureKind, RoomFeature};
 
-    const NATURE: [RoomEffect; 5] = [
+    const NATURE: [RoomEffect; 6] = [
         RoomEffect::Waterfall,
         RoomEffect::ShadowVines,
         RoomEffect::AcousticRipples,
         RoomEffect::Fireflies,
         RoomEffect::Snow,
+        RoomEffect::GlassLagoon,
     ];
 
     fn kind(effect: RoomEffect, tuning: RoomTuning) -> SourceKind {

@@ -446,14 +446,13 @@ pub fn evaluate_slide(
 }
 
 /// Applies the user's choice `"Re-fit"` from a [`MovedAlert`]: shifts surfaces by `(-dx, -dy)`
-/// and re-enables stopped ambient pieces.
+/// without overwriting saved piece visibility (alerts pause pieces transiently).
 pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
     let Some(out) = editor.project.output(&alert.projector) else {
         return;
     };
     let (pw, ph) = (out.width, out.height);
     let (dx, dy) = (alert.dx_proj, alert.dy_proj);
-    let pieces = alert.stopped_pieces.clone();
     let proj = alert.projector.clone();
     editor.edit(|p| {
         for s in &mut p.surfaces {
@@ -469,11 +468,6 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
                 WarpKind::Bezier(b) => &mut b.control_points,
             };
             shift_unclamped(points, dx, dy, pw, ph);
-        }
-        for pc in &mut p.ambient.pieces {
-            if pieces.contains(&pc.id) {
-                pc.visible = true;
-            }
         }
     });
     editor.status = format!("Re-fitted {} ambient surfaces", alert.projector);
@@ -499,10 +493,9 @@ pub(crate) fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[
 }
 
 /// Applies `"Apply redesign"` from a [`MovedAlert`]: warps each affected surface onto its proposed
-/// candidate face, updates `face_anchor`, and re-enables stopped pieces.
+/// candidate face and updates `face_anchor`, without overwriting saved piece visibility.
 pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
     let proposals = alert.proposals.clone();
-    let stopped = alert.stopped_pieces.clone();
     let cam_quads: Vec<Option<[Vec2; 4]>> = {
         let scan = editor.scans.get(&alert.projector);
         proposals
@@ -524,11 +517,6 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
                 });
             }
         }
-        for pc in &mut p.ambient.pieces {
-            if stopped.contains(&pc.id) {
-                pc.visible = true;
-            }
-        }
     });
     editor.status = format!(
         "Redesigned {placements}",
@@ -539,3 +527,35 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod visibility_tests {
+    use super::*;
+    use lumap_core::project::{demo_project, Piece};
+
+    #[test]
+    fn refit_and_redesign_preserve_manually_hidden_pieces() {
+        let mut p = demo_project();
+        let out_id = p.outputs[0].id.clone();
+        let src_id = p.sources[0].id.clone();
+        let mut hidden = Piece::new("manual-hidden", "wall-left", &src_id);
+        hidden.visible = false;
+        p.ambient.put(hidden);
+        let mut e = Editor::new(p, None);
+        let alert = MovedAlert {
+            projector: out_id,
+            dx_proj: 25.0,
+            dy_proj: 0.0,
+            px: 25.0,
+            missing_faces: Vec::new(),
+            stopped_pieces: vec!["manual-hidden".into()],
+            proposals: Vec::new(),
+            wizard_open: false,
+        };
+        refit_from_alert(&mut e, &alert);
+        assert!(!e.project.ambient.piece("manual-hidden").unwrap().visible);
+        apply_redesign(&mut e, &alert);
+        assert!(!e.project.ambient.piece("manual-hidden").unwrap().visible);
+    }
+}

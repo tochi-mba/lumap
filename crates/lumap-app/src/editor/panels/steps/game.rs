@@ -7,6 +7,7 @@ use super::super::super::Editor;
 use super::super::{draft_field, missing, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::arcade::{most_players, ArcadeHud, GameKind, NightMode};
+use lumap_core::library::{self, Item, Kind};
 use lumap_sources::game_sfx::SfxRoute;
 
 /// What the pill on the Game Mode card says, and whether it is lit.
@@ -172,11 +173,14 @@ fn best_scores(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut clear = false;
     ui.collapsing(BEST_SCORES, |ui| {
         let difficulty = editor.project.game.difficulty;
-        for kind in GameKind::ALL {
+        for item in library::of(Kind::Game) {
+            let Item::Game(kind) = item else {
+                continue;
+            };
             let scores = editor.game.scores.of(kind, difficulty);
             let scores: Vec<String> = scores.map(|s| s.to_string()).collect();
             if !scores.is_empty() {
-                let words = format!("{}: {}", kind.title(), scores.join(", "));
+                let words = format!("{}: {}", item.name(), scores.join(", "));
                 ui.label(RichText::new(words).small());
             }
         }
@@ -226,8 +230,15 @@ const TILE: f32 = 200.0;
 /// The Arcade launcher: a tile for each built-in game with its Play button, then one for your
 /// own game over Spout, in as many columns as the panel has room for.
 fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    let tiles: Vec<Option<GameKind>> = GameKind::ALL
-        .into_iter()
+    let shelf_games: Vec<GameKind> = library::of(Kind::Game)
+        .filter_map(|item| match item {
+            Item::Game(kind) => Some(kind),
+            _ => None,
+        })
+        .collect();
+    let tiles: Vec<Option<GameKind>> = shelf_games
+        .iter()
+        .copied()
         .map(Some)
         .chain(std::iter::once(None))
         .collect();
@@ -235,7 +246,7 @@ fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let held = held.filter(|p| p.role.player().is_some()).count();
     // One button stands out: the first game that everybody with a controller can play.
     let suits = |kind: &GameKind| held <= usize::from(most_players(*kind));
-    let first = GameKind::ALL.into_iter().find(suits);
+    let first = shelf_games.iter().copied().find(suits);
     if held > 1 {
         let room = editor.room_for_players();
         ui.label(RichText::new(format!("Room for {room} on this wall")).small())

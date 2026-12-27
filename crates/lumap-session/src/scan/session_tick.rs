@@ -348,6 +348,7 @@ impl ScanSession {
                 d.add(self.frame, &gray);
             } else {
                 d.add_with_noise(self.frame, &gray, &noise_map);
+                d.add_color(self.frame, &photo);
             }
         }
         self.tape_read(pattern);

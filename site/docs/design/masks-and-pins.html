@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -194,6 +199,7 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#keep-light-off-something">Keep light off something</a></li>
+          <li class="level-2"><a href="#automatic-cut-outs-from-a-scan">Automatic cut-outs from a scan</a></li>
           <li class="level-2"><a href="#mark-a-real-spot">Mark a real spot</a></li>
           <li class="level-2"><a href="#what-the-right-click-menus-offer">What the right-click menus offer</a></li>
           <li class="level-2"><a href="#how-it-works">How it works</a></li>
@@ -223,6 +229,24 @@
 </ul>
 <p>With a scan, lumap can draw the shape for you: see
 <a href="picking-surfaces.html">Pick surfaces from the scan</a>.</p>
+<h2 id="automatic-cut-outs-from-a-scan">Automatic cut-outs from a scan <a class="heading-link" href="#automatic-cut-outs-from-a-scan" aria-label="Link to: Automatic cut-outs from a scan"><span aria-hidden="true">#</span></a></h2>
+<p>When mapping a room from a scan, lumap cuts holes in a parent wall for confident child surfaces
+that sit inside it (such as a door panel or a TV) and for sharp dark interior obstacles detected on
+a bright wall.</p>
+<ul>
+<li>On the wall's <em>Masks &amp; Pins</em> tab, each linked cut reads <strong>Cut out for: &lt;name&gt;</strong> with <strong>Remove
+this cut</strong>. Removing it is one Undo.</li>
+<li>On the child's <em>Masks &amp; Pins</em> tab, <strong>When this is hidden:</strong> chooses <strong>the wall fills in</strong>
+(default for flat panels on the wall) or <strong>it stays dark</strong> (default for objects standing in
+front).</li>
+<li>Hiding or deleting a linked child from the layers list or <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> honors that choice, and one
+Undo brings both back.</li>
+<li>When lumap is not sure a linked cut-out is a real object, the wall's <em>Masks &amp; Pins</em> tab offers
+<strong>It is only a shadow: fill the wall in</strong>, which removes the uncertain surface and fills the wall
+back in (one Undo brings both back).</li>
+<li>If two unrelated surfaces overlapped when mapping, lumap shows <strong>Two surfaces overlapped; lumap
+trimmed the one further back.</strong> with <strong>Show me</strong> to select the trimmed surface.</li>
+</ul>
 <h2 id="mark-a-real-spot">Mark a real spot <a class="heading-link" href="#mark-a-real-spot" aria-label="Link to: Mark a real spot"><span aria-hidden="true">#</span></a></h2>
 <p>A <strong>pin</strong> marks a spot on the real wall, such as a light switch, and gives it a name. It stays with
 its surface.</p>

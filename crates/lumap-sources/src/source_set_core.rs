@@ -2,8 +2,8 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    ambient_post, live_input, open_source_with, pool, room_light, AudioPulse, Frame, FrameSource,
-    ShowHour, SongPlace, SourceError,
+    ambient_post, generator, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
+    FrameSource, ShowHour, SongPlace, SourceError,
 };
 use lumap_core::project::{Project, SourceKind};
 use std::collections::HashMap;
@@ -39,6 +39,11 @@ pub(crate) struct SourceCore {
     pub video_tools: Option<crate::video::Tools>,
     /// Waited for before each photo or picture sequence decodes on its thread (a test's).
     pub picture_hold: Option<crate::Hold>,
+    /// When true, direct polls emit [`generator::LookPicture`] descriptions instead of drawing
+    /// CPU frames for sources that provide one.
+    pub gpu_looks: bool,
+    /// Requested `(width, height)` per look source id when [`Self::gpu_looks`] is enabled.
+    pub look_sizes: HashMap<String, (u32, u32)>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -60,6 +65,7 @@ struct PollJob {
     room_light: Option<room_light::LightAdaptation>,
     kind: Option<SourceKind>,
     time: f64,
+    look_size: Option<(u32, u32)>,
 }
 
 struct PollResult {
@@ -67,6 +73,7 @@ struct PollResult {
     src: Box<dyn FrameSource>,
     memo: Option<ambient_post::PostMemo>,
     frame: Option<Arc<Frame>>,
+    look: Option<generator::LookPicture>,
     elapsed_ms: f32,
 }
 
@@ -100,6 +107,8 @@ impl SourceCore {
             post_memo: HashMap::new(),
             video_tools: None,
             picture_hold: None,
+            gpu_looks: false,
+            look_sizes: HashMap::new(),
         }
     }
 
@@ -109,6 +118,8 @@ impl SourceCore {
         (s.pulse, s.song_place, s.bands) = (self.pulse, self.song_place, self.bands);
         (s.hour, s.last_light_room) = (self.hour, Arc::clone(&self.last_light_room));
         s.light_room = self.light_room;
+        s.gpu_looks = self.gpu_looks;
+        s.look_sizes.clone_from(&self.look_sizes);
         s.cameras.clone_from(&self.cameras);
         s.opened_kinds.clone_from(&self.opened_kinds);
         s.source_ms.clone_from(&self.source_ms);
@@ -126,6 +137,7 @@ impl SourceCore {
         self.source_ms.remove(id);
         self.late_sources.retain(|s| s != id);
         self.post_memo.remove(id);
+        self.look_sizes.remove(id);
     }
 
     pub(crate) fn reload_diff(
@@ -317,7 +329,28 @@ impl SourceCore {
         }
     }
 
+    fn look_size_for(&self, id: &str) -> Option<(u32, u32)> {
+        self.gpu_looks.then(|| {
+            self.look_sizes
+                .get(id)
+                .copied()
+                .unwrap_or((generator::GENERATOR_SIZE, generator::GENERATOR_SIZE))
+        })
+    }
+
+    #[cfg(test)]
     pub(crate) fn poll_one(&mut self, id: &str, cache: &mut HashMap<String, Arc<Frame>>) {
+        let mut looks = HashMap::new();
+        self.poll_one_with_looks(id, cache, &mut looks);
+    }
+
+    pub(crate) fn poll_one_with_looks(
+        &mut self,
+        id: &str,
+        cache: &mut HashMap<String, Arc<Frame>>,
+        looks: &mut HashMap<String, generator::LookPicture>,
+    ) {
+        let look_size = self.look_size_for(id);
         let Some(src) = self.sources.get_mut(id) else {
             return;
         };
@@ -326,6 +359,14 @@ impl SourceCore {
             return;
         }
         let started = std::time::Instant::now();
+        if let Some((w, h)) = look_size {
+            if let Some(pic) = src.look_picture(self.time, w, h) {
+                self.record_ms(id, started.elapsed().as_secs_f32() * 1000.0);
+                looks.insert(id.to_string(), pic);
+                return;
+            }
+        }
+        looks.remove(id);
         if let Some(mut f) = src.frame(self.time) {
             let pack = self
                 .source_style_overrides
@@ -346,15 +387,27 @@ impl SourceCore {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn poll_shown(
         &mut self,
         cache: &mut HashMap<String, Arc<Frame>>,
+        shown: impl Fn(&str) -> bool,
+    ) {
+        let mut looks = HashMap::new();
+        self.poll_shown_with_looks(cache, &mut looks, shown);
+    }
+
+    pub(crate) fn poll_shown_with_looks(
+        &mut self,
+        cache: &mut HashMap<String, Arc<Frame>>,
+        looks: &mut HashMap<String, generator::LookPicture>,
         shown: impl Fn(&str) -> bool,
     ) {
         let ids: Vec<String> = self.sources.keys().cloned().collect();
         let mut jobs = Vec::with_capacity(ids.len());
         for id in ids {
             let is_shown = shown(&id);
+            let look_size = self.look_size_for(&id);
             let Some(src) = self.sources.get_mut(&id) else {
                 continue;
             };
@@ -362,7 +415,7 @@ impl SourceCore {
                 self.source_ms.remove(&id);
                 continue;
             }
-            if src.rests() && cache.contains_key(&id) && !is_shown {
+            if src.rests() && (cache.contains_key(&id) || looks.contains_key(&id)) && !is_shown {
                 src.rest(self.time);
                 self.source_ms.remove(&id);
                 continue;
@@ -383,42 +436,57 @@ impl SourceCore {
                     room_light: self.room_light,
                     kind,
                     time: self.time,
+                    look_size,
                 });
             }
         }
 
         let results = pool::run_batch(jobs, |mut job| {
             let started = std::time::Instant::now();
-            let frame = job.src.frame(job.time).map(|f| {
-                ambient_post::post_process(
-                    job.kind.as_ref(),
-                    f,
-                    job.pack.as_ref(),
-                    job.room_light,
-                    job.time,
-                    &mut job.memo,
-                )
-            });
+            let look = job
+                .look_size
+                .and_then(|(w, h)| job.src.look_picture(job.time, w, h));
+            let frame = if look.is_some() {
+                None
+            } else {
+                job.src.frame(job.time).map(|f| {
+                    ambient_post::post_process(
+                        job.kind.as_ref(),
+                        f,
+                        job.pack.as_ref(),
+                        job.room_light,
+                        job.time,
+                        &mut job.memo,
+                    )
+                })
+            };
             let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
             PollResult {
                 id: job.id,
                 src: job.src,
                 memo: job.memo,
                 frame,
+                look,
                 elapsed_ms,
             }
         });
 
         let mut late = Vec::new();
         for res in results {
-            if res.frame.is_some() && res.elapsed_ms > LATE_MS {
+            if (res.frame.is_some() || res.look.is_some()) && res.elapsed_ms > LATE_MS {
                 late.push(res.id.clone());
             }
             self.sources.insert(res.id.clone(), res.src);
             self.post_memo.insert(res.id.clone(), res.memo);
-            if let Some(f) = res.frame {
+            if let Some(pic) = res.look {
                 self.record_ms(&res.id, res.elapsed_ms);
-                cache.insert(res.id, f);
+                looks.insert(res.id, pic);
+            } else {
+                looks.remove(&res.id);
+                if let Some(f) = res.frame {
+                    self.record_ms(&res.id, res.elapsed_ms);
+                    cache.insert(res.id, f);
+                }
             }
         }
         late.sort();

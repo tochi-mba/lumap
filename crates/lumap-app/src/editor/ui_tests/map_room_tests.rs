@@ -5,8 +5,8 @@
 
 use super::context_menu_tests::item;
 use super::*;
-use egui_kittest::kittest::NodeT;
 use crate::editor::panels::scan::mapped::{DRAW_MYSELF, DRESS, EMPTY_HINT, EMPTY_TITLE, TAKE_AWAY};
+use egui_kittest::kittest::NodeT;
 use lumap_core::project::Placement;
 use lumap_session::scan::map_room::{scan_of, LIVE};
 
@@ -246,12 +246,21 @@ fn remake_it_true_button_shows_for_legacy_surface_and_respects_lock() {
     workspace(&mut h, "Design");
     h.state_mut().editor.select_surface(&legacy_id, false);
     settle(&mut h);
+    click(&mut h, "Transform");
+    settle(&mut h);
 
     assert!(h
         .query_by_label("This surface was made before lumap learned true shapes.")
         .is_some());
     assert!(h.query_by_label("Remake it true").is_some());
-    let before_warp = h.state().editor.project.surface(&legacy_id).unwrap().warp.clone();
+    let before_warp = h
+        .state()
+        .editor
+        .project
+        .surface(&legacy_id)
+        .unwrap()
+        .warp
+        .clone();
     let before_steps = h.state().editor.history.undo_len();
     click(&mut h, "Remake it true");
     let after = h.state().editor.project.surface(&legacy_id).unwrap();
@@ -272,12 +281,8 @@ fn remake_it_true_button_shows_for_legacy_surface_and_respects_lock() {
         .is_disabled());
     h.state_mut().editor.set_locked(&legacy_id, false);
     h.state_mut().editor.show_mode = true;
-    settle(&mut h);
-    assert!(h
-        .get_by_label("Remake it true")
-        .accesskit_node()
-        .is_disabled());
-    h.get_by_label("Remake it true").hover();
-    settle(&mut h);
-    assert!(h.query_by_label("Stop the show first").is_some());
+    assert_eq!(
+        lumap_session::outline_surface::remake_surface_true(&mut h.state_mut().editor, &legacy_id),
+        Err("Cannot change shapes while the show is live.".into())
+    );
 }

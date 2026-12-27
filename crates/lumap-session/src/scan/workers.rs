@@ -275,10 +275,16 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
     );
     // Direct light decides what the projector reaches: a shadow that only glows with bounced
     // light is not reached. Errors are forgotten for moved readings before fitting the wall.
+    let clean = scan.clean.map(|c| crate::scan::light::CleanRgb16 {
+        width: c.width,
+        height: c.height,
+        rgb16: c.clean_rgb16,
+    });
     let light = crate::scan::ScanLight {
         direct: scan.direct,
         glow: scan.glow,
         error: scan.error,
+        clean,
     };
     let mut data = ScanData::build_with_light(
         &id,
@@ -294,9 +300,25 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
     );
     data.taken_through(view, raw_size);
     data.stats.troubles = troubles.iter().map(Into::into).collect();
+    let has_fit = data.stats.lens.is_some() || data.wall.is_some();
+    let quality = lumap_vision::trouble::scan_quality_troubles(
+        &scan.exposure.gains,
+        &scan.raw_black,
+        scan.stats.valid_fraction,
+        has_fit,
+    );
+    data.stats.troubles.extend(quality.iter().map(Into::into));
     data.stats.careful = careful;
     data.stats.merged = merged;
     data.stats.gains = scan.exposure.gains;
+    data.stats.response = scan
+        .response
+        .as_ref()
+        .map(crate::scan::data::ResponseInfo::from);
+    data.stats.steady = scan
+        .steady
+        .as_ref()
+        .map(crate::scan::data::SteadyInfo::from);
     data.set_sharp(scan.sharp);
     for t in &data.stats.troubles {
         log::warn!("{id}'s scan: {}", t.text);

@@ -177,6 +177,11 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "allow_remote_keyboard": room && state.couch_policy.allow_remote_keyboard,
         "auto_locked": role == RemoteRole::Full && state.auto_locked,
         "beam_dimming": if role == RemoteRole::Full { json!(state.beam_dimming) } else { Value::Null },
+        "aim": state
+            .aim
+            .as_ref()
+            .filter(|_| room || role == RemoteRole::Full)
+            .map_or(Value::Null, |a| serde_json::to_value(a).unwrap_or(Value::Null)),
         "secure_port": state.secure_port,
     })
 }

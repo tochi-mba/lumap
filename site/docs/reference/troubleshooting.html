@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -216,6 +221,7 @@
           <li class="level-3"><a href="#outlines-land-beside-the-real-edges">Outlines land beside the real edges</a></li>
           <li class="level-3"><a href="#the-cameras-picture-is-on-its-side">The camera's picture is on its side</a></li>
           <li class="level-3"><a href="#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect">A Wi-Fi camera didn't expose a standard stream or fails to connect</a></li>
+          <li class="level-3"><a href="#a-night-vision-camera-shows-black-and-white-or-washes-out-scan-stripes">A night-vision camera shows black and white or washes out scan stripes</a></li>
           <li class="level-2"><a href="#control">Control</a></li>
           <li class="level-3"><a href="#a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering</a></li>
           <li class="level-3"><a href="#osc-messages-do-not-arrive">OSC messages do not arrive</a></li>
@@ -242,6 +248,7 @@
           <li class="level-3"><a href="#light-up-my-wall">Light up my wall</a></li>
           <li class="level-3"><a href="#quiet-hours">Quiet hours</a></li>
           <li class="level-2"><a href="#the-go-live-check">The go-live check</a></li>
+          <li class="level-2"><a href="#my-pictures-went-dark-after-the-show">My pictures went dark after the show</a></li>
           <li class="level-2"><a href="#get-help">Get help</a></li>
         </ul>
       </nav>
@@ -251,7 +258,9 @@
 <p>Find the fix by what you see on the wall or on the screen.</p>
 <p>Each entry gives the message lumap shows, when there is one, the likely causes (most likely first)
 and the steps. If nothing here helps, see <a href="#get-help">Get help</a> at the end.</p>
-<p>With lumap open, <strong><a class="term" data-term="it-looks-wrong" href="../rig/scan.html#it-looks-wrong">It looks wrong</a></strong> above the canvas asks what you see and helps you find the cause.</p>
+<p>With lumap open, <strong><a class="term" data-term="it-looks-wrong" href="../rig/scan.html#it-looks-wrong">It looks wrong</a></strong> above the canvas asks what you see and helps you find the cause.
+Errors in the status bar, on the scan framing screen, and on the recording card also have a <strong>Why?</strong>
+link that opens the matching section below (it stays disabled during a live show).</p>
 <p>Before a show, the quickest check is <strong>Go live</strong> (<kbd>F10</kbd>): it lists what the show still needs, and
 most lines have a button that fixes them. Its lines are explained in
 <a href="#the-go-live-check">The go-live check</a> below.</p>
@@ -332,7 +341,7 @@ starts until you press it: step out of the light first.</li>
 something or somebody covers much of the wall, or the room is too bright. Step out of the
 light, dim the room and press <strong>Put it back</strong> again, or scan again.</li>
 <li><em>Realignment fit did not improve accuracy</em>: the projector moved in a way two photos cannot
-undo (it was moved far, or something was moved with it). Scan again.</li>
+undo (it was moved far, or something was moved with it). <a class="term" data-term="scan-again" href="../rig/scan.html#what-the-scan-verdict-means">Scan again</a>.</li>
 <li><em>Something in the room was moved (door), not P1: nothing changed</em>: one object moved, not the
 projector. Put it back where it was, or fit that surface again.</li>
 <li><em>The camera was moved, not P1: ...</em>: the scan now fits where the camera stands; the surfaces did
@@ -354,10 +363,17 @@ file moved, will not open, or stopped, or a video has no ffmpeg. The wall never 
 the <a class="term" data-term="library" href="../design/library.html">Library</a>'s tile is magenta and black, and the canvas says why over the surface.</p>
 <ol>
 <li>Point at <em>No picture: ...</em> in the status bar, or select the content, to read the reason.</li>
+<li>If it says <em>This photo is not all there yet. lumap will try again when the copy has finished.</em>,
+wait for the copy to finish: lumap checks again by itself and shows the photo once it is all
+there. If a copy stopped for good and the file does not change for a minute, lumap shows the
+part that arrived rather than leaving the surface empty.</li>
 <li>If the file moved, press <strong>Relink file...</strong> in the Library's row (or <strong>Relink file…</strong> in the
 <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>) and pick it again. If its drive was unplugged, plug it in: lumap shows the picture
 again by itself.</li>
 <li>If it is a video, see the next entry.</li>
+<li>If a film says <em>This film ends at ... of ...: the file looks cut off. Copy it again.</em>, the copy
+or download stopped before the end. Copy the whole film back: lumap keeps the last picture up
+(or loops as set) and plays the full film once the file is replaced.</li>
 </ol>
 <h3 id="a-video-will-not-play">A video will not play <a class="heading-link" href="#a-video-will-not-play" aria-label="Link to: A video will not play"><span aria-hidden="true">#</span></a></h3>
 <p>The inspector says <em>ffmpeg was not found, so this video cannot play.</em>, and the go-live check
@@ -507,7 +523,9 @@ again carefully (slower, for daylight)</strong>. It takes two or three times as 
 <li>Check the camera did not move since the scan (the status bar offers <strong>Re-align</strong>).</li>
 <li>Drag the corners onto the real edges by hand: a scan places the projector, your corners
 place the surface.</li>
-<li>Scan again with the camera nearer, so the projection fills most of its picture.</li>
+<li><a class="term" data-term="scan-again" href="../rig/scan.html#what-the-scan-verdict-means">Scan again</a> with the camera nearer, so the projection fills most of its picture.</li>
+<li>If the scan says &quot;Depth not sure: the walls did not line up with the edges in the photo&quot;,
+scan again from another spot so lumap can verify the room's depth.</li>
 </ol>
 <h3 id="the-cameras-picture-is-on-its-side">The camera's picture is on its side <a class="heading-link" href="#the-cameras-picture-is-on-its-side" aria-label="Link to: The camera's picture is on its side"><span aria-hidden="true">#</span></a></h3>
 <p>A phone in portrait sends the room on its side. On Rig's <strong>Camera</strong> card, press <strong>Rotate left</strong>
@@ -523,9 +541,21 @@ or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a
 </li>
 <li><strong>Offline after setup:</strong> Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi.</li>
 <li><strong>There is no button to join the camera's Wi-Fi:</strong> this computer has one Wi-Fi adapter and it is on your own network. Plug in a second one, or join the camera in Windows yourself.</li>
-<li><strong>lumap says &quot;Connected&quot; and then finds no camera:</strong> the Wi-Fi password may be wrong, or Windows is still joining. Look in Windows which network it is on.</li>
+<li><strong>lumap says &quot;Windows did not join ...&quot; (or &quot;Connected&quot; and then finds no camera):</strong> lumap waits up to about 15 seconds for Windows to connect and get an address before saying <strong>Connected</strong> or probing. If it says <em>Windows did not join ...</em>, the password may be wrong, or the camera may be too far away: the password box stays open so you can check it and try again, and any new profile lumap added for that failed join is removed. If it still finds no camera after <strong>Connected</strong>, check in Windows which network the adapter is on.</li>
 </ol>
 <p>Every message and what to do about it: <a href="../rig/action-camera.html#if-it-does-not-work">If it does not work</a>.</p>
+<h3 id="a-night-vision-camera-shows-black-and-white-or-washes-out-scan-stripes">A night-vision camera shows black and white or washes out scan stripes <a class="heading-link" href="#a-night-vision-camera-shows-black-and-white-or-washes-out-scan-stripes" aria-label="Link to: A night-vision camera shows black and white or washes out scan stripes"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li><strong>Borrow a Colour cannot pick a colour:</strong> Cameras using infrared (IR) night vision send a
+black-and-white picture. Turn night vision off on the camera, or press <strong>Choose another camera</strong>
+to switch to a colour camera on <strong>Rig</strong>.</li>
+<li><strong>Visible scan stripes wash out:</strong> Bright 850 nm or 940 nm IR LEDs can flood the wall in
+monochrome light. If the scan fails, turn night vision off on the camera for the scan, then turn
+it back on afterwards for dark-room tracking.</li>
+<li><strong>Wrong Night vision badge:</strong> Open the camera's row in <strong>Rig</strong> and set <strong>Night vision</strong> to
+<strong>Find out by itself</strong>, <strong>On</strong>, or <strong>Off</strong>. Automatic detection waits 10 seconds before changing
+state so a brief flicker cannot flip it mid-show.</li>
+</ol>
 <h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering <a class="heading-link" href="#a-midi-controller-is-not-listed-or-stops-answering" aria-label="Link to: A MIDI controller is not listed or stops answering"><span aria-hidden="true">#</span></a></h3>
 <p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>Controller
@@ -789,7 +819,7 @@ when some are not ticked. The <kbd>?</kbd> beside a line opens the page that exp
 <tr><td><em>No cues: GO has nothing to fade to</em></td><td><strong>Store the first cue</strong></td></tr>
 <tr><td><em>The music has lost a file: ...</em></td><td><strong>Open the music</strong></td></tr>
 <tr><td><em>The music needs ffplay beside ffmpeg, and lumap cannot find it</em> / <em>The ambient sound needs ffplay ...</em></td><td><strong>Open Settings</strong>, see <a href="#no-sound">No sound</a></td></tr>
-<tr><td><em>The room scan of ... is missing. Scan the room again.</em></td><td><strong>Scan again</strong></td></tr>
+<tr><td><em>The room scan of ... is missing. Scan the room again.</em></td><td><strong><a class="term" data-term="scan-again" href="../rig/scan.html#what-the-scan-verdict-means">Scan again</a></strong></td></tr>
 <tr><td><em>The black bars were cut off when the room was scanned ...</em></td><td><strong>Cut the bars again</strong></td></tr>
 <tr><td><em>Not checked with the camera since the scan</em></td><td><strong>Check with the camera</strong></td></tr>
 <tr><td><em>Moved since the scan: P1 (12 px)</em></td><td><strong><a class="term" data-term="re-align" href="../rig/alignment.html#before-going-live">Re-align</a></strong></td></tr>
@@ -815,6 +845,12 @@ when some are not ticked. The <kbd>?</kbd> beside a line opens the page that exp
 <tr><td><em>The computer is busy (running at ... fps ...)</em></td><td>See <a href="#the-show-stutters">The show stutters</a></td></tr>
 <tr><td><em>... uncovered, guests will see it</em></td><td><strong>Cover</strong> (see <a class="term" data-term="screen-or-window" href="../design/screens.html">Screens and windows</a>)</td></tr>
 </tbody></table></div>
+<h2 id="my-pictures-went-dark-after-the-show">My pictures went dark after the show <a class="heading-link" href="#my-pictures-went-dark-after-the-show" aria-label="Link to: My pictures went dark after the show"><span aria-hidden="true">#</span></a></h2>
+<p>When a made show ends, clears, or is rebuilt, lumap restores your own surfaces' opacities (and
+leaves your content alone when <strong>Keep my surface content</strong> is ticked on <strong>Show maker</strong>). If a
+surface moved after making the show, <strong><a class="term" data-term="beat--energy" href="../perform/show-maker.html">Beat &amp; energy</a></strong> (or <strong>Show maker</strong> without songs) marks it
+<em>Out of date</em> and says <em>The show was made before you moved <code>&lt;surface&gt;</code>. Make it again to follow it.</em>
+with <strong><a class="term" data-term="make-it-again" href="../perform/show-maker.html">Make it again</a></strong>.</p>
 <h2 id="get-help">Get help <a class="heading-link" href="#get-help" aria-label="Link to: Get help"><span aria-hidden="true">#</span></a></h2>
 <p>Ask on <a href="https://github.com/tochi-mba/lumap/issues">GitHub issues</a>. Attach:</p>
 <ul>

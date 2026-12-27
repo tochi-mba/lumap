@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html" aria-current="page">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -204,12 +209,15 @@
 <h1 id="the-content-library">The content library</h1>
 <p>Find something to show and put it on a surface.</p>
 <p>A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
-The tile that is on has a bright edge. After any other change, a press puts it on again.</p>
+The tile that is on shows an <strong>On</strong> badge. After any other change, a press puts it on again.</p>
 <p>In a show without a projector, <strong>Add a projector</strong> stands at the top. A tile you pressed before
 that is offered again afterwards, as <strong>Put it on the wall</strong>.</p>
 <p>The <em>All</em> view opens on the best dozen looks; <em>Show every look</em> unfolds the rest. The search box
 takes a name, or what the evening is for: <em>party</em>, <em>calm</em>, <em>christmas</em>, <em>kids</em>
 (<a href="looks.html#find-a-look-for-an-occasion">Find a look for an occasion</a>).</p>
+<p>Things you use on the wall with your hands, a controller or your phone (the three ways to paint
+and <em><a class="term" data-term="borrow-a-colour" href="#light-and-set-up">Borrow a Colour</a></em>) live under their own <strong>Wall apps</strong> pill right after <em>Room FX</em>
+(<a href="wall-apps.html">Wall apps</a>).</p>
 <h2 id="light-and-set-up">Light and Set up <a class="heading-link" href="#light-and-set-up" aria-label="Link to: Light and Set up"><span aria-hidden="true">#</span></a></h2>
 <p>Solid light tiles and alignment patterns live in two clear sections, with a <code>one surface</code> or
 <code>whole projector</code> tag on each tile:</p>
@@ -221,8 +229,8 @@ Each is bright where the lamp would be, redder as it fades, and black before the
 Press a tile to put it on the selected surface and press it again to take it off; a light keeps
 its settings (<a href="#a-lights-settings">A light's settings</a>). <strong><a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last
 Light</a></strong> is a sunset to fall asleep by, which stays dark until morning or until the time you ask
-(<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>), and <strong>Borrow a
-Colour</strong> takes the colour of a thing you hold up to the wall (see below).
+(<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>). <em>Borrow a
+Colour</em> now sits on the <a href="wall-apps.html">Wall apps</a> shelf (see below for how it works).
 <strong><a class="term" data-term="hidden-strip-lights" href="room-effects.html#hidden-strip-lights">Hidden Strip Lights</a></strong> spills a soft glow out from behind one mapped shelf or picture while
 the object itself stays dark (<a class="term" data-term="room-effect" href="room-effects.html#hidden-strip-lights">Room effects</a>).
 The look <em>Window light</em> (in <em>Looks</em>, <em>Facade</em>, and in <em>Light</em>) lays light from a window that is not there
@@ -290,11 +298,12 @@ copy with its own settings for the selected surfaces), <em>Relink file...</em> a
 folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.</p>
 <h2 id="a-lights-settings">A light's settings <a class="heading-link" href="#a-lights-settings" aria-label="Link to: A light's settings"><span aria-hidden="true">#</span></a></h2>
 <p>Select a surface with a light on it. The panel on the right has its settings, and each drag is one
-Undo step. With several surfaces selected, all their lights change together.</p>
+Undo step. With several surfaces selected, all their lights change together. With no surface
+selected, the same card appears in the Library.</p>
 <ul>
-<li><strong>Brightness</strong>: how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.</li>
-<li><strong><a class="term" data-term="warmth" href="#light-and-set-up">Warmth</a></strong>: lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.</li>
-<li><strong>Softness</strong>: how gently it fades.</li>
+<li><strong>Brightness</strong> (0 to 100 %): how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.</li>
+<li><strong><a class="term" data-term="warmth" href="#light-and-set-up">Warmth</a></strong> (1800 to 6500 K): lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.</li>
+<li><strong>Softness</strong> (0 to 100 %): how gently it fades. It is black before the surface's edge at any setting.</li>
 <li><strong>Controllers match this light</strong>: a controller in the hand glows in the light's colour and at its
 brightness, and flickers with the candle. It goes back to its own light when the light leaves the
 wall, and when a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or a person sets the lamp to something else. <em>Match this light again</em> gives
@@ -337,13 +346,14 @@ morning, unless its <em>Time of day</em> holds another hour).</li>
           <ul>
             <li><a href="looks.html">Looks</a><span>Ready-made moving pictures you put on a surface with one click.</span></li>
             <li><a href="widgets.html">Widgets</a><span>Timers, a calendar, the weather and other live panels for the wall.</span></li>
+            <li><a href="wall-apps.html">Wall apps</a><span>Things you use on the wall with your hands, a controller or your phone.</span></li>
             <li><a href="media.html">Images, video and other content</a><span>Add your own files, and know every kind of content lumap has.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="focus-map.html"><span>Previous</span>Focus map and room realism</a>
-            <a class="next" rel="next" href="media.html"><span>Next</span>Images, video and other content</a>
+            <a class="next" rel="next" href="wall-apps.html"><span>Next</span>Wall apps</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-27">27 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

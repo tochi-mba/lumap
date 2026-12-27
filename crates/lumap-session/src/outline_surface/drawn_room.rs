@@ -153,7 +153,11 @@ impl ProjectorPose {
         let down0 = norm(cross(forward, right0));
         let (sr, cr) = roll_deg.to_radians().sin_cos();
         let right = add([right0[0] * cr, right0[1] * cr, right0[2] * cr], down0, sr);
-        let down = add([right0[0] * -sr, right0[1] * -sr, right0[2] * -sr], down0, cr);
+        let down = add(
+            [right0[0] * -sr, right0[1] * -sr, right0[2] * -sr],
+            down0,
+            cr,
+        );
         Self {
             at,
             right,
@@ -184,7 +188,10 @@ impl ProjectorPose {
 
     /// An outline on `face` mapped into normalised projector coordinates.
     pub fn outline(&self, face: &Face, places: &[[f64; 2]]) -> Vec<Vec2> {
-        places.iter().map(|[x, y]| self.lit_at(face, *x, *y)).collect()
+        places
+            .iter()
+            .map(|[x, y]| self.lit_at(face, *x, *y))
+            .collect()
     }
 }
 

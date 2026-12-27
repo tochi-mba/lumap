@@ -432,7 +432,11 @@ fn a_three_times_noisier_patch_keeps_honest_coverage_inside_and_outside() {
                 let base = match *frame {
                     PatternFrame::White => black + 2.0 * amp,
                     PatternFrame::Black => black,
-                    PatternFrame::Bit { axis, bit, inverted } => {
+                    PatternFrame::Bit {
+                        axis,
+                        bit,
+                        inverted,
+                    } => {
                         let (p, across) = if axis == Axis::X { (px, sx) } else { (py, sy) };
                         let m = crate::graycode::softread::periodic_wave(p, bit, 1.0, across);
                         black + amp * (1.0 + if inverted { -m } else { m })
@@ -458,7 +462,11 @@ fn a_three_times_noisier_patch_keeps_honest_coverage_inside_and_outside() {
             }
             let truth = [x0 + sx * f64::from(x), y0 + sy * f64::from(y)];
             let p = corr.proj[i];
-            let target = if in_patch(x) { &mut inside } else { &mut outside };
+            let target = if in_patch(x) {
+                &mut inside
+            } else {
+                &mut outside
+            };
             target.push(f64::from(p[0]) - truth[0], e.sigma[0]);
             target.push(f64::from(p[1]) - truth[1], e.sigma[1]);
         }

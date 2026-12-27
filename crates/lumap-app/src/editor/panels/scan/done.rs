@@ -78,7 +78,15 @@ pub(super) fn show(
     let mut next_look = next_look_ui::Said::default();
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
         trust_ui::show(ui, &scan, editor.show_mode, actions);
-        let (did, said) = result(ui, editor, session, &scan, max_h, &mut state.scan_ui, actions);
+        let (did, said) = result(
+            ui,
+            editor,
+            session,
+            &scan,
+            max_h,
+            &mut state.scan_ui,
+            actions,
+        );
         next_look = said;
         if let Some(pressed) = next_look.pressed.take() {
             follow_advice(editor, &scan, pressed, state, actions);
@@ -699,10 +707,7 @@ fn result(
         )
         .clone()
     });
-    let planes_summary = job
-        .lock()
-        .ok()
-        .and_then(|mut j| j.poll(key, scan).copied());
+    let planes_summary = job.lock().ok().and_then(|mut j| j.poll(key, scan).copied());
     if planes_summary.is_none() {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(80));
@@ -741,7 +746,14 @@ fn result(
             took,
             planes: planes_summary.as_ref(),
         };
-        did = facts(ui, &about, pointing, &mut hovered, &mut scan_again, &mut menu);
+        did = facts(
+            ui,
+            &about,
+            pointing,
+            &mut hovered,
+            &mut scan_again,
+            &mut menu,
+        );
         next_look = next_look_ui::show(ui, scan, &labels, key);
     };
     let picture = if avail_w >= 640.0 {

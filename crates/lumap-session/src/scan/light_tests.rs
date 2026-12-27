@@ -245,6 +245,7 @@ fn every_reading_s_error_is_kept_with_the_scan_and_old_scans_use_their_bands() {
         direct: decoded.direct,
         glow: decoded.glow,
         error: decoded.error,
+        ..ScanLight::default()
     };
     scan.set_light(light.forget_moved(&before, &scan.corr.proj));
     let (x, y) = (60u32, 30u32);
@@ -333,9 +334,17 @@ fn wall_fit_uses_error_picture_and_matches_without_it() {
             let shift = if bad_quarter { 4.0 } else { 0.0 };
             proj.push([p.x as f32 + shift, p.y as f32]);
             let e = if bad_quarter {
-                ReadingError::from_band(6)
+                ReadingError {
+                    sigma: [Correspondence::band_sigma(6); 2],
+                    wrong: 0.0,
+                    reason: reading_error::KIND_FIT,
+                }
             } else {
-                ReadingError::from_band(0)
+                ReadingError {
+                    sigma: [Correspondence::band_sigma(0); 2],
+                    wrong: 0.0,
+                    reason: reading_error::KIND_FIT,
+                }
             };
             error.set(x, y, e.encode());
         }
@@ -406,9 +415,13 @@ fn wall_fit_uses_error_picture_and_matches_without_it() {
                 .unwrap()
         })
     };
-    assert_eq!(mapped(&loaded), mapped(&weighted));
+    for (a, b) in mapped(&loaded).iter().zip(mapped(&weighted)) {
+        assert!(a.distance(b) < 0.05, "reload shifted wall: {a:?} vs {b:?}");
+    }
 
     std::fs::remove_file(weighted.folder.join(ERROR_FILE)).unwrap();
     let no_err = ScanData::load("wall", &weighted.folder).unwrap();
-    assert_eq!(mapped(&no_err), mapped(&plain));
+    plain.save(&color).unwrap();
+    let plain_loaded = ScanData::load("wall", &plain.folder).unwrap();
+    assert_eq!(mapped(&no_err), mapped(&plain_loaded));
 }

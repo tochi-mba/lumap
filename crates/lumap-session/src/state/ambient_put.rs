@@ -24,8 +24,8 @@ pub(super) fn resolve_content(
             (s, None)
         }
         Content::Look(name) => {
-            let look = lumap_core::looks::find(&name)
-                .ok_or_else(|| format!("no look called {name:?}"))?;
+            let look =
+                lumap_core::looks::find(&name).ok_or_else(|| format!("no look called {name:?}"))?;
             // The same look on the same piece keeps the colour and speed it was given.
             let kind = look.in_place_of(p.source(&own).map(|s| &s.kind));
             (own, Some(kind))

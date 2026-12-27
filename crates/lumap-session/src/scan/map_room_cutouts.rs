@@ -15,8 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// Plain-English notice shown once after mapping when two unrelated surfaces overlapped.
-pub const OVERLAP_NOTICE: &str =
-    "Two surfaces overlapped; lumap trimmed the one further back.";
+pub const OVERLAP_NOTICE: &str = "Two surfaces overlapped; lumap trimmed the one further back.";
 
 /// Coarse grid used for fast exact post-mask overlap and area checks.
 const GRID_W: usize = 160;
@@ -99,9 +98,13 @@ fn surface_grid(s: &Surface) -> Option<(Vec<bool>, usize)> {
         max_y = max_y.max(c.y);
     }
     let gx0 = (min_x.clamp(0.0, 1.0) * GRID_W as f64).floor() as usize;
-    let gx1 = (max_x.clamp(0.0, 1.0) * GRID_W as f64).ceil().min(GRID_W as f64) as usize;
+    let gx1 = (max_x.clamp(0.0, 1.0) * GRID_W as f64)
+        .ceil()
+        .min(GRID_W as f64) as usize;
     let gy0 = (min_y.clamp(0.0, 1.0) * GRID_H as f64).floor() as usize;
-    let gy1 = (max_y.clamp(0.0, 1.0) * GRID_H as f64).ceil().min(GRID_H as f64) as usize;
+    let gy1 = (max_y.clamp(0.0, 1.0) * GRID_H as f64)
+        .ceil()
+        .min(GRID_H as f64) as usize;
     let mut grid = vec![false; GRID_W * GRID_H];
     let mut count = 0usize;
     let windows: Vec<&Mask> = s.masks.iter().filter(|m| !m.subtract).collect();
@@ -209,7 +212,11 @@ fn resolve_duplicates_and_nesting(
         .filter_map(|(idx, id)| {
             let s = project.surface(id).filter(|s| s.output == output_id)?;
             let (grid, area) = surface_grid(s).filter(|(_, a)| *a > 0)?;
-            let sure = if s.guessed.is_some() { 0.4 } else { (0.95 - idx as f64 * 0.001).max(0.5) };
+            let sure = if s.guessed.is_some() {
+                0.4
+            } else {
+                (0.95 - idx as f64 * 0.001).max(0.5)
+            };
             Some((id.clone(), sure, grid, area))
         })
         .collect();
@@ -217,14 +224,21 @@ fn resolve_duplicates_and_nesting(
     let mut removed = HashSet::new();
     for i in 0..entries.len() {
         let id_a = entries[i].0.clone();
-        if removed.contains(&id_a) { continue; }
+        if removed.contains(&id_a) {
+            continue;
+        }
         for j in (i + 1)..entries.len() {
             let id_b = entries[j].0.clone();
-            if removed.contains(&id_b) || has_ancestor(project, &id_a, &id_b) || has_ancestor(project, &id_b, &id_a) {
+            if removed.contains(&id_b)
+                || has_ancestor(project, &id_a, &id_b)
+                || has_ancestor(project, &id_b, &id_a)
+            {
                 continue;
             }
             let shared = grid_overlap(&entries[i].2, &entries[j].2);
-            if shared == 0 { continue; }
+            if shared == 0 {
+                continue;
+            }
             let (area_a, area_b) = (entries[i].3, entries[j].3);
             let iou = shared as f64 / (area_a + area_b - shared).max(1) as f64;
             if iou >= DUP_IOU {
@@ -236,7 +250,9 @@ fn resolve_duplicates_and_nesting(
             } else {
                 (&id_b, area_b, &id_a, area_a)
             };
-            let large_guessed = project.surface(large_id).is_some_and(|s| s.guessed.is_some());
+            let large_guessed = project
+                .surface(large_id)
+                .is_some_and(|s| s.guessed.is_some());
             if !large_guessed
                 && (shared as f64) >= NEST_SHARE * small_area as f64
                 && (small_area as f64) <= MAX_SINGLE_TRIM_SHARE * large_area as f64
@@ -266,11 +282,17 @@ fn try_trim_pair(
     let (Some(keep_s), Some(trim_s)) = (project.surface(keep_id), project.surface(trim_id)) else {
         return false;
     };
-    if keep_s.guessed.is_some() { return false; }
-    let Some(keep_poly) = visible_outline(keep_s) else { return false; };
+    if keep_s.guessed.is_some() {
+        return false;
+    }
+    let Some(keep_poly) = visible_outline(keep_s) else {
+        return false;
+    };
     let (Some((keep_grid, keep_area)), Some((trim_grid, cur_area))) =
         (surface_grid(keep_s), surface_grid(trim_s))
-    else { return false; };
+    else {
+        return false;
+    };
     let orig_area = orig_areas.get(trim_id).copied().unwrap_or(cur_area).max(1);
     let shared = grid_overlap(&keep_grid, &trim_grid);
     if (shared as f64) < MIN_OVERLAP_SHARE * keep_area.min(orig_area).max(1) as f64
@@ -279,7 +301,9 @@ fn try_trim_pair(
     {
         return false;
     }
-    let Some(hole) = clipped_hole(trim_s, &keep_poly) else { return false; };
+    let Some(hole) = clipped_hole(trim_s, &keep_poly) else {
+        return false;
+    };
     if let Some(trim_mut) = project.surface_mut(trim_id) {
         if !trim_mut.masks.iter().any(|m| same_hole(m, &hole)) {
             trim_mut.masks.push(hole);
@@ -327,7 +351,9 @@ pub fn apply_overlap_trims(project: &mut Project, added: &[String]) -> Vec<Strin
         let parent_of: HashMap<String, String> = project
             .all_cut_by()
             .into_iter()
-            .flat_map(|(parent, entries)| entries.into_iter().map(move |e| (e.child, parent.clone())))
+            .flat_map(|(parent, entries)| {
+                entries.into_iter().map(move |e| (e.child, parent.clone()))
+            })
             .collect();
         let mut orig_areas: HashMap<String, usize> = HashMap::new();
         let faces: Vec<(String, Vec<Vec2>, Option<String>, f64)> = added
@@ -453,13 +479,22 @@ pub(super) fn apply_new_cutouts(project: &mut Project, added: &[String]) {
     }
     for (parent_id, child_id, hole, when_hidden) in pairs {
         let parent_z = project.surface(&parent_id).map_or(0, |s| s.z);
-        if let Some(p) = project.surface_mut(&parent_id).filter(|p| !p.masks.iter().any(|m| same_hole(m, &hole))) {
+        if let Some(p) = project
+            .surface_mut(&parent_id)
+            .filter(|p| !p.masks.iter().any(|m| same_hole(m, &hole)))
+        {
             p.masks.push(hole);
         }
         if let Some(c) = project.surface_mut(&child_id).filter(|c| c.z <= parent_z) {
             c.z = parent_z.saturating_add(1);
         }
-        project.add_cut_by(&parent_id, CutEntry { child: child_id, when_hidden });
+        project.add_cut_by(
+            &parent_id,
+            CutEntry {
+                child: child_id,
+                when_hidden,
+            },
+        );
     }
 }
 
@@ -648,18 +683,37 @@ pub(super) fn apply_dark_obstacle_cutouts(
             ((u32::from(px[0]) * 77 + u32::from(px[1]) * 150 + u32::from(px[2]) * 29) >> 8) as u8
         });
         for id in added {
-            if children.contains(id) { continue; }
-            let Some(surface) = project.surface(id).filter(|s| s.output == scan.projector).cloned() else { continue; };
-            let Some(corners) = visible_outline(&surface) else { continue; };
-            let px_poly: Vec<Vec2> = corners.iter().map(|c| Vec2::new(c.x * f64::from(pw), c.y * f64::from(ph))).collect();
+            if children.contains(id) {
+                continue;
+            }
+            let Some(surface) = project
+                .surface(id)
+                .filter(|s| s.output == scan.projector)
+                .cloned()
+            else {
+                continue;
+            };
+            let Some(corners) = visible_outline(&surface) else {
+                continue;
+            };
+            let px_poly: Vec<Vec2> = corners
+                .iter()
+                .map(|c| Vec2::new(c.x * f64::from(pw), c.y * f64::from(ph)))
+                .collect();
             let wall_luma = mean_luma_in(&gray, &px_poly);
-            if wall_luma < 80.0 { continue; }
+            if wall_luma < 80.0 {
+                continue;
+            }
             let min_area_px = (polygon_area(&px_poly) * MIN_DARK_WALL_SHARE).max(200.0) as usize;
             let mut obstacles = detect_dark_obstacles(&gray, &px_poly, min_area_px, 25);
             obstacles.retain(|ob| {
                 let [x0, y0, x1, y1] = ob.bounds_px;
-                let (bw, bh) = (x1.saturating_sub(x0).max(1) as f64, y1.saturating_sub(y0).max(1) as f64);
-                bw.max(bh) <= MAX_DARK_ASPECT * bw.min(bh) && wall_luma - ob.mean_brightness >= MIN_DARK_GAP
+                let (bw, bh) = (
+                    x1.saturating_sub(x0).max(1) as f64,
+                    y1.saturating_sub(y0).max(1) as f64,
+                );
+                bw.max(bh) <= MAX_DARK_ASPECT * bw.min(bh)
+                    && wall_luma - ob.mean_brightness >= MIN_DARK_GAP
             });
             obstacles.sort_by_key(|ob| {
                 let [x0, y0, x1, y1] = ob.bounds_px;
@@ -668,15 +722,33 @@ pub(super) fn apply_dark_obstacle_cutouts(
             obstacles.truncate(MAX_DARK_OBSTACLES_PER_WALL);
             let mut new_holes = Vec::new();
             for ob in obstacles {
-                let norm: Vec<Vec2> = ob.corners_px.iter().map(|c| Vec2::new(c.x / f64::from(pw), c.y / f64::from(ph))).collect();
-                let Some(hole) = clipped_hole(&surface, &norm) else { continue; };
-                let center = hole.points.iter().copied().fold(Vec2::ZERO, |acc, p| acc + p).scale(1.0 / hole.points.len() as f64);
-                if !surface.masks.iter().chain(&new_holes).any(|m| m.subtract && m.contains(center)) {
+                let norm: Vec<Vec2> = ob
+                    .corners_px
+                    .iter()
+                    .map(|c| Vec2::new(c.x / f64::from(pw), c.y / f64::from(ph)))
+                    .collect();
+                let Some(hole) = clipped_hole(&surface, &norm) else {
+                    continue;
+                };
+                let center = hole
+                    .points
+                    .iter()
+                    .copied()
+                    .fold(Vec2::ZERO, |acc, p| acc + p)
+                    .scale(1.0 / hole.points.len() as f64);
+                if !surface
+                    .masks
+                    .iter()
+                    .chain(&new_holes)
+                    .any(|m| m.subtract && m.contains(center))
+                {
                     new_holes.push(hole);
                 }
             }
             if !new_holes.is_empty() {
-                if let Some(s) = project.surface_mut(id) { s.masks.extend(new_holes); }
+                if let Some(s) = project.surface_mut(id) {
+                    s.masks.extend(new_holes);
+                }
             }
         }
     }
@@ -705,250 +777,5 @@ fn mean_luma_in(gray: &lumap_vision::Gray, poly: &[Vec2]) -> f64 {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::state::surface_shaped;
-    use lumap_core::project::demo_project;
-    use lumap_core::warp::{Quad, WarpKind};
-    use lumap_render::scene::{MaskRaster, Post, Scene, SurfaceDraw};
-
-    fn quad(x0: f64, y0: f64, x1: f64, y1: f64) -> WarpKind {
-        WarpKind::Quad(Quad {
-            corners: [
-                Vec2::new(x0, y0),
-                Vec2::new(x1, y0),
-                Vec2::new(x1, y1),
-                Vec2::new(x0, y1),
-            ],
-        })
-    }
-
-    #[test]
-    fn overlap_trims_leave_zero_double_lit_sibling_pixels() {
-        let mut p = demo_project();
-        p.surfaces.clear();
-        let out = p.outputs[0].id.clone();
-        p.surfaces.push(surface_shaped(
-            "a",
-            &out,
-            "s",
-            0,
-            quad(0.1, 0.2, 0.6, 0.7),
-            Vec::new(),
-        ));
-        p.surfaces.push(surface_shaped(
-            "b",
-            &out,
-            "s",
-            1,
-            quad(0.4, 0.2, 0.9, 0.7),
-            Vec::new(),
-        ));
-        let trimmed = apply_overlap_trims(&mut p, &["a".into(), "b".into()]);
-        assert_eq!(trimmed, vec!["b".to_string()]);
-        assert_eq!(p.surface("a").unwrap().masks.len(), 0);
-        assert_eq!(p.surface("b").unwrap().masks.len(), 1);
-
-        // Verify no pixel in the rendered 100x50 frame is covered by both surfaces.
-        let frame = Arc::new(lumap_sources::Frame::from_fn(2, 2, |_, _| [255; 4]));
-        let draw_for = |id: &str| {
-            let s = p.surface(id).unwrap();
-            let WarpKind::Quad(q) = &s.warp else {
-                panic!("quad");
-            };
-            let mask = Arc::new(MaskRaster::from_masks_sized(&s.masks, 100, 50));
-            let single = Scene {
-                output_id: out.clone(),
-                width: 100,
-                height: 50,
-                draws: vec![SurfaceDraw {
-                    id: id.into(),
-                    mesh: Arc::new(lumap_core::warp::Warp::tessellate(q, 1).unwrap()),
-                    frame: Arc::clone(&frame),
-                    source_id: "s".into(),
-                    opacity: 1.0,
-                    level: 1.0,
-                    tint: [1.0; 3],
-                    blend_mode: lumap_core::project::BlendMode::Normal,
-                    crop: lumap_core::project::Crop::default(),
-                    source_map: None,
-                    edge: None,
-                    mask,
-                }],
-                post: Post {
-                    blend: lumap_core::blend::EdgeBlend::none(),
-                    color: lumap_core::project::ColorAdjust::default(),
-                    master: 1.0,
-                    blackout: false,
-                },
-                beam: None,
-                tile: None,
-            };
-            lumap_render::software::render_at(&single, 100, 50)
-        };
-        let img_a = draw_for("a");
-        let img_b = draw_for("b");
-        let double_lit = (0..50u32)
-            .flat_map(|y| (0..100u32).map(move |x| (x, y)))
-            .filter(|&(x, y)| img_a.get_pixel(x, y).0[0] > 200 && img_b.get_pixel(x, y).0[0] > 200)
-            .count();
-        assert_eq!(double_lit, 0, "found {double_lit} double-lit pixels");
-    }
-
-    #[test]
-    fn sync_parent_cutouts_moves_hole_with_child_in_one_undo_step() {
-        let mut p = demo_project();
-        p.surfaces.clear();
-        let out = p.outputs[0].id.clone();
-        let wall = surface_shaped("wall", &out, "s", 0, quad(0.0, 0.0, 1.0, 1.0), Vec::new());
-        let door = surface_shaped("door", &out, "s", 1, quad(0.2, 0.2, 0.4, 0.6), Vec::new());
-        let old = visible_outline(&door).unwrap();
-        let hole = cutout_in_surface(&wall, &old).unwrap();
-        let mut wall = wall;
-        wall.masks.push(hole);
-        p.surfaces.push(wall);
-        p.surfaces.push(door);
-        p.add_cut_by(
-            "wall",
-            CutEntry {
-                child: "door".into(),
-                when_hidden: CutWhenHidden::FillWall,
-            },
-        );
-        let mut editor = Editor::new(p, None);
-        let before_hole = editor.project.surface("wall").unwrap().masks[0].clone();
-
-        assert!(editor.edit_named("Move door", |p| {
-            if let Some(door) = p.surface_mut("door") {
-                door.warp = quad(0.5, 0.2, 0.7, 0.6);
-            }
-            sync_parent_cutouts(p, "door", &old);
-        }));
-
-        let moved_hole = &editor.project.surface("wall").unwrap().masks[0];
-        assert!((moved_hole.points[0].x - 0.5).abs() < 1e-9);
-        assert!((moved_hole.points[1].x - 0.7).abs() < 1e-9);
-
-        assert!(editor.undo());
-        assert_eq!(editor.project.surface("wall").unwrap().masks[0], before_hole);
-        assert!(
-            (editor.project.surface("door").unwrap().warp.outer_corners()[0].x - 0.2).abs() < 1e-9
-        );
-    }
-
-    #[test]
-    fn hidden_stay_dark_child_keeps_footprint_dark_and_wall_lit() {
-        let mut p = demo_project();
-        p.surfaces.clear();
-        let out = p.outputs[0].id.clone();
-        p.surfaces.push(surface_shaped(
-            "wall",
-            &out,
-            "s",
-            0,
-            quad(0.0, 0.0, 1.0, 1.0),
-            Vec::new(),
-        ));
-        p.surfaces.push(surface_shaped(
-            "box-tv",
-            &out,
-            "s",
-            1,
-            quad(0.3, 0.2, 0.7, 0.8),
-            Vec::new(),
-        ));
-        apply_new_cutouts(&mut p, &["wall".into(), "box-tv".into()]);
-        let mut editor = Editor::new(p, None);
-        assert!(set_child_visible(&mut editor, "box-tv", false));
-        assert!(!editor.project.surface("box-tv").unwrap().visible);
-
-        let frame = Arc::new(lumap_sources::Frame::from_fn(2, 2, |_, _| [255; 4]));
-        let draws: Vec<SurfaceDraw> = editor
-            .project
-            .surfaces
-            .iter()
-            .filter(|s| s.visible)
-            .map(|s| {
-                let WarpKind::Quad(q) = &s.warp else {
-                    panic!("quad");
-                };
-                SurfaceDraw {
-                    id: s.id.clone(),
-                    mesh: Arc::new(lumap_core::warp::Warp::tessellate(q, 1).unwrap()),
-                    frame: Arc::clone(&frame),
-                    source_id: "s".into(),
-                    opacity: 1.0,
-                    level: 1.0,
-                    tint: [1.0; 3],
-                    blend_mode: lumap_core::project::BlendMode::Normal,
-                    crop: lumap_core::project::Crop::default(),
-                    source_map: None,
-                    edge: None,
-                    mask: Arc::new(MaskRaster::from_masks_sized(&s.masks, 100, 50)),
-                }
-            })
-            .collect();
-        let scene = Scene {
-            output_id: out,
-            width: 100,
-            height: 50,
-            draws,
-            post: Post {
-                blend: lumap_core::blend::EdgeBlend::none(),
-                color: lumap_core::project::ColorAdjust::default(),
-                master: 1.0,
-                blackout: false,
-            },
-            beam: None,
-            tile: None,
-        };
-        let img = lumap_render::software::render_at(&scene, 100, 50);
-        let (mut lit_in_child, mut wall_px, mut unlit_wall) = (0usize, 0usize, 0usize);
-        for y in 0..50u32 {
-            for x in 0..100u32 {
-                let v = img.get_pixel(x, y).0[0];
-                if (30..70).contains(&x) && (10..40).contains(&y) {
-                    if v > 0 {
-                        lit_in_child += 1;
-                    }
-                } else {
-                    wall_px += 1;
-                    if v < 200 {
-                        unlit_wall += 1;
-                    }
-                }
-            }
-        }
-        assert_eq!(lit_in_child, 0, "lit pixels inside hidden StayDark child");
-        let unlit_share = unlit_wall as f64 / wall_px.max(1) as f64;
-        assert!(unlit_share < 0.002, "unlit wall share {unlit_share:.5}");
-    }
-
-    #[test]
-    fn near_duplicates_grazing_and_guessed_surfaces_are_bounded() {
-        let mut p = demo_project();
-        p.surfaces.clear();
-        let out = p.outputs[0].id.clone();
-        // Ten near-identical copies (IoU >= 0.70) collapse to one instead of C(10, 2) = 45 cuts.
-        let ids: Vec<String> = (0..10).map(|i| format!("w{i}")).collect();
-        for (i, id) in ids.iter().enumerate() {
-            let d = i as f64 * 0.003;
-            p.surfaces.push(surface_shaped(id, &out, "s", i as i32, quad(0.1 + d, 0.1, 0.6 + d, 0.6), Vec::new()));
-        }
-        // Grazing < 1% overlap must not trigger a trim.
-        p.surfaces.push(surface_shaped("graze", &out, "s", 11, quad(0.599, 0.1, 0.9, 0.6), Vec::new()));
-        let mut all_ids = ids;
-        all_ids.push("graze".into());
-        let trimmed = apply_overlap_trims(&mut p, &all_ids);
-        let kept_dups = (0..10).filter(|i| p.surface(&format!("w{i}")).is_some()).count();
-        assert_eq!(kept_dups, 1, "expected 1 kept duplicate, got {kept_dups}");
-        assert!(trimmed.is_empty(), "expected no trims, got {trimmed:?}");
-        assert_eq!(p.surface("w0").unwrap().masks.len(), 0);
-        // A guessed surface never punches a hole out of another surface.
-        let mut g = surface_shaped("guess", &out, "s", 12, quad(0.45, 0.15, 0.75, 0.45), Vec::new());
-        g.guessed = Some(lumap_core::project::GuessedShape { why: ShapeGuess::Upright, corners: g.warp.outer_corners() });
-        p.surfaces.push(g);
-        assert!(!try_trim_pair(&mut p, "guess", "w0", &HashMap::new()));
-        assert_eq!(p.surface("w0").unwrap().masks.len(), 0);
-    }
-}
+#[path = "map_room_cutouts_tests.rs"]
+mod tests;

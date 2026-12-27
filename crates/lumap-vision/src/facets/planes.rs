@@ -191,9 +191,12 @@ impl Planes {
         };
         out.outline(&filled, flats);
         for n in 0..flats {
-            let piece = number.iter().position(|v| *v == n as u32)?;
-            let plane = out.judge(&filled, n as u32, fitted[piece])?;
-            out.flat.push(plane);
+            let Some(piece) = number.iter().position(|v| *v == n as u32) else {
+                continue;
+            };
+            if let Some(plane) = out.judge(&filled, n as u32, fitted[piece]) {
+                out.flat.push(plane);
+            }
         }
         let on: usize = out.flat.iter().map(|p| p.readings).sum();
         out.share = on as f64 / out.readings.all.len().max(1) as f64;
@@ -221,7 +224,11 @@ impl Planes {
                 plane: patch.label as usize,
                 outline: patch.outline,
                 area,
-                read: read.count() as f64 / area,
+                read: if area > 0.0 {
+                    read.count() as f64 / area
+                } else {
+                    0.0
+                },
             });
         }
     }
@@ -271,7 +278,7 @@ impl Planes {
                 let step = self.readings.eyes.step(spot, plane);
                 step.map_or(f64::INFINITY, |s| 2.0 * doubt_at(doubt, spot) / s)
             })
-            .fold(0.0, f64::max)
+            .fold(0.0_f64, |acc, v| if v.is_nan() { acc } else { acc.max(v) })
     }
 
     /// The lens the photo was straightened with before the planes were fitted.

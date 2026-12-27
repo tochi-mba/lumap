@@ -294,6 +294,8 @@ impl MultiCamCapture {
                 gains: scan.exposure.gains,
                 // An extra camera's view keeps no guard spots: the wall camera's do the check.
                 guards: Vec::new(),
+                response: None,
+                steady: None,
             };
             out.insert(
                 entry.slot.id.clone(),

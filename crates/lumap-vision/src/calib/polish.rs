@@ -48,12 +48,30 @@ impl PolishState {
         let n = *self.normals.get(face)?;
         let nr = dot3(n, ray);
         let h = [
-            dot3([self.projector_matrix[0], self.projector_matrix[1], self.projector_matrix[2]], ray)
-                + nr * self.epipole[0],
-            dot3([self.projector_matrix[3], self.projector_matrix[4], self.projector_matrix[5]], ray)
-                + nr * self.epipole[1],
-            dot3([self.projector_matrix[6], self.projector_matrix[7], self.projector_matrix[8]], ray)
-                + nr * self.epipole[2],
+            dot3(
+                [
+                    self.projector_matrix[0],
+                    self.projector_matrix[1],
+                    self.projector_matrix[2],
+                ],
+                ray,
+            ) + nr * self.epipole[0],
+            dot3(
+                [
+                    self.projector_matrix[3],
+                    self.projector_matrix[4],
+                    self.projector_matrix[5],
+                ],
+                ray,
+            ) + nr * self.epipole[1],
+            dot3(
+                [
+                    self.projector_matrix[6],
+                    self.projector_matrix[7],
+                    self.projector_matrix[8],
+                ],
+                ray,
+            ) + nr * self.epipole[2],
         ];
         if !h[2].is_finite() || h[2].abs() < 1e-12 {
             return None;
@@ -70,7 +88,13 @@ impl PolishState {
         if len3(na) < 1e-12 || len3(nb) < 1e-12 {
             return None;
         }
-        Some(dot3(norm3(na), norm3(nb)).abs().clamp(0.0, 1.0).acos().to_degrees())
+        Some(
+            dot3(norm3(na), norm3(nb))
+                .abs()
+                .clamp(0.0, 1.0)
+                .acos()
+                .to_degrees(),
+        )
     }
 }
 
@@ -96,7 +120,15 @@ pub fn polish_room(
     let mut active_ortho = select_ortho_pairs(&state, ortho_pairs);
     let scales = effective_scales(&state, readings);
     for scale in scales {
-        run_stage(&mut state, readings, &active_ortho, scale, dim, m0_norm, e0_norm);
+        run_stage(
+            &mut state,
+            readings,
+            &active_ortho,
+            scale,
+            dim,
+            m0_norm,
+            e0_norm,
+        );
     }
 
     // Re-check locked right-angle pairs once outliers are suppressed at the final scale; if a
@@ -105,7 +137,15 @@ pub fn polish_room(
     if kept.len() < active_ortho.len() {
         active_ortho = kept;
         let final_scale = *CAUCHY_SCALES_PX.last().unwrap_or(&3.0);
-        run_stage(&mut state, readings, &active_ortho, final_scale, dim, m0_norm, e0_norm);
+        run_stage(
+            &mut state,
+            readings,
+            &active_ortho,
+            final_scale,
+            dim,
+            m0_norm,
+            e0_norm,
+        );
     }
     state
 }
@@ -257,9 +297,11 @@ fn eval_cost(
     }
     let sig_rad = ORTHO_SIGMA_DEG.to_radians();
     for &(a, b) in ortho_pairs {
-        if let (Some(deg), Some(&na), Some(&nb)) =
-            (state.angle_deg(a, b), state.normals.get(a), state.normals.get(b))
-        {
+        if let (Some(deg), Some(&na), Some(&nb)) = (
+            state.angle_deg(a, b),
+            state.normals.get(a),
+            state.normals.get(b),
+        ) {
             if (!enforce_drop || (90.0 - deg).abs() <= ORTHO_DROP_DEG)
                 && len3(na) >= 1e-12
                 && len3(nb) >= 1e-12
@@ -295,9 +337,30 @@ fn accumulate_system(
             continue;
         };
         let nr = dot3(n, r.ray);
-        let h0 = dot3([state.projector_matrix[0], state.projector_matrix[1], state.projector_matrix[2]], r.ray) + nr * state.epipole[0];
-        let h1 = dot3([state.projector_matrix[3], state.projector_matrix[4], state.projector_matrix[5]], r.ray) + nr * state.epipole[1];
-        let h2 = dot3([state.projector_matrix[6], state.projector_matrix[7], state.projector_matrix[8]], r.ray) + nr * state.epipole[2];
+        let h0 = dot3(
+            [
+                state.projector_matrix[0],
+                state.projector_matrix[1],
+                state.projector_matrix[2],
+            ],
+            r.ray,
+        ) + nr * state.epipole[0];
+        let h1 = dot3(
+            [
+                state.projector_matrix[3],
+                state.projector_matrix[4],
+                state.projector_matrix[5],
+            ],
+            r.ray,
+        ) + nr * state.epipole[1];
+        let h2 = dot3(
+            [
+                state.projector_matrix[6],
+                state.projector_matrix[7],
+                state.projector_matrix[8],
+            ],
+            r.ray,
+        ) + nr * state.epipole[2];
         if !h2.is_finite() || h2.abs() < 1e-9 {
             continue;
         }
@@ -316,7 +379,15 @@ fn accumulate_system(
         add_outer(&mut h, &mut g, &ju, ru, w, dim);
         add_outer(&mut h, &mut g, &jv, rv, w, dim);
     }
-    add_ortho_votes_with_mode(&mut h, &mut g, &mut cost, state, ortho_pairs, dim, enforce_drop);
+    add_ortho_votes_with_mode(
+        &mut h,
+        &mut g,
+        &mut cost,
+        state,
+        ortho_pairs,
+        dim,
+        enforce_drop,
+    );
     Some((h, g, cost))
 }
 
@@ -377,7 +448,11 @@ fn add_ortho_votes_with_mode(
     let w = 1.0 / (sig_rad * sig_rad);
     let mut j = vec![0.0_f64; dim];
     for &(a, b) in ortho_pairs {
-        let (Some(deg), Some(&na), Some(&nb)) = (state.angle_deg(a, b), state.normals.get(a), state.normals.get(b)) else {
+        let (Some(deg), Some(&na), Some(&nb)) = (
+            state.angle_deg(a, b),
+            state.normals.get(a),
+            state.normals.get(b),
+        ) else {
             continue;
         };
         if enforce_drop && (90.0 - deg).abs() > ORTHO_DROP_DEG {
@@ -555,7 +630,9 @@ mod tests {
             let mut sq = 0.0;
             let mut count = 0usize;
             for r in &readings {
-                if let (Some(tp), Some(rp)) = (truth.predict(r.ray, r.face), refined.predict(r.ray, r.face)) {
+                if let (Some(tp), Some(rp)) =
+                    (truth.predict(r.ray, r.face), refined.predict(r.ray, r.face))
+                {
                     let d = tp.distance(rp);
                     sq += d * d;
                     count += 1;

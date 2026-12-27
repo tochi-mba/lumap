@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -225,13 +230,13 @@ outline round each surface.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Mouse and keys"><table class="api-table">
 <thead><tr><th scope="col">Do this</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><td>Drag a corner, a side or a point</td><td>Moves it. With <kbd>Alt</kbd> it catches on nothing.</td></tr>
+<tr><td>Drag a corner, a side or a point</td><td>Moves it. With <kbd>Alt</kbd> it catches on nothing, and pulling past the snap range lets go of a snap line.</td></tr>
 <tr><td>Drag inside a surface</td><td>Moves all of it</td></tr>
 <tr><td>Hold <kbd>Shift</kbd> and click</td><td>Adds a surface to the ones you chose</td></tr>
 <tr><td>Drag a box on empty canvas</td><td>Chooses every surface it touches</td></tr>
 <tr><td>Hold <kbd>Alt</kbd> and click</td><td>Goes through surfaces that lie on each other</td></tr>
 <tr><td>Arrow keys</td><td>Move by one projector pixel; with <kbd>Shift</kbd> ten, with <kbd>Alt</kbd> a tenth</td></tr>
-<tr><td><kbd>Tab</kbd></td><td>Goes to the next corner, then the sides</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>Goes to the next corner, then the sides (on a curve it visits every point)</td></tr>
 <tr><td>Scroll</td><td>Zooms</td></tr>
 <tr><td>Drag with the middle button, or hold <kbd>Space</kbd> or <kbd>Ctrl</kbd> and drag</td><td>Moves the picture about</td></tr>
 <tr><td><code>0</code></td><td>Shows all of the picture again</td></tr>
@@ -242,6 +247,7 @@ outline round each surface.</p>
 <tr><td><kbd>Ctrl+D</kbd></td><td>Makes a copy of the surface</td></tr>
 </tbody></table></div>
 <p><a href="../reference/shortcuts.html">Keyboard shortcuts</a> has every key.</p>
+<p>On a curved surface, tangent handles show only for the selected point (and its owning anchor's arms); other tangents are drawn as small dots so dense grids stay readable. Changing the grid with <em>Apply patches</em> resamples the curve so its shape stays put.</p>
 <h2 id="what-is-drawn-over-the-picture">What is drawn over the picture <a class="heading-link" href="#what-is-drawn-over-the-picture" aria-label="Link to: What is drawn over the picture"><span aria-hidden="true">#</span></a></h2>
 <p><em>Overlays</em> above the canvas switches layers on and off. They are for you only: a projector never
 shows them.</p>

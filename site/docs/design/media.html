@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html" aria-current="page">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -245,7 +250,8 @@ pictures as JPEG or PNG first.</li>
 <tr><td><em>One on each surface</em></td><td>The first goes where you let go, the others on the other surfaces of that projector, from left to right. The list shows which goes where. Files that are left over go into the Library.</td></tr>
 </tbody></table></div>
 <p><kbd>Escape</kbd> adds none of them. lumap takes 20 files at a time. A folder counts as the photos and
-films in it, unless it holds 25 or more pictures numbered in a row: that is a film made of frames.</p>
+films in it, unless it holds 25 or more pictures numbered in a row: that is a film made of frames.
+Photos and films in that folder are taken in number order (<code>IMG_2</code> before <code>IMG_10</code>).</p>
 <h3 id="files-that-do-something-else">Files that do something else <a class="heading-link" href="#files-that-do-something-else" aria-label="Link to: Files that do something else"><span aria-hidden="true">#</span></a></h3>
 <ul>
 <li>A song (mp3, wav, flac, m4a, ogg and the other audio files) joins the show's music. When
@@ -324,7 +330,15 @@ the right colours for a projector, from the colour profile in the file. A film o
 1280 wide) that does not say how its colours are stored is read as BT.709, as video players do. An HDR
 film (iPhone, HDR10) is brought to the projector's range. A VP8 or VP9 WebM with a transparent
 background stays transparent.</li>
-<li><strong>A file still being copied.</strong> A photo that is only partly copied is refused until it is all there. In a
+<li><strong>Dark photos and black.</strong> At default projector colour settings lumap sends exact black
+(<code>0, 0, 0</code>) for true black pixels in a photo, with no grey lift added. If a dark photo still
+shows a grey rectangle on the wall, check for near-black noise or bars inside the file, check
+that the projector's <em>Contrast</em> is not lowered below 1, or lower the projector's own black /
+brightness level and darken the room (a <em>Window</em> <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a> with <em><a class="term" data-term="feather" href="masks-and-pins.html">Feather</a></em> softens a noisy photo
+edge into the wall).</li>
+<li><strong>A file still being copied.</strong> A photo that is only partly copied waits until it is all there
+(<em>This photo is not all there yet. lumap will try again when the copy has finished.</em>), and if a
+JPEG never gets its end after a minute unchanged, lumap shows the part that arrived. In a
 sequence such a frame is passed over, with the one before it held.</li>
 <li><strong>Frames of a sequence.</strong> They play in the order you would count them (<code>frame2</code> before <code>frame10</code>). One
 with a side over 1920 pixels is shrunk to 1920, smoothly.</li>
@@ -340,6 +354,7 @@ under it shows, or true black. A <a class="term" data-term="crossfade" href="../
 <tbody>
 <tr><td>The file is missing or will not open, or <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> is not there</td><td>The last picture, or nothing</td><td>Which file, and why</td></tr>
 <tr><td>A film stops in the middle</td><td>The last picture</td><td>The same</td></tr>
+<tr><td>A film ends well before its length (a file cut short)</td><td>The last picture, or loops as set</td><td><em>This film ends at ... of ...: the file looks cut off. Copy it again.</em></td></tr>
 <tr><td>A folder of pictures goes away while it plays (a drive that was pulled out)</td><td>The last picture</td><td>The same</td></tr>
 <tr><td>A Spout sender goes away</td><td>The last picture</td><td>The same</td></tr>
 <tr><td>The camera or a shared screen goes away</td><td>See <a href="camera-as-content.html">The camera as content</a> and <a class="term" data-term="screen-or-window" href="screens.html">Screens and windows</a></td><td>Its own row says so</td></tr>
@@ -365,7 +380,7 @@ played goes on from where it stopped. A file that has not changed is tried again
             <li><a href="../get-started/files.html">Files, settings and updates</a><span>Where lumap keeps your shows and your settings, and how it keeps itself current.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="library.html"><span>Previous</span>The content library</a>
+            <a class="prev" rel="prev" href="wall-apps.html"><span>Previous</span>Wall apps</a>
             <a class="next" rel="next" href="looks.html"><span>Next</span>Looks</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/media.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Images%2C%20video%20and%20other%20content&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fmedia.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>

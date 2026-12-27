@@ -9,7 +9,10 @@ use std::fmt::Write as _;
 /// The projector level, hung a little off, and hung badly off.
 const TURNS: [f64; 3] = [0.0, 4.0, 12.0];
 
-fn found_with_lens(scan: &DrawnScan, lens: Option<&crate::lens::LensDistortion>) -> Vec<RoomFeature> {
+fn found_with_lens(
+    scan: &DrawnScan,
+    lens: Option<&crate::lens::LensDistortion>,
+) -> Vec<RoomFeature> {
     let wall = screen::wall(&scan.corr);
     let reach = Reach::of_scan(&scan.corr, &scan.corr.invert());
     extract(&Scanned {
@@ -134,7 +137,12 @@ fn sample_gray_bilinear(img: &Gray, x: f64, y: f64) -> u8 {
 /// `lens.undistort(x + 0.5, y + 0.5)`.
 fn warp_scan_with_lens(src: &DrawnScan, lens: &crate::lens::LensDistortion) -> DrawnScan {
     let (w, h) = (src.white.width, src.white.height);
-    let map_xy = |x: u32, y: u32| lens.undistort(lumap_core::geom::Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
+    let map_xy = |x: u32, y: u32| {
+        lens.undistort(lumap_core::geom::Vec2::new(
+            f64::from(x) + 0.5,
+            f64::from(y) + 0.5,
+        ))
+    };
     let white = Gray::from_fn(w, h, |x, y| {
         let p = map_xy(x, y);
         sample_gray_bilinear(&src.white, p.x, p.y)
@@ -204,8 +212,15 @@ fn bent_lens_k1_003_finds_same_edges_and_none_matches_legacy() {
     let sure_bent: Vec<RoomFeature> = found_bent.iter().filter(|f| f.sure).cloned().collect();
     let judged_sure = room.judge(&sure_bent);
     let judged_all = room.judge(&found_bent);
-    assert_eq!(judged_sure.invented + judged_sure.twice, 0, "{judged_sure:?}");
-    assert!(judged_all.missed.is_empty(), "missed under k1=0.03: {judged_all:?}");
+    assert_eq!(
+        judged_sure.invented + judged_sure.twice,
+        0,
+        "{judged_sure:?}"
+    );
+    assert!(
+        judged_all.missed.is_empty(),
+        "missed under k1=0.03: {judged_all:?}"
+    );
     assert!(
         judged_sure.worst_end() <= 45.0,
         "worst end error under k1=0.03: {:.1}",

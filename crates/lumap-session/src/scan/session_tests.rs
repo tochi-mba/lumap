@@ -688,10 +688,7 @@ fn tint_tags_accept_jumping_lag_fifty_seeds_and_fall_back_on_coloured_wall() {
                 .normalized_by(white)
                 .unwrap();
             for _ in 0..lag_frames {
-                assert_eq!(
-                    tracker.observe(expected, prev_r),
-                    TagVerdict::StillPrevious
-                );
+                assert_eq!(tracker.observe(expected, prev_r), TagVerdict::StillPrevious);
             }
             let cur_f = tint_frame(&stripes, expected);
             let cur_r = ChromaRatio::measure(&cur_f, &all_lit)
@@ -730,10 +727,18 @@ fn tint_tags_accept_jumping_lag_fifty_seeds_and_fall_back_on_coloured_wall() {
 
 #[test]
 fn steady_beat_sorts_fifty_jumping_lag_runs_and_falls_back_on_uneven_video() {
-    use crate::scan::stream::{choose_beat, pick_clean_runs, should_fall_back, sort_frames, StampedThumb};
+    use crate::scan::stream::{
+        choose_beat, pick_clean_runs, should_fall_back, sort_frames, StampedThumb,
+    };
 
-    assert_eq!(choose_beat(30.0, Duration::from_millis(100)), Some(Duration::from_millis(500)));
-    assert_eq!(choose_beat(10.0, Duration::from_millis(100)), Some(Duration::from_millis(600)));
+    assert_eq!(
+        choose_beat(30.0, Duration::from_millis(100)),
+        Some(Duration::from_millis(500))
+    );
+    assert_eq!(
+        choose_beat(10.0, Duration::from_millis(100)),
+        Some(Duration::from_millis(600))
+    );
     assert_eq!(choose_beat(30.0, Duration::from_millis(900)), None);
 
     let (tw, th) = (THUMB.0 as usize, THUMB.1 as usize);
@@ -747,7 +752,11 @@ fn steady_beat_sorts_fifty_jumping_lag_runs_and_falls_back_on_uneven_video() {
                     2 => y < th / 2,
                     _ => ((x / 8) + (y / 6)) % 2 == 0,
                 };
-                if (p < 4) == on { 220 } else { 20 }
+                if (p < 4) == on {
+                    220
+                } else {
+                    20
+                }
             })
             .collect()
     };
@@ -772,7 +781,11 @@ fn steady_beat_sorts_fifty_jumping_lag_runs_and_falls_back_on_uneven_video() {
         let labels = sort_frames(&frames, &predicted);
         assert_eq!(labels, truth, "seed {seed} mislabeled a frame");
         let clean = pick_clean_runs(&labels, predicted.len());
-        assert!(clean.needs_retake.is_empty(), "seed {seed}: {:?}", clean.needs_retake);
+        assert!(
+            clean.needs_retake.is_empty(),
+            "seed {seed}: {:?}",
+            clean.needs_retake
+        );
         assert!(!should_fall_back(clean.needs_retake.len(), predicted.len()));
     }
     assert!(should_fall_back(2, 10));

@@ -767,11 +767,7 @@ impl TwoViewRule {
         }
         let (nx, ny) = (l[0] / nl, l[1] / nl);
         let line_err_px = (l[0] * proj.x + l[1] * proj.y + l[2]) / nl;
-        let y_line = [
-            proj.x - line_err_px * nx,
-            proj.y - line_err_px * ny,
-            1.0,
-        ];
+        let y_line = [proj.x - line_err_px * nx, proj.y - line_err_px * ny, 1.0];
         let sx = mul3v(&self.s, x);
         let w = cross3(self.e, y_line);
         let w2 = dot3(w, w);

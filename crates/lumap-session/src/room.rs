@@ -505,6 +505,7 @@ fn render_room_effect(
         | RoomEffect::BlackHole
         | RoomEffect::Thunderstorm
         | RoomEffect::ChristmasRoom
+        | RoomEffect::GlassLagoon
         | RoomEffect::RoomApart => {}
     }
 }

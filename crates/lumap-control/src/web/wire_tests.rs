@@ -152,6 +152,7 @@ fn the_full_view_is_slim() {
     assert_eq!(
         keys,
         [
+            "aim",
             "allow_phone_pointer",
             "allow_remote_keyboard",
             "ambient",
@@ -317,7 +318,8 @@ fn an_empty_state_has_every_key() {
     let keys =
         |wire: &Value| -> Vec<String> { wire.as_object().unwrap().keys().cloned().collect() };
     assert_eq!(keys(&wire), keys(&wire_state(&busy(), RemoteRole::Full)));
-    assert_eq!(wire.as_object().unwrap().len(), 36);
+    assert_eq!(wire.as_object().unwrap().len(), 37);
+    assert_eq!(wire["aim"], Value::Null);
     assert_eq!(wire["beam_dimming"], Value::Null);
     assert_eq!(wire["last_night"], "");
     assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
@@ -574,4 +576,31 @@ fn last_night_note_is_visible_only_to_show_roles_and_clears_when_noted() {
     state.last_night.clear();
     assert_eq!(wire_state(&state, RemoteRole::Full)["last_night"], "");
     assert_eq!(wire_state(&state, RemoteRole::Show)["last_night"], "");
+}
+
+#[test]
+fn aim_overlay_serializes_when_present_and_omits_when_none() {
+    let mut state = RemoteState::default();
+    let raw_none = serde_json::to_string(&state).unwrap();
+    assert!(!raw_none.contains("\"aim\""));
+    assert_eq!(wire_state(&state, RemoteRole::Full)["aim"], Value::Null);
+
+    state.aim = Some(super::super::types::RemoteAimGuide {
+        squares: vec!["seen".into(), "out_of_view".into()],
+        arrow: "left".into(),
+        words: "Turn it left".into(),
+        border_signal: false,
+    });
+    let raw_some = serde_json::to_string(&state).unwrap();
+    assert!(raw_some.contains("\"aim\""));
+    for role in [RemoteRole::Full, RemoteRole::Room] {
+        let aim = &wire_state(&state, role)["aim"];
+        assert_eq!(aim["squares"], json!(["seen", "out_of_view"]));
+        assert_eq!(aim["arrow"], "left");
+        assert_eq!(aim["words"], "Turn it left");
+        assert_eq!(aim["border_signal"], false);
+    }
+    for role in [RemoteRole::Guest, RemoteRole::Game, RemoteRole::Show] {
+        assert_eq!(wire_state(&state, role)["aim"], Value::Null);
+    }
 }

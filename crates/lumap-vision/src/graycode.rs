@@ -2,6 +2,9 @@
 use crate::{correspondence::Correspondence, Gray};
 #[path = "graycode_balance.rs"]
 mod balance;
+#[path = "graycode_clean.rs"]
+mod clean;
+pub use clean::{SteadyStatus, SteadySummary};
 #[path = "graycode_direct.rs"]
 mod direct;
 #[path = "graycode_error.rs"]
@@ -221,6 +224,12 @@ pub struct Scan {
     /// How far off each reading may be: one [`crate::reading_error::ReadingError::encode`] per
     /// camera pixel, zeros where there is no reading (see [`crate::reading_error`]).
     pub error: crate::Rgba,
+    /// Learned camera brightness response curve, when stripe pairs were available.
+    pub response: Option<crate::exposure::response::CameraResponse>,
+    /// Linear-light 16-bit RGB clean photo accumulated from colour stripe pairs, when provided.
+    pub clean: Option<crate::exposure::clean::CleanResult>,
+    /// Summary of per-pair camera slide correction performed during decode.
+    pub steady: Option<SteadySummary>,
 }
 /// Collects camera photographs.
 pub struct Decoder {
@@ -228,12 +237,20 @@ pub struct Decoder {
     cw: u32,
     ch: u32,
     photos: Vec<Option<Gray>>,
+    color_photos: Vec<Option<crate::Rgba>>,
     noise: Vec<Option<Gray>>,
 }
 impl Decoder {
     /// Creates a decoder.
     pub fn new(code: &GrayCode, cw: u32, ch: u32) -> Self {
-        Self { code: code.clone(), cw, ch, photos: vec![None; code.frames.len()], noise: vec![None; code.frames.len()] }
+        Self {
+            code: code.clone(),
+            cw,
+            ch,
+            photos: vec![None; code.frames.len()],
+            color_photos: vec![None; code.frames.len()],
+            noise: vec![None; code.frames.len()],
+        }
     }
     /// Whether `p` is the size every photo of this decoder must be: [`Decoder::add`] leaves
     /// out one that is not, and the decode is then not [complete](Decoder::is_complete).
@@ -246,10 +263,21 @@ impl Decoder {
             self.photos[i] = Some(p.clone());
         }
     }
+    /// Adds a colour camera frame for linear-light clean photo accumulation.
+    pub fn add_color(&mut self, i: usize, p: &crate::Rgba) {
+        if i < self.color_photos.len()
+            && (p.width, p.height) == (self.cw, self.ch)
+            && p.is_consistent()
+        {
+            self.color_photos[i] = Some(p.clone());
+        }
+    }
     /// Adds a frame with its per-pixel noise map (see [`encode_frame_noise`]).
     pub fn add_with_noise(&mut self, i: usize, p: &Gray, n: &Gray) {
         self.add(i, p);
-        if i < self.noise.len() && self.fits(n) { self.noise[i] = Some(n.clone()); }
+        if i < self.noise.len() && self.fits(n) {
+            self.noise[i] = Some(n.clone());
+        }
     }
     /// Whether every frame arrived.
     pub fn is_complete(&self) -> bool {
@@ -291,7 +319,7 @@ impl Decoder {
         // The levels above are what is decoded, never cut. These two are the pictures kept.
         let (white, black) =
             crate::exposure::at_one_exposure(&raw_white, &raw_black, g_white, g_black);
-        let photos_f32: Vec<Option<Vec<f32>>> = self
+        let mut photos_f32: Vec<Option<Vec<f32>>> = self
             .photos
             .iter()
             .enumerate()
@@ -300,6 +328,14 @@ impl Decoder {
                 p.as_ref().map(|img| crate::exposure::divide_f32(img, g))
             })
             .collect();
+        let steady = clean::steady_and_warp(
+            &self.code,
+            self.cw,
+            self.ch,
+            &mut photos_f32,
+            &white_f32,
+            &black_f32,
+        );
         let n_pixels = self.cw as usize * self.ch as usize;
         let noise = direct::estimate_noise(&self.photos, &photos_f32, n_pixels);
         let x_axis = direct::AxisLayout {
@@ -381,7 +417,7 @@ impl Decoder {
                 .enumerate()
             {
                 let bal = self.code.balance_top(axis, layout.start, layout.count);
-                let reading = decode_axis_direct(
+                let reading = clean::decode_axis_direct(
                     layout,
                     &photos_f32,
                     i,
@@ -460,8 +496,19 @@ impl Decoder {
         }
         let gains_f32: Vec<f32> = exposure.gains.iter().map(|&g| g as f32).collect();
         let reading_error = self.refine_subpixel(
-            &photos_f32, [&white_f32, &black_f32], &self.noise, &gains_f32, &tile_contrast,
-            &rough_readings, &direct_f32, noise, x_axis, y_axis, &mut proj, &mut band, &mut unread,
+            &photos_f32,
+            [&white_f32, &black_f32],
+            &self.noise,
+            &gains_f32,
+            &tile_contrast,
+            &rough_readings,
+            &direct_f32,
+            noise,
+            x_axis,
+            y_axis,
+            &mut proj,
+            &mut band,
+            &mut unread,
         );
         let correspondence = Correspondence {
             cam_w: self.cw,
@@ -472,6 +519,14 @@ impl Decoder {
             confidence,
             band,
         };
+        let (response, clean) = clean::compute(
+            &self.code,
+            self.cw,
+            self.ch,
+            &self.photos,
+            &self.color_photos,
+            &exposure.gains,
+        );
         let total = correspondence.proj.len().max(1);
         Scan {
             correspondence,
@@ -493,6 +548,9 @@ impl Decoder {
             glow,
             noise,
             error: reading_error,
+            response,
+            clean,
+            steady,
         }
     }
 
@@ -594,7 +652,8 @@ impl Decoder {
                         });
                     let (pa, pb) = direct::pair_at(photos_f32, slot, i);
                     let wb = white_f32[i] + black_f32[i];
-                    let (pv, pw) = error::pair_var_weight(frame_noise, gains, slot, i, noise, pa, pb, wb);
+                    let (pv, pw) =
+                        error::pair_var_weight(frame_noise, gains, slot, i, noise, pa, pb, wb);
                     vars_buf.push(pv);
                     let mut obs = pa - pb;
                     let mut weight = if raw_ok { pw } else { 0.0 };
@@ -768,85 +827,6 @@ pub(crate) fn decode_axis_f32(
     AxisReading {
         value: gray_to_bin(g),
         unknown: start,
-        on_edge: false,
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn decode_axis_direct(
-    axis: direct::AxisLayout,
-    photos_f32: &[Option<Vec<f32>>],
-    px: usize,
-    black: f32,
-    direct_l: f32,
-    indirect_l: f32,
-    need: f32,
-    noise: f32,
-    balance_top: Option<(u32, u32)>,
-) -> AxisReading {
-    if let Some(bal) = balance_top {
-        return balance::decode_axis_balanced(
-            axis, photos_f32, px, black, direct_l, indirect_l, need, noise, bal,
-        );
-    }
-    let mut g = 0u32;
-    let top = axis.start + axis.count;
-    let vote = |step: usize| {
-        let (a, b) = direct::pair_at(photos_f32, axis.slot(step), px);
-        direct::vote_bit(a, b, black, direct_l, indirect_l, need, noise)
-    };
-    for step in 0..axis.count as usize {
-        let bit = top - 1 - step as u32;
-        match vote(step) {
-            direct::BitVote::On => g |= 1 << bit,
-            direct::BitVote::Off => {}
-            direct::BitVote::Undecided => {
-                // Only attempt Gray-code transition recovery when direct light dominates so
-                // bounced light cannot masquerade as a sharp stripe seam.
-                if direct_l > indirect_l
-                    && bit > axis.start
-                    && vote(step + 1) == direct::BitVote::On
-                {
-                    let mut edge_unknown = axis.start;
-                    let mut blur_hit = false;
-                    let mut contradicted = false;
-                    for finer in (step + 2)..axis.count as usize {
-                        let j = top - 1 - finer as u32;
-                        match vote(finer) {
-                            direct::BitVote::On => {
-                                contradicted = true;
-                                break;
-                            }
-                            direct::BitVote::Off => {}
-                            direct::BitVote::Undecided => {
-                                if !blur_hit {
-                                    edge_unknown = j + 1;
-                                    blur_hit = true;
-                                }
-                            }
-                        }
-                    }
-                    if !contradicted {
-                        let bin = gray_to_bin(g);
-                        let base = bin & !((1u32 << (bit + 1)) - 1);
-                        return AxisReading {
-                            value: base + (1u32 << bit),
-                            unknown: edge_unknown,
-                            on_edge: true,
-                        };
-                    }
-                }
-                return AxisReading {
-                    value: gray_to_bin(g),
-                    unknown: bit + 1,
-                    on_edge: false,
-                };
-            }
-        }
-    }
-    AxisReading {
-        value: gray_to_bin(g),
-        unknown: axis.start,
         on_edge: false,
     }
 }

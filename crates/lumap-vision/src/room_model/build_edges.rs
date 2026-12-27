@@ -53,7 +53,10 @@ pub(super) fn measure_wall_plane(corr: &Correspondence, wall: &Wall) -> Option<P
     })
 }
 
-pub(super) fn fit_plane_in_projector_polygon(corr: &Correspondence, poly: &[Vec2]) -> Option<PlaneFit> {
+pub(super) fn fit_plane_in_projector_polygon(
+    corr: &Correspondence,
+    poly: &[Vec2],
+) -> Option<PlaneFit> {
     if poly.len() < 3 || corr.cam_w == 0 || corr.cam_h == 0 {
         return None;
     }

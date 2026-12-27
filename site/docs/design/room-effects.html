@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html" aria-current="page">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -403,6 +408,16 @@ the wall, with leaves and flowers. A beat runs light up the stems. Every 15 to 2
 of bloom opens every flower it passes.</li>
 <li><strong>Perching fireflies</strong> (<code>fireflies</code>) settle on the tops of the ledges and in the corners, the
 darker the wall the better, and come to flash together.</li>
+<li><strong>Glass Lagoon</strong> (<code>glass_lagoon</code>) fills the lower wall with calm aqua water, drifting caustics and
+a gently swelling water line while glossy glass bubbles rise from real ledges and pop at the
+surface. Ledges under water catch a wet highlight; dry ledges above grow short grass with dew.
+Upper-wall ribbons of cyan and leaf green drift from one soft light at the upper left, fading to
+black before the border. A big moment sends a shoal of bubbles from every ledge at once. Find it
+by searching <em>frutiger aero</em>, <em>aero</em>, <em>2000s</em>, <em>glossy</em>, <em>bubbles</em> or <em>aqua</em>. It contains no
+saturated red, holds brightness under two thirds of full light (half on a pale wall), and limits
+each block of the wall to at most a quarter of full light per second of real time. It runs with
+no scan, no camera and no music. Note: on a very dark wall where the camera cannot reliably spot
+people, the people <a class="term" data-term="mask" href="masks-and-pins.html">mask</a> can miss someone standing in front of the beam.</li>
 </ul>
 <p>With <em>Live camera reaction</em> on, people's shadows part the water, shut the flowers, push waves and
 scatter the fireflies. Snow always watches the camera. A controller's value
@@ -605,6 +620,10 @@ and <code>paint/light.rs</code> in <code>crates/lumap-vision/src</code>. An effe
 <li><code>bloom.finish(out, 1.0)</code>, in place of <code>light::finish</code> and never as well as it.</li>
 <li><code>nature::apply_clutter_mask</code>, last.</li>
 </ol>
+<p><code>room_fx/fx_kit.rs</code> also provides <code>FadeEnvelope</code> with <code>FADE_IN_SECS</code> and <code>FADE_OUT_SECS</code> (both
+<code>2.0</code> seconds) for a shared way in (<code>ease_in_out</code>) and way out (<code>ease_out</code>) applied to the finished
+straight-alpha frame. Reversing mid-fade continues smoothly from the current level. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> calls
+<code>cut_black()</code> to drop to black on the same frame without waiting two seconds.</p>
 <p>Four things that go wrong easily:</p>
 <ul>
 <li><a class="term" data-term="mask" href="masks-and-pins.html">Mask</a> the clutter after the bloom. The glow and the lit edges do not know where the clutter is, so

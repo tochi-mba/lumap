@@ -29,10 +29,10 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
-const ACCEPT_POLL: Duration = Duration::from_millis(25);
-const IO_POLL: Duration = Duration::from_millis(150);
-const MAX_HEAD_BYTES: usize = 16 * 1024;
-const HEAD_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const ACCEPT_POLL: Duration = Duration::from_millis(25);
+pub(super) const IO_POLL: Duration = Duration::from_millis(150);
+pub(super) const MAX_HEAD_BYTES: usize = 16 * 1024;
+pub(super) const HEAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Running loopback proxy for one HTTP camera stream. Dropping it stops the listener.
 pub(super) struct HttpAuthProxy {
@@ -122,7 +122,7 @@ impl Drop for HttpAuthProxy {
     }
 }
 
-fn fresh_token() -> String {
+pub(super) fn fresh_token() -> String {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let mut seed = Vec::with_capacity(64);
     seed.extend_from_slice(&SEQ.fetch_add(1, Ordering::Relaxed).to_le_bytes());
@@ -187,7 +187,11 @@ fn handle_client(
 ) {
     let _ = client.set_nodelay(true);
     let _ = client.set_write_timeout(Some(IO_POLL));
-    let Ok((req_head, _)) = read_raw_head(&mut client, Instant::now() + HEAD_TIMEOUT, stop) else {
+    let Ok((req_head, _)) =
+        read_raw_head_with_timeout(&mut client, Instant::now() + HEAD_TIMEOUT, stop, |s, d| {
+            let _ = s.set_read_timeout(Some(d));
+        })
+    else {
         return;
     };
     let req_text = String::from_utf8_lossy(&req_head);
@@ -241,7 +245,9 @@ fn handle_client(
     }
 
     let Ok((resp_head_bytes, initial_body)) =
-        read_raw_head(&mut remote, Instant::now() + HEAD_TIMEOUT, stop)
+        read_raw_head_with_timeout(&mut remote, Instant::now() + HEAD_TIMEOUT, stop, |s, d| {
+            let _ = s.set_read_timeout(Some(d));
+        })
     else {
         return;
     };
@@ -286,7 +292,7 @@ fn handle_client(
     }
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(super) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
@@ -297,7 +303,11 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-fn write_all_checking_stop(stream: &mut TcpStream, mut data: &[u8], stop: &AtomicBool) -> bool {
+pub(super) fn write_all_checking_stop<W: Write>(
+    stream: &mut W,
+    mut data: &[u8],
+    stop: &AtomicBool,
+) -> bool {
     while !data.is_empty() {
         if stop.load(Ordering::Acquire) {
             return false;
@@ -316,7 +326,7 @@ fn write_all_checking_stop(stream: &mut TcpStream, mut data: &[u8], stop: &Atomi
     true
 }
 
-fn parse_request_line(head_text: &str) -> Option<(&str, &str)> {
+pub(super) fn parse_request_line(head_text: &str) -> Option<(&str, &str)> {
     let first = head_text.lines().next()?.trim_end_matches('\r');
     let mut parts = first.split_whitespace();
     let method = parts.next()?;
@@ -324,7 +334,7 @@ fn parse_request_line(head_text: &str) -> Option<(&str, &str)> {
     Some((method, target))
 }
 
-fn build_upstream_request(
+pub(super) fn build_upstream_request(
     method: &str,
     upstream: &ParsedHttpUrl,
     creds: &CameraCredentials,
@@ -332,7 +342,8 @@ fn build_upstream_request(
 ) -> String {
     let target_pq = if upstream.path_and_query.contains("=***") {
         let full = format!(
-            "http://{}{}",
+            "{}://{}{}",
+            upstream.scheme,
             upstream.host_header(),
             upstream.path_and_query
         );
@@ -377,10 +388,20 @@ fn build_upstream_request(
     req
 }
 
-fn read_raw_head(
-    stream: &mut TcpStream,
+#[cfg(test)]
+pub(super) fn read_raw_head<R: Read>(
+    stream: &mut R,
     deadline: Instant,
     stop: &AtomicBool,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    read_raw_head_with_timeout(stream, deadline, stop, |_, _| {})
+}
+
+pub(super) fn read_raw_head_with_timeout<R: Read>(
+    stream: &mut R,
+    deadline: Instant,
+    stop: &AtomicBool,
+    mut set_timeout: impl FnMut(&mut R, Duration),
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0_u8; 1024];
@@ -398,7 +419,7 @@ fn read_raw_head(
             return Err("timed out waiting for HTTP headers".into());
         }
         let wait = deadline.saturating_duration_since(now).min(IO_POLL);
-        let _ = stream.set_read_timeout(Some(wait));
+        set_timeout(stream, wait);
         match stream.read(&mut chunk) {
             Ok(0) => return Err("connection closed before HTTP headers".into()),
             Ok(n) => buf.extend_from_slice(&chunk[..n]),
@@ -515,5 +536,63 @@ mod tests {
         assert!(err.contains(REDIRECT_REFUSED_MSG), "{err}");
         assert!(!err.contains("proxy-secret-password"), "{err}");
         assert!(other.accept().is_err(), "second host must not be contacted");
+    }
+
+    #[test]
+    fn generic_head_reader_and_writer_work_over_in_memory_streams() {
+        let stop = AtomicBool::new(false);
+        let raw = b"GET /abc HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\nbody";
+        let mut cursor = std::io::Cursor::new(&raw[..]);
+        let (head, tail) =
+            read_raw_head(&mut cursor, Instant::now() + Duration::from_secs(1), &stop).unwrap();
+        let head_text = String::from_utf8(head).unwrap();
+        assert_eq!(parse_request_line(&head_text), Some(("GET", "/abc")));
+        assert_eq!(tail, b"body");
+
+        let mut sink = Vec::new();
+        assert!(write_all_checking_stop(&mut sink, b"ok", &stop));
+        assert_eq!(sink, b"ok");
+        stop.store(true, Ordering::Release);
+        assert!(!write_all_checking_stop(&mut sink, b"nope", &stop));
+    }
+
+    #[test]
+    fn fake_spawner_argv_and_error_logs_never_contain_camera_password() {
+        use super::super::{build_ffmpeg_args, classify_ffmpeg_failure, redact_url, scrub_secrets};
+
+        let creds = test_creds();
+        let upstream = "http://127.0.0.1:18080/live";
+        let proxy = HttpAuthProxy::start(upstream, creds.clone(), Duration::from_secs(2)).unwrap();
+        let mut spawned_argv = Vec::new();
+        let mut fake_spawner = |args: Vec<String>| spawned_argv = args;
+        fake_spawner(build_ffmpeg_args(proxy.local_url(), None, Some(30)));
+
+        let argv_joined = spawned_argv.join(" ");
+        assert!(!argv_joined.contains(&creds.password), "{argv_joined}");
+        assert!(!argv_joined.contains(&creds.username), "{argv_joined}");
+        assert!(
+            !argv_joined.to_ascii_lowercase().contains("authorization"),
+            "{argv_joined}"
+        );
+
+        let raw_url = format!(
+            "http://{}:{}@127.0.0.1:18080/live",
+            creds.username, creds.password
+        );
+        let leaked_log = format!("401 Unauthorized opening {raw_url} with {}", creds.password);
+        let classified = classify_ffmpeg_failure(&leaked_log, Some(&creds));
+        let scrubbed = scrub_secrets(&leaked_log, Some(&creds));
+        let redacted = redact_url(&raw_url);
+        for out in [classified, scrubbed, redacted] {
+            assert!(!out.contains(&creds.password), "{out}");
+        }
+    }
+
+    #[test]
+    fn upstream_request_preserves_https_scheme_for_query_slots() {
+        let upstream = parse_http_url("https://cam.local:8443/snap?pw=***").unwrap();
+        let req = build_upstream_request("GET", &upstream, &test_creds(), "GET /tok HTTP/1.1\r\n");
+        assert!(req.starts_with("GET /snap?pw=proxy-secret-password HTTP/1.1\r\n"));
+        assert!(!req.contains("Authorization:"), "{req}");
     }
 }

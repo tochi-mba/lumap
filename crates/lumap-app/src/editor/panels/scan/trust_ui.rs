@@ -9,6 +9,7 @@ use eframe::egui::{self, Color32, Pos2, RichText, Stroke};
 use lumap_session::scan::room3d::LensOutcome;
 use lumap_session::state::try_out::STOP_FIRST;
 use lumap_vision::calib::trust::{Knows, Tested, Trust};
+use lumap_vision::calib::upgrade::{DEPTH_NOT_SURE, PARALLEL_FACES_REASON};
 
 /// Shows the cached trust verdict and camera lens note for `scan` without recomputing each frame.
 pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, show_mode: bool, actions: &mut Actions) {
@@ -43,6 +44,12 @@ fn draw(
                 let shown = ui.add(egui::Label::new(RichText::new(says).small()).wrap());
                 shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, says));
             });
+            if matches!(trust.knows, Knows::DepthUnsureTilt | Knows::FacesUnchecked) {
+                ui.add_space(2.0);
+                let unsure = format!("{DEPTH_NOT_SURE}: {PARALLEL_FACES_REASON}");
+                let shown = ui.add(egui::Label::new(RichText::new(&unsure).small()).wrap());
+                shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &unsure));
+            }
             if let Some(lens_line) = lens.finish_sentence() {
                 ui.add_space(2.0);
                 let shown = ui.add(egui::Label::new(RichText::new(lens_line).small()).wrap());
@@ -356,5 +363,39 @@ mod tests {
         assert!(!PROJECTOR_MOVED_DETAIL
             .to_ascii_lowercase()
             .contains("focal length"));
+    }
+
+    #[test]
+    fn faces_unchecked_surfaces_depth_not_sure_and_parallel_walls_hint() {
+        let trust = Trust {
+            knows: Knows::FacesUnchecked,
+            infinity: None,
+            tested: Tested {
+                readings: 240,
+                off_plane: 0.3,
+                ..Tested::default()
+            },
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 260.0))
+            .build_ui_state(
+                |ui, (trust, act): &mut (Trust, Actions)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let lens = LensOutcome::Guess(focal::guess(1280, 720));
+                    draw(ui, trust, &lens, "left", false, act);
+                },
+                (trust, Actions::default()),
+            );
+        h.run_steps(2);
+        let expected = format!("{DEPTH_NOT_SURE}: {PARALLEL_FACES_REASON}");
+        assert!(
+            h.query_by_label(&expected).is_some(),
+            "missing {expected:?}"
+        );
+        assert!(!expected.contains('\u{2014}'));
     }
 }

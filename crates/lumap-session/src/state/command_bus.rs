@@ -363,6 +363,12 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
+        if env.actor == Actor::Rule {
+            if let Some(msg) = self.quiet_refuses_rule_command(&env.command) {
+                self.bus.record(&env, &meta, false, Some(msg.clone()));
+                return Err(msg);
+            }
+        }
         if let Some(why) = self.command_precheck(&env.command) {
             self.bus.record(&env, &meta, false, Some(why.clone()));
             return Err(why);

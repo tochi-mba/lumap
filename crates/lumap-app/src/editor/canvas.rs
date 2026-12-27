@@ -134,7 +134,8 @@ pub struct CompanionUiState {
     /// Whether the **Meet your companion** guided setup wizard window is open.
     pub wizard_open: bool,
     /// State of the re-enterable **Meet your companion** wizard.
-    pub wizard: crate::editor::panels::steps::companion_connect::companion_wizard::CompanionWizardState,
+    pub wizard:
+        crate::editor::panels::steps::companion_connect::companion_wizard::CompanionWizardState,
 }
 
 impl Default for CompanionUiState {

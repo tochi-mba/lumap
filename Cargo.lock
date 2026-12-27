@@ -2478,6 +2478,7 @@ dependencies = [
  "lumap-core",
  "proptest",
  "rustix 1.1.6",
+ "rustls",
  "serde_json",
  "spout2-rs",
  "tempfile",

@@ -16,8 +16,12 @@
 //! This is the loop the show skill ran by hand (`showtools.py`: `side_samples`, `end_offsets`,
 //! `adjusted_line`, `curve_offsets`, `nudge_curve`), here in one place with tests.
 
+pub mod code;
 mod correct;
+pub mod inset;
 mod measure;
+pub mod score;
+pub mod solve;
 mod surface;
 #[cfg(test)]
 mod tests;

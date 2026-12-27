@@ -215,31 +215,47 @@ impl GpuRenderer {
     }
 
     fn source_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
-        let f = &draw.frame;
+        if let Some(look) = draw.look {
+            if let Some(c) = self.look_textures.get(&draw.source_id) {
+                return (c.view.clone(), c.gen);
+            }
+            if let Some(c) = self.textures.get(&draw.source_id) {
+                return (c.view.clone(), c.gen);
+            }
+            let cpu = Arc::new(look.by_processor());
+            return self.upload_source_frame(&draw.source_id, &cpu);
+        }
+        self.upload_source_frame(&draw.source_id, &draw.frame)
+    }
+
+    pub(crate) fn upload_source_frame(
+        &mut self,
+        source_id: &str,
+        f: &Arc<lumap_sources::Frame>,
+    ) -> (wgpu::TextureView, u64) {
         let expected = (f.width as usize)
             .saturating_mul(f.height as usize)
             .saturating_mul(4);
         if f.width == 0 || f.height == 0 || f.rgba.len() < expected {
             log::error!(
-                "ignoring malformed frame on source {}: {}x{} with {} bytes",
-                draw.source_id,
+                "ignoring malformed frame on source {source_id}: {}x{} with {} bytes",
                 f.width,
                 f.height,
                 f.rgba.len()
             );
-            if let Some(c) = self.textures.get(&draw.source_id) {
+            if let Some(c) = self.textures.get(source_id) {
                 return (c.view.clone(), c.gen);
             }
             return (self.white_mask_view.clone(), 0);
         }
-        if let Some(c) = self.textures.get(&draw.source_id) {
+        if let Some(c) = self.textures.get(source_id) {
             if Arc::ptr_eq(&c.frame, f) {
                 return (c.view.clone(), c.gen);
             }
         }
-        let fitted = self.fit_to_device(draw);
+        let fitted = self.fit_to_device(source_id, f);
         let pic: &lumap_sources::Frame = fitted.as_ref().unwrap_or(f);
-        match self.textures.get_mut(&draw.source_id) {
+        match self.textures.get_mut(source_id) {
             Some(c) if c.width == pic.width && c.height == pic.height => {
                 Self::write_texture_bytes(
                     &self.queue,
@@ -255,30 +271,34 @@ impl GpuRenderer {
             _ => {
                 let gen = self.alloc_gen();
                 let cached = self.create_cached_source(pic, f, gen);
-                self.textures.insert(draw.source_id.clone(), cached);
+                self.textures.insert(source_id.to_string(), cached);
             }
         }
-        let cached = &self.textures[&draw.source_id];
-        (cached.view.clone(), cached.gen)
+        self.textures.get(source_id).map_or_else(
+            || (self.white_mask_view.clone(), 0),
+            |c| (c.view.clone(), c.gen),
+        )
     }
 
     /// The draw's picture halved to fit a texture of this device, or `None` when it fits as
     /// it is. The oracle halves to [`MAX_SOURCE_SIDE`] the same way, so they draw the same
     /// pixels; only a device that allows less than that (none lumap runs on) differs from it.
     /// Told to the log once per source until it fits again.
-    fn fit_to_device(&mut self, draw: &SurfaceDraw) -> Option<lumap_sources::Frame> {
+    fn fit_to_device(
+        &mut self,
+        source_id: &str,
+        f: &Arc<lumap_sources::Frame>,
+    ) -> Option<lumap_sources::Frame> {
         let limit = MAX_SOURCE_SIDE.min(self.device.limits().max_texture_dimension_2d.max(1));
-        let f = &draw.frame;
         let Some(fitted) = fit_source(f, limit) else {
             if !self.oversized_told.is_empty() {
-                self.oversized_told.remove(&draw.source_id);
+                self.oversized_told.remove(source_id);
             }
             return None;
         };
-        if self.oversized_told.insert(draw.source_id.clone()) {
+        if self.oversized_told.insert(source_id.to_string()) {
             log::warn!(
-                "source {} is {}x{}, over the {limit} px a texture may have: drawn at {}x{}",
-                draw.source_id,
+                "source {source_id} is {}x{}, over the {limit} px a texture may have: drawn at {}x{}",
                 f.width,
                 f.height,
                 fitted.width,

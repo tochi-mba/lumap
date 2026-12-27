@@ -232,7 +232,8 @@
     const wakeToggle = button(doc, 'dock-wake-toggle', 'dock-label dock-small', 'Sunrise Wake');
     const wakeSlider = makeSlider(doc, 'dock-wake-slider', '300', '600', '15', 'Sunrise Wake time');
     const wakeTime = el(doc, 'span', 'dock-wake-time', 'dock-value');
-    wakeRow.append(wakeToggle, wakeSlider, wakeTime);
+    const wakeNote = el(doc, 'span', 'dock-wake-note', 'dock-quad-sub', '');
+    wakeRow.append(wakeToggle, wakeSlider, wakeTime, wakeNote);
     const guard = button(doc, 'dock-guard-toggle', 'dock-small dock-wide', '');
     // remote.js writes here whether the phone keeps its screen on (keepAwake).
     const awake = el(doc, 'small', 'awake', 'dock-awake', '');
@@ -240,7 +241,7 @@
 
     shell.append(header, status, grid, footer);
     return {
-      shell, clock, status, wind, mute, path, blackout, footer, dimmer, dimPct, wakeToggle, wakeSlider, wakeTime, guard,
+      shell, clock, status, wind, mute, path, blackout, footer, dimmer, dimPct, wakeToggle, wakeSlider, wakeTime, wakeNote, guard,
     };
   }
 
@@ -324,11 +325,17 @@
     const lit = state.blackout ? `The walls are black. ${twice} for light` : twice;
     lightQuad(ui.blackout, state.blackout, armed ? 'Tap once more' : lit);
 
-    ui.wakeToggle.setAttribute('aria-pressed', String(Boolean(state.sunrise_wake_enabled)));
-    ui.wakeToggle.style.borderColor = state.sunrise_wake_enabled ? GLYPH_AMBER : BORDER_DIM;
-    ui.wakeToggle.textContent = state.sunrise_wake_enabled ? 'Sunrise Wake: on' : 'Sunrise Wake: off';
+    const wakeMissing = state.sunrise_wake_available === false;
+    const wakeOn = Boolean(state.sunrise_wake_enabled) && !wakeMissing;
+    ui.wakeToggle.setAttribute('aria-pressed', String(wakeOn));
+    ui.wakeToggle.style.borderColor = wakeOn ? GLYPH_AMBER : BORDER_DIM;
+    ui.wakeToggle.textContent = wakeOn ? 'Sunrise Wake: on' : 'Sunrise Wake: off';
     ui.wakeTime.textContent = formatWakeTime(state.sunrise_wake_hour, state.sunrise_wake_minute);
     ui.wakeSlider.value = String(state.sunrise_wake_hour * 60 + state.sunrise_wake_minute);
+    const note = wakeMissing ? 'Needs the Last Light piece on a wall' : '';
+    if (ui.wakeNote.textContent !== note) ui.wakeNote.textContent = note;
+    if (wakeMissing) ui.wakeToggle.setAttribute('aria-describedby', ui.wakeNote.id);
+    else ui.wakeToggle.removeAttribute('aria-describedby');
     ui.guard.setAttribute('aria-pressed', String(Boolean(state.accidental_tap_guard)));
     ui.guard.textContent = state.accidental_tap_guard
       ? 'Blackout asks for a hold or two taps' : 'Blackout works with one tap';

@@ -554,10 +554,9 @@ pub(super) fn weigh_from_planes(
         let Some(border) = check_plane_poly(&points, scene, &sizes, beyond) else {
             continue;
         };
-        if out
-            .iter()
-            .any(|w: &Weighed| share(&points, &w.offer.points) > super::worth::WORTH_TABLE.dup_overlap)
-        {
+        if out.iter().any(|w: &Weighed| {
+            share(&points, &w.offer.points) > super::worth::WORTH_TABLE.dup_overlap
+        }) {
             continue;
         }
         let kind = if points.len() == 4 {
@@ -613,7 +612,9 @@ fn check_plane_poly(
         return None;
     }
     let around: f64 = sides(points).map(|(a, b)| a.distance(b)).sum();
-    let max_edge: f64 = sides(points).map(|(a, b)| a.distance(b)).fold(0.0, f64::max);
+    let max_edge: f64 = sides(points)
+        .map(|(a, b)| a.distance(b))
+        .fold(0.0, f64::max);
     if around < 1e-6 || max_edge < 1e-6 {
         return None;
     }

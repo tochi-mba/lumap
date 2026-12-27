@@ -961,7 +961,14 @@ fn night_vision_badge_hints_and_borrow_colour_notice() {
     assert!(badges_on >= 2, "expected forced slot badge while On");
     pick(&mut h, NightVisionMode::Auto);
     assert!(!ir_night_vision(slot_key));
-    let slot_mode = h.state().editor.project.camera.views.iter().find(|v| v.id == "night-side");
+    let slot_mode = h
+        .state()
+        .editor
+        .project
+        .camera
+        .views
+        .iter()
+        .find(|v| v.id == "night-side");
     assert_eq!(slot_mode.unwrap().night_vision, NightVisionMode::Auto);
     assert!(h.query_all_by_label(NIGHT_VISION_BADGE).count() < badges_on);
 

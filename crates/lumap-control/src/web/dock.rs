@@ -57,6 +57,9 @@ pub struct DockState {
     pub sunrise_wake_time: String,
     /// Sunrise Wake decimal hour (`0.0..24.0`).
     pub sunrise_wake_hour: f64,
+    /// True when a visible Last Light piece is on a wall and can run morning Sunrise Wake.
+    #[serde(default)]
+    pub sunrise_wake_available: bool,
 }
 
 impl Default for DockState {
@@ -74,6 +77,7 @@ impl Default for DockState {
             sunrise_wake_enabled: false,
             sunrise_wake_time: "07:00".to_string(),
             sunrise_wake_hour: 7.0,
+            sunrise_wake_available: false,
         }
     }
 }

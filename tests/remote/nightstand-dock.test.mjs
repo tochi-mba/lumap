@@ -306,3 +306,35 @@ test('it has a way back, and a press lumap did not take is taken back and said',
   assert.match(get('dock-status').textContent, /did not reach lumap/, 'long enough to be read');
   handle.destroy();
 });
+
+test('Sunrise Wake says when Last Light is missing and does not look set', () => {
+  const h = load();
+  const host = h.document.createElement('div');
+  const handle = LumapDock.renderNightstandDock(h.document, host, {
+    now: () => h.clock.now(),
+    setTimeout: h.clock.setTimeout,
+    clearTimeout: h.clock.clear,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    initialState: {
+      sunrise_wake_enabled: true,
+      sunrise_wake_available: false,
+      sunrise_wake_hour: 6.75,
+    },
+    post: async () => ({ ok: true, status: 200 }),
+  });
+  const find = (node, id) => (node.id === id ? node : (node.children || []).map(c => find(c, id)).find(Boolean));
+  const toggle = find(host, 'dock-wake-toggle');
+  const note = find(host, 'dock-wake-note');
+  assert.equal(toggle.textContent, 'Sunrise Wake: off');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(note.textContent, 'Needs the Last Light piece on a wall');
+  assert.equal(toggle.getAttribute('aria-describedby'), 'dock-wake-note');
+
+  handle.update({ sunrise_wake_available: true });
+  assert.equal(toggle.textContent, 'Sunrise Wake: on');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(note.textContent, '');
+  assert.equal(toggle.getAttribute('aria-describedby'), null);
+  handle.destroy();
+});

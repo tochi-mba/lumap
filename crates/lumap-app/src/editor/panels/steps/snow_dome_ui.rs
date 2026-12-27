@@ -396,7 +396,10 @@ mod tests {
             first_target
         );
         assert!(h.state_mut().undo());
-        assert_eq!(dome_trouble(&h.state().project, &dome), Some(lumap_session::room::snow_dome::DomeTrouble::NoObject));
+        assert_eq!(
+            dome_trouble(&h.state().project, &dome),
+            Some(lumap_session::room::snow_dome::DomeTrouble::NoObject)
+        );
         h.run_steps(2);
         h.get_by_label("Take the dome off").click();
         h.run_steps(2);

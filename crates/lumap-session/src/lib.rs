@@ -65,6 +65,7 @@ pub mod this_computer;
 pub mod update;
 pub mod versions;
 pub mod vision;
+pub mod vision_people;
 pub mod watchdog;
 
 pub use displays::MonitorInfo;

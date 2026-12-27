@@ -183,7 +183,12 @@ pub(super) fn switch_for_open(opened: &mut Editor, previous: &Editor) {
         opened.room_file = dir
             .as_deref()
             .map(|d| RoomAmbient::room_path_in(d, target_id))
-            .or_else(|| explicit_next.is_some().then(|| previous.room_file.clone()).flatten());
+            .or_else(|| {
+                explicit_next
+                    .is_some()
+                    .then(|| previous.room_file.clone())
+                    .flatten()
+            });
         if explicit_next.is_some() && opened.room_note().is_none() {
             opened.set_room_note(previous.room_note().map(str::to_string));
         }
@@ -267,10 +272,7 @@ fn show_room_name(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         });
     } else if ui
-        .add(
-            egui::Button::new(RichText::new(format!("Room: {current}")).small())
-                .frame(false),
-        )
+        .add(egui::Button::new(RichText::new(format!("Room: {current}")).small()).frame(false))
         .on_hover_text("Click to rename this room. Enter keeps, Escape cancels.")
         .clicked()
         && !editor.show_mode

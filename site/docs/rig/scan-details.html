@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -207,12 +212,14 @@
           <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
           <li class="level-2"><a href="#checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs</a></li>
           <li class="level-2"><a href="#wall-directions-for-squaring">Wall directions for squaring</a></li>
+          <li class="level-2"><a href="#how-lumap-learns-your-phones-lens">How lumap learns your phone's lens</a></li>
           <li class="level-2"><a href="#the-flat-faces-of-the-room">The flat faces of the room</a></li>
           <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
           <li class="level-2"><a href="#things-that-touch">Things that touch</a></li>
           <li class="level-2"><a href="#evening-out-the-cameras-exposure">Evening out the camera's exposure</a></li>
           <li class="level-2"><a href="#reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values</a></li>
           <li class="level-2"><a href="#how-far-off-each-reading-may-be">How far off each reading may be</a></li>
+          <li class="level-2"><a href="#whole-scan-warnings-on-the-result-card">Whole-scan warnings on the result card</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -227,6 +234,9 @@ grid drawn over the real wall, and &quot;Through the projector&quot; is the same
 <li>Parts that stay dark in the second picture are parts the camera cannot see.</li>
 <li>Point at a spot in either picture, and the other shows where that spot is.</li>
 <li>The line under the pictures says what to do when photos are taken again.</li>
+<li>After the scan, <strong>Fine grid from the scan</strong> under <strong>Set up</strong> in the <a class="term" data-term="library" href="../design/library.html">Library</a> draws thin lines every 20
+projector pixels through the scan's own map of a flat wall, with no numbers or names. Straight lines on
+the wall confirm the map; waves or steps mean: scan again.</li>
 </ul>
 <details>
 <summary>How it works</summary>
@@ -306,7 +316,7 @@ that puts it right, and so do the check before going live and
 <thead><tr><th scope="col">What the card says</th><th scope="col">Why</th><th scope="col">What to press</th></tr></thead>
 <tbody>
 <tr><td>The black bars were cut off when the room was scanned</td><td>An older lumap did not write down how large the whole picture was.</td><td><strong>Cut the bars again</strong>. Often lumap works it out by itself once the camera is on.</td></tr>
-<tr><td>The camera sends a picture of another size</td><td>The camera or its app was set to another shape or size of picture.</td><td><strong>Scan again</strong>, or set the camera back.</td></tr>
+<tr><td>The camera sends a picture of another size</td><td>The camera or its app was set to another shape or size of picture.</td><td><strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong>, or set the camera back.</td></tr>
 <tr><td>The camera itself was turned on its side or upright</td><td>The phone was scanned one way round and stands the other way now.</td><td>Turn the phone back, or <strong>Scan again</strong>.</td></tr>
 </tbody></table></div>
 <p>The last two are told from the camera's picture while it is on, not during a show. The scan stays
@@ -421,7 +431,7 @@ during a scan: when the disk refuses or falls behind, the photos are given up an
 <li><strong>One flat wall: no depth here.</strong> A bare flat wall still gives a good surface, with nothing extra to do.</li>
 <li><strong>The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker.</strong> Too few clean readings came back to measure the room.</li>
 </ul>
-<p>If a scan contradicts itself, lumap refuses its sizes with <strong>This scan does not agree with itself, so lumap does not trust its sizes.</strong> and offers <strong>Scan again</strong>.</p>
+<p>If a scan contradicts itself, lumap refuses its sizes with <strong>This scan does not agree with itself, so lumap does not trust its sizes.</strong> and offers <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong>. lumap also checks fitted walls against straight edges in the room photo: if they disagree by more than 3 degrees, shapes stay flat rather than guessing wrong depth, while featureless walls with no straight edges stay unchecked.</p>
 <h2 id="when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found <a class="heading-link" href="#when-the-end-of-the-light-cannot-be-found" aria-label="Link to: When the end of the light cannot be found"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="room-effect" href="../design/room-effects.html">Room effects</a> fade out before the place where the projector's light ends. When the camera read less than
 5 % of the projector's picture, lumap cannot tell where that is and uses the whole picture, so effects
@@ -431,15 +441,18 @@ again.</p>
 <p>When a scan ends, lumap looks over what it read, and checks the worst places again close up: at most six, in about four minutes. The sheet
 says which places and how long is left. <strong>Skip the close-up checks</strong> stops them. To turn them off, untick
 <strong>Check unsure places close up after a scan</strong> in Settings.</p>
-<p><strong>Look closer</strong> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
+<p><strong>Look closer</strong> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing. Reading the
+close-up photos runs in the background so the window keeps responding (<em>reading close-up...</em>).</p>
 <details>
 <summary>How it works</summary>
 <p>When a scan ends, lumap looks over what it read before it says it is done.</p>
 <p>It cuts the projector's picture into squares of about 64 pixels and scores each for doubt: places it read nothing or
-only guessed, places that read only the coarse stripes, readings that disagree with their neighbours, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> (places
+only guessed, readings that are truly noisy or unsure (a clean coarse-band stripe edge is not flagged when its own error
+is small), readings that disagree with their neighbours, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> (places
 <strong>clipped</strong> in the photo: so bright that they are plain white, with nothing left to read), places the daylight <a class="term" data-term="washed-out" href="scan-daylight.html">washed
 out</a>, places too dark to read, and the edges of things standing in front of others, with a little more weight where a
-surface's outline runs.</p>
+surface's outline runs. For older scans saved without error grids, it falls back to flagging places that read only the
+coarse stripes.</p>
 <p>Doubtful squares of the same kind join into boxes, and the worst are checked again close up, one by one, each with
 settings of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still clips) on a black
 surround, dark and washed-out places at full brightness photographed slowly, an edge with finer stripes.</p>
@@ -543,8 +556,10 @@ apart, so all those pairs obey one two-view rule for the whole room (a fundament
 in <code>lens::fit_from_scan_with_photo</code>, together with the camera lens's bend, and every later step
 reads it from the scan.</p>
 <ul>
-<li>Which readings: the finest bands only (4 px wide or finer, else the finest 40 %), each
-weighted by its band's error, up to 5000 of them spread over a 24 by 16 grid of cells.</li>
+<li>Which readings: each reading is weighed by its own across/down error from <code>cam2proj-error.png</code>
+(keeping the surest share, up to 5000 of them spread over a 24 by 16 grid of cells). Older
+scans without error grids fall back to the finest bands only (4 px wide or finer, else the
+finest 40 %), weighted by band error.</li>
 <li>The rule: 400 random draws of 14 readings from different cells, each solved for the 9
 numbers of <kbd>F</kbd> in Hartley-scaled pixels and scored on 1200 readings with a loss capped at 2.5
 times each reading's error; the best is refined on all of them in 8 rounds, the cap shrinking
@@ -565,7 +580,9 @@ still misses by more than 3 times the readings' own error (never less than 1.5 c
 it leaves more than four fifths of the misfit, however coarse the readings are, and when the
 room is not flat and most of it lies off the wall the bend was fitted to.</li>
 <li><a class="term" data-term="relief" href="scan.html#what-it-found">Relief</a>: under the rule every reading becomes one number <code>k</code>, how far it stands off a
-reference plane, with an error from its band. <code>k</code> is linear on every flat face, so a box face,
+reference plane, with an error taken from the reading's own across/down error projected onto
+the line's normal (allowing for the residual slide between photos; older scans without error
+grids fall back to the band's error). <code>k</code> is linear on every flat face, so a box face,
 a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines
 meet in the picture, relief is weak, and its error says so.</li>
 <li>Misreads: a reading more than 3 errors off its line cannot be right (a bounce, a stripe
@@ -608,6 +625,10 @@ are compared with the opening pair in the same way.</p>
 <p>While photos are being taken again, the line at the foot of the scan sheet says why and what to do, for example
 <em>Taking photos again: something moved in the light. Stay out of the light until the scan is done.</em> The rung of a pair
 taken twice names what spoiled its first try.</p>
+<p><strong>Scan details</strong> on the finished scan card shows the shared thresholds used by both the editor and the assistant:
+decoded share (camera pixels and projector coverage; 70 % or more of the projector is <strong><a class="term" data-term="good" href="scan.html#what-the-scan-verdict-means">Good</a></strong>, under 15 % is <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong>),
+mean contrast (12 levels or more is usable), lens residual (<code>rms_after</code> in px; under 1 px is sharp), precision in projector px,
+suspect stripe pairs, and any closing check mismatch.</p>
 </details>
 <h2 id="wall-directions-for-squaring">Wall directions for squaring <a class="heading-link" href="#wall-directions-for-squaring" aria-label="Link to: Wall directions for squaring"><span aria-hidden="true">#</span></a></h2>
 <p><strong><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></strong> and <strong>Make level</strong> go by the room's own upright and level edges, not by the camera's view. <strong>Square as I see it</strong>
@@ -620,9 +641,18 @@ find one vertical <em>up</em> direction for the room, then finds each face's hor
 non-upright edges on that face (or edges totaling at least a quarter of its width) within three degrees of square to
 <em>up</em>.</p>
 <p>Squaring then happens on the wall's own plane rather than in the camera's perspective; <strong>Square as I see it</strong> stays
-available in the same menu when you want a surface rectangular from the camera's <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoint</a> instead. If a face has too
+available in the same menu when you want a surface rectangular from the camera's <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoint</a> instead. With a guessed
+lens 5 % off, shapes on a wall turned up to 50 degrees stay within 3 % (aspect and diagonals), and on a wall
+turned more than 50 degrees (up to 60 degrees) they stay within 4.2 %. If a face has too
 few straight edges, lumap falls back cleanly to camera-view squaring.</p>
 </details>
+<h2 id="how-lumap-learns-your-phones-lens">How lumap learns your phone's lens <a class="heading-link" href="#how-lumap-learns-your-phones-lens" aria-label="Link to: How lumap learns your phone's lens"><span aria-hidden="true">#</span></a></h2>
+<p>lumap starts from a guess for your phone's lens (scaled to the picture's size), then refines it from right angles in
+the room and from a second scan taken after turning the phone slightly while the projector stood still. To give lumap
+a second angle, nudge the phone and scan again.</p>
+<p>Until the lens is measured, sizes and shapes say <strong>about</strong>. Once a second scan measures it, the finish sheet says:
+<em>&quot;lumap now knows this camera's lens. Sizes are right to about 3 %.&quot;</em> If the projector moved between the two scans,
+lumap refuses the lens update quietly without changing the scan, and notes it under <strong>Room measurement details</strong>.</p>
 <h2 id="the-flat-faces-of-the-room">The flat faces of the room <a class="heading-link" href="#the-flat-faces-of-the-room" aria-label="Link to: The flat faces of the room"><span aria-hidden="true">#</span></a></h2>
 <p>From one scan lumap can work out every flat face the light reached: walls, a door leaf, the side
 of a box, a cabinet front. It uses the readings, not the colours of the photo, so a white box on
@@ -730,7 +760,8 @@ wrong (off by over four of its errors and over 2 px).</p>
 errors as <code>12 * log2(sigma / 0.002)</code> (0.002 px to about 4700 px), blue is the chance wrong as <code>-32 * log10(p)</code> (bright
 blue is sure), and alpha says why (1 read from the greys, 2 the middle of an unread band, 3 on a stripe edge, 4 known
 only from its band; 16 a weak stripe bit, 32 the fit leaves room elsewhere, 64 no neighbour agrees, 128 the two axes
-are of different kinds and the kind is the one with the larger error).</p>
+are of different kinds and the kind is the one with the larger error). Turn on <strong><a class="term" data-term="show-where-the-scan-is-unsure" href="#how-the-scan-checks-itself">Show where the scan is unsure</a></strong>
+to tint those readings directly over the photo.</p>
 <p><code>lumap_vision::reading_error</code> reads it.</p>
 <ul>
 <li>Read from the greys: the error of the fit, from the pixel's swing, the slope of each stripe's
@@ -756,6 +787,22 @@ reading no neighbour agrees with gets one half.</li>
 measured error: like every reading of a scan saved before the file existed, its error comes
 from its band, exactly as before. Nothing is weighed by these errors yet.</p>
 </details>
+<h2 id="whole-scan-warnings-on-the-result-card">Whole-scan warnings on the result card <a class="heading-link" href="#whole-scan-warnings-on-the-result-card" aria-label="Link to: Whole-scan warnings on the result card"><span aria-hidden="true">#</span></a></h2>
+<p>After a scan finishes, the result card also checks for whole-scan problems that affect every
+surface rather than one spot:</p>
+<ul>
+<li><strong>Exposure swing</strong> (<code>[!] The camera changed brightness mid-scan...</code>): relative gains jumped
+more than <code>2.2x</code> overall or <code>1.8x</code> between adjacent stripe pairs (common with phone or <a class="term" data-term="phone-camera" href="phone-camera.html">virtual
+cameras</a> using auto-exposure). Lock exposure on the camera or use a USB webcam, then scan again.</li>
+<li><strong>Bright room floor</strong> (<code>[!] The room was bright with the projector black...</code>): the black frame
+averaged above <code>20/255</code>. Dim room lights, close curtains, or shield bounced light before
+scanning again.</li>
+<li><strong>Collapsed decode</strong> (<code>[!] Only ... % of camera pixels decoded...</code>): fewer than <code>8 %</code> of camera
+pixels decoded (or fewer than <code>25 %</code> without a lens fit). The scan verdict switches to
+<strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong> so patchy results are not trusted.</li>
+<li><strong>Frozen camera stream</strong> (<code>[X] The camera's picture froze during the scan. Scan again, and keep the phone awake and on Wi-Fi.</code>): recorded as a <code>frozen</code> trouble in <code>scan.toml</code> (not counted as a
+blurry spot) and shown with <strong>Scan again</strong>.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

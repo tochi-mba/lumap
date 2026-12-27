@@ -7,8 +7,8 @@
 //! straight line are marked [`FaceEdgeStatus::NotChecked`], never wrong.
 
 use crate::calib::directions::{
-    extract_straight_lines, find_face_level_from_lines, find_room_up, CameraIntrinsics,
-    Direction3, PhotoLine, ORTHO_TOL_DEG,
+    extract_straight_lines, find_face_level_from_lines, find_room_up, CameraIntrinsics, Direction3,
+    PhotoLine, ORTHO_TOL_DEG,
 };
 use crate::correspondence::ProjectorMap;
 use crate::depth::{dot3, len3, norm3, sub3};
@@ -116,7 +116,11 @@ pub fn check_faces(
             statuses.push(FaceEdgeStatus::NotChecked);
             continue;
         }
-        let angle_deg = dot3(n, norm3(level.ray)).abs().clamp(0.0, 1.0).asin().to_degrees();
+        let angle_deg = dot3(n, norm3(level.ray))
+            .abs()
+            .clamp(0.0, 1.0)
+            .asin()
+            .to_degrees();
         worst_deg = Some(worst_deg.map_or(angle_deg, |prev| prev.max(angle_deg)));
         if angle_deg > MAX_EDGE_ANGLE_DEG {
             statuses.push(FaceEdgeStatus::Disagreed { angle_deg });
@@ -248,7 +252,10 @@ fn point_in_poly(p: Vec2, poly: &[Vec2]) -> bool {
     for (i, &vi) in poly.iter().enumerate() {
         let vj = poly[j];
         let crosses = ((vi.y > p.y) != (vj.y > p.y))
-            && (p.x < (vj.x - vi.x) * (p.y - vi.y) / (vj.y - vi.y).abs().max(1e-12) * (vj.y - vi.y).signum() + vi.x);
+            && (p.x
+                < (vj.x - vi.x) * (p.y - vi.y) / (vj.y - vi.y).abs().max(1e-12)
+                    * (vj.y - vi.y).signum()
+                    + vi.x);
         if crosses {
             inside = !inside;
         }

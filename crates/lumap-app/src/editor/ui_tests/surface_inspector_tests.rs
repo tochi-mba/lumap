@@ -313,11 +313,7 @@ fn the_curve_grid_is_set_beside_make_it_curved_and_not_under_precise() {
     // steppers track the selected curve's size.
     let mut bent = lumap_core::warp::BezierMesh::flat(2, 2).unwrap();
     let mid = bent.point(3, 3).unwrap();
-    bent.set_point(
-        3,
-        3,
-        Vec2::new(mid.x + 0.04, mid.y - 0.05),
-    );
+    bent.set_point(3, 3, Vec2::new(mid.x + 0.04, mid.y - 0.05));
     let before = bent.clone();
     h.state_mut()
         .editor

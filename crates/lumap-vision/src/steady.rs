@@ -102,7 +102,12 @@ impl SlideField {
         if self.dx.is_empty() {
             return 0.0;
         }
-        let sum: f64 = self.dx.iter().zip(&self.dy).map(|(x, y)| x * x + y * y).sum();
+        let sum: f64 = self
+            .dx
+            .iter()
+            .zip(&self.dy)
+            .map(|(x, y)| x * x + y * y)
+            .sum();
         (sum / self.dx.len() as f64).sqrt()
     }
 
@@ -433,7 +438,12 @@ fn node_weights(cols: usize, rows: usize, spacing: f64, x: f64, y: f64) -> ([usi
     let r1 = (r0 + 1).min(rows - 1);
     let tx = gx - c0 as f64;
     let ty = gy - r0 as f64;
-    let ids = [r0 * cols + c0, r0 * cols + c1, r1 * cols + c0, r1 * cols + c1];
+    let ids = [
+        r0 * cols + c0,
+        r0 * cols + c1,
+        r1 * cols + c0,
+        r1 * cols + c1,
+    ];
     let wts = [
         (1.0 - tx) * (1.0 - ty),
         tx * (1.0 - ty),
@@ -588,7 +598,11 @@ fn split_every_fifth<T: Copy>(items: &[T]) -> (Vec<T>, Vec<T>) {
     (train, hold)
 }
 
-fn residual_rms(field: &SlideField, evidence_a: &[EdgeEvidence], evidence_b: &[NodeObservation]) -> f64 {
+fn residual_rms(
+    field: &SlideField,
+    evidence_a: &[EdgeEvidence],
+    evidence_b: &[NodeObservation],
+) -> f64 {
     let mut sum_sq = 0.0;
     let mut count = 0usize;
     for e in evidence_a {
@@ -679,7 +693,10 @@ mod tests {
             })
             .collect();
         let outcome = fit_and_validate_pair(w, h, &[], &ev_b);
-        assert!(matches!(outcome, SteadyOutcome::Steady { .. }), "{outcome:?}");
+        assert!(
+            matches!(outcome, SteadyOutcome::Steady { .. }),
+            "{outcome:?}"
+        );
         assert!(outcome.field().max_shift() < 0.02);
         assert_eq!(outcome.detail_line(), Some(STEADY_COPY));
     }
@@ -703,7 +720,10 @@ mod tests {
             }
         }
         let outcome = fit_and_validate_pair(w, h, &[], &ev_b);
-        assert!(matches!(outcome, SteadyOutcome::Unsafe { .. }), "{outcome:?}");
+        assert!(
+            matches!(outcome, SteadyOutcome::Unsafe { .. }),
+            "{outcome:?}"
+        );
         assert!(!outcome.applied());
         assert_eq!(outcome.field().max_shift(), 0.0);
         assert_eq!(outcome.detail_line(), Some(UNSAFE_COPY));
@@ -713,9 +733,8 @@ mod tests {
     fn evidence_b_recovers_subpixel_shift_and_split_check() {
         let (w, h) = (192u32, 128u32);
         let sig = |x: f64, y: f64| -> f32 {
-            (120.0
-                + 55.0 * (x * 0.14).sin() * (y * 0.11).cos()
-                + 35.0 * ((x + y) * 0.08).cos()) as f32
+            (120.0 + 55.0 * (x * 0.14).sin() * (y * 0.11).cos() + 35.0 * ((x + y) * 0.08).cos())
+                as f32
         };
         let (sx, sy) = (0.55_f64, -0.35_f64);
         let mut reference = vec![0.0_f32; (w * h) as usize];
@@ -739,7 +758,10 @@ mod tests {
         assert!(!should_split_pair(&obs, &obs));
         let shifted_q: Vec<NodeObservation> = obs
             .iter()
-            .map(|o| NodeObservation { dx: o.dx + 0.4, ..*o })
+            .map(|o| NodeObservation {
+                dx: o.dx + 0.4,
+                ..*o
+            })
             .collect();
         assert!(should_split_pair(&obs, &shifted_q));
     }

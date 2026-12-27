@@ -309,8 +309,16 @@ pub fn from_turned_phone(
     let best = candidates
         .iter()
         .min_by(|x, y| {
-            let sx = cauchy_score(&TurnedModel::new(w, middle, base_lens, &pairs, x.1, x.2), x.0.x[0], x.3);
-            let sy = cauchy_score(&TurnedModel::new(w, middle, base_lens, &pairs, y.1, y.2), y.0.x[0], y.3);
+            let sx = cauchy_score(
+                &TurnedModel::new(w, middle, base_lens, &pairs, x.1, x.2),
+                x.0.x[0],
+                x.3,
+            );
+            let sy = cauchy_score(
+                &TurnedModel::new(w, middle, base_lens, &pairs, y.1, y.2),
+                y.0.x[0],
+                y.3,
+            );
             sx.total_cmp(&sy)
         })
         .ok_or(FocalRefused::Unsure)?;
@@ -379,16 +387,32 @@ fn competitive_focal_spread(
 
 /// Smooth Cauchy score at 2 px scale: sees small side walls without letting outliers dominate.
 fn cauchy_score(model: &TurnedModel<'_>, f_ln: f64, k1: f64) -> f64 {
-    let Some(r) = model.errors(&[f_ln, 0.0, 0.0, 0.0, 0.0, 0.0, k1]) else { return f64::INFINITY };
-    r.iter().map(|v| { let s = v * v; s / (s + 4.0) }).sum()
+    let Some(r) = model.errors(&[f_ln, 0.0, 0.0, 0.0, 0.0, 0.0, k1]) else {
+        return f64::INFINITY;
+    };
+    r.iter()
+        .map(|v| {
+            let s = v * v;
+            s / (s + 4.0)
+        })
+        .sum()
 }
 
 fn refine_recentered(
-    w: f64, middle: Vec2, base_lens: LensDistortion, pairs: &[(Vec2, Vec2)],
-    r0: M3, way0: [f64; 3], f_seed: f64,
+    w: f64,
+    middle: Vec2,
+    base_lens: LensDistortion,
+    pairs: &[(Vec2, Vec2)],
+    r0: M3,
+    way0: [f64; 3],
+    f_seed: f64,
 ) -> Option<(TurnedFit, M3, [f64; 3], f64)> {
     let m1 = TurnedModel::new(w, middle, base_lens, pairs, r0, way0);
-    let first = refine_turned(&m1, [f_seed.ln(), 0.0, 0.0, 0.0, 0.0, 0.0, base_lens.k1], 80)?;
+    let first = refine_turned(
+        &m1,
+        [f_seed.ln(), 0.0, 0.0, 0.0, 0.0, 0.0, base_lens.k1],
+        80,
+    )?;
     let (mid_r, mid_way, mid_k1) = m1.state(&first.x).unwrap_or((r0, way0, base_lens.k1));
     let m2 = TurnedModel::new(w, middle, base_lens, pairs, mid_r, mid_way);
     match refine_turned(&m2, [first.x[0], 0.0, 0.0, 0.0, 0.0, 0.0, mid_k1], 60) {
@@ -401,8 +425,13 @@ fn refine_recentered(
 }
 
 fn collect_turned_starts(
-    w: f64, middle: Vec2, base_lens: LensDistortion, pairs: &[(Vec2, Vec2)],
-    f_guess: f64, du: f64, dv: f64,
+    w: f64,
+    middle: Vec2,
+    base_lens: LensDistortion,
+    pairs: &[(Vec2, Vec2)],
+    f_guess: f64,
+    du: f64,
+    dv: f64,
 ) -> Vec<(TurnedFit, M3, [f64; 3], f64)> {
     let init_r = initial_rotation(pairs, &base_lens, middle, f_guess, du, dv);
     let mut way_seeds = vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -412,14 +441,22 @@ fn collect_turned_starts(
     let mut way_best: Option<(f64, [f64; 3])> = None;
     let mut candidates = Vec::new();
     for way in way_seeds {
-        if let Some((fit, br, bw, bk)) = refine_recentered(w, middle, base_lens, pairs, init_r, way, f_guess) {
-            let score = cauchy_score(&TurnedModel::new(w, middle, base_lens, pairs, br, bw), fit.x[0], bk);
+        if let Some((fit, br, bw, bk)) =
+            refine_recentered(w, middle, base_lens, pairs, init_r, way, f_guess)
+        {
+            let score = cauchy_score(
+                &TurnedModel::new(w, middle, base_lens, pairs, br, bw),
+                fit.x[0],
+                bk,
+            );
             if way_best.is_none_or(|(prev, _)| score < prev) {
                 way_best = Some((score, bw));
             }
         }
     }
-    let Some((_, primary_way)) = way_best else { return Vec::new() };
+    let Some((_, primary_way)) = way_best else {
+        return Vec::new();
+    };
     for f_seed in [f_guess * 0.78, f_guess, f_guess * 1.28] {
         let r_seed = initial_rotation(pairs, &base_lens, middle, f_seed, du, dv);
         let mut best: Option<(f64, (TurnedFit, M3, [f64; 3], f64))> = None;
@@ -431,23 +468,25 @@ fn collect_turned_starts(
         }
         for way in ways {
             if let Some(c) = refine_recentered(w, middle, base_lens, pairs, r_seed, way, f_seed) {
-                let score = cauchy_score(&TurnedModel::new(w, middle, base_lens, pairs, c.1, c.2), c.0.x[0], c.3);
+                let score = cauchy_score(
+                    &TurnedModel::new(w, middle, base_lens, pairs, c.1, c.2),
+                    c.0.x[0],
+                    c.3,
+                );
                 if best.as_ref().is_none_or(|(prev, _)| score < *prev) {
                     best = Some((score, c));
                 }
             }
         }
-        if let Some((_, c)) = best { candidates.push(c); }
+        if let Some((_, c)) = best {
+            candidates.push(c);
+        }
     }
     candidates
 }
 
 /// Requires at least two converged competitive starts agreeing on focal length within 2%.
-fn starts_agree(
-    candidates: &[(TurnedFit, M3, [f64; 3], f64)],
-    best_f: f64,
-    best_rms: f64,
-) -> bool {
+fn starts_agree(candidates: &[(TurnedFit, M3, [f64; 3], f64)], best_f: f64, best_rms: f64) -> bool {
     let limit = (best_rms * START_COMPETITIVE_FACTOR)
         .max(1e-4)
         .min(MAX_MISFIT_PX);

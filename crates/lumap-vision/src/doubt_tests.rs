@@ -604,10 +604,16 @@ fn clean_coarse_band_stripe_edge_is_not_doubtful_while_noisy_reading_is() {
     let tiles = with_errors.tiles();
     // Tile (1, 1) covers projector x=64..128 (cam x=16..32): clean stripe edge.
     let crisp = tiles.at(1, 1).unwrap();
-    assert_eq!(crisp.shares.coarse, 0.0, "clean stripe edge should not be coarse: {crisp:?}");
+    assert_eq!(
+        crisp.shares.coarse, 0.0,
+        "clean stripe edge should not be coarse: {crisp:?}"
+    );
     assert_eq!(tiles.doubtful(1, 1), None);
     // Tile (2, 1) covers projector x=128..192 (cam x=32..48): noisy reading.
     let noisy = tiles.at(2, 1).unwrap();
-    assert!(noisy.shares.coarse > 0.9, "noisy reading should be coarse: {noisy:?}");
+    assert!(
+        noisy.shares.coarse > 0.9,
+        "noisy reading should be coarse: {noisy:?}"
+    );
     assert_eq!(tiles.doubtful(2, 1), Some(Reason::Coarse));
 }

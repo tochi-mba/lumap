@@ -154,6 +154,34 @@ fn trouble_lines(
     for warning in lumap_session::scan::session::story::scan_warnings(scan) {
         ui.add(egui::Label::new(RichText::new(format!("[!] {}", warning.text)).color(LIVE)).wrap());
     }
+    if let Some(steady) = scan.stats.steady.as_ref() {
+        let note = if steady.status == "corrected" {
+            Some(format!(
+                "Steadied {} of {} photo pairs (up to {:.2} px).",
+                steady.pairs_corrected, steady.pairs_checked, steady.max_shift_px
+            ))
+        } else {
+            steady.detail.clone()
+        };
+        if let Some(text) = note {
+            ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
+        }
+    }
+    if scan
+        .stats
+        .response
+        .as_ref()
+        .is_some_and(|r| r.used_fallback)
+    {
+        ui.add(
+            egui::Label::new(
+                RichText::new(lumap_vision::exposure::response::FALLBACK_NOTICE)
+                    .weak()
+                    .small(),
+            )
+            .wrap(),
+        );
+    }
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
         // Said first: it is the room, and it is the easiest thing to put right.
         ui.add(
@@ -165,6 +193,14 @@ fn trouble_lines(
             )
             .wrap(),
         );
+    }
+    for t in scan.stats.troubles.iter().filter(|t| {
+        matches!(
+            t.kind.as_str(),
+            "exposure_swing" | "ambient_floor" | "collapsed_decode"
+        )
+    }) {
+        ui.add(egui::Label::new(RichText::new(format!("[!] {}", t.text)).color(LIVE)).wrap());
     }
     if scan
         .stats

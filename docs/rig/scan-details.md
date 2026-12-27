@@ -684,7 +684,8 @@ They are saved as `cam2proj-error.png` beside `cam2proj.png`, four bytes a camer
 errors as `12 * log2(sigma / 0.002)` (0.002 px to about 4700 px), blue is the chance wrong as `-32 * log10(p)` (bright
 blue is sure), and alpha says why (1 read from the greys, 2 the middle of an unread band, 3 on a stripe edge, 4 known
 only from its band; 16 a weak stripe bit, 32 the fit leaves room elsewhere, 64 no neighbour agrees, 128 the two axes
-are of different kinds and the kind is the one with the larger error).
+are of different kinds and the kind is the one with the larger error). Turn on **Show where the scan is unsure**
+to tint those readings directly over the photo.
 
 `lumap_vision::reading_error` reads it.
 

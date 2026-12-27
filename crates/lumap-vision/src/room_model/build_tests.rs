@@ -458,7 +458,8 @@ fn noisy_or_non_solid_polygon_is_not_promoted_to_round_lamp() {
 
     // 3. Low-confidence circle suggestion (score = 0.2 < MIN_FACET_FLATNESS) stays "object".
     let photo = Rgba::from_fn(320, 180, |x, y| {
-        if Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5).distance(Vec2::new(160.0, 90.0)) <= 50.0
+        if Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5).distance(Vec2::new(160.0, 90.0))
+            <= 50.0
         {
             [240, 236, 220, 255]
         } else {
@@ -486,4 +487,87 @@ fn noisy_or_non_solid_polygon_is_not_promoted_to_round_lamp() {
         (model.face[0].kind.as_str(), model.face[0].curve.clone()),
         ("object", None)
     );
+}
+
+#[test]
+fn noisy_mixed_sign_ring_is_not_promoted_to_round_lamp() {
+    // Alternating bright and dark wedges around a circle produce mixed radial gradient signs
+    // (like hallway glare streaks) and must not be classified as a round lamp.
+    let pie = |p: Vec2| {
+        let d = p - Vec2::new(160.0, 90.0);
+        if d.length() > 50.0 {
+            return false;
+        }
+        let sector = (d.y.atan2(d.x).rem_euclid(std::f64::consts::TAU)
+            / (std::f64::consts::TAU / 12.0))
+            .floor() as u32;
+        sector % 2 == 0
+    };
+    let photo = Rgba::from_fn(320, 180, |x, y| {
+        let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        if p.distance(Vec2::new(160.0, 90.0)) <= 50.0 {
+            if pie(p) {
+                [240, 236, 220, 255]
+            } else {
+                [20, 20, 20, 255]
+            }
+        } else {
+            [110, 110, 110, 255]
+        }
+    });
+    let found = Suggestion {
+        kind: SuggestionKind::Circle,
+        points: on_a_circle(12),
+        score: 0.85,
+        label: "Glare".into(),
+    };
+    let model = from_scan_inputs(
+        "scan-glare",
+        &Rgba::new(0, 0),
+        &photo,
+        &plain(320, 180),
+        None,
+        &[found],
+        &[],
+        "camera.png",
+    );
+    assert_eq!(model.face.len(), 1);
+    assert_eq!(
+        (model.face[0].kind.as_str(), model.face[0].curve.clone()),
+        ("object", None)
+    );
+}
+
+#[test]
+fn multi_neighbour_noisy_overlap_leaves_no_residual_overlap() {
+    let model = build_model(
+        "scan-noisy",
+        None,
+        vec![
+            face("left", rect(0.0, 0.0, 120.0, 200.0)),
+            face("right", rect(116.0, 0.0, 240.0, 200.0)),
+            face("mid", rect(110.0, 20.0, 132.0, 180.0)),
+            face(
+                "degenerate",
+                vec![
+                    Vec2::new(f64::NAN, 0.0),
+                    Vec2::new(10.0, 0.0),
+                    Vec2::new(0.0, 10.0),
+                ],
+            ),
+        ],
+    );
+    assert_eq!(model.validate(), Ok(()));
+    for i in 0..model.face.len() {
+        for j in (i + 1)..model.face.len() {
+            let a = model.face_polygon(&model.face[i]).unwrap();
+            let b = model.face_polygon(&model.face[j]).unwrap();
+            assert!(
+                polygon_intersection_area(&a, &b) <= validate::OVERLAP_PX2,
+                "residual overlap between {} and {}",
+                model.face[i].id,
+                model.face[j].id
+            );
+        }
+    }
 }

@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -228,7 +233,10 @@ leaves out the finest three stripe pairs, and keeps places that read only the co
 <p>A careful scan of a projector that already has a scan, from the same camera and place, is laid over it. It fills the places
 the earlier scan could not read, and the finer reading of a place wins where both read it.</p>
 <p>If daylight or a <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a> shifts smoothly during a scan, lumap photographs black and white again in place, and goes by the
-one nearest in time.</p>
+one nearest in time. Before white and black are taken, lumap holds a steady half-lit grey picture for about a second
+(<strong>Letting the camera settle</strong>) and balances the widest stripe pair so it lights about half the projector, preventing
+auto-exposure from swinging sharply between wide stripes. If the camera never holds within 2 %, the scan continues and
+notes that brightness kept changing.</p>
 <p>The lab asks for a careful scan with <code>{&quot;careful&quot;: true}</code> on <code>/lab/scan</code>.</p>
 </details>
         <footer class="docs-foot">

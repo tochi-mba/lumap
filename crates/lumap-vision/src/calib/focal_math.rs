@@ -31,12 +31,12 @@ pub(super) fn sampson_px(e: &M3, ra: [f64; 3], rb: [f64; 3], f: f64) -> f64 {
 }
 
 /// Detects a coherent cluster of large same-sign epipolar residuals caused by a projector bump
-/// or tilt, using resolution-independent thinned pairs so box-edge smoothing does not trigger it.
+/// or tilt, requiring both a thinned-grid outlier and a same-sign spatial cluster in `matches`.
 pub(super) fn has_coherent_projector_jump(
     model: &TurnedModel<'_>,
     x: &[f64; UNKNOWNS],
     sigma: f64,
-    _matches: &[Match],
+    matches: &[Match],
 ) -> bool {
     let Some((rot, way, k1)) = model.state(x) else {
         return false;
@@ -48,25 +48,36 @@ pub(super) fn has_coherent_projector_jump(
     };
     let e = mul3(&skew(way), &rot);
     let (thresh, radius) = ((4.0 * sigma).max(1.5), 0.08 * model.width);
-    let min_bad = 5usize;
-    let mut bad: Vec<(Vec2, f64)> = Vec::new();
-    for &(pa, pb) in model.pairs {
+    let has_thinned_outlier = model.pairs.iter().any(|&(pa, pb)| {
         let ra = pixel_ray(lens.undistort(pa), f, model.middle);
         let rb = pixel_ray(lens.undistort(pb), f, model.middle);
         let r = sampson_px(&e, ra, rb, f);
-        if r.is_finite() && r.abs() > thresh {
-            bad.push((pa, r));
-        }
-    }
-    if bad.len() < min_bad {
+        r.is_finite() && r.abs() > thresh
+    });
+    if !has_thinned_outlier {
         return false;
+    }
+    let mut bad: Vec<(Vec2, f64)> = Vec::new();
+    for m in matches {
+        if !m.a.is_finite() || !m.b.is_finite() {
+            continue;
+        }
+        let ra = pixel_ray(lens.undistort(m.a), f, model.middle);
+        let rb = pixel_ray(lens.undistort(m.b), f, model.middle);
+        let r = sampson_px(&e, ra, rb, f);
+        if r.is_finite() && r.abs() > thresh {
+            bad.push((m.a, r));
+            if bad.len() >= 256 {
+                break;
+            }
+        }
     }
     let mut coherent_pairs = 0usize;
     for i in 0..bad.len() {
         for j in (i + 1)..bad.len() {
             if bad[i].1 * bad[j].1 > 0.0 && bad[i].0.distance(bad[j].0) <= radius {
                 coherent_pairs += 1;
-                if coherent_pairs >= 4 {
+                if coherent_pairs >= 2 {
                     return true;
                 }
             }

@@ -720,6 +720,7 @@ pub(super) fn filters(ui: &mut egui::Ui, filter: &mut super::content::Filter) {
             (Filter::Looks, "Looks"),
             (Filter::Widgets, "Widgets"),
             (Filter::RoomEffects, "Room FX"),
+            (Filter::WallApps, lumap_core::library::Kind::WallApp.label()),
             (Filter::Creatures3d, "Creatures & 3D"),
             (Filter::Media, "Project Media"),
             (Filter::Light, "Light"),

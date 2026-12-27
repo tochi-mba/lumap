@@ -731,15 +731,15 @@ fn scan_note(
 /// The pill on the Room FX section: these effects ignore the Apply to target.
 pub const FULL_WALL: &str = "FULL WALL";
 
-/// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light, Paint,
-/// Camera and Design on the room) inside the Content library.
+/// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light) inside the
+/// Content library. Paint tiles live on the **Wall apps** shelf.
 pub fn library_section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     query: &str,
     menu: &mut super::library_menu::LibraryMenu,
 ) -> (bool, Option<super::content::Tile>) {
-    use super::content::{grid, matches_query, Tile};
+    use super::content::{grid, Tile};
     use super::content_previews::tile_response;
     let mut shown_any = false;
     let mut clicked = None;
@@ -747,15 +747,7 @@ pub fn library_section(
         .into_iter()
         .filter(|e| lumap_core::looks::occasions::effect_matches(query, e.label(), e.blurb()))
         .collect();
-    let paint_fx: Vec<(PaintInput, &str)> = [
-        (PaintInput::Light, "Paint with light"),
-        (PaintInput::Hand, "Paint with your hand"),
-        (PaintInput::Controller, "Paint with a controller"),
-    ]
-    .into_iter()
-    .filter(|(input, name)| matches_query(query, name, &format!("paint {}", input.label())))
-    .collect();
-    if !room_fx.is_empty() || !paint_fx.is_empty() {
+    if !room_fx.is_empty() {
         shown_any = true;
         let scans = editor.scans.ready().len();
         ui.horizontal_wrapped(|ui| {
@@ -799,25 +791,6 @@ pub fn library_section(
                     clicked = Some(Tile::Room(e));
                 }
                 menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
-            }
-            let gyro_ok = editor.has_gyro_pad();
-            for (input, name) in paint_fx {
-                let disabled = input == PaintInput::Controller && !gyro_ok;
-                let r = if disabled {
-                    ui.add_enabled_ui(false, |ui| {
-                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None).0
-                    })
-                    .inner
-                    .on_disabled_hover_text(NO_GYRO_REASON)
-                } else {
-                    let (r, _) =
-                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
-                    if r.clicked() {
-                        clicked = Some(Tile::Paint(input));
-                    }
-                    r
-                };
-                menu.attach(ui, &r, editor, &Tile::Paint(input), name);
             }
         });
         if query.is_empty() {

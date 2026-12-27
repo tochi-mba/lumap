@@ -25,6 +25,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
     (RoomEffect::ChristmasRoom, christmas),
+    (RoomEffect::GlassLagoon, glass_lagoon),
     (RoomEffect::RoomApart, comes_apart),
 ];
 
@@ -407,6 +408,55 @@ fn comes_apart(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// Calm aqua water line with rising glossy glass bubbles and a soft upper-left sky glow.
+fn glass_lagoon(img: Rect, out: &mut Vec<Shape>) {
+    let water = Rect::from_min_max(
+        Pos2::new(img.left() + 2.0, img.top() + img.height() * 0.62),
+        Pos2::new(img.right() - 2.0, img.bottom() - 2.0),
+    );
+    out.push(Shape::rect_filled(
+        water,
+        2.0,
+        Color32::from_rgba_unmultiplied(24, 128, 152, 160),
+    ));
+    let crest: Vec<Pos2> = (0..=8)
+        .map(|i| {
+            let t = i as f32 / 8.0;
+            let wave = (t * std::f32::consts::TAU * 1.2).sin() * img.height() * 0.035;
+            at(img, -0.44 + 0.88 * t, 0.12 + wave / img.height().max(1.0))
+        })
+        .collect();
+    out.push(Shape::line(
+        crest,
+        Stroke::new(1.5, Color32::from_rgb(138, 224, 220)),
+    ));
+    // Soft sun halo above and slightly left.
+    out.push(Shape::circle_filled(
+        at(img, -0.26, -0.26),
+        img.height() * 0.16,
+        Color32::from_rgba_unmultiplied(110, 198, 225, 70),
+    ));
+    // Three uneven glossy glass bubbles with crisp upper-left glints.
+    for (x, y, frac) in [
+        (-0.12, -0.02, 0.14),
+        (0.18, -0.18, 0.10),
+        (0.28, 0.06, 0.07),
+    ] {
+        let c = at(img, x, y);
+        let r = img.height() * frac;
+        out.push(Shape::circle_stroke(
+            c,
+            r,
+            Stroke::new(1.2, Color32::from_rgb(122, 214, 232)),
+        ));
+        out.push(Shape::circle_filled(
+            Pos2::new(c.x - r * 0.35, c.y - r * 0.35),
+            (r * 0.28).max(1.1),
+            Color32::from_rgb(200, 238, 240),
+        ));
+    }
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -466,6 +516,7 @@ mod tests {
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
             RoomEffect::ChristmasRoom,
+            RoomEffect::GlassLagoon,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }

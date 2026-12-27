@@ -265,6 +265,7 @@ impl Editor {
             sunrise_wake_enabled: dock.sunrise_wake_enabled,
             sunrise_wake_time: dock.sunrise_wake_time,
             sunrise_wake_hour: dock.sunrise_wake_hour,
+            sunrise_wake_available: dock.sunrise_wake_available,
         });
 
         self.populate_sketch_remote(state, now);
@@ -412,10 +413,11 @@ impl Editor {
         now_s: f64,
     ) -> Result<(), String> {
         match action {
-            RuleAction::Rumble { spec } => {
-                self.game_rumble_control(&ParamValue::Text(spec.clone()));
-                Ok(())
-            }
+            RuleAction::Rumble { spec } => self.dispatch_menu_param(
+                "/game/rumble".into(),
+                ParamValue::Text(spec.clone()),
+                now_s,
+            ),
             RuleAction::LightbarFlash { rgb, blink, .. } => {
                 let (rgb, blink) = self.lamp_flash_allowed(*rgb, *blink, false);
                 let (on, off) = if blink { (22, 22) } else { (0, 0) };

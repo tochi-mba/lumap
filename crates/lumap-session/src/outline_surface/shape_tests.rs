@@ -444,7 +444,10 @@ fn slanted_and_rolled_projector_renders_lumap_text_upright_and_square() {
             "roll={roll_deg}: aspect err {aspect_err:.3}"
         );
         let ortho = du.dot(dv).abs() / (du.length() * dv.length());
-        assert!(ortho < 0.02, "roll={roll_deg}: axes not square ({ortho:.3})");
+        assert!(
+            ortho < 0.02,
+            "roll={roll_deg}: axes not square ({ortho:.3})"
+        );
 
         let scene = Scene {
             output_id: output.clone(),
@@ -454,6 +457,7 @@ fn slanted_and_rolled_projector_renders_lumap_text_upright_and_square() {
                 id: s.id.clone(),
                 mesh: Arc::new(q.tessellate(1).unwrap()),
                 frame: Arc::clone(&text_frame),
+                look: None,
                 source_id: "lumap-text".into(),
                 opacity: 1.0,
                 level: 1.0,
@@ -480,7 +484,10 @@ fn slanted_and_rolled_projector_renders_lumap_text_upright_and_square() {
         for py in 0..H {
             for px in 0..W {
                 let p = img.get_pixel(px, py).0;
-                let norm = Vec2::new((f64::from(px) + 0.5) / f64::from(W), (f64::from(py) + 0.5) / f64::from(H));
+                let norm = Vec2::new(
+                    (f64::from(px) + 0.5) / f64::from(W),
+                    (f64::from(py) + 0.5) / f64::from(H),
+                );
                 if p[1] > 180 && p[0] < 80 {
                     base_pts.push(pose.place(&wall, norm));
                 } else if p[0] > 180 && p[1] > 180 && p[2] > 180 {
@@ -516,10 +523,22 @@ fn slanted_and_rolled_projector_renders_lumap_text_upright_and_square() {
         let mid_y = f64::midpoint(min_y, max_y);
         let left_edge = min_x + 0.18 * (max_x - min_x);
         let right_edge = max_x - 0.18 * (max_x - min_x);
-        let l_low = ink_pts.iter().filter(|p| p.x <= left_edge && p.y > mid_y).count();
-        let l_high = ink_pts.iter().filter(|p| p.x <= left_edge && p.y <= mid_y).count();
-        let p_high = ink_pts.iter().filter(|p| p.x >= right_edge && p.y <= mid_y).count();
-        let p_low = ink_pts.iter().filter(|p| p.x >= right_edge && p.y > mid_y).count();
+        let l_low = ink_pts
+            .iter()
+            .filter(|p| p.x <= left_edge && p.y > mid_y)
+            .count();
+        let l_high = ink_pts
+            .iter()
+            .filter(|p| p.x <= left_edge && p.y <= mid_y)
+            .count();
+        let p_high = ink_pts
+            .iter()
+            .filter(|p| p.x >= right_edge && p.y <= mid_y)
+            .count();
+        let p_low = ink_pts
+            .iter()
+            .filter(|p| p.x >= right_edge && p.y > mid_y)
+            .count();
         assert!(
             l_low > l_high && p_high > p_low,
             "roll={roll_deg}: text mirrored or inverted (L low={l_low} high={l_high}, P high={p_high} low={p_low})"
@@ -557,8 +576,10 @@ fn load_scan_with_plane_normal(
     tag: &str,
 ) -> ScanData {
     use lumap_vision::room_model::{PlanePose, RoomModel, RoomPlane};
-    let dir =
-        std::env::temp_dir().join(format!("lumap-featureless-wall-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "lumap-featureless-wall-{}-{tag}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     saved.folder = dir.clone();
@@ -566,7 +587,10 @@ fn load_scan_with_plane_normal(
     saved.save(&colour).unwrap();
     let scan_key = format!(
         "{}:{}:{}x{}",
-        saved.projector, saved.stats.taken, saved.stats.projector_size.0, saved.stats.projector_size.1
+        saved.projector,
+        saved.stats.taken,
+        saved.stats.projector_size.0,
+        saved.stats.projector_size.1
     );
     let mut model = RoomModel::new(&scan_key);
     model.plane.push(RoomPlane {
@@ -605,6 +629,7 @@ fn assert_lumap_upright_on_wall(
             id: s.id.clone(),
             mesh: Arc::new(q.tessellate(1).unwrap()),
             frame: Arc::clone(text_frame),
+            look: None,
             source_id: "lumap-text".into(),
             opacity: 1.0,
             level: 1.0,
@@ -660,10 +685,22 @@ fn assert_lumap_upright_on_wall(
     let mid_y = f64::midpoint(min_y, max_y);
     let left_edge = min_x + 0.18 * (max_x - min_x);
     let right_edge = max_x - 0.18 * (max_x - min_x);
-    let l_low = ink_pts.iter().filter(|p| p.x <= left_edge && p.y > mid_y).count();
-    let l_high = ink_pts.iter().filter(|p| p.x <= left_edge && p.y <= mid_y).count();
-    let p_high = ink_pts.iter().filter(|p| p.x >= right_edge && p.y <= mid_y).count();
-    let p_low = ink_pts.iter().filter(|p| p.x >= right_edge && p.y > mid_y).count();
+    let l_low = ink_pts
+        .iter()
+        .filter(|p| p.x <= left_edge && p.y > mid_y)
+        .count();
+    let l_high = ink_pts
+        .iter()
+        .filter(|p| p.x <= left_edge && p.y <= mid_y)
+        .count();
+    let p_high = ink_pts
+        .iter()
+        .filter(|p| p.x >= right_edge && p.y <= mid_y)
+        .count();
+    let p_low = ink_pts
+        .iter()
+        .filter(|p| p.x >= right_edge && p.y > mid_y)
+        .count();
     assert!(
         l_low > l_high && p_high > p_low,
         "{label}: text mirrored or inverted (L low={l_low} high={l_high}, P high={p_high} low={p_low})"
@@ -724,7 +761,12 @@ fn featureless_slanted_projector_wall_with_plane_normal_renders_lumap_upright_an
                 .expect("four corners"),
         };
         let id = editor
-            .add_surface_shaped(&output, "bare-wall-text", WarpKind::Quad(raw_quad), Vec::new())
+            .add_surface_shaped(
+                &output,
+                "bare-wall-text",
+                WarpKind::Quad(raw_quad),
+                Vec::new(),
+            )
             .unwrap();
         remake_surface_true(&mut editor, &id).unwrap();
         let s = editor.project.surface(&id).unwrap().clone();
@@ -740,9 +782,22 @@ fn featureless_slanted_projector_wall_with_plane_normal_renders_lumap_upright_an
         let aspect_err = ((du.length() / dv.length()) / (1.10 / 0.71) - 1.0).abs();
         let ortho = du.dot(dv).abs() / (du.length() * dv.length());
         assert!(tilt_deg < 1.0, "roll={roll_deg}: tilt {tilt_deg:.2} deg");
-        assert!(aspect_err < 0.03, "roll={roll_deg}: aspect err {aspect_err:.3}");
-        assert!(ortho < 0.02, "roll={roll_deg}: axes not square ({ortho:.3})");
-        assert_lumap_upright_on_wall(&output, &s, &text_frame, &pose, &wall, &format!("roll={roll_deg}"));
+        assert!(
+            aspect_err < 0.03,
+            "roll={roll_deg}: aspect err {aspect_err:.3}"
+        );
+        assert!(
+            ortho < 0.02,
+            "roll={roll_deg}: axes not square ({ortho:.3})"
+        );
+        assert_lumap_upright_on_wall(
+            &output,
+            &s,
+            &text_frame,
+            &pose,
+            &wall,
+            &format!("roll={roll_deg}"),
+        );
     }
 }
 

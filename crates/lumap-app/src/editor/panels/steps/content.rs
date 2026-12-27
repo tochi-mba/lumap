@@ -16,6 +16,8 @@ pub use super::content_widgets::WidgetGroup;
 pub use super::content_widgets::WidgetPreset;
 use super::library_menu::LibraryMenu;
 use super::{content_drop, content_widgets};
+#[path = "wall_apps_ui.rs"]
+pub(crate) mod wall_apps_ui;
 use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::lamps::LightShape;
@@ -96,8 +98,10 @@ pub enum Filter {
     Looks,
     /// Every live widget.
     Widgets,
-    /// Room-aware effects, paint, and scanned room features.
+    /// Room-aware effects that play by themselves on scanned room features.
     RoomEffects,
+    /// Wall apps used with hands, a controller or a phone.
+    WallApps,
     /// Procedural Mote Pet and 3D illusions.
     Creatures3d,
     /// User project media and live inputs (Camera, Spout).
@@ -261,16 +265,28 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
                 Tile::BorrowColour => Some("borrow-colour"),
                 _ => None,
             };
-            let existing_id = p
-                .sources
-                .iter()
-                .find(|s| match tile {
-                    Tile::BorrowColour => is_borrow_colour_source(p, &s.id),
-                    _ => s.kind == kind && fixed.is_none_or(|st| s.id == st),
-                })
-                .map(|s| s.id.clone());
+            // Each widget tile placed on a surface gets its own Source so changing one
+            // surface's widget never mutates another's. Sharing is explicit via the inspector.
+            let is_widget = matches!(tile, Tile::Widget(_));
+            let existing_id = if is_widget {
+                None
+            } else {
+                p.sources
+                    .iter()
+                    .find(|s| match tile {
+                        Tile::BorrowColour => is_borrow_colour_source(p, &s.id),
+                        _ => s.kind == kind && fixed.is_none_or(|st| s.id == st),
+                    })
+                    .map(|s| s.id.clone())
+            };
             let source_id = existing_id.unwrap_or_else(|| {
-                let fresh = p.fresh_id(fixed.unwrap_or_else(|| kind.label()));
+                let prefix = match tile {
+                    Tile::Widget(preset) => {
+                        format!("{}-on-{sid}", preset.label().replace(' ', "-"))
+                    }
+                    _ => fixed.unwrap_or_else(|| kind.label()).to_string(),
+                };
+                let fresh = p.fresh_id(&prefix);
                 p.sources.push(Source {
                     id: fresh.clone(),
                     kind,
@@ -628,6 +644,9 @@ fn render_library_scroll(
                         super::content_features::section(ui, editor, canvas, state, query, actions),
                         None,
                     ));
+                }
+                if matches!(filter, Filter::All | Filter::WallApps) {
+                    take(wall_apps_ui::render_section(ui, editor, state, query, menu));
                 }
                 if matches!(filter, Filter::All | Filter::Media) {
                     take(content_drop::render_media_section(

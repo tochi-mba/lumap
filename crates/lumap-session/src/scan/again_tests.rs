@@ -437,9 +437,14 @@ fn moved_camera_rescan_keeps_round_thing_on_slanted_wall_true() {
         })
         .collect();
     let add_clock = |s: &mut ScanData, pts: Vec<Vec2>| {
+        s.found.clear();
+        s.stretch.clear();
         s.found.push(Suggestion {
             kind: SuggestionKind::Polygon,
-            points: pts.into_iter().map(|p| Vec2::new(p.x * f64::from(W), p.y * f64::from(H))).collect(),
+            points: pts
+                .into_iter()
+                .map(|p| Vec2::new(p.x * f64::from(W), p.y * f64::from(H)))
+                .collect(),
             score: 0.95,
             label: "Clock".into(),
         });
@@ -482,7 +487,9 @@ fn moved_camera_rescan_keeps_round_thing_on_slanted_wall_true() {
     assert_eq!(s.shape_guess(), None);
     let got = s.warp.outer_corners();
     let px = |p: Vec2| Vec2::new(p.x * f64::from(W), p.y * f64::from(H));
-    for (corner, [x, y]) in got.iter().zip([[-0.1, -0.35], [0.5, -0.35], [0.5, 0.25], [-0.1, 0.25]])
+    for (corner, [x, y]) in got
+        .iter()
+        .zip([[-0.1, -0.35], [0.5, -0.35], [0.5, 0.25], [-0.1, 0.25]])
     {
         let off = px(*corner).distance(px(pose2.lit_at(&wall, x, y)));
         assert!(off < 3.0, "corner off by {off:.1} px: {got:?}");

@@ -10,7 +10,8 @@ use std::sync::Arc;
 pub const FALLBACK_SHARE: f64 = 0.60;
 
 /// Plain fallback message shown when reading-based planes cover less than [`FALLBACK_SHARE`].
-pub const FALLBACK_SENTENCE: &str = "lumap could not find the flat faces in this scan, so it shows \
+pub const FALLBACK_SENTENCE: &str =
+    "lumap could not find the flat faces in this scan, so it shows \
                                      what it found by colour. A scan with less daylight usually \
                                      helps.";
 
@@ -125,7 +126,9 @@ impl Job {
     /// Cached summary for `key`, if already finished.
     #[must_use]
     pub fn cached(&self, key: usize) -> Option<&Summary> {
-        (self.key == Some(key)).then_some(self.result.as_ref()).flatten()
+        (self.key == Some(key))
+            .then_some(self.result.as_ref())
+            .flatten()
     }
 
     /// Clears any cached result and drops any active receiver.

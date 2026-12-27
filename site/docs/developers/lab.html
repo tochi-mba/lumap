@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -208,8 +213,11 @@
 <strong>JSON</strong>, a plain-text way to write down lists of things and their values.</p>
 <p>Start <code>lumap --lab</code> to open the normal editor with a local <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> service. It listens only
 on <code>127.0.0.1</code>, rejects browser-originated requests, and requires the random token written to
-the platform data folder under <code>lumap/lab/session.json</code>. The token and camera images stay on the
-machine.</p>
+the platform data folder under <code>lumap/lab/session.json</code>. The token stays on this computer. Camera
+images are served only to the local client connected to the lab, which may forward them if it is an
+external AI tool; proof-sheet replies include base64 camera images only when <strong>Allow sending room
+photos to Claude</strong> is ticked in Settings. The lab cannot grant itself live camera access for the <a class="term" data-term="companion" href="../interactive/companion.html">AI
+Companion</a> (<code>allow_camera_view: true</code> is refused).</p>
 <p>The standard-library client reads that session automatically:</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="python scripts/lab/lab.py snap camera.png --frames 5&#10;python scripts/lab/lab.py act '[{&quot;do&quot;:&quot;step&quot;,&quot;step&quot;:2}]'&#10;python scripts/lab/lab.py get /lab/state&#10;python scripts/lab/lab.py experiment scan-quality&#10;python scripts/lab/lab.py post /lab/act '[{&quot;do&quot;:&quot;identify&quot;}]'">Copy</button><pre tabindex="0"><code class="language-text">python scripts/lab/lab.py snap camera.png --frames 5
 python scripts/lab/lab.py act '[{&quot;do&quot;:&quot;step&quot;,&quot;step&quot;:2}]'

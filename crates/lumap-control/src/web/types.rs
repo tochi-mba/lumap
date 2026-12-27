@@ -138,9 +138,29 @@ pub struct RemoteState {
     /// `"Dimming on people: camera lost"`). Never sent to scoped roles, and carries no control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beam_dimming: Option<String>,
+    /// Optional live camera-aiming overlay for the phone remote (`renderAimOverlay`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim: Option<RemoteAimGuide>,
     /// Pages and shared windows, for full links ([`super::window_remote`]).
     #[serde(default, skip)]
     pub window: super::window_remote::WindowState,
+}
+
+/// Camera-aiming overlay state broadcast to the phone remote (`renderAimOverlay`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteAimGuide {
+    /// Per-square status values: `"seen"`, `"out_of_view"`, or `"dark"`.
+    #[serde(default)]
+    pub squares: Vec<String>,
+    /// Camera-perspective arrow: `"left"`, `"right"`, `"up"`, `"down"`, `"back"`, or `"none"`.
+    #[serde(default)]
+    pub arrow: String,
+    /// Short guidance words (at most 4 words shown on screen).
+    #[serde(default)]
+    pub words: String,
+    /// True when all squares are seen and the border turns signal.
+    #[serde(default)]
+    pub border_signal: bool,
 }
 
 /// Summary of one live screen/window share exposed on the Phone Remote Cover bar.

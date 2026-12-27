@@ -13,6 +13,8 @@
 //! lumap says "made with a newer lumap" and not "unknown".
 
 mod inputs;
+pub mod one_door;
+pub mod safety;
 #[cfg(test)]
 mod tests;
 

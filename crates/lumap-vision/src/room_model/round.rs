@@ -36,20 +36,29 @@ pub(super) fn round_edge_seen(prep: &Prepared, pts: &[Vec2], centre: Vec2) -> bo
         return false;
     }
     rim.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let seen = (0..RAYS)
-        .filter(|k| {
-            let angle = TAU * (f64::from(*k) + 0.5) / f64::from(RAYS);
-            let out = Vec2::new(angle.cos(), angle.sin());
-            let r = radius_at(&rim, angle);
-            let reach = (0.03 * r).clamp(1.5, 4.0);
-            (0..=6).any(|i| {
+    let (mut pos, mut neg) = (0usize, 0usize);
+    for k in 0..RAYS {
+        let angle = TAU * (f64::from(k) + 0.5) / f64::from(RAYS);
+        let out = Vec2::new(angle.cos(), angle.sin());
+        let r = radius_at(&rim, angle);
+        let reach = (0.03 * r).clamp(1.5, 4.0);
+        // Keep the strongest radial step along this ray so mixed-sign glare blobs cannot pass
+        // as a solid bright lamp or dark hole.
+        let strongest = (0..=6)
+            .map(|i| {
                 let off = reach * (f64::from(i) / 3.0 - 1.0);
                 let (gx, gy) = prep.gradient_at(centre + out * (r + off));
-                (gx * out.x + gy * out.y).abs() >= STEP
+                gx * out.x + gy * out.y
             })
-        })
-        .count();
-    seen as f64 >= SEEN * f64::from(RAYS)
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap_or(0.0);
+        if strongest >= STEP {
+            pos += 1;
+        } else if strongest <= -STEP {
+            neg += 1;
+        }
+    }
+    pos.max(neg) as f64 >= SEEN * f64::from(RAYS)
 }
 
 /// How far the rim, points by angle, is from the middle at `angle`, between the points beside it.

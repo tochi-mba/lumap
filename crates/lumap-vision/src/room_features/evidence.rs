@@ -332,19 +332,26 @@ fn side(scan: &Scanned<'_>, segment: &Segment, across: Vec2, room: f64) -> Side 
     let wide = (room - FROM).clamp(FROM + 1.2, REACH);
     let (mut light, mut dark, mut n) = (0.0, 0.0, 0.0f64);
     let mut readings = Vec::new();
-    strip(segment, across, (FROM, wide), size, scan.lens, |_, _, (x, y)| {
-        light += f64::from(scan.white.get(x, y));
-        dark += f64::from(scan.black.get(x, y));
-        n += 1.0;
-        if let Some(p) = scan.corr.get(x, y) {
-            // Where the pixel's middle is, not where the walk was: a few pixels across, the
-            // difference is as large as a stripe.
-            let raw_c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
-            let c = scan.lens.map_or(raw_c, |l| l.undistort(raw_c)) - segment.a;
-            let (d, s) = (c.dot(along), c.dot(across));
-            readings.push(((d - half) / half, s / REACH, p));
-        }
-    });
+    strip(
+        segment,
+        across,
+        (FROM, wide),
+        size,
+        scan.lens,
+        |_, _, (x, y)| {
+            light += f64::from(scan.white.get(x, y));
+            dark += f64::from(scan.black.get(x, y));
+            n += 1.0;
+            if let Some(p) = scan.corr.get(x, y) {
+                // Where the pixel's middle is, not where the walk was: a few pixels across, the
+                // difference is as large as a stripe.
+                let raw_c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let c = scan.lens.map_or(raw_c, |l| l.undistort(raw_c)) - segment.a;
+                let (d, s) = (c.dot(along), c.dot(across));
+                readings.push(((d - half) / half, s / REACH, p));
+            }
+        },
+    );
     let n = n.max(1.0);
     let face = Face::fit(&readings);
     let off_wall = face.and_then(|f| {
@@ -386,11 +393,12 @@ fn reach(
         size,
         scan.lens,
         |d, _, (x, y)| {
-        let cell = &mut lit[((d / 2.0) as usize).min(cells - 1)];
-        let up = f64::from(scan.white.get(x, y)) - f64::from(scan.black.get(x, y));
-        cell.0 += 1;
-        cell.1 += u32::from(up >= least && scan.corr.get(x, y).is_some());
-    });
+            let cell = &mut lit[((d / 2.0) as usize).min(cells - 1)];
+            let up = f64::from(scan.white.get(x, y)) - f64::from(scan.black.get(x, y));
+            cell.0 += 1;
+            cell.1 += u32::from(up >= least && scan.corr.get(x, y).is_some());
+        },
+    );
     let good: Vec<bool> = lit.iter().map(|(n, k)| *n > 0 && k * 2 >= *n).collect();
     // Something in front of it for a short way does not end it.
     let bridge = (cells / 12).max(3);

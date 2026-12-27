@@ -171,8 +171,14 @@ fn make_matches(
             let xb = add3(proj_b.at, scale3(db, tb));
             if let (Some(pa), Some(pb)) = (scene.see(a, xa), scene.see(b, xb)) {
                 out.push(Match {
-                    a: Vec2::new(pa.x + gaussian(&mut rng, noise_px), pa.y + gaussian(&mut rng, noise_px)),
-                    b: Vec2::new(pb.x + gaussian(&mut rng, noise_px), pb.y + gaussian(&mut rng, noise_px)),
+                    a: Vec2::new(
+                        pa.x + gaussian(&mut rng, noise_px),
+                        pa.y + gaussian(&mut rng, noise_px),
+                    ),
+                    b: Vec2::new(
+                        pb.x + gaussian(&mut rng, noise_px),
+                        pb.y + gaussian(&mut rng, noise_px),
+                    ),
                     p,
                 });
             }
@@ -224,7 +230,10 @@ fn fifty_seed_turned_phone_is_accurate_and_honest() {
             within_2sigma += 1;
         }
     }
-    assert!(answered >= 40, "only {answered}/50 seeds produced a focal estimate");
+    assert!(
+        answered >= 40,
+        "only {answered}/50 seeds produced a focal estimate"
+    );
     assert!(
         within_2sigma * 100 >= answered * 95,
         "honest error failed: {within_2sigma}/{answered} within 2 sigma"
@@ -242,7 +251,10 @@ fn moved_projector_and_unrelated_cameras_are_refused() {
         lens: LensDistortion::identity(a.size.0, a.size.1),
     };
     let moved = make_matches(&scene, &a, &b, &p, &p_moved, 9, 0.1);
-    assert_eq!(from_turned_phone(&eye, &eye, &moved), Err(FocalRefused::ProjectorMoved));
+    assert_eq!(
+        from_turned_phone(&eye, &eye, &moved),
+        Err(FocalRefused::ProjectorMoved)
+    );
 
     // Two unrelated cameras with different focal lengths at the same picture size.
     let (ua, ub, up) = make_turned_pair(650.0, 1100.0);
@@ -256,7 +268,10 @@ fn moved_projector_and_unrelated_cameras_are_refused() {
         size: (960, 540),
         lens: LensDistortion::identity(960, 540),
     };
-    assert_eq!(from_turned_phone(&eye, &small_eye, &moved), Err(FocalRefused::DifferentSize));
+    assert_eq!(
+        from_turned_phone(&eye, &small_eye, &moved),
+        Err(FocalRefused::DifferentSize)
+    );
 }
 
 #[test]
@@ -278,8 +293,16 @@ fn starts_agree_requires_two_close_competitive_starts() {
         )
     };
     assert!(!starts_agree(&[make(930.0, 0.10)], 930.0, 0.10));
-    assert!(starts_agree(&[make(930.0, 0.10), make(940.0, 0.11)], 930.0, 0.10));
-    assert!(!starts_agree(&[make(930.0, 0.10), make(970.0, 0.11)], 930.0, 0.10));
+    assert!(starts_agree(
+        &[make(930.0, 0.10), make(940.0, 0.11)],
+        930.0,
+        0.10
+    ));
+    assert!(!starts_agree(
+        &[make(930.0, 0.10), make(970.0, 0.11)],
+        930.0,
+        0.10
+    ));
     // A far-worse non-competitive start does not veto agreeing starts.
     assert!(starts_agree(
         &[make(930.0, 0.10), make(935.0, 0.105), make(1400.0, 0.50)],

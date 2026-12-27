@@ -858,3 +858,67 @@ fn what_add_makes_goes_on_the_selected_surface_or_the_status_says_where_to_put_i
         Some(SourceKind::Spout { .. })
     ));
 }
+
+#[test]
+fn wall_apps_filter_shows_four_apps_and_maps_every_tile_to_one_kind() {
+    use crate::editor::panels::steps::content::wall_apps_ui::{kind_of_tile, NO_APP_MATCH};
+    use crate::editor::panels::steps::content::{Tile, WidgetPreset};
+    use lumap_core::illusion::IllusionShape;
+    use lumap_core::lamps::LightShape;
+    use lumap_core::library::{self, Kind};
+    use lumap_core::project::{PaintInput, RoomEffect, TestPattern};
+
+    let mut h = on_content();
+    click(&mut h, Kind::WallApp.label());
+    settle(&mut h);
+
+    // Every Wall app from the shared shelf list appears under the Wall apps pill.
+    let expected: Vec<&str> = library::of(Kind::WallApp)
+        .map(library::Item::name)
+        .collect();
+    assert_eq!(expected.len(), 4);
+    for name in &expected {
+        assert!(
+            h.query_by_label_contains(name).is_some(),
+            "expected wall app tile `{name}`"
+        );
+    }
+    // No look or room effect leaks into the Wall apps filter.
+    assert!(h.query_by_label("Campfire").is_none());
+    assert!(h.query_by_label("Snow that settles").is_none());
+
+    // Search miss says there is no app by that name.
+    h.state_mut().panels.library.search = "zzz-no-such-app".into();
+    settle(&mut h);
+    assert!(h.query_by_label(NO_APP_MATCH).is_some());
+
+    // Every Tile variant resolves to exactly one Kind.
+    assert_eq!(kind_of_tile(&Tile::Look(0)), Kind::Look);
+    assert_eq!(
+        kind_of_tile(&Tile::Widget(WidgetPreset::NowPlaying)),
+        Kind::Widget
+    );
+    assert_eq!(
+        kind_of_tile(&Tile::Room(RoomEffect::Snow)),
+        Kind::RoomEffect
+    );
+    assert_eq!(kind_of_tile(&Tile::Paint(PaintInput::Hand)), Kind::WallApp);
+    assert_eq!(kind_of_tile(&Tile::BorrowColour), Kind::WallApp);
+    assert_eq!(kind_of_tile(&Tile::Pet), Kind::Creature);
+    assert_eq!(kind_of_tile(&Tile::SnowDome), Kind::Creature);
+    assert_eq!(
+        kind_of_tile(&Tile::Illusion(IllusionShape::Globe)),
+        Kind::Creature
+    );
+    assert_eq!(kind_of_tile(&Tile::Source("x".into())), Kind::Media);
+    assert_eq!(kind_of_tile(&Tile::Camera), Kind::Media);
+    assert_eq!(kind_of_tile(&Tile::Screen), Kind::Media);
+    assert_eq!(
+        kind_of_tile(&Tile::Light(LightShape::Lamplight)),
+        Kind::Light
+    );
+    assert_eq!(kind_of_tile(&Tile::LastLight), Kind::Light);
+    assert_eq!(kind_of_tile(&Tile::HiddenStrip), Kind::Light);
+    assert_eq!(kind_of_tile(&Tile::Pattern(TestPattern::Grid)), Kind::SetUp);
+    assert_eq!(kind_of_tile(&Tile::FineGridFromScan), Kind::SetUp);
+}

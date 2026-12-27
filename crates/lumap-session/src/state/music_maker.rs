@@ -495,10 +495,7 @@ mod tests {
             rect([0.55, 0.5, 0.95, 0.9]).to_vec(),
         )];
         e.scans.put(scan);
-        assert_eq!(
-            e.surface_parts()["box"],
-            autoshow::SurfacePart::KeepDark
-        );
+        assert_eq!(e.surface_parts()["box"], autoshow::SurfacePart::KeepDark);
 
         e.make_show(60.0);
         assert!(!e.project.cues.is_empty());

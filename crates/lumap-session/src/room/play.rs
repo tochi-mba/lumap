@@ -353,4 +353,33 @@ mod tests {
         };
         assert!(!active, "paused guard still clears on real time");
     }
+
+    #[test]
+    fn play_effects_clamp_negative_and_nan_speed_never_running_backwards() {
+        let size = (64u32, 48u32);
+        let tuning = RoomTuning::default();
+        let inputs = Inputs::default();
+        let empty = Gray::new(size.0, size.1);
+        for effect in [
+            RoomEffect::Bounce,
+            RoomEffect::MarbleRun,
+            RoomEffect::ShadowFill,
+            RoomEffect::ShadowMonsters,
+        ] {
+            let mut slot = None;
+            let mut out = Rgba::default();
+            for bad_speed in [-1.0_f32, 0.0, f32::NAN] {
+                let frame = Frame {
+                    speed: bad_speed,
+                    ..test_frame(effect, &tuning, &empty)
+                };
+                render(&mut slot, &mut out, &inputs, &frame, None, size);
+                let clock = slot.as_ref().map_or(-1.0, |p| p.clock);
+                assert!(
+                    clock.is_finite() && clock >= 0.0,
+                    "{effect:?} speed={bad_speed}: clock={clock}"
+                );
+            }
+        }
+    }
 }

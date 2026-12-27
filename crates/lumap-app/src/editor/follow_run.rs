@@ -618,20 +618,24 @@ mod tests {
         let saved = dir.path().join("mid-alert.lumap.toml");
         r.app.editor.project.save(&saved).unwrap();
         let reopened = lumap_core::Project::load(&saved).unwrap();
-        assert!(reopened
-            .ambient
-            .pieces
-            .iter()
-            .find(|p| p.id == "leaves")
-            .unwrap()
-            .visible);
-        assert!(!reopened
-            .ambient
-            .pieces
-            .iter()
-            .find(|p| p.id == "hidden-by-hand")
-            .unwrap()
-            .visible);
+        assert!(
+            reopened
+                .ambient
+                .pieces
+                .iter()
+                .find(|p| p.id == "leaves")
+                .unwrap()
+                .visible
+        );
+        assert!(
+            !reopened
+                .ambient
+                .pieces
+                .iter()
+                .find(|p| p.id == "hidden-by-hand")
+                .unwrap()
+                .visible
+        );
         let before = r.corners();
         assert!((before[0].x - 0.4).abs() < 1e-9, "nothing moved by itself");
         // No further check while the alert stands.

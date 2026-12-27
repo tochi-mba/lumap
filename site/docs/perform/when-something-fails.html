@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -236,11 +241,14 @@ show the desktop.</p>
 </ol>
 <h2 id="the-picture-stutters">The picture stutters <a class="heading-link" href="#the-picture-stutters" aria-label="Link to: The picture stutters"><span aria-hidden="true">#</span></a></h2>
 <p>The line at the bottom of the live screen says <em>Smooth</em>, or how many pictures were missed in the last minute and what is
-heavy. When one source keeps falling behind, the line names it as <code>&lt;Name&gt; is slow here</code> with a <strong>Lighter</strong> button beside it.</p>
+heavy. When one source keeps falling behind, the line names it as <code>&lt;Name&gt; is slow here</code> with a <strong>Lighter</strong> button beside it.
+Frame pacing follows the fastest active projector's refresh rate (up to 240 Hz, or 30 fps while saving power). When a
+look cannot keep up, the shared step-down ladder eases it from full rate to half rate or quarter rate so films and
+cameras stay responsive.</p>
 <ol>
 <li>Close other programs: browsers with video, games, screen recorders.</li>
 <li>Plug a laptop in.</li>
-<li>Go to a <a class="term" data-term="cue" href="cues.html">cue</a> with a lighter look.</li>
+<li>Press <strong>Lighter</strong> beside the slow source, or go to a <a class="term" data-term="cue" href="cues.html">cue</a> with a lighter look.</li>
 <li>After the show, change the content that the line named.</li>
 </ol>
 <h2 id="a-projector-is-bumped">A projector is bumped <a class="heading-link" href="#a-projector-is-bumped" aria-label="Link to: A projector is bumped"><span aria-hidden="true">#</span></a></h2>

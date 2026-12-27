@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -218,7 +223,7 @@ its real edges.</li>
 <ol>
 <li>Open <strong>Perform</strong>, then the <strong>Show</strong> tab on the right.</li>
 <li>On the <strong>Show maker</strong> card, leave <strong>As long as the music</strong> ticked. Or untick it and set <strong>Show length</strong>
-in minutes.</li>
+in minutes. For music longer than 60 minutes, the box says <strong>The first 60 minutes (the music is ...)</strong>.</li>
 <li>Press <strong>Make the show</strong>.</li>
 <li>Press <strong>GO</strong>.</li>
 </ol>
@@ -227,11 +232,15 @@ end.</p>
 <p><strong>Make the show again</strong> replaces the last made show. Your own surfaces, content and cues stay.
 <strong>Remove made show</strong> takes it out. Each is one undo step.</p>
 <h2 id="keep-your-own-pictures-in-it">Keep your own pictures in it <a class="heading-link" href="#keep-your-own-pictures-in-it" aria-label="Link to: Keep your own pictures in it"><span aria-hidden="true">#</span></a></h2>
-<p>Turn on <strong>Keep my surface content</strong> on the <strong>Beat &amp; energy</strong> card. The made looks then go on top of what your
-surfaces show, instead of turning them off.</p>
+<p>Turn on <strong>Keep my surface content</strong> on the <strong>Show maker</strong> card (always visible, with or without songs).
+The made looks then go on top of what your surfaces show, instead of turning them off. When it is off,
+your own surfaces fade out while the made show plays and return to their previous brightness when it
+stops or when you press <strong>Remove made show</strong>.</p>
 <h2 id="make-it-again-after-a-change">Make it again after a change <a class="heading-link" href="#make-it-again-after-a-change" aria-label="Link to: Make it again after a change"><span aria-hidden="true">#</span></a></h2>
-<p>When the music, a tempo or that switch has changed, the card says <em>Out of date</em>.</p>
+<p>When the music, a tempo, that switch, or a surface's corners has changed, the card says <em>Out of date</em>.</p>
 <ul>
+<li>If you moved a surface after the show was made, it says <em>The show was made before you moved
+<code>&lt;surface&gt;</code>. Make it again to follow it.</em> with <strong>Make it again</strong>.</li>
 <li><strong>Rebuild show</strong> makes it again from what lumap heard before.</li>
 <li><strong>Listen again</strong> listens to every song afresh, then makes it. Use this for a show from an older lumap, whose
 songs have no parts yet.</li>

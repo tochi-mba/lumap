@@ -180,7 +180,11 @@ pub fn upgrade_from_trust(
             if len3(nj) < 1e-12 {
                 continue;
             }
-            let angle = dot3(ui, norm3(nj)).abs().clamp(0.0, 1.0).acos().to_degrees();
+            let angle = dot3(ui, norm3(nj))
+                .abs()
+                .clamp(0.0, 1.0)
+                .acos()
+                .to_degrees();
             best_angle = best_angle.max(angle);
         }
     }
@@ -225,8 +229,7 @@ fn mat3_mul(a: &[f64; 9], b: &[f64; 9]) -> [f64; 9] {
     let mut out = [0.0; 9];
     for r in 0..3 {
         for c in 0..3 {
-            out[r * 3 + c] =
-                a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+            out[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
         }
     }
     out

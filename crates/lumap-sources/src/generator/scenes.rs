@@ -185,6 +185,7 @@ pub(super) struct EmbeddedTex {
 
 /// A photograph cut to the part a scene shows, ready to be read at every pixel of one canvas.
 #[derive(Clone, Copy)]
+#[allow(dead_code)]
 pub(super) struct Still {
     tex: &'static EmbeddedTex,
     /// The cut sampled once for all at the canvas's size, when that is the scene's own size.
@@ -194,6 +195,7 @@ pub(super) struct Still {
     wide: usize,
 }
 
+#[allow(dead_code)]
 impl Still {
     /// The photograph at pixel `px` of the canvas, whose middle is at `uv`.
     pub(super) fn at(&self, px: (u32, u32), uv: (f64, f64)) -> [f64; 3] {
@@ -228,6 +230,7 @@ impl EmbeddedTex {
     /// `c`. When the canvas is the size `kind` is shown at, the cut is sampled once for all
     /// into `cache` and read back from it on every later frame; a canvas of any other size
     /// samples the photograph itself.
+    #[allow(dead_code)]
     pub(super) fn still(
         &'static self,
         cache: &'static OnceLock<Vec<[f32; 3]>>,

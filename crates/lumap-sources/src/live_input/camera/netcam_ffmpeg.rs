@@ -13,6 +13,37 @@ use super::super::parse::Banner;
 use super::super::reap;
 use super::super::{lock, Slot};
 use super::http_proxy::HttpAuthProxy;
+use super::https_proxy::HttpsAuthProxy;
+
+/// Loopback authenticating proxy for either plain `http://` or TOFU-pinned `https://` cameras.
+pub(super) enum AuthProxy {
+    Http(HttpAuthProxy),
+    Https(HttpsAuthProxy),
+}
+
+impl AuthProxy {
+    #[cfg(test)]
+    pub(super) fn local_url(&self) -> &str {
+        match self {
+            Self::Http(p) => p.local_url(),
+            Self::Https(p) => p.local_url(),
+        }
+    }
+
+    pub(super) fn last_error(&self) -> Option<String> {
+        match self {
+            Self::Http(p) => p.last_error(),
+            Self::Https(p) => p.last_error(),
+        }
+    }
+
+    pub(super) fn error_handle(&self) -> Arc<Mutex<Option<String>>> {
+        match self {
+            Self::Http(p) => p.error_handle(),
+            Self::Https(p) => p.error_handle(),
+        }
+    }
+}
 use super::{
     classify_ffmpeg_failure, inject_url_credentials, is_rtsp, redact_url, CameraCredentials,
     MetadataEntry, NetCamStream, StreamTransport, MAX_DIM_PIXELS,
@@ -138,16 +169,25 @@ fn prepare_ffmpeg_input(
     url: &str,
     creds: Option<&CameraCredentials>,
     connect_timeout: Duration,
-) -> Result<(String, Option<HttpAuthProxy>), String> {
+) -> Result<(String, Option<AuthProxy>), String> {
     let has_creds = creds.is_some_and(|c| !c.username.is_empty() || !c.password.is_empty());
     let is_plain_http = url
         .get(..7)
         .is_some_and(|start| start.eq_ignore_ascii_case("http://"));
+    let is_https = url
+        .get(..8)
+        .is_some_and(|start| start.eq_ignore_ascii_case("https://"));
     if is_plain_http && has_creds {
         let creds = creds.cloned().unwrap_or_default();
         let proxy = HttpAuthProxy::start(url, creds, connect_timeout)?;
         let local = proxy.local_url().to_string();
-        return Ok((local, Some(proxy)));
+        return Ok((local, Some(AuthProxy::Http(proxy))));
+    }
+    if is_https && has_creds {
+        let creds = creds.cloned().unwrap_or_default();
+        let proxy = HttpsAuthProxy::start(0, url, creds, connect_timeout)?;
+        let local = proxy.local_url().to_string();
+        return Ok((local, Some(AuthProxy::Https(proxy))));
     }
     Ok((inject_url_credentials(url, creds), None))
 }
@@ -158,7 +198,7 @@ fn build_http_ffmpeg_command_for_test(
     creds: Option<&CameraCredentials>,
     fps: Option<u32>,
     spawner: &mut dyn FnMut(&[String]),
-) -> Result<Option<HttpAuthProxy>, String> {
+) -> Result<Option<AuthProxy>, String> {
     let (launch_url, proxy) = prepare_ffmpeg_input(url, creds, Duration::from_secs(2))?;
     let mut args = build_ffmpeg_args(&launch_url, None, fps);
     stays_put(&mut args, true);
@@ -221,7 +261,7 @@ pub(super) fn start_ffmpeg_process(
         let r_stop = Arc::clone(&stop);
         let r_meta = Arc::clone(&metadata);
         let r_creds = creds.cloned();
-        let r_proxy_error = proxy.as_ref().map(HttpAuthProxy::error_handle);
+        let r_proxy_error = proxy.as_ref().map(AuthProxy::error_handle);
         let _ = std::thread::Builder::new()
             .name("lumap-netcam-ffmpeg".into())
             .spawn(move || {
@@ -254,7 +294,7 @@ pub(super) fn start_ffmpeg_process(
         if let Some(d) = drain {
             let _ = d.join();
         }
-        if let Some(proxy_err) = proxy.as_ref().and_then(HttpAuthProxy::last_error) {
+        if let Some(proxy_err) = proxy.as_ref().and_then(AuthProxy::last_error) {
             return Err(proxy_err);
         }
         if matches!(answer, Err(RecvTimeoutError::Timeout)) {

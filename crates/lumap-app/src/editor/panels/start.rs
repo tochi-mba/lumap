@@ -158,7 +158,7 @@ pub fn start_page(
                             spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
                         }
                         ui.add_space(16.0);
-                        recent_card(ui, settings, actions);
+                        recent_card(ui, monitors, editor_monitor, settings, actions);
                         ui.add_space(16.0);
                         card(ui, |ui| super::looks::welcome_row(ui, actions));
                         ui.add_space(16.0);
@@ -434,11 +434,15 @@ fn set_up_my_room(
                 );
             }
             ui.end_row();
-            if ui.add(wide("Scan my room")).on_hover_text(if progress[0] {
-                "Open Rig and scan your room with the projector and camera."
-            } else {
-                "Needs a projector first. Add one in Rig before scanning."
-            }).clicked() {
+            if ui
+                .add(wide("Scan my room"))
+                .on_hover_text(if progress[0] {
+                    "Open Rig and scan your room with the projector and camera."
+                } else {
+                    "Needs a projector first. Add one in Rig before scanning."
+                })
+                .clicked()
+            {
                 actions.quick_scan_room = true;
             }
             needs(
@@ -583,15 +587,33 @@ fn spots_card(
     });
 }
 
-fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
+fn recent_card(
+    ui: &mut egui::Ui,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
+    settings: &Settings,
+    actions: &mut Actions,
+) {
     let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
     if settings.recent.is_empty() {
         return;
     }
+    let has_projector = editor_monitor.map_or(monitors.len() > 1, |here| {
+        monitors.iter().any(|m| m.name != here)
+    });
+    let pending_key = ui.make_persistent_id("lumap-welcome-recent-wall-offer");
     let all_key = ui.make_persistent_id("lumap-welcome-recent-all");
     card(ui, |ui| {
         let mut show_all: bool = ui.data(|d| d.get_temp(all_key)).unwrap_or(false);
         crate::theme::section_header(ui, "Recent shows");
+        let pending: Option<std::path::PathBuf> =
+            ui.data(|d| d.get_temp(pending_key)).unwrap_or(None);
+        if let Some(offer_path) = pending {
+            if super::output_pill::recent_wall_offer_card(ui, &offer_path, has_projector, actions) {
+                ui.data_mut(|d| d.insert_temp::<Option<std::path::PathBuf>>(pending_key, None));
+            }
+            ui.add_space(6.0);
+        }
         let limit = if show_all { settings.recent.len() } else { 6 };
         let visible_paths = settings
             .recent
@@ -615,7 +637,11 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
                         .on_hover_text(p.display().to_string())
                         .clicked()
                     {
-                        actions.open_path = Some(p.clone());
+                        if super::output_pill::recent_wall_dismissed(ui.ctx(), p) {
+                            actions.open_path = Some(p.clone());
+                        } else {
+                            ui.data_mut(|d| d.insert_temp(pending_key, Some(p.clone())));
+                        }
                     }
                     if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
                         ui.label(
@@ -845,12 +871,8 @@ fn last_night_buttons(
     actions: &mut Actions,
 ) {
     ui.horizontal_wrapped(|ui| {
-        let btn = crate::theme::primary_button_enabled(
-            ui,
-            file_ok,
-            CONTINUE_LAST_NIGHT_BUTTON,
-            why_not,
-        );
+        let btn =
+            crate::theme::primary_button_enabled(ui, file_ok, CONTINUE_LAST_NIGHT_BUTTON, why_not);
         btn.widget_info(move || {
             egui::WidgetInfo::labeled(egui::Role::Button, file_ok, CONTINUE_LAST_NIGHT_BUTTON)
         });
@@ -877,9 +899,7 @@ fn last_night_buttons(
         }
         let fresh = ui
             .add(egui::Button::new(START_FRESH_INSTEAD).min_size(egui::vec2(0.0, 26.0)))
-            .on_hover_text(
-                "Hide this reminder and start fresh. Your show file stays where it is.",
-            );
+            .on_hover_text("Hide this reminder and start fresh. Your show file stays where it is.");
         fresh.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, true, START_FRESH_INSTEAD)
         });

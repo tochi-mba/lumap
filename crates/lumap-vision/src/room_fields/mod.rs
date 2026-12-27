@@ -20,8 +20,10 @@ mod anchors;
 mod distance;
 mod field;
 mod gives_back;
+pub mod light_fade;
 #[cfg(test)]
 mod tests;
+pub mod wall_return;
 
 pub use anchors::{peaks, Anchor, Peak, Rail, RoomAnchors};
 pub use distance::{distance, Distance};

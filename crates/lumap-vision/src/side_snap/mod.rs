@@ -10,13 +10,14 @@
 //! Distances are weighed in projector pixels, which is how far a hand slips, while what the
 //! photo can tell is a matter of camera pixels: one of them can cover four projector pixels.
 
-mod lines;
+pub(crate) mod lines;
+pub use lines::{Line, Side};
 
 use crate::correspondence::Correspondence;
 use crate::homography::{self, RansacSettings};
 use crate::image::Gray;
 use crate::lens::LensDistortion;
-use lines::{Beside, Line, Patch, Side};
+use lines::{Beside, Patch};
 use lumap_core::geom::{Homography, Vec2};
 
 /// How far off a side an edge is looked for, in projector pixels.

@@ -155,8 +155,8 @@ fn gather_samples(
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for &(c, p, b) in raw {
         pairs.push((c, p));
-        let idx = ((c.y - 0.5).max(0.0) as usize) * corr.cam_w as usize
-            + ((c.x - 0.5).max(0.0) as usize);
+        let idx =
+            ((c.y - 0.5).max(0.0) as usize) * corr.cam_w as usize + ((c.x - 0.5).max(0.0) as usize);
         if let Some(layer) = errors {
             if let Some(re) = reading_error::error_at(layer, corr, idx)
                 .filter(|re| re.kind() != reading_error::KIND_OLD)
@@ -230,12 +230,35 @@ pub(super) fn fit_flat_wall_inner(
     let own = own_error(&data.pairs, &data.pure_weights);
     let (lens, from, rms_after, error) = if explains(rms_before, best_rms, own, dim) {
         let ws: f64 = data.weights.iter().sum();
-        let err = curv_se(bk1, ws * best_rms * best_rms, n.saturating_sub(10), 0.04, |k1| {
-            ws * evaluate_flat_rms(&data.pairs, &data.weights, LensDistortion { k1, k2: bk2, ..base })
+        let err = curv_se(
+            bk1,
+            ws * best_rms * best_rms,
+            n.saturating_sub(10),
+            0.04,
+            |k1| {
+                ws * evaluate_flat_rms(
+                    &data.pairs,
+                    &data.weights,
+                    LensDistortion {
+                        k1,
+                        k2: bk2,
+                        ..base
+                    },
+                )
                 .unwrap_or(best_rms)
                 .powi(2)
-        });
-        (LensDistortion { k1: bk1, k2: bk2, ..base }, LensSource::FlatWall, best_rms, err)
+            },
+        );
+        (
+            LensDistortion {
+                k1: bk1,
+                k2: bk2,
+                ..base
+            },
+            LensSource::FlatWall,
+            best_rms,
+            err,
+        )
     } else {
         (base, LensSource::Identity, rms_before, 0.0)
     };

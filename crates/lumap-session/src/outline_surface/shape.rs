@@ -301,7 +301,9 @@ impl<'a> Ruler<'a> {
         let mirrored = dot3(cross3(face.e_level, face.e_down), face.normal) < 0.0;
         let guess = (!measured).then_some(ShapeGuess::AsSeen);
         if let Some(own) = its_own_corners(&flat, &corners, outline, mirrored) {
-            let quad = Quad { corners: own };
+            let quad = Quad {
+                corners: super::normalize_top_edge(own),
+            };
             return sound(&quad, outline).then_some(Shape {
                 quad,
                 cut: None,
@@ -316,8 +318,11 @@ impl<'a> Ruler<'a> {
             placed.swap(0, 1);
             placed.swap(2, 3);
         }
-        // Keep physical wall `[TL, TR, BR, BL]` order so rolled projectors never tilt or flip text.
-        let quad = Quad { corners: placed };
+        // Keep physical wall `[TL, TR, BR, BL]` order with the top-most edge first so tall or
+        // rolled faces never render text 90 degrees sideways.
+        let quad = Quad {
+            corners: super::normalize_top_edge(placed),
+        };
         if !sound(&quad, outline) {
             return None;
         }

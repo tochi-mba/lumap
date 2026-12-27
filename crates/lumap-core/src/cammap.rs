@@ -214,6 +214,9 @@ impl CamMapping {
 
     /// What a reading of `value` sends; a button is taken to be pressed.
     fn patch(&self, value: f64) -> Option<ParamPatch> {
+        if !value.is_finite() || !self.min.is_finite() || !self.max.is_finite() {
+            return None;
+        }
         let address = ParamAddress::parse(&self.address).ok()?;
         let value = value.clamp(0.0, 1.0);
         let value = match self.effective_mode() {
@@ -259,6 +262,9 @@ impl Held {
         if !on {
             *self = Self::default();
             return 0.0;
+        }
+        if !picture.is_finite() {
+            return self.time;
         }
         if let Some(last) = self.last.filter(|_| seen) {
             self.time += (picture - last).clamp(0.0, HELD_STEP);
@@ -522,5 +528,24 @@ mod tests {
         // A zone that is gone from the report is forgotten.
         assert!(p.tick(&[], &[]).is_empty());
         assert_eq!(p.tick(&[zone("door", 0.9)], &[]).len(), 1);
+    }
+
+    #[test]
+    fn non_finite_values_and_timestamps_never_poison_cammap_or_held() {
+        let mut map = CamMap::default();
+        map.learn(
+            CamKey::Zone {
+                zone: "door".into(),
+            },
+            "/show/master",
+            MidiMode::Fader,
+        );
+        assert!(map.translate(&zone("door", f64::NAN)).is_empty());
+        assert!(map.translate(&zone("door", f64::INFINITY)).is_empty());
+        let mut held = Held::default();
+        assert_eq!(held.tick(true, true, 1.0), 0.0);
+        assert_eq!(held.tick(true, true, f64::NAN), 0.0);
+        assert_eq!(held.tick(true, true, f64::INFINITY), 0.0);
+        assert!((held.tick(true, true, 1.1) - 0.1).abs() < 1e-9);
     }
 }

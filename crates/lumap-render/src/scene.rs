@@ -12,6 +12,7 @@ use lumap_core::project::{
     BlendMode, ColorAdjust, Crop, PictureEdge, Project, SourceKind, Surface,
 };
 use lumap_core::warp::{Quad, WarpError, WarpKind, WarpMesh};
+use lumap_sources::generator::LookPicture;
 use lumap_sources::{Frame, SourceSet};
 use std::sync::{Arc, OnceLock};
 
@@ -47,6 +48,9 @@ pub struct SurfaceDraw {
     pub mesh: Arc<WarpMesh>,
     /// Source pixels.
     pub frame: Arc<Frame>,
+    /// Shader description of a look to draw on the graphics card at full sharpness, or `None`
+    /// to draw `frame`.
+    pub look: Option<LookPicture>,
     /// Source id, so a renderer can cache textures per source.
     pub source_id: String,
     /// Opacity in `[0,1]`.
@@ -231,7 +235,13 @@ impl SurfaceDraw {
     /// new.
     #[must_use]
     pub fn same_picture(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.frame, &other.frame)
+        let same_look = match (&self.look, &other.look) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.same_value(b),
+            _ => false,
+        };
+        same_look
+            && Arc::ptr_eq(&self.frame, &other.frame)
             && self.opacity.to_bits() == other.opacity.to_bits()
             && self.level.to_bits() == other.level.to_bits()
             && self.tint.map(f64::to_bits) == other.tint.map(f64::to_bits)
@@ -344,7 +354,7 @@ impl Scene {
             // Pictures that take turns are drawn as whichever is up.
             let shown = room.as_ref().map_or(s.source.as_str(), |r| r.0);
             let turn = project.turn_at(shown, sources.time());
-            let Some(frame) = sources.frame(turn.now) else {
+            let Some((frame, look)) = surface_frame(sources, turn.now) else {
                 continue;
             };
             // A surface whose shape cannot be warped is left out, not the whole output.
@@ -367,7 +377,7 @@ impl Scene {
                 mask_sizes.push(sz);
             }
             let source_map = s.source_quad.and_then(|q| cache.source_map(&s.id, q));
-            pending.push((s, mesh, frame, turn, source_map));
+            pending.push((s, mesh, frame, look, turn, source_map));
         }
         fit_mask_budget(&mut mask_sizes, MASK_BUDGET_BYTES);
         let mut slot_sizes = vec![(1, 1); pending.len()];
@@ -375,12 +385,14 @@ impl Scene {
             slot_sizes[slot] = sz;
         }
         let mut draws = Vec::with_capacity(pending.len() + 1);
-        for ((s, mesh, frame, turn, source_map), sz) in pending.into_iter().zip(slot_sizes) {
-            let placed = project.placed(s, (width, height), (frame.width, frame.height));
+        for ((s, mesh, frame, look, turn, source_map), sz) in pending.into_iter().zip(slot_sizes) {
+            let src_size = look.map_or((frame.width, frame.height), |l| l.size());
+            let placed = project.placed(s, (width, height), src_size);
             let mut draw = SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
-                frame: Arc::clone(frame),
+                frame,
+                look,
                 source_id: turn.now.to_string(),
                 opacity: s.opacity.clamp(0.0, 1.0),
                 level: s.level.clamp(0.0, 1.0),
@@ -396,22 +408,7 @@ impl Scene {
             draws.extend(next);
         }
         if let Some(kind) = output.overlay.filter(|_| overlays) {
-            draws.push(SurfaceDraw {
-                id: format!("overlay:{kind:?}"),
-                mesh: cache
-                    .full_frame_mesh()
-                    .map_err(|e| SceneError::Warp("overlay".into(), e))?,
-                frame: cache.overlay(kind, width, height),
-                source_id: format!("overlay:{kind:?}:{width}x{height}"),
-                opacity: 1.0,
-                level: 1.0,
-                tint: [1.0; 3],
-                blend_mode: BlendMode::Normal,
-                crop: Crop::default(),
-                source_map: None,
-                edge: None,
-                mask: MaskRaster::shared_unit_full(),
-            });
+            draws.push(overlay_draw(kind, width, height, cache)?);
         }
         let post = Post::for_output(project, output);
         Ok(Self {
@@ -426,6 +423,48 @@ impl Scene {
     }
 }
 
+/// Resolves `(frame, look)` for a source id, using a shared placeholder when only `look` exists.
+fn surface_frame(sources: &SourceSet, id: &str) -> Option<(Arc<Frame>, Option<LookPicture>)> {
+    let look = sources.look(id).copied();
+    let frame = match (sources.frame(id), look) {
+        (Some(frame), _) => Arc::clone(frame),
+        (None, Some(_)) => look_placeholder(),
+        (None, None) => return None,
+    };
+    Some((frame, look))
+}
+
+fn overlay_draw(
+    kind: lumap_core::project::Overlay,
+    width: u32,
+    height: u32,
+    cache: &mut MaskCache,
+) -> Result<SurfaceDraw, SceneError> {
+    Ok(SurfaceDraw {
+        id: format!("overlay:{kind:?}"),
+        mesh: cache
+            .full_frame_mesh()
+            .map_err(|e| SceneError::Warp("overlay".into(), e))?,
+        frame: cache.overlay(kind, width, height),
+        look: None,
+        source_id: format!("overlay:{kind:?}:{width}x{height}"),
+        opacity: 1.0,
+        level: 1.0,
+        tint: [1.0; 3],
+        blend_mode: BlendMode::Normal,
+        crop: Crop::default(),
+        source_map: None,
+        edge: None,
+        mask: MaskRaster::shared_unit_full(),
+    })
+}
+
+/// Shared 1x1 placeholder frame carried on draws whose pixels come from [`SurfaceDraw::look`].
+fn look_placeholder() -> Arc<Frame> {
+    static BLANK: OnceLock<Arc<Frame>> = OnceLock::new();
+    Arc::clone(BLANK.get_or_init(|| Arc::new(Frame::solid(1, 1, [0, 0, 0, 0]))))
+}
+
 /// The picture that is coming in over `draw` on surface `s`, whose pictures take turns, while
 /// one changes into the next; `draw` goes down as it comes up.
 fn coming_in(
@@ -437,12 +476,14 @@ fn coming_in(
     draw: &mut SurfaceDraw,
 ) -> Option<SurfaceDraw> {
     let next = turn.next.filter(|_| turn.change > 0.0)?;
-    let frame = sources.frame(next)?;
-    let placed = project.placed(s, output, (frame.width, frame.height));
+    let (frame, look) = surface_frame(sources, next)?;
+    let src_size = look.map_or((frame.width, frame.height), |l| l.size());
+    let placed = project.placed(s, output, src_size);
     let over = SurfaceDraw {
         // Its own name, so a renderer keeps the two apart.
         id: format!("{}+next", s.id),
-        frame: Arc::clone(frame),
+        frame,
+        look,
         source_id: next.to_string(),
         opacity: draw.opacity * turn.change,
         crop: placed.crop,
@@ -485,6 +526,7 @@ impl Scene {
             id: "camera-dot".into(),
             mesh,
             frame: Arc::clone(dot),
+            look: None,
             source_id: "camera-dot".into(),
             opacity: 1.0,
             level: 1.0,
@@ -534,6 +576,7 @@ impl Scene {
             id: format!("flash:{}", s.id),
             mesh,
             frame: Arc::new(Frame::solid(2, 2, [rgb[0], rgb[1], rgb[2], 255])),
+            look: None,
             source_id: format!("flash:{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]),
             opacity: strength.min(1.0),
             level: 1.0,

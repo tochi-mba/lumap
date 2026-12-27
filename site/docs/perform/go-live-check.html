@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -228,7 +233,7 @@ press <strong>Go live anyway</strong>. In the lines below, P1 stands for the nam
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The room and the camera"><table class="api-table">
 <thead><tr><th scope="col">The line says</th><th scope="col">What it means</th><th scope="col">The button</th></tr></thead>
 <tbody>
-<tr><td><em>The room scan of P1 is missing. Scan the room again.</em></td><td>The scan's files are gone.</td><td><strong>Scan again</strong></td></tr>
+<tr><td><em>The room scan of P1 is missing. Scan the room again.</em></td><td>The scan's files are gone.</td><td><strong><a class="term" data-term="scan-again" href="../rig/scan.html#what-the-scan-verdict-means">Scan again</a></strong></td></tr>
 <tr><td>&quot;... so the scan does not fit&quot;</td><td>The camera's picture has another shape, size or direction than when it scanned.</td><td><strong>Cut the bars again</strong> or <strong>Scan again</strong></td></tr>
 <tr><td><em>Not checked with the camera since the scan</em></td><td>Nobody has looked whether the projectors moved.</td><td><strong>Check with the camera</strong></td></tr>
 <tr><td><em>Moved since the scan: P1 (12 px)</em></td><td>P1 was bumped.</td><td><strong><a class="term" data-term="re-align" href="../rig/alignment.html#before-going-live">Re-align</a></strong></td></tr>

@@ -178,8 +178,8 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(6.0);
 }
 
-/// Renders the **Light** group (the lights, Last Light, Borrow a Colour, Hidden Strip Lights) and **Set up** group
-/// (Grid, Colour bars, Checker, Grey ramp on the Tool stage).
+/// Renders the **Light** group (the lights, Last Light, Hidden Strip Lights) and **Set up** group
+/// (Grid, Colour bars, Checker, Grey ramp on the Tool stage). *Borrow a Colour* lives in **Wall apps**.
 pub(super) fn render_light_and_setup(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -226,11 +226,6 @@ fn render_light_group(
         "Last Light",
         "scenery sunset sunrise wake bedtime night glow ledges whole projector",
     );
-    let show_borrow = matches_query(
-        query,
-        "Borrow a Colour",
-        "light camera lemon colour spill flood ring boost keeps seam",
-    );
     let show_strip = matches_query(
         query,
         "Hidden Strip Lights",
@@ -239,12 +234,11 @@ fn render_light_group(
     let count = lights.len()
         + usize::from(window.is_some())
         + usize::from(show_last_light)
-        + usize::from(show_borrow)
         + usize::from(show_strip);
     if count == 0 {
         return (false, None);
     }
-    let show = [show_last_light, show_borrow, show_strip];
+    let show = [show_last_light, show_strip];
     let mut clicked = None;
     crate::theme::section_header(ui, &format!("Light ({count})"));
     grid(ui, |ui| {
@@ -259,7 +253,6 @@ fn render_light_group(
     if matches!(state.library.filter, Filter::All | Filter::Light) {
         super::roomview::hidden_strip_controls(ui, editor);
         super::last_light_ui::last_light_controls(ui, editor);
-        super::borrow_colour_ui::borrow_colour_controls(ui, editor, state);
     }
     (true, clicked)
 }
@@ -298,7 +291,7 @@ fn render_light_tiles(
     editor: &mut Editor,
     menu: &mut LibraryMenu,
     clicked: &mut Option<Tile>,
-    [show_last_light, show_borrow, show_strip]: [bool; 3],
+    [show_last_light, show_strip]: [bool; 2],
 ) {
     if show_last_light {
         super::content::add_tagged_tile(
@@ -311,19 +304,6 @@ fn render_light_tiles(
             "A sunset to fall asleep by: it goes down at bedtime and rests last on your shelves (whole projector)",
             TAG_WHOLE_PROJECTOR,
             |ctx| Some((super::last_light_ui::tile_picture(ctx).id(), (96, 54))),
-        );
-    }
-    if show_borrow {
-        super::content::add_tagged_tile(
-            ui,
-            editor,
-            menu,
-            clicked,
-            Tile::BorrowColour,
-            "Borrow a Colour",
-            &super::borrow_colour_ui::tile_hint(editor),
-            TAG_ONE_SURFACE,
-            |ctx| Some((super::borrow_colour_ui::tile_picture(ctx).id(), (96, 54))),
         );
     }
     if show_strip {
@@ -443,19 +423,35 @@ fn media_hint(desc: &str, live: bool) -> String {
     }
 }
 
-fn owned_media_tiles(editor: &Editor, state: &PanelState, query: &str) -> Vec<(String, bool, String)> {
-    editor.project.sources.iter().filter(|s| {
-        !s.id.starts_with(OWN_SOURCE)
-            && !s.id.starts_with("look-")
-            && (state.show_made || !lumap_core::autoshow::is_made(&s.id))
-            && !matches!(s.kind, SourceKind::TestPattern { .. } | SourceKind::Solid { .. })
-    }).filter_map(|s| {
-        let desc = describe(&s.kind);
-        matches_query(query, &s.id, &desc).then(|| {
-            let live = matches!(s.kind, SourceKind::Spout { .. } | SourceKind::Camera { .. } | SourceKind::Screen(_));
-            (s.id.clone(), live, desc)
+fn owned_media_tiles(
+    editor: &Editor,
+    state: &PanelState,
+    query: &str,
+) -> Vec<(String, bool, String)> {
+    editor
+        .project
+        .sources
+        .iter()
+        .filter(|s| {
+            !s.id.starts_with(OWN_SOURCE)
+                && !s.id.starts_with("look-")
+                && (state.show_made || !lumap_core::autoshow::is_made(&s.id))
+                && !matches!(
+                    s.kind,
+                    SourceKind::TestPattern { .. } | SourceKind::Solid { .. }
+                )
         })
-    }).collect()
+        .filter_map(|s| {
+            let desc = describe(&s.kind);
+            matches_query(query, &s.id, &desc).then(|| {
+                let live = matches!(
+                    s.kind,
+                    SourceKind::Spout { .. } | SourceKind::Camera { .. } | SourceKind::Screen(_)
+                );
+                (s.id.clone(), live, desc)
+            })
+        })
+        .collect()
 }
 
 /// Renders Project Media and Live input sections.

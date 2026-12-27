@@ -794,3 +794,13 @@ fn legacy_gains(photos: &[Option<Gray>], balanced: &[bool]) -> Vec<f64> {
     }
     gains
 }
+
+#[cfg(test)]
+mod swing_tests {
+    #[test]
+    fn severe_gain_swings_detected_by_trouble_check() {
+        assert!(crate::trouble::exposure_swing(&[1.0, 1.0, 0.33, 1.35]).is_some());
+        assert!(crate::trouble::exposure_swing(&[1.0, 1.0, 0.26, 0.81]).is_some());
+        assert!(crate::trouble::exposure_swing(&[1.0, 1.0, 1.05, 0.97]).is_none());
+    }
+}

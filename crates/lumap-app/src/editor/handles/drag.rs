@@ -251,7 +251,12 @@ fn follow(
         }
     };
     state.snap_guides = guides;
-    put_with_cutouts(editor, &drag.surface, drag.mask.as_ref().map(|(i, _)| *i), next);
+    put_with_cutouts(
+        editor,
+        &drag.surface,
+        drag.mask.as_ref().map(|(i, _)| *i),
+        next,
+    );
 }
 
 fn translate_with_cutouts(editor: &mut Editor, chosen: &[String], delta: Vec2) {
@@ -268,7 +273,11 @@ fn translate_with_cutouts(editor: &mut Editor, chosen: &[String], delta: Vec2) {
         .collect();
     editor.translate_selected_surfaces(delta);
     for (sid, old) in before {
-        lumap_session::scan::map_room::cutouts::sync_parent_cutouts(&mut editor.project, &sid, &old);
+        lumap_session::scan::map_room::cutouts::sync_parent_cutouts(
+            &mut editor.project,
+            &sid,
+            &old,
+        );
     }
 }
 

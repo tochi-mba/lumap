@@ -83,16 +83,26 @@ impl GpuRenderer {
                 let bytes = u64::from(t.width) * u64::from(t.height) * 4;
                 (id.clone(), bytes, now.saturating_sub(t.used))
             })
+            .chain(self.look_textures.iter().map(|(id, t)| {
+                let bytes = u64::from(t.width) * u64::from(t.height) * 4;
+                (id.clone(), bytes, now.saturating_sub(t.used))
+            }))
             .collect();
         for id in stale(held, TEXTURE_BUDGET) {
             self.textures.remove(&id);
+            self.look_textures.remove(&id);
         }
         let fresh = |used: Duration| now.saturating_sub(used) <= KEEP;
         self.masks.retain(|_, m| fresh(m.used));
         self.meshes.retain(|_, m| fresh(m.used));
         self.composites.retain(|_, c| fresh(c.used));
         // A draw's bind group keeps its texture alive: one whose texture went goes too.
-        let held: std::collections::HashSet<u64> = self.textures.values().map(|t| t.gen).collect();
+        let held: std::collections::HashSet<u64> = self
+            .textures
+            .values()
+            .map(|t| t.gen)
+            .chain(self.look_textures.values().map(|t| t.gen))
+            .collect();
         for draws in self.draws.values_mut() {
             draws.retain(|_, d| fresh(d.used) && (d.src_gen == 0 || held.contains(&d.src_gen)));
         }
@@ -112,6 +122,9 @@ impl GpuRenderer {
             if let Some(t) = self.textures.get_mut(&d.source_id) {
                 t.used = now;
             }
+            if let Some(t) = self.look_textures.get_mut(&d.source_id) {
+                t.used = now;
+            }
             if let Some(m) = self.masks.get_mut(&d.id) {
                 m.used = now;
             }
@@ -126,7 +139,10 @@ impl GpuRenderer {
 
     /// Ids of the sources whose pictures are on the graphics card now.
     pub fn held_sources(&self) -> impl Iterator<Item = &str> {
-        self.textures.keys().map(String::as_str)
+        self.textures
+            .keys()
+            .chain(self.look_textures.keys())
+            .map(String::as_str)
     }
 }
 

@@ -120,6 +120,7 @@ mod tests {
                 id: "s".into(),
                 mesh: Arc::new(Quad::full_frame().tessellate(1).unwrap()),
                 frame: Arc::new(frame),
+                look: None,
                 source_id: "f".into(),
                 opacity: 1.0,
                 level: 1.0,

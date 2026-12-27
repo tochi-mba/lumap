@@ -130,6 +130,7 @@ impl Scene {
             id: id.clone(),
             mesh,
             frame: Arc::clone(frame),
+            look: None,
             source_id: id,
             opacity: (0.14 * cap).clamp(0.02, 0.14),
             level: 1.0,

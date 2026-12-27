@@ -1,6 +1,10 @@
+use super::super::panels::steps::ambient_widget_inspector::{
+    AUTO_NEXT_LABEL, CELEBRATE_LABEL, INVALID_DATE_MSG, SHARE_WIDGET_LABEL,
+};
 use super::super::panels::steps::ambient_widgets::{
     add_widget_to_surface, check_widget_surface_spot,
 };
+use super::super::panels::steps::content::{apply_tile, Tile, WidgetPreset};
 use super::super::scan::ScanData;
 use super::*;
 use lumap_core::geom::Vec2;
@@ -195,4 +199,258 @@ fn weather_and_todo_inspector_show_honest_empty_and_count_lines() {
     h.state_mut().editor.selection = Selection::Source(todo_id);
     settle(&mut h);
     h.get_by_label("Showing 6 of 40: 34 still to do.");
+}
+
+#[test]
+fn countdown_validates_dates_picks_presets_and_draws_no_instructions_on_wall() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let cd = WidgetConfig::preset(WidgetKind::Countdown);
+    let id = h.state_mut().editor.add_source(SourceKind::Widget(cd));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+
+    let target_date = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Widget(cfg) => cfg.target_date.clone(),
+        _ => unreachable!("countdown widget"),
+    };
+    let field = h.get_by_role_and_label(Role::TextInput, "Target date");
+    field.focus();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.key_press(Key::Backspace);
+    field.type_text("not-a-date");
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert_eq!(target_date(&h), "not-a-date");
+    h.get_by_label(INVALID_DATE_MSG);
+
+    // Quick picker clears the invalid date warning.
+    click(&mut h, "Pick a date");
+    settle(&mut h);
+    click(&mut h, "New Year");
+    settle(&mut h);
+    assert_eq!(target_date(&h), "New Year");
+    assert!(h.query_by_label(INVALID_DATE_MSG).is_none());
+
+    // Wall render never draws instructions: an invalid date draws the exact same quiet icon as
+    // an empty date, with no words added.
+    let font = lumap_sources::banner::font();
+    let time = lumap_sources::widget::WidgetTime::sample();
+    let mut invalid = WidgetConfig::preset(WidgetKind::Countdown);
+    invalid.target_date = "not-a-date".into();
+    let mut empty = WidgetConfig::preset(WidgetKind::Countdown);
+    empty.target_date.clear();
+    let f_invalid =
+        lumap_sources::widget::render_widget_frame(&invalid, 448, 288, &time, None, font.as_ref());
+    let f_empty =
+        lumap_sources::widget::render_widget_frame(&empty, 448, 288, &time, None, font.as_ref());
+    assert_eq!(f_invalid.rgba, f_empty.rgba);
+}
+
+#[test]
+fn placing_same_widget_on_two_surfaces_makes_two_sources_unless_shared_explicitly() {
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    let s1 = project.surfaces[0].id.clone();
+    let mut second = project.surfaces[0].clone();
+    second.id = "door".into();
+    project.surfaces.push(second);
+    let s2 = "door".to_string();
+
+    let mut editor = Editor::new(project, None);
+    let tile = Tile::Widget(WidgetPreset::Widget(WidgetKind::TimerPomodoro));
+    apply_tile(&mut editor, &tile, &s1);
+    apply_tile(&mut editor, &tile, &s2);
+
+    let src1 = editor.project.surface(&s1).unwrap().source.clone();
+    let src2 = editor.project.surface(&s2).unwrap().source.clone();
+    assert_ne!(src1, src2, "each surface must get its own widget source");
+
+    editor.edit_source_live(&src1, true, |k| {
+        if let SourceKind::Widget(w) = k {
+            w.minutes = 45;
+        }
+    });
+    let mins_of = |e: &Editor, sid: &str| match &e.project.source(sid).unwrap().kind {
+        SourceKind::Widget(w) => w.minutes,
+        _ => unreachable!("widget"),
+    };
+    assert_eq!(mins_of(&editor, &src1), 45);
+    assert_ne!(mins_of(&editor, &src2), 45);
+
+    // Explicit sharing via "Show this one here too" puts src1 on door in one undo step.
+    let mut h = harness(editor);
+    h.state_mut().editor.selection = Selection::Source(src1.clone());
+    settle(&mut h);
+    let before = h.state().editor.history.undo_len();
+    click(&mut h, SHARE_WIDGET_LABEL);
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, &s2).click();
+    settle(&mut h);
+    assert_eq!(h.state().editor.project.surface(&s2).unwrap().source, src1);
+    assert_eq!(h.state().editor.history.undo_len(), before + 1);
+}
+
+#[test]
+fn todo_checkbox_toggles_item_in_one_undo_step() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let mut todo = WidgetConfig::preset(WidgetKind::TodoList);
+    todo.text = "[ ] Buy milk\n[x] Feed cat".into();
+    let id = h.state_mut().editor.add_source(SourceKind::Widget(todo));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+
+    let text_of = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Widget(w) => w.text.clone(),
+        _ => unreachable!("todo widget"),
+    };
+    let before = h.state().editor.history.undo_len();
+    h.get_by_role_and_label(Role::CheckBox, "Buy milk")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::CheckBox, "Buy milk").click();
+    settle(&mut h);
+    assert_eq!(text_of(&h), "[x] Buy milk\n[x] Feed cat");
+    assert_eq!(h.state().editor.history.undo_len(), before + 1);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(text_of(&h), "[ ] Buy milk\n[x] Feed cat");
+}
+
+#[test]
+fn timer_and_countdown_inspector_toggles_ending_flags_in_one_undo_step() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let timer = WidgetConfig::preset(WidgetKind::TimerPomodoro);
+    let id = h.state_mut().editor.add_source(SourceKind::Widget(timer));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+
+    let cfg_of = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Widget(w) => w.clone(),
+        _ => unreachable!("timer widget"),
+    };
+    assert!(lumap_sources::widget::endings::celebrate_enabled(&cfg_of(
+        &h
+    )));
+    assert!(lumap_sources::widget::endings::auto_next_enabled(&cfg_of(
+        &h
+    )));
+
+    let before = h.state().editor.history.undo_len();
+    h.get_by_role_and_label(Role::CheckBox, CELEBRATE_LABEL)
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::CheckBox, CELEBRATE_LABEL)
+        .click();
+    settle(&mut h);
+    assert!(!lumap_sources::widget::endings::celebrate_enabled(&cfg_of(
+        &h
+    )));
+    assert_eq!(h.state().editor.history.undo_len(), before + 1);
+
+    h.get_by_role_and_label(Role::CheckBox, AUTO_NEXT_LABEL)
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::CheckBox, AUTO_NEXT_LABEL)
+        .click();
+    settle(&mut h);
+    assert!(!lumap_sources::widget::endings::auto_next_enabled(&cfg_of(
+        &h
+    )));
+    assert_eq!(h.state().editor.history.undo_len(), before + 2);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert!(lumap_sources::widget::endings::auto_next_enabled(&cfg_of(
+        &h
+    )));
+}
+
+#[test]
+fn timer_done_and_countdown_past_render_distinct_ending_frames() {
+    let font = lumap_sources::banner::font();
+    let mut timer = WidgetConfig::preset(WidgetKind::TimerPomodoro);
+    timer.minutes = 1;
+    timer.break_minutes = 5;
+    let running_time = lumap_sources::widget::WidgetTime {
+        elapsed: 1.0,
+        timer: 30.0,
+        unix: 1_781_038_800,
+        utc_offset: 0,
+        place: None,
+    };
+    let done_time = lumap_sources::widget::WidgetTime {
+        timer: 61.0,
+        ..running_time
+    };
+    let f_run = lumap_sources::widget::render_widget_frame(
+        &timer,
+        448,
+        288,
+        &running_time,
+        None,
+        font.as_ref(),
+    );
+    let f_done = lumap_sources::widget::render_widget_frame(
+        &timer,
+        448,
+        288,
+        &done_time,
+        None,
+        font.as_ref(),
+    );
+    assert_ne!(f_run.rgba, f_done.rgba);
+
+    let mut moon = WidgetConfig::preset(WidgetKind::MoonSun);
+    moon.title.clear();
+    let new_moon = lumap_sources::widget::WidgetTime {
+        unix: 947_182_440,
+        ..running_time
+    };
+    let full_moon = lumap_sources::widget::WidgetTime {
+        unix: 947_182_440 + 1_275_721,
+        ..running_time
+    };
+    let fm1 =
+        lumap_sources::widget::render_widget_frame(&moon, 448, 288, &new_moon, None, font.as_ref());
+    let fm2 = lumap_sources::widget::render_widget_frame(
+        &moon,
+        448,
+        288,
+        &full_moon,
+        None,
+        font.as_ref(),
+    );
+    assert_ne!(fm1.rgba, fm2.rgba);
 }

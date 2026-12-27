@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -203,6 +208,8 @@
           <li class="level-2"><a href="#one-more-look-only-when-it-helps">One more look, only when it helps</a></li>
           <li class="level-2"><a href="#review-surface-positions">Review surface positions</a></li>
           <li class="level-2"><a href="#keep-a-scans-photos">Keep a scan's photos</a></li>
+          <li class="level-2"><a href="#what-the-scan-verdict-means">What the scan verdict means</a></li>
+          <li class="level-2"><a href="#automatic-wall-cut-outs">Automatic wall cut-outs</a></li>
           <li class="level-2"><a href="#it-looks-wrong">It looks wrong</a></li>
           <li class="level-2"><a href="#the-scans-folder">The scan's folder</a></li>
           <li class="level-2"><a href="#one-model-of-the-room">One model of the room</a></li>
@@ -226,8 +233,12 @@
 <li>Step out of the light, and leave the camera and the projectors alone until it is done.</li>
 <li>Read what it found, and press <strong>Use these</strong> to make a surface on every place.</li>
 </ol>
-<p><strong>You should see:</strong> each projector in turn go white, black and striped while the others stay black. Then the room's
-edges glow on the real wall for a few seconds.</p>
+<p><strong>You should see:</strong> each projector in turn pause briefly on black, then a steady mid-grey picture
+while the sheet says <strong>Letting the camera settle</strong>, then go white, black and striped while the
+others stay black. Then the room's edges glow on the real wall for a few seconds. The widest stripe
+pair is balanced to light about half the wall so the camera's auto-exposure stays steady; if a
+camera keeps changing its brightness, the scan continues and says: <em>&quot;The camera kept changing its
+brightness. Edges may be less exact.&quot;</em></p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Run a scan"><table class="api-table">
 <thead><tr><th scope="col">How long</th><th scope="col">Time</th></tr></thead>
 <tbody>
@@ -260,14 +271,16 @@ stays white, and its outline follows the camera as you move it.</p>
 <li>Hold the camera still. After a second and a half the scan looks again by itself. If it does not, press
 <strong>Check again</strong>.</li>
 </ol>
-<p><strong>Scan anyway</strong> scans with the view as it is. What the camera cannot see is then missing.</p>
+<p><strong>Scan anyway</strong> scans with the view as it is. What the camera cannot see is then missing. When the camera cannot see
+any of the projector's light, <strong>Scan anyway</strong> is not offered: turn the camera towards the lit wall or switch cameras.</p>
 <ul>
-<li><strong>The wall comes out pure white.</strong> lumap turns its own light down first. If it still asks: for the projector's light,
-put a lamp on, or lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app. For the room's light, close the curtain or switch the
-lamp off.</li>
+<li><strong>The wall comes out pure white.</strong> lumap checks for burnt light before cut-off edges and turns its own light down
+first. If it still asks: for the projector's light, put a lamp on, or lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app. For
+the room's light, close the curtain or switch the lamp off.</li>
 <li><strong>The camera is far off.</strong> lumap says to come closer when the light fills less than 30 % of the picture, because edges
 come out coarse. It never stops a scan for this.</li>
-<li><strong>A phone stands upright.</strong> Turn it on its side: black bars take up much of its picture.</li>
+<li><strong>A phone stands upright.</strong> &quot;The camera's picture is upright. Turn the phone on its side.&quot; is shown first, and dark
+gaps explained by the black bars are not reported as something blocking the light. You can still choose <strong>Scan anyway</strong>.</li>
 </ul>
 <details>
 <summary>How it works</summary>
@@ -433,6 +446,17 @@ undone.</li>
 </ul>
 <p>If the disk is full or too slow, lumap gives the photos up and says so in the result. The scan itself goes on.</p>
 <p>More in <a href="scan-details.html#photos-kept-with-a-scan">How a scan works</a>.</p>
+<h2 id="what-the-scan-verdict-means">What the scan verdict means <a class="heading-link" href="#what-the-scan-verdict-means" aria-label="Link to: What the scan verdict means"><span aria-hidden="true">#</span></a></h2>
+<p>When a scan finishes, the top of its card gives one of three words (with a short mark so it does not rely on colour alone) and one sentence with the main fix:</p>
+<ul>
+<li><strong>Good</strong> (<code>OK</code>): lumap read at least 70 % of the lit wall with clean contrast and no movement.</li>
+<li><strong>Usable</strong> (<code>!</code>): the scan works, but part of the wall was missed, soft, <a class="term" data-term="washed-out" href="scan-daylight.html">washed out</a>, or needed extra tries. Surfaces there may sit slightly off.</li>
+<li><strong>Scan again</strong> (<kbd>X</kbd>): under 15 % of the lit wall was read, contrast was too low (under 12 levels), or the closing check saw the camera or light change during the scan.</li>
+</ul>
+<p>Open <strong>Scan details</strong> under the verdict for the decoded share, contrast, lens residual, precision, suspect stripe pairs, and closing check.</p>
+<h2 id="automatic-wall-cut-outs">Automatic wall cut-outs <a class="heading-link" href="#automatic-wall-cut-outs" aria-label="Link to: Automatic wall cut-outs"><span aria-hidden="true">#</span></a></h2>
+<p>When you map a room from a scan, lumap cuts holes in a parent wall for confident child surfaces inside it (such as a door panel, a picture frame, or a TV) and for sharp dark interior obstacles on a bright wall.</p>
+<p>Hiding a flat panel fills the wall back in by default, while hiding an object in front keeps its <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-out</a> dark. You can change that on the child's <strong>Masks &amp; Pins</strong> tab (<em>When this is hidden: the wall fills in / it stays dark</em>), remove a cut on the wall's tab, or delete the child to fill the wall back in. One Undo brings it back.</p>
 <h2 id="it-looks-wrong">It looks wrong <a class="heading-link" href="#it-looks-wrong" aria-label="Link to: It looks wrong"><span aria-hidden="true">#</span></a></h2>
 <p>When the wall does not look right and you do not know what the fault is called, press <strong>It looks wrong</strong>, on the line above
 the canvas or in <a href="calibration-studio.html">the Calibration Studio</a>.</p>

@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -207,28 +212,26 @@
 <p>Timers, a calendar, the weather and other live panels for the wall.</p>
 <h2 id="where-to-add-them">Where to add them <a class="heading-link" href="#where-to-add-them" aria-label="Link to: Where to add them"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>The Library</strong> (the <em><a class="term" data-term="library" href="library.html">Library</a></em> tab of the Design workspace). The <em>Widgets</em> filter shows the <em>Live widgets</em> section: <em><a class="term" data-term="now-playing" href="status-and-now-playing.html">Now
-playing</a></em>, <em><a class="term" data-term="device-status" href="status-and-now-playing.html">Device status</a></em>, <em><a class="term" data-term="pulse-clock" href="clocks.html#more-on-each-face">Pulse clock</a></em>, <em><a class="term" data-term="orbit-clock" href="clocks.html#more-on-each-face">Orbit clock</a></em>, <em>Clock with hands</em>, <em>Clock with
-digits</em>, <em>Notifications banner</em>, <em>Notifications glow</em>, then the wall widgets <em>Timer &amp;
-Pomodoro</em>, <em>Countdown</em>, <em>Moon &amp; sun</em>, <em>Photo frame</em>, <em>Quote of the day</em>, <em>To-do list</em>,
-<em>Message board</em> and <em>Weather forecast</em>. Click a tile to put it on the selected surfaces (or on
-every surface of the projector when none is selected), or drag it onto a surface.
+<li><strong>The Library</strong> (the <em><a class="term" data-term="library" href="library.html">Library</a></em> tab of the Design <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>). The <em>Widgets</em> filter shows the <em>Live
+widgets</em> section in seven foldable groups (<em>Clocks</em>, <em>Time &amp; dates</em>, <em>Music</em>, <em>Words &amp; lists</em>,
+<em>Photos</em>, <em>This computer</em>, <em>Notifications</em>). Each group header can be reached and folded by
+keyboard. <em><a class="term" data-term="device-status" href="status-and-now-playing.html">Device status</a></em> is now named <em>Battery &amp; Wi-Fi</em>; searching for <code>Device status</code> still
+finds it. Click a tile to put it on the selected surfaces (or on every surface of the projector
+when none is selected), or drag it onto a surface.
 Right-click a tile for <em>Apply to selected surfaces</em>, <em>Apply to all on this projector</em>, <em>Add to
-Ambient scene</em> and <em>Inspect settings...</em>. The <em>Creatures &amp; 3D</em> filter holds <em>Mote Pet</em> and the
-3D illusions; the <em>Looks</em> filter holds the looks.</li>
-<li><strong>+ Add</strong> at the top of the Library: <em>Clock</em> (a clock with hands), <em>Generator</em>, <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em> and
+Ambient scene</em> and <em>Inspect settings...</em>. The <em>Creatures &amp; 3D</em> filter holds <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em> and the
+<a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D illusions</a>; the <em>Looks</em> filter holds the looks.</li>
+<li><strong>+ Add</strong> at the top of the Library: <em>Clock</em> (a clock with hands), <em><a class="term" data-term="generator" href="media.html">Generator</a></em>, <em>Mote Pet</em> and
 <em>3D Illusion</em>.</li>
 <li><strong>The Ambient workspace.</strong> <em>Ambient surface</em>, <em>Ambient content</em> and <em>Add to ambient</em> put one
 piece on a surface. <em>Ambient content</em> lists every clock face by name (<em>Clock with hands</em>, <em>Clock
-with digits</em>, <em>Orbit clock</em>, <em>Pulse clock</em>, <em><a class="term" data-term="word-clock" href="clocks.html#more-on-each-face">Word clock</a></em>, <em>Split flap clock</em>, <em>Sun horizon
-clock</em>, <em><a class="term" data-term="bauhaus-clock" href="clocks.html#more-on-each-face">Bauhaus clock</a></em>), <em><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a></em>, <em>Notifications glow</em>, <em>Now playing, atelier</em>
+with digits</em>, <em><a class="term" data-term="orbit-clock" href="clocks.html#more-on-each-face">Orbit clock</a></em>, <em><a class="term" data-term="pulse-clock" href="clocks.html#more-on-each-face">Pulse clock</a></em>, <em><a class="term" data-term="word-clock" href="clocks.html#more-on-each-face">Word clock</a></em>, <em>Split flap clock</em>, <em>Sun horizon
+clock</em>, <em>Bauhaus clock</em>), <em>Notifications banner</em>, <em>Notifications glow</em>, <em>Now playing, atelier</em>
 (and <em>minimal</em>, <em>neon</em>, <em>retro</em>), <em>Device status, orb</em> (and <em>minimal</em>, <em>neon</em>, <em>retro</em>), every
 look as <em>Look: &lt;name&gt;</em> and everything in the show as <em>Content: &lt;id&gt;</em>.</li>
 <li><strong>Widget gallery</strong> (a fold in the <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> workspace) lists all 15 widget kinds with a preview
-and an <em>Add &lt;name&gt;</em> button for the surface picked in <em>Widget surface</em>. The seven room and
-studio widgets (<em><a class="term" data-term="audio-scope" href="room-widgets.html">Audio scope</a></em>, <em>Habit grid</em>, <em>Day agenda</em>, <em>System HUD</em>, <em>Status tiles</em>,
-<em>Breath pacer</em>, <em>Kinetic lyrics</em>) are only here, or by changing <em>Widget kind</em> on a widget you
-already have.</li>
+and an <em>Add &lt;name&gt;</em> button for the surface picked in <em>Widget surface</em>. All 15 are also in the
+Library under their groups.</li>
 </ul>
 <h2 id="live-widgets">Live widgets <a class="heading-link" href="#live-widgets" aria-label="Link to: Live widgets"><span aria-hidden="true">#</span></a></h2>
 <p>Every widget has <em>Widget kind</em>, <em>Widget style</em>, <em>Title</em>, <em>Text</em> (what the text holds depends on
@@ -267,8 +270,8 @@ shape it looks stretched, and the inspector names that surface: give it a widget
 <em>Wide widget layout</em> only matters while no surface shows the widget.</p>
 <p>Words get as large as they fit and never smaller than a sixteenth of the short side; what still
 does not fit ends in three dots. A letter that lumap's font does not have is left out, and the
-inspector says which. The whole picture wanders a few pixels round every eleven minutes, so that
-nothing burns into a lamp or a panel.</p>
+inspector names it and tells you to pick another font or change the words. The whole picture wanders a few pixels round every eleven minutes, so that
+nothing burns into a lamp or a panel. Bright colours are softly capped to stay within the widget brightness limit while keeping their hue, so nothing turns into a harsh white panel in a dark room.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The shape of a widget"><table class="api-table">
 <thead><tr><th scope="col">Widget</th><th scope="col">What it shows</th><th scope="col">Its own settings and addresses</th></tr></thead>
 <tbody>

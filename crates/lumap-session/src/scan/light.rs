@@ -29,6 +29,30 @@ pub const DIRECT_FILE: &str = "direct.png";
 pub const GLOW_FILE: &str = "glow.png";
 /// The error of every reading, beside `cam2proj.png`.
 pub const ERROR_FILE: &str = "cam2proj-error.png";
+/// Optional linear-light 16-bit RGB clean room photo, beside `camera.png`.
+pub const CLEAN_FILE: &str = "clean.png";
+
+/// Linear-light 16-bit RGB clean photo accumulated from a scan's colour stripe pairs.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CleanRgb16 {
+    /// Image width in camera pixels.
+    pub width: u32,
+    /// Image height in camera pixels.
+    pub height: u32,
+    /// Row-major 16-bit RGB samples (`width * height * 3`).
+    pub rgb16: Vec<u16>,
+}
+
+impl CleanRgb16 {
+    /// Returns true when dimensions are non-zero and buffer length matches.
+    #[must_use]
+    pub fn is_known(&self) -> bool {
+        let expected = (self.width as usize)
+            .saturating_mul(self.height as usize)
+            .saturating_mul(3);
+        self.width > 0 && self.height > 0 && self.rgb16.len() == expected
+    }
+}
 
 /// What the decoder measured of the projector's light at each camera pixel. Empty pictures
 /// (`0 x 0`) for a scan made before they were kept.
@@ -41,6 +65,8 @@ pub struct ScanLight {
     /// How far off each reading may be, four bytes a camera pixel (`Scan::error`, see
     /// `lumap_vision::reading_error`); empty for a scan made before it was kept.
     pub error: Rgba,
+    /// Optional 16-bit RGB linear-light clean room photo (`Scan::clean`); `None` on older scans.
+    pub clean: Option<CleanRgb16>,
 }
 
 impl ScanLight {
@@ -168,13 +194,21 @@ impl ScanLight {
         }
         let path = folder.join(ERROR_FILE);
         if self.error.width > 0 && self.error.height > 0 {
-            save_rgba(&path, &self.error)
+            save_rgba(&path, &self.error)?;
         } else {
-            remove(&path)
+            remove(&path)?;
         }
+        let clean_path = folder.join(CLEAN_FILE);
+        if crate::settings::Settings::keep_scan_photos_now() {
+            if let Some(clean) = self.clean.as_ref().filter(|c| c.is_known()) {
+                save_rgb16(&clean_path, clean)?;
+                return Ok(());
+            }
+        }
+        remove(&clean_path)
     }
 
-    /// Reads both pictures from `folder`, each only when it fits a camera picture of `size`:
+    /// Reads the pictures from `folder`, each only when it fits a camera picture of `size`:
     /// a missing or misfitting file reads as not known.
     pub(super) fn load(folder: &Path, size: (u32, u32)) -> Self {
         let read = |name: &str| {
@@ -187,10 +221,12 @@ impl ScanLight {
             .ok()
             .filter(|g| (g.width, g.height) == size)
             .unwrap_or_default();
+        let clean = load_rgb16(&folder.join(CLEAN_FILE), size);
         Self {
             direct: read(DIRECT_FILE),
             glow: read(GLOW_FILE),
             error,
+            clean,
         }
     }
 
@@ -221,12 +257,51 @@ impl ScanLight {
         } else {
             Rgba::default()
         };
+        let clean = self
+            .clean
+            .as_ref()
+            .filter(|c| (c.width, c.height) == old && c.is_known())
+            .map(|c| {
+                let mut rgb16 = vec![0u16; (new.0 as usize) * (new.1 as usize) * 3];
+                for y in 0..new.1 {
+                    for x in 0..new.0 {
+                        let dst = ((y * new.0 + x) as usize) * 3;
+                        if let Some(j) = src(x, y) {
+                            if let Some(px) = c.rgb16.get(j * 3..j * 3 + 3) {
+                                rgb16[dst..dst + 3].copy_from_slice(px);
+                            }
+                        }
+                    }
+                }
+                CleanRgb16 {
+                    width: new.0,
+                    height: new.1,
+                    rgb16,
+                }
+            });
         Self {
             direct: one(&self.direct),
             glow: one(&self.glow),
             error,
+            clean,
         }
     }
+}
+
+fn save_rgb16(path: &Path, img: &CleanRgb16) -> Result<(), String> {
+    let buf: image::ImageBuffer<image::Rgb<u16>, Vec<u16>> =
+        image::ImageBuffer::from_raw(img.width, img.height, img.rgb16.clone())
+            .ok_or("clean photo has the wrong size")?;
+    buf.save(path).map_err(|e| e.to_string())
+}
+
+fn load_rgb16(path: &Path, size: (u32, u32)) -> Option<CleanRgb16> {
+    let raw = image::open(path).ok()?.into_rgb16();
+    ((raw.width(), raw.height()) == size).then(|| CleanRgb16 {
+        width: raw.width(),
+        height: raw.height(),
+        rgb16: raw.into_raw(),
+    })
 }
 
 fn known(g: &Gray) -> bool {
@@ -413,6 +488,8 @@ impl ScanData {
             lens,
             gains: Vec::new(),
             guards: super::guard_spots::choose(&corr, &white, &black),
+            response: None,
+            steady: None,
         };
         let mut data = Self::derive(super::data::RawScan {
             projector,

@@ -7,8 +7,8 @@ pub(crate) use core::{camera_shown, SourceCore};
 use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    ambient_post, instep, live_input, room_light, AudioPulse, Frame, FrameSource, ShowHour,
-    SongPlace, SourceError, Standby,
+    ambient_post, generator, instep, live_input, room_light, AudioPulse, Frame, FrameSource,
+    ShowHour, SongPlace, SourceError, Standby,
 };
 use lumap_core::project::Project;
 use std::collections::{HashMap, HashSet};
@@ -19,6 +19,8 @@ use std::sync::Arc;
 pub struct SourceSet {
     pub(crate) core: SourceCore,
     pub(crate) cache: HashMap<String, Arc<Frame>>,
+    /// Latest shader descriptions for looks when GPU-look mode is opted in.
+    pub(crate) looks: HashMap<String, generator::LookPicture>,
     /// Each scanned projector's share of the room view, by output id (see
     /// [`SourceSet::set_room_mesh`]).
     pub(crate) room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
@@ -61,12 +63,39 @@ impl SourceSet {
             Self {
                 core,
                 cache,
+                looks: HashMap::new(),
                 room_meshes: HashMap::new(),
                 outside: crate::now_playing::OutsideMeter::default(),
                 content: None,
             },
             errors,
         )
+    }
+
+    /// Enables or disables emitting [`generator::LookPicture`] descriptions on direct polls so
+    /// the graphics card draws supported looks instead of the CPU. Off by default.
+    pub fn set_gpu_looks(&mut self, enabled: bool) {
+        self.core.gpu_looks = enabled;
+        if !enabled {
+            self.looks.clear();
+        }
+    }
+
+    /// True when GPU-look mode is opted in on this source set.
+    #[must_use]
+    pub fn gpu_looks_enabled(&self) -> bool {
+        self.core.gpu_looks
+    }
+
+    /// Sets the requested `(width, height)` per look source id for GPU-look rendering.
+    pub fn set_look_sizes(&mut self, sizes: HashMap<String, (u32, u32)>) {
+        self.core.look_sizes = sizes;
+    }
+
+    /// Latest look description for a source id when GPU-look mode produced one.
+    #[must_use]
+    pub fn look(&self, id: &str) -> Option<&generator::LookPicture> {
+        self.looks.get(id)
     }
 
     /// Moves source drawing onto a dedicated `lumap-content` thread so [`Self::poll`] and
@@ -150,6 +179,8 @@ impl SourceSet {
             room_light: self.core.room_light,
             style_pack: self.core.style_pack,
             source_style_overrides: self.core.source_style_overrides.clone(),
+            gpu_looks: self.core.gpu_looks,
+            look_sizes: self.core.look_sizes.clone(),
             look_epoch: self.content.as_ref().map_or(0, |c| c.min_global_epoch),
         }
     }
@@ -163,6 +194,7 @@ impl SourceSet {
     /// Removes a source and its cached frame, timing stats, and camera binding.
     pub fn remove(&mut self, id: &str) {
         self.core.drop_local(id, &mut self.cache);
+        self.looks.remove(id);
         if let Some(c) = &mut self.content {
             c.forget_source(id);
             let epoch = c.bump_epoch();
@@ -190,8 +222,12 @@ impl SourceSet {
             });
             return Vec::new();
         }
-        self.core
-            .reload_diff(project, base_dir, cameras, &mut self.cache)
+        let errors = self
+            .core
+            .reload_diff(project, base_dir, cameras, &mut self.cache);
+        self.looks
+            .retain(|id, _| self.core.opened_kinds.contains_key(id));
+        errors
     }
 
     /// Takes over from `old`, the set this one replaces, every camera source this set shows the
@@ -327,7 +363,7 @@ impl SourceSet {
         if self.content.is_some() {
             let req = self.tick_request(Some(self.shown_set(shown)));
             if let Some(c) = &mut self.content {
-                c.drain(&mut self.core, &mut self.cache);
+                c.drain(&mut self.core, &mut self.cache, &mut self.looks);
                 // An empty tick publishes an unread snapshot, which schedules another
                 // frame even when the project has no content to draw.
                 if !c.state.known_ids.is_empty() {
@@ -336,7 +372,8 @@ impl SourceSet {
             }
             return;
         }
-        self.core.poll_shown(&mut self.cache, shown);
+        self.core
+            .poll_shown_with_looks(&mut self.cache, &mut self.looks, shown);
     }
 
     /// Synchronous waiting poll of all sources at [`Self::time`] for tests, headless renders, and
@@ -352,11 +389,12 @@ impl SourceSet {
             let req = self.tick_request(Some(self.shown_set(shown)));
             let snap = self.content.as_ref().and_then(|c| c.poll_now(req, None));
             if let (Some(snap), Some(c)) = (snap, &mut self.content) {
-                c.apply_snapshot(snap, &mut self.core, &mut self.cache);
+                c.apply_snapshot(snap, &mut self.core, &mut self.cache, &mut self.looks);
             }
             return;
         }
-        self.core.poll_shown(&mut self.cache, shown);
+        self.core
+            .poll_shown_with_looks(&mut self.cache, &mut self.looks, shown);
     }
 
     /// Polls a single named source in place without touching unrelated sources.
@@ -366,12 +404,13 @@ impl SourceSet {
                 let req = self.tick_request(None);
                 let snap = c.poll_now(req, Some(id.to_string()));
                 if let (Some(snap), Some(c)) = (snap, &mut self.content) {
-                    c.apply_snapshot(snap, &mut self.core, &mut self.cache);
+                    c.apply_snapshot(snap, &mut self.core, &mut self.cache, &mut self.looks);
                 }
             }
             return;
         }
-        self.core.poll_one(id, &mut self.cache);
+        self.core
+            .poll_one_with_looks(id, &mut self.cache, &mut self.looks);
     }
 
     /// Removes a runtime source and clears its cached frame/timing state.
@@ -474,6 +513,7 @@ impl SourceSet {
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).
     pub fn insert(&mut self, id: String, mut source: Box<dyn FrameSource>) {
         self.cache.remove(&id);
+        self.looks.remove(&id);
         self.core.cameras.remove(&id);
         self.core.source_ms.remove(&id);
         source.set_room_light(self.core.room_light);

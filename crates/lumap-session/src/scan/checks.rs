@@ -403,6 +403,14 @@ impl ScanSession {
     pub(super) fn check_closing_wb(&mut self, id: &str, closing_white: &Gray) {
         self.compare_whites(closing_white);
         if let Some(closing_black) = self.story.verify.closing_black.clone() {
+            let floor = lumap_vision::trouble::mean_brightness(&closing_black);
+            if floor > lumap_vision::trouble::MAX_AMBIENT_MEAN {
+                log::warn!(
+                    target: "lumap::scan",
+                    "{id}: high ambient light during black frame ({floor:.1} > {:.0})",
+                    lumap_vision::trouble::MAX_AMBIENT_MEAN
+                );
+            }
             self.story
                 .verify
                 .check_closing(id, closing_white, &closing_black);

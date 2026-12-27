@@ -156,6 +156,79 @@ pub struct ScanInfo {
     /// bump (see `scan::guard_spots`). Scans made before they were kept have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guards: Vec<super::guard_spots::GuardNote>,
+    /// Learned camera brightness response curve and remaining edge pull.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response: Option<ResponseInfo>,
+    /// Summary of per-pair camera slide correction performed during decode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steady: Option<SteadyInfo>,
+}
+
+/// Per-pair camera slide-correction summary stored inside `scan.toml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SteadyInfo {
+    /// Verdict: `"steady"`, `"corrected"`, or `"unsafe"`.
+    pub status: String,
+    /// Stripe pairs checked and corrected.
+    pub pairs_checked: usize,
+    /// Stripe pairs corrected with a validated slide field.
+    pub pairs_corrected: usize,
+    /// Largest node shift magnitude across corrected pairs (camera pixels).
+    pub max_shift_px: f64,
+    /// Mean held-out RMS error before and after correction (camera pixels).
+    pub rms_before_px: f64,
+    /// Mean held-out RMS error after correction (camera pixels).
+    pub rms_after_px: f64,
+    /// Plain detail line when not corrected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl From<&lumap_vision::graycode::SteadySummary> for SteadyInfo {
+    fn from(s: &lumap_vision::graycode::SteadySummary) -> Self {
+        use lumap_vision::graycode::SteadyStatus as S;
+        let status = match s.status {
+            S::Steady => "steady",
+            S::Corrected => "corrected",
+            S::Unsafe => "unsafe",
+        };
+        Self {
+            status: status.into(),
+            pairs_checked: s.pairs_checked,
+            pairs_corrected: s.pairs_corrected,
+            max_shift_px: s.max_shift_px,
+            rms_before_px: s.rms_before_px,
+            rms_after_px: s.rms_after_px,
+            detail: s.detail.map(Into::into),
+        }
+    }
+}
+
+/// Camera brightness response summary stored inside `scan.toml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResponseInfo {
+    /// Knot values at evenly spaced encoded levels `0, 255/8, ..., 255`.
+    pub knots: [f64; 9],
+    /// Remaining median edge pull from the swap test (camera pixels).
+    pub edge_pull_px: f64,
+    /// Number of usable edges seen by the swap test.
+    pub usable_edges: usize,
+    /// True when lumap fell back to gamma `2.2` because too few clear edges existed.
+    pub used_fallback: bool,
+}
+
+impl From<&lumap_vision::exposure::response::CameraResponse> for ResponseInfo {
+    fn from(r: &lumap_vision::exposure::response::CameraResponse) -> Self {
+        Self {
+            knots: r.knots,
+            edge_pull_px: r.edge_pull_px,
+            usable_edges: r.usable_edges,
+            used_fallback: matches!(
+                r.source,
+                lumap_vision::exposure::response::ResponseSource::FallbackGamma
+            ),
+        }
+    }
 }
 
 /// Fitted radial lens distortion model stored inside `scan.toml`.
@@ -279,6 +352,9 @@ impl From<&lumap_vision::trouble::Trouble> for Trouble {
                 lumap_vision::trouble::Kind::Blurred => "blurred",
                 lumap_vision::trouble::Kind::Washed => "washed",
                 lumap_vision::trouble::Kind::Glow => "glow",
+                lumap_vision::trouble::Kind::ExposureSwing => "exposure_swing",
+                lumap_vision::trouble::Kind::AmbientFloor => "ambient_floor",
+                lumap_vision::trouble::Kind::CollapsedDecode => "collapsed_decode",
             }
             .into(),
             area: t.area,
@@ -340,6 +416,8 @@ impl ScanData {
             lens,
             gains: Vec::new(),
             guards: super::guard_spots::choose(&corr, &white, &black),
+            response: None,
+            steady: None,
         };
         Self::derive(RawScan {
             projector,

@@ -277,6 +277,16 @@ pub trait FrameSource: Send {
     /// The frame to show at frame-clock time `t` (seconds since the show started), or `None`
     /// while nothing is available yet (a Spout sender that has not started, for instance).
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>>;
+    /// Describes this source for the graphics card at frame-clock time `t` and requested size
+    /// `width` by `height`, or `None` when the processor must draw it.
+    fn look_picture(
+        &mut self,
+        _t: f64,
+        _width: u32,
+        _height: u32,
+    ) -> Option<generator::LookPicture> {
+        None
+    }
     /// True when the source changes between calls, so the renderer should re-upload.
     fn is_live(&self) -> bool {
         false

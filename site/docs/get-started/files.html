@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details open><summary>Get started</summary><ul>
             <li><a href="first-light.html">Light up your wall</a></li>
             <li><a href="window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -352,7 +357,8 @@ second. If it still cannot be opened, lumap uses the careful settings for that r
 nothing over the file, so the next start reads it again.</li>
 <li>Each room's saved <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> lives in <code>rooms\&lt;id&gt;\ambient-room.toml</code> inside the same folder
 (shows without a <code>room</code> id use <code>default</code>). An older single <code>ambient-room.toml</code> is copied once
-into <code>rooms\default\ambient-room.toml</code> and kept beside <code>settings.toml</code> as a backup copy.</li>
+into <code>rooms\default\ambient-room.toml</code> and kept beside <code>settings.toml</code> as a backup copy. Opening
+a show never merges another show's pins, followers, surfaces, or ambient scene into it.</li>
 </ul>
 <h2 id="safety-copies-when-a-folder-cannot-be-written">Safety copies when a folder cannot be written <a class="heading-link" href="#safety-copies-when-a-folder-cannot-be-written" aria-label="Link to: Safety copies when a folder cannot be written"><span aria-hidden="true">#</span></a></h2>
 <p>While you work, lumap keeps a safety copy beside your show as <code>&lt;name&gt;.autosave</code>.</p>

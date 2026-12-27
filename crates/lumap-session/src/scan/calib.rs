@@ -1,0 +1,304 @@
+//! Single-scan projective depth upgrade and Cauchy-loss refinement built on
+//! [`lumap_vision::calib::upgrade`] and [`lumap_vision::calib::polish`].
+//!
+//! Fits the scan's two-view rule, room directions, and flat planes, checks [`Trust`], then
+//! upgrades to an un-pinholed 3x3 projector matrix and refines planes jointly. Flat or parallel
+//! walls fall back cleanly instead of producing invented depth.
+
+use super::ScanData;
+use lumap_core::geom::Vec2;
+use lumap_vision::calib::directions::{
+    extract_straight_lines, find_face_level, find_room_up, CameraIntrinsics,
+};
+use lumap_vision::calib::focal;
+use lumap_vision::calib::polish::{polish_room, PolishReading, PolishState};
+use lumap_vision::calib::trust::{self, FaceSeen, Trust};
+use lumap_vision::calib::upgrade::{
+    upgrade_from_trust, UpgradeError, UpgradedRoom, DEPTH_NOT_SURE, PARALLEL_FACES_REASON,
+};
+use lumap_vision::facets::Planes;
+use lumap_vision::homography::{fit_relief_plane, TwoViewRule};
+use lumap_vision::lens::{self, LensDistortion};
+
+/// Maximum number of largest flat faces inspected for single-scan depth.
+const MAX_FACES: usize = 8;
+/// Maximum correspondence readings passed into joint Cauchy polishing.
+const MAX_POLISH_READINGS: usize = 240;
+/// Minimum relief readings required on a face to estimate its plane vector `q`.
+const MIN_FACE_READINGS: usize = 12;
+
+/// Upgraded and jointly refined room geometry from a single scan.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SingleScanDepth {
+    /// Initial un-pinholed 3x3 projector upgrade from [`upgrade_from_trust`].
+    pub upgraded: UpgradedRoom,
+    /// Jointly refined projector matrix, epipole, and per-face plane vectors.
+    pub polished: PolishState,
+    /// Trust verdict that authorized this upgrade.
+    pub trust: Trust,
+}
+
+/// Honest outcome of trying to recover 3D depth from one camera view.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SingleScanOutcome {
+    /// Depth was proved by multiple non-parallel faces and polished jointly.
+    Known(Box<SingleScanDepth>),
+    /// Multiple faces were seen, but depth could not be proved reliably.
+    DepthUnsure(&'static str),
+    /// The scan saw one flat wall or too few readings for single-view depth.
+    FlatOrTooFew,
+}
+
+impl SingleScanOutcome {
+    /// Plain-English short status heading when depth is unsure.
+    #[must_use]
+    pub const fn heading(&self) -> Option<&'static str> {
+        match self {
+            Self::DepthUnsure(_) => Some(DEPTH_NOT_SURE),
+            Self::Known(_) | Self::FlatOrTooFew => None,
+        }
+    }
+
+    /// Plain-English explanation and recovery step when depth is unsure.
+    #[must_use]
+    pub const fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::DepthUnsure(msg) => Some(msg),
+            Self::Known(_) | Self::FlatOrTooFew => None,
+        }
+    }
+}
+
+fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn undistort_opt(lens: Option<&LensDistortion>, p: Vec2) -> Vec2 {
+    lens.map_or(p, |l| l.undistort(p))
+}
+
+fn inside_polygon(p: Vec2, poly: &[Vec2]) -> bool {
+    if poly.len() < 3 || !p.is_finite() {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for (i, &pi) in poly.iter().enumerate() {
+        let pj = poly[j];
+        let crosses = (pi.y > p.y) != (pj.y > p.y);
+        if crosses {
+            let x_int = (pj.x - pi.x) * (p.y - pi.y) / (pj.y - pi.y) + pi.x;
+            if p.x < x_int {
+                inside = !inside;
+            }
+        }
+        j = i;
+    }
+    inside
+}
+
+fn face_width_px(poly: &[Vec2]) -> f64 {
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for p in poly {
+        if p.x.is_finite() {
+            lo = lo.min(p.x);
+            hi = hi.max(p.x);
+        }
+    }
+    (hi - lo).max(0.0)
+}
+
+fn fit_face_qs_and_readings(
+    scan: &ScanData,
+    rule: &TwoViewRule,
+    lens: Option<&LensDistortion>,
+    camera: &CameraIntrinsics,
+    planes: &Planes,
+    face_count: usize,
+) -> (Vec<[f64; 3]>, Vec<PolishReading>) {
+    let mut face_samples: Vec<Vec<(Vec2, f64)>> = vec![Vec::new(); face_count];
+    let mut raw_readings: Vec<PolishReading> = Vec::new();
+    let step = (scan.corr.cam_w.max(1) / 48).max(1);
+    for y in (0..scan.corr.cam_h).step_by(step as usize) {
+        for x in (0..scan.corr.cam_w).step_by(step as usize) {
+            let Some(plane_idx) = planes.at(x, y) else {
+                continue;
+            };
+            if plane_idx >= face_count {
+                continue;
+            }
+            let Some(proj) = scan.corr.get(x, y) else {
+                continue;
+            };
+            let cam_u = undistort_opt(lens, Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
+            let idx = y as usize * scan.corr.cam_w as usize + x as usize;
+            let band = scan.corr.band.get(idx).copied().unwrap_or(0);
+            let Some(relief) = rule.relief(cam_u, proj, band) else {
+                continue;
+            };
+            if relief.misread || !relief.k.is_finite() {
+                continue;
+            }
+            let ray = camera.ray(cam_u);
+            if ray[2].abs() < 1e-6 {
+                continue;
+            }
+            face_samples[plane_idx].push((Vec2::new(ray[0] / ray[2], ray[1] / ray[2]), relief.k));
+            raw_readings.push(PolishReading {
+                ray,
+                proj,
+                face: plane_idx,
+                sigma_px: lumap_vision::correspondence::Correspondence::band_sigma(band).max(0.5),
+            });
+        }
+    }
+    let face_qs: Vec<[f64; 3]> = face_samples
+        .iter()
+        .filter(|pts| pts.len() >= MIN_FACE_READINGS)
+        .filter_map(|pts| fit_relief_plane(pts))
+        .collect();
+    if raw_readings.len() > MAX_POLISH_READINGS {
+        let stride = raw_readings.len().div_ceil(MAX_POLISH_READINGS);
+        raw_readings = raw_readings.into_iter().step_by(stride).collect();
+    }
+    (face_qs, raw_readings)
+}
+
+/// Attempts the single-scan projective upgrade (`upgrade_from_trust` + `polish_room`) on `scan`.
+#[must_use]
+pub fn try_single_scan_depth(scan: &ScanData, focal_px: Option<f64>) -> SingleScanOutcome {
+    let lens = scan.lens();
+    let Some(rule) = lens::fit_two_view_rule(&scan.corr, lens.as_ref()) else {
+        return SingleScanOutcome::FlatOrTooFew;
+    };
+    let Some(planes) = Planes::find(&scan.corr, lens.as_ref(), Some(rule)) else {
+        return SingleScanOutcome::FlatOrTooFew;
+    };
+    if planes.flat.len() < 2 || planes.faces.len() < 2 {
+        return SingleScanOutcome::FlatOrTooFew;
+    }
+    let camera =
+        CameraIntrinsics::with_lens(scan.corr.cam_w, scan.corr.cam_h, focal_px, lens.as_ref());
+    let lines = extract_straight_lines(&scan.white, lens.as_ref());
+    let up = find_room_up(&lines, &camera);
+    let face_limit = planes.faces.len().min(MAX_FACES);
+    let faces_seen: Vec<FaceSeen> = planes.faces[..face_limit]
+        .iter()
+        .map(|face| {
+            let outline: Vec<Vec2> = face
+                .outline
+                .iter()
+                .map(|&p| undistort_opt(lens.as_ref(), p))
+                .collect();
+            let width = face_width_px(&outline);
+            let level = up
+                .as_ref()
+                .and_then(|u| find_face_level(&lines, &outline, width, u, &camera));
+            FaceSeen {
+                outline,
+                upright: up.is_some(),
+                level,
+            }
+        })
+        .collect();
+    let focal_error = if focal_px.is_some() {
+        0.02
+    } else {
+        focal::GUESS_ERROR_SHARE
+    };
+    let verdict = trust::judge(&trust::Scan {
+        corr: &scan.corr,
+        lens: lens.as_ref(),
+        rule: Some(&rule),
+        camera,
+        focal_error,
+        up: up.as_ref(),
+        faces: &faces_seen,
+        last_time: None,
+    });
+    if !verdict.knows.depth() {
+        return SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON);
+    }
+    let plane_count = planes.flat.len().min(MAX_FACES);
+    let (face_qs, readings) =
+        fit_face_qs_and_readings(scan, &rule, lens.as_ref(), &camera, &planes, plane_count);
+    let sample_ray = camera.ray(Vec2::new(camera.cx, camera.cy));
+    let upgraded = match upgrade_from_trust(&rule, camera, &verdict, &face_qs, sample_ray) {
+        Ok(room) => room,
+        Err(UpgradeError::DepthNotSure(msg)) => return SingleScanOutcome::DepthUnsure(msg),
+        Err(UpgradeError::BadIntrinsics) => return SingleScanOutcome::FlatOrTooFew,
+    };
+    let normals: Vec<[f64; 3]> = face_qs
+        .iter()
+        .map(|&q| sub3(q, upgraded.infinity))
+        .collect();
+    let valid_readings: Vec<PolishReading> = readings
+        .into_iter()
+        .filter(|r| {
+            r.face < normals.len()
+                && planes.faces.get(r.face).is_some_and(|f| {
+                    !f.outline.is_empty() && {
+                        let p = camera.pixel(r.ray).unwrap_or(Vec2::ZERO);
+                        let poly: Vec<Vec2> = f
+                            .outline
+                            .iter()
+                            .map(|&v| undistort_opt(lens.as_ref(), v))
+                            .collect();
+                        inside_polygon(p, &poly)
+                    }
+                })
+        })
+        .collect();
+    let initial = PolishState {
+        projector_matrix: upgraded.projector_matrix,
+        epipole: upgraded.epipole,
+        normals,
+    };
+    let polished = polish_room(&initial, &valid_readings, &[]);
+    SingleScanOutcome::Known(Box::new(SingleScanDepth {
+        upgraded,
+        polished,
+        trust: verdict,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumap_vision::correspondence::Correspondence;
+    use lumap_vision::{Gray, Rgba};
+
+    #[test]
+    fn flat_single_scan_reports_flat_or_too_few() {
+        let (w, h) = (96u32, 54u32);
+        let corr = Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: w,
+            proj_h: h,
+            proj: (0..h)
+                .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
+                .collect(),
+            confidence: vec![200; (w * h) as usize],
+            band: Vec::new(),
+        };
+        let grey = |v| Gray::from_fn(w, h, |_, _| v);
+        let scan = ScanData::build(
+            "left",
+            std::env::temp_dir().join("lumap-calib-flat-test"),
+            "Cam",
+            corr,
+            grey(200),
+            grey(20),
+            &Rgba::new(w, h),
+            &lumap_vision::graycode::ScanStats::default(),
+        );
+        assert_eq!(
+            try_single_scan_depth(&scan, None),
+            SingleScanOutcome::FlatOrTooFew
+        );
+        let unsure = SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON);
+        assert_eq!(unsure.heading(), Some(DEPTH_NOT_SURE));
+        assert_eq!(unsure.reason(), Some(PARALLEL_FACES_REASON));
+    }
+}

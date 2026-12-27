@@ -2,9 +2,10 @@ use super::*;
 use lumap_core::cammap::Gesture;
 use lumap_core::geom::Vec2;
 use lumap_core::presence::PresenceConfig;
-use lumap_core::project::demo_project;
-use lumap_core::rules::{Outcome, RuleCondition};
+use lumap_core::project::{demo_project, SourceKind};
+use lumap_core::rules::{Outcome, RuleCondition, RuleEnd};
 use lumap_sources::live_input::device_status::{Phone, Power, Reading, Wifi};
+use std::time::Duration;
 
 /// A rule that only puts up a wall toast, so it can listen for anything without side effects.
 fn listener(id: &str, trigger: RuleTrigger) -> Rule {
@@ -639,6 +640,7 @@ mod smart_home_hook_tests {
     use lumap_core::smart_home::{InboundHookConfig, SmartHomeTarget};
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    use std::time::Duration;
 
     #[test]
     fn inbound_hook_checks_secret_and_dispatches_matching_rule() {

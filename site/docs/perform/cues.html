@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -238,7 +243,8 @@ is on now into&quot; and the cue's name. Point at it first to see what would cha
 <strong>Move up</strong>, <strong>Move down</strong> and <strong>Delete this cue</strong>. <strong>Big moment with this cue</strong> makes the <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a> on
 the wall do their <a href="../design/room-effects.html#big-moment-now">big moment</a> once the cue has faded in.</p>
 <p>When a controller is the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>, a cue with its light in it has a small colour beside its name. Click
-it to change that colour.</p>
+it to change that colour. On the Storyboard, a cue card that holds individual lamps also shows <em>Also keeps
+1 lamp</em> or <em>Also keeps N lamps</em>.</p>
 <h2 id="put-the-cues-in-order">Put the cues in order <a class="heading-link" href="#put-the-cues-in-order" aria-label="Link to: Put the cues in order"><span aria-hidden="true">#</span></a></h2>
 <p>Drag a card by its dots, or right-click it and choose <strong>Move up</strong> or <strong>Move down</strong>.</p>
 <h2 id="run-the-cues">Run the cues <a class="heading-link" href="#run-the-cues" aria-label="Link to: Run the cues"><span aria-hidden="true">#</span></a></h2>
@@ -300,12 +306,19 @@ song. An older show whose cues wait for GO opens on <strong>Cue list</strong> in
 <li>each surface: whether it shows, and how strong;</li>
 <li>each projector: on or off, brightness, contrast and <a class="term" data-term="gamma" href="../rig/colour.html">gamma</a>;</li>
 <li>each film: playing or not, looping or not, and its speed;</li>
-<li>the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>'s colour and brightness, when there is one.</li>
+<li>the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>'s colour and brightness, when there is one;</li>
+<li>each controller lamp's colour, brightness, and whether it follows the room's colour (never where the lamp
+stands, or which controller it is).</li>
 </ul>
+<p>A cue saved before a lamp was added leaves that lamp alone. If a lamp is removed after the cue was saved,
+the cue skips it without a message. If a lamp's controller is switched off, it keeps the cue's value and
+takes it when it comes back.</p>
 <p>It does not keep <strong>Master</strong>, <strong>Blackout</strong> or the blend widths. Those stay as you set them, whichever cue
 comes.</p>
-<p>In a fade, numbers such as brightness slide from the old value to the new. Things that are on or off
-switch half way.</p>
+<p>In a fade, numbers such as brightness slide from the old value to the new, and a lamp fading from one
+colour of its own to another blends smoothly through red, green and blue. Things that are on or off switch
+half way, and switching a lamp between its own colour and the room's colour applies the new setting
+without blending.</p>
 <h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>GO</strong> is grey: see <a href="console.html#greyed-out-buttons-and-the-countdown">Greyed-out buttons</a>.</li>

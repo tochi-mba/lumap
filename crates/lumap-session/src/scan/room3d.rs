@@ -102,12 +102,14 @@ impl Room3d {
     }
 }
 
-/// A room being worked out on a thread, or done, plus the cached [`Trust`] and [`LensOutcome`].
+/// A room being worked out on a thread, or done, plus the cached [`Trust`], [`LensOutcome`],
+/// and single-scan upgrade verdict.
 #[derive(Debug, Default)]
 pub struct RoomJob {
     room: OnceLock<Arc<OnceLock<Result<Arc<StereoRoom>, NotKnown>>>>,
     trust: OnceLock<Trust>,
     lens: OnceLock<LensOutcome>,
+    single_scan: OnceLock<super::calib::SingleScanOutcome>,
 }
 
 impl RoomJob {
@@ -229,6 +231,20 @@ impl ScanData {
         *self.room3d_job.trust.get_or_init(|| judge_trust(self))
     }
 
+    /// Runs and caches the single-scan depth upgrade and joint Cauchy refinement.
+    ///
+    /// This can take a good part of a second on a large photo; call it off the render thread.
+    #[must_use]
+    pub fn single_scan_depth(&self) -> super::calib::SingleScanOutcome {
+        self.room3d_job
+            .single_scan
+            .get_or_init(|| {
+                let focal_px = self.lens_for(&self.lens_key()).map(|e| e.focal_px);
+                super::calib::try_single_scan_depth(self, focal_px)
+            })
+            .clone()
+    }
+
     /// The room as this scan's cameras saw it together, kept beside the scan once worked out.
     #[must_use]
     pub fn room3d(self: &Arc<Self>) -> Room3d {
@@ -310,6 +326,15 @@ impl ScanData {
             }
         }
         let _ = self.room3d_job.lens.set(lens_outcome);
+        if said.is_err() {
+            // Fall back to the single-scan projective upgrade path on the background thread.
+            let single = self.room3d_job.single_scan.get_or_init(|| {
+                super::calib::try_single_scan_depth(self, known.map(|e| e.focal_px))
+            });
+            if let super::calib::SingleScanOutcome::Known(depth) = single {
+                let _ = self.room3d_job.trust.set(depth.trust);
+            }
+        }
         let _ = self
             .room3d_job
             .trust

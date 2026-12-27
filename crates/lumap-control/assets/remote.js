@@ -40,6 +40,7 @@ const blankState = () => ({
   room_surfaces: [], wall_items: [], phone_pointers: [],
   sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
   allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false, beam_dimming: null,
+  aim: null,
   last_night: '',
 });
 const state = blankState();
@@ -902,6 +903,70 @@ function bindPage() {
   });
   document.addEventListener('pointerdown', keepAwake);
   document.addEventListener('click', keepAwake);
+}
+
+// ---- camera aiming marks overlay ------------------------------------------------------
+
+const AIM_ARROWS = { left: '←', right: '→', up: '↑', down: '↓', back: '↔', none: '' };
+let lastAimAnnouncement = '';
+
+function aimShortWords(raw) {
+  return String(raw || '').trim().split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
+}
+
+// Renders steady seen dots, empty out-of-view rings, camera-perspective arrow, and <= 4 words
+// onto `host` without HTML sinks. Reuses existing status node so screen readers hear changes once.
+function renderAimOverlay(host, guide) {
+  if (!host) return false;
+  if (!guide || typeof guide !== 'object') {
+    host.hidden = true;
+    host.replaceChildren();
+    lastAimAnnouncement = '';
+    return false;
+  }
+  let box = host.querySelector('.aim-overlay');
+  let grid;
+  let arrow;
+  let words;
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'aim-overlay';
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Camera aiming');
+    grid = document.createElement('div');
+    grid.className = 'aim-grid';
+    arrow = document.createElement('div');
+    arrow.className = 'aim-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    words = document.createElement('div');
+    words.className = 'aim-words';
+    words.setAttribute('role', 'status');
+    words.setAttribute('aria-live', 'polite');
+    box.append(grid, arrow, words);
+    host.replaceChildren(box);
+  } else {
+    grid = box.querySelector('.aim-grid');
+    arrow = box.querySelector('.aim-arrow');
+    words = box.querySelector('.aim-words');
+  }
+  box.className = guide.border_signal ? 'aim-overlay aim-got-it' : 'aim-overlay';
+  const squares = Array.isArray(guide.squares) ? guide.squares : [];
+  const marks = squares.map(sq => {
+    const el = document.createElement('span');
+    const seen = sq === 'seen' || sq === true;
+    el.className = seen ? 'aim-dot seen' : 'aim-ring';
+    el.setAttribute('aria-label', seen ? 'Square seen' : 'Square not seen');
+    return el;
+  });
+  grid.replaceChildren(...marks);
+  arrow.textContent = AIM_ARROWS[guide.arrow] || '';
+  const nextWords = aimShortWords(guide.words);
+  if (nextWords !== lastAimAnnouncement) {
+    lastAimAnnouncement = nextWords;
+    words.textContent = nextWords;
+  }
+  host.hidden = false;
+  return true;
 }
 
 // Starts the page. remote-ask.js calls this once every script has loaded.

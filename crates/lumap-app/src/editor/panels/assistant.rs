@@ -485,9 +485,7 @@ fn model_picker(ui: &mut egui::Ui, settings: &mut Settings, actions: &mut Action
             .show_ui(ui, |ui| {
                 for (id, label, blurb) in MODEL_CHOICES {
                     let selected = settings.assistant.model == id;
-                    let resp = ui
-                        .selectable_label(selected, label)
-                        .on_hover_text(blurb);
+                    let resp = ui.selectable_label(selected, label).on_hover_text(blurb);
                     if resp.clicked() && !selected {
                         let mut next = settings.assistant.clone();
                         id.clone_into(&mut next.model);
@@ -499,11 +497,9 @@ fn model_picker(ui: &mut egui::Ui, settings: &mut Settings, actions: &mut Action
     });
     if !is_known {
         ui.label(
-            RichText::new(
-                "Unknown model: the cost above is a guess based on Sonnet 4.6 pricing.",
-            )
-            .small()
-            .color(WARNING),
+            RichText::new("Unknown model: the cost above is a guess based on Sonnet 4.6 pricing.")
+                .small()
+                .color(WARNING),
         );
     } else if let Some(blurb) = current_blurb {
         ui.label(RichText::new(blurb).small().color(MUTED));

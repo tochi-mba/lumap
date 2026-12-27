@@ -10,7 +10,26 @@ use eframe::egui;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{mode_label, SourceKind, WidgetConfig, WidgetKind};
-use lumap_sources::widget::{advice, habit, letters_left_out, weather, WidgetTime};
+use lumap_sources::widget::{advice, endings, habit, letters_left_out, weather, WidgetTime};
+
+/// Checkbox label for enabling gentle ending moments on Timer and Countdown widgets.
+pub const CELEBRATE_LABEL: &str = "Celebrate at the end";
+
+/// Checkbox label for automatically advancing to the next Timer block after `"Done"`.
+pub const AUTO_NEXT_LABEL: &str = "Start the next one by itself";
+
+/// Inline validation message shown beside a Countdown target date field when the typed value
+/// is not a valid date.
+pub const INVALID_DATE_MSG: &str = "That is not a date. Pick one, or type 2027-01-01.";
+
+/// Button label for explicitly sharing the selected widget source onto another surface.
+pub const SHARE_WIDGET_LABEL: &str = "Show this one here too";
+
+fn clear_draft(draft: &mut Option<(String, String)>, key: &str) {
+    if draft.as_ref().is_some_and(|(k, _)| k == key) {
+        *draft = None;
+    }
+}
 
 /// Live inspector controls for [`SourceKind::Widget`].
 pub fn widget_controls(
@@ -25,6 +44,7 @@ pub fn widget_controls(
         return;
     };
     ui.separator();
+    surface_header_and_share(ui, editor, id, cfg);
     wall_notes(ui, editor, id, cfg);
     let mut next = cfg.clone();
     let mut discrete = false;
@@ -126,36 +146,140 @@ fn widget_basic_fields(
     (changed, col_r)
 }
 
-/// Counts `(open_count, total)` across all non-empty lines of a to-do text, matching the wall
-/// widget's `[x]` / `[X]` / `[ ]` / `-` / `*` rules.
-fn todo_counts(text: &str) -> (usize, usize) {
-    let mut open = 0usize;
-    let mut done = 0usize;
-    for raw in text.lines() {
-        let s = raw.trim();
-        let (is_done, body) = if let Some(rest) = s
-            .strip_prefix("[x]")
-            .or_else(|| s.strip_prefix("[X]"))
-        {
-            (true, rest.trim())
-        } else if let Some(rest) = s
-            .strip_prefix("[ ]")
-            .or_else(|| s.strip_prefix("- "))
-            .or_else(|| s.strip_prefix("* "))
-        {
-            (false, rest.trim())
-        } else {
-            (false, s)
-        };
-        if !body.is_empty() {
-            if is_done {
-                done += 1;
-            } else {
-                open += 1;
+/// Shows which surface(s) display this widget and offers an explicit menu to share the same
+/// source onto another surface without duplicating silently.
+fn surface_header_and_share(ui: &mut egui::Ui, editor: &mut Editor, id: &str, cfg: &WidgetConfig) {
+    let shown_on: Vec<String> = editor
+        .project
+        .surfaces
+        .iter()
+        .filter(|s| s.source == id)
+        .map(|s| s.id.clone())
+        .collect();
+    let others: Vec<String> = editor
+        .project
+        .surfaces
+        .iter()
+        .filter(|s| s.source != id)
+        .map(|s| s.id.clone())
+        .collect();
+    if !shown_on.is_empty() {
+        ui.label(
+            egui::RichText::new(format!("{} on {}", cfg.kind.label(), shown_on.join(", ")))
+                .strong()
+                .small(),
+        );
+    }
+    if !others.is_empty() {
+        let mut pick: Option<String> = None;
+        ui.menu_button(SHARE_WIDGET_LABEL, |ui| {
+            for sid in &others {
+                if ui.button(sid).clicked() {
+                    pick = Some(sid.clone());
+                    ui.close();
+                }
+            }
+        });
+        if let Some(target_sid) = pick {
+            if editor.edit_named(format!("Show {id} on {target_sid}"), |p| {
+                p.put_on(&target_sid, id);
+            }) {
+                editor.status = format!("{id} shown on {target_sid}");
             }
         }
     }
-    (open, open + done)
+}
+
+/// One parsed non-empty line in a to-do widget's text.
+struct TodoEntry {
+    line_idx: usize,
+    done: bool,
+    body: String,
+}
+
+/// Parses every non-empty line of a to-do text, matching the wall widget's `[x]` / `[X]` /
+/// `[ ]` / `- ` / `* ` rules.
+fn parse_todo_entries(text: &str) -> Vec<TodoEntry> {
+    text.lines()
+        .enumerate()
+        .filter_map(|(line_idx, raw)| {
+            let s = raw.trim();
+            let (done, body) =
+                if let Some(rest) = s.strip_prefix("[x]").or_else(|| s.strip_prefix("[X]")) {
+                    (true, rest.trim())
+                } else if let Some(rest) = s
+                    .strip_prefix("[ ]")
+                    .or_else(|| s.strip_prefix("- "))
+                    .or_else(|| s.strip_prefix("* "))
+                {
+                    (false, rest.trim())
+                } else {
+                    (false, s)
+                };
+            (!body.is_empty()).then(|| TodoEntry {
+                line_idx,
+                done,
+                body: body.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Counts `(open_count, total)` across all non-empty lines of a to-do text.
+fn todo_counts(text: &str) -> (usize, usize) {
+    let entries = parse_todo_entries(text);
+    let open = entries.iter().filter(|e| !e.done).count();
+    (open, entries.len())
+}
+
+/// Replaces one line of `text` with `[x] <body>` or `[ ] <body>`, keeping all other lines intact.
+fn toggle_todo_line(text: &str, target_line: usize, done: bool) -> String {
+    let mark = if done { "[x]" } else { "[ ]" };
+    text.lines()
+        .enumerate()
+        .map(|(i, raw)| {
+            if i != target_line {
+                return raw.to_string();
+            }
+            let s = raw.trim();
+            let body = s
+                .strip_prefix("[x]")
+                .or_else(|| s.strip_prefix("[X]"))
+                .or_else(|| s.strip_prefix("[ ]"))
+                .or_else(|| s.strip_prefix("- "))
+                .or_else(|| s.strip_prefix("* "))
+                .map_or(s, str::trim);
+            format!("{mark} {body}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn todo_checkbox_controls(
+    ui: &mut egui::Ui,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+) -> bool {
+    if next.kind != WidgetKind::TodoList || next.text.trim().is_empty() {
+        return false;
+    }
+    let entries = parse_todo_entries(&next.text);
+    if entries.is_empty() {
+        return false;
+    }
+    let mut changed = false;
+    for entry in entries {
+        let mut checked = entry.done;
+        if ui.checkbox(&mut checked, &entry.body).changed() {
+            next.text = toggle_todo_line(&next.text, entry.line_idx, checked);
+            clear_draft(&mut state.draft, &format!("widget-text:{id}"));
+            changed = true;
+            *discrete = true;
+        }
+    }
+    changed
 }
 
 fn todo_status_line(cfg: &WidgetConfig) -> Option<String> {
@@ -164,7 +288,8 @@ fn todo_status_line(cfg: &WidgetConfig) -> Option<String> {
         return None;
     }
     let (open, total) = todo_counts(&cfg.text);
-    (total > MAX_TODO_SHOWN).then(|| format!("Showing {MAX_TODO_SHOWN} of {total}: {open} still to do."))
+    (total > MAX_TODO_SHOWN)
+        .then(|| format!("Showing {MAX_TODO_SHOWN} of {total}: {open} still to do."))
 }
 
 /// What the wall does not say: what to do for a widget with nothing to show yet, to-do count
@@ -255,25 +380,31 @@ fn widget_kind_controls(
             changed = true;
         }
         finish_drag(editor, &r);
+        let mut celebrate = endings::celebrate_enabled(next);
+        if ui
+            .checkbox(&mut celebrate, CELEBRATE_LABEL)
+            .on_hover_text("Shows a soft closing ring and Done when the timer reaches zero.")
+            .changed()
+        {
+            endings::set_celebrate(next, celebrate);
+            changed = true;
+            *discrete = true;
+        }
+        let mut auto_next = endings::auto_next_enabled(next);
+        if ui
+            .checkbox(&mut auto_next, AUTO_NEXT_LABEL)
+            .on_hover_text(
+                "Starts the next Pomodoro block automatically after Done. Plain timers always stop at zero.",
+            )
+            .changed()
+        {
+            endings::set_auto_next(next, auto_next);
+            changed = true;
+            *discrete = true;
+        }
         changed |= timer_controls(ui, editor, id, next, discrete);
     } else if next.kind == WidgetKind::Countdown {
-        ui.horizontal(|ui| {
-            let lbl = ui.label("Target date");
-            let (r, done) = draft_field(
-                ui,
-                &mut state.draft,
-                &format!("widget-date:{id}"),
-                &next.target_date,
-                w,
-                "2027-06-19, 2027-06-19 18:30 or New Year",
-            );
-            r.labelled_by(lbl.id);
-            if let Some(d) = done {
-                next.target_date = d;
-                changed = true;
-                *discrete = true;
-            }
-        });
+        changed |= countdown_date_controls(ui, id, next, discrete, state, w);
     } else if matches!(
         next.kind,
         WidgetKind::PhotoFrame
@@ -281,9 +412,80 @@ fn widget_kind_controls(
             | WidgetKind::DayAgenda
             | WidgetKind::KineticType
     ) {
+        if next.kind == WidgetKind::TodoList {
+            changed |= todo_checkbox_controls(ui, id, next, discrete, state);
+        }
         changed |= path_widget_controls(ui, editor, id, next, discrete, state, actions, w);
     }
     changed |= internet_controls(ui, editor, id, next, discrete, state, w);
+    changed
+}
+
+fn countdown_date_controls(
+    ui: &mut egui::Ui,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    w: f32,
+) -> bool {
+    let mut changed = false;
+    let key = format!("widget-date:{id}");
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Target date");
+        let (r, done) = draft_field(
+            ui,
+            &mut state.draft,
+            &key,
+            &next.target_date,
+            w,
+            "2027-06-19, 2027-06-19 18:30 or New Year",
+        );
+        r.labelled_by(lbl.id);
+        if let Some(d) = done {
+            next.target_date = d;
+            changed = true;
+            *discrete = true;
+        }
+    });
+    ui.menu_button("Pick a date", |ui| {
+        let today = habit::local_day(&WidgetTime::now(0.0, 0.0));
+        let choices = [
+            ("New Year".to_string(), "New Year".to_string()),
+            ("Tomorrow".to_string(), habit::date_of(today + 1)),
+            ("+7 days".to_string(), habit::date_of(today + 7)),
+            ("+30 days".to_string(), habit::date_of(today + 30)),
+        ];
+        for (label, value) in choices {
+            if ui.button(&label).clicked() {
+                next.target_date = value;
+                clear_draft(&mut state.draft, &key);
+                changed = true;
+                *discrete = true;
+                ui.close();
+            }
+        }
+    });
+    if !next.target_date.trim().is_empty()
+        && lumap_sources::widget::countdown(&next.target_date, 0, 0).is_none()
+    {
+        ui.label(
+            egui::RichText::new(INVALID_DATE_MSG)
+                .small()
+                .color(crate::theme::WARNING),
+        )
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, INVALID_DATE_MSG));
+    }
+    let mut celebrate = endings::celebrate_enabled(next);
+    if ui
+        .checkbox(&mut celebrate, CELEBRATE_LABEL)
+        .on_hover_text("Shows a soft closing celebration when the date arrives, then counts up.")
+        .changed()
+    {
+        endings::set_celebrate(next, celebrate);
+        changed = true;
+        *discrete = true;
+    }
     changed
 }
 

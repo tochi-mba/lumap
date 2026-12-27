@@ -195,7 +195,7 @@ pub(crate) enum Timing {
 }
 
 impl Timing {
-    /// For the pass's descriptor.
+    /// For the descriptor of a single measured pass.
     pub(crate) fn writes(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         let Self::Card(slot) = self else {
             return None;
@@ -203,6 +203,30 @@ impl Timing {
         Some(wgpu::RenderPassTimestampWrites {
             query_set: &slot.queries,
             beginning_of_pass_write_index: Some(0),
+            end_of_pass_write_index: Some(1),
+        })
+    }
+
+    /// For the first pass when a measured frame spans multiple render passes.
+    pub(crate) fn begin_writes(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let Self::Card(slot) = self else {
+            return None;
+        };
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set: &slot.queries,
+            beginning_of_pass_write_index: Some(0),
+            end_of_pass_write_index: None,
+        })
+    }
+
+    /// For the last pass when a measured frame spans multiple render passes.
+    pub(crate) fn end_writes(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let Self::Card(slot) = self else {
+            return None;
+        };
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set: &slot.queries,
+            beginning_of_pass_write_index: None,
             end_of_pass_write_index: Some(1),
         })
     }
@@ -373,5 +397,32 @@ mod tests {
         let kept = done.lock().unwrap();
         assert_eq!(kept.len(), KEPT);
         assert_eq!(kept[0].took(), Duration::from_millis(3), "the oldest go");
+    }
+
+    #[test]
+    fn split_timestamp_writes_match_off_and_card_slots() {
+        let off = Timing::Off;
+        assert!(off.begin_writes().is_none());
+        assert!(off.end_writes().is_none());
+        let Some(ctx) = context() else { return };
+        let clock = ctx.adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        if clock.is_empty() {
+            return;
+        }
+        let (device, _queue) =
+            pollster::block_on(ctx.adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("lumap split stamp test"),
+                required_features: clock,
+                required_limits: ctx.device.limits(),
+                ..Default::default()
+            }))
+            .unwrap();
+        let timing = Timing::Card(Arc::new(Slot::new(&device)));
+        let begin = timing.begin_writes().unwrap();
+        assert_eq!(begin.beginning_of_pass_write_index, Some(0));
+        assert_eq!(begin.end_of_pass_write_index, None);
+        let end = timing.end_writes().unwrap();
+        assert_eq!(end.beginning_of_pass_write_index, None);
+        assert_eq!(end.end_of_pass_write_index, Some(1));
     }
 }

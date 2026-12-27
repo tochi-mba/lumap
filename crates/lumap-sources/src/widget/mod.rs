@@ -22,6 +22,7 @@ pub mod age;
 pub mod agenda;
 mod ctx;
 mod draw;
+pub mod endings;
 mod files;
 pub mod forecasts;
 pub mod habit;

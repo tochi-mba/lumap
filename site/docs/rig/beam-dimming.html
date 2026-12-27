@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -224,7 +229,10 @@ asks you to press <strong>I understand</strong> to confirm that this is a comfor
 sentence stays on the card.</li>
 </ol>
 <p>The card then says what happens to each projector: clear, dimmed, dark, or not protected, how much
-of its picture the camera can watch, and how well that camera's delay lets it protect people.</p>
+of its picture the camera can watch, and how well that camera's delay lets it protect people.
+While beam dimming is on, the host's <em><a class="term" data-term="full-remote" href="../interactive/phone-remote.html">Full remote</a></em> phone page also shows one read-only status line:
+<em>Dimming on people: on</em>, or <em>Dimming on people: camera lost</em> when the camera stopped, was turned, or
+has not sent a picture yet. Scoped phone links (Show, Room, Guest, Game) never see this line.</p>
 <h2 id="what-it-does">What it does <a class="heading-link" href="#what-it-does" aria-label="Link to: What it does"><span aria-hidden="true">#</span></a></h2>
 <p>The projector turns black where the camera sees somebody in the beam, and stays lit round them.
 Anything the window draws over the show (a reveal, a countdown, a notice, a flash) is dimmed by the

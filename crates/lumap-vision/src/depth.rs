@@ -89,6 +89,77 @@ impl Steps {
     }
 }
 
+/// Ownership metadata for a depth-step edge derived from [`crate::facets::joins::SharedEdge`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JoinStep {
+    /// First shared endpoint in camera coordinates.
+    pub p0: Vec2,
+    /// Second shared endpoint in camera coordinates.
+    pub p1: Vec2,
+    /// True when face `a` stands nearer the projector than face `b`.
+    pub nearer_is_a: bool,
+    /// 1-sigma perpendicular uncertainty of the step line (pixels).
+    pub uncertainty_px: f64,
+}
+
+/// Extracts depth-step ownership entries from solved [`crate::facets::joins::SharedEdge`]s,
+/// keeping only [`crate::facets::joins::JoinKind::Step`] borders.
+#[must_use]
+pub fn from_joins(edges: &[crate::facets::joins::SharedEdge]) -> Vec<JoinStep> {
+    edges
+        .iter()
+        .filter_map(|e| match e.kind {
+            crate::facets::joins::JoinKind::Step { nearer_is_a }
+                if e.p0.is_finite() && e.p1.is_finite() && e.p0.distance(e.p1) >= 1e-6 =>
+            {
+                Some(JoinStep {
+                    p0: e.p0,
+                    p1: e.p1,
+                    nearer_is_a,
+                    uncertainty_px: e.uncertainty_px.max(0.0),
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Returns whether a camera-space side `(a, b)` matches a join-derived step edge, returning
+/// `Some(nearer_is_a)` when at least half of the sampled side lies within `tol_px` of a
+/// [`JoinStep`]. Callers without join metadata should keep falling back to [`Steps::along`].
+#[must_use]
+pub fn step_owner_for_segment(joins: &[JoinStep], a: Vec2, b: Vec2, tol_px: f64) -> Option<bool> {
+    if joins.is_empty() || !a.is_finite() || !b.is_finite() || tol_px <= 0.0 {
+        return None;
+    }
+    let samples = crate::outline::densify(&[a, b], f64::from(SPACING.max(1)));
+    if samples.is_empty() {
+        return None;
+    }
+    let mut best: Option<(usize, bool)> = None;
+    for j in joins {
+        let tol = tol_px.max(j.uncertainty_px);
+        let near = samples
+            .iter()
+            .filter(|&&p| point_segment_distance(p, j.p0, j.p1) <= tol)
+            .count();
+        if near * 2 >= samples.len() && best.is_none_or(|(prev, _)| near > prev) {
+            best = Some((near, j.nearer_is_a));
+        }
+    }
+    best.map(|(_, nearer_is_a)| nearer_is_a)
+}
+
+fn point_segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+    let ab = b - a;
+    let len2 = ab.dot(ab);
+    if !len2.is_finite() || len2 < 1e-12 {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
 /// Finds the steps of a scan.
 pub fn steps(corr: &Correspondence) -> Steps {
     steps_with_errors(corr, None)
@@ -113,7 +184,12 @@ pub fn steps_with_errors(corr: &Correspondence, errors: Option<&Rgba>) -> Steps 
     };
     let planes: Vec<Option<(Vec2, [[f64; 2]; 2])>> = (0..w * h)
         .map(|i| {
-            local_map_precleaned_with_errors(&clean, centre(i % w, i / w), RADIUS, clean_err.as_ref())
+            local_map_precleaned_with_errors(
+                &clean,
+                centre(i % w, i / w),
+                RADIUS,
+                clean_err.as_ref(),
+            )
         })
         .collect();
     // What a spot's plane says about a place `d` camera pixels from it.
@@ -396,6 +472,42 @@ mod tests {
         let water = water_level_mask(&cloud, -0.2);
         assert!(water.get(20, 26) == 255 || water.data.contains(&255));
         assert_eq!(water.get(20, 2), 0);
+    }
+
+    #[test]
+    fn from_joins_filters_steps_and_matches_segment_ownership() {
+        use crate::facets::joins::{JoinKind, SharedEdge};
+
+        let edges = [
+            SharedEdge {
+                a_face: 0,
+                b_face: 1,
+                p0: Vec2::new(100.0, 40.0),
+                p1: Vec2::new(100.0, 140.0),
+                kind: JoinKind::Step { nearer_is_a: true },
+                uncertainty_px: 0.5,
+                note: None,
+            },
+            SharedEdge {
+                a_face: 1,
+                b_face: 2,
+                p0: Vec2::new(20.0, 40.0),
+                p1: Vec2::new(20.0, 140.0),
+                kind: JoinKind::Crease,
+                uncertainty_px: 0.5,
+                note: None,
+            },
+        ];
+        let joins = from_joins(&edges);
+        assert_eq!(joins.len(), 1);
+        assert_eq!(
+            step_owner_for_segment(&joins, Vec2::new(101.0, 45.0), Vec2::new(99.5, 135.0), 4.0),
+            Some(true)
+        );
+        assert_eq!(
+            step_owner_for_segment(&joins, Vec2::new(20.0, 45.0), Vec2::new(20.0, 135.0), 4.0),
+            None
+        );
     }
 }
 

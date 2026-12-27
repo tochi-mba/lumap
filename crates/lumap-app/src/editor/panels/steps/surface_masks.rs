@@ -87,7 +87,10 @@ fn linked_cuts_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
     let parent_locked = editor.project.surface(id).is_some_and(|s| s.locked);
     let cuts = editor.project.cut_by_of(id);
     for entry in &cuts {
-        let child_locked = editor.project.surface(&entry.child).is_some_and(|s| s.locked);
+        let child_locked = editor
+            .project
+            .surface(&entry.child)
+            .is_some_and(|s| s.locked);
         let locked = parent_locked || child_locked;
         let can_edit = !editor.show_mode && !locked;
         let blocked_msg = if editor.show_mode {
@@ -156,11 +159,7 @@ fn child_cut_when_hidden_row(
                 .map(|e| (parent_id, e))
         });
     if let Some((parent_id, entry)) = as_child {
-        let locked = parent_locked
-            || editor
-                .project
-                .surface(&parent_id)
-                .is_some_and(|s| s.locked);
+        let locked = parent_locked || editor.project.surface(&parent_id).is_some_and(|s| s.locked);
         let can_edit = !editor.show_mode && !locked;
         let blocked_msg = if editor.show_mode {
             "Stop the live show to edit cuts."

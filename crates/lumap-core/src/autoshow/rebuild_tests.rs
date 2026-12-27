@@ -203,8 +203,8 @@ fn rebuilding_a_song_needs_a_made_show_and_a_song_in_the_score() {
     let mut bare = demo_project();
     let untouched = bare.clone();
     let bare_parts = cast_surfaces(&surface_cards(&bare));
-    let why = rebuild_song(&mut bare, 200.0, &three_songs(), 0, &[], &bare_parts, false)
-        .unwrap_err();
+    let why =
+        rebuild_song(&mut bare, 200.0, &three_songs(), 0, &[], &bare_parts, false).unwrap_err();
     assert!(why.contains("Make the show first"), "{why}");
     assert_eq!(bare, untouched);
 }

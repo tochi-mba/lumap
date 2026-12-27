@@ -8,6 +8,7 @@
 //! analysis afterwards run on worker threads, so the editor never waits.
 
 pub mod beacon;
+pub mod calib;
 pub mod data;
 pub mod detail;
 pub mod extra_cams;

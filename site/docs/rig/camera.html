@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -225,8 +230,11 @@ webcam on a tripod sees more of the room's shape.</li>
 <li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, find the <strong>Camera</strong> card on the left, under the projectors.</li>
 <li>Choose the camera in the picker. If yours is not in the list, plug it in and press <strong>Refresh</strong>.</li>
 <li>Press <strong>Look through it</strong>.</li>
-<li>Press <strong>Aim it</strong>. The wall turns into an aiming screen: follow its arrow and its words until the camera sees
-everything. <kbd>Esc</kbd> or <strong>Stop aiming</strong> ends it.</li>
+<li>Press <strong>Aim it</strong>. The wall turns into an aiming screen: a steady dot marks each square the camera sees, an empty
+ring marks one it does not, and an arrow with a few words guides the turn until the border lights up and says
+<strong>Got it</strong>. It ends 3 seconds after <strong>Got it</strong>, after 3 minutes, when a show starts, or on <kbd>Esc</kbd> or
+<strong>Stop aiming</strong>. <strong>Aiming tick sound</strong> plays a soft tick each time the answer changes, and a connected
+controller buzzes once on <strong>Got it</strong>.</li>
 <li>If the picture is on its side, press <strong>Rotate left</strong> or <strong>Rotate right</strong>.</li>
 <li>Press <strong>Check now</strong> to see whether the camera sees the projectors' light.</li>
 </ol>
@@ -342,9 +350,12 @@ scan's settings come first.</p>
 <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a> that drives something. While it does, the top bar says &quot;Camera on&quot;, or how many are on, in every workspace and
 over a live show.</p>
 <ol>
-<li>Click it to see what the camera is used for, whether a film is being made, and what may be sent on.</li>
+<li>Click it to see what the camera is used for, whether a film or scan photo is kept, and what may be sent on.</li>
 <li>Press <strong>Turn the camera off</strong> to make everything let go of every camera. A camera's picture on the wall goes black,
-and a film under way ends.</li>
+a film under way ends, every live camera preview (including the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s camera preview and published
+<code>/api/companion/view.png</code>) is cleared immediately, and <strong>The camera is off</strong> is shown with <strong>Turn the camera on
+again</strong>. This choice is saved in your computer's settings, stays off after a restart, and appears on the
+<strong>Before you go live</strong> check.</li>
 <li>Press <strong>Turn the camera on again</strong> when you want them back.</li>
 </ol>
 <p><strong>Show a small dot on the wall while it is on</strong> puts a dot in the corner of every projector, for guests.</p>
@@ -352,14 +363,19 @@ and a film under way ends.</li>
 <summary>How it works</summary>
 <p>A camera that was still starting when you turned it off is closed the moment it answers, and nothing sees its picture,
 even after you turn the cameras on again. While the cameras are off, looking for a Wi-Fi camera tries nothing and says
-that the cameras are turned off, a search under way stops asking the camera anything, and a picture that a search or
-<strong>Re-test stream</strong> showed is taken off the screen.</p>
+that the cameras are turned off, a search under way stops asking the camera anything, and a picture that a search,
+<strong>Re-test stream</strong>, or the companion's preview showed is taken off the screen and removed from memory.</p>
 <p>An <a class="term" data-term="action-camera" href="action-camera.html">action camera</a> keeps sending, because it would not start again, but nothing looks at its picture, and a picture it
 sent before is not kept.</p>
 </details>
 <h2 id="where-the-pictures-go">Where the pictures go <a class="heading-link" href="#where-the-pictures-go" aria-label="Link to: Where the pictures go"><span aria-hidden="true">#</span></a></h2>
 <p>Camera pictures, scans and recordings stay on this computer: scans in <code>&lt;show&gt;.scan/</code>, films in <code>recordings</code> beside the
-show file. Three things can send a picture further, and each is off until you turn it on:</p>
+show file. While a scan runs or has a kept room photo (<code>camera.png</code>), the camera mark says so instead of saying
+&quot;Nothing is recorded&quot;: <strong>&quot;The scan keeps one photo of your room, in this show's folder. Nothing leaves this
+computer.&quot;</strong> From there you can press <strong>Show the photo</strong>, toggle <strong>Do not keep photos</strong> (which stops future scans from
+writing <code>camera.png</code>, though <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a> cannot show your room and edges cannot be found again without it), or press
+<strong>Delete kept photos</strong> with a one-step confirmation. Three things can send a picture further, and each is off until
+you turn it on:</p>
 <ul>
 <li><strong>The Co-Pilot</strong> sends a room photo to Claude only with <strong>Allow sending room photos to Claude</strong> ticked. A step that
 needs a photo asks first, with <strong>Allow photos &amp; approve</strong>.</li>
@@ -376,8 +392,10 @@ companion off, or opening another show takes that picture down at once. See
 <details>
 <summary>How it works</summary>
 <p>With the companion's view on the live camera and the phone remote on, a program that asks the remote for the
-companion's view (<code>/api/companion/view.png</code>) gets the camera's picture up to twice a second, whether or not anyone is
-talking to the companion. Unticking it (or the permission going off any other way), turning the companion off, or
+companion's view (<code>/api/companion/view.png</code>) gets the camera's picture (up to twice a second) only during the 30-second
+window opened when a person asks that program something: by voice, in lumap, or on a paired phone. A program that only
+asks for the picture gets none, and neither a guest's phone nor lumap's own automatic actions open that window. Turning
+the camera off, unticking the permission (or the permission going off any other way), turning the companion off, or
 opening another show takes that picture down at once. The remote then answers with no picture until a new one is
 allowed.</p>
 </details>

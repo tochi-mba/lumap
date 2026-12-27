@@ -521,7 +521,15 @@ fn from_normal_and_up_handles_tilted_wall_and_steep_poses() {
 
     // Steep yaw 45, pitch 25, roll +/-20 degrees.
     for roll_deg in [20.0_f64, -20.0_f64] {
-        let cam = Cam3D::looking([0.0, 0.0, 0.0], [0.0, 0.2, 3.0], 640, 360, 448.0, roll_deg, None);
+        let cam = Cam3D::looking(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.2, 3.0],
+            640,
+            360,
+            448.0,
+            roll_deg,
+            None,
+        );
         let y = 45.0_f64.to_radians();
         let p = 25.0_f64.to_radians();
         let n_world = [y.sin() * p.cos(), -p.sin(), y.cos() * p.cos()];
@@ -546,8 +554,8 @@ fn from_normal_and_up_handles_tilted_wall_and_steep_poses() {
 #[test]
 fn from_normal_and_up_handles_floor_ceiling_and_degenerate_inputs() {
     let floor_fwd = norm3([0.0, 0.5, 1.0]);
-    let floor = FacePlane::from_normal_and_up([0.0, 1.0, 0.0], [0.0, -1.0, 0.0], floor_fwd)
-        .expect("floor");
+    let floor =
+        FacePlane::from_normal_and_up([0.0, 1.0, 0.0], [0.0, -1.0, 0.0], floor_fwd).expect("floor");
     assert_right_handed_basis(floor, floor_fwd);
     assert!(floor.e_level[0] > 0.999 && floor.e_down[2] < -0.999);
 
@@ -563,7 +571,10 @@ fn from_normal_and_up_handles_floor_ceiling_and_degenerate_inputs() {
     assert_right_handed_basis(fallback, [0.0; 3]);
 
     // Degenerate or non-finite inputs are rejected cleanly.
-    assert_eq!(FacePlane::from_normal_and_up([0.0; 3], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]), None);
+    assert_eq!(
+        FacePlane::from_normal_and_up([0.0; 3], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]),
+        None
+    );
     assert_eq!(
         FacePlane::from_normal_and_up([f64::NAN, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]),
         None

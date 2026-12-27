@@ -2,6 +2,8 @@
 //! the surface finder, the wand and snapping.
 
 use super::filters::{blur, canny_from_gradient, magnitude, sobel};
+#[cfg(test)]
+use super::filters::{blur_f32, sobel_f32};
 use crate::image::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 
@@ -113,6 +115,72 @@ impl Prepared {
             w,
             h,
             rgb,
+            gx,
+            gy,
+            mag,
+            edges,
+        }
+    }
+
+    /// Builds a gradient field from linear `f32` luma (`0..=255` scale) without 8-bit rounding,
+    /// zeroing gradients at any pixel where `clipped[i] > 0`.
+    #[cfg(test)]
+    pub(crate) fn from_linear_f32(w: usize, h: usize, luma: &[f32], clipped: &[u16]) -> Self {
+        let n = w.saturating_mul(h);
+        if w == 0 || h == 0 || luma.len() != n {
+            return Self::empty();
+        }
+        let smoothed = blur_f32(luma, w, h, SIGMA);
+        let (mut gx, mut gy) = sobel_f32(&smoothed, w, h);
+        for i in 0..n {
+            if clipped.get(i).copied().unwrap_or(0) > 0 {
+                gx[i] = 0.0;
+                gy[i] = 0.0;
+            }
+        }
+        Self::from_gradients(w, h, gx, gy)
+    }
+
+    /// Builds a gradient field from linear 16-bit RGB triples (`0..=65_535`), scaled onto
+    /// `0..=255` so existing Sobel/Canny thresholds apply directly, zeroing clipped pixels.
+    #[cfg(test)]
+    pub(crate) fn from_rgb16(w: usize, h: usize, rgb16: &[u16], clipped: &[u16]) -> Self {
+        let n = w.saturating_mul(h);
+        if w == 0 || h == 0 || rgb16.len() != n.saturating_mul(3) {
+            return Self::empty();
+        }
+        let scale = 255.0_f32 / 65_535.0_f32;
+        let luma: Vec<f32> = rgb16
+            .chunks_exact(3)
+            .map(|px| {
+                (0.2126 * f32::from(px[0]) + 0.7152 * f32::from(px[1]) + 0.0722 * f32::from(px[2]))
+                    * scale
+            })
+            .collect();
+        Self::from_linear_f32(w, h, &luma, clipped)
+    }
+
+    #[cfg(test)]
+    fn empty() -> Self {
+        Self {
+            w: 0,
+            h: 0,
+            rgb: [Vec::new(), Vec::new(), Vec::new()],
+            gx: Vec::new(),
+            gy: Vec::new(),
+            mag: Vec::new(),
+            edges: Gray::default(),
+        }
+    }
+
+    #[cfg(test)]
+    fn from_gradients(w: usize, h: usize, gx: Vec<f32>, gy: Vec<f32>) -> Self {
+        let mag = magnitude(&gx, &gy);
+        let edges = canny_from_gradient(w, h, &gx, &gy, &mag, CANNY_LOW, CANNY_HIGH);
+        Self {
+            w,
+            h,
+            rgb: [Vec::new(), Vec::new(), Vec::new()],
             gx,
             gy,
             mag,

@@ -211,6 +211,16 @@ by themselves.
   of bloom opens every flower it passes.
 - **Perching fireflies** (`fireflies`) settle on the tops of the ledges and in the corners, the
   darker the wall the better, and come to flash together.
+- **Glass Lagoon** (`glass_lagoon`) fills the lower wall with calm aqua water, drifting caustics and
+  a gently swelling water line while glossy glass bubbles rise from real ledges and pop at the
+  surface. Ledges under water catch a wet highlight; dry ledges above grow short grass with dew.
+  Upper-wall ribbons of cyan and leaf green drift from one soft light at the upper left, fading to
+  black before the border. A big moment sends a shoal of bubbles from every ledge at once. Find it
+  by searching *frutiger aero*, *aero*, *2000s*, *glossy*, *bubbles* or *aqua*. It contains no
+  saturated red, holds brightness under two thirds of full light (half on a pale wall), and limits
+  each block of the wall to at most a quarter of full light per second of real time. It runs with
+  no scan, no camera and no music. Note: on a very dark wall where the camera cannot reliably spot
+  people, the people mask can miss someone standing in front of the beam.
 
 With *Live camera reaction* on, people's shadows part the water, shut the flowers, push waves and
 scatter the fireflies. Snow always watches the camera. A controller's value

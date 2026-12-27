@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -262,7 +267,11 @@ still the same one. Every <a class="term" data-term="room-effect" href="../desig
 controller does it for every lamp, and <em><a class="term" data-term="tesla-arcs" href="../design/room-effects.html#light-and-relief">Tesla arcs</a></em> buzz only the lamp they strike. The
 <a class="term" data-term="light-bridge" href="room-lamp.html#light-bridge">Light Bridge</a> lights all lamps in step.</p>
 <p>Under <em>More</em> a lamp can have its own colour (untick <em>Glow with the room's colour</em>) and brightness.
-Switch off <em>Buzz when an arc strikes it</em> for one that might shake itself off its shelf.</p>
+Switch off <em>Buzz when an arc strikes it</em> for one that might shake itself off its shelf. <a class="term" data-term="cue" href="../perform/cues.html">Cues</a> remember each
+lamp's colour, brightness and whether it follows the room's colour, and fade them along with <a class="term" data-term="go" href="../perform/cues.html">GO</a>; where a
+lamp stands and which controller it is never belong to a cue. A cue saved before a lamp was added leaves it
+alone, a removed lamp is skipped quietly, and a lamp that is switched off takes the cue's value when it
+comes back.</p>
 <p>Deleting a surface leaves a lamp where it stands. Deleting its projector forgets the place, and so
 does deleting the scan it was located with. A controller that has a place and was never made a lamp
 is one you hold: its place is forgotten when the show is opened again. Make it a lamp to keep it.</p>

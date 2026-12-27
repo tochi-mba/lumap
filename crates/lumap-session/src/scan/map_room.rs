@@ -190,7 +190,7 @@ fn shape(kind: SuggestionKind, outline: &[Vec2]) -> Option<(Quad, Vec<Mask>)> {
         return None;
     }
     if let (SuggestionKind::Quad, &[a, b, c, d]) = (kind, outline) {
-        let corners = [a, b, c, d];
+        let corners = crate::outline_surface::normalize_top_edge([a, b, c, d]);
         return Some((Quad { corners }, Vec::new()));
     }
     let (quad, local) = bounding_quad(outline)?;
@@ -270,12 +270,7 @@ fn suggestions_for_scan(scan: &ScanData) -> Cow<'_, [Suggestion]> {
 }
 
 /// What the scan itself says against mapping the place at `index`.
-fn doubt(
-    scan: &ScanData,
-    items: &[Suggestion],
-    from_found: bool,
-    index: usize,
-) -> Option<Doubt> {
+fn doubt(scan: &ScanData, items: &[Suggestion], from_found: bool, index: usize) -> Option<Doubt> {
     if from_found {
         let stretch = scan.stretch.get(index).copied().flatten();
         if stretch.is_some_and(|v| v > lumap_vision::square::SHALLOW) {
@@ -533,7 +528,13 @@ fn drafts(scan: &ScanData, places: &[Place], guard: bool) -> Vec<Draft> {
             Some((polygon_area(&p.outline), (base_name(p, &found.label), s)))
         })
         .collect();
-    drafts.sort_by(|(a, _), (b, _)| b.total_cmp(a));
+    drafts.sort_by(|(a, _), (b, _)| {
+        if (b - a).abs() <= 1e-12 {
+            std::cmp::Ordering::Equal
+        } else {
+            b.total_cmp(a)
+        }
+    });
     drafts.into_iter().map(|(_, draft)| draft).collect()
 }
 

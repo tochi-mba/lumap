@@ -104,6 +104,8 @@ pub(crate) struct TickRequest {
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
     pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    pub gpu_looks: bool,
+    pub look_sizes: HashMap<String, (u32, u32)>,
     pub look_epoch: u64, // of this light and style: no picture drawn before them is shown
 }
 
@@ -122,6 +124,7 @@ pub(crate) struct MirrorState {
 
 pub(crate) struct ContentSnapshot {
     pub frames: HashMap<String, Arc<Frame>>,
+    pub looks: HashMap<String, crate::generator::LookPicture>,
     pub source_ms: HashMap<String, f32>,
     pub opened_kinds: HashMap<String, SourceKind>,
     pub cameras: HashMap<String, String>,
@@ -181,6 +184,7 @@ pub(super) struct WorkerResult {
     src: Box<dyn FrameSource>,
     memo: Option<ambient_post::PostMemo>,
     frame: Option<Arc<Frame>>,
+    look: Option<crate::generator::LookPicture>,
     elapsed_ms: f32,
 }
 
@@ -407,6 +411,7 @@ impl ContentMirror {
         snap: ContentSnapshot,
         core: &mut SourceCore,
         cache: &mut HashMap<String, Arc<Frame>>,
+        looks: &mut HashMap<String, crate::generator::LookPicture>,
     ) {
         if snap.applied_epoch >= self.min_global_epoch {
             for (id, frame) in snap.frames {
@@ -419,8 +424,25 @@ impl ContentMirror {
                 }
                 cache.insert(id, frame);
             }
+            for (id, look) in &snap.looks {
+                if self
+                    .min_source_epoch
+                    .get(id)
+                    .is_some_and(|&req| snap.applied_epoch < req)
+                {
+                    continue;
+                }
+                looks.insert(id.clone(), *look);
+            }
             cache.retain(|id, _| {
                 snap.state.known_ids.contains(id)
+                    || self
+                        .min_source_epoch
+                        .get(id)
+                        .is_some_and(|&req| snap.applied_epoch < req)
+            });
+            looks.retain(|id, _| {
+                snap.looks.contains_key(id)
                     || self
                         .min_source_epoch
                         .get(id)
@@ -435,13 +457,18 @@ impl ContentMirror {
             .retain(|_, req| snap.applied_epoch < *req);
     }
 
-    pub(crate) fn drain(&mut self, core: &mut SourceCore, cache: &mut HashMap<String, Arc<Frame>>) {
+    pub(crate) fn drain(
+        &mut self,
+        core: &mut SourceCore,
+        cache: &mut HashMap<String, Arc<Frame>>,
+        looks: &mut HashMap<String, crate::generator::LookPicture>,
+    ) {
         self.open_errors
             .append(&mut lock_unpoison(&self.shared.errors));
         self.shared.unread_snapshot.store(false, Ordering::Release);
         let snap = lock_unpoison(&self.shared.latest).take();
         if let Some(snap) = snap {
-            self.apply_snapshot(snap, core, cache);
+            self.apply_snapshot(snap, core, cache, looks);
         }
     }
 

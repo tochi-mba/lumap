@@ -504,3 +504,42 @@ fn every_page_fits_the_smallest_window_and_every_control_has_a_name() {
         }
     }
 }
+
+#[test]
+fn recent_show_asks_put_it_on_the_wall_and_respects_no_projector() {
+    use crate::editor::panels::output_pill::{
+        LOOK_AGAIN, NO_PROJECTOR_PLUGGED_IN, OFFER_NOT_NOW, PUT_ON_WALL_TITLE, YES_LIGHT_WALL,
+    };
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let birthday = dir.path().join("Birthday.lumap.toml");
+    demo_project().save(&birthday).unwrap();
+
+    // With a projector connected, clicking a recent show asks before lighting the wall.
+    let mut h = welcome(WINDOW, 1, false);
+    h.state_mut().settings.recent = vec![birthday];
+    settle(&mut h);
+    click(&mut h, "Birthday.lumap.toml");
+    assert!(has(&h, PUT_ON_WALL_TITLE));
+    assert!(has(&h, YES_LIGHT_WALL));
+    assert!(has(&h, OFFER_NOT_NOW));
+    // "Not now" opens without lighting outputs and is remembered for this sitting.
+    click(&mut h, OFFER_NOT_NOW);
+    assert!(h.state().editor.open_outputs.is_empty());
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    click(&mut h, "Birthday.lumap.toml");
+    assert!(!has(&h, PUT_ON_WALL_TITLE));
+
+    // With no external projector, it says so and offers Look again instead of lighting this screen.
+    let gala = dir.path().join("Gala.lumap.toml");
+    demo_project().save(&gala).unwrap();
+    let mut h2 = welcome(WINDOW, 0, false);
+    h2.state_mut().settings.recent = vec![gala];
+    settle(&mut h2);
+    click(&mut h2, "Gala.lumap.toml");
+    assert!(has(&h2, PUT_ON_WALL_TITLE));
+    assert!(has(&h2, NO_PROJECTOR_PLUGGED_IN));
+    assert!(has(&h2, LOOK_AGAIN));
+    assert!(!has(&h2, YES_LIGHT_WALL));
+}

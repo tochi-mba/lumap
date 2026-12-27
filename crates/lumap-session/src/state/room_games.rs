@@ -494,6 +494,64 @@ mod tests {
     }
 
     #[test]
+    fn pass_it_on_passes_between_a_controller_and_a_phone_seat_both_ways() {
+        use super::super::player_seats::PhoneGamePacket;
+        use lumap_core::arcade::Held;
+
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::PassItOn);
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        let t0 = Instant::now();
+        let idle = ArcadeInput::default();
+        let tap = |seq| PhoneGamePacket {
+            launch: true,
+            seq: Some(seq),
+            ..PhoneGamePacket::default()
+        };
+
+        // Controller is connected and starts as holder.
+        e.tick_builtin_game(t0, idle);
+        assert_eq!(e.who_holds(&idle), Held::Pad);
+
+        // Phone seat taps to take it: holder passes from Pad to Phone and stays there while idle.
+        let t1 = t0 + Duration::from_millis(20);
+        assert!(e
+            .apply_phone_seat_input("phone-a", false, tap(1), t1, 1.0)
+            .unwrap());
+        e.tick_builtin_game(t1, idle);
+        assert_eq!(e.who_holds(&idle), Held::Phone);
+        e.tick_builtin_game(t0 + Duration::from_millis(40), idle);
+        assert_eq!(e.who_holds(&idle), Held::Phone);
+
+        // Controller presses to take it back: holder passes from Phone back to Pad.
+        let t2 = t0 + Duration::from_millis(60);
+        e.set_pads(&[device(0, 0x10, 0.0, GamepadButtons::SOUTH)]);
+        e.tick_builtin_game(t2, idle);
+        assert_eq!(e.who_holds(&idle), Held::Pad);
+
+        // A pre-marked merged phone-seat frame (seats 2..=8) switches Pad -> Phone directly.
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        let merged = ArcadeInput {
+            held: Held::Phone,
+            ..idle
+        };
+        assert_eq!(e.who_holds(&merged), Held::Phone);
+
+        // Controller presses again, then phone seat 1 taps to pass back from Pad to Phone.
+        let t3 = t0 + Duration::from_millis(80);
+        e.set_pads(&[device(0, 0x10, 0.0, GamepadButtons::SOUTH)]);
+        e.tick_builtin_game(t3, idle);
+        assert_eq!(e.who_holds(&idle), Held::Pad);
+        let t4 = t0 + Duration::from_millis(100);
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert!(e
+            .apply_phone_seat_input("phone-a", false, tap(2), t4, 2.0)
+            .unwrap());
+        e.tick_builtin_game(t4, idle);
+        assert_eq!(e.who_holds(&idle), Held::Phone);
+    }
+
+    #[test]
     fn five_controllers_have_five_scores_and_an_idle_one_has_none() {
         let mut e = Editor::new(demo_project(), None);
         e.start_room_game(GameKind::LightChase);

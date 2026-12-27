@@ -443,7 +443,13 @@ impl Editor {
     /// controller when there is one.
     pub(super) fn who_holds(&mut self, input: &ArcadeInput) -> Held {
         let game = &self.game;
-        let phone = game.phone_input_until.is_some() || game.phone_launch || game.phone_restart;
+        // Phone seats (`merge_phone_seats_input`) mark `input.held = Held::Phone` before
+        // `who_holds` runs; preserve it so phone-seat players count as the holder instead of
+        // falling through to `Pad` or `Keys`.
+        let phone = game.phone_input_until.is_some()
+            || game.phone_launch
+            || game.phone_restart
+            || input.held == Held::Phone;
         let pads = game.pads.players(self.most_in_game());
         let pressed = |pad: &GamepadState| {
             let pushed = pad.left_x.abs().max(pad.left_y.abs()) > STEERS;

@@ -363,11 +363,20 @@ mod tests {
             lean: (0.0, 0.0),
             border: 0.0,
         };
-        assert_eq!(refused(&bad, (1280.0, 720.0), &WORTH_TABLE), Some(LeftOutReason::NotFlat));
+        assert_eq!(
+            refused(&bad, (1280.0, 720.0), &WORTH_TABLE),
+            Some(LeftOutReason::NotFlat)
+        );
         bad.light.1 = 0.8;
         bad.offer.points[0].x = f64::NAN;
-        assert_eq!(refused(&bad, (1280.0, 720.0), &WORTH_TABLE), Some(LeftOutReason::NotFlat));
+        assert_eq!(
+            refused(&bad, (1280.0, 720.0), &WORTH_TABLE),
+            Some(LeftOutReason::NotFlat)
+        );
         bad.offer.points.clear();
-        assert_eq!(refused(&bad, (1280.0, 720.0), &WORTH_TABLE), Some(LeftOutReason::NotFlat));
+        assert_eq!(
+            refused(&bad, (1280.0, 720.0), &WORTH_TABLE),
+            Some(LeftOutReason::NotFlat)
+        );
     }
 }

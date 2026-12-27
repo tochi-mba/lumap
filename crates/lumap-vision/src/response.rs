@@ -68,8 +68,7 @@ impl CameraResponse {
         edge_pull_px: f64,
     ) -> Self {
         let g = gamma.clamp(0.4, 5.0);
-        let knots: [f64; PIECES + 1] =
-            std::array::from_fn(|i| (i as f64 / PIECES as f64).powf(g));
+        let knots: [f64; PIECES + 1] = std::array::from_fn(|i| (i as f64 / PIECES as f64).powf(g));
         Self::from_knots(knots, source, usable_edges, edge_pull_px)
     }
 
@@ -288,7 +287,12 @@ pub fn swap_test_pull(p: &Gray, q: &Gray, curve: &CameraResponse) -> (f64, usize
     if w < 10 || h < 10 || p.width != q.width || p.height != q.height {
         return (0.0, 0);
     }
-    swap_test_region(&curve.linearize_gray(p), &curve.linearize_gray(q), (w, h), (0, 0, w, h))
+    swap_test_region(
+        &curve.linearize_gray(p),
+        &curve.linearize_gray(q),
+        (w, h),
+        (0, 0, w, h),
+    )
 }
 
 fn swap_test_region(
@@ -420,7 +424,8 @@ pub fn fit_response(
     if usable < MIN_USABLE_EDGES {
         return CameraResponse::fallback(usable, swap_pull);
     }
-    let swap_curve = CameraResponse::from_gamma(best_g, ResponseSource::SwapTest, usable, swap_pull);
+    let swap_curve =
+        CameraResponse::from_gamma(best_g, ResponseSource::SwapTest, usable, swap_pull);
     let raw_f32 = |g: &Gray| -> Vec<f32> { g.data.iter().map(|&v| f32::from(v)).collect() };
     let pf = raw_f32(p);
     let qf = raw_f32(q);
@@ -514,7 +519,9 @@ mod tests {
                 1.0 - s
             }
         };
-        let p = Gray::from_fn(w, h, |x, _| encode(b_lin + (w_lin - b_lin) * ramp(x), gamma));
+        let p = Gray::from_fn(w, h, |x, _| {
+            encode(b_lin + (w_lin - b_lin) * ramp(x), gamma)
+        });
         let q = Gray::from_fn(w, h, |x, _| {
             encode(b_lin + (w_lin - b_lin) * (1.0 - ramp(x)), gamma)
         });
@@ -531,7 +538,11 @@ mod tests {
             let resp = fit_response(&p, &q, &white, &black, (1.0, 1.0, 1.0, 1.0));
             assert_ne!(resp.source, ResponseSource::FallbackGamma);
             assert!(resp.edge_pull_px <= linear_pull + 1e-6);
-            assert!(resp.edge_pull_px < 0.25, "gamma {true_g}: pull {}", resp.edge_pull_px);
+            assert!(
+                resp.edge_pull_px < 0.25,
+                "gamma {true_g}: pull {}",
+                resp.edge_pull_px
+            );
             let mid_got = f64::from(resp.linearize(128));
             let mid_want = (128.0_f64 / 255.0).powf(true_g);
             assert!(

@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -219,9 +224,13 @@ it away. It never shows during a show.</p>
 <li>Your pattern has gone: another one replaced it. Only one is up at a time.</li>
 </ul>
 <div class="callout callout-note" role="note"><p><strong>Note:</strong> the patterns under <strong>Set up</strong> in the <a class="term" data-term="library" href="../design/library.html#light-and-set-up">Library</a> are another
-way to put one up for a moment. They are not saved, and <kbd>Esc</kbd> takes them off. Choosing a pattern here takes a
-Set up pattern off first, and a scan takes one off before it starts.</p>
+way to put one up for a moment. They are not saved, and <kbd>Esc</kbd> or <strong>Take it off</strong> takes them off. Choosing a
+pattern here takes a Set up pattern off first, and a scan takes one off before it starts.</p>
 </div>
+<p>After a scan, <strong>Fine grid from the scan</strong> under <strong>Set up</strong> draws thin lines every 20 projector pixels through
+the scan's own map of a flat wall, with no numbers or names. Lines should look straight on a flat wall; waves
+or steps mean you should scan again. Without a scan (or a flat wall in the scan) the card is held and says
+why, and it is not offered during a live show.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

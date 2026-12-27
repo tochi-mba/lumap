@@ -50,7 +50,9 @@ pub fn studio(
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         if ui
-            .small_button(crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE)
+            .small_button(
+                crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE,
+            )
             .on_hover_text("Step-by-step setup, from picking a friend to developer tools.")
             .clicked()
         {
@@ -64,20 +66,22 @@ pub fn studio(
     });
     if comp_ui.wizard_open {
         let mut open = comp_ui.wizard_open;
-        egui::Window::new(crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE)
-            .id(egui::Id::unique("lumap-companion-wizard-window"))
-            .open(&mut open)
-            .resizable(true)
-            .default_width(520.0)
-            .show(ui.ctx(), |ui| {
-                crate::editor::panels::steps::companion_connect::companion_wizard::show(
-                    ui,
-                    editor,
-                    state,
-                    actions,
-                    &mut comp_ui.wizard,
-                );
-            });
+        egui::Window::new(
+            crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE,
+        )
+        .id(egui::Id::unique("lumap-companion-wizard-window"))
+        .open(&mut open)
+        .resizable(true)
+        .default_width(520.0)
+        .show(ui.ctx(), |ui| {
+            crate::editor::panels::steps::companion_connect::companion_wizard::show(
+                ui,
+                editor,
+                state,
+                actions,
+                &mut comp_ui.wizard,
+            );
+        });
         comp_ui.wizard_open = open;
     }
     ui.separator();
@@ -594,7 +598,9 @@ mod tests {
     fn closing_mic_shows_closing_message_and_wizard_button_opens_window() {
         let _guard = settings_guard();
         let mut h = voice_tab_harness();
-        h.state_mut().editor.companion_settings(|c| c.mic.muted = true);
+        h.state_mut()
+            .editor
+            .companion_settings(|c| c.mic.muted = true);
         h.state_mut().editor.set_ears_mic_closing_for_test(true);
         h.run_steps(3);
         assert!(h
@@ -604,12 +610,16 @@ mod tests {
             .query_by_label("Unmute the microphone, to talk to it now")
             .is_none());
 
-        h.get_by_label(crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE)
-            .click();
+        h.get_by_label(
+            crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE,
+        )
+        .click();
         h.run_steps(3);
         assert!(h.state().canvas.companion.wizard_open);
         assert!(h
-            .query_by_label(crate::editor::panels::steps::companion_connect::companion_wizard::SAY_HELLO_BUTTON)
+            .query_by_label(
+                crate::editor::panels::steps::companion_connect::companion_wizard::SAY_HELLO_BUTTON
+            )
             .is_some());
     }
 }

@@ -201,9 +201,12 @@ impl MipPyramid {
 
 fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear: bool) {
     let m = &draw.mesh;
+    // Shader-backed looks are drawn by the processor here so the oracle covers them at full size.
+    let drawn_look = draw.look.map(|look| look.by_processor());
+    let src_frame = drawn_look.as_ref().unwrap_or(&draw.frame);
     // A picture over the texture limit is drawn as the GPU holds it: halved until it fits.
-    let fitted = fit_source(&draw.frame, MAX_SOURCE_SIDE);
-    let frame = fitted.as_ref().unwrap_or(&draw.frame);
+    let fitted = fit_source(src_frame, MAX_SOURCE_SIDE);
+    let frame = fitted.as_ref().unwrap_or(src_frame);
     let pyramid =
         (frame.width.max(frame.height) > MIPMAP_MIN_SIDE).then(|| MipPyramid::from_frame(frame));
     let (tex_w, tex_h) = (f64::from(frame.width), f64::from(frame.height));
@@ -378,6 +381,7 @@ mod tests {
             id: "s".into(),
             mesh: Arc::new(quad.tessellate(1).unwrap()),
             frame: Arc::new(frame),
+            look: None,
             source_id: "f".into(),
             opacity,
             level: 1.0,

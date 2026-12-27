@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -235,6 +240,9 @@ does not change those.</li>
 </tbody></table></div>
 <p>While the camera cannot tell, a line on the card says when somebody was last seen and why: <em>Last seen 4 min ago.
 The camera's picture has stopped.</em> &quot;Cannot see&quot; is never counted as &quot;nobody is here&quot;.</p>
+<p>A camera with <strong><a class="term" data-term="night-vision" href="../rig/camera.html">Night vision</a></strong> (infrared) can still see movement in a pitch-black room instead of
+falling back to <em>Presence: Cannot see</em>, which also lets the bedside Path light turn on when
+<em>Movement wakes the room at night</em> is on.</p>
 <p>Presence goes by movement, not by people. A television, a swaying curtain or a pet in the camera's view counts as
 somebody, even on the less sensitive setting. Point the camera away from them.</p>
 <p>A hand the camera follows, a controller in use and a touch on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody too.</p>
@@ -280,8 +288,8 @@ unless its time ran out meanwhile.</p>
 <ul>
 <li><strong>The badge says Manual only:</strong> no camera picture. Pick a camera in <strong><a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a></strong>, or see
 <a href="../reference/troubleshooting.html#starting-the-camera-never-ends">&quot;Starting the camera&quot; never ends</a>.</li>
-<li><strong>The badge says Cannot see:</strong> the room is too dark for the camera. Leave a small light on, or raise
-<em>Resting brightness</em>.</li>
+<li><strong>The badge says Cannot see:</strong> the room is too dark for the camera. Leave a small light on, raise
+<em>Resting brightness</em>, or use a camera with <strong><a class="term" data-term="night-vision" href="../rig/camera.html">Night vision</a></strong>.</li>
 <li><strong>The room goes dim while you sit still:</strong> make <em>Rest after quiet</em> longer, or pick <strong>More sensitive</strong>.</li>
 <li><strong>The room does nothing by itself:</strong> look for <em>Manual override active</em>, and press <strong><a class="term" data-term="manual-override" href="#the-manual-override">Resume Auto</a></strong>.</li>
 </ul>

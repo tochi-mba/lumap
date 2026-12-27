@@ -28,6 +28,12 @@ pub const MAX_PHOTO_UPLOAD_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum queued photos kept in memory before the oldest is dropped and removed from disk.
 pub const MAX_INBOX_PHOTOS: usize = 32;
 
+/// Maximum accepted photo uploads per sender within [`UPLOAD_WINDOW_SECS`].
+pub const MAX_UPLOADS_PER_WINDOW: usize = 12;
+
+/// Sliding rate-limit window (seconds) for phone photo uploads.
+pub const UPLOAD_WINDOW_SECS: u64 = 60;
+
 /// Maximum header length for `X-Lumap-Photo-Tag`.
 const MAX_TAG_LEN: usize = 64;
 
@@ -60,6 +66,8 @@ pub enum PhotoPurpose {
     Film,
     /// Generic live camera frame from a phone.
     Camera,
+    /// Photo flicked from a phone onto a wall surface (`media-flick-it-at-the-wall`).
+    Flick,
     /// Unspecified upload purpose.
     #[default]
     General,
@@ -74,6 +82,7 @@ impl PhotoPurpose {
             "scan" => Self::Scan,
             "film" => Self::Film,
             "camera" => Self::Camera,
+            "flick" | "wall_throw" | "throw" => Self::Flick,
             _ => Self::General,
         }
     }
@@ -86,6 +95,7 @@ impl PhotoPurpose {
             Self::Scan => "scan",
             Self::Film => "film",
             Self::Camera => "camera",
+            Self::Flick => "flick",
             Self::General => "general",
         }
     }
@@ -221,6 +231,46 @@ fn json_error(status: u16, message: &str) -> PhotoUploadReply {
 #[must_use]
 pub const fn role_may_upload(role: RemoteRole) -> bool {
     matches!(role, RemoteRole::Full | RemoteRole::Room)
+}
+
+/// Role check for flicking a photo at a wall: `Full` and `Room` always; `Guest` only when the
+/// host enabled `"Guests, with my OK"`. `Show` and `Game` links may never flick photos.
+#[must_use]
+pub const fn role_may_flick(role: RemoteRole, guests_allowed: bool) -> bool {
+    matches!(role, RemoteRole::Full | RemoteRole::Room)
+        || (guests_allowed && matches!(role, RemoteRole::Guest))
+}
+
+/// Whether a photo uploaded by `role` must wait for host approval before appearing on a wall.
+#[must_use]
+pub const fn needs_host_approval(role: RemoteRole) -> bool {
+    matches!(role, RemoteRole::Guest)
+}
+
+/// Bounded sliding-window rate limiter guarding phone photo uploads against floods.
+#[derive(Debug, Default)]
+pub struct PhotoRateLimiter {
+    recent: std::collections::HashMap<String, VecDeque<u64>>,
+}
+
+impl PhotoRateLimiter {
+    /// Returns `true` and records the upload if `sender` is under [`MAX_UPLOADS_PER_WINDOW`]
+    /// within the last [`UPLOAD_WINDOW_SECS`] seconds; prunes expired entries automatically.
+    pub fn allow(&mut self, sender: &str, now_secs: u64) -> bool {
+        let cutoff = now_secs.saturating_sub(UPLOAD_WINDOW_SECS);
+        self.recent.retain(|_, q| {
+            while q.front().is_some_and(|&t| t <= cutoff) {
+                q.pop_front();
+            }
+            !q.is_empty()
+        });
+        let q = self.recent.entry(sender.to_string()).or_default();
+        if q.len() >= MAX_UPLOADS_PER_WINDOW {
+            return false;
+        }
+        q.push_back(now_secs);
+        true
+    }
 }
 
 /// Checks whether the declared `Content-Type` header is acceptable for raw photo uploads.
@@ -700,5 +750,85 @@ mod tests {
         assert_eq!(drained[0].purpose, PhotoPurpose::NextLook);
         assert_eq!(drained[0].bytes, payload.len());
         let _ = std::fs::remove_file(&drained[0].path);
+    }
+
+    #[test]
+    fn flick_purpose_and_guest_approval_policy() {
+        assert_eq!(PhotoPurpose::parse("flick"), PhotoPurpose::Flick);
+        assert_eq!(PhotoPurpose::parse("wall_throw"), PhotoPurpose::Flick);
+        assert_eq!(PhotoPurpose::parse("throw"), PhotoPurpose::Flick);
+        assert_eq!(PhotoPurpose::Flick.slug(), "flick");
+
+        assert!(role_may_flick(RemoteRole::Full, false));
+        assert!(role_may_flick(RemoteRole::Room, false));
+        assert!(!role_may_flick(RemoteRole::Guest, false));
+        assert!(role_may_flick(RemoteRole::Guest, true));
+        assert!(!role_may_flick(RemoteRole::Show, true));
+        assert!(!role_may_flick(RemoteRole::Game, true));
+        assert!(needs_host_approval(RemoteRole::Guest));
+        assert!(!needs_host_approval(RemoteRole::Room));
+        assert!(!needs_host_approval(RemoteRole::Full));
+
+        let dir = tempfile::tempdir().unwrap();
+        let headers = PhotoHeaders {
+            content_type: Some("image/jpeg"),
+            purpose: Some("flick"),
+            filename: Some("shelf.jpg"),
+            ..PhotoHeaders::default()
+        };
+        let mut r = Cursor::new(MIN_JPEG);
+        let (rep, item) = accept_stream_to(
+            RemoteRole::Room,
+            &headers,
+            Some(MIN_JPEG.len()),
+            &mut r,
+            dir.path(),
+        );
+        assert_eq!(rep.status, 200);
+        let photo = item.unwrap();
+        assert_eq!(photo.purpose, PhotoPurpose::Flick);
+        let _ = std::fs::remove_file(&photo.path);
+    }
+
+    #[test]
+    fn inbox_evicts_oldest_and_deletes_temp_file_past_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let inbox = PhotoUploadInbox::default();
+        let mut paths = Vec::new();
+        for i in 0..(MAX_INBOX_PHOTOS + 3) {
+            let path = dir.path().join(format!("p-{i}.jpg"));
+            std::fs::write(&path, MIN_JPEG).unwrap();
+            paths.push(path.clone());
+            inbox.push(UploadedPhoto {
+                id: format!("photo-{i}"),
+                purpose: PhotoPurpose::Flick,
+                tag: None,
+                seq: Some(i as u64),
+                filename: format!("p-{i}.jpg"),
+                format: PhotoFormat::Jpeg,
+                bytes: MIN_JPEG.len(),
+                path,
+                received_secs: i as u64,
+            });
+        }
+        assert_eq!(inbox.len(), MAX_INBOX_PHOTOS);
+        for old in &paths[..3] {
+            assert!(!old.exists(), "evicted temp file must be removed: {old:?}");
+        }
+        let drained = inbox.drain();
+        assert_eq!(drained.len(), MAX_INBOX_PHOTOS);
+        assert_eq!(drained[0].seq, Some(3));
+        assert!(inbox.is_empty());
+    }
+
+    #[test]
+    fn rate_limiter_bounds_bursts_and_recovers_after_window() {
+        let mut lim = PhotoRateLimiter::default();
+        for _ in 0..MAX_UPLOADS_PER_WINDOW {
+            assert!(lim.allow("phone-a", 100));
+        }
+        assert!(!lim.allow("phone-a", 105));
+        assert!(lim.allow("phone-b", 105), "separate sender stays allowed");
+        assert!(lim.allow("phone-a", 100 + UPLOAD_WINDOW_SECS));
     }
 }

@@ -263,12 +263,10 @@ fn try_step_join(
         return None;
     }
     let sign = if med_px >= 0.0 { 1.0 } else { -1.0 };
-    let consistent = diffs_k
-        .iter()
-        .filter(|&&d| d * sign > 0.0)
-        .count();
+    let consistent = diffs_k.iter().filter(|&&d| d * sign > 0.0).count();
     // A real step keeps the same jump sign along most of the border; two planes crossing form a crease.
-    if consistent * 5 < diffs_k.len() * 4 || (steep > 1e-4 && consistent * 20 < diffs_k.len() * 19) {
+    if consistent * 5 < diffs_k.len() * 4 || (steep > 1e-4 && consistent * 20 < diffs_k.len() * 19)
+    {
         return None;
     }
     let [p0, p1] = fallback_endpoints(input)?;
@@ -337,7 +335,8 @@ fn solve_crease_join(
     let fused = fuse_lines(geom_line, sigma_geom, photo_line, sigma_photo);
     let p0 = fused.project(photo.p0);
     let p1 = fused.project(photo.p1);
-    let fused_sigma = 1.0 / (1.0 / (sigma_geom * sigma_geom) + 1.0 / (sigma_photo * sigma_photo)).sqrt();
+    let fused_sigma =
+        1.0 / (1.0 / (sigma_geom * sigma_geom) + 1.0 / (sigma_photo * sigma_photo)).sqrt();
     Some(SharedEdge {
         a_face: input.a_face,
         b_face: input.b_face,
@@ -462,7 +461,9 @@ mod tests {
     #[test]
     fn two_wall_crease_corner_within_half_px() {
         // Planes intersect along x = 100.0.
-        let border: Vec<Vec2> = (0..10).map(|i| Vec2::new(100.1, f64::from(i) * 10.0)).collect();
+        let border: Vec<Vec2> = (0..10)
+            .map(|i| Vec2::new(100.1, f64::from(i) * 10.0))
+            .collect();
         let input = PlaneJoinInput {
             a_face: 0,
             b_face: 1,
@@ -523,7 +524,9 @@ mod tests {
 
     #[test]
     fn step_sets_nearer_is_a_from_jump_sign() {
-        let border: Vec<Vec2> = (0..8).map(|i| Vec2::new(50.0, f64::from(i) * 8.0)).collect();
+        let border: Vec<Vec2> = (0..8)
+            .map(|i| Vec2::new(50.0, f64::from(i) * 8.0))
+            .collect();
         let make = |nearer_sign: f64| PlaneJoinInput {
             a_face: 0,
             b_face: 1,
@@ -549,7 +552,9 @@ mod tests {
 
     #[test]
     fn disagreeing_photo_edge_marks_unknown_and_keeps_photo_line() {
-        let border: Vec<Vec2> = (0..10).map(|i| Vec2::new(100.0, f64::from(i) * 10.0)).collect();
+        let border: Vec<Vec2> = (0..10)
+            .map(|i| Vec2::new(100.0, f64::from(i) * 10.0))
+            .collect();
         let photo = PhotoEdge {
             p0: Vec2::new(112.0, 0.0),
             p1: Vec2::new(112.0, 90.0),

@@ -49,7 +49,14 @@ fn frozen_stream_and_scan_warnings_render_and_do_not_tally_as_blurry() {
                 planes: None,
             };
             let mut scan_again = false;
-            let _ = facts(ui, &about, &mut pointing, &mut hovered, &mut scan_again, &mut menu);
+            let _ = facts(
+                ui,
+                &about,
+                &mut pointing,
+                &mut hovered,
+                &mut scan_again,
+                &mut menu,
+            );
         });
     h.run_steps(2);
     let frozen_label = format!("[X] {FROZEN_TROUBLE_TEXT}");
@@ -421,7 +428,14 @@ fn planes_headline_shows_flat_faces_and_fallback_triggers_scan_again() {
             let mut hovered = None;
             let mut scan_again = false;
             let mut menu = |_ui: &mut egui::Ui| {};
-            let _ = facts(ui, &about, &mut pointing, &mut hovered, &mut scan_again, &mut menu);
+            let _ = facts(
+                ui,
+                &about,
+                &mut pointing,
+                &mut hovered,
+                &mut scan_again,
+                &mut menu,
+            );
         });
     h_good.run_steps(2);
     assert!(h_good
@@ -453,7 +467,14 @@ fn planes_headline_shows_flat_faces_and_fallback_triggers_scan_again() {
                 let mut pointing = spots::Pointing::default();
                 let mut hovered = None;
                 let mut menu = |_ui: &mut egui::Ui| {};
-                let _ = facts(ui, &about, &mut pointing, &mut hovered, scan_again, &mut menu);
+                let _ = facts(
+                    ui,
+                    &about,
+                    &mut pointing,
+                    &mut hovered,
+                    scan_again,
+                    &mut menu,
+                );
             },
             false,
         );
@@ -496,6 +517,12 @@ fn drift_realign_triggers_two_photo_put_back_not_scan() {
     h.run_steps(2);
     h.get_by_label("Re-align").click();
     h.run_steps(2);
-    assert!(h.state().1.realign, "Re-align must request two-photo put-back");
-    assert!(h.state().1.scan.is_none(), "Re-align must not start a full scan");
+    assert!(
+        h.state().1.realign,
+        "Re-align must request two-photo put-back"
+    );
+    assert!(
+        h.state().1.scan.is_none(),
+        "Re-align must not start a full scan"
+    );
 }

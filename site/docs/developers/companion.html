@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -415,7 +420,9 @@ a wake-word utterance from an ear helper (<code>LUMAP_STT_CMD</code> or <code>lu
 camera window only when the current helper sent an <code>open</code> event with a finite <code>at_s</code>, the <code>final</code>
 event carries a finite <code>start_s</code>, and the mapped span lies within <code>[opened_at, now]</code>. Anything
 else is treated as untimed and cannot open the camera view. The push-to-talk button still works as
-before. A program's alert (<code>mood: &quot;alert&quot;</code>) never opens the 6-second microphone follow-up window.</p>
+before. A program's alert (<code>mood: &quot;alert&quot;</code>) never opens the 6-second microphone follow-up window.
+Point <code>LUMAP_STT_CMD</code> directly to the recogniser binary rather than a wrapper shell or <code>.cmd</code>
+script so muting stops it cleanly.</p>
 <p><strong>Undo tonight.</strong> Each companion change, from a Claude run or an offline phrase, is kept in
 <code>bus.tonight</code> with its evening (<code>lumap_core::undo::evening_key</code>, which rolls over at 06:00 local
 time), the time, who asked and a sentence. <code>Editor::undo_what_companion_did_tonight</code> reverses the

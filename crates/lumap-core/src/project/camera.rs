@@ -283,11 +283,13 @@ pub enum RoomEffect {
     // Festive
     /// The room dresses itself for Christmas in light.
     ChristmasRoom,
+    /// Clear aqua water, rising glass bubbles and sky ribbons that meet your shelves.
+    GlassLagoon,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -317,6 +319,8 @@ impl RoomEffect {
         Self::Thunderstorm,
         // Festive
         Self::ChristmasRoom,
+        // Water and glass
+        Self::GlassLagoon,
         // The room itself
         Self::RoomApart,
     ];
@@ -353,6 +357,8 @@ impl RoomEffect {
             Self::Thunderstorm => "Thunderstorm",
             // Festive
             Self::ChristmasRoom => "Christmas room",
+            // Water and glass
+            Self::GlassLagoon => "Glass Lagoon",
             // The room itself
             Self::RoomApart => "The room comes apart",
         }
@@ -392,6 +398,8 @@ impl RoomEffect {
             Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
             // Festive
             Self::ChristmasRoom => [1.0, 0.94, 0.86, 1.0],
+            // Water and glass
+            Self::GlassLagoon => [0.22, 0.78, 0.92, 1.0],
             // The room itself
             Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
         }
@@ -429,6 +437,10 @@ impl RoomEffect {
             Self::Thunderstorm => "Lightning throws hard shadows off everything in the room.",
             // Festive
             Self::ChristmasRoom => "Lights, garlands, snow and a tree dress your own shelves.",
+            // Water and glass
+            Self::GlassLagoon => {
+                "Clear aqua water, rising glossy bubbles and calm sky ribbons in a frutiger aero style."
+            }
             // The room itself
             Self::RoomApart => {
                 "Your room, drawn in points of light on top of itself, flies apart and lands again."
@@ -476,6 +488,7 @@ impl RoomEffect {
             | Self::AcousticRipples
             | Self::Fireflies
             | Self::ChristmasRoom
+            | Self::GlassLagoon
             | Self::RoomApart => true,
             // The room wonders: a hand melts frost, someone near sends the eyes down.
             Self::Frost | Self::Peekaboo => true,
@@ -520,6 +533,7 @@ impl RoomEffect {
             | Self::Fireflies
             | Self::Snow
             | Self::ChristmasRoom
+            | Self::GlassLagoon
             | Self::RoomApart => true,
             // The room wonders: a beat or a bar starts each one's moment.
             Self::Tide
@@ -559,6 +573,7 @@ impl RoomEffect {
             | Self::Fireflies
             | Self::Snow
             | Self::ChristmasRoom
+            | Self::GlassLagoon
             | Self::RoomApart => true,
             // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
             // measured point, a laser each, what the lanterns lean to, a light behind the
@@ -580,7 +595,7 @@ impl RoomEffect {
     /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
     /// depth step) and never on its clutter.
     #[must_use]
-    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
+    #[allow(clippy::match_same_arms, clippy::too_many_lines)] // In families, as the library lists them.
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
             Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
@@ -670,6 +685,13 @@ impl RoomEffect {
                 ScanLayer::Features,
                 ScanLayer::Unreached,
                 ScanLayer::Clutter,
+            ],
+            // Water and glass
+            Self::GlassLagoon => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Clutter,
+                ScanLayer::Albedo,
             ],
             // The room itself
             Self::RoomApart => &[

@@ -54,7 +54,9 @@ pub fn median(frames: &[Arc<Frame>]) -> Option<lumap_vision::Rgba> {
 /// [`lumap_vision::graycode::encode_frame_noise`]. Byte-identical repeated frames (from a codec
 /// stall) are counted once so three equal frames never claim zero noise; the noise floor is
 /// always at least `0.5` levels.
-pub fn median_with_noise(frames: &[Arc<Frame>]) -> Option<(lumap_vision::Rgba, lumap_vision::Gray)> {
+pub fn median_with_noise(
+    frames: &[Arc<Frame>],
+) -> Option<(lumap_vision::Rgba, lumap_vision::Gray)> {
     let first = frames.first()?;
     let (w, h) = (first.width, first.height);
     if frames.iter().any(|f| f.width != w || f.height != h) {

@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [looks.md, widgets.md, media.md]
+updated: 2026-12-27
+related: [looks.md, widgets.md, wall-apps.md, media.md]
 ---
 # The content library
 
@@ -16,6 +16,10 @@ The *All* view opens on the best dozen looks; *Show every look* unfolds the rest
 takes a name, or what the evening is for: *party*, *calm*, *christmas*, *kids*
 ([Find a look for an occasion](looks.md#find-a-look-for-an-occasion)).
 
+Things you use on the wall with your hands, a controller or your phone (the three ways to paint
+and *Borrow a Colour*) live under their own **Wall apps** pill right after *Room FX*
+([Wall apps](wall-apps.md)).
+
 ## Light and Set up
 
 Solid light tiles and alignment patterns live in two clear sections, with a `one surface` or
@@ -28,8 +32,8 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   Press a tile to put it on the selected surface and press it again to take it off; a light keeps
   its settings ([A light's settings](#a-lights-settings)). **Last
   Light** is a sunset to fall asleep by, which stays dark until morning or until the time you ask
-  ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)), and **Borrow a
-  Colour** takes the colour of a thing you hold up to the wall (see below).
+  ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)). *Borrow a
+  Colour* now sits on the [Wall apps](wall-apps.md) shelf (see below for how it works).
   **Hidden Strip Lights** spills a soft glow out from behind one mapped shelf or picture while
   the object itself stays dark ([Room effects](room-effects.md#hidden-strip-lights)).
   The look *Window light* (in *Looks*, *Facade*, and in *Light*) lays light from a window that is not there

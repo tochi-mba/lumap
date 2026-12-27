@@ -2,6 +2,18 @@
   "about": "The tree of the website's docs. `cargo xtask docs` makes site/docs.html, site/docs/ and site/sitemap.xml from this file and the Markdown it names. See CONTRIBUTING.md, \"The docs\".",
   "sections": [
     {
+      "title": "Make",
+      "description": "Build your own looks, room effects and safety-checked wall apps.",
+      "anchor": "make",
+      "pages": [
+        {
+          "file": "make/safety.md",
+          "title": "Keeping made things safe",
+          "description": "How lumap caps flashes, large bright areas and slow frame rates on anything you make or import."
+        }
+      ]
+    },
+    {
       "title": "Get started",
       "description": "What lumap is, how to get it, and what is where on the screen.",
       "anchor": "quickstart",
@@ -192,6 +204,11 @@
           "description": "Find something to show and put it on a surface."
         },
         {
+          "file": "design/wall-apps.md",
+          "title": "Wall apps",
+          "description": "Things you use on the wall with your hands, a controller or your phone."
+        },
+        {
           "file": "design/media.md",
           "title": "Images, video and other content",
           "description": "Add your own files, and know every kind of content lumap has."
@@ -230,6 +247,11 @@
           "file": "design/style-packs.md",
           "title": "Style packs",
           "description": "Change the colours of every clock and panel at once."
+        },
+        {
+          "file": "design/story-packs.md",
+          "title": "Story packs",
+          "description": "Fit a multi-layer film or show onto any room using surface roles."
         },
         {
           "file": "design/creatures-and-illusions.md",

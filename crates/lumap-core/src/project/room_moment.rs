@@ -40,6 +40,9 @@ impl RoomEffect {
             Self::Thunderstorm => Some("Lightning strikes and every real thing throws a shadow."),
             Self::ChristmasRoom => Some("The room goes dark, the star catches, and it snows gold."),
             Self::RoomApart => None,
+            Self::GlassLagoon => {
+                Some("A shoal of glass bubbles rises from every ledge and the sky ribbons glow.")
+            }
         }
     }
 }

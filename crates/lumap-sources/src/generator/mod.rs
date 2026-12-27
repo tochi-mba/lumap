@@ -18,6 +18,7 @@ mod scenes;
 mod scenes_odyssey;
 mod scratch;
 mod seasonal;
+pub mod sing_door;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod wall_tests;
@@ -536,6 +537,10 @@ impl GeneratorSource {
     /// softened pulse. Returns `None` when a dial or the hour is set.
     #[must_use]
     pub fn look_picture(&mut self, t: f64, width: u32, height: u32) -> Option<LookPicture> {
+        self.build_look_picture(t, width, height)
+    }
+
+    fn build_look_picture(&mut self, t: f64, width: u32, height: u32) -> Option<LookPicture> {
         if self.dial.is_some() || (self.hour.is_some() && self.kind.knows_the_hour()) {
             return None;
         }
@@ -552,6 +557,9 @@ impl GeneratorSource {
 }
 
 impl FrameSource for GeneratorSource {
+    fn look_picture(&mut self, t: f64, width: u32, height: u32) -> Option<LookPicture> {
+        self.build_look_picture(t, width, height)
+    }
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         if self.speed == 0.0 && self.last_t.is_some() && self.frame.is_some() {
             return self.frame.clone();

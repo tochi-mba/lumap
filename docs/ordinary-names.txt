@@ -2495,7 +2495,6 @@ Too dark
 A lab check is already running
 A late camera frame
 Add a song
-Aurora Portal
 Beat flashes: Off
 Beat flashes: On
 Before
@@ -2507,13 +2506,11 @@ Checking projector position through the camera...
 Choose master video or image...
 Choose or paste destination folder
 Choose render folder...
-Chrome Disco Hall
 Close film kit dialog
 Close import film dialog
 Continue last night
 Copy
 Creator film or markers
-Crystal Prism Orb
 Custom seconds...
 Delete this moment (Ctrl+Z undoes)
 Dismiss notice
@@ -2521,7 +2518,6 @@ Does it
 Download offline voice models (~240 MB)
 Duplicate this moment
 Edit Dome over Your Mug
-Equalizer Towers
 Export Film & Story Kit...
 Export folder
 Film path
@@ -2534,7 +2530,6 @@ Import onto surfaces
 Included VJ loops
 Keep the old places
 Keep the old scan
-Laser Grid Horizon
 Listen through microphone
 Locate show...
 Noted
@@ -2543,7 +2538,6 @@ Moonshine Tiny English
 Move bar start one beat earlier
 Move bar start one beat later
 Mute microphone
-Neon Viper Portal
 No clear beat: scenes change by loudness
 No extra views yet
 No, leave it where it is
@@ -2588,7 +2582,6 @@ Until Evening
 Until I say
 Until next song part
 Use new places
-Vinyl Hypnosis
 Voice
 Voice input (offline)
 Wait for my click
@@ -2922,3 +2915,40 @@ Sonnet 5.6
 Too slanted
 Too small to light
 Updating the list...
+Also keeps 1 lamp
+Also keeps N lamps
+Choose another camera
+Collapsed scan decode
+Dimming on people: camera lost
+Do not keep photos
+Draw a surface myself
+Fine grid from the scan
+Frozen camera stream
+Letting the camera settle
+Mostly the edge of the projector's light
+Take the dome off
+The camera is off
+Use the last good one
+Use the last good room scene
+Windows did not join
+Pick a date
+Show this one here too
+Celebrate at the end
+Start the next one by itself
+Wall apps
+Needs a camera
+Call it
+Feed
+Glass Lagoon
+Lazy
+Lazy to lively
+Lively
+Put the pet on a surface first
+Quiet to noisy
+Shy to bold
+Story Pack
+Stroke
+Sweet to cheeky
+Throw a ball
+Tomorrow
+Yes, light the wall

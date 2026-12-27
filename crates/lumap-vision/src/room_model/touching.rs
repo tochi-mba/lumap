@@ -26,18 +26,37 @@ pub(super) fn beside<'a>(
     others: impl Iterator<Item = &'a CandidateFace>,
 ) -> Option<CandidateFace> {
     let whole = polygon_area(&face.outline);
+    if !whole.is_finite() || whole <= 1.0 {
+        return None;
+    }
+    let mut checked: Vec<&'a [Vec2]> = Vec::new();
     for other in others {
+        let other_area = polygon_area(&other.outline);
         let shared = polygon_intersection_area(&face.outline, &other.outline);
-        if shared <= OVERLAP_PX2 {
+        if !shared.is_finite() || !other_area.is_finite() || other_area <= 1.0 {
             continue;
         }
-        let smaller = polygon_area(&face.outline).min(polygon_area(&other.outline));
-        if shared > TOUCHING * smaller {
+        if shared <= OVERLAP_PX2 {
+            checked.push(&other.outline);
+            continue;
+        }
+        let smaller = polygon_area(&face.outline).min(other_area);
+        if !smaller.is_finite() || smaller <= 1.0 || shared > TOUCHING * smaller {
             return None;
         }
         face = moved_off(face, &other.outline)?;
+        checked.push(&other.outline);
     }
-    (polygon_area(&face.outline) >= LEFT * whole).then_some(face)
+    let left = polygon_area(&face.outline);
+    if !left.is_finite() || left < LEFT * whole {
+        return None;
+    }
+    // Confirm no residual overlap remains against any previously checked neighbour on noisy scans.
+    let clean = checked.into_iter().all(|other| {
+        let shared = polygon_intersection_area(&face.outline, other);
+        shared.is_finite() && shared <= OVERLAP_PX2
+    });
+    clean.then_some(face)
 }
 
 /// `face` with as few and as small moves of its sides as take it off `other`.
@@ -90,8 +109,12 @@ fn side_moved_to(face: &CandidateFace, side: usize, at: Vec2) -> Option<Candidat
     let outline = &face.outline;
     let n = outline.len();
     let (from, along) = (outline[side], outline[(side + 1) % n] - outline[side]);
+    let along_len = along.length();
     let turning: f64 = (0..n).map(|i| outline[i].cross(outline[(i + 1) % n])).sum();
-    let inward = Vec2::new(-along.y, along.x).scale(turning.signum() / along.length().max(1e-9));
+    if !along_len.is_finite() || along_len < 1e-6 || !turning.is_finite() || turning.abs() < 1e-9 {
+        return None;
+    }
+    let inward = Vec2::new(-along.y, along.x).scale(turning.signum() / along_len);
     let depth = (at - from).dot(inward);
     if depth <= 1e-9 {
         return None;

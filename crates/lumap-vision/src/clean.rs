@@ -130,8 +130,7 @@ impl CleanPhotoBuilder {
         }
         let inv_p = (1.0 / gain_p) as f32;
         let inv_q = (1.0 / gain_q) as f32;
-        let (sum_rgb, diff_rgb, luma) =
-            self.linearize_pair(p, q, inv_p, inv_q, response, w, h, n);
+        let (sum_rgb, diff_rgb, luma) = self.linearize_pair(p, q, inv_p, inv_q, response, w, h, n);
         let (dx, dy, kept, used_field) = self.align_decision(&luma, field);
         let entry = PairShift {
             pair_index,
@@ -221,8 +220,9 @@ impl CleanPhotoBuilder {
                     0.0
                 };
                 clean_rgb16[i * 3 + c] = (val * 65_535.0).round().clamp(0.0, 65_535.0) as u16;
-                direct_rgb16[i * 3 + c] =
-                    (self.direct_max[i][c] * 65_535.0).round().clamp(0.0, 65_535.0) as u16;
+                direct_rgb16[i * 3 + c] = (self.direct_max[i][c] * 65_535.0)
+                    .round()
+                    .clamp(0.0, 65_535.0) as u16;
             }
         }
         CleanResult {
@@ -392,8 +392,18 @@ mod tests {
         let (w, h) = (32u32, 24u32);
         let resp = CameraResponse::linear();
         let mut builder = CleanPhotoBuilder::new(w, h);
-        let p = rgba_solid(w, h, |x, _| if x < 16 { [200, 200, 200] } else { [40, 40, 40] });
-        let q = rgba_solid(w, h, |x, _| if x < 16 { [40, 40, 40] } else { [40, 40, 40] });
+        let p = rgba_solid(w, h, |x, _| {
+            if x < 16 {
+                [200, 200, 200]
+            } else {
+                [40, 40, 40]
+            }
+        });
+        let q = rgba_solid(
+            w,
+            h,
+            |x, _| if x < 16 { [40, 40, 40] } else { [40, 40, 40] },
+        );
         builder.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
         let res = builder.finish();
         let lit = res.direct_rgb16[(10 * w as usize + 6) * 3];
@@ -424,7 +434,11 @@ mod tests {
             })
         };
         let ref_img = pattern(0);
-        assert!(builder.push_pair(&ref_img, &ref_img, 1.0, 1.0, 32, &resp, None).kept);
+        assert!(
+            builder
+                .push_pair(&ref_img, &ref_img, 1.0, 1.0, 32, &resp, None)
+                .kept
+        );
         let far = pattern(8);
         let dropped = builder.push_pair(&far, &far, 1.0, 1.0, 32, &resp, None);
         assert!(!dropped.kept);

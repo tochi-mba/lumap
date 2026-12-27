@@ -1,14 +1,24 @@
 //! Persistent unified room model (`room.toml`) shared across scan stages (`one-model-of-the-room`).
 
+pub mod already_mapped;
 pub mod build;
 mod build_edges;
+pub mod choose;
+pub mod creases;
 pub mod cuts;
+pub mod lines;
 pub mod model;
 mod round;
+pub mod rules;
+pub mod solve;
 mod touching;
 pub mod validate;
+pub mod wall_clean;
+pub mod worth_having;
 
-pub use build::{build_model, from_scan_inputs, from_scan_inputs_with_planes, CandidateFace, EdgeHint};
+pub use build::{
+    build_model, from_scan_inputs, from_scan_inputs_with_planes, CandidateFace, EdgeHint,
+};
 pub use model::{
     EditKind, FaceCurve, LineKind, PlanePose, RoomCorner, RoomEdit, RoomFace, RoomLine, RoomModel,
     RoomPlane, RoomRule, INFERRED_FOURTH_SIDE, REBUILT_NOTICE, ROOM_MODEL_VERSION,

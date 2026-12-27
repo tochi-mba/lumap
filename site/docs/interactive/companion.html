@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -193,6 +198,7 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#meet-your-companion-guided-setup">Meet your companion (guided setup)</a></li>
           <li class="level-2"><a href="#set-it-up">Set it up</a></li>
           <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
           <li class="level-3"><a href="#room-attention-mood--quiet-restraint">Room attention, mood &amp; quiet restraint</a></li>
@@ -215,6 +221,26 @@ dead-zone avoidance, show-pause &amp; inactivity sleep options, adaptive bubble 
 walls, incremental event polling (<code>/api/companion/events</code>), granular simulated-wall vs. clean vs.
 masked AI vision feeds (<em>Leave out blurry/shadowed/unmapped zones</em>, per-surface allow/block
 policies, camera privacy guard, and live <em>Preview what your AI sees</em>) (see <a href="../developers/companion.html">the Companion guide</a>).</p>
+<h2 id="meet-your-companion-guided-setup">Meet your companion (guided setup) <a class="heading-link" href="#meet-your-companion-guided-setup" aria-label="Link to: Meet your companion (guided setup)"><span aria-hidden="true">#</span></a></h2>
+<p>Open <strong>Meet your companion</strong> (under <strong>More</strong> &gt; <strong>Connect AI (MCP &amp; SDK)</strong> &gt; <strong>Developers</strong>) for an
+optional six-step setup you can re-enter anytime to redo any step:</p>
+<ol>
+<li><strong>Pick a friend:</strong> Choose a character tile (face, name, and sample line) and press <strong>Say hello</strong>
+to put it on the wall with no key at all. It works offline right away and says honestly: <em>&quot;I can
+chat properly once I have a brain.&quot;</em></li>
+<li><strong>What may it do:</strong> Plain switches (<em>Talk to me</em>, <em>Look through the camera</em>, <em>Change the room's
+light</em>, <em>Make things</em>, <em>Speak to guests</em>), every one starting off until you turn it on, with a
+note beside each saying what leaves this computer.</li>
+<li><strong>How it behaves:</strong> Chattiness, quiet hours, evening bedtime schedule, and the name it answers to.</li>
+<li><strong>Its brain:</strong> Optional built-in <a class="term" data-term="api-key" href="co-pilot.html">Claude key</a>, a model on this computer, or your own assistant.</li>
+<li><strong>Its looks:</strong> <a class="term" data-term="keep" href="../perform/party.html">Keep</a> the drawn face, upload your own picture, or pick a sprite sheet or separate
+layers.</li>
+<li><strong>For developers:</strong> The local <a class="term" data-term="api" href="co-pilot.html">API</a> and MCP server switch, access profiles, endpoint copy buttons,
+and the generated SDK kit. Technical terms (<code>API</code>, <code>MCP</code>, <code>endpoint</code>, <code>profile</code>) appear only on
+this last step.</li>
+</ol>
+<p>Press <strong>Turn companion off</strong> from the wizard anytime to turn it off in one press. Turning it off
+saves <code>enabled = false</code> with the show.</p>
 <h2 id="set-it-up">Set it up <a class="heading-link" href="#set-it-up" aria-label="Link to: Set it up"><span aria-hidden="true">#</span></a></h2>
 <ol>
 <li>In the Interactive <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, open <em>AI Companion</em> and tick <em>Enable AI Companion</em>.</li>

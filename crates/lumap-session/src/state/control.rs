@@ -859,12 +859,17 @@ impl Editor {
             Some(r) => r.drain(),
             None => return 0,
         };
+        let photos = match &self.remote {
+            Some(r) => r.drain_photos(),
+            None => Vec::new(),
+        };
         let mut n = 0;
         for c in commands {
             if matches!(self.run_remote_command(c, now), Ok(true)) {
                 n += 1;
             }
         }
+        n += self.ingest_flick_photos(photos);
         self.empty_seats_after_partys_over(); // A Party's over from the owner's phone, too.
         let should_publish = n > 0
             || self.remote_dirty
@@ -884,5 +889,103 @@ impl Editor {
             }
         }
         n
+    }
+
+    /// Routes `PhotoPurpose::Flick` uploads from `drain_photos()` through `apply_cast_route_action`.
+    /// Guest-tagged flicks never land automatically on the wall.
+    fn ingest_flick_photos(
+        &mut self,
+        photos: Vec<lumap_control::web::photo_upload::UploadedPhoto>,
+    ) -> usize {
+        use lumap_control::web::cast::{cast_upload_dir, CastRouteAction};
+        use lumap_control::web::photo_upload::PhotoPurpose;
+        use lumap_core::cast_rules::CastKind;
+
+        let mut applied = 0;
+        for photo in photos {
+            if photo.purpose != PhotoPurpose::Flick {
+                continue;
+            }
+            let guest = photo.tag.as_deref().is_some_and(|t| {
+                t == "guest" || t.starts_with("guest-") || t.starts_with("guest_")
+            });
+            if guest {
+                let _ = std::fs::remove_file(&photo.path);
+                self.status = "A guest sent a photo. Show it?".into();
+                self.remote_dirty = true;
+                continue;
+            }
+            let surface_id = photo
+                .tag
+                .as_deref()
+                .filter(|t| self.project.surface(t).is_some())
+                .map(str::to_string)
+                .or_else(|| self.project.surfaces.first().map(|s| s.id.clone()));
+            let Some(surface_id) = surface_id else {
+                let _ = std::fs::remove_file(&photo.path);
+                continue;
+            };
+            let dir = cast_upload_dir();
+            let name = format!("{}-{}", photo.id, photo.filename);
+            let dest = dir.join(&name);
+            let copied =
+                std::fs::create_dir_all(&dir).is_ok() && std::fs::copy(&photo.path, &dest).is_ok();
+            let _ = std::fs::remove_file(&photo.path);
+            if !copied {
+                continue;
+            }
+            let action = CastRouteAction::CastItem {
+                cast_id: Some(photo.id),
+                kind: CastKind::Image,
+                surface_id,
+                payload: name,
+                title: Some(photo.filename),
+                policy_override: None,
+                via_flick: true,
+            };
+            if matches!(self.apply_cast_route_action(action), Ok(true)) {
+                applied += 1;
+            } else {
+                let _ = std::fs::remove_file(&dest);
+            }
+        }
+        applied
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod flick_photo_tests {
+    use super::Editor;
+    use lumap_control::web::photo_upload::{PhotoFormat, PhotoPurpose, UploadedPhoto};
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn guest_flick_never_lands_and_owner_flick_targets_surface() {
+        const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let dir = tempfile::tempdir().unwrap();
+        let mut ed = Editor::new(demo_project(), None);
+        let wall = ed.project.surfaces[0].id.clone();
+        let make = |name: &str, tag: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, PNG).unwrap();
+            UploadedPhoto {
+                id: format!("p-{name}"),
+                purpose: PhotoPurpose::Flick,
+                tag: Some(tag.into()),
+                seq: Some(1),
+                filename: name.into(),
+                format: PhotoFormat::Png,
+                bytes: PNG.len(),
+                path,
+                received_secs: 1,
+            }
+        };
+        let (guest, owner) = (make("g.png", "guest-phone"), make("o.png", &wall));
+        let (gp, op) = (guest.path.clone(), owner.path.clone());
+        assert_eq!(ed.ingest_flick_photos(vec![guest]), 0);
+        assert!(ed.status.contains("A guest sent a photo."));
+        assert_eq!(ed.ingest_flick_photos(vec![owner]), 1);
+        assert!(!gp.exists() && !op.exists());
     }
 }

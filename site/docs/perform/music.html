@@ -55,6 +55,9 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
@@ -94,6 +97,7 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
@@ -102,6 +106,7 @@
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -224,7 +229,8 @@
 </ol>
 <p>You should see the song as a picture on the <strong><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></strong> card once lumap has listened to it.
 lumap starts to listen when you add a song. &quot;Listening: 3 of 20&quot; says how far it is. You need not wait: a
-song plays meanwhile. While a show is on, lumap listens to nothing new.</p>
+song plays meanwhile, though reordering and removing songs wait until listening finishes (<em>Wait until lumap
+has listened to the songs</em>). While a show is on, lumap listens to nothing new.</p>
 <p>In <a href="self-running-list.html">a list that runs itself</a>, a <a class="term" data-term="go" href="cues.html">GO</a> on any cue moves the music to that cue's place, so
 the two stay together. You can change the songs while the show plays: it goes on from the same moment.</p>
 <h2 id="fix-the-tempo">Fix the tempo <a class="heading-link" href="#fix-the-tempo" aria-label="Link to: Fix the tempo"><span aria-hidden="true">#</span></a></h2>
@@ -284,6 +290,7 @@ for eight seconds at most. Then the show goes on without the one that failed, an
 <strong>Try to listen once more</strong>. Until then the song still plays if it can.</li>
 <li><strong>There is no sound.</strong> See <a href="../reference/troubleshooting.html#no-sound">No sound</a>.</li>
 <li><strong>The song has no clear beat.</strong> The card says <em>No clear beat: scenes change by loudness</em>, and the show changes where the music swells or falls.</li>
+<li><strong>A surface moved after making the show.</strong> The <strong><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></strong> card (or <strong>Show maker</strong> without songs) marks it <em>Out of date</em> and says <em>The show was made before you moved <code>&lt;surface&gt;</code>. Make it again to follow it.</em> with <strong>Make it again</strong>.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>

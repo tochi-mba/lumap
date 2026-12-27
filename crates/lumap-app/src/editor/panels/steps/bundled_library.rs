@@ -6,6 +6,7 @@
 
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
+use lumap_core::library::{self, Item, Kind};
 use lumap_session::state::dropped::{Place, Several};
 use std::path::{Path, PathBuf};
 
@@ -21,49 +22,6 @@ pub struct BundledLoop {
     /// Full path on disk.
     pub path: PathBuf,
 }
-
-const CURATED: &[(&str, &str, &str)] = &[
-    (
-        "blender_aurora_portal.mp4",
-        "Aurora Portal",
-        "Sculpted Fresnel trefoil torus with orbiting cyan, magenta, and violet neon rings.",
-    ),
-    (
-        "blender_kintsugi_sunburst.mp4",
-        "Kintsugi Sunburst",
-        "Obsidian plates breathing open with molten-gold seams over a solar core.",
-    ),
-    (
-        "blender_neon_viper_portal.mp4",
-        "Neon Viper Portal",
-        "Emerald and lime helical tunnel lined with dark Fresnel-lit spheres.",
-    ),
-    (
-        "blender_chrome_disco_hall.mp4",
-        "Chrome Disco Hall",
-        "Faceted mirrorball sphere catching gold, rose, and cyan beams over black.",
-    ),
-    (
-        "blender_equalizer_towers.mp4",
-        "Equalizer Towers",
-        "Beveled dark-metallic monolith columns with cyan and coral emissive crowns.",
-    ),
-    (
-        "blender_vinyl_hypnosis.mp4",
-        "Vinyl Hypnosis",
-        "Tilted 3D beveled turntable platter with pulsing gold and cyan groove rings.",
-    ),
-    (
-        "blender_crystal_prism_orb.mp4",
-        "Crystal Prism Orb",
-        "Spinning faceted crystal orb inside a wireframe cage and crimson gimbal ring.",
-    ),
-    (
-        "blender_laser_grid_horizon.mp4",
-        "Laser Grid Horizon",
-        "Forward-scrolling synthwave laser floor grid under smooth neon arches.",
-    ),
-];
 
 /// Resolves the `assets/library/` directory beside the executable or repository root.
 #[must_use]
@@ -91,26 +49,30 @@ pub fn bundled_loops(query: &str) -> Vec<BundledLoop> {
         return Vec::new();
     };
     let q = query.trim().to_ascii_lowercase();
-    CURATED
-        .iter()
-        .filter_map(|&(file_name, title, blurb)| {
-            let path = dir.join(file_name);
-            if !path.is_file() {
-                return None;
+    library::of(Kind::Media)
+        .filter_map(|item| match item {
+            Item::Film(file_name) => {
+                let title = item.name();
+                let blurb = item.line();
+                let path = dir.join(file_name);
+                if !path.is_file() {
+                    return None;
+                }
+                if !q.is_empty()
+                    && !title.to_ascii_lowercase().contains(&q)
+                    && !blurb.to_ascii_lowercase().contains(&q)
+                    && !file_name.to_ascii_lowercase().contains(&q)
+                {
+                    return None;
+                }
+                Some(BundledLoop {
+                    file_name,
+                    title,
+                    blurb,
+                    path,
+                })
             }
-            if !q.is_empty()
-                && !title.to_ascii_lowercase().contains(&q)
-                && !blurb.to_ascii_lowercase().contains(&q)
-                && !file_name.to_ascii_lowercase().contains(&q)
-            {
-                return None;
-            }
-            Some(BundledLoop {
-                file_name,
-                title,
-                blurb,
-                path,
-            })
+            _ => None,
         })
         .collect()
 }

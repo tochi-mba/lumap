@@ -475,10 +475,7 @@ pub(super) fn collapsible_diagnostics(
     });
 }
 
-fn plane_diagnostics(
-    ui: &mut egui::Ui,
-    planes: Option<&lumap_session::scan::planes_job::Summary>,
-) {
+fn plane_diagnostics(ui: &mut egui::Ui, planes: Option<&lumap_session::scan::planes_job::Summary>) {
     let Some(p) = planes else {
         return;
     };

@@ -160,6 +160,10 @@
 "calibration-studio":["Calibration Studio","One window for scanning the room and for the checks you run afterwards."],
 "calibration":["calibration","Working out exactly where every dot of a projector's picture lands in the room. In lumap the scan does it."],
 "close-up":["close-up","A second, closer look that the scan takes at places it could not read well."],
+"show-where-the-scan-is-unsure":["Show where the scan is unsure","Toggle on the scan's result that hatches dark, shiny or noisy places over the room photo and explains why in plain words."],
+"good":["Good","Scan verdict when enough of the lit wall was read cleanly. See them in Design is the main button."],
+"usable":["Usable","Scan verdict when the scan works, though part of the wall was weak or slanted. Offers both See them in Design and Scan again."],
+"scan-again":["Scan again","Scan verdict and button when too little was read or the camera moved. Explains what to change before trying again."],
 "relief":["relief","The shape of the wall: what stands out from it and what lies behind, as the scan measured it."],
 "reveal":["reveal","The sweep of light after a scan that draws the edges and surfaces lumap found onto the real wall, so you can see whether they sit right."],
 "projector-drift":["projector drift","A projector or the camera has moved a little since the scan, so the pictures no longer sit where they did."],
@@ -515,5 +519,8 @@
 "hold-to-restart-game":["Hold to restart game","Phone remote Game button that always requires a press-and-hold (even at score 0) to restart the active built-in game."],
 "keep":["Keep","Choice on the End the party sheet that saves the party's show and changes to a file before ending the party."],
 "end-the-game-and-start-the-show":["End the game and start the show?","Confirmation asked when going live while a built-in room game is playing; Blackout (B) works while open, Escape or Keep playing keeps the game running."],
-"end-the-show-and-start-the-game":["End the show and start the game?","Confirmation asked when starting a built-in room game while a live show is running; Blackout (B) works while open, Escape or Keep show live keeps the show running."]
+"end-the-show-and-start-the-game":["End the show and start the game?","Confirmation asked when starting a built-in room game while a live show is running; Blackout (B) works while open, Escape or Keep show live keeps the show running."],
+"make-it-again":["Make it again","Button beside Out of date when a surface moved or music changed after making a show, rebuilding the made show to match."],
+"why":["Why?","Projector-safe help link beside status bar, scan, and recording errors that opens the matching troubleshooting section (disabled during live shows)."],
+"meet-your-companion":["Meet your companion","Optional 6-step setup wizard that puts a companion on the wall offline with no key, keeps permissions off by default, and puts developer controls on Step 6."]
 }

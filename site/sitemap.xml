@@ -2,6 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://tochi-mba.github.io/lumap/</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/safety.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/first-light.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/window.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/top-bar.html</loc></url>
@@ -36,6 +37,7 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/picking-surfaces.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/focus-map.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/library.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/design/wall-apps.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/media.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/looks.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/somebodys-in-there.html</loc></url>
@@ -44,6 +46,7 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/clocks.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/status-and-now-playing.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/style-packs.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/design/story-packs.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/creatures-and-illusions.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/room-effects.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/design-on-the-room.html</loc></url>

@@ -510,5 +510,4 @@ mod tests {
             .is_some_and(|n| n.contains("0.0 %")));
         drop(lazy_color);
     }
-
 }

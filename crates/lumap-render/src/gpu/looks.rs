@@ -181,6 +181,19 @@ impl LookPainter {
         target: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
     ) -> bool {
+        self.paint_timed(look, target, encoder, None)
+    }
+
+    /// Same as [`Self::paint`], attaching optional `timestamp_writes` to the render pass so look
+    /// passes can be folded into the frame's graphics-card timing.
+    #[must_use]
+    pub fn paint_timed(
+        &self,
+        look: &LookPicture,
+        target: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) -> bool {
         let Some((shader, pipeline)) = self.find(look) else {
             return false;
         };
@@ -211,7 +224,7 @@ impl LookPainter {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: None,
+            timestamp_writes,
             occlusion_query_set: None,
             multiview_mask: None,
         });
