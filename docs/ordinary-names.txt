@@ -314,7 +314,6 @@ By shape
 By the hour
 Called
 Calm
-Calm corner alert
 Camera and room
 Camera awareness
 Camera busy
@@ -638,7 +637,6 @@ Dreamy
 Drifting colours
 Drop group to send to back
 Drop here to send to back
-Drop to add to the show
 Dumpling
 Duplicate
 Duplicate  (Ctrl+D)
@@ -991,7 +989,6 @@ Its sharpening
 Its sounds heard
 Its window fills its display
 Jelly
-Join (network)
 Jump to pin
 Juno
 Just now
@@ -2346,7 +2343,6 @@ Two colours
 Two projector demo
 Type a short note or reminder first
 Umi
-Unclear is never guessed
 Uncover
 Under
 Undid
@@ -2918,7 +2914,6 @@ White and icy
 Sunlit window
 # opens a paragraph of a guide: the guide's own words, no name in the app
 A second camera
-A tile's menu
 After a new scan
 Collapsed decode
 Edges lumap is less sure of
@@ -2935,7 +2930,6 @@ Room content
 See the focus & room realism
 The columns are the bars
 To move where a part begins
-Unclear is never guessed
 When a song cannot be listened to
 A place that was not read
 In quiet hours
@@ -3088,4 +3082,3 @@ Singing
 
 # Sing to the door: what the line under the box says, and where Windows keeps the switch
 Hearing A4
-Privacy & security

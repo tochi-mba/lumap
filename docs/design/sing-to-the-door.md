@@ -74,7 +74,7 @@ into the pattern. The `E` key, a cue, a rule and the phone ask for it as they do
 ## If it does not do what you sing
 
 - **Nothing happens.** Read the line under **Listen for singing**. If it says the microphone could
-  not be opened, allow desktop apps to use it in Windows' *Privacy & security* > *Microphone*.
+  not be opened, allow desktop apps to use it in the microphone privacy settings in Windows.
 - **It jumps about.** It hears more than one sound. Bring the microphone nearer to the singer, or
   turn down the speakers.
 - **The lines are too thin to see.** Focus the projector on that surface. A door that fills more of

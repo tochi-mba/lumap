@@ -387,6 +387,7 @@ mod tests {
             beats_per_cycle: None,
             dial: Some(dial),
             restart_token: 0,
+            own: Default::default(),
         }
     }
 

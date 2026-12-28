@@ -52,7 +52,7 @@ of its surface's shorter side, and *Patrol speed* how fast it walks (0 keeps it 
 says *Remove waypoint* for each; with none it walks a flat ledge near the bottom). After a scan,
 *Snap path to scanned ledge* puts its path on the longest ledge under its surface, *Roam every ledge*
 walks them all and leaps between them, and *Ledge to walk* picks one (*Choose a ledge* until you do).
-Without a scan or a ledge the button is greyed out and says why (*Scan this projector in Rig first,
+Without a scan or a ledge the button is greyed out and says why (scan this projector in Rig first,
 ...*, *The scan found no ledge under the surface Mote is on.*).
 
 ### From a rule or another app
