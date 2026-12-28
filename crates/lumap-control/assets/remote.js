@@ -247,60 +247,6 @@ function held(address) {
   return false;
 }
 
-// Makes a slider answer a drag and never a tap: a thumb that lands on the track of Master or
-// of the show's position must not jump the show, as Stop must be held. Returns what the
-// slider's own listeners ask first: true when what just happened was a tap, with the value
-// put back where it was. The keyboard, which cannot slip, moves it as before.
-function dragOnly(input) {
-  const g = { down: false, moved: false, tapped: false, slipped: false, x: 0, before: '', timer: null };
-  // Puts the slider back. The hint waits until the finger is up: a drag starts as a tap does.
-  const undo = () => {
-    if (input.value !== g.before) g.slipped = true;
-    input.value = g.before;
-    if (!g.slipped || g.down) return;
-    g.slipped = false;
-    toast('Drag the slider to change it');
-  };
-  const forget = () => {
-    g.tapped = false;
-    if (g.timer !== null) clearTimeout(g.timer);
-    g.timer = null;
-  };
-  input.addEventListener('pointerdown', event => {
-    forget();
-    g.down = true;
-    g.moved = false;
-    g.slipped = false;
-    g.x = event.clientX || 0;
-    g.before = input.value;
-  });
-  input.addEventListener('pointermove', event => {
-    if (!g.down || g.moved) return;
-    // Along the slider only: a thumb that lands on it to scroll the page is no drag either.
-    g.moved = Math.abs((event.clientX || 0) - g.x) > DRAG_PX;
-  });
-  ['pointerup', 'pointercancel'].forEach(name => input.addEventListener(name, () => {
-    const tap = g.down && !g.moved;
-    g.down = false;
-    if (tap) {
-      // The browser may still report the tap (a late `input` or `change`): those are its too.
-      g.tapped = true;
-      g.timer = setTimeout(forget, TAP_MS);
-      if (name === 'pointercancel') g.slipped = false; // it went on to scroll the page
-      undo();
-    }
-  }));
-  input.addEventListener('keydown', () => {
-    g.down = false; // a pointer let go outside the slider never says so
-    forget();
-  });
-  return () => {
-    if (!(g.down && !g.moved) && !g.tapped) return false;
-    undo();
-    return true;
-  };
-}
-
 function bindRange(input, address, pct, send, onlyDrag) {
   const tapped = onlyDrag ? dragOnly(input) : () => false;
   input.addEventListener('input', () => {

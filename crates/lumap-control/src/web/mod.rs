@@ -378,21 +378,7 @@ fn handle_early_static_or_upload(
                 unix_secs(),
             );
             if let Some(role) = kept.filter(|_| matches!(path, "/" | "/index.html")) {
-                let location = if role == RemoteRole::Full {
-                    "/?already=1".to_string()
-                } else {
-                    format!("/?role={}&already=1", role.slug())
-                };
-                let mut response = tiny_http::Response::empty(303);
-                for (name, value) in [
-                    ("Location", location.as_str()),
-                    ("Cache-Control", "no-store"),
-                ] {
-                    if let Ok(header) = tiny_http::Header::from_bytes(name, value.as_bytes()) {
-                        response = response.with_header(header);
-                    }
-                }
-                let _ = request.respond(response);
+                assets::redirect_to_kept_role(request, role);
             } else {
                 send_static(request, mime, text, cookie);
             }

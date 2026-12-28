@@ -98,6 +98,38 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "crates/lumap-vision/examples/scan_bench.rs",
         "the scan bench: the table it prints is its output",
     ),
+    (
+        "crates/lumap-session/examples/keep_shadow_sheet.rs",
+        "reports Keep shadow contact sheet results",
+    ),
+    (
+        "crates/lumap-session/examples/reveal_sheets.rs",
+        "reports scan reveal contact sheet results",
+    ),
+    (
+        "crates/lumap-session/examples/river_sheet.rs",
+        "reports river contact sheet timings",
+    ),
+    (
+        "crates/lumap-session/examples/second_ago_sheet.rs",
+        "reports the generated contact sheets and clips",
+    ),
+    (
+        "crates/lumap-session/examples/stillness_sheet.rs",
+        "reports stillness contact sheet timings",
+    ),
+    (
+        "crates/lumap-sources/examples/pattern_sheet.rs",
+        "reports the generated pattern sheets",
+    ),
+    (
+        "crates/lumap-sources/examples/pet_sheet.rs",
+        "reports the generated pet sheets",
+    ),
+    (
+        "crates/lumap-sources/examples/sing_sheet.rs",
+        "reports the generated singing-look sheets",
+    ),
 ];
 
 const MACROS: [&str; 5] = ["println!", "eprintln!", "print!", "eprint!", "dbg!"];
