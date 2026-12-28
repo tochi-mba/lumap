@@ -275,7 +275,9 @@ fn trace_full_drive_is_photosafe_no_pure_white_and_fades_smoothly() {
     trace.cut_black();
     let total = RATE * 6;
     let mut lums = Vec::with_capacity(total);
-    let mut per_place = vec![Vec::with_capacity(total); PLACES * PLACES];
+    let mut per_place = (0..PLACES * PLACES)
+        .map(|_| Vec::with_capacity(total))
+        .collect::<Vec<_>>();
     let mut peak = 0.0f64;
     let mut bright_frame = Rgba::default();
     for i in 0..total {

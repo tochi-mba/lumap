@@ -643,7 +643,7 @@ mod tests {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
-            own: Default::default(),
+            own: lumap_core::project::LookTuning::default(),
         };
         let solid = SourceKind::Solid { color: [1.0; 4] };
 
@@ -678,7 +678,7 @@ mod tests {
                     beats_per_cycle: None,
                     dial: None,
                     restart_token: 0,
-                    own: Default::default(),
+                    own: lumap_core::project::LookTuning::default(),
                 },
             );
             set.insert(

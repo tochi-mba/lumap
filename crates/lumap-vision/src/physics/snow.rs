@@ -362,7 +362,9 @@ mod tests {
             world.step(1.0 / RATE as f64);
         }
         let mut out = Rgba::default();
-        let mut grid = vec![Vec::with_capacity(RATE * SECONDS); PLACES * PLACES];
+        let mut grid = (0..PLACES * PLACES)
+            .map(|_| Vec::with_capacity(RATE * SECONDS))
+            .collect::<Vec<_>>();
         let mut lit_frames = 0usize;
         let tint = [0.82, 0.92, 1.0, 1.0];
 

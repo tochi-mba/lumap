@@ -280,7 +280,7 @@ fn set_to(dial: Option<f32>, restart_token: u32) -> SourceKind {
         beats_per_cycle: None,
         dial,
         restart_token,
-        own: Default::default(),
+        own: lumap_core::project::LookTuning::default(),
     }
 }
 

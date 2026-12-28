@@ -135,7 +135,7 @@ fn source_caches_per_time_and_reconfigures() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
-            own: Default::default(),
+            own: lumap_core::project::LookTuning::default(),
         },
     );
     let f = g.frame(1.5).unwrap();
@@ -256,7 +256,7 @@ fn only_an_audio_reactive_generator_moves_with_the_music() {
         beats_per_cycle: None,
         dial: None,
         restart_token: 0,
-        own: Default::default(),
+        own: lumap_core::project::LookTuning::default(),
     };
     FrameSource::configure(&mut g, &source(true));
     assert_eq!(
@@ -309,7 +309,7 @@ fn a_look_that_keeps_the_beat_is_drawn_where_the_song_is() {
             beats_per_cycle: Some(1.0),
             dial: None,
             restart_token: 0,
-            own: Default::default(),
+            own: lumap_core::project::LookTuning::default(),
         },
     );
     assert_eq!(
@@ -429,7 +429,7 @@ fn a_generator_takes_the_shape_of_its_place_and_a_tall_photograph_keeps_its_own(
         beats_per_cycle: None,
         dial: None,
         restart_token: 0,
-        own: Default::default(),
+        own: lumap_core::project::LookTuning::default(),
     };
     FrameSource::configure(&mut g, &pattern(GeneratorKind::Bricks));
     assert_eq!(g.size(), (341, 192));

@@ -102,7 +102,9 @@ pub(crate) fn max_flashes_per_second(frames: &[Vec<f64>]) -> usize {
     if frames.is_empty() {
         return 0;
     }
-    let mut per_place = vec![Vec::with_capacity(frames.len()); PLACES * PLACES];
+    let mut per_place = (0..PLACES * PLACES)
+        .map(|_| Vec::with_capacity(frames.len()))
+        .collect::<Vec<_>>();
     for sample in frames {
         for (place, &v) in per_place.iter_mut().zip(sample) {
             place.push(v);

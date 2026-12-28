@@ -712,7 +712,7 @@ mod tests {
         let mut k = 0usize;
         for y in (16..h).step_by(32) {
             for x in (16..w).step_by(32) {
-                let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
+                let sign = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
                 ev_b.push(NodeObservation {
                     x: f64::from(x),
                     y: f64::from(y),

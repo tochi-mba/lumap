@@ -112,7 +112,7 @@ impl Plate {
             }
         }
         let (wide, tall) = self.ways.split_at(across * self.gx);
-        let sign = |m: usize| if m % 2 == 0 { 1.0 } else { -1.0 };
+        let sign = |m: usize| if m.is_multiple_of(2) { 1.0 } else { -1.0 };
         let doubled = |m: usize| if m > 0 { 2.0 } else { 1.0_f32 };
         let blur = 0.62 * lines;
         self.rows.clear();

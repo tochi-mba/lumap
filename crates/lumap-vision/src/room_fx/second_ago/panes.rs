@@ -146,7 +146,7 @@ fn cut(fields: &RoomFields, w: usize, h: usize) -> Vec<u8> {
 /// The four pixels beside `i`.
 fn beside(i: usize, w: usize, n: usize) -> impl Iterator<Item = usize> {
     [
-        (i % w > 0).then(|| i - 1),
+        (!i.is_multiple_of(w)).then(|| i - 1),
         (i % w + 1 < w).then_some(i + 1),
         (i >= w).then(|| i - w),
         (i + w < n).then_some(i + w),

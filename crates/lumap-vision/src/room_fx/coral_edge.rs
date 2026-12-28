@@ -838,7 +838,7 @@ mod tests {
                 intensity: 1.0,
                 respect_clutter: true,
                 real_dt: Some(1.0 / 30.0),
-                lamps: Default::default(),
+                lamps: crate::room_fx::Lamps::default(),
             };
             fx.render_default(&mut out, &drive, 1.0 / 30.0);
             let mut means = [0.0f32; BLOCK_COLS * BLOCK_ROWS];

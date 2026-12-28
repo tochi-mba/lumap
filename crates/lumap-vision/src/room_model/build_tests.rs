@@ -501,7 +501,7 @@ fn noisy_mixed_sign_ring_is_not_promoted_to_round_lamp() {
         let sector = (d.y.atan2(d.x).rem_euclid(std::f64::consts::TAU)
             / (std::f64::consts::TAU / 12.0))
             .floor() as u32;
-        sector % 2 == 0
+        sector.is_multiple_of(2)
     };
     let photo = Rgba::from_fn(320, 180, |x, y| {
         let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);

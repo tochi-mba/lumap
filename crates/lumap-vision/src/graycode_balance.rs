@@ -296,7 +296,8 @@ mod tests {
         };
         let mut photos: Vec<Option<Vec<f32>>> = Vec::new();
         // Top bit = On (clear), bits 9..=6 encode 448..512 (prefix of 480), bits 5..=0 ambiguous!
-        let g480 = 480u32 ^ (480u32 >> 1);
+        let index = 480u32;
+        let g480 = index ^ (index >> 1);
         for step in 0..11usize {
             let bit = 10 - step as u32;
             if step == 0 {

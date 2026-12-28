@@ -542,7 +542,7 @@ mod tests {
                 rect_cand("right", 120.0, 40.0, 200.0, 140.0),
             ],
         );
-        let count = snap_model_joins(&mut model, &[join.clone()]);
+        let count = snap_model_joins(&mut model, std::slice::from_ref(&join));
         assert_eq!(count, 2);
         assert!(model
             .face("left")

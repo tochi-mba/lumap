@@ -726,7 +726,11 @@ mod tests {
                     0.0
                 }
             }),
-            relief: Field::from_fn(180, 100, |x, _| if x < 50 || x > 130 { 0.9 } else { 0.1 }),
+            relief: Field::from_fn(
+                180,
+                100,
+                |x, _| if !(50..=130).contains(&x) { 0.9 } else { 0.1 },
+            ),
             clutter_keep: Field::filled(180, 100, 1.0),
             ..RoomFields::default()
         };

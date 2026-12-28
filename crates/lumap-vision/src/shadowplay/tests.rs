@@ -728,7 +728,9 @@ fn shadow_monsters_full_drive_has_no_pure_white_and_stays_under_three_flashes() 
     });
     let mut play = ShadowPlay::new(w, h).pooled();
     let mut out = Rgba::default();
-    let mut grid = vec![Vec::with_capacity(RATE * SECONDS); PLACES * PLACES];
+    let mut grid = (0..PLACES * PLACES)
+        .map(|_| Vec::with_capacity(RATE * SECONDS))
+        .collect::<Vec<_>>();
     let mut lit_frames = 0usize;
 
     for frame in 0..RATE * SECONDS {
@@ -809,7 +811,9 @@ fn shadow_fill_full_drive_keeps_light_off_faces_and_stays_under_three_flashes() 
     let mut forbidden = Gray::new(w, h);
     let mut play = ShadowPlay::new(w, h).pooled();
     let mut out = Rgba::default();
-    let mut grid = vec![Vec::with_capacity(RATE * SECONDS); PLACES * PLACES];
+    let mut grid = (0..PLACES * PLACES)
+        .map(|_| Vec::with_capacity(RATE * SECONDS))
+        .collect::<Vec<_>>();
     let mut lit_outside = 0usize;
     let mut stripped_inside = 0usize;
 

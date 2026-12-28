@@ -309,6 +309,7 @@ pub trait FrameSource: Send {
     fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
         false
     }
+    /// Updates the source’s display location and reports whether it changed.
     fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
         self.set_shown_aspect(place.map(|p| p.aspect))
     }

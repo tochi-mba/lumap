@@ -165,6 +165,25 @@ pub(super) fn send_binary_asset(
     let _ = request.respond(response);
 }
 
+/// Keeps the existing session and removes the offered token from the page URL.
+pub(super) fn redirect_to_kept_role(request: tiny_http::Request, role: super::RemoteRole) {
+    let location = if role == super::RemoteRole::Full {
+        "/?already=1".to_string()
+    } else {
+        format!("/?role={}&already=1", role.slug())
+    };
+    let mut response = tiny_http::Response::empty(303);
+    for (name, value) in [
+        ("Location", location.as_str()),
+        ("Cache-Control", "no-store"),
+    ] {
+        if let Ok(header) = tiny_http::Header::from_bytes(name, value.as_bytes()) {
+            response = response.with_header(header);
+        }
+    }
+    let _ = request.respond(response);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,23 +264,4 @@ mod tests {
         assert!(PAGE_TERMS_JS.contains("aria-label"));
         assert!(PAGE_TERMS_JS.contains("noopener"));
     }
-}
-
-/// Keeps the existing session and removes the offered token from the page URL.
-pub(super) fn redirect_to_kept_role(request: tiny_http::Request, role: super::RemoteRole) {
-    let location = if role == super::RemoteRole::Full {
-        "/?already=1".to_string()
-    } else {
-        format!("/?role={}&already=1", role.slug())
-    };
-    let mut response = tiny_http::Response::empty(303);
-    for (name, value) in [
-        ("Location", location.as_str()),
-        ("Cache-Control", "no-store"),
-    ] {
-        if let Ok(header) = tiny_http::Header::from_bytes(name, value.as_bytes()) {
-            response = response.with_header(header);
-        }
-    }
-    let _ = request.respond(response);
 }

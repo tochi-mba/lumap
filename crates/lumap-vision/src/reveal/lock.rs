@@ -366,7 +366,13 @@ fn box_at(text: &Gray, (x, y): (i64, i64)) -> [i64; 4] {
 /// Whether every corner and the middle of a box is well inside the light.
 fn is_lit(part: &Part, [l, t, r, b]: [i64; 4]) -> bool {
     let (w, h) = (i64::from(part.size.0), i64::from(part.size.1));
-    let spots = [(l, t), (r, t), (l, b), (r, b), ((l + r) / 2, (t + b) / 2)];
+    let spots = [
+        (l, t),
+        (r, t),
+        (l, b),
+        (r, b),
+        (l.midpoint(r), t.midpoint(b)),
+    ];
     spots.iter().all(|(x, y)| {
         (0..w).contains(x) && (0..h).contains(y) && part.keep[(y * w + x) as usize] > 200
     })
