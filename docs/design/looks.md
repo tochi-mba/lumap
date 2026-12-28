@@ -42,7 +42,7 @@ There are more ways in:
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
 any source. *+ Add* > *Generator* adds a new one of its own by category, under the same names and
-with the look's own colour and speed: 70 patterns in 9 groups.
+with the look's own colour and speed: 73 patterns in 9 groups.
 
 These settings are in the inspector's *Content* tab:
 
@@ -122,7 +122,7 @@ graphics card.
 
 ## Looks for Christmas
 
-Three looks are whole little places rather than patterns. Each takes the shape of the surface you
+The Christmas collection has three scenes. Each takes the shape of the surface you
 put it on, ends in black at its edge so that the light shows no box, and moves with the music. In
 silence it stays alive and calm enough for a whole evening.
 

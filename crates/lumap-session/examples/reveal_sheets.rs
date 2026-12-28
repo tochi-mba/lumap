@@ -71,6 +71,7 @@ fn seat(number: usize, at: [f64; 2]) -> LampSeat {
             stage_pos: at,
             surface_id: None,
             confidence: 1.0,
+            by_hand: false,
         }),
     }
 }

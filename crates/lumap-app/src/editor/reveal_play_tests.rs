@@ -19,6 +19,7 @@ fn at(x: f64, y: f64) -> ControllerLocation {
         stage_pos: [x, y],
         surface_id: None,
         confidence: 0.95,
+        by_hand: false,
     }
 }
 
