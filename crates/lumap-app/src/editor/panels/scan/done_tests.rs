@@ -108,6 +108,7 @@ fn action_buttons_match_good_usable_and_scan_again_verdicts() {
                         Some("left".into()),
                         false,
                         Some(quality),
+                        false,
                         act,
                     );
                 },
@@ -152,7 +153,16 @@ fn try_on_wall_shows_stop_first_when_live_and_play_room_toggles_to_stop() {
                     ui.ctx().request_repaint();
                     return;
                 }
-                action_buttons(ui, ed, &scanned, Some("left".into()), false, None, act);
+                action_buttons(
+                    ui,
+                    ed,
+                    &scanned,
+                    Some("left".into()),
+                    false,
+                    None,
+                    false,
+                    act,
+                );
             },
             (editor, actions),
         );
@@ -165,7 +175,7 @@ fn try_on_wall_shows_stop_first_when_live_and_play_room_toggles_to_stop() {
     assert!(h.query_by_label(super::super::done_menu::REVEAL).is_some());
 
     h.state_mut().0.show_mode = false;
-    h.state_mut().0.reveal = Some(reveal::Reveal::new(
+    h.state_mut().0.reveal = Some(lumap_session::scan::reveal::Reveal::new(
         vec!["left".into()],
         Vec::new(),
         Instant::now(),

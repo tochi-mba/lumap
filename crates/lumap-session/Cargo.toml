@@ -71,5 +71,10 @@ required-features = ["test-sandbox"]
 name = "stillness_sheet"
 required-features = ["test-sandbox"]
 
+# The reveal after a scan, as sheets and films.
+[[example]]
+name = "reveal_sheets"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

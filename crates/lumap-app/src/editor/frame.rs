@@ -784,6 +784,7 @@ impl LumapApp {
         }
         self.remember_window_size(&ctx, Instant::now(), false);
         self.handle_dropped_files(&ctx);
+        let revealed = self.skip_reveal_by_key(&ctx);
         self.handle_shortcuts(&ctx);
         panels::confirm_delete::maybe_reopen_undone_projector(&ctx, &mut self.editor);
         let title = self.editor.title();
@@ -813,6 +814,7 @@ impl LumapApp {
         self.party_sheets(&ctx);
         panels::show_mode::osc_refused_ui::window(&ctx, &mut self.editor);
         self.file_overlay(&ctx);
+        self.skip_reveal_by_click(&ctx, revealed, now);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
         // The edge pointed at in the library glows on the wall, unless the wall is needed.

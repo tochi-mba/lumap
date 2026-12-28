@@ -197,8 +197,8 @@ fn picture(editor: &Editor) -> WallSays {
             WallTone::Notice,
         ),
         WallOwner::Reveal => says(
-            on("the outlines the scan found"),
-            "The show returns in a moment.",
+            on("the room the scan found"),
+            "Press any key to skip it. The show returns when it ends.",
             WallTone::Notice,
         ),
         WallOwner::Overlay => WallSays {

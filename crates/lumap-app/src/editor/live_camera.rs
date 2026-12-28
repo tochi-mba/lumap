@@ -704,23 +704,15 @@ mod tests {
         app.panels.scan_sheet = true;
         assert_eq!(app.resolve_lighting(t0).0, Lighting::Dark);
 
-        // 3. Active reveal overrides dark hold & sweeps SIGNAL colour + dims cleanly.
-        app.editor.reveal = Some(scan::reveal::Reveal::new(
-            vec!["left".into()],
-            Vec::new(),
-            t0,
-        ));
-        let before_hit = shown(&mut app, t0 + Duration::from_millis(200));
-        assert_eq!(before_hit, [0, 0, 0]);
-        let at_hit = shown(&mut app, t0 + Duration::from_millis(1210));
-        assert!(at_hit[0] > 150 && at_hit[1] > 180, "got {at_hit:?}");
+        // 3. A reveal lights it (`reveal_play_tests.rs` says how), and ends the hold.
+        app.editor.reveal = Some(crate::editor::reveal_play::tests::with_lamps(&app, t0));
+        let flash = t0 + Duration::from_secs_f32(lumap_vision::reveal::FLASH + 0.02);
+        let lit = shown(&mut app, flash);
+        assert!(lit.iter().all(|v| *v > 200), "got {lit:?}");
         assert_eq!(app.editor.game.lamp_owner, "Scan reveal");
-        let fading = shown(&mut app, t0 + Duration::from_millis(3200));
-        assert!(fading[1] < at_hit[1] && fading[1] > 0);
         app.editor.reveal = None;
 
-        // 4. With the scan sheet closed the configured lamp comes back.
-        app.panels.scan_sheet = false;
+        // 4. The configured lamp is back at once, with the scan sheet still up.
         let resumed = shown(&mut app, t0 + Duration::from_secs(4));
         assert_eq!(resumed, [10, 20, 30]);
         assert!(!app.live.beacon_dark_hold);

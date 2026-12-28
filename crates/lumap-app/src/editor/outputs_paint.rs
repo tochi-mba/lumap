@@ -1,6 +1,5 @@
 //! Wall rendering callbacks, test/scan pattern painting, countdowns, and wall toasts for outputs.
 
-use super::scan::{reveal, ScanData};
 use eframe::egui::{self};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
 use lumap_render::gpu::GpuRenderer;
@@ -203,50 +202,6 @@ pub(super) fn paint_pattern(
             rect,
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             egui::Color32::WHITE,
-        );
-    }
-}
-
-/// Draws one moment of the reveal over the whole window: what this projector's scan found, on
-/// the real wall it was found on.
-pub(super) fn paint_reveal(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    id: &str,
-    moment: reveal::Moment,
-    scan: &Arc<ScanData>,
-    lamps: &[[f32; 2]],
-    cache: &mut Option<(usize, egui::TextureHandle)>,
-) {
-    let key = Arc::as_ptr(scan) as usize;
-    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
-        let glow = reveal::glow(&scan.edges, 960);
-        if glow.width == 0 || glow.height == 0 {
-            return;
-        }
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [glow.width as usize, glow.height as usize],
-            &glow.data,
-        );
-        let tex = ui.ctx().load_texture(
-            format!("scan-reveal:{id}"),
-            image,
-            egui::TextureOptions::LINEAR,
-        );
-        *cache = Some((key, tex));
-    }
-    if let Some((_, tex)) = cache {
-        let size = (scan.photo.width, scan.photo.height);
-        let found = &scan.found;
-        reveal::paint(
-            ui.painter(),
-            rect,
-            moment,
-            tex.id(),
-            found,
-            size,
-            1.0,
-            lamps,
         );
     }
 }

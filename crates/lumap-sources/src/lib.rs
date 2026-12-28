@@ -63,6 +63,7 @@ pub mod status;
 pub mod still;
 pub mod style_pack;
 pub use late::Hold;
+pub mod text_mask;
 pub mod timepiece;
 mod turns_src;
 pub mod video;

@@ -18,7 +18,7 @@ use lumap_core::companion::{AvatarRig, AvatarStyle, CompanionCard, CompanionMood
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-pub(super) fn bold_font() -> Option<&'static FontRef<'static>> {
+pub(crate) fn bold_font() -> Option<&'static FontRef<'static>> {
     static FONT: OnceLock<Option<FontRef<'static>>> = OnceLock::new();
     FONT.get_or_init(|| FontRef::try_from_slice(BOLD).ok())
         .as_ref()

@@ -52,6 +52,7 @@ mod playlist;
 mod prop_tests;
 mod put_back;
 mod record;
+mod reveal_play;
 pub(crate) mod room_canvas;
 mod room_file;
 mod rule_feeds;

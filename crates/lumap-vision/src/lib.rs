@@ -84,6 +84,7 @@ pub mod quick_eyes;
 pub mod reach;
 pub mod reading_error;
 pub mod realign;
+pub mod reveal;
 pub mod ring_outline;
 pub mod room_features;
 pub mod room_fields;

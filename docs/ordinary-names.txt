@@ -1543,6 +1543,7 @@ Play clip
 Play from here
 Play from start
 Play from this song
+Play it again
 Play music
 Play test sweep (L -> R)
 Play the room on the wall

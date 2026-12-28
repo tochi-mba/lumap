@@ -301,6 +301,12 @@ the canvas or in [the Calibration Studio](calibration-studio.md).
 
 **Pick what you see** goes straight to the drawings.
 
+- *Play the room on the wall* plays the reveal (*Play it again* once it has played).
+- *Try an effect on the wall* starts snow, a light that traces the room, or a bouncing light.
+- *Fix the scan with Claude* is the same as the button.
+- *Shade the relief* and *Show the trouble spots* switch the shading and the numbered spots on the
+  picture.
+
 ## The scan's folder
 
 Each projector's scan is kept in `<show>.scan/<projector>/`, or, when that folder is already there, in a new

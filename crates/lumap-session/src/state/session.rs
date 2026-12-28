@@ -599,6 +599,8 @@ impl Editor {
         }
         self.show_mode = true;
         let placing = self.stop_placing();
+        // The reveal after a scan is over at once; windows opened for it are the show's now.
+        self.reveal = None;
         // A test pattern left up (a Set up tool, the lab's ShowPattern) would cover the show on
         // its projector: the show takes the wall back. A real scan stops itself on show mode.
         self.exit_tool_stage();

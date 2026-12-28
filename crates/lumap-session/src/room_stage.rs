@@ -109,6 +109,24 @@ impl Stage {
     pub fn room(&self) -> &ScanData {
         &self.room
     }
+
+    /// The room of [`Scene::Silent`] scanned again, with no surface found in it.
+    #[must_use]
+    pub fn nothing_found() -> ScanData {
+        let mut scan = drawn_scan(PROJECTOR, DrawnRoom::shelves(1.5).scan());
+        scan.found.clear();
+        scan
+    }
+
+    /// The scan `scene` plays in.
+    #[must_use]
+    pub fn scan(&self, scene: Scene) -> &Arc<ScanData> {
+        if scene == Scene::BlankWall {
+            &self.blank
+        } else {
+            &self.room
+        }
+    }
 }
 
 impl Default for Stage {
@@ -177,11 +195,7 @@ impl Run {
     /// `effect` from its first frame in `scene`, tinted `color`, or its own when `None`.
     #[must_use]
     pub fn new(stage: &Stage, effect: RoomEffect, scene: Scene, color: Option<[f32; 4]>) -> Self {
-        let scan = if scene == Scene::BlankWall {
-            &stage.blank
-        } else {
-            &stage.room
-        };
+        let scan = stage.scan(scene);
         let (w, h) = room::source_size(Some(scan));
         Self {
             kind: SourceKind::Room {
