@@ -15,6 +15,7 @@ impl LumapApp {
     /// Advances the clock, the sources and every controller. Returns the show clock.
     fn tick(&mut self, ctx: &egui::Context, now: Instant) -> f64 {
         self.move_show_clock(now);
+        self.editor.tick_look_moments(now);
         self.editor.sync_live_sources();
         let optical = self.optical_scan_active();
         self.part("drawing the content");

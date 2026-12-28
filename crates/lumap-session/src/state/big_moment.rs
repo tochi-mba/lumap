@@ -56,6 +56,8 @@ pub fn is_moment(address: &str) -> bool {
 #[derive(Debug, Default)]
 pub struct Asked {
     at: HashMap<String, Instant>,
+    /// The looks waiting for their scheduled turn.
+    looks: Vec<(String, GeneratorKind, Instant)>,
     /// What the cue that is fading in asks for, once it stands.
     cued: Vec<String>,
 }
@@ -208,6 +210,7 @@ impl Editor {
         if !moment.busy {
             let at = self.moments.turn(now);
             self.put_moment(id, at);
+            self.tick_look_moments(now);
         }
         Ok(!moment.busy)
     }
@@ -233,6 +236,7 @@ impl Editor {
         for id in &ready {
             self.put_moment(id, at);
         }
+        self.tick_look_moments(now);
         Ok(!ready.is_empty())
     }
 
@@ -288,19 +292,49 @@ impl Editor {
         for id in kin(project, id) {
             self.moments.at.insert(id, at);
         }
-        if let Some(SourceKind::Generator { pattern, own, .. }) = self
-            .project
-            .sources
-            .iter_mut()
-            .find(|s| s.id == id)
-            .map(|s| &mut s.kind)
-        {
+        if let Some(SourceKind::Generator { pattern, .. }) = project.source(id).map(|s| &s.kind) {
             if pattern.moment().is_some() {
-                own.moment_token = own.moment_token.wrapping_add(1);
-                self.sync_live_sources();
+                self.moments.looks.push((id.to_string(), *pattern, at));
             }
         }
         self.remote_dirty = true;
+    }
+
+    /// Gives each look its moment at the time reserved for it.
+    pub fn tick_look_moments(&mut self, now: Instant) {
+        let mut changed = false;
+        for (id, scheduled, at) in std::mem::take(&mut self.moments.looks) {
+            if !self.project.blackout && at > now {
+                self.moments.looks.push((id, scheduled, at));
+                continue;
+            }
+            if self.project.blackout || now >= at + LOOK_LASTS || !self.shows_on_a_wall(&id) {
+                self.moments.at.remove(&id);
+                continue;
+            }
+            if let Some(SourceKind::Generator {
+                pattern,
+                speed,
+                own,
+                ..
+            }) = self
+                .project
+                .sources
+                .iter_mut()
+                .find(|source| source.id == id)
+                .map(|source| &mut source.kind)
+            {
+                if *pattern == scheduled && speed.is_finite() && *speed > 0.0 {
+                    own.moment_token = own.moment_token.wrapping_add(1);
+                    changed = true;
+                    continue;
+                }
+            }
+            self.moments.at.remove(&id);
+        }
+        if changed {
+            self.sync_live_sources();
+        }
     }
 
     /// Handles `/source/<id>/moment` and `/show/moment`; `None` for any other address. A
