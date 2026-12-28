@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -247,7 +248,7 @@
 <tr><td><code>/show/blackout</code></td><td>Every projector black</td><td>0 or 1</td><td><code>/show/blackout 1</code></td><td>no</td></tr>
 <tr><td><code>/show/master</code></td><td>Brightness of the whole show</td><td>0 to 1</td><td><code>/show/master 0.8</code></td><td>no</td></tr>
 <tr><td><code>/show/go_guard</code></td><td>Seconds a doubled <a class="term" data-term="go" href="../perform/cues.html">GO</a> is ignored</td><td>0 to 5</td><td><code>/show/go_guard 0.5</code></td><td>no</td></tr>
-<tr><td><code>/show/moment</code></td><td>Every <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> on the wall does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/show/moment 1</code></td><td>no</td></tr>
+<tr><td><code>/show/moment</code></td><td>Every <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> and look on the wall does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/show/moment 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="music">/music <a class="heading-link" href="#music" aria-label="Link to: /music"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /music"><table class="api-table">
@@ -351,7 +352,7 @@
 <tr><td><code>/source/&lt;id&gt;/loop</code></td><td>A film starts again at its end</td><td>0 or 1</td><td><code>/source/clip/loop 1</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/speed</code></td><td>How fast it plays; 1 is as filmed</td><td>0 to 16</td><td><code>/source/clip/speed 0.5</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/restart</code></td><td>A film from its start; a look with a beginning starts again</td><td>nothing, or any value</td><td><code>/source/clip/restart</code></td><td>no</td></tr>
-<tr><td><code>/source/&lt;id&gt;/moment</code></td><td>A <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/source/arcs/moment 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/moment</code></td><td>A <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, or a look that has one, does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/source/arcs/moment 1</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/audio_reactive</code></td><td>A look moves with the music</td><td>0 or 1</td><td><code>/source/look/audio_reactive 1</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/beats_per_cycle</code></td><td>A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed</td><td>0 to 64</td><td><code>/source/look/beats_per_cycle 4</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/dial</code></td><td>A look with a dial of its own sets it, such as how many stars the night sky has</td><td>0 to 1</td><td><code>/source/sky/dial 0.75</code></td><td>no</td></tr>
@@ -363,6 +364,8 @@
 <tr><td><code>/source/&lt;id&gt;/color/g</code></td><td>Green channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/g 0.8</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/color/b</code></td><td>Blue channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/b 0.5</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/color/a</code></td><td>Alpha channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/a 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/kind</code></td><td>What kind of pet it is; the <a href="../design/creatures-and-illusions.html#from-a-rule-or-another-app">pet's page</a> has the rest</td><td>a kind's name</td><td><code>/source/pet/kind owl</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/surprise</code></td><td>A whole new pet; the same number is always the same one</td><td>any number</td><td><code>/source/pet/surprise 7</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="paint">/paint <a class="heading-link" href="#paint" aria-label="Link to: /paint"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /paint"><table class="api-table">
@@ -410,7 +413,7 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /tool_stage"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/tool_stage/button</code></td><td>Take the Set up tool off the wall</td><td>back</td><td><code>/tool_stage/button back</code></td><td>no</td></tr>
+<tr><td><code>/tool_stage/button</code></td><td>Take the <a class="term" data-term="test-card" href="../rig/test-patterns.html#the-four-test-cards">Set up card</a> off the wall, or put the next one up in its place</td><td>back, next</td><td><code>/tool_stage/button back</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="lumap">/lumap <a class="heading-link" href="#lumap" aria-label="Link to: /lumap"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /lumap"><table class="api-table">

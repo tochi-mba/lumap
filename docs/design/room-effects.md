@@ -335,6 +335,21 @@ real time, avoiding rapid flicker) and strip effect light inside the shadow grow
 pool (or black when there is no backlight). When two projectors reach the same spot, the second does
 not yet coordinate with the first projector's shadow.
 
+## Steer the river
+
+Move a tracked controller through the room to stir the projected current. The light flows around
+features found by the scan.
+
+## Stillness grows
+
+Stay still in the scanned room to let the projected growth gather. Moving breaks up the growth
+near you.
+
+## A second ago
+
+Move in front of the projector to see rings trace where you have just been. The effect uses the
+tracked silhouettes and fades the older positions.
+
 ## Christmas room
 
 *Christmas room* dresses your own room in light. Strings of small lights run along the shelves, round

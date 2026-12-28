@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html" aria-current="page">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -204,6 +205,7 @@
           <li class="level-2"><a href="#looks-and-music">Looks and music</a></li>
           <li class="level-2"><a href="#no-look-flashes-too-fast">No look flashes too fast</a></li>
           <li class="level-2"><a href="#what-the-wall-gets">What the wall gets</a></li>
+          <li class="level-2"><a href="#looks-for-christmas">Looks for Christmas</a></li>
           <li class="level-2"><a href="#scenes-and-illusions">Scenes and illusions</a></li>
           <li class="level-2"><a href="#edges-walls-nature-and-the-rest">Edges, walls, nature and the rest</a></li>
         </ul>
@@ -244,7 +246,7 @@ where it works; <code>lumap new FILE --look NAME</code> writes the demo with tha
 <h2 id="make-it-yours">Make it yours <a class="heading-link" href="#make-it-yours" aria-label="Link to: Make it yours"><span aria-hidden="true">#</span></a></h2>
 <p>A look becomes a <a class="term" data-term="generator" href="media.html">generator</a> source in the show, so its tint and speed change in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> like
 any source. <em>+ Add</em> &gt; <em>Generator</em> adds a new one of its own by category, under the same names and
-with the look's own colour and speed: 70 patterns in 9 groups.</p>
+with the look's own colour and speed: 73 patterns in 9 groups.</p>
 <p>These settings are in the inspector's <em>Content</em> tab:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Make it yours"><table class="api-table">
 <thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
@@ -290,7 +292,7 @@ flashes 2.5 times a second at speed 1.</p>
 <tr><td>Strobe</td><td>1.2</td></tr>
 <tr><td><a class="term" data-term="disco-floor" href="#edges-walls-nature-and-the-rest">Disco floor</a></td><td>1.5</td></tr>
 <tr><td><a class="term" data-term="barber-pole" href="#scenes-and-illusions">Barber pole</a></td><td>2.7</td></tr>
-<tr><td>Campfire</td><td>3</td></tr>
+<tr><td>Campfire, <a class="term" data-term="christmas-fireside" href="#looks-for-christmas">Christmas fireside</a></td><td>3</td></tr>
 <tr><td><a class="term" data-term="infinite-shaft" href="#scenes-and-illusions">Infinite shaft</a></td><td>3.7</td></tr>
 <tr><td><a class="term" data-term="waterfall-drift" href="#scenes-and-illusions">Waterfall drift</a></td><td>4.9</td></tr>
 <tr><td>Scanner</td><td>5</td></tr>
@@ -309,6 +311,25 @@ the border. Atmospheric looks share a quarter-size bright-pass glow pass that ad
 parts and leaves pure black areas dark. On the processor, looks stay at their 256-pixel base size until
 release timing shows a larger size fits inside an 8 ms frame; higher-resolution rendering belongs on the
 <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>.</p>
+<h2 id="looks-for-christmas">Looks for Christmas <a class="heading-link" href="#looks-for-christmas" aria-label="Link to: Looks for Christmas"><span aria-hidden="true">#</span></a></h2>
+<p>The Christmas collection has three scenes. Each takes the shape of the surface you
+put it on, ends in black at its edge so that the light shows no box, and moves with the music. In
+silence it stays alive and calm enough for a whole evening.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Looks for Christmas"><table class="api-table">
+<thead><tr><th scope="col">Look</th><th scope="col">What it shows</th><th scope="col">Its own setting</th></tr></thead>
+<tbody>
+<tr><td>Winter window</td><td>The surface is a window with a snowy wood and a lit cottage behind it. Frost creeps in from the corners of its panes, snow settles on its bars and its sill, and candles inside warm the snow near them</td><td><em>How much snow, in %</em></td></tr>
+<tr><td>Christmas tree</td><td>A fir with a star, baubles and gifts, whose lights light its needles and chase each other in four patterns. A door gets one, a wide wall three, a shelf a row</td><td><em>How coloured the lights are, in %</em>: <code>0</code> is warm white</td></tr>
+<tr><td>Christmas fireside</td><td>Logs burning in a stone hearth under a garland, their light moving on the stones. A tall surface has candles and a wreath over the mantel</td><td><em>How big the fire is, in %</em></td></tr>
+</tbody></table></div>
+<p>Each does one thing worth waiting for: a sleigh crosses the moon, the lights run up the tree and
+its star bursts, the logs settle in a rush of sparks. It comes by itself every two to three
+minutes. To have it now, press <strong>Big moment now</strong> in the look's settings, or press <kbd>E</kbd>. The phone,
+a controller, a rule and a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> can ask too, as for <a href="room-effects.html#big-moment-now">a room effect</a>.
+A look takes about 8 seconds for it and starts no second one before it is over.</p>
+<p><strong>To place one.</strong> On a real door or window, drag the surface's corners to its edges, so that the
+drawn sill lies on the real one. The Winter window's sill and the fireside's hearth stone are at the
+bottom of the picture.</p>
 <h2 id="scenes-and-illusions">Scenes and illusions <a class="heading-link" href="#scenes-and-illusions" aria-label="Link to: Scenes and illusions"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Built-in scenes and optical illusions.</strong> Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> includes <em>Scenes</em>
 (<em>Astrolabe vault</em>, <em>Kyoto rain window</em>, <em>Cathedral corridor</em>, <em>Kintsugi moon</em>, <em>Cove molding</em>,
@@ -319,6 +340,12 @@ release timing shows a larger size fits inside an 8 ms frame; higher-resolution 
 <em>Lantern attic village</em>) and <em>Illusions</em> (<em>Cafe wall</em>, <em>Barber pole</em>,
 <em>Infinite shaft</em>, <em>Spinning column</em>, <em>Stepping feet</em>, <em>Lilac chaser</em>, <em>Waterfall drift</em>),
 bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em><a class="term" data-term="widget" href="widgets.html">Widgets</a></em>.</p>
+<p>Some scenes are tall pictures, made for a door or a panel. lumap does not stretch them by itself. On
+a surface close to its own shape, a tall scene fills the surface and loses a little at two edges. On
+a wide wall you see all of it in the middle, with its own soft reflection on each side, fading to
+black. If you press a choice under <a class="term" data-term="picture-shape" href="surfaces.html#picture-shape">Picture shape</a>, you get that instead:
+<em>Fill</em> cuts the scene to cover the surface, <em>Whole picture</em> always shows all of it, and <em>Stretch</em>
+pulls it to the surface's shape.</p>
 <h2 id="edges-walls-nature-and-the-rest">Edges, walls, nature and the rest <a class="heading-link" href="#edges-walls-nature-and-the-rest" aria-label="Link to: Edges, walls, nature and the rest"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Edges, walls, nature and the rest"><table class="api-table">
 <thead><tr><th scope="col">Look</th><th scope="col">What it shows</th><th scope="col">Good on</th></tr></thead>
@@ -352,6 +379,9 @@ bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em
 <tr><td>Cherry blossoms</td><td>Petals that fall</td><td>A garden party</td></tr>
 <tr><td>Sky lanterns</td><td>Lanterns that rise</td><td>An autumn evening</td></tr>
 <tr><td>Frost crystal</td><td>A crystal that grows and melts</td><td>A window, a round surface</td></tr>
+<tr><td><a class="term" data-term="winter-window" href="#looks-for-christmas">Winter window</a></td><td>A window onto a moonlit, snowy wood (<a href="#looks-for-christmas">Looks for Christmas</a>)</td><td>A door, a window, a shelf</td></tr>
+<tr><td><a class="term" data-term="christmas-tree" href="#looks-for-christmas">Christmas tree</a></td><td>A dressed fir whose lights chase each other</td><td>A door, a wall, a shelf</td></tr>
+<tr><td><a class="term" data-term="christmas-fireside" href="#looks-for-christmas">Christmas fireside</a></td><td>A log fire in a stone hearth</td><td>A wall, a chimney breast, a cupboard door</td></tr>
 <tr><td>Plasma</td><td>Waves of colour that flow</td><td>Any surface</td></tr>
 <tr><td>Radar</td><td>A green sweep on black</td><td>A round surface</td></tr>
 </tbody></table></div>

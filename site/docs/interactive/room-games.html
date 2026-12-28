@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -199,13 +200,13 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#where-they-are-played">Where they are played</a></li>
+          <li class="level-2"><a href="#who-plays">Who plays?</a></li>
           <li class="level-2"><a href="#how-they-are-played">How they are played</a></li>
           <li class="level-2"><a href="#the-games">The games</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">The built-in room games</li></ol></nav>
-<p>In multiplayer games the keyboard and first controller share Player 1 until both are used together. Hold one and press the other, or press them within 180 milliseconds. The first stays Player 1 and the second joins as Player 2 until the game restarts.</p>
 <h1 id="the-built-in-room-games">The built-in room games</h1>
 <p>Which games there are, where they are played, and how to move and press in them.</p>
 <p>Every game here is played on the room's own mapped surfaces, drawn as light on black, with its
@@ -219,8 +220,30 @@ nothing mapped yet, a game lays panels of its own, on the clearest places of the
 <a class="term" data-term="companion" href="companion.html">companion</a> has looked for them.</p>
 <p>After a room scan the games know your real room too. <a class="term" data-term="mote" href="../design/creatures-and-illusions.html#mote-the-pet">Mote</a> runs along your real shelves, and the ball
 of <a class="term" data-term="room-breaker" href="each-game.html#room-breaker">Room Breaker</a> bounces on them on its way down. Whatever a game draws, it never lights clutter the
-scan found. Tick <em>Use only my surfaces</em> on the Game Mode card, then start the game again, to leave all
+scan found. Tick <em>Use only my surfaces</em> under <em>Camera and room</em> on the Game Mode card, then start the game again, to leave all
 of that out.</p>
+<h2 id="who-plays">Who plays? <a class="heading-link" href="#who-plays" aria-label="Link to: Who plays?"><span aria-hidden="true">#</span></a></h2>
+<p>A game you choose first asks on the wall who plays. Nobody has to be at the computer for it.</p>
+<ol>
+<li>Press any button on a controller. Your colour, your shape, your number and your controller's name
+appear on the wall, and the light on the controller takes your colour. The first one in is
+Player 1. Circle (B) leaves again.</li>
+<li>With a phone, scan the code in the corner and press <strong>Play</strong>. The code is there while the
+<a class="term" data-term="phone-remote" href="phone-remote.html">Phone remote</a> runs, on a wall with room to draw it large enough to scan. At the
+computer, <kbd>Space</kbd> joins.</li>
+<li>Hold Cross (A), all of you. A ring fills, and the game starts. A phone and the keyboard press once
+instead: that counts for four seconds.</li>
+</ol>
+<p>Somebody who is alone holds nothing: the game starts two seconds after they joined. It does not while
+another controller is switched on whose player has pressed nothing yet. <em>Start now</em> on the
+<a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card starts at once with those who are in.</p>
+<p>No two have the same colour. A phone that has a controller's place moves to a free one, and the
+number and the shape say who is who as well as the colour does. A controller that is a lamp or runs the show does
+not join, and the wall says so. One that goes out of reach is drawn hollow for five seconds, then its
+place is free; the game does not wait for it. Whoever comes later joins the running game with a press.</p>
+<p>When nobody comes for a minute the question dims. During a show the wall goes back to the show after two
+minutes with nobody in, and two minutes after the end of a game that nobody plays on. A game you change
+or start again while it plays does not ask again.</p>
 <h2 id="how-they-are-played">How they are played <a class="heading-link" href="#how-they-are-played" aria-label="Link to: How they are played"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: How they are played"><table class="api-table">
 <thead><tr><th scope="col">To</th><th scope="col">Controller</th><th scope="col">Keyboard</th><th scope="col">Also</th></tr></thead>
@@ -229,15 +252,17 @@ of that out.</p>
 <tr><td>Press</td><td>Cross / A</td><td>Space or Enter</td><td>A click on the canvas, <em>Launch</em> on the phone</td></tr>
 <tr><td>Start again</td><td>Options / Start, or Cross / A once it is over</td><td>R</td><td><em>Restart game</em></td></tr>
 </tbody></table></div>
-<p>Up to eight play together, each with a controller. Press any button and you are in: one that is only
-switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their
+<p>Up to eight play together, each with a controller, a phone or the keyboard. Press any button and you are
+in: one that is only switched on is nobody. When the question on the wall was skipped, the keyboard and
+the first controller are one player until both are used within 180 milliseconds; then the second is a
+player of their own. Everybody has a colour and a shape in the middle of their ring, and their
 score is at the top in that colour, after that shape where there is room. The wall names the buttons
 of whatever was pressed last: keys, a controller or the phone. Over things that stay dark nothing is lit, so
 somebody who stops there sees their ring wait at the nearest edge. Against others every way of steering is as fast, and two who
 are as near both get the point.</p>
 <p>When a player's controller goes away in the middle of a round, the game waits for it: see
 <a href="players.html#when-a-players-controller-goes-away">Players and their controllers</a>.</p>
-<p>Tick <em>Steer with the camera</em> on the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card to play with a hand or a small bright light the
+<p>Tick <em>Steer with the camera</em> under <em>Camera and room</em> on the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
 else has for four seconds, and stops a second after it loses sight of you. A light plays from when it
 first moves, so a lamp in the room plays nothing. The card says so when hands cannot be followed on

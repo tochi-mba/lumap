@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -199,6 +200,9 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#mote-the-pet">Mote, the pet</a></li>
+          <li class="level-3"><a href="#make-it-yours">Make it yours</a></li>
+          <li class="level-3"><a href="#what-it-does">What it does</a></li>
+          <li class="level-3"><a href="#from-a-rule-or-another-app">From a rule or another app</a></li>
           <li class="level-2"><a href="#3d-illusions">3D illusions</a></li>
           <li class="level-2"><a href="#dome-over-your-mug">Dome over Your Mug</a></li>
         </ul>
@@ -218,6 +222,44 @@ to scanned ledge</em> puts its path on the longest ledge under its surface, <em>
 them all, and <em>Ledge to walk</em> picks one (<em>Choose a ledge</em> until you do). Without a scan the button is greyed out, with
 <strong>Scan this projector</strong> under it; without a ledge it says <em>The scan found no ledge under the surface
 Mote is on.</em> Addresses: <code>/source/&lt;id&gt;/pose</code>, <code>mood</code> (by name), <code>position</code>, <code>scale</code>, <code>patrol</code>.</p>
+<h3 id="make-it-yours">Make it yours <a class="heading-link" href="#make-it-yours" aria-label="Link to: Make it yours"><span aria-hidden="true">#</span></a></h3>
+<p>The pet's settings start with what it looks like. It changes on the wall as you choose, and each
+choice is one step to undo.</p>
+<ul>
+<li><strong>Kind:</strong> eleven small pictures: <em>Mote</em>, <em>Cat</em>, <em>Dog</em>, <em>Bunny</em>, <em>Dragon</em>, <em>Owl</em>, <em>Axolotl</em>,
+<em>Slime</em>, <em>Ghost</em>, <em>Octopus</em> and <em>Robot</em>. Each has its own way of going along and its own trick:
+the owl hops and turns its head right round, the slime presses itself flat and shoots up, the
+ghost thins out until you see through it, the octopus reaches arm over arm.</li>
+<li><strong>Surprise me:</strong> a whole new pet, with colours that go together, clothes and a name. <em>Back to
+plain</em> gives every part back to the kind.</li>
+<li><strong>Parts:</strong> <em>Ears or horns</em>, <em>Tail</em>, <em>Eyes</em>, <em>Pet pattern</em>, <em>Made of</em> (its own covering, <em>Light</em>
+or <em>Neon line</em>), <em>Hat</em>, <em>Round its neck</em> and <em>Glasses</em>. Only parts that fit the kind are offered.
+A part you chose is kept when you change the kind, and used again when it fits.</li>
+<li><strong>Colours:</strong> <em>Pet colour</em>, <em>Second colour</em> (belly, marks and ears) and <em>Glow colour</em> (its light and
+its clothes; clothes that would not show on the coat take another colour).</li>
+<li><strong>Shape:</strong> <em>Round to long</em>, and a size from <em>Baby</em> to <em>Giant</em>.</li>
+<li><strong>Pet name:</strong> what lumap calls it in lists.</li>
+</ul>
+<p>A show made before the new kinds keeps the first Mote, exactly as it was. Its settings say so;
+pick a kind to make it one of the new pets.</p>
+<h3 id="what-it-does">What it does <a class="heading-link" href="#what-it-does" aria-label="Link to: What it does"><span aria-hidden="true">#</span></a></h3>
+<p><em>Pose</em> is <em>By itself</em> for a new pet; <em>Idle</em>, <em>Walk</em>, <em>Sit</em>, <em>Leap</em>, <em>Sleep</em> and <em>Greet</em> keep it at one
+thing, right where it stands. <em>Mood</em> (<em>Calm</em>, <em>Playful</em>, <em>Curious</em>, <em>Sleepy</em>) sets how briskly it
+walks and how often it rests. <em>Path</em> is where it starts along its path, <em>Scale</em> its height as a share
+of its surface's shorter side, and <em>Patrol speed</em> how fast it walks (0 keeps it in one place).</p>
+<p><em>Path waypoints</em> draw its path (<em>+ Waypoint</em>, <em>Reset path</em>, an x and y per point, and a button that
+says <em>Remove waypoint</em> for each; with none it walks a flat ledge near the bottom). After a scan,
+<em>Snap path to scanned ledge</em> puts its path on the longest ledge under its surface, <em>Roam every ledge</em>
+walks them all and leaps between them, and <em>Ledge to walk</em> picks one (<em>Choose a ledge</em> until you do).
+Without a scan or a ledge, the button is greyed out and explains why. Scan the projector in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>
+if it has no scan, or choose a surface that has a ledge.</p>
+<h3 id="from-a-rule-or-another-app">From a rule or another app <a class="heading-link" href="#from-a-rule-or-another-app" aria-label="Link to: From a rule or another app"><span aria-hidden="true">#</span></a></h3>
+<p>Rules and <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> can change a pet. By name: <code>/source/&lt;id&gt;/kind</code>, <code>pose</code>, <code>mood</code>, <code>ears</code>, <code>tail</code>, <code>eyes</code>,
+<code>pattern</code>, <code>made_of</code>, <code>hat</code>, <code>neck</code> and <code>name</code>. The value is the choice as its list shows it, such as
+<code>top hat</code> (<code>fur</code> for its own covering); <code>own</code> gives ears, tail, eyes or pattern back to the kind, and
+the kind <code>classic</code> is the first Mote. By number: <code>position</code>, <code>scale</code>, <code>patrol</code>, <code>body</code> (0 round, 1
+long), <code>glasses</code> (0 or 1), <code>color/r</code>, <code>second/r</code>, <code>glow/r</code> (and <code>g</code>, <code>b</code>), and <code>surprise</code>, where each
+number is always the same whole pet. Set <code>kind</code> first on a first Mote: it has no parts of its own.</p>
 <h2 id="3d-illusions">3D illusions <a class="heading-link" href="#3d-illusions" aria-label="Link to: 3D illusions"><span aria-hidden="true">#</span></a></h2>
 <p>An object drawn so it looks solid from one seat: <em>3D Globe</em> (a turning banded sphere),
 <em>Recessed Box Hole</em> (a hole into the wall) and <em>Floating 3D Sprite</em> (a glowing billboard). Add one

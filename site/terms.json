@@ -41,7 +41,8 @@
 "linear-light":["linear light","Adding brightness the way real light adds up on a wall, so crossfades stay even and soft edges keep their colour."],
 "use-measured-blends":["Use measured blends","Sets the width of every blend from the scans, which know where the light of two projectors overlaps."],
 "overlap":["overlap","The strip of wall that two projectors both light. Edge blending hides it."],
-"test-pattern":["test pattern","A still picture for lining projectors up: a grid, a crosshair, colour bars, grey steps. It never shows in show mode."],
+"test-pattern":["test pattern","A still picture for lining projectors up: a test card, a grid, grey steps, plain white or black. It never shows in show mode."],
+"test-card":["test card","A picture that answers one question about a projector: is it straight, is it sharp, does it show dark and bright, are the colours right? It says what good looks like and what to press when it is not."],
 "keystone":["keystone","The slanted shape a picture gets when the projector does not face the wall straight on. A corner pin puts it right."],
 "controller":["controller","A game controller. lumap can play games with it, light it as a lamp, or let its buttons run the show."],
 "dualsense":["DualSense","The PlayStation 5 controller; the PlayStation 4 one is the DualShock 4. Both have a light and motion sensors that lumap can use."],
@@ -276,6 +277,9 @@
 "cherry-blossoms":["Cherry blossoms","A look. Cherry blossom petals tumbling across the dark. For spring, a garden party or a wedding."],
 "sky-lanterns":["Sky lanterns","A look. Sky lanterns rising at three depths, their flames flickering. For an autumn evening or a festival."],
 "frost-crystal":["Frost crystal","A look. A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface."],
+"winter-window":["Winter window","A look. A window onto a moonlit wood, with frost on its panes, snow on its sill and candles inside. A sleigh crosses the moon. For a door, a real window or a shelf."],
+"christmas-tree":["Christmas tree","A look. A dressed fir whose lights chase each other and answer the music, under a shining star. One on a door, a row of them along a shelf."],
+"christmas-fireside":["Christmas fireside","A look. Logs burning in a stone hearth under a garland, their light moving on the stones all round. For a wall, a chimney breast or a cupboard door."],
 "plasma":["Plasma","A look. Classic flowing plasma."],
 "radar":["Radar","A look. A radar sweep, green on black."],
 "between-shows-1":["between shows","The time when lumap runs but no show does. The ambient scene fills it."],
@@ -340,6 +344,7 @@
 "eco":["Eco","Saves the laptop's battery by dimming the controller and slowing the editor. The projectors keep their full speed."],
 "energy-saver":["Energy Saver","The Windows switch that saves the battery. lumap can save power whenever it is on."],
 "game-mode":["Game Mode","Plays a game on your wall: one of lumap's own, or one you made in Unity, Godot or another engine."],
+"who-plays":["Who plays?","What the wall asks before a game: press any button and your colour, shape and number appear. The game starts when everybody holds Cross (A), or by itself for one."],
 "room-breaker":["Room Breaker","A built-in game: break the bricks on your walls with a ball, then get through the locked door."],
 "light-chase":["Light Chase","A built-in game: a light runs from surface to surface, and you catch it."],
 "echo-the-room":["Echo the Room","A built-in game: your surfaces flash one after another, and you repeat the order."],
@@ -522,5 +527,9 @@
 "end-the-show-and-start-the-game":["End the show and start the game?","Confirmation asked when starting a built-in room game while a live show is running; Blackout (B) works while open, Escape or Keep show live keeps the show running."],
 "make-it-again":["Make it again","Button beside Out of date when a surface moved or music changed after making a show, rebuilding the made show to match."],
 "why":["Why?","Projector-safe help link beside status bar, scan, and recording errors that opens the matching troubleshooting section (disabled during live shows)."],
-"meet-your-companion":["Meet your companion","Optional 6-step setup wizard that puts a companion on the wall offline with no key, keeps permissions off by default, and puts developer controls on Step 6."]
+"meet-your-companion":["Meet your companion","Optional 6-step setup wizard that puts a companion on the wall offline with no key, keeps permissions off by default, and puts developer controls on Step 6."],
+"a-second-ago":["A second ago","A room effect that traces recent movement in rings of light."],
+"steer-the-river":["Steer the river","A projected current that responds to a tracked controller."],
+"stillness-grows":["Stillness grows","A room effect that gathers around people when they stay still."],
+"sing-to-the-door":["Sing to the door","A look that turns the pitch of singing into patterns of light."]
 }

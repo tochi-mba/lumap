@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -198,7 +199,7 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">Platforms</li></ol></nav>
 <h1 id="platforms">Platforms</h1>
 <p>What lumap does on each platform, generated from <code>docs/platforms.json</code> by <code>cargo xtask platforms</code>; CI fails when this file is stale. A <em>supported</em> cell names the test or file that proves it; <em>planned</em> is on the way; <em>n/a</em> does not apply there.</p>
-<p>Totals: windows: 43 supported, macos: 27 supported, linux: 28 supported.</p>
+<p>Totals: windows: 44 supported, macos: 27 supported, linux: 28 supported.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Platforms"><table class="api-table">
 <thead><tr><th scope="col">Capability</th><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Proof</th></tr></thead>
 <tbody>
@@ -241,6 +242,7 @@
 <tr><td><a class="term" data-term="device-status" href="../design/status-and-now-playing.html">Device status</a> panel: the computer's battery and Wi-Fi and the linked phone's battery, read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_reads_device_status_and_elsewhere_it_is_unknown</code></td></tr>
 <tr><td>Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>windows_media_reader_matches_os_capabilities</code></td></tr>
 <tr><td><a class="term" data-term="react-to-any-music-this-computer-plays" href="../perform/music.html">React to any music this computer plays</a>: live system audio in bands with its beat (WASAPI loopback on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start</code></td></tr>
+<tr><td><a class="term" data-term="sing-to-the-door" href="../design/sing-to-the-door.html">Sing to the door</a>: the note sung in the room, heard through the microphone (WASAPI on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>every_voice_is_heard_as_its_own_note_soon_and_without_flicker</code></td></tr>
 <tr><td><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a>: the computer's own notifications scroll across the wall as they arrive</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_has_a_reader_and_it_ends_with_lumap</code></td></tr>
 <tr><td>Paste a picture or files copied in another program onto a surface</td><td>supported</td><td>planned</td><td>supported</td><td><code>copied_files_win_over_a_picture_on_linux</code></td></tr>
 <tr><td><a class="term" data-term="system-hud" href="../design/room-widgets.html">System HUD</a> widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput)</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/telemetry.rs</code></td></tr>

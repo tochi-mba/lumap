@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -200,6 +201,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#light-and-set-up">Light and Set up</a></li>
           <li class="level-3"><a href="#borrow-a-colour">Borrow a Colour</a></li>
+          <li class="level-3"><a href="#a-tiles-menu">A tile's menu</a></li>
           <li class="level-2"><a href="#a-lights-settings">A light's settings</a></li>
           <li class="level-2"><a href="#a-looks-own-settings">A look's own settings</a></li>
         </ul>
@@ -245,9 +247,31 @@ The look <em><a class="term" data-term="somebodys-in-there" href="somebodys-in-t
 black and warm light leaks out all round it onto the wall, with feet going past under it and a
 party when music plays. It adds a surface behind the door for the light
 (<a href="somebodys-in-there.html">Light round a closed door</a>).</li>
-<li><strong>Set up:</strong> <em>Grid</em>, <em>Colour bars</em>, <em>Checker</em>, and <em>Grey ramp</em> go up on one projector, pixel for
-pixel, over your show (the <strong>Tool stage</strong>). Nothing in the show changes and there is nothing to
-undo. If the projector's window was closed it opens for the pattern and closes again after.</li>
+<li><strong>Set up:</strong> four cards, each named by the question it answers: <em>Is it straight?</em>, <em>Is it sharp?</em>,
+<em>Dark and bright?</em> and <em>Are the colours right?</em> A card goes up on one projector over your show
+(the Tool stage) and says what good looks like and what to press when it is not. Nothing in
+the show changes and there is nothing to undo. If the projector's window was closed it opens for
+the card and closes again after. <a href="../rig/test-patterns.html">Test cards and test patterns</a> says
+how to use them.<ul>
+<li><strong>Put it on one surface:</strong> drag the card onto the surface, or right-click the card and pick
+<em>Put it on the selected surface only</em>. What the surface shows stays its own.</li>
+<li><strong>The next question:</strong> <em>Next card</em> is beside the line about the wall while a card is up, with a
+button that puts the card on the selected surface only.</li>
+<li><strong>Take it off:</strong> press <kbd>Esc</kbd> in lumap or in the projector's window, press the tile again, or
+press <em>Take it off</em> beside the line about the wall, which says which card is up and where.
+That line is above the canvas in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, and on the start page while a card is up.</li>
+<li>It comes off by itself when something else needs the projector: a scan, a check with the
+camera, a test pattern chosen in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, or going live. A card cannot be put up while a scan
+or a check runs, or during a live show.</li>
+<li>It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
+the keys, a controller and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody; the camera and other programs
+do not.</li>
+<li>With <strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> on, the wall stays black: press <em>End blackout</em> beside the line to see it.</li>
+</ul>
+</li>
+<li><strong>Creatures &amp; 3D:</strong> <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em>, <em>Dome over Your Mug</em> (a glass snow dome around one mapped
+surface that swirls when you shake the controller), and perspective-warped 3D illusions (<em>3D
+Globe</em>, <em>Recessed Box Hole</em>, <em>Floating 3D Sprite</em>).</li>
 </ul>
 <h3 id="borrow-a-colour">Borrow a Colour <a class="heading-link" href="#borrow-a-colour" aria-label="Link to: Borrow a Colour"><span aria-hidden="true">#</span></a></h3>
 <ol>
@@ -271,31 +295,20 @@ little, to a bare spot.</li>
 <p>Without a camera the ring does not stay up. Use <em><a class="term" data-term="match-object" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></em> on the phone, or choose a colour
 beside <em>Pick a colour</em> and press <em>Use this colour</em>. While a show runs nothing is borrowed, and the
 colours on the wall stay as they are. The ring goes away by itself when nobody uses it for a minute
-and a half, and when a scan or a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> needs the wall.</p>
+and a half, and when a scan or a blackout needs the wall.</p>
 <p>The colour is measured against the bare wall in the same white light, which takes out most of the
 room's light and of the camera's own tint. In a very bright room, or with a camera that changes its
 colours by itself, it can still be a little off.</p>
-<ul>
-<li><strong>Take it off:</strong> press <kbd>Esc</kbd> in lumap or in the projector's window, press the tile again, or
-press <em>Take it off</em> beside the line about the wall (<em>On the wall: Grid, on projector left.</em>).
-That line is above the canvas in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, and on the start page while a pattern is up.</li>
-<li>It comes off by itself when something else needs the projector: a scan, a check with the
-camera, a test pattern chosen in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, or going live. A pattern cannot be put up while a scan
-or a check runs, or during a live show.</li>
-<li>It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
-the keys, a controller and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody; the camera and other programs
-do not.</li>
-<li>With <strong>Blackout</strong> on, the wall stays black: press <em>End blackout</em> beside the line to see it.</li>
-<li><strong>Creatures &amp; 3D:</strong> <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em>, <em>Dome over Your Mug</em> (a glass snow dome around one mapped
-surface that swirls when you shake the controller), and perspective-warped 3D illusions (<em>3D
-Globe</em>, <em>Recessed Box Hole</em>, <em>Floating 3D Sprite</em>).</li>
-</ul>
-<p><strong>A tile's menu</strong> (the <em>...</em> on the tile under the pointer or the keyboard, or a right-click): every tile (a look, a <a class="term" data-term="widget" href="widgets.html">widget</a>, a room effect, a <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> or <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D
-illusion</a>, a pattern, the camera, content in the show) offers <em>Apply to selected surfaces</em>,
+<h3 id="a-tiles-menu">A tile's menu <a class="heading-link" href="#a-tiles-menu" aria-label="Link to: A tile's menu"><span aria-hidden="true">#</span></a></h3>
+<p>The menu is the <em>...</em> on the tile under the pointer or the keyboard, or a right-click. Every tile
+(a look, a <a class="term" data-term="widget" href="widgets.html">widget</a>, a room effect, a <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> or <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D illusion</a>, the camera, content in the show)
+offers <em>Apply to selected surfaces</em>,
 <em>Apply to all on this projector</em>, <em>Add to Ambient scene</em> (room effects and paint: <em>Apply
 across the whole room</em>) and <em>Inspect settings...</em>; content from a file adds <em>Make unique</em> (a
 copy with its own settings for the selected surfaces), <em>Relink file...</em> and <em>Open containing
-folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.</p>
+folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.
+A Set up card is not content: its menu has
+<em>Put it on the whole projector</em> and <em>Put it on the selected surface only</em>.</p>
 <h2 id="a-lights-settings">A light's settings <a class="heading-link" href="#a-lights-settings" aria-label="Link to: A light's settings"><span aria-hidden="true">#</span></a></h2>
 <p>Select a surface with a light on it. The panel on the right has its settings, and each drag is one
 Undo step. With several surfaces selected, all their lights change together. With no surface

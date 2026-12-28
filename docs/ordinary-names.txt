@@ -244,7 +244,6 @@ Bend into a curve
 Bend it
 Best AI spot
 Between hours
-Big
 Bind Cancel
 Bind Confirm
 Bind Grab
@@ -344,7 +343,6 @@ CandleGlow
 Cannot tell
 Card
 Cast this URL
-Cast URL
 Cat
 Catch-up on start/wake: off
 Catch-up on start/wake: on
@@ -950,7 +948,6 @@ I see someone
 Idle
 Idle sleep (s)
 Iggy
-Ignore
 Illusion colour
 Illusions
 Import mapping...
@@ -1209,7 +1206,6 @@ Menu skin
 Message
 Messages -> Flash hallway
 Metal
-Microphone
 Midday
 Midnight (0%)
 Min
@@ -1305,7 +1301,6 @@ New show, keep the projectors
 New zone name
 Newer docs online
 News
-Next
 Next game
 Next show
 Next: 3 · Finale
@@ -1526,7 +1521,6 @@ Pinned here
 Pip
 Pitch Dark
 Pixel
-Place it by hand
 Place on free displays
 Placement
 Placement reminder (optional)
@@ -2508,7 +2502,6 @@ Wind-down scheduled
 Wind-down start edge
 Window or display
 Wipe a wall people paint on
-Wireframe
 Wizard hat
 Woolly hat
 Words
@@ -2997,7 +2990,6 @@ Name it answers to
 No brain yet (offline only)
 Old-school screen buddy
 Pick a friend
-Pip
 Say hello
 Separate layers
 Set bedtime
@@ -3082,3 +3074,31 @@ Singing
 
 # Sing to the door: what the line under the box says, and where Windows keeps the switch
 Hearing A4
+
+# Control labels and prompts from the merged to-do branches
+A frame around that picture
+A message lumap refuses
+Copy the details
+Details for an expert
+Drag the slider to change it
+Eyes
+How bright that picture gets
+How bright the notification glow gets
+How wide the notification banner's letters run
+Interactive room mascot with poses and moods
+Listen for singing
+Put this note away
+Send changes to
+Soft warm amber light with feathered border
+Soft-edged warm white light (one surface)
+Stars
+The banner's words take the frame's colour
+The file is damaged
+The file is not there any more
+Tilting the controller steers the game
+When lumap was started with the show
+When you open it from inside lumap
+Yuzu
+Ziggy
+You are already connected as the owner
+The room is full - try again in a moment

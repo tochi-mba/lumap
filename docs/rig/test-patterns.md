@@ -2,7 +2,7 @@
 updated: 2026-12-22
 related: [edge-blending.md, ../design/corner-pin.md]
 ---
-# Test patterns
+# Test cards and test patterns
 
 Put a grid, colour bars or plain white on a projector while you set it up.
 
@@ -30,6 +30,11 @@ it away. It never shows during a show.
 
 - The picker is greyed out: a show is running. Stop it first.
 - Your pattern has gone: another one replaced it. Only one is up at a time.
+
+## The four test cards
+
+The grid checks alignment, the checker checks focus, the grey ramp checks brightness, and colour
+bars help compare colours across projectors.
 
 **Note:** the patterns under **Set up** in the [Library](../design/library.md#light-and-set-up) are another
 way to put one up for a moment. They are not saved, and `Esc` or **Take it off** takes them off. Choosing a

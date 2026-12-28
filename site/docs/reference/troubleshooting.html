@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -641,8 +642,34 @@ that: wait, or scan the code, which needs no PIN.</p>
 <p>See <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>.</p>
 <h2 id="files-and-updates">Files and updates <a class="heading-link" href="#files-and-updates" aria-label="Link to: Files and updates"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-show-will-not-open">A show will not open <a class="heading-link" href="#a-show-will-not-open" aria-label="Link to: A show will not open"><span aria-hidden="true">#</span></a></h3>
-<p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
-supports</em> means the show was saved by a newer lumap: update lumap.</p>
+<p>lumap says which file, and why, in a sentence. Nothing it offers changes or deletes the file.</p>
+<ul>
+<li><strong>When lumap was started with the show</strong> (a double-click on the file, or <code>lumap show</code>): lumap
+still opens, on the welcome page, with a card at the top that begins <em>Could not open</em>. The
+card has a button for each thing that is left: <em>Open the autosave from …</em> and <em>Open the
+earlier version from …</em> (each only when lumap has one for that file), <em>Choose another show</em>
+and <em>Start a new show</em>. What opens from an <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a> or an earlier version is not saved yet:
+the file that would not open stays as it is until you save over it, and lumap first keeps a copy
+of it with the earlier versions. When it cannot keep one, it does not save over the file and
+offers <em>Save as a copy</em>. Nothing goes live and no
+projector window opens until a show has opened.</li>
+<li><strong>When you open it from inside lumap</strong> (the Menu, the recent list, a file dropped on the
+window, the playlist): a message says the same and what to do next, and the show that was
+open stays open. To be offered the autosave or an earlier version, close lumap and
+double-click the file.</li>
+</ul>
+<p>What the reasons mean:</p>
+<ul>
+<li><em>The file is damaged</em>: something in it is not written the way lumap writes it. Open the
+autosave or an earlier version from the card.</li>
+<li><em>The file is not there any more</em>: it was moved, renamed, or its drive is unplugged. Plug the
+drive in, or choose <strong>Menu &gt; Open</strong> and find it.</li>
+<li><em>This show was made with a newer lumap</em>: update lumap. If you open its autosave or an earlier
+version instead, saving asks first, as it would drop what the newer lumap wrote: choose <em>Save as
+a copy</em>.</li>
+</ul>
+<p>For an expert, <em>Details for an expert</em> on the card (and the end of the message) has the
+parser's own words; the same goes to the log.</p>
 <ol>
 <li>Run <code>lumap validate show.lumap.toml</code> in a terminal. When the file cannot be read, it says where
 and why, as <code>show.lumap.toml:14:9: ...</code> (line 14, column 9). When it can be read, it lists what
@@ -654,11 +681,24 @@ rewrites the file in the current format.</li>
 <p><strong>Menu &gt; Earlier versions…</strong> lists older copies lumap kept by itself, each with a picture. Press
 <em>Put this one back</em>: see <a class="term" data-term="earlier-version" href="../get-started/files.html#earlier-versions">Earlier versions</a>.</p>
 <h3 id="recover-after-a-crash">Recover after a crash <a class="heading-link" href="#recover-after-a-crash" aria-label="Link to: Recover after a crash"><span aria-hidden="true">#</span></a></h3>
-<p>When an <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a> holds edits the show does not, lumap asks <em>Recover autosave?</em> with when it was saved.
+<p>When an autosave holds edits the show does not, lumap asks <em>Recover autosave?</em> with when it was saved.
 <strong>Recover</strong> opens it (save to keep it), <strong>Discard</strong> keeps the show as it was. Autosaves sit
 beside the show as <code>&lt;name&gt;.autosave</code>; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: <em>Quit without saving</em>
-deletes the autosave.</p>
+deletes the autosave, except while the show's own file does not open or its drive or folder is away:
+the autosave may then be all there is of it.</p>
+<p>When the folder of the show cannot be written (it is read-only, the disk is full, or a network
+folder went away) lumap says once that it cannot save a safety copy next to your show, and keeps
+the autosave in its own folder instead (<code>safety-copies</code> beside the settings). It is offered the
+same way when you open the show again. Use <strong>Save As</strong> and choose another folder to keep the
+show. lumap tries the show's folder again by itself, within seconds at first and then after longer
+and longer waits, up to every 5 minutes, and when it works the status line says <em><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Safety copy
+saved</a></em>. During a show it leaves that folder alone until the show ends, so the picture never waits for
+it more than once; what you change live is in the safety copy and goes into the show's file then.</p>
+<p>If <strong>Save</strong> says the file is in use by another program, a sync tool such as OneDrive or an
+antivirus was holding it: lumap has already tried three times over about a second (once during a
+show, so the picture never waits for it). Wait a moment and press Save again, or save somewhere
+else.</p>
 <p>Saving a show over another show's file with <em>Save as…</em> never deletes that file's autosave,
 which may be the only copy of edits another window had not saved. It is set aside as
 <code>&lt;name&gt;.replaced.autosave</code> and offered the next time that file is opened, saying that
@@ -677,7 +717,7 @@ cannot be, the status line says your changes are not being kept by themselves un
 save a safety copy next to your show: the folder cannot be written (or the disk is full). Your
 work is still open. The safety copy is now kept in lumap's own folder.</em></p>
 <ul>
-<li>Press <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Save somewhere else...</a></strong> to move the show to a writable folder, or fix the folder
+<li>Press <strong>Save somewhere else...</strong> to move the show to a writable folder, or fix the folder
 (free space, reconnect the drive, or check permissions) and press <strong>Try again</strong>.</li>
 <li>lumap backs off instead of retrying every frame (5 seconds, doubling up to 5 minutes) and keeps
 the safety copy inside <code>%APPDATA%\lumap\autosave-fallback</code> on Windows. The next time you open

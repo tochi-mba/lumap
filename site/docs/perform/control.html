@@ -70,7 +70,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -101,6 +101,7 @@
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -270,6 +271,14 @@ address, with an example, is in <a href="../reference/osc.html">OSC addresses</a
 <p>When the cue changes, lumap also sends <code>/cue/active</code> and <code>/cue/next</code> with the cue ids (or empty
 when there is none) so a control surface can follow along.</p>
 <p>To turn it off, empty the box and press the button again.</p>
+<p><strong>A message lumap refuses</strong> is not silent. The status line says how many and why, for example
+<em>1 OSC message refused. Last: /surfce/wall/opacity is not an address lumap knows</em>, after what it
+said already, and the same sentence goes to the <em>Send changes to</em> address as <code>/lumap/error</code>, at
+most once a second. Sending a value that is set already is not refused.</p>
+<p><strong>Blackout comes first.</strong> <code>/show/blackout</code> runs before anything else that is waiting and is
+never thrown away, however many fader values a controller is sending. Of several sent at once
+the last one counts. GO, Back, stop, pause, resume and seek do not wait behind them either, and run
+in the order they were sent.</p>
 <h2 id="midi-learn">MIDI learn <a class="heading-link" href="#midi-learn" aria-label="Link to: MIDI learn"><span aria-hidden="true">#</span></a></h2>
 <p><strong>MIDI</strong> is the language that fader boxes, pads and keyboards speak. <strong>MIDI learn</strong> ties one of their controls to
 something in lumap.</p>
