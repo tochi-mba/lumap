@@ -26,8 +26,12 @@ pub fn kind_of_tile(tile: &Tile) -> Kind {
         Tile::Paint(_) | Tile::BorrowColour => Kind::WallApp,
         Tile::Pet | Tile::SnowDome | Tile::Illusion(_) => Kind::Creature,
         Tile::Source(_) | Tile::Camera | Tile::Screen => Kind::Media,
-        Tile::Light(_) | Tile::LastLight | Tile::HiddenStrip => Kind::Light,
-        Tile::Pattern(_) | Tile::FineGridFromScan => Kind::SetUp,
+        Tile::White
+        | Tile::SolidLight(_)
+        | Tile::Light(_)
+        | Tile::LastLight
+        | Tile::HiddenStrip => Kind::Light,
+        Tile::Card(_) | Tile::Pattern(_) | Tile::FineGridFromScan => Kind::SetUp,
     }
 }
 

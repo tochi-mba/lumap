@@ -51,6 +51,7 @@ fn hands(strokes: &[Stroke], t: f64) -> Lamps {
             rgb: COLOURS[usize::from(*who)],
             trigger: 1.0,
             held: 1.0,
+            shake: 0.0,
         }
     };
     drawing.map(lamp).collect()
@@ -111,6 +112,7 @@ fn big() -> String {
                 rgb: [1.0, 0.5, 0.2],
                 trigger: 1.0,
                 held: 1.0,
+                shake: 0.0,
             })
             .collect();
         let started = Instant::now();

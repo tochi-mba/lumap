@@ -168,7 +168,10 @@ fn source_kind_for_output(
         | Tile::Screen
         | Tile::HiddenStrip
         | Tile::SnowDome
-        | Tile::FineGridFromScan => return None,
+        | Tile::FineGridFromScan
+        | Tile::Card(_)
+        | Tile::White
+        | Tile::SolidLight(_) => return None,
     })
 }
 

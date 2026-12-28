@@ -6,7 +6,7 @@ related: [requirements.md]
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 43 supported, macos: 27 supported, linux: 28 supported.
+Totals: windows: 44 supported, macos: 27 supported, linux: 28 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
