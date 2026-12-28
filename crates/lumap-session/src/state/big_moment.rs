@@ -1,5 +1,5 @@
-//! *Big moment now*: a room effect does the one thing that makes people look up when somebody
-//! asks for it, not when its own clock or the music would bring it.
+//! *Big moment now*: a room effect, or a look that has one, does the one thing that makes
+//! people look up when somebody asks for it, not when its own clock or the music would bring it.
 //!
 //! Every way to ask comes through here: the buttons in the editor and in a live show, the `E`
 //! key, the phone, a controller or a cue list over `/source/<id>/moment` and `/show/moment`,
@@ -11,18 +11,21 @@
 //! moment after another and never a flicker. Two effects asked at nearly the same time take
 //! turns ([`APART`]), so that no more than three flashes a second ever reach a wall; asked as
 //! one (`/show/moment`) they flash as one. The thread that draws an effect picks its call up
-//! through [`crate::room::moments`].
+//! through [`crate::room::moments`]; a look is told in its source, by a count that is never
+//! saved ([`lumap_core::project::LookTuning::moment_token`]).
 
 use super::Editor;
 use lumap_control::web::RemoteMoment;
 use lumap_core::cues::Cue;
 use lumap_core::params::ParamValue;
-use lumap_core::project::SourceKind;
+use lumap_core::project::{GeneratorKind, Project, SourceKind};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// How long an effect is left to do its moment before it can be asked again.
 pub const LASTS: Duration = Duration::from_secs(3);
+/// How long a look takes for its moment: it tells a little story, and is asked again after it.
+const LOOK_LASTS: Duration = Duration::from_millis((GeneratorKind::MOMENT_SECONDS * 1000.0) as u64);
 /// The least time between the moments of two effects: at most three in any second.
 pub const APART: Duration = Duration::from_millis(340);
 /// The address that asks every room effect on the wall at once.
@@ -80,11 +83,11 @@ impl Asked {
         self.cued.clear();
     }
 
-    /// Whether one of `ids` still does its moment at `now`, or waits to.
-    fn busy(&self, ids: &[String], now: Instant) -> bool {
+    /// Whether one of `ids` still does its moment of `lasts` at `now`, or waits to.
+    fn busy(&self, ids: &[String], lasts: Duration, now: Instant) -> bool {
         ids.iter()
             .filter_map(|id| self.at.get(id))
-            .any(|at| now < *at + LASTS)
+            .any(|at| now < *at + lasts)
     }
 
     /// The first time from `now` on that is far enough from every other moment.
@@ -111,13 +114,24 @@ pub struct Moment {
     pub cannot: Option<&'static str>,
 }
 
+/// The sources that are one thing with source `id`: an effect on every projector it is drawn
+/// for, or a look by itself.
+fn kin(project: &Project, id: &str) -> Vec<String> {
+    let family = crate::room::whole::family(project, id);
+    if family.is_empty() {
+        vec![id.to_string()]
+    } else {
+        family
+    }
+}
+
 impl Editor {
-    /// What to show for the big moment of source `id` at `now`: `None` when it is not a room
-    /// effect, or one that has no such moment.
+    /// What to show for the big moment of source `id` at `now`: `None` when it is neither a
+    /// room effect nor a look, or one that has no such moment.
     #[must_use]
     pub fn moment(&self, id: &str, now: Instant) -> Option<Moment> {
         let source = self.project.source(id)?;
-        let (label, says, speed) = asked_of(&source.kind)?;
+        let (label, says, speed, lasts) = asked_of(&source.kind)?;
         let mut kin = crate::room::whole::family(&self.project, id);
         if kin.is_empty() {
             // A look is drawn by its one source.
@@ -139,13 +153,13 @@ impl Editor {
             id: id.to_string(),
             name: moment_name(label, id, twice),
             says,
-            busy: self.moments.busy(&kin, now),
+            busy: self.moments.busy(&kin, lasts, now),
             cannot,
         })
     }
 
     /// The big moments that can be asked for on the wall now, in the show's order: one for
-    /// each room effect that shows and has one.
+    /// each room effect and each look that shows and has one.
     #[must_use]
     pub fn moments_on_the_wall(&self, now: Instant) -> Vec<Moment> {
         let mut done: Vec<String> = Vec::new();
@@ -154,7 +168,7 @@ impl Editor {
             if done.contains(&s.id) {
                 continue;
             }
-            done.extend(crate::room::whole::family(&self.project, &s.id));
+            done.extend(kin(&self.project, &s.id));
             out.extend(self.moment(&s.id, now).filter(|m| m.cannot.is_none()));
         }
         out
@@ -181,7 +195,10 @@ impl Editor {
                 Some(SourceKind::Room { effect, .. }) => {
                     format!("{} has no big moment to ask for.", effect.label())
                 }
-                Some(_) => format!("{id} is not a room effect, so it has no big moment."),
+                Some(SourceKind::Generator { pattern, .. }) => {
+                    format!("{} has no big moment to ask for.", pattern.label())
+                }
+                Some(_) => format!("{id} is not a room effect or a look, so it has no big moment."),
                 None => format!("There is no content called {id}."),
             });
         };
@@ -204,7 +221,7 @@ impl Editor {
             return Err(if self.project.blackout {
                 "The wall is blacked out. End the blackout first.".into()
             } else {
-                "No room effect on the wall has a big moment to ask for.".into()
+                "Nothing on the wall has a big moment to ask for.".into()
             });
         }
         let at = self.moments.turn(now);
@@ -268,10 +285,21 @@ impl Editor {
         let project = &self.project;
         // Sources that have gone take their times with them.
         self.moments.at.retain(|id, _| project.source(id).is_some());
-        for id in crate::room::whole::family(project, id) {
+        for id in kin(project, id) {
             self.moments.at.insert(id, at);
         }
-        self.moments.at.insert(id.to_string(), at);
+        if let Some(SourceKind::Generator { pattern, own, .. }) = self
+            .project
+            .sources
+            .iter_mut()
+            .find(|s| s.id == id)
+            .map(|s| &mut s.kind)
+        {
+            if pattern.moment().is_some() {
+                own.moment_token = own.moment_token.wrapping_add(1);
+                self.sync_live_sources();
+            }
+        }
         self.remote_dirty = true;
     }
 
@@ -331,14 +359,20 @@ impl Editor {
 
 /// What has a big moment: its name, what will happen, and the speed it runs at. A room effect
 /// that has one, and the look that is sung to.
-fn asked_of(kind: &SourceKind) -> Option<(&'static str, &'static str, f32)> {
+fn asked_of(kind: &SourceKind) -> Option<(&'static str, &'static str, f32, Duration)> {
     match kind {
-        SourceKind::Room { effect, speed, .. } => Some((effect.label(), effect.moment()?, *speed)),
+        SourceKind::Room { effect, speed, .. } => {
+            Some((effect.label(), effect.moment()?, *speed, LASTS))
+        }
         SourceKind::Generator { pattern, speed, .. } if crate::room_ear::listens(kind) => Some((
             pattern.label(),
             "Every grain leaps up at once and falls back into the pattern.",
             *speed,
+            LASTS,
         )),
+        SourceKind::Generator { pattern, speed, .. } => {
+            Some((pattern.label(), pattern.moment()?, *speed, LOOK_LASTS))
+        }
         _ => None,
     }
 }

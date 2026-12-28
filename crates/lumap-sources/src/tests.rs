@@ -175,6 +175,7 @@ fn new_kinds_open_and_playback_syncs() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
     });
     p.sources.push(Source {
@@ -313,6 +314,7 @@ fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
                 beats_per_cycle: None,
                 dial: None,
                 restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
             },
         });
     }
@@ -492,6 +494,7 @@ fn the_set_tells_every_source_what_the_music_does_and_only_a_reactive_one_answer
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
     };
     let mut p = Project::default();
@@ -557,6 +560,7 @@ fn the_set_tells_every_source_the_hour_and_a_source_put_in_later_hears_it_too() 
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
     });
     let (mut set, errors) = SourceSet::open(&p, Path::new("."));

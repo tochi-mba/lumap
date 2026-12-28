@@ -70,6 +70,16 @@ pub struct Dial {
 }
 
 impl Dial {
+    /// A dial from nothing to all of it, in per cent.
+    const fn percent(label: &'static str, default: f32) -> Self {
+        Self {
+            label,
+            range: (0.0, 100.0),
+            default,
+            whole: true,
+        }
+    }
+
     /// The dial set at `dial` (0 to 1; `None` is the default), in the label's own measure.
     #[must_use]
     pub fn value(self, dial: Option<f32>) -> f64 {
@@ -159,6 +169,9 @@ impl GeneratorKind {
                 default: 28.0 / 118.0,
                 whole: true,
             }),
+            Self::WinterWindow => Some(Dial::percent("How much snow, in %", 0.6)),
+            Self::ChristmasTree => Some(Dial::percent("How coloured the lights are, in %", 1.0)),
+            Self::ChristmasFireside => Some(Dial::percent("How big the fire is, in %", 0.5)),
             _ => None,
         }
     }
@@ -174,6 +187,23 @@ impl GeneratorKind {
             Self::WrittenInTheSteam | Self::TwoBirds | Self::ColoursYouMadeUp
         )
     }
+
+    /// The one thing the look does that makes people look up, when it is asked for its big
+    /// moment (`/source/<id>/moment`), in a sentence; `None` for a look with no such moment.
+    #[must_use]
+    pub fn moment(self) -> Option<&'static str> {
+        match self {
+            Self::WinterWindow => Some("A sleigh crosses the moon and leaves gold dust behind."),
+            Self::ChristmasTree => Some("The lights run up the tree and its star bursts."),
+            Self::ChristmasFireside => {
+                Some("The logs settle: a rush of sparks, and the fire leaps up.")
+            }
+            _ => None,
+        }
+    }
+
+    /// How many seconds the big moment of a look lasts.
+    pub const MOMENT_SECONDS: f64 = 7.5;
 
     /// Whether the look has a beginning worth seeing again: Start again
     /// (`/source/<id>/restart`) runs it from there. Every other look is the same wherever it
@@ -191,7 +221,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 70] = [
+    pub const ALL: [Self; 73] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -262,6 +292,9 @@ impl GeneratorKind {
         Self::AutumnLanterns,
         Self::FrostCrystal,
         Self::MirrorBallSpots,
+        Self::WinterWindow,
+        Self::ChristmasTree,
+        Self::ChristmasFireside,
     ];
 
     /// Which menu group the kind belongs to.
@@ -332,9 +365,12 @@ impl GeneratorKind {
             | Self::LoudspeakerDoor
             | Self::SingToTheDoor => GeneratorCategory::Party,
             Self::Hearts | Self::Candle | Self::WrittenInTheSteam => GeneratorCategory::Romance,
-            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
-                GeneratorCategory::Seasonal
-            }
+            Self::CherryDrift
+            | Self::AutumnLanterns
+            | Self::FrostCrystal
+            | Self::WinterWindow
+            | Self::ChristmasTree
+            | Self::ChristmasFireside => GeneratorCategory::Seasonal,
         }
     }
 
@@ -413,6 +449,9 @@ impl GeneratorKind {
             Self::FrostCrystal => "Frost crystal",
             Self::MirrorBallSpots => "Mirror ball spots",
             Self::SingToTheDoor => "Sing to the door",
+            Self::WinterWindow => "Winter window",
+            Self::ChristmasTree => "Christmas tree",
+            Self::ChristmasFireside => "Christmas fireside",
         }
     }
 }

@@ -104,6 +104,13 @@ pub enum GeneratorKind {
     AutumnLanterns,
     /// A six-fold frost crystal growing its branches and melting back.
     FrostCrystal,
+    /// A window onto a snowy night: frost on its panes, snow on its sill, a candle inside, and
+    /// now and then a sleigh across the moon.
+    WinterWindow,
+    /// Dressed firs whose lights light their needles and chase each other, with the music too.
+    ChristmasTree,
+    /// A fire of logs in a stone hearth under a dressed mantel, its light moving on the stones.
+    ChristmasFireside,
     /// Light from a window that is not there: a soft slanted patch of four panes with leaf
     /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
     /// street light with a passing car after dark.

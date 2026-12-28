@@ -97,7 +97,7 @@ flashes 2.5 times a second at speed 1.
 | Strobe | 1.2 |
 | Disco floor | 1.5 |
 | Barber pole | 2.7 |
-| Campfire | 3 |
+| Campfire, Christmas fireside | 3 |
 | Infinite shaft | 3.7 |
 | Waterfall drift | 4.9 |
 | Scanner | 5 |
@@ -119,6 +119,28 @@ the border. Atmospheric looks share a quarter-size bright-pass glow pass that ad
 parts and leaves pure black areas dark. On the processor, looks stay at their 256-pixel base size until
 release timing shows a larger size fits inside an 8 ms frame; higher-resolution rendering belongs on the
 graphics card.
+
+## Looks for Christmas
+
+Three looks are whole little places rather than patterns. Each takes the shape of the surface you
+put it on, ends in black at its edge so that the light shows no box, and moves with the music. In
+silence it stays alive and calm enough for a whole evening.
+
+| Look | What it shows | Its own setting |
+|---|---|---|
+| Winter window | The surface is a window with a snowy wood and a lit cottage behind it. Frost creeps in from the corners of its panes, snow settles on its bars and its sill, and candles inside warm the snow near them | *How much snow, in %* |
+| Christmas tree | A fir with a star, baubles and gifts, whose lights light its needles and chase each other in four patterns. A door gets one, a wide wall three, a shelf a row | *How coloured the lights are, in %*: `0` is warm white |
+| Christmas fireside | Logs burning in a stone hearth under a garland, their light moving on the stones. A tall surface has candles and a wreath over the mantel | *How big the fire is, in %* |
+
+Each does one thing worth waiting for: a sleigh crosses the moon, the lights run up the tree and
+its star bursts, the logs settle in a rush of sparks. It comes by itself every two to three
+minutes. To have it now, press **Big moment now** in the look's settings, or press `E`. The phone,
+a controller, a rule and a cue can ask too, as for [a room effect](room-effects.md#big-moment-now).
+A look takes about 8 seconds for it and starts no second one before it is over.
+
+**To place one.** On a real door or window, drag the surface's corners to its edges, so that the
+drawn sill lies on the real one. The Winter window's sill and the fireside's hearth stone are at the
+bottom of the picture.
 
 ## Scenes and illusions
 
@@ -172,5 +194,8 @@ pulls it to the surface's shape.
 | Cherry blossoms | Petals that fall | A garden party |
 | Sky lanterns | Lanterns that rise | An autumn evening |
 | Frost crystal | A crystal that grows and melts | A window, a round surface |
+| Winter window | A window onto a moonlit, snowy wood ([Looks for Christmas](#looks-for-christmas)) | A door, a window, a shelf |
+| Christmas tree | A dressed fir whose lights chase each other | A door, a wall, a shelf |
+| Christmas fireside | A log fire in a stone hearth | A wall, a chimney breast, a cupboard door |
 | Plasma | Waves of colour that flow | Any surface |
 | Radar | A green sweep on black | A round surface |

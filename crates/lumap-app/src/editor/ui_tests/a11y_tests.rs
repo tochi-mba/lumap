@@ -50,6 +50,7 @@ fn every_control_has_a_name() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
     });
     project.sources.push(lumap_core::project::Source {
@@ -236,6 +237,7 @@ pub(super) fn one_of_each_kind() -> Vec<SourceKind> {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
         SourceKind::Clock {
             face: ClockFace::default(),

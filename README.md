@@ -106,7 +106,7 @@ view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*
 *Stepping feet*, *Lilac chaser*, *Waterfall drift*), architectural and kinetic graphics (*Topo contours*, *Bauhaus grid*,
 *Sun shafts*, *CRT phosphor*, *Kinetic moire*), the hearth and the sky (*Hearth embers*, *Solar
 nebula*, *Ink flow*), *Laser lissajous* for a dance floor, seasonal looks (*Cherry blossoms*, *Sky
-lanterns*, *Frost crystal*), and ambient generators. Every generator can move with the music
+lanterns*, *Frost crystal*, *Winter window*, *Christmas tree*, *Christmas fireside*), and ambient generators. Every generator can move with the music
 that plays (`/source/<id>/audio_reactive`). Live widgets and clock faces are separate content:
 see [Widgets](https://tochi-mba.github.io/lumap/docs/design/widgets.html) and [Clocks](https://tochi-mba.github.io/lumap/docs/design/clocks.html).
 

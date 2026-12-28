@@ -881,6 +881,8 @@ mod flashing;
 mod forget;
 mod generators;
 mod groups;
+mod look_tuning;
+pub use look_tuning::LookTuning;
 mod migrate;
 mod notice;
 mod now_playing;

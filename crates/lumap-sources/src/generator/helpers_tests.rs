@@ -210,6 +210,7 @@ fn look(pattern: GeneratorKind, dial: Option<f32>, restart_token: u32) -> Source
         beats_per_cycle: None,
         dial,
         restart_token,
+        own: lumap_core::project::LookTuning::default(),
     }
 }
 

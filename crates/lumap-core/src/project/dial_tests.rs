@@ -83,7 +83,10 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
             GeneratorKind::WrittenInTheSteam,
             GeneratorKind::WindowLight,
             GeneratorKind::TwoBirds,
-            GeneratorKind::LoudspeakerDoor
+            GeneratorKind::LoudspeakerDoor,
+            GeneratorKind::WinterWindow,
+            GeneratorKind::ChristmasTree,
+            GeneratorKind::ChristmasFireside
         ]
     );
     for kind in dials {

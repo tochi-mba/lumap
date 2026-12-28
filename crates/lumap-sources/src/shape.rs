@@ -393,6 +393,7 @@ mod tests {
                 beats_per_cycle: None,
                 dial: None,
                 restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
             },
         });
         let mut dish = p.surfaces[0].clone();

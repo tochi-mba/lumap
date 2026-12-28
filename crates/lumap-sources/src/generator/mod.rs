@@ -1,6 +1,7 @@
 //! Procedural animated sources, rendered on the CPU so the oracle can test them.
 
 mod architectural;
+mod big_days;
 mod canvas;
 mod door;
 mod fitted;
@@ -149,6 +150,7 @@ fn size_chosen(kind: GeneratorKind, aspect: Option<f64>, chosen: Option<FitMode>
         Some(aspect) if kind == GeneratorKind::SingToTheDoor => {
             crate::size_at_aspect(aspect, sing::SIDE)
         }
+        Some(aspect) if big_days::draws(kind) => big_days::size_for(aspect),
         Some(aspect) if native == (GENERATOR_SIZE, GENERATOR_SIZE) => {
             crate::size_at_aspect(aspect, GENERATOR_SIZE)
         }
@@ -342,6 +344,7 @@ fn moving(
     architectural::render(kind, t, c, color, pulse)
         .or_else(|| hearth::render(kind, t, c, color, pulse))
         .or_else(|| seasonal::render(kind, t, c, color, pulse))
+        .or_else(|| big_days::render(kind, t, c, color, pulse, big_days::Told::default()))
         .or_else(|| library::render(kind, t, c, color, pulse))
         .map(|frame| finish_frame(kind, frame))
 }
@@ -456,6 +459,11 @@ pub struct GeneratorSource {
     /// When a dial that sets the look's length last moved: it waits at its beginning until the
     /// dial has been still for [`DIAL_SETTLES`].
     dial_moved: Option<f64>,
+    /// The last call for its big moment it was told of, whether that is still to be answered,
+    /// and when the one that runs now began.
+    moment_token: u32,
+    asked: bool,
+    moment_from: Option<f64>,
     /// What time it is in the show, as last told, for a look that knows the hour.
     hour: Option<ShowHour>,
     /// What only *Sing to the door* needs: what it hears, and its grains.
@@ -478,6 +486,9 @@ impl GeneratorSource {
             restart_token: 0,
             start_again: false,
             dial_moved: None,
+            moment_token: 0,
+            asked: false,
+            moment_from: None,
             hour: None,
             song: None,
             lock: SongLock::default(),
@@ -510,6 +521,29 @@ impl GeneratorSource {
     pub fn with_dial(mut self, dial: Option<f32>, restart_token: u32) -> Self {
         (self.dial, self.restart_token) = (dial, restart_token);
         self
+    }
+
+    /// The same generator, having heard `token` calls for its big moment already (a source
+    /// opened again does not do it again by itself).
+    #[must_use]
+    pub fn with_moment(mut self, token: u32) -> Self {
+        self.moment_token = token;
+        self
+    }
+
+    /// How many seconds into its big moment it is at `t`, if it is in one. A call that comes
+    /// while one runs is let go, so that a button held down gives one moment after another.
+    fn moment(&mut self, t: f64) -> Option<f64> {
+        let running = |from: f64| {
+            Some(t - from).filter(|into| (0.0..GeneratorKind::MOMENT_SECONDS).contains(into))
+        };
+        let asked = std::mem::take(&mut self.asked);
+        let now = self.moment_from.and_then(running);
+        if now.is_none() {
+            self.moment_from = asked.then_some(t);
+            return self.moment_from.map(|_| 0.0);
+        }
+        now
     }
 
     /// The pulse it draws with: what the music is doing when it moves with the music, and
@@ -603,9 +637,17 @@ impl FrameSource for GeneratorSource {
                 hour: self.hour.filter(|_| self.kind.knows_the_hour()),
             };
             let (w, h) = self.size;
+            let told = big_days::Told {
+                dial: self.dial,
+                moment: self.moment(t),
+            };
             let next = Arc::new(if self.kind == GeneratorKind::SingToTheDoor {
                 let speed = self.kind.safe_speed(self.speed);
                 self.singer.frame(phase, speed, pulse, (w, h), self.color)
+            } else if let Some(frame) =
+                big_days::render(self.kind, phase, Canvas::new(w, h), self.color, pulse, told)
+            {
+                finish_frame(self.kind, frame)
             } else {
                 helpers::render_tuned(self.kind, phase, self.color, w, h, pulse, tuning)
             });
@@ -630,8 +672,16 @@ impl FrameSource for GeneratorSource {
             beats_per_cycle,
             dial,
             restart_token,
+            own,
         } = kind
         {
+            if own.moment_token != self.moment_token {
+                // Undo and an older cue bring an older count back: nobody asked for that one.
+                let newer = own.moment_token.wrapping_sub(self.moment_token) < u32::MAX / 2;
+                self.asked |= newer && self.kind.moment().is_some();
+                self.moment_token = own.moment_token;
+                self.last_t = None;
+            }
             if (*dial, *restart_token) != (self.dial, self.restart_token) {
                 // A dial that sets how long the look's round lasts would cut the picture to an
                 // unrelated moment at every step of a drag: such a look starts again instead.

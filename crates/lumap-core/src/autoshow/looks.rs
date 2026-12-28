@@ -85,6 +85,7 @@ impl Ink {
                 beats_per_cycle: self.cycle.map(|(_, beats)| beats),
                 dial: None,
                 restart_token: 0,
+                own: crate::project::LookTuning::default(),
             },
             Draw::Flat => SourceKind::Solid { color: self.color },
         };

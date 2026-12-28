@@ -175,8 +175,8 @@ mod tests {
     use super::*;
     use crate::params::{ParamAddress, ParamPatch};
     use crate::project::{
-        demo_project, BannerLook, DeviceStatus, NowPlaying, PictureFrame, Project, Source,
-        WidgetConfig,
+        demo_project, BannerLook, DeviceStatus, LookTuning, NowPlaying, PictureFrame, Project,
+        Source, WidgetConfig,
     };
 
     fn every_coloured_kind() -> Vec<(&'static str, SourceKind)> {
@@ -192,6 +192,7 @@ mod tests {
                     beats_per_cycle: None,
                     dial: None,
                     restart_token: 0,
+                    own: LookTuning::default(),
                 },
             ),
             (
