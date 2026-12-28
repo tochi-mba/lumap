@@ -79,15 +79,12 @@ pub fn paint(
     if !fresh {
         let image = egui::ColorImage::from_rgba_premultiplied(size, &picture.frame.data);
         let options = egui::TextureOptions::LINEAR;
-        match cache {
-            Some((t, texture)) => {
-                texture.set(image, options);
-                *t = picture.t;
-            }
-            None => {
-                let name = format!("scan-reveal:{name}");
-                *cache = Some((picture.t, painter.ctx().load_texture(name, image, options)));
-            }
+        if let Some((t, texture)) = cache {
+            texture.set(image, options);
+            *t = picture.t;
+        } else {
+            let name = format!("scan-reveal:{name}");
+            *cache = Some((picture.t, painter.ctx().load_texture(name, image, options)));
         }
     }
     if let Some((_, texture)) = cache {

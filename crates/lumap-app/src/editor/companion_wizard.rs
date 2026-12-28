@@ -420,10 +420,10 @@ pub fn show(
     actions: &mut Actions,
     wizard: &mut CompanionWizardState,
 ) {
-    if !wizard.hydrated {
-        wizard.hydrate_from(editor);
-    } else {
+    if wizard.hydrated {
         wizard.sync_rights_from(editor);
+    } else {
+        wizard.hydrate_from(editor);
     }
     crate::theme::section_header(ui, WIZARD_TITLE);
 

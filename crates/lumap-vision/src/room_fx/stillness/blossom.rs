@@ -715,7 +715,7 @@ mod tests {
     fn a_flower_opens_and_every_picture_is_solid_and_the_same_twice() {
         let all = Blossoms::get();
         assert_eq!(Blossoms::draw(3).len(), STRIDE);
-        assert!(Blossoms::draw(3) == Blossoms::draw(3));
+        assert_eq!(Blossoms::draw(3), Blossoms::draw(3));
         let covered = |p: Picture<'_>| p.points.iter().filter(|q| q[3] > 127).count();
         for kind in 0..KINDS {
             let mut last = 0;

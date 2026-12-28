@@ -643,23 +643,9 @@ fn recent_card(
                             ui.data_mut(|d| d.insert_temp(pending_key, Some(p.clone())));
                         }
                     }
-                    if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
-                        ui.label(
-                            RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
-                                .small()
-                                .color(crate::theme::TOKENS.muted),
-                        );
-                    }
                 } else {
                     ui.label(RichText::new(&name).color(crate::theme::WARNING))
                         .on_hover_text(p.display().to_string());
-                    if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
-                        ui.label(
-                            RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
-                                .small()
-                                .color(crate::theme::TOKENS.muted),
-                        );
-                    }
                     if ui
                         .small_button("Find show")
                         .on_hover_text("Open the show from its new location")
@@ -667,6 +653,13 @@ fn recent_card(
                     {
                         actions.open = true;
                     }
+                }
+                if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
+                    ui.label(
+                        RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
+                            .small()
+                            .color(crate::theme::TOKENS.muted),
+                    );
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let del = ui

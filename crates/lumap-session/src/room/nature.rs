@@ -22,7 +22,7 @@ use std::sync::Arc;
 enum Sim {
     Waterfall(Waterfall),
     Vines(ShadowVines),
-    Ripples(AcousticRipples),
+    Ripples(Box<AcousticRipples>),
     Fireflies(Box<Fireflies>),
     Snow(Snowfall),
     GlassLagoon(Box<GlassLagoon>),
@@ -85,7 +85,9 @@ impl Nature {
         let sim = match effect {
             RoomEffect::Waterfall => Sim::Waterfall(Waterfall::new(&fields, 0x5eed_0001)),
             RoomEffect::ShadowVines => Sim::Vines(ShadowVines::new(&fields, 0x5eed_0002)),
-            RoomEffect::AcousticRipples => Sim::Ripples(AcousticRipples::new(&fields, 0x5eed_0003)),
+            RoomEffect::AcousticRipples => {
+                Sim::Ripples(Box::new(AcousticRipples::new(&fields, 0x5eed_0003)))
+            }
             RoomEffect::Snow => Sim::Snow(Snowfall::new(&fields, 0x5eed_0005)),
             RoomEffect::GlassLagoon => {
                 Sim::GlassLagoon(Box::new(GlassLagoon::new(&fields, 0x5eed_0006)))

@@ -94,22 +94,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     );
     ui.label(RichText::new(details).small());
     if hud.waiting_launch && !paused {
-        let (label, hover) = if hud.joining.is_some() {
-            (
-                START,
-                "Start with those who are in, without waiting for the others",
-            )
-        } else {
-            (
-                LAUNCH,
-                "Launch the ball, or start the round's clock (Space or Enter)",
-            )
-        };
-        let launch = crate::theme::primary_button(ui, label).on_hover_text(hover);
-        if launch.clicked() {
-            editor.launch_builtin_game();
-            editor.game.release_focus = true;
-        }
+        launch_button(ui, editor, hud.joining.is_some());
     }
     if let Some(away) = &away {
         if crate::theme::primary_button(ui, &play_without_label(&away.name))
@@ -172,6 +157,25 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     // On a line of its own: after the buttons it would break in the middle of a key.
     ui.end_row();
     ui.label(RichText::new(hint).weak().small());
+}
+
+fn launch_button(ui: &mut egui::Ui, editor: &mut Editor, joining: bool) {
+    let (label, hover) = if joining {
+        (
+            START,
+            "Start with those who are in, without waiting for the others",
+        )
+    } else {
+        (
+            LAUNCH,
+            "Launch the ball, or start the round's clock (Space or Enter)",
+        )
+    };
+    let launch = crate::theme::primary_button(ui, label).on_hover_text(hover);
+    if launch.clicked() {
+        editor.launch_builtin_game();
+        editor.game.release_focus = true;
+    }
 }
 
 /// Pauses the game once when the editor turns to the Design workspace, where the canvas is for

@@ -156,12 +156,11 @@ impl Films {
         }
         let (rgba, [w, h]) = reel.demo.picture(WIDTH);
         let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
-        match &mut reel.drawn {
-            Some(texture) => texture.set(image, egui::TextureOptions::LINEAR),
-            None => {
-                let name = format!("lumap-game-film-{tile:?}");
-                reel.drawn = Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR));
-            }
+        if let Some(texture) = &mut reel.drawn {
+            texture.set(image, egui::TextureOptions::LINEAR);
+        } else {
+            let name = format!("lumap-game-film-{tile:?}");
+            reel.drawn = Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR));
         }
     }
 

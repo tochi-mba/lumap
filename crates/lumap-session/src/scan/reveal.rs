@@ -234,7 +234,7 @@ impl Reveal {
             return (waited < READY_WITHIN).then_some(0.0);
         };
         let t = now.saturating_duration_since(*begun);
-        (t < LENGTH).then(|| t.as_secs_f32())
+        (t < LENGTH).then_some(t.as_secs_f32())
     }
 
     /// The newest frame for `projector`: the same one for every window that shows it.

@@ -289,7 +289,7 @@ fn the_same_seed_gives_the_same_show_and_no_pool_ever_grows() {
         assert_eq!(room.fx.capacity(), holds);
         room.out.data
     };
-    assert!(play() == play());
+    assert_eq!(play(), play());
 }
 
 #[test]

@@ -341,6 +341,7 @@ impl Texts {
 }
 
 /// How a tile is drawn: `size` is its width and the height of its words.
+#[derive(Clone, Copy)]
 struct Look {
     size: egui::Vec2,
     aspect: f32,

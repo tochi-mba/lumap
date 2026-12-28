@@ -201,7 +201,6 @@ impl FrameSource for RoomSource {
 pub(crate) struct State {
     scan_key: usize,
     size: (u32, u32),
-    /// Every edge the scan found, at the source size: what Trace runs along.
     /// The projector's reach at the source size: every room effect fades to nothing before
     /// its border, so none shows the projector's rectangle.
     reach: Reach,

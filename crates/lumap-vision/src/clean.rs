@@ -398,11 +398,7 @@ mod tests {
                 [40, 40, 40]
             }
         });
-        let q = rgba_solid(
-            w,
-            h,
-            |x, _| if x < 16 { [40, 40, 40] } else { [40, 40, 40] },
-        );
+        let q = rgba_solid(w, h, |_, _| [40, 40, 40]);
         builder.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
         let res = builder.finish();
         let lit = res.direct_rgb16[(10 * w as usize + 6) * 3];

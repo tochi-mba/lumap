@@ -148,10 +148,10 @@ fn no_object_notice(
         .find(|s| !is_app_drawn(&editor.project, &s.source))
         .map(|s| s.id.clone());
     ui.horizontal_wrapped(|ui| {
-        let put_why = if !can_edit {
-            blocked_msg
-        } else {
+        let put_why = if can_edit {
             "Map the object as a surface first."
+        } else {
+            blocked_msg
         };
         if ui
             .add_enabled(
