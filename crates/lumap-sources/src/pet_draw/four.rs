@@ -134,8 +134,7 @@ fn body(build: &PetBuild, hold: &Bearing, s: &Shape, hop: (f32, f32, f32)) -> Bo
         - squash
         - 0.02 * sit
         - hold.nap * (s.high - b[1] * 0.86);
-    let pitch =
-        0.62 * sit + 0.42 * hold.rising * hold.air - 0.32 * stretch + 0.2 * hop.2.min(0.0) * -1.0;
+    let pitch = 0.62 * sit + 0.42 * hold.rising * hold.air - 0.32 * stretch - 0.2 * hop.2.min(0.0);
     let puff = 1.0 + 0.02 * hold.breath * (1.0 + hold.nap);
     let ahead = -0.12 * sit;
     let yaw = hold.yaw;

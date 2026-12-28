@@ -1,7 +1,7 @@
 //! Finds the note in a live sound: a voice, a whistle, a string, the tune of a song.
 //!
 //! The sound is brought down to about 12 kHz and, about ninety times a second, compared with
-//! itself a little later (the normalised square difference of McLeod and Wyvill). The first
+//! itself a little later (the normalised square difference of `McLeod` and Wyvill). The first
 //! delay at which it is almost itself again is one turn of the note. Speech slides, noise is
 //! never itself again and a fan's hum is there all the time, so a note counts only when it is
 //! clear, louder than what the room always sounds like, and has held still for a moment.

@@ -118,7 +118,7 @@ mod tests {
             seen.changed = Some(Instant::now());
         }
         assert_eq!(sight(&inputs, true), Sight::Live);
-        let old = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+        let old = Instant::now().checked_sub(Duration::from_mins(1)).unwrap();
         vision.seen.lock().unwrap().changed = Some(old);
         assert_eq!(sight(&inputs, true), Sight::Frozen);
         vision.seen.lock().unwrap().cannot_see = true;

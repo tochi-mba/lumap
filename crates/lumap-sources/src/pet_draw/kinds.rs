@@ -103,26 +103,12 @@ fn owl(build: &PetBuild, hold: &Bearing) -> Figure {
         build.second,
         body,
     ));
-    let mut rows = Vec::new();
-    for (row, y) in [0.1_f32, -0.14, -0.38].into_iter().enumerate() {
-        let n = 3 - (row % 2) as i32;
-        for i in 0..n {
-            let x = (i as f32 - (n - 1) as f32 * 0.5) * 0.25;
-            let (bx, by) = (x / (wide * 0.74), y / (tall * 0.78));
-            let z = wide * 0.75 * (1.0 - bx * bx - by * by).max(0.0).sqrt();
-            for s in [-1.0_f32, 1.0] {
-                rows.push(rod(
-                    bib.point([x, y - 0.05, z + 0.005]),
-                    bib.point([x + s * 0.075, y + 0.03, z]),
-                    0.024,
-                    0.018,
-                ));
-            }
-        }
-    }
-    figure
-        .parts
-        .push(plain(rows, 0.0, mix3(build.main, build.second, 0.25), body));
+    figure.parts.push(plain(
+        owl_feathers(&bib, wide, tall),
+        0.0,
+        mix3(build.main, build.second, 0.25),
+        body,
+    ));
     owl_limbs(&mut figure, build, hold, &body, wide, tall);
     // The head: turns right round in its trick, and stops to look at you backwards.
     let u = hold.trick_at;
@@ -189,6 +175,27 @@ fn owl(build: &PetBuild, hold: &Bearing) -> Figure {
     };
     wear::neck(&mut figure.parts, build, hold, neck, wide);
     figure
+}
+
+fn owl_feathers(bib: &Place, wide: f32, tall: f32) -> Vec<Solid> {
+    let mut rows = Vec::new();
+    for (row, y) in [0.1_f32, -0.14, -0.38].into_iter().enumerate() {
+        let n = 3 - (row % 2) as i32;
+        for i in 0..n {
+            let x = (i as f32 - (n - 1) as f32 * 0.5) * 0.25;
+            let (bx, by) = (x / (wide * 0.74), y / (tall * 0.78));
+            let z = wide * 0.75 * (1.0 - bx * bx - by * by).max(0.0).sqrt();
+            for s in [-1.0_f32, 1.0] {
+                rows.push(rod(
+                    bib.point([x, y - 0.05, z + 0.005]),
+                    bib.point([x + s * 0.075, y + 0.03, z]),
+                    0.024,
+                    0.018,
+                ));
+            }
+        }
+    }
+    rows
 }
 
 fn owl_limbs(

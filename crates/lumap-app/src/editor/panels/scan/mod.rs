@@ -270,7 +270,11 @@ fn cancelled_body(
         let mut line = format!("Stopped. {} {kept_verb} scanned and kept.", join_ids(kept));
         if !left.is_empty() {
             let left_verb = if left.len() == 1 { "is" } else { "are" };
-            line.push_str(&format!(" {} {left_verb} not.", join_ids(left)));
+            line.push(' ');
+            line.push_str(&join_ids(left));
+            line.push(' ');
+            line.push_str(left_verb);
+            line.push_str(" not.");
         }
         ui.label(line);
         if !left.is_empty() {

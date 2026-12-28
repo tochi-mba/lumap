@@ -53,7 +53,7 @@ pub(super) fn watch(inputs: &Inputs, size: (u32, u32), dt: f64, held: bool) -> S
         let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let delay = vision.delay();
         let moves = seen.changed.is_some() && !seen.stale(Instant::now(), delay);
-        (moves && seen.shadows.contains_key(&scan.projector)).then(|| delay.as_secs_f32())
+        (moves && seen.shadows.contains_key(&scan.projector)).then_some(delay.as_secs_f32())
     });
     ShadowWatch {
         camera: delay.is_some(),

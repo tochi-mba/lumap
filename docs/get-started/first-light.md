@@ -16,41 +16,65 @@ goes one page back, and **I need help** opens a few tips for the page you are on
 Download [the Windows installer](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
 and run it. It installs for you only and does not ask for an administrator.
 
+Your browser may stop the download first, because few people have downloaded this file yet. In Edge,
+click the three dots next to the download, then "Keep", "Show more" and "Keep anyway". Chrome can
+warn you too, and also lets you choose to download the file. If the browser says it found a virus or
+a dangerous file, do not keep it.
+
 ### When Windows stops it
 
-The installer is not signed: that takes a paid certificate, and lumap has none. So Windows does not
-know who made it, and stops it before it opens (Windows calls this SmartScreen).
+Windows stops the installer with a blue box:
 
-1. A blue box says "Windows protected your PC". The only button is "Don't run".
-2. Click the words "More info" in that box. It now names the file and says "Unknown publisher".
-3. A second button appears: click "Run anyway". The installer opens.
+1. The box says "Windows protected your PC", and its only button is "Don't run". Click the words
+   "More info".
 
-These are Microsoft's words, and a newer Windows may say them a little differently. Leave Windows'
-protection and your antivirus on: this lets one file through and changes nothing else. If there is
-no "Run anyway", that computer does not allow it, as with some from a school or a company, and
-lumap cannot be installed there this way.
+   ![The box, titled Windows protected your PC. The words More info, under the message, are marked: click there. The only button is Don't run.](../images/windows-warning-more-info.png)
+
+2. The box now shows the name of the file and "Unknown publisher", and a second button.
+   Click "Run anyway".
+
+   ![The same box after More info. It names lumap-Setup.exe and an unknown publisher. A new button, Run anyway, is marked: click there. It is beside Don't run.](../images/windows-warning-run-anyway.png)
+
+These are drawings; on your screen the box is blue. The box means that Windows does not know this
+file yet. It does not say that something is wrong with it, and it does not say that nothing is. It
+comes because the installer is not signed, and because few people have run it yet. A signature tells
+Windows who made a program, it costs money, and lumap does not pay for one. The box is part of
+Windows, and is called Microsoft Defender SmartScreen.
 
 ### Check the download
 
-You can do this before you run it. Each release has a small text file with the installer's
-checksum: 64 letters and digits worked out from the installer, which change when the file does.
+Every file has a fingerprint, called its SHA-256: 64 letters and digits that change when anything in
+the file changes. Compare yours with the one lumap publishes.
 
-1. Open [the release page](https://github.com/tochi-mba/lumap/releases/latest) and download the file
-   whose name starts with `lumap-Setup-` and ends in `.exe.sha256`. Open it with Notepad.
-2. Open PowerShell from the Start menu, paste this line and press `Enter`. If the installer is not in
-   your Downloads folder, write where it is instead.
+1. Open [lumap's newest release on GitHub](https://github.com/tochi-mba/lumap/releases/latest).
+   Under Assets, download the file whose name ends in `.exe.sha256` and open it with Notepad. The
+   fingerprint is the long first word; after it comes the name of the file. That name has a version
+   number in it, and yours may not: it is the same installer.
+2. Click Start, type PowerShell and press Enter. Paste this command and press Enter. If you saved the
+   installer somewhere else, change the folder in it.
 
    ```powershell
    Get-FileHash "$HOME\Downloads\lumap-Setup*.exe" | Format-List
    ```
 
-3. Compare the line that starts with `Hash` with the 64 letters and digits in Notepad. Capitals and
-   small letters count as the same.
+3. Compare the long word after "Hash" with the long word in Notepad, from the first letter to the
+   last. PowerShell writes capital letters and the file has small ones: that makes no difference. If
+   you see more than one Hash, you have more than one lumap installer there; the line "Path" says
+   which is which.
 
-When they are the same, you have the file that is on the release page, whole and unchanged. It does
-not prove who made it, because both come from that page. When they differ, do not run the file. Delete
-it, download it again from the release page and compare once more: an older download also differs once
-there is a newer release.
+The same: your download arrived whole, and it is the file on that page. This does not prove who made
+it, because the file and its fingerprint come from the same place. Not the same: do not run it. It
+is not the file on that page: it may be damaged, changed, or from an older lumap. Delete it and
+download it again from that page.
+
+### There is no "More info" or no "Run anyway"
+
+On a computer from work or school, the people who look after it can take "Run anyway" away. Ask
+them, and do not try to get round it.
+
+On some Windows 11 PCs a stricter part of Windows, Smart App Control, can stop lumap instead.
+Windows has no way to let one program past it, so then lumap cannot run on that PC. Leave Smart App
+Control on: it protects everything else on the PC too.
 
 ## Before you start
 

@@ -331,7 +331,7 @@ impl Garden {
     /// A place for a flower of `size` round `g`, and how much of its size it gets there.
     fn place(&mut self, g: &Grower, bed: &Bed<'_>, size: f32) -> Option<([f32; 2], f32)> {
         if g.owner == ROOM {
-            return self.place_in_room();
+            return Some(self.place_in_room());
         }
         let person = g.owner < PEOPLE;
         // Close round first; the longer, the more goes to the room's own edges.
@@ -393,24 +393,24 @@ impl Garden {
     }
 
     /// A place for one of the room's own: near another, so they grow in drifts.
-    fn place_in_room(&mut self) -> Option<([f32; 2], f32)> {
+    fn place_in_room(&mut self) -> ([f32; 2], f32) {
         let by = (self.flowers.len() > 4 && self.dice.unit() < 0.8)
             .then(|| self.flowers[self.dice.below(self.flowers.len())].at);
         let scale = self.dice.range(0.65, 1.0);
         if self.spots.is_empty() {
             let Some(by) = by else {
                 let low = self.dice.unit().sqrt();
-                return Some(([self.dice.unit() * self.w, low * self.h], scale));
+                return ([self.dice.unit() * self.w, low * self.h], scale);
             };
             let (s, c) = (self.dice.unit() * TAU).sin_cos();
             let far = self.dice.range(18.0, 75.0) * self.px;
-            return Some(([by[0] + c * far, by[1] + s * far], scale));
+            return ([by[0] + c * far, by[1] + s * far], scale);
         }
         let spot = match by {
             Some(by) => self.spot_near(by),
             None => self.spots[self.dice.below(self.spots.len())],
         };
-        Some((self.beside(spot, 14.0 * self.px * scale), scale))
+        (self.beside(spot, 14.0 * self.px * scale), scale)
     }
 
     /// The nearest to `by` of a handful of places on the room's edges.

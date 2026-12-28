@@ -433,7 +433,7 @@ impl Stillness {
             self.draw_flower(out, f, rgb, 1.0 + burst + beat, beat);
         }
         for p in &self.garden.petals {
-            self.draw_petal(out, p, rgb);
+            Self::draw_petal(out, p, rgb);
         }
         self.dim(out, alpha * (0.3 + 0.7 * drive.strength()));
         self.bloom.finish(out, 1.0);
@@ -521,7 +521,7 @@ impl Stillness {
         }
     }
 
-    fn draw_petal(&self, out: &mut Rgba, p: &Petal, rgb: [f32; 3]) {
+    fn draw_petal(out: &mut Rgba, p: &Petal, rgb: [f32; 3]) {
         let gone = p.lies.map_or(0.0, |l| smooth(p.stays, p.stays + FADES, l));
         // One that lies is flat on the ledge, and gets smaller as it goes.
         let how = Laid {

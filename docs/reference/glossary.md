@@ -3441,7 +3441,7 @@ Also: certificate.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [Light up your wall](../get-started/first-light.md), [Wi-Fi cameras](../rig/action-camera.md), [Troubleshooting](troubleshooting.md).
+Used on: [Wi-Fi cameras](../rig/action-camera.md), [Troubleshooting](troubleshooting.md).
 
 ### VPN
 

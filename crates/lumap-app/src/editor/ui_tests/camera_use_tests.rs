@@ -303,8 +303,10 @@ fn camera_pill_tells_the_truth_during_scan_and_do_not_keep_photos_skips_camera_p
     scan.folder.clone_from(&scan_dir);
     let photo = scan.camera_photo();
     // Default keeps camera.png in the scan folder.
-    let mut keep_default = lumap_session::settings::Settings::default();
-    keep_default.keep_scan_photos = true;
+    let keep_default = lumap_session::settings::Settings {
+        keep_scan_photos: true,
+        ..Default::default()
+    };
     keep_default.save();
     scan.save(&photo).unwrap();
     assert!(scan_dir.join("camera.png").exists());
@@ -336,8 +338,10 @@ fn camera_pill_tells_the_truth_during_scan_and_do_not_keep_photos_skips_camera_p
     assert!(!scan_dir.join("camera.png").exists());
 
     // With Do not keep photos on, saving a scan omits camera.png and loading still succeeds.
-    let mut no_photos = lumap_session::settings::Settings::default();
-    no_photos.keep_scan_photos = false;
+    let no_photos = lumap_session::settings::Settings {
+        keep_scan_photos: false,
+        ..Default::default()
+    };
     no_photos.save();
     let no_photo_dir = dir.path().join("no-photo-scan");
     scan.folder.clone_from(&no_photo_dir);

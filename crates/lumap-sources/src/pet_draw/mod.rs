@@ -264,8 +264,8 @@ fn paint(sheet: &Sheet, build: &PetBuild, figure: Figure, ground: f32, opacity: 
                 continue;
             }
             let at = (row + x) * 4;
-            for i in 0..3 {
-                frame.rgba[at + i] = (c[i] / a * 255.0).round().clamp(0.0, 255.0) as u8;
+            for (i, channel) in c.into_iter().enumerate() {
+                frame.rgba[at + i] = (channel / a * 255.0).round().clamp(0.0, 255.0) as u8;
             }
             frame.rgba[at + 3] = (a * opacity * 255.0).round().clamp(0.0, 255.0) as u8;
         }

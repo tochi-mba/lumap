@@ -245,7 +245,7 @@ impl Editor {
         };
         self.scan_pattern = Some((projector.to_string(), frame));
         self.scan_generation = self.scan_generation.saturating_add(1);
-        self.status = self.said_of_tool(projector, &name, &place);
+        self.status = self.said_of_tool(projector, name, &place);
         true
     }
 

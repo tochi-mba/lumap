@@ -166,7 +166,7 @@ impl Canon {
 
     /// How long ago the slice at `x` of `pane` is, `q` figures along from the person.
     #[inline]
-    fn ago(&self, pane: &Pane, middle: f32, q: f32) -> f32 {
+    fn ago(pane: &Pane, middle: f32, q: f32) -> f32 {
         let own = middle.clamp(q - 1.0, q + 1.0).abs();
         STEP * (pane.flat * own + (1.0 - pane.flat) * q.abs()) + pane.own
     }
@@ -174,7 +174,7 @@ impl Canon {
     /// The same for a place that is in no figure in particular.
     pub fn ago_at(&self, pane: &Pane, x: f32) -> f32 {
         let along = |x: f32| (x - self.x) / self.space;
-        self.ago(pane, along(pane.at[0]), along(x))
+        Self::ago(pane, along(pane.at[0]), along(x))
     }
 
     /// Draws the whole row.
@@ -227,7 +227,7 @@ impl<'a> Figure<'a> {
     #[inline]
     fn ago(&self, wall: &Wall<'_>, pane: &Pane, x: f32) -> f32 {
         let along = |x: f32| self.n as f32 + (x - self.x) / self.canon.space;
-        wall.apart * self.canon.ago(pane, along(pane.at[0]), along(x))
+        wall.apart * Canon::ago(pane, along(pane.at[0]), along(x))
     }
 
     /// How far the edge of the person was then, at `(x, y)` of the frame; far off where it is
@@ -381,7 +381,7 @@ impl<'a> Figure<'a> {
                 let v = from + (to - from) * (dx as f32 + 0.5) / size;
                 let (mut amount, white) = self.shade(v - line, wall.fine, cell.thread);
                 if cell.thread == 0 {
-                    amount += self.touch(wall, v, py * out.width as usize + px);
+                    amount += Self::touch(wall, v, py * out.width as usize + px);
                 }
                 let x = px as f32 + 0.5;
                 let side = (self.half - (x - self.x).abs()) / (self.half * 0.19);
@@ -424,7 +424,7 @@ impl<'a> Figure<'a> {
 
     /// The light on one of the room's own edges where a figure is on it or beside it.
     #[inline]
-    fn touch(&self, wall: &Wall<'_>, d: f32, i: usize) -> f32 {
+    fn touch(wall: &Wall<'_>, d: f32, i: usize) -> f32 {
         let edge = 1.5 - wall.fields.edge_dt.data[i];
         if edge <= 0.0 {
             return 0.0;

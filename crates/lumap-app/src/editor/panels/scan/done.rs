@@ -686,7 +686,8 @@ fn result(
                         if let Some(why) =
                             super::relief_view::unsure_hint(scan, cam.x as u32, cam.y as u32, false)
                         {
-                            tip.push_str(&format!("\n{why}"));
+                            tip.push('\n');
+                            tip.push_str(&why);
                         }
                     }
                 }
