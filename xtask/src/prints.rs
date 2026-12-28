@@ -130,6 +130,18 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "crates/lumap-sources/examples/sing_sheet.rs",
         "reports the generated singing-look sheets",
     ),
+    (
+        "crates/lumap-session/examples/surface_score/bench.rs",
+        "the surface score command reports its measurements",
+    ),
+    (
+        "crates/lumap-session/examples/surface_score/main.rs",
+        "the surface score command reports its measurements",
+    ),
+    (
+        "crates/lumap-session/examples/surface_score/steps.rs",
+        "the surface score command reports its measurements",
+    ),
 ];
 
 const MACROS: [&str; 5] = ["println!", "eprintln!", "print!", "eprint!", "dbg!"];
