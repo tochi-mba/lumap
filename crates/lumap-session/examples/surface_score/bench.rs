@@ -112,7 +112,7 @@ pub fn run(rooms: u64, clean: bool, each: bool) {
     let mut lost: BTreeMap<&str, [usize; 4]> = BTreeMap::new();
     let mut faces = 0;
     let mut tried = [[0usize; 3]; 6];
-    println!("{HEAD}   in sight%, sides asked, grey steps");
+    println!("{HEAD} in sight%, sides asked, grey steps");
     for seed in 1..=rooms {
         let Some((room, camera)) = Room::random(seed, Sizes::SMALL) else {
             continue;

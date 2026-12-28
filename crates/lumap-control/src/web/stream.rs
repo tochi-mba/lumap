@@ -48,7 +48,7 @@ enum Place {
 
 impl Place {
     fn of(role: RemoteRole) -> Self {
-        if super::intake::keeps_a_place(role) {
+        if role.runs_the_show() {
             Self::Kept
         } else if role.ends_at_party() {
             Self::Guest
