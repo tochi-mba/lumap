@@ -65,6 +65,21 @@ impl SeatKeeper {
         }
     }
 
+    /// The controller `id` takes the first seat, and whoever had that takes its own. False when
+    /// it has the first one, or none that it took by itself.
+    pub fn lead(&mut self, id: &str) -> bool {
+        let Some(at) = self.held.iter().position(|h| h.id == id && h.seat > 1) else {
+            return false;
+        };
+        let seat = std::mem::replace(&mut self.held[at].seat, 1);
+        for (n, h) in self.held.iter_mut().enumerate() {
+            if n != at && h.seat == 1 {
+                h.seat = seat;
+            }
+        }
+        true
+    }
+
     /// Who has another seat than before because somebody is gone for good, with the seat.
     pub fn take_moved(&mut self) -> Vec<(String, u8)> {
         std::mem::take(&mut self.moved)
@@ -196,6 +211,19 @@ mod tests {
             seats.assign(&["mac:d", "mac:c", "mac:b"], &[], false, t + s(40)),
             [Player(3), Player(2), Player(1)]
         );
+    }
+
+    #[test]
+    fn the_one_who_leads_changes_places_with_player_one() {
+        let now = Instant::now();
+        let mut seats = SeatKeeper::default();
+        let ids = ["a", "b", "c"];
+        seats.assign(&ids, &[], true, now);
+        assert!(seats.lead("c"));
+        let roles = seats.assign(&ids, &[], true, now);
+        let seat = |n: usize| roles[n].player();
+        assert_eq!([seat(0), seat(1), seat(2)], [Some(3), Some(2), Some(1)]);
+        assert!(!seats.lead("c") && !seats.lead("nobody"));
     }
 
     #[test]

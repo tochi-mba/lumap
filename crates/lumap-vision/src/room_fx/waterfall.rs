@@ -379,7 +379,7 @@ impl Waterfall {
             let lit = [0.55, 0.8, 1.0, 0.2 + 0.2 * flood];
             light_edges_near(
                 &mut self.glow,
-                drive.fields,
+                &super::fx_kit::RoomEdges::new(drive.fields),
                 [at, pool.y],
                 lit,
                 (16.0 + 22.0 * flood) * u,

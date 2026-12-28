@@ -149,6 +149,8 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/color/g` | Green channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/g 0.8` | no |
 | `/source/<id>/color/b` | Blue channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/b 0.5` | no |
 | `/source/<id>/color/a` | Alpha channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/a 1` | no |
+| `/source/<id>/kind` | What kind of pet it is; the [pet's page](../design/creatures-and-illusions.md#from-a-rule-or-another-app) has the rest | a kind's name | `/source/pet/kind owl` | no |
+| `/source/<id>/surprise` | A whole new pet; the same number is always the same one | any number | `/source/pet/surprise 7` | no |
 
 ## /paint
 
@@ -196,7 +198,7 @@ To copy the address of something on screen, right-click its slider and choose **
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
-| `/tool_stage/button` | Take the Set up tool off the wall | back | `/tool_stage/button back` | no |
+| `/tool_stage/button` | Take the Set up card off the wall, or put the next one up in its place | back, next | `/tool_stage/button back` | no |
 
 ## /lumap
 

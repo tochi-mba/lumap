@@ -616,6 +616,8 @@ pub struct PanelState {
     pub looks_wrong: looks_wrong::LooksWrongState,
     /// The "Try your hands" window, and what the camera sees of a hand.
     pub try_hand: steps::try_hand::TryHand,
+    /// The games' moving pictures, and which game Play starts.
+    pub films: steps::game_films::Films,
 }
 
 impl Default for PanelState {
@@ -679,6 +681,7 @@ impl Default for PanelState {
             remote_port: 8080,
             update_mode: crate::update::flow::Mode::default(),
             library: steps::content::LibraryState::default(),
+            films: steps::game_films::Films::default(),
             scan_sheet: false,
             scan_careful: false,
             tapes: scan::tape_ui::Tapes::default(),

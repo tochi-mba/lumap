@@ -99,12 +99,14 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::ShadowPortals
             | RoomEffect::ChristmasRoom
             | RoomEffect::RoomApart
+            | RoomEffect::SecondAgo
     )
 }
 
 /// What a room source keeps of the light and relief effects between frames.
 #[derive(Default)]
 pub(super) struct LightFx {
+    second_ago: Option<lumap_vision::room_fx::SecondAgo>,
     fields: Option<Arc<RoomFields>>,
     /// The effect's own time in seconds, real time scaled by its speed.
     pub(super) clock: f64,
@@ -284,6 +286,13 @@ pub(super) fn render(
             fx.christmas
                 .get_or_insert_with(|| ChristmasRoom::new(&fields, look, clutter, 24))
                 .render(out, &fields, &drive, &evening);
+            0
+        }
+        RoomEffect::SecondAgo => {
+            let effect = fx
+                .second_ago
+                .get_or_insert_with(|| lumap_vision::room_fx::SecondAgo::new(&fields, 31));
+            effect.render(out, &fields, &drive, inputs.backdrop.as_deref());
             0
         }
         RoomEffect::RoomApart => {

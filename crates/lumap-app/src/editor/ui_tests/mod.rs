@@ -318,6 +318,7 @@ mod lab_guard_tests;
 mod lab_pill_tests;
 mod lamp_placing_tests;
 mod lamp_tests;
+mod launcher_tests;
 mod layout_tests;
 mod library_menu_tests;
 mod live_blackout_hands_tests;
@@ -344,6 +345,7 @@ mod pads_tests;
 mod param_menu_tests;
 mod party_tests;
 mod perform_menu_tests;
+mod pet_look_tests;
 mod picture_tests;
 mod preflight_tests;
 mod quiet_tests;
@@ -366,6 +368,7 @@ mod setlist_recent_tests;
 mod setup_tests;
 mod shortcut_tests;
 mod show_tests;
+mod sing_tests;
 mod slider_tests;
 mod song_strip_tests;
 mod soundtrack_tests;
@@ -570,7 +573,7 @@ fn setup_cards_list_projectors_and_add_or_create_them() {
         Some(lumap_core::project::Overlay::Grid)
     );
     // The list has closed again, so a Grid still on screen is the pill on the card.
-    assert!(h.query_by_label("Crosshair").is_none());
+    assert!(h.query_by_label("Grey steps").is_none());
     assert!(
         h.query_all_by_label("Grid").count() >= 1,
         "the card shows the test pattern"

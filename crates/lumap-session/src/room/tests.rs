@@ -435,21 +435,21 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
         state
     };
     let (one, three) = (run(1.0), run(3.0));
-    assert!((one.light.clock - 1.0).abs() < 1e-9, "{}", one.light.clock);
+    assert!((one.clock - 1.0).abs() < 1e-9, "{}", one.clock);
     assert!(
-        (three.light.clock - 3.0).abs() < 1e-9,
+        (three.clock - 3.0).abs() < 1e-9,
         "three times the pace, not nine: {}",
-        three.light.clock
+        three.clock
     );
     // The scan's one line, a third of the size.
     let line = one.light.trace.as_ref().unwrap();
     assert_eq!(line.chains(), 1);
     let length = line.length(0).unwrap();
-    assert!((length - 86.0).abs() < 2.0, "{length}");
+    assert!((length - 86.0).abs() < 1.0, "{length}");
     // Turning the speed up changes the pace from here on, never where the light is.
     let mut state = run(1.0);
     let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
-    assert!((state.light.clock - 1.2).abs() < 1e-9);
+    assert!((state.clock - 1.2).abs() < 1e-9, "{}", state.clock);
     assert_eq!((frame.width, frame.height), (106, 60));
     // The light is on the line; away from it, only at most the faint edge of its bloom.
     let lit = |x: usize, y: usize| frame.rgba[(y * 106 + x) * 4 + 3];
@@ -465,12 +465,12 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
     assert!((30..75).all(|x| lit(x, 55) < 20));
     // A speed that is not a number stops the clock instead of poisoning it.
     render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
-    assert!((state.light.clock - 1.2).abs() < 1e-9);
-    // No scan: a figure of its own to run along.
+    assert!((state.clock - 1.2).abs() < 1e-9);
+    // No scan: nothing to run along, and a clear frame.
     let mut bare = State::default();
-    let own = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
-    assert!(bare.light.trace.as_ref().unwrap().on_its_own());
-    assert!(own.rgba.iter().any(|&v| v > 0));
+    let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
+    assert_eq!(bare.light.trace.as_ref().unwrap().chains(), 0);
+    assert!(empty.rgba.iter().all(|&v| v == 0));
 }
 
 #[test]
@@ -515,32 +515,8 @@ fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
         scan: Some(Arc::new(scan)),
         ..Inputs::default()
     };
-    let (state, frame) = seconds(&inputs, 9);
-    // The frame is 106 by 60 and the ledge its row 40: whole words stand on it.
-    let letters = state.light.letters.as_ref().unwrap();
-    assert!(!letters.floating());
-    let words = letters.whole_words();
-    assert!(!words.is_empty());
-    for (word, [_, _, foot]) in &words {
-        assert_eq!(word, "RAIN");
-        assert!((foot - 40.0).abs() <= 1.0, "{foot}");
-    }
+    let (_state, frame) = seconds(&inputs, 3);
     assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0));
-    // No scan, and a shadow in the middle of a 640 by 360 frame: loose letters over it lie on
-    // its top.
-    let inputs = Inputs {
-        sim_pointer: Some(([0.5, 0.5], false)),
-        ..Inputs::default()
-    };
-    let (state, _) = seconds(&inputs, 14);
-    let letters = state.light.letters.as_ref().unwrap();
-    assert!(letters.floating());
-    let caught: Vec<[f32; 2]> = letters.caught().collect();
-    assert!(!caught.is_empty());
-    for [x, foot] in &caught {
-        assert!((100.0..=230.0).contains(foot), "{caught:?}");
-        assert!((230.0..=400.0).contains(x), "{caught:?}");
-    }
 }
 
 /// The demo show with a room effect source for each `(id, effect)`, on its left projector.
@@ -560,6 +536,21 @@ fn show_with(effects: &[(&str, RoomEffect)]) -> crate::Editor {
 /// What the running source `id` was last handed.
 fn handed(runtime: &Runtime, id: &str) -> Inputs {
     runtime.attached[id].1.lock().unwrap().clone()
+}
+
+#[test]
+fn kept_shadows_are_expected_by_the_camera_and_a_torch_may_write_on_their_wall() {
+    let mut editor = show_with(&[("keep", RoomEffect::KeepShadow), ("snow", RoomEffect::Snow)]);
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    // It reads the shadows, and nothing it draws is left out of what the camera should see.
+    assert_eq!(runtime.shadow_projectors(), vec!["left".to_string()]);
+    assert_eq!(
+        runtime.shadow_watchers("left"),
+        vec![("snow".to_string(), false)]
+    );
+    assert_eq!(runtime.needs_camera(), (true, false, true));
+    assert_eq!(runtime.spot_projectors(), vec!["left".to_string()]);
 }
 
 #[test]

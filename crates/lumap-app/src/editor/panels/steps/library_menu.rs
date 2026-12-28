@@ -1,8 +1,9 @@
 //! The Content Library's right-click menu. Every tile (a look, a live widget, a room effect or
-//! paint, the pet or a 3D illusion, a pattern, the camera, content already in the show) can be
+//! paint, the pet or a 3D illusion, the camera, content already in the show) can be
 //! put on the selected surfaces, on every surface of the projector, across the whole room (room
 //! effects and paint), into the ambient scene, or opened in its settings; content from a file
-//! can also be copied, relinked, found on disk or taken out of the show.
+//! can also be copied, relinked, found on disk or taken out of the show. A Set up card is not
+//! content: its menu puts it up over the show, on a projector or on one surface.
 //!
 //! The menu only says what was picked; [`LibraryMenu::apply`] does it once the tiles are drawn,
 //! through the same functions a click or a drop uses.
@@ -18,7 +19,9 @@ use eframe::egui::{self, RichText};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{Project, Source, SourceKind};
 use lumap_core::words::count;
+use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::borrow_colour_src::is_borrow_colour_source;
+use lumap_sources::cards::Card;
 use lumap_sources::last_light_src::is_last_light_source;
 use std::path::PathBuf;
 
@@ -28,6 +31,10 @@ pub const APPLY_SELECTED: &str = "Apply to selected surfaces";
 pub const APPLY_PROJECTOR: &str = "Apply to all on this projector";
 /// A room effect or paint over every projector's whole picture.
 pub const APPLY_ROOM: &str = "Apply across the whole room";
+/// Puts a Set up card over a projector's whole picture.
+pub const CARD_WHOLE: &str = "Put it on the whole projector";
+/// Puts a Set up card on the selected surface, in its shape.
+pub const CARD_SURFACE: &str = "Put it on the selected surface only";
 /// Makes an ambient piece of the tile.
 pub const ADD_AMBIENT: &str = "Add to Ambient scene";
 /// Opens the settings of the content the tile makes.
@@ -165,6 +172,11 @@ pub(super) fn source_to_tile(project: &Project, surface_id: &str, source_id: &st
     }
     let src = project.source(source_id)?;
     match &src.kind {
+        // Each surface has a source of its own for this look.
+        kind if lumap_session::room_ear::listens(kind) => LOOKS
+            .iter()
+            .position(|l| l.kind == lumap_core::project::GeneratorKind::SingToTheDoor)
+            .map(Tile::Look),
         SourceKind::Pet(_) => Some(Tile::Pet),
         SourceKind::Illusion(c) => Some(Tile::Illusion(c.shape)),
         SourceKind::Camera { .. } => Some(Tile::Camera),
@@ -317,6 +329,24 @@ impl LibraryMenu {
         }
     }
 
+    /// Where tile `tile` is on now, as its badge says it, or `None` when it is not.
+    fn where_on(&self, editor: &Editor, tile: &Tile) -> Option<String> {
+        if let Tile::Card(card) = tile {
+            let up = editor
+                .tool_up()
+                .filter(|up| up.kind == ToolKind::Card(*card))?;
+            let place = up.surface.as_ref().unwrap_or(&up.projector);
+            return Some(format!("on {place} now"));
+        }
+        let on = self.on.as_ref() == Some(tile)
+            || (matches!(tile, Tile::HiddenStrip) && self.hidden_strip_on)
+            || (matches!(tile, Tile::SnowDome) && self.snow_dome_on);
+        on.then(|| match &self.on_surface {
+            Some(surface) => format!("on {surface} now"),
+            None => "on now".to_string(),
+        })
+    }
+
     /// Gives tile `r`, called `name`, its menu: by a right-click, and from a "..." on the tile
     /// while the pointer or the keyboard is on it, or while the tile is on.
     pub fn attach(
@@ -327,9 +357,8 @@ impl LibraryMenu {
         tile: &Tile,
         name: &str,
     ) {
-        let on = self.on.as_ref() == Some(tile)
-            || (matches!(tile, Tile::HiddenStrip) && self.hidden_strip_on)
-            || (matches!(tile, Tile::SnowDome) && self.snow_dome_on);
+        let status = self.where_on(editor, tile);
+        let on = status.is_some();
         crate::theme::says_on(r, on);
         if on {
             let status = match &self.on_surface {
@@ -430,6 +459,9 @@ impl LibraryMenu {
 
     fn items(&self, ui: &mut egui::Ui, editor: &Editor, tile: &Tile) -> Option<Pick> {
         let projector = self.projector.as_deref();
+        if matches!(tile, Tile::Card(_)) {
+            return Self::card_items(ui, editor, projector);
+        }
         let mut pick = None;
         let selected = editor.selected_surfaces().len();
         if entry(
@@ -505,6 +537,34 @@ impl LibraryMenu {
         pick
     }
 
+    /// The items of a Set up card: where it goes. It has no settings and is in no show.
+    fn card_items(ui: &mut egui::Ui, editor: &Editor, projector: Option<&str>) -> Option<Pick> {
+        let mut pick = None;
+        let blocked = super::patterns::why_not(editor);
+        if entry(
+            ui,
+            blocked.is_none(),
+            CARD_WHOLE,
+            &format!(
+                "Over the whole picture of {}. Nothing in your show changes.",
+                projector.unwrap_or("the projector")
+            ),
+            blocked.unwrap_or_default(),
+        ) {
+            pick = Some(Pick::Projector);
+        }
+        if entry(
+            ui,
+            blocked.is_none() && !editor.selected_surfaces().is_empty(),
+            CARD_SURFACE,
+            "In the surface's own shape, with black round it. Nothing in your show changes.",
+            blocked.unwrap_or(NO_SELECTION),
+        ) {
+            pick = Some(Pick::Selected);
+        }
+        pick
+    }
+
     /// The items only content already in the show has.
     fn source_items(ui: &mut egui::Ui, editor: &Editor, id: &str) -> Option<Pick> {
         let mut pick = None;
@@ -564,6 +624,10 @@ impl LibraryMenu {
             return;
         };
         let projector = self.projector.as_deref();
+        if let Tile::Card(card) = tile {
+            put_card(editor, card, pick, projector);
+            return;
+        }
         match pick {
             Pick::Selected => {
                 let surfaces = editor.selected_surfaces();
@@ -609,6 +673,23 @@ impl LibraryMenu {
                 }
             }
         }
+    }
+}
+
+/// A Set up card over the show, where its menu said.
+fn put_card(editor: &mut Editor, card: Card, pick: Pick, projector: Option<&str>) {
+    let kind = ToolKind::Card(card);
+    if pick == Pick::Selected {
+        if let Some(surface) = editor.selected_surfaces().into_iter().next() {
+            editor.enter_tool_on_surface(&surface, kind);
+        }
+        return;
+    }
+    match super::room::target_projector(editor, projector) {
+        Some(projector) => {
+            editor.enter_tool_stage(&projector, kind);
+        }
+        None => editor.problem(NO_PROJECTOR),
     }
 }
 
@@ -708,7 +789,7 @@ fn remove(editor: &mut Editor, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumap_core::project::{demo_project, SourceKind, TestPattern};
+    use lumap_core::project::{demo_project, SourceKind};
 
     fn editor() -> Editor {
         let mut p = demo_project();
@@ -741,16 +822,28 @@ mod tests {
             Some(LOOKS[campfire].source_id())
         );
         assert_eq!(settings_source(&e, &Tile::Look(usize::MAX), left), None);
-        // The demo's grid pattern is in the show already; the checker is not.
-        assert_eq!(
-            settings_source(&e, &Tile::Pattern(TestPattern::Grid), left).as_deref(),
-            Some("grid")
-        );
-        assert_eq!(
-            settings_source(&e, &Tile::Pattern(TestPattern::Checker), left),
-            None
-        );
-        assert_eq!(settings_source(&e, &Tile::Camera, None), None, "no surface");
+        assert_eq!(settings_source(&e, &Tile::Card(Card::Sharp), left), None);
+        assert_eq!(settings_source(&e, &Tile::White, None), None, "no surface");
+    }
+
+    #[test]
+    fn a_cards_menu_puts_it_up_and_leaves_the_show_alone() {
+        let mut e = editor();
+        e.selection = Selection::Surface {
+            id: "logo".into(),
+            mask: None,
+        };
+        let show = e.project.clone();
+        for (pick, surface) in [(Pick::Selected, Some("logo")), (Pick::Projector, None)] {
+            put_card(&mut e, Card::Sharp, pick, Some("left"));
+            let up = e.tool_up().cloned();
+            assert_eq!(
+                up.as_ref().map(|u| u.kind),
+                Some(ToolKind::Card(Card::Sharp))
+            );
+            assert_eq!(up.and_then(|u| u.surface).as_deref(), surface);
+            assert_eq!(e.project, show);
+        }
     }
 
     #[test]

@@ -524,13 +524,13 @@ impl Editor {
                 message = Some(self.status.clone());
             }
             Command::PlayRoomBreaker => {
-                self.start_builtin_game();
+                self.open_room_game(lumap_core::arcade::GameKind::RoomBreaker);
             }
             Command::StopRoomBreaker => {
                 self.stop_builtin_game();
             }
             Command::PlayRoomGame { game } => {
-                if !self.start_room_game_named(&game) {
+                if !self.open_room_game_named(&game) {
                     return Err(format!("there is no built-in game called \"{game}\""));
                 }
             }

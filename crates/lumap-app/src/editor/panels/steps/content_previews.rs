@@ -5,7 +5,8 @@ use super::content::{LibraryState, Tile, PREVIEW_EVERY, TILE};
 use crate::editor::ghost_overlay::Destination;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
-use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
+use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect};
+use lumap_sources::cards::{self, Card};
 
 /// Height of a tile's name strip: room for a name wrapped onto two lines.
 const NAME_STRIP: f32 = 36.0;
@@ -260,20 +261,9 @@ fn draw_pet_preview(painter: &egui::Painter, img: Rect) {
         Stroke::new(1.0, crate::theme::LINE),
         egui::StrokeKind::Inside,
     );
-    let c = img.center();
-    let r = img.height() * 0.30;
-    painter.circle_filled(c, r, crate::theme::SIGNAL.linear_multiply(0.24));
-    painter.circle_stroke(c, r, Stroke::new(1.6, crate::theme::SIGNAL));
-    painter.circle_filled(
-        Pos2::new(c.x - r * 0.35, c.y - r * 0.1),
-        2.2,
-        crate::theme::TEXT,
-    );
-    painter.circle_filled(
-        Pos2::new(c.x + r * 0.35, c.y - r * 0.1),
-        2.2,
-        crate::theme::TEXT,
-    );
+    // The real drawing, alive: what a click puts on the wall.
+    let pet = lumap_core::pet::PetConfig::of_kind(lumap_core::pet::PetKind::Mote);
+    super::pet_pictures::paint(painter, img.shrink(1.0), &pet, true);
 }
 
 fn draw_illusion_preview(
@@ -433,20 +423,19 @@ pub fn look_preview(
     Some(tex)
 }
 
-/// A test pattern's cached static preview texture.
-pub fn pattern_preview(
+/// A Set up card's cached picture, without its sentences: they could not be read this small.
+pub fn card_preview(
     ctx: &egui::Context,
     lib: &mut LibraryState,
-    name: &'static str,
-    p: TestPattern,
+    card: Card,
 ) -> egui::TextureHandle {
-    lib.patterns
-        .entry(name)
+    lib.cards
+        .entry(card)
         .or_insert_with(|| {
-            let frame = lumap_sources::pattern::generate(p, 96, 54);
+            let frame = cards::preview(card, 192, 108);
             ctx.load_texture(
-                format!("pattern-preview-{name}"),
-                downscale(&frame, 96),
+                format!("card-preview-{card:?}"),
+                downscale(&frame, 192),
                 egui::TextureOptions::LINEAR,
             )
         })

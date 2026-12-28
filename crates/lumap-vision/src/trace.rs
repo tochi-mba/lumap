@@ -322,7 +322,14 @@ impl Trace {
             let a = 0.55 * drive.strength();
             let lit = [rgb[0], rgb[1], rgb[2], a];
             let (reach, fall) = (short * 0.2, short * 0.07);
-            light_edges_near(&mut self.trail, &self.lines, lamp.pos, lit, reach, fall);
+            light_edges_near(
+                &mut self.trail,
+                &crate::room_fx::fx_kit::RoomEdges::new(&self.lines),
+                lamp.pos,
+                lit,
+                reach,
+                fall,
+            );
             let pulled = heard.from(lamp.number);
             if pulled {
                 self.strikes |= bit(lamp.number);

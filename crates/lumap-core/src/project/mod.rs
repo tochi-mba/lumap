@@ -228,6 +228,10 @@ pub struct Project {
     /// (`/music/outside`). Off by default: on Windows the meter runs a hidden PowerShell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub outside_music: bool,
+    /// The looks that are sung to (*Sing to the door*) may hear the room through the microphone.
+    /// It counts only where this computer has said yes for this show.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub room_ear: bool,
     /// Seconds a second GO is ignored after one, so a doubled press cannot skip a cue
     /// (`/show/go_guard`). 0 switches the guard off.
     #[serde(default, skip_serializing_if = "is_no_guard")]
@@ -329,6 +333,7 @@ impl Default for Project {
             master: 1.0,
             music_volume: 1.0,
             outside_music: false,
+            room_ear: false,
             go_guard: DEFAULT_GO_GUARD,
             walkaround: None,
             sources: Vec::new(),

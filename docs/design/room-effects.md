@@ -30,18 +30,8 @@ well before the edges of the picture, so no lit rectangle shows on a dark wall; 
 the middle of the projector's light to throw a shadow. Paint with your hand
 needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
 
-## Light along the room's lines
-
-*Trace the room* sends comets of light along every edge the scan found. They leap from one
-edge to the next and throw sparks at the corners, and every edge goes on glowing for a moment behind
-them. With no scan they race round the tracks of a drawn circuit board.
-
-*Letters* lets a poem fall letter by letter. Each word lands on a ledge of its own, flares up when
-its last letter arrives, stands for a few seconds and falls away. Loose letters land on anyone
-standing in the light. About every twenty seconds the letters fly together and write a whole line
-large across the wall. Type your own words in *Letters text*; left empty, it uses the ones it comes
-with (*Default falling poem*). Letters are always capitals. A mark the font does not have is left
-out. With no scan the words stand on rows of their own.
+*Letters* lets words fall and settle on the ledges. Type your own in *Letters text*; left empty, it
+uses the one it comes with (*Default falling poem*).
 
 ## Paint on the wall
 
@@ -404,7 +394,7 @@ within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent ov
 ## For developers: see every effect without a projector
 
 This draws the effects in a drawn test room and writes one picture for each effect and scene (silent,
-beat, people, one lamp, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
+beat, people, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
 frame took.
 
 ```text

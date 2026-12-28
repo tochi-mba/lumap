@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 mod border_tests;
 pub mod fields;
 mod hand_pen;
+mod keep_shadow;
 pub mod light_fx;
 mod listening;
 pub mod moments;
@@ -58,6 +59,8 @@ pub use wipes::{bring_paint_back, clear_paint, has_paint, note_strokes};
 const FPS: f64 = 30.0;
 /// Fraction of the projector's resolution room content renders at.
 const SCALE: u32 = 3;
+/// What Letters spells when nothing else is set.
+const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
 
 /// What a room or paint source reads every frame: the scan (once loaded) and the camera's
 /// reports (once the camera runs).
@@ -199,6 +202,8 @@ impl FrameSource for RoomSource {
 pub(crate) struct State {
     scan_key: usize,
     size: (u32, u32),
+    /// Every edge the scan found, at the source size: what Trace runs along.
+    edges: Option<Gray>,
     /// The projector's reach at the source size: every room effect fades to nothing before
     /// its border, so none shows the projector's rectangle.
     reach: Reach,
@@ -214,7 +219,7 @@ pub(crate) struct State {
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
     clock: f64,
-    /// The fields and state of the effects of light on the room's lines and relief.
+    /// The light and relief effects' fields and state.
     light: light_fx::LightFx,
     /// A physics and nature effect's simulation.
     nature: Option<nature::Nature>,
@@ -284,6 +289,7 @@ impl State {
         Self {
             scan_key,
             size,
+            edges: scan.map(|s| reach.keep_room_edges(&solids::shrink_edges(&s.edges, size))),
             reach,
             out: Rgba::new(size.0, size.1),
             ..Self::default()
@@ -312,16 +318,16 @@ pub(crate) fn render(
             effect,
             color,
             speed,
-            text,
             tuning,
+            text,
             ..
         } if light_fx::draws(*effect) || play::owns(*effect) => {
             let frame = light_fx::Frame {
                 effect: *effect,
                 color: *color,
                 speed: *speed,
-                text,
                 tuning,
+                text,
                 shadow: &shadow,
                 dt,
             };
@@ -363,9 +369,10 @@ pub(crate) fn render(
             effect,
             color,
             speed,
+            text,
             ..
         } => {
-            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, dt);
+            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, text, dt);
         }
         SourceKind::Paint {
             input,
@@ -468,6 +475,7 @@ fn render_room_effect(
     effect: RoomEffect,
     _color: [f32; 4],
     speed: f32,
+    _text: &str,
     dt: f64,
 ) {
     let pace = if speed.is_finite() {
@@ -506,7 +514,11 @@ fn render_room_effect(
         | RoomEffect::Thunderstorm
         | RoomEffect::ChristmasRoom
         | RoomEffect::GlassLagoon
-        | RoomEffect::RoomApart => {}
+        | RoomEffect::RoomApart
+        | RoomEffect::SecondAgo
+        | RoomEffect::KeepShadow
+        | RoomEffect::Stillness
+        | RoomEffect::River => {}
     }
 }
 
@@ -772,6 +784,7 @@ mod first_seven_drive_tests {
             RoomEffect::Trace,
             [1.0; 4],
             -1.0,
+            "",
             0.5,
         );
         assert!(state.clock.abs() < f64::EPSILON);
@@ -782,6 +795,7 @@ mod first_seven_drive_tests {
             RoomEffect::Trace,
             [1.0; 4],
             f32::NAN,
+            "",
             0.5,
         );
         assert!(state.clock.abs() < f64::EPSILON);

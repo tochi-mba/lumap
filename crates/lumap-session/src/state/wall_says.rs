@@ -175,7 +175,7 @@ fn picture(editor: &Editor) -> WallSays {
         WallOwner::Tool => {
             let tool = editor.tool_up().map_or_else(
                 || "a Set up tool".into(),
-                |up| format!("{}, on projector {}", up.kind.label(), up.projector),
+                |up| format!("{}, on {}", up.kind.label(), up.place()),
             );
             WallSays {
                 fix: Some(WallFix::TakeOffTool),
@@ -292,7 +292,7 @@ pub fn wall_says(editor: &Editor, monitors: &[MonitorInfo]) -> WallSays {
     }
     let tool = editor.tool_up();
     if let Some(up) = tool {
-        let up = format!("{} is on projector {}.", up.kind.label(), up.projector);
+        let up = format!("{} is on {}.", up.kind.label(), up.place());
         why = format!("{why} {up}").trim_start().to_string();
     }
     WallSays {

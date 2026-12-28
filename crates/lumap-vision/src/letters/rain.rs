@@ -922,7 +922,14 @@ impl LetterRain {
                 let [r, g, b] = own;
                 let foot = [d.p[0] + d.cap * 0.35, d.p[1] + d.cap];
                 let lit = [r, g, b, strength * d.flare];
-                light_edges_near(&mut self.smear, &self.lines, foot, lit, short * 0.09, 9.0);
+                light_edges_near(
+                    &mut self.smear,
+                    &crate::room_fx::fx_kit::RoomEdges::new(&self.lines),
+                    foot,
+                    lit,
+                    short * 0.09,
+                    9.0,
+                );
             }
         }
         self.smear.draw(out);

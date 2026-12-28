@@ -234,6 +234,12 @@ pub enum RoomEffect {
     ShadowMonsters,
     /// Snow falls and settles on the room's real ledges.
     Snow,
+    /// People's shadows stay behind on the wall for a second.
+    SecondAgo,
+    /// People's shadows stay on the wall after they step away.
+    KeepShadow,
+    /// The room grows moss and flowers where things stay still.
+    Stillness,
     /// Balls of light bounce off edges and shadows.
     Bounce,
     /// Marbles roll down the room's edges.
@@ -285,11 +291,13 @@ pub enum RoomEffect {
     ChristmasRoom,
     /// Clear aqua water, rising glass bubbles and sky ribbons that meet your shelves.
     GlassLagoon,
+    /// Draw banks to guide a stream around room features.
+    River,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 32] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -323,6 +331,10 @@ impl RoomEffect {
         Self::GlassLagoon,
         // The room itself
         Self::RoomApart,
+        Self::SecondAgo,
+        Self::KeepShadow,
+        Self::Stillness,
+        Self::River,
     ];
 
     /// What the library calls it.
@@ -361,6 +373,10 @@ impl RoomEffect {
             Self::GlassLagoon => "Glass Lagoon",
             // The room itself
             Self::RoomApart => "The room comes apart",
+            Self::River => "Steer the river",
+            Self::SecondAgo => "A second ago",
+            Self::KeepShadow => "Keep a shadow",
+            Self::Stillness => "Stillness grows",
         }
     }
 
@@ -402,6 +418,10 @@ impl RoomEffect {
             Self::GlassLagoon => [0.22, 0.78, 0.92, 1.0],
             // The room itself
             Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
+            Self::River => [0.12, 0.8, 1.0, 1.0],
+            Self::SecondAgo => [0.75, 0.6, 1.0, 1.0],
+            Self::KeepShadow => [0.55, 0.75, 1.0, 1.0],
+            Self::Stillness => [0.45, 0.85, 0.5, 1.0],
         }
     }
 
@@ -413,6 +433,10 @@ impl RoomEffect {
             Self::ShadowFill => "Your shadow opens onto a sky of moving colour and stars.",
             Self::ShadowMonsters => "Your shadow grows fur, horns and a face that watches you.",
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
+            Self::River => "Draw banks of light to lead a stream to seeds that bloom.",
+            Self::SecondAgo => "People's shadows stay behind on the wall for a second.",
+            Self::KeepShadow => "People's shadows stay on the wall after they step away.",
+            Self::Stillness => "The room grows moss and flowers where things stay still.",
             Self::Bounce => "Balls of light bounce off the room and light up what they strike.",
             Self::MarbleRun => "Glass marbles roll along the room's edges and light them up.",
             Self::Topography => "Contour lines map the depth of the room under a moving lamp.",
@@ -500,6 +524,10 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::BlackHole
             | Self::Thunderstorm => false,
+            Self::River => true,
+            Self::SecondAgo => false,
+            Self::KeepShadow => false,
+            Self::Stillness => true,
         }
     }
 
@@ -546,6 +574,10 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::BlackHole
             | Self::Thunderstorm => true,
+            Self::River => true,
+            Self::SecondAgo => false,
+            Self::KeepShadow => false,
+            Self::Stillness => true,
         }
     }
 
@@ -586,6 +618,10 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::WindowLight
             | Self::Thunderstorm => true,
+            Self::River => true,
+            Self::SecondAgo => false,
+            Self::KeepShadow => false,
+            Self::Stillness => true,
         }
     }
 
@@ -598,8 +634,13 @@ impl RoomEffect {
     #[allow(clippy::match_same_arms, clippy::too_many_lines)] // In families, as the library lists them.
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
+            Self::River => &[ScanLayer::Edges],
             Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
-            Self::ShadowFill | Self::ShadowMonsters => &[],
+            Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::SecondAgo
+            | Self::KeepShadow
+            | Self::Stillness => &[],
             Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,

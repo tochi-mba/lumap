@@ -676,8 +676,8 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/tool_stage/button",
-        "Take the Set up tool off the wall",
-        "back",
+        "Take the Set up card off the wall, or put the next one up in its place",
+        "back, next",
         "/tool_stage/button back",
     ),
     command(

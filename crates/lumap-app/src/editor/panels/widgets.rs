@@ -52,7 +52,15 @@ pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
         SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
         SourceKind::RoomView { content } => format!("{content} over the room"),
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
-        SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
+        SourceKind::Pet(pet) => match &pet.look {
+            Some(look) => format!(
+                "{}, {} ({})",
+                pet.called(),
+                super::steps::pet_look_ui::a_kind(look.kind),
+                pet.pose.label().to_lowercase()
+            ),
+            None => format!("Mote pet ({})", pet.pose.label()),
+        },
         SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
         SourceKind::Screen(s) => format!("screen {}", s.called),
         SourceKind::Widget(w) => format!("{} widget", w.kind.label()),

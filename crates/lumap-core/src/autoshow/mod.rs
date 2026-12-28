@@ -574,6 +574,10 @@ fn room_slug(effect: RoomEffect) -> &'static str {
         // The room itself
         RoomEffect::RoomApart => "apart",
         RoomEffect::GlassLagoon => "lagoon",
+        RoomEffect::SecondAgo => "second_ago",
+        RoomEffect::KeepShadow => "keep_shadow",
+        RoomEffect::Stillness => "stillness",
+        RoomEffect::River => "river",
     }
 }
 

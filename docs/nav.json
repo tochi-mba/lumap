@@ -72,8 +72,8 @@
         },
         {
           "file": "rig/test-patterns.md",
-          "title": "Test patterns",
-          "description": "Put a grid, colour bars or plain white on a projector while you set it up."
+          "title": "Test cards and test patterns",
+          "description": "See from the wall whether a projector's picture is straight, sharp and the right colours, and what to press when it is not."
         },
         {
           "file": "rig/camera.md",
@@ -222,6 +222,11 @@
           "file": "design/somebodys-in-there.md",
           "title": "Light round a closed door",
           "description": "Make a closed door look as if a bright room is behind it, with somebody in it."
+        },
+        {
+          "file": "design/sing-to-the-door.md",
+          "title": "Sing to the door",
+          "description": "Sing a note and grains of light gather on a door, a table or a poster into its pattern."
         },
         {
           "file": "design/widgets.md",

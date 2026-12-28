@@ -8,6 +8,7 @@
 //!
 //! A camera player has no button, so a pointer held still for [`HOLD`] seconds throws.
 
+use super::games::pointing;
 use super::geom;
 use super::players::{colour, seated};
 use super::render::Canvas;
@@ -621,7 +622,26 @@ impl Table {
     }
 }
 
-table_game!(MoteFetch, GameKind::MoteFetch);
+impl MoteFetch {
+    /// A throw onto each ledge in turn.
+    fn next_move(&self) -> ArcadeInput {
+        let ledge = &self.ledges[self.throws as usize % self.ledges.len()];
+        let [a, b] = ledge.0;
+        let goal = [(a[0] + b[0]) * 0.5, ((a[1] + b[1]) * 0.5).min(0.9)];
+        let mut input = pointing(goal);
+        let near = geom::apart(self.table.hands[0], goal, self.table.aspect) < 0.02;
+        input.launch = self.phase == Phase::Aim && near;
+        input
+    }
+}
+
+table_game!(
+    MoteFetch,
+    GameKind::MoteFetch;
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
+    }
+);
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

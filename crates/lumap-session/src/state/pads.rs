@@ -309,6 +309,13 @@ impl PadRoster {
         self.seats.release(id);
     }
 
+    /// The controller `id` changes places with whoever has the first seat, when nobody chose
+    /// either of them for it. False when it stays where it is.
+    pub(super) fn lead(&mut self, id: &str) -> bool {
+        let first = self.pad(self.lookup.player1());
+        first.is_none_or(|p| p.auto) && self.seats.lead(id)
+    }
+
     /// No light bar is taken to show what it was last told: the links were opened again.
     pub fn forget_lights(&mut self) {
         self.live.forget_lights();

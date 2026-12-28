@@ -31,8 +31,8 @@ fn pet_controls(
     use lumap_core::pet::{PetMood, PetPose};
     ui.separator();
     let mut next = cfg.clone();
-    let mut changed = false;
-    let mut discrete = false;
+    let look = super::pet_look_ui::look_controls(ui, editor, &mut next);
+    let (mut changed, mut discrete) = (look.changed, look.discrete);
     egui::ComboBox::from_label("Pose")
         .selected_text(next.pose.label())
         .show_ui(ui, |ui| {
@@ -105,7 +105,12 @@ fn pet_controls(
     if changed {
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
     }
-    finish_drag(editor, &patrol_r);
+    if look.named {
+        editor.commit();
+    }
+    for r in look.dragged.iter().chain([&patrol_r]) {
+        finish_drag(editor, r);
+    }
     finish_drag(editor, &pos_r);
     finish_drag(editor, &scale_r);
     finish_drag(editor, &col_r);

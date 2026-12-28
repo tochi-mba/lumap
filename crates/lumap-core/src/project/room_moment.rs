@@ -43,6 +43,9 @@ impl RoomEffect {
             Self::GlassLagoon => {
                 Some("A shoal of glass bubbles rises from every ledge and the sky ribbons glow.")
             }
+            Self::SecondAgo => Some("Everybody on the wall moves as one, then falls apart again."),
+            Self::KeepShadow => None,
+            Self::Stillness | Self::River => None,
         }
     }
 }

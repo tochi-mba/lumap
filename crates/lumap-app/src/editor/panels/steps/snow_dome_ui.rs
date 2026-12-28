@@ -53,7 +53,7 @@ pub(super) fn toggle_snow_dome_off(
         let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
             .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
         else {
-            editor.problem(super::content::NO_PROJECTOR);
+            editor.problem(crate::editor::panels::steps::patterns::NO_PROJECTOR);
             return true;
         };
         if snow_dome_for_surface(&editor.project, &sid).is_some() {

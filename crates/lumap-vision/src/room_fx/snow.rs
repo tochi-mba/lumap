@@ -497,7 +497,14 @@ impl Snowfall {
                 if g > 0.6 {
                     let lit = [0.75, 0.88, 1.0, 0.7 * g];
                     let (far, fall) = (20.0 * self.unit, 9.0 * self.unit);
-                    light_edges_near(&mut self.glow, drive.fields, [c.x, c.y], lit, far, fall);
+                    light_edges_near(
+                        &mut self.glow,
+                        &super::fx_kit::RoomEdges::new(drive.fields),
+                        [c.x, c.y],
+                        lit,
+                        far,
+                        fall,
+                    );
                 }
             }
         }
@@ -823,7 +830,14 @@ impl Snowfall {
             let breath = 0.85 + 0.15 * (self.time * 1.7 + f32::from(lamp.number) * 2.1).sin();
             let [r, g, b] = tone;
             let lit = [r, g, b, alpha * 0.75 * breath];
-            light_edges_near(out, drive.fields, lamp.pos, lit, 95.0 * u, 42.0 * u);
+            light_edges_near(
+                out,
+                &super::fx_kit::RoomEdges::new(drive.fields),
+                lamp.pos,
+                lit,
+                95.0 * u,
+                42.0 * u,
+            );
             let reach = f64::from(60.0 * u);
             light::radial_add(out, vec(lamp.pos), reach, |d, _| {
                 let k = light::glow(d, reach * 0.3) * (1.0 - (d / reach) as f32);

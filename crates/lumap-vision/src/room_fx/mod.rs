@@ -42,17 +42,25 @@ pub mod kit_audit;
 pub mod nature;
 mod nature_kit;
 pub mod ripples;
+pub mod river;
 pub mod room_ears;
 pub mod shove_up;
 pub mod snow;
+pub mod stillness;
 pub mod unseen_moth;
 pub mod vines;
 pub mod waterfall;
 
+// Time
+mod second_ago;
+
 pub use fireflies::Fireflies;
 pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
+pub use river::River;
+pub use second_ago::SecondAgo;
 pub use snow::Snowfall;
+pub use stillness::Stillness;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
 
@@ -93,3 +101,8 @@ pub mod slime_roads;
 pub mod things_walk;
 pub mod turing_skin;
 pub mod wind_tunnel;
+
+// Shadows that stay
+mod keep_shadow;
+
+pub use keep_shadow::{KeepShadow, Watch as ShadowWatch, APART_LEAST};

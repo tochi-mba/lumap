@@ -17,7 +17,7 @@ use super::Editor;
 use lumap_control::web::RemoteMoment;
 use lumap_core::cues::Cue;
 use lumap_core::params::ParamValue;
-use lumap_core::project::{RoomEffect, SourceKind};
+use lumap_core::project::SourceKind;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -117,27 +117,27 @@ impl Editor {
     #[must_use]
     pub fn moment(&self, id: &str, now: Instant) -> Option<Moment> {
         let source = self.project.source(id)?;
-        let SourceKind::Room { effect, speed, .. } = &source.kind else {
-            return None;
-        };
-        let says = effect.moment()?;
-        let kin = crate::room::whole::family(&self.project, id);
+        let (label, says, speed) = asked_of(&source.kind)?;
+        let mut kin = crate::room::whole::family(&self.project, id);
+        if kin.is_empty() {
+            // A look is drawn by its one source.
+            kin.push(id.to_string());
+        }
         let twice = self.project.sources.iter().any(|s| {
-            !kin.contains(&s.id)
-                && matches!(&s.kind, SourceKind::Room { effect: other, .. } if other == effect)
+            !kin.contains(&s.id) && asked_of(&s.kind).is_some_and(|(other, ..)| other == label)
         });
         let cannot = if self.project.blackout {
             Some("The wall is blacked out. End the blackout first.")
         } else if !kin.iter().any(|id| self.shows_on_a_wall(id)) {
             Some("Nothing on the wall shows this effect now. Show it on a surface first.")
-        } else if !(speed.is_finite() && *speed > 0.0) {
+        } else if !(speed.is_finite() && speed > 0.0) {
             Some("The effect stands still at speed 0. Raise its speed first.")
         } else {
             None
         };
         Some(Moment {
             id: id.to_string(),
-            name: moment_name(*effect, id, twice),
+            name: moment_name(label, id, twice),
             says,
             busy: self.moments.busy(&kin, now),
             cannot,
@@ -151,7 +151,7 @@ impl Editor {
         let mut done: Vec<String> = Vec::new();
         let mut out = Vec::new();
         for s in &self.project.sources {
-            if !matches!(s.kind, SourceKind::Room { .. }) || done.contains(&s.id) {
+            if done.contains(&s.id) {
                 continue;
             }
             done.extend(crate::room::whole::family(&self.project, &s.id));
@@ -271,6 +271,7 @@ impl Editor {
         for id in crate::room::whole::family(project, id) {
             self.moments.at.insert(id, at);
         }
+        self.moments.at.insert(id.to_string(), at);
         self.remote_dirty = true;
     }
 
@@ -302,7 +303,7 @@ impl Editor {
 
     /// Whether anything may show source `id` on a wall now: a surface that is not hidden, the
     /// ambient scene, a room view or something that follows people about.
-    fn shows_on_a_wall(&self, id: &str) -> bool {
+    pub(crate) fn shows_on_a_wall(&self, id: &str) -> bool {
         let p = &self.project;
         let on_a_surface = p.surfaces.iter().any(|s| {
             s.source == id
@@ -328,12 +329,26 @@ impl Editor {
     }
 }
 
-/// What a button calls `effect`, drawn by source `id`.
-fn moment_name(effect: RoomEffect, id: &str, twice: bool) -> String {
+/// What has a big moment: its name, what will happen, and the speed it runs at. A room effect
+/// that has one, and the look that is sung to.
+fn asked_of(kind: &SourceKind) -> Option<(&'static str, &'static str, f32)> {
+    match kind {
+        SourceKind::Room { effect, speed, .. } => Some((effect.label(), effect.moment()?, *speed)),
+        SourceKind::Generator { pattern, speed, .. } if crate::room_ear::listens(kind) => Some((
+            pattern.label(),
+            "Every grain leaps up at once and falls back into the pattern.",
+            *speed,
+        )),
+        _ => None,
+    }
+}
+
+/// What a button calls the effect named `label`, drawn by source `id`.
+fn moment_name(label: &str, id: &str, twice: bool) -> String {
     if twice {
-        format!("{} ({id})", effect.label())
+        format!("{label} ({id})")
     } else {
-        effect.label().to_string()
+        label.to_string()
     }
 }
 

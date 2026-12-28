@@ -3,7 +3,7 @@
 //! the camera sees, placed where it is on the stage.
 
 use super::Editor;
-use lumap_core::arcade::ArcadeInput;
+use lumap_core::arcade::{ArcadeInput, PadAim, MAX_PLAYERS};
 use lumap_core::game::stage_point_for_output;
 use lumap_core::geom::Vec2;
 use std::time::{Duration, Instant};
@@ -72,6 +72,32 @@ pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
         beat: second.beat.or(first.beat),
         held: second.held,
         quiet: first.quiet || second.quiet,
+        first_out: first.first_out && second.first_out,
+    }
+}
+
+/// Where `input` has what `player` does (1 is Player 2).
+fn place_of(input: &mut ArcadeInput, player: usize) -> Option<&mut Option<PadAim>> {
+    match player {
+        0 => None,
+        1 => Some(&mut input.player2),
+        _ => input.more.get_mut(player - 2),
+    }
+}
+
+/// What the keys and the stick of `input` do, for a player who is not Player 1.
+pub(super) fn as_aim(input: &ArcadeInput) -> PadAim {
+    let axis = |positive: bool, negative: bool, stick: f32| {
+        if positive || negative {
+            f32::from(u8::from(positive)) - f32::from(u8::from(negative))
+        } else {
+            stick.clamp(-1.0, 1.0)
+        }
+    };
+    PadAim {
+        axis_x: axis(input.right, input.left, input.axis_x),
+        axis_y: axis(input.up, input.down, input.axis_y),
+        launch: input.launch,
     }
 }
 
@@ -80,9 +106,26 @@ pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
 pub(super) struct SharedControl {
     last: Option<(bool, Instant)>,
     keyboard_first: Option<bool>,
+    /// They joined as two before the game started: a restart does not make one of them.
+    agreed: bool,
 }
 
 impl SharedControl {
+    /// For a game that has just started. `two`: the keys and the first controller are two
+    /// players, and Player 1 is the one with the controller.
+    pub(super) fn agreed(two: bool) -> Self {
+        Self {
+            keyboard_first: two.then_some(false),
+            agreed: two,
+            ..Self::default()
+        }
+    }
+
+    /// The round starts again: who shares a seat is found out anew, unless they said so.
+    pub(super) fn again(&mut self) {
+        *self = Self::agreed(self.agreed);
+    }
+
     fn route(&mut self, now: Instant, keys: ArcadeInput, pad: ArcadeInput) -> ArcadeInput {
         let active = |i: &ArcadeInput| {
             i.left
@@ -110,18 +153,7 @@ impl SharedControl {
             return merged(keys, pad);
         };
         let (mut one, two) = if first { (keys, pad) } else { (pad, keys) };
-        let axis = |positive: bool, negative: bool, stick: f32| {
-            if positive || negative {
-                f32::from(u8::from(positive)) - f32::from(u8::from(negative))
-            } else {
-                stick.clamp(-1.0, 1.0)
-            }
-        };
-        one.player2 = Some(lumap_core::arcade::PadAim {
-            axis_x: axis(two.right, two.left, two.axis_x),
-            axis_y: axis(two.up, two.down, two.axis_y),
-            launch: two.launch,
-        });
+        one.player2 = Some(as_aim(&two));
         one.restart |= two.restart;
         one
     }
@@ -135,6 +167,7 @@ impl Editor {
         keys: ArcadeInput,
         pad: ArcadeInput,
     ) -> ArcadeInput {
+        self.note_keys(&keys);
         if self.most_in_game() < 2 {
             return merged(keys, pad);
         }
@@ -146,9 +179,85 @@ impl Editor {
     /// played by the next `tick_builtin_game`, so the game is stepped once a frame however
     /// many places have something to say. With no game running it is dropped.
     pub fn queue_game_input(&mut self, input: ArcadeInput) {
+        self.note_keys(&input);
         if self.builtin_game_active() {
             let so_far = self.game.queued_input.unwrap_or_default();
             self.game.queued_input = Some(merged(so_far, input));
+        }
+    }
+
+    /// What everybody does in this step of a game that is played, each in their own place:
+    /// `input` is the keys and the first controller, and what was queued comes on top.
+    pub(super) fn play_input(&mut self, now: Instant, input: ArcadeInput) -> ArcadeInput {
+        let queued = self.game.queued_input.take();
+        let mut input = queued.map_or(input, |q| merged(q, input));
+        // The keys and the first controller are two players: one of them has another place.
+        let mut second = input.player2.take();
+        self.phone_steers(now, &mut input);
+        let between = self
+            .builtin_game_hud()
+            .is_some_and(|hud| hud.game_over || hud.waiting_launch);
+        if between {
+            self.phones_make_room();
+        }
+        let phones = self.phone_seats();
+        if second.is_none() && self.game.players.keys_place.is_some() && phones.contains(&1) {
+            // A phone is Player 1, so what is left here is the keys'.
+            second = Some(as_aim(&input));
+            input = ArcadeInput {
+                restart: input.restart,
+                beat: input.beat,
+                ..ArcadeInput::default()
+            };
+        }
+        self.merge_phone_seats_input(now, &mut input);
+        input.held = self.who_holds(&input);
+        input.launch |= std::mem::take(&mut self.game.phone_launch);
+        input.restart |= std::mem::take(&mut self.game.phone_restart);
+        if input.restart {
+            self.game.shared_control.again();
+        }
+        let aims = self.player_aims();
+        for (n, aim) in aims.into_iter().enumerate() {
+            // A phone that is still is in the game all the same.
+            let still = phones.contains(&(n as u8 + 2)).then(PadAim::default);
+            if let Some(place) = place_of(&mut input, n + 1) {
+                *place = place.or(still).or(aim);
+            }
+        }
+        if second.is_some() {
+            self.seat_the_second(&mut input, second);
+        }
+        let aim = as_aim(&input);
+        let steers = aim.axis_x.abs().max(aim.axis_y.abs()) > 0.1;
+        let first = steers || input.launch || input.pointer_x.is_some();
+        if first || phones.contains(&1) || self.game.players.pad_places().any(|p| p == 1) {
+            self.game.players.first_out = false;
+        }
+        input.first_out = self.game.players.first_out;
+        self.camera_steers(now, &mut input);
+        input.beat = input.beat.or_else(|| self.beat_for_game());
+        input.quiet = !self.game.pulse || self.jukebox.playing();
+        input
+    }
+
+    /// Puts the player who shares the keys and the first controller with Player 1 into the
+    /// place they have, or the first that is free.
+    fn seat_the_second(&mut self, input: &mut ArcadeInput, second: Option<PadAim>) {
+        let kept = self.game.players.keys_place;
+        let mut free = |n: u8| {
+            place_of(input, usize::from(n) - 1).is_some_and(|place| place.is_none()) && n > 1
+        };
+        let seat = kept
+            .filter(|&n| free(n))
+            .or_else(|| self.free_place().filter(|&n| free(n)))
+            .or_else(|| (2..=MAX_PLAYERS as u8).find(|&n| free(n)));
+        let Some(seat) = seat else {
+            return;
+        };
+        self.game.players.keys_place = Some(seat);
+        if let Some(place) = place_of(input, usize::from(seat) - 1) {
+            *place = second;
         }
     }
 
@@ -382,7 +491,7 @@ mod tests {
             "the later pointer"
         );
         // Up and down, the stick's other axis, the pointer's height and Player 2's pad too.
-        let aim = lumap_core::arcade::PadAim {
+        let aim = PadAim {
             axis_x: 0.5,
             axis_y: -0.5,
             launch: true,

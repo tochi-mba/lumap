@@ -6,7 +6,7 @@ use super::super::super::{Editor, MonitorInfo, Selection};
 use super::super::missing::{self, Step, Want};
 use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
-use lumap_core::project::{Output, Overlay, Placement};
+use lumap_core::project::{Output, Placement};
 use lumap_core::words::count;
 use std::time::Instant;
 
@@ -178,8 +178,8 @@ fn card(
                 if open {
                     crate::theme::pill_tone(ui, "window open", crate::theme::PillTone::Signal);
                 }
-                if let Some(o) = output.overlay {
-                    crate::theme::pill_tone(ui, o.label(), crate::theme::PillTone::Neutral);
+                if let Some(up) = super::patterns::up_on(editor, &output.id) {
+                    crate::theme::pill_tone(ui, up.label(), crate::theme::PillTone::Neutral);
                 }
                 if !output.enabled {
                     crate::theme::pill_tone(ui, "off in show", crate::theme::PillTone::Warning);
@@ -237,7 +237,7 @@ pub fn projector_inspector(
     let scanned = editor.scans.get(id).is_some();
     colour_and_white_balance_section(ui, editor, id, &output, scanned, state);
     edge_blending_section(ui, editor, id, &output, scanned, actions);
-    calibration_section(ui, editor, id, &output);
+    super::patterns::section(ui, editor, id, &output);
 
     super::setup_checks::section(ui, state, id, scanned, actions);
 
@@ -262,134 +262,6 @@ pub fn delete_words(editor: &Editor, id: &str) -> String {
     match editor.project.surfaces_for_output(id).len() {
         0 => format!("Delete {id}"),
         n => format!("Delete {id} and its {}", count(n, "surface")),
-    }
-}
-
-/// Every test pattern, in the order the picker lists them.
-pub(super) const TEST_PATTERNS: [Overlay; 7] = [
-    Overlay::Grid,
-    Overlay::Crosshair,
-    Overlay::Bars,
-    Overlay::GreySteps,
-    Overlay::BlendCheck,
-    Overlay::Checker,
-    Overlay::Black,
-];
-
-/// What the picker calls a choice: the pattern's own name, or Off for none.
-pub(super) fn pattern_label(pattern: Option<Overlay>) -> &'static str {
-    pattern.map_or("Off", Overlay::label)
-}
-
-/// Puts `pattern` on a projector in place of whatever is up there: another test pattern, a Set
-/// up tool (which blacks out every other projector, so it comes off wherever it is), or a
-/// picture a wall check or the lab left behind. Choosing what is already on changes nothing in
-/// the project, so it leaves nothing to undo.
-pub(super) fn choose_pattern(editor: &mut Editor, id: &str, pattern: Option<Overlay>) {
-    if pattern.is_some() || editor.tool_up().is_some_and(|up| up.projector == id) {
-        editor.exit_tool_stage();
-    }
-    if matches!(&editor.scan_pattern, Some((on, _)) if on == id) {
-        editor.scan_pattern = None;
-    }
-    if editor
-        .project
-        .output(id)
-        .is_some_and(|o| o.overlay != pattern)
-    {
-        editor.set_overlay(id, pattern);
-    }
-}
-
-/// Why the test pattern controls are greyed out in show mode.
-pub(super) const NO_PATTERN_IN_SHOW: &str =
-    "Test patterns never show in show mode. Leave show mode to put one up.";
-
-/// Calibration: the one test pattern picker and the gamma match shortcut. The picker holds
-/// what used to be two lists, the calibration chips here and a "Test pattern" menu under Wall
-/// checks, which set the same thing under different names.
-fn calibration_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str, output: &Output) {
-    crate::theme::section_header(ui, "Calibration");
-    let usable = !editor.show_mode;
-    let matching = output.overlay == Some(Overlay::GreySteps);
-    let mut chosen: Option<Option<Overlay>> = None;
-    ui.horizontal_wrapped(|ui| {
-        let picker = ui
-            .add_enabled_ui(usable, |ui| {
-                egui::ComboBox::from_label("Test pattern")
-                    .selected_text(pattern_label(output.overlay))
-                    .show_ui(ui, |ui| {
-                        for choice in std::iter::once(None).chain(TEST_PATTERNS.map(Some)) {
-                            if ui
-                                .selectable_label(output.overlay == choice, pattern_label(choice))
-                                .clicked()
-                            {
-                                chosen = Some(choice);
-                            }
-                        }
-                    })
-                    .response
-            })
-            .inner
-            .on_hover_text(
-                "A full-screen pattern on this projector, for aiming it, focusing it and \
-                 matching it to its neighbour. Off takes it away.",
-            )
-            .on_disabled_hover_text(NO_PATTERN_IN_SHOW);
-        // The name on the control's own node as well as through the label beside it: the lab
-        // looks a control up by the name on its node when it points at what it is doing.
-        ui.ctx()
-            .accesskit_node_builder(picker.id, |node| node.set_label("Test pattern"));
-        if ui
-            .add_enabled(
-                usable,
-                crate::theme::Switch::toggle(matching, "Match the greys"),
-            )
-            .on_hover_text(
-                "Grey steps on this projector; match them across the seam with Alt+[ and Alt+]. \
-                 Press again to take them away",
-            )
-            .on_disabled_hover_text(NO_PATTERN_IN_SHOW)
-            .clicked()
-        {
-            chosen = Some((!matching).then_some(Overlay::GreySteps));
-        }
-    });
-    if let Some(pattern) = chosen {
-        choose_pattern(editor, id, pattern);
-    }
-    if let Some(pattern) = output.overlay.filter(|_| usable) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("{} is on this projector.", pattern.label())).small());
-            if ui.small_button("Take it away").clicked() {
-                choose_pattern(editor, id, None);
-            }
-        });
-    } else {
-        ui.label(
-            RichText::new("A test pattern stays up until you take it away. It never shows live.")
-                .weak()
-                .small(),
-        );
-    }
-    let window_open = editor.open_outputs.iter().any(|open| open == id);
-    if usable && output.overlay.is_some() && !window_open {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(
-                    "This projector's window is closed, so the pattern is not on the wall yet.",
-                )
-                .weak()
-                .small(),
-            );
-            if ui
-                .small_button("Open its window")
-                .on_hover_text("Puts the pattern on the wall")
-                .clicked()
-            {
-                editor.toggle_output_window(id);
-            }
-        });
     }
 }
 
@@ -699,58 +571,5 @@ mod tests {
             y: 20,
         });
         assert_eq!(placement_label(&o, &monitors), "Custom position 10, 20");
-    }
-
-    #[test]
-    fn the_test_pattern_picker_lists_off_and_every_pattern_once() {
-        assert_eq!(pattern_label(None), "Off");
-        let names: Vec<&str> = TEST_PATTERNS
-            .iter()
-            .map(|p| pattern_label(Some(*p)))
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "Grid",
-                "Crosshair",
-                "Colour bars",
-                "Grey steps",
-                "Blend check (white)",
-                "Checker",
-                "Black"
-            ]
-        );
-        // The chips' five and the three the old menu added (its White is the blend check).
-        for chip in Overlay::ALL {
-            assert!(TEST_PATTERNS.contains(&chip), "{chip:?}");
-        }
-        assert!(TEST_PATTERNS.contains(&Overlay::Checker));
-        assert!(TEST_PATTERNS.contains(&Overlay::Black));
-    }
-
-    #[test]
-    fn choosing_a_pattern_replaces_a_picture_left_on_that_projector_only() {
-        use lumap_session::state::tool_stage::ToolKind;
-        let frame = std::sync::Arc::new(lumap_sources::Frame::solid(4, 4, [255, 255, 255, 255]));
-        let on_left = |e: &Editor| e.project.output("left").map(|o| o.overlay);
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
-        e.scan_pattern = Some(("right".into(), std::sync::Arc::clone(&frame)));
-        choose_pattern(&mut e, "left", Some(Overlay::Checker));
-        assert_eq!(on_left(&e), Some(Some(Overlay::Checker)));
-        assert!(e.scan_pattern.is_some(), "another projector's stays");
-        e.scan_pattern = Some(("left".into(), frame));
-        choose_pattern(&mut e, "left", None);
-        assert_eq!(on_left(&e), Some(None));
-        assert!(e.scan_pattern.is_none());
-        // A Set up tool on the left would keep the right one's pattern off the wall.
-        let grid = ToolKind::Pattern(lumap_core::project::TestPattern::Grid);
-        assert!(e.enter_tool_stage("left", grid));
-        choose_pattern(&mut e, "right", None);
-        assert!(
-            e.tool_stage_active(),
-            "Off on another projector is not for it"
-        );
-        choose_pattern(&mut e, "right", Some(Overlay::Checker));
-        assert!(!e.tool_stage_active() && e.scan_pattern.is_none());
     }
 }

@@ -1,5 +1,7 @@
-//! Tool stage: a Set up pattern shown pixel for pixel on one projector, over the show, through
-//! `Editor::scan_pattern`. The show underneath, its undo history and `show_mode` are untouched.
+//! Tool stage: a Set up card shown on one projector, or on one of its surfaces, over the show,
+//! through `Editor::scan_pattern`. The show underneath, its undo history and `show_mode` are
+//! untouched. The card is drawn again when what it is made from settles somewhere else: the
+//! size of the window, the corners of its surface, the projector's colours.
 //!
 //! One click on a tile puts a tool up; a second click, Escape or *Take it off* takes it down.
 //! Whatever else needs the projector (a scan, a check, the show going live) takes it down
@@ -7,8 +9,10 @@
 
 use super::stage::WallOwner;
 use super::Editor;
+use card_picture::Drawn;
 use lumap_core::command::Actor;
 use lumap_core::project::TestPattern;
+use lumap_sources::cards::Card;
 use lumap_sources::Frame;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,7 +20,13 @@ use std::time::{Duration, Instant};
 /// How long a tool stays up with nobody at the controls.
 pub const LEFT_ALONE: Duration = Duration::from_mins(20);
 
-/// Which calibration tool currently holds the tool stage.
+#[path = "tool_card.rs"]
+mod card_picture;
+
+/// How long a corner, a size or a colour is left alone before the card is drawn again for it.
+const SETTLED: Duration = Duration::from_millis(150);
+
+/// Which tool currently holds the tool stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolKind {
     /// A Set up test pattern drawn pixel for pixel at the projector's native resolution.
@@ -24,10 +34,12 @@ pub enum ToolKind {
     /// A fine grid (about 20 projector pixels apart) drawn through the scan's own map of a flat
     /// wall, so waves or steps in the scan show directly.
     FineGridFromScan,
+    /// A Set up card that answers a question about the picture.
+    Card(Card),
 }
 
 impl ToolKind {
-    /// Human-readable label for status messages.
+    /// Its name in a sentence: a card's question, in quotes.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -36,6 +48,7 @@ impl ToolKind {
             Self::Pattern(TestPattern::Checker) => "Checker",
             Self::Pattern(TestPattern::Ramp) => "Grey ramp",
             Self::FineGridFromScan => "Fine grid from the scan",
+            Self::Card(card) => card.question(),
         }
     }
 }
@@ -47,11 +60,30 @@ pub struct ToolUp {
     pub kind: ToolKind,
     /// The projector's id.
     pub projector: String,
+    /// The surface it is on, when it does not cover the projector's whole picture.
+    pub surface: Option<String>,
+}
+
+impl ToolUp {
+    /// Where it is, in a sentence: "projector left", or "logo, on projector left".
+    #[must_use]
+    pub fn place(&self) -> String {
+        match &self.surface {
+            Some(surface) => format!("{surface}, on projector {}", self.projector),
+            None => format!("projector {}", self.projector),
+        }
+    }
 }
 
 #[derive(Debug)]
 struct ActiveTool {
     up: ToolUp,
+    /// What the picture was made from.
+    drawn: Option<Drawn>,
+    /// What it would be made from now, and since when.
+    due: Option<(Drawn, Instant)>,
+    /// The size of the window it is shown in, in the projector's own pixels.
+    window: Option<(u32, u32)>,
     /// The picture put up. The tool is up only while this very picture is on the wall.
     frame: Arc<Frame>,
     /// The projector's window was closed, and was opened for the tool.
@@ -88,16 +120,44 @@ impl Editor {
     /// Puts `kind` on `projector`, opening its window when it is closed. Refused in show mode
     /// and while a scan or a check has the wall.
     pub fn enter_tool_stage(&mut self, projector: &str, kind: ToolKind) -> bool {
+        self.put_tool_up(projector, None, kind)
+    }
+
+    /// Puts `kind` on one surface, in its shape, with everything round it black. Refused as
+    /// [`Editor::enter_tool_stage`] is.
+    pub fn enter_tool_on_surface(&mut self, surface: &str, kind: ToolKind) -> bool {
+        let Some(projector) = self.project.surface(surface).map(|s| s.output.clone()) else {
+            self.problem(format!("No surface {surface}."));
+            return false;
+        };
+        self.put_tool_up(&projector, Some(surface), kind)
+    }
+
+    /// Puts the card after the one that is up in its place. Says whether one was up.
+    pub fn next_tool(&mut self) -> bool {
+        let Some(up) = self.tool_up().cloned() else {
+            return false;
+        };
+        let ToolKind::Card(card) = up.kind else {
+            return false;
+        };
+        self.put_tool_up(
+            &up.projector,
+            up.surface.as_deref(),
+            ToolKind::Card(card.next()),
+        )
+    }
+
+    fn put_tool_up(&mut self, projector: &str, surface: Option<&str>, kind: ToolKind) -> bool {
         let name = kind.label();
         if self.show_mode {
             self.problem("Leave show mode before opening a Set up tool.");
             return false;
         }
-        let Some(output) = self.project.output(projector) else {
+        if self.project.output(projector).is_none() {
             self.problem(format!("No projector {projector}."));
             return false;
-        };
-        let (width, height) = (output.width.max(1), output.height.max(1));
+        }
         if matches!(
             self.stage_state().owner,
             WallOwner::Scan | WallOwner::Beacon | WallOwner::Reveal
@@ -108,7 +168,29 @@ impl Editor {
             ));
             return false;
         }
+        let window = self
+            .tool
+            .active
+            .as_ref()
+            .filter(|tool| tool.up.projector == projector)
+            .and_then(|tool| tool.window);
+        let Some(output) = self.project.output(projector) else {
+            return false;
+        };
+        let (width, height) = window.unwrap_or((output.width.max(1), output.height.max(1)));
+        let mut drawn = None;
         let frame = match kind {
+            ToolKind::Card(card) => {
+                let Some(picture) = Drawn::new(&self.project, projector, surface, card, window)
+                else {
+                    self.problem(format!("{name} was not opened: its surface is gone."));
+                    return false;
+                };
+                let frame = Arc::new(picture.picture());
+                drawn = Some(picture);
+                frame
+            }
+
             ToolKind::Pattern(pattern) => {
                 Arc::new(lumap_sources::pattern::generate(pattern, width, height))
             }
@@ -142,12 +224,18 @@ impl Editor {
         if !self.window_open(projector) {
             self.open_outputs.push(projector.to_string());
         }
+        let up = ToolUp {
+            kind,
+            projector: projector.to_string(),
+            surface: surface.map(str::to_string),
+        };
+        let place = up.place();
         self.tool = ToolStage {
             active: Some(ActiveTool {
-                up: ToolUp {
-                    kind,
-                    projector: projector.to_string(),
-                },
+                up,
+                drawn,
+                due: None,
+                window,
                 frame: Arc::clone(&frame),
                 opened,
                 last_hand: None,
@@ -157,6 +245,12 @@ impl Editor {
         };
         self.scan_pattern = Some((projector.to_string(), frame));
         self.scan_generation = self.scan_generation.saturating_add(1);
+        self.status = self.said_of_tool(projector, &name, &place);
+        true
+    }
+
+    /// What is said when tool `name` goes up at `place`, on `projector`.
+    fn said_of_tool(&self, projector: &str, name: &str, place: &str) -> String {
         let floating = self
             .project
             .output(projector)
@@ -165,9 +259,9 @@ impl Editor {
             .unplaced_projectors(&self.screens.monitors)
             .iter()
             .any(|id| id == projector);
-        self.status = if self.project.blackout {
+        if self.project.blackout {
             format!(
-                "{name} is on projector {projector}, but Blackout is on, so the wall stays \
+                "{name} is on {place}, but Blackout is on, so the wall stays \
                  black. End the blackout to see it."
             )
         } else if unplaced && floating {
@@ -181,9 +275,8 @@ impl Editor {
                  seen yet."
             )
         } else {
-            format!("{name} is on projector {projector}. Press Esc to take it off.")
-        };
-        true
+            format!("{name} is on {place}. Press Esc to take it off.")
+        }
     }
 
     /// Takes the tool off and closes the window that was opened for it. The show and the undo
@@ -204,16 +297,16 @@ impl Editor {
         }
         if was_up {
             self.status = format!(
-                "{} is off projector {}. Your show is as it was.",
+                "{} is off {}. Your show is as it was.",
                 tool.up.kind.label(),
-                tool.up.projector
+                tool.up.place()
             );
         }
         was_up
     }
 
-    /// Puts `kind` on `projector`, or takes it off when it is there. Returns `true` when it is
-    /// up now.
+    /// Puts `kind` on `projector`, or takes it off when it is there, on all of it or on one of
+    /// its surfaces. Returns `true` when it is up now.
     pub fn toggle_tool_stage(&mut self, projector: &str, kind: ToolKind) -> bool {
         let same = self
             .tool_up()
@@ -235,12 +328,15 @@ impl Editor {
         let Some(tool) = &self.tool.active else {
             return;
         };
-        let projector = &tool.up.projector;
+        let (projector, seen) = (&tool.up.projector, tool.seen_command);
         if !up || !self.window_open(projector) || self.project.output(projector).is_none() {
             self.exit_tool_stage();
             return;
         }
-        let asked = self.hand_on_the_bus(tool.seen_command);
+        if !self.redraw_tool(now) {
+            return;
+        }
+        let asked = self.hand_on_the_bus(seen);
         let Some(tool) = &mut self.tool.active else {
             return;
         };
@@ -253,15 +349,68 @@ impl Editor {
             return;
         }
         let said = format!(
-            "{} came off projector {} by itself: nobody was at the controls for {} minutes.",
+            "{} came off {} by itself: nobody was at the controls for {} minutes.",
             tool.up.kind.label(),
-            tool.up.projector,
+            tool.up.place(),
             LEFT_ALONE.as_secs() / 60
         );
         self.exit_tool_stage();
         log::info!("{said}");
         self.status.clone_from(&said);
         self.tool.note = Some(said);
+    }
+
+    /// Draws the card again once what it is made from has changed and then stayed as it is for a
+    /// moment, so that a corner being dragged is not followed step by step. False when the card
+    /// came off because its surface is gone.
+    fn redraw_tool(&mut self, now: Instant) -> bool {
+        let Some(tool) = &mut self.tool.active else {
+            return false;
+        };
+        let ToolKind::Card(card) = tool.up.kind else {
+            return true;
+        };
+        let surface = tool.up.surface.as_deref();
+        let wanted = Drawn::new(
+            &self.project,
+            &tool.up.projector,
+            surface,
+            card,
+            tool.window,
+        );
+        let Some(wanted) = wanted else {
+            self.exit_tool_stage();
+            return false;
+        };
+        if tool.drawn.as_ref() == Some(&wanted) {
+            tool.due = None;
+            return true;
+        }
+        let since = tool.due.as_ref().filter(|due| due.0 == wanted).map(|d| d.1);
+        let Some(since) = since else {
+            tool.due = Some((wanted, now));
+            return true;
+        };
+        if now.saturating_duration_since(since) < SETTLED {
+            return true;
+        }
+        let frame = Arc::new(wanted.picture());
+        tool.drawn = Some(wanted);
+        tool.due = None;
+        tool.frame = Arc::clone(&frame);
+        self.scan_pattern = Some((tool.up.projector.clone(), frame));
+        self.scan_generation = self.scan_generation.saturating_add(1);
+        true
+    }
+
+    /// The window of `projector` is `size` pixels of the projector's own, as it was drawn last:
+    /// a card in it is drawn at that size, whatever the show says the projector has.
+    pub fn tool_window(&mut self, projector: &str, size: (u32, u32)) {
+        if let Some(tool) = &mut self.tool.active {
+            if tool.up.projector == projector && size.0 > 0 && size.1 > 0 {
+                tool.window = Some(size);
+            }
+        }
     }
 
     /// Somebody touched a projector's window at `now`.

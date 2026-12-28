@@ -14,6 +14,7 @@ pub mod bands;
 pub mod banner;
 pub mod borrow_colour_src;
 pub mod camera_hub;
+pub mod cards;
 pub mod clock;
 pub mod companion;
 pub mod companion_rig;
@@ -33,6 +34,7 @@ pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
 pub mod pet;
+pub mod pet_draw;
 pub mod phase;
 mod pool;
 mod pulse;
@@ -44,6 +46,7 @@ pub mod record;
 pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
+pub mod room_note;
 pub mod sequence;
 pub mod sequence_late;
 pub mod showcase;
@@ -305,13 +308,13 @@ pub trait FrameSource: Send {
     fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
         false
     }
-    /// Told the place it is shown in: its shape and how many projector pixels it is worth (see
-    /// [`shown_place`]). A widget or clock draws its picture at that shape and as sharp; any
-    /// other source hears its shape alone, through
-    /// [`set_shown_aspect`](Self::set_shown_aspect). True when that changes the picture.
     fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
         self.set_shown_aspect(place.map(|p| p.aspect))
     }
+    /// Told its own id in the show and whether the place it is shown in is round ([`shown_round`]).
+    /// Only *Sing to the door* listens: it asks for what is sung and plucked under that id, and
+    /// a round table has other figures than a door. Every other source ignores it.
+    fn set_place(&mut self, _id: &str, _round: bool) {}
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
@@ -552,7 +555,8 @@ pub fn open_source_with(
 
 mod shape;
 pub use shape::{
-    shown_aspect, shown_place, size_at_aspect, stretched_on, surface_aspect, ShownPlace,
+    pixels_across, shown_aspect, shown_place, shown_round, size_at_aspect, stretched_on,
+    surface_aspect, ShownPlace,
 };
 mod source_set;
 mod source_set_late;

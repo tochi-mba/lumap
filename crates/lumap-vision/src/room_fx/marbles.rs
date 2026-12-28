@@ -345,7 +345,14 @@ impl MarbleRun {
         let rgb = colour_of(drive.rgb(), hit.tone, hit.lent);
         let hard = (hit.speed as f32 * 1.5).clamp(0.3, 1.0);
         let lit = [rgb[0], rgb[1], rgb[2], drive.strength() * hard];
-        light_edges_near(&mut self.glow, edges, at, lit, 0.2 * h, 0.07 * h);
+        light_edges_near(
+            &mut self.glow,
+            &super::fx_kit::RoomEdges::new(edges),
+            at,
+            lit,
+            0.2 * h,
+            0.07 * h,
+        );
         self.wave(at, rgb, 0.75 * hard, (0.2 + 0.5 * hard) * h);
         let out = [hit.out.x as f32, hit.out.y as f32];
         let n = (3.0 + 6.0 * hard) as usize;
@@ -366,7 +373,14 @@ impl MarbleRun {
             if b.since < 0.1 {
                 let at = [b.p.x as f32, b.p.y as f32];
                 let lit = [tone[0], tone[1], tone[2], 0.95 * strength];
-                light_edges_near(&mut self.glow, edges, at, lit, 0.13 * h, 0.05 * h);
+                light_edges_near(
+                    &mut self.glow,
+                    &super::fx_kit::RoomEdges::new(edges),
+                    at,
+                    lit,
+                    0.13 * h,
+                    0.05 * h,
+                );
             } else {
                 tail(&mut self.glow, b, tone, 0.55 * strength);
             }
