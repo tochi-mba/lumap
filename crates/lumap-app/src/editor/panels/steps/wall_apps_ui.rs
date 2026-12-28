@@ -17,6 +17,7 @@ pub const NO_APP_MATCH: &str = "No app by that name.";
 /// Maps every Library [`Tile`] variant to its one canonical [`Kind`].
 ///
 /// Exhaustive on purpose so adding a new `Tile` variant requires classifying it here.
+#[cfg(test)]
 #[must_use]
 pub fn kind_of_tile(tile: &Tile) -> Kind {
     match tile {

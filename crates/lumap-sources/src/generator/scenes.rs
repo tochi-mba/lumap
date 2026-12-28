@@ -16,9 +16,11 @@ pub(super) const DARK_FLOOR: f64 = 0.02;
 
 /// Maximum aspect-ratio mismatch before a fixed-aspect scene stops cropping and instead
 /// shows the picture whole with soft mirrored side fills.
+#[cfg(test)]
 pub(super) const ASPECT_CROP_LIMIT: f64 = 1.35;
 
 /// How a fixed-aspect scene is fitted onto a surface of a different shape.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum AspectFit {
     /// Shapes are within [`ASPECT_CROP_LIMIT`]: fill the surface by cropping evenly.
@@ -30,6 +32,7 @@ pub(super) enum AspectFit {
 
 /// Chooses [`AspectFit::Crop`] when the two aspect ratios are within [`ASPECT_CROP_LIMIT`],
 /// and [`AspectFit::MirrorSides`] otherwise.
+#[cfg(test)]
 pub(super) fn aspect_fit(src_aspect: f64, dst_aspect: f64) -> AspectFit {
     if !src_aspect.is_finite() || !dst_aspect.is_finite() || src_aspect <= 0.0 || dst_aspect <= 0.0
     {
@@ -44,6 +47,7 @@ pub(super) fn aspect_fit(src_aspect: f64, dst_aspect: f64) -> AspectFit {
 }
 
 /// Triangle-wave reflection mapping any real coordinate smoothly into `0..=1`.
+#[cfg(test)]
 #[inline]
 fn mirror_coord(t: f64) -> f64 {
     let p = t.rem_euclid(2.0);
@@ -55,6 +59,7 @@ fn mirror_coord(t: f64) -> f64 {
 }
 
 /// Samples a softly blurred mirrored version of `src` at `(su, sv)` using a 5x5 tent kernel.
+#[cfg(test)]
 fn sample_soft_mirror(src: &Frame, su: f64, sv: f64) -> [f64; 4] {
     const WEIGHTS: [f64; 5] = [1.0, 2.0, 3.0, 2.0, 1.0];
     let step_u = 2.0 / f64::from(src.width.max(1));
@@ -78,6 +83,7 @@ fn sample_soft_mirror(src: &Frame, su: f64, sv: f64) -> [f64; 4] {
 }
 
 /// Zeroes RGB on the outermost 1-pixel border while preserving alpha.
+#[cfg(test)]
 pub(super) fn zero_rgb_border(frame: &mut Frame) {
     let (w, h) = (frame.width as usize, frame.height as usize);
     if w == 0 || h == 0 || !frame.is_consistent() {
@@ -105,6 +111,7 @@ pub(super) fn zero_rgb_border(frame: &mut Frame) {
 /// crops evenly when shapes are within [`ASPECT_CROP_LIMIT`], or shows `src` whole
 /// with soft mirrored, dimmed sides otherwise. Preserves alpha and keeps the outer
 /// 1-pixel border RGB black in [`AspectFit::MirrorSides`] mode.
+#[cfg(test)]
 pub(super) fn fit_frame(src: &Frame, dst_w: u32, dst_h: u32) -> Frame {
     let (dst_w, dst_h) = (dst_w.max(2), dst_h.max(2));
     if (src.width, src.height) == (dst_w, dst_h) {

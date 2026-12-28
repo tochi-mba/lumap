@@ -210,46 +210,6 @@ fn finish_frame(kind: GeneratorKind, mut frame: Frame) -> Frame {
     frame
 }
 
-/// Renders a fixed-aspect tall scene unstretched onto `width` by `height`: crops evenly when
-/// the shapes are within [`scenes::ASPECT_CROP_LIMIT`], or shows the whole scene with soft
-/// mirrored side fills otherwise. Returns `None` for non-tall kinds or matching aspect ratios.
-fn fit_tall_scene(
-    kind: GeneratorKind,
-    t: f64,
-    color: [f32; 4],
-    width: u32,
-    height: u32,
-) -> Option<Frame> {
-    let native = native_size(kind);
-    if native == (GENERATOR_SIZE, GENERATOR_SIZE) {
-        return None;
-    }
-    let (dst_w, dst_h) = (width.max(2), height.max(2));
-    let src_aspect = f64::from(native.0) / f64::from(native.1);
-    let dst_aspect = f64::from(dst_w) / f64::from(dst_h);
-    let ratio = (src_aspect / dst_aspect).max(dst_aspect / src_aspect);
-    if ratio <= 1.01 {
-        return None;
-    }
-    let fit = scenes::aspect_fit(src_aspect, dst_aspect);
-    let (inner_w, inner_h) = match (fit, dst_aspect >= src_aspect) {
-        (scenes::AspectFit::Crop, true) | (scenes::AspectFit::MirrorSides, false) => (
-            dst_w,
-            (f64::from(dst_w) / src_aspect).round().max(2.0) as u32,
-        ),
-        (scenes::AspectFit::Crop, false) | (scenes::AspectFit::MirrorSides, true) => (
-            (f64::from(dst_h) * src_aspect).round().max(2.0) as u32,
-            dst_h,
-        ),
-    };
-    let raw = looks::render(kind, t, Canvas::new(inner_w, inner_h), color)?;
-    let mut fitted = scenes::fit_frame(&raw, dst_w, dst_h);
-    if fit == scenes::AspectFit::Crop {
-        scenes::zero_rgb_border(&mut fitted);
-    }
-    Some(fitted)
-}
-
 /// Renders a pattern at time `t` (seconds, already scaled by speed) tinted with `color`, as a
 /// picture `width` by `height` pixels: what fills a surface (bricks, windows) fills the
 /// picture, and what must keep its shape (a circle, a heart, a tall photograph) keeps it.
@@ -263,14 +223,11 @@ pub fn render_sized(
     if kind == GeneratorKind::SingToTheDoor {
         return sing::render(t, (width, height), color);
     }
-    if let Some(frame) = fit_tall_scene(kind, t, color, width, height) {
-        return finish_frame(kind, frame);
-    }
     let c = Canvas::new(width, height);
     if let Some(frame) = moving(kind, t, c, color, AudioPulse::QUIET) {
         return finish_frame(kind, frame);
     }
-    if let Some(frame) = looks::render(kind, t, c, color) {
+    if let Some(frame) = fitted::scene(kind, c, |art| looks::render(kind, t, art, color)) {
         return finish_frame(kind, frame);
     }
     let frame = match kind {

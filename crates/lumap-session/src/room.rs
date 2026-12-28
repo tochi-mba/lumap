@@ -60,7 +60,6 @@ const FPS: f64 = 30.0;
 /// Fraction of the projector's resolution room content renders at.
 const SCALE: u32 = 3;
 /// What Letters spells when nothing else is set.
-const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
 
 /// What a room or paint source reads every frame: the scan (once loaded) and the camera's
 /// reports (once the camera runs).
@@ -203,7 +202,6 @@ pub(crate) struct State {
     scan_key: usize,
     size: (u32, u32),
     /// Every edge the scan found, at the source size: what Trace runs along.
-    edges: Option<Gray>,
     /// The projector's reach at the source size: every room effect fades to nothing before
     /// its border, so none shows the projector's rectangle.
     reach: Reach,
@@ -289,7 +287,6 @@ impl State {
         Self {
             scan_key,
             size,
-            edges: scan.map(|s| reach.keep_room_edges(&solids::shrink_edges(&s.edges, size))),
             reach,
             out: Rgba::new(size.0, size.1),
             ..Self::default()

@@ -212,6 +212,9 @@ fn render_light_group(
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
     let lights = super::lights_ui::matching(query);
+    let window = (state.library.filter == Filter::Light)
+        .then(|| super::lights_ui::window_light(query))
+        .flatten();
     let show_white = matches_query(query, "White", "light solid soft edge warmth white");
     let presets: Vec<_> = SOLID_PRESETS
         .iter()
@@ -234,7 +237,8 @@ fn render_light_group(
         + usize::from(show_white)
         + presets.len()
         + usize::from(show_last_light)
-        + usize::from(show_strip);
+        + usize::from(show_strip)
+        + usize::from(window.is_some());
     if count == 0 {
         return (false, None);
     }
@@ -244,6 +248,27 @@ fn render_light_group(
     grid(ui, |ui| {
         super::lights_ui::tiles(ui, editor, &mut state.library, menu, &mut clicked, &lights);
         render_light_tiles(ui, editor, menu, &mut clicked, &presets, show);
+        if let Some(i) = window {
+            let now = ui.input(|input| input.time);
+            let look = &lumap_core::looks::LOOKS[i];
+            super::content::add_tile(
+                ui,
+                editor,
+                menu,
+                &mut clicked,
+                Tile::Look(i),
+                look.name,
+                look.blurb,
+                |ctx| {
+                    super::content_previews::look_preview(ctx, &mut state.library, i, now).map(
+                        |texture| {
+                            let [w, h] = texture.size();
+                            (texture.id(), (w as u32, h as u32))
+                        },
+                    )
+                },
+            );
+        }
     });
     if matches!(state.library.filter, Filter::All | Filter::Light) {
         super::roomview::hidden_strip_controls(ui, editor);
@@ -419,15 +444,6 @@ fn render_setup_group(
         }
     });
     (true, clicked)
-}
-
-/// What the tile of something that works says when it is pointed at.
-fn media_hint(desc: &str, live: bool) -> String {
-    if live {
-        format!("{desc} · Live input. Right-click for its settings.")
-    } else {
-        format!("{desc} · Right-click for its settings, or to remove it.")
-    }
 }
 
 fn owned_media_tiles(
