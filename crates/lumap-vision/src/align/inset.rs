@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn extrapolation_recovers_depth_edge_within_03px() {
-        let positions: Vec<f64> = (0..40).map(|i| i as f64 * 0.5).collect();
+        let positions: Vec<f64> = (0..40).map(|i| f64::from(i) * 0.5).collect();
         let black = vec![0.05; positions.len()];
         let synth = |edge: f64| {
             let a: Vec<f64> = positions

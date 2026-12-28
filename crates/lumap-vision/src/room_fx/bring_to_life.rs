@@ -693,6 +693,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn movement_makes_picture_duck_within_half_a_second() {
         let rf = wardrobe_fields(160, 100);
         let mut fx = BringToLife::new(&rf, subject_square(32), BringToLifeConfig::default());

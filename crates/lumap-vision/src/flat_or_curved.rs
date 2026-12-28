@@ -417,9 +417,9 @@ mod tests {
     fn sample_grid(mut f: impl FnMut(f64, f64) -> f64) -> Vec<PlaneResidual> {
         let mut out = Vec::with_capacity(64);
         for iy in 0..8 {
-            let v = (iy as f64 + 0.5) / 8.0;
+            let v = (f64::from(iy) + 0.5) / 8.0;
             for ix in 0..8 {
-                let u = (ix as f64 + 0.5) / 8.0;
+                let u = (f64::from(ix) + 0.5) / 8.0;
                 out.push(PlaneResidual {
                     u,
                     v,
@@ -441,7 +441,7 @@ mod tests {
         let mut idx = 0_u32;
         let flat = sample_grid(|_, _| {
             idx += 1;
-            ((idx as f64 * 1.7).sin()) * 0.08
+            ((f64::from(idx) * 1.7).sin()) * 0.08
         });
         let rep_flat = classify_flat_or_curved(&flat, Some(geom));
         assert_eq!(rep_flat.verdict, FlatnessVerdict::Flat);

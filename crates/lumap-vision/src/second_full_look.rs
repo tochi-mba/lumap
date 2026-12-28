@@ -574,6 +574,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn fuse_outlines_keeps_first_adds_hidden_side_and_flags_large_side_gap() {
         let view1 = [
             SurfaceOutline {

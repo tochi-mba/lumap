@@ -509,6 +509,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn settings_clamp_to_measured_cap_and_map_to_apart_look() {
         let s = ApartSettings {
             points: 90_000,
@@ -559,6 +563,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn landing_guard_caps_pale_walls_clears_border_and_limits_flashes() {
         let mut guard = LandingGuard::new();
         assert_eq!(LandingGuard::safe_landing_secs(0.1), MIN_LANDING_SECS);
@@ -574,9 +582,9 @@ mod tests {
         let mut limited = false;
         for i in 0..4 {
             let mut dark = solid_rgba(8, 8, [0, 0, 0]);
-            let _ = guard.apply(0.10 + i as f64 * 0.20, &mut dark);
+            let _ = guard.apply(0.10 + f64::from(i) * 0.20, &mut dark);
             let mut bright = solid_rgba(8, 8, [220, 220, 220]);
-            let rep = guard.apply(0.18 + i as f64 * 0.20, &mut bright);
+            let rep = guard.apply(0.18 + f64::from(i) * 0.20, &mut bright);
             limited |= rep.flash_limited;
         }
         assert!(limited);

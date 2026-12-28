@@ -451,11 +451,7 @@ fn moved_camera_rescan_keeps_round_thing_on_slanted_wall_true() {
         s.stretch.push(Some(1.0));
     };
 
-    let mut first = scan_with_projector(
-        "p",
-        std::slice::from_ref(&wall),
-        crate::outline_surface::drawn_room::Face::lit_at,
-    );
+    let mut first = scan_with_projector("p", std::slice::from_ref(&wall), Face::lit_at);
     let first_outline = wall.outline(&clock_wall);
     add_clock(&mut first, first_outline.clone());
 

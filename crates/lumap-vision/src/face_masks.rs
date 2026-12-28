@@ -597,6 +597,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn eye_patches_always_block_both_eyes_and_cannot_be_disabled() {
         let face = sample_face(0.0);
         let mut st = FaceMaskState::new();
@@ -636,6 +640,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn fast_movement_fades_outer_edges_and_morph_completes_in_half_second() {
         assert_eq!(edge_fade_for_speed(50.0), 1.0);
         assert!(edge_fade_for_speed(400.0) < 0.6);
@@ -671,6 +679,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn brighter_steps_cap_below_white_and_guard_loss_stops_immediately() {
         let mut st = FaceMaskState::new();
         assert!((st.skin_cap() - DEFAULT_SKIN_CAP).abs() < 1e-6);
@@ -700,6 +712,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn custom_three_tap_validation_and_blackout() {
         let valid = CustomMaskPins {
             left_eye: [0.3, 0.35],

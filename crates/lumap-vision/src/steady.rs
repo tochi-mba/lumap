@@ -702,6 +702,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn chaotic_slide_returns_identity_unsafe() {
         let (w, h) = (256u32, 128u32);
         let mut ev_b = Vec::new();

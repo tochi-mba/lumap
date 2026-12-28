@@ -474,12 +474,12 @@ mod tests {
     fn calibrate_sigma_scale_achieves_97_percent_rule() {
         let mut obs = Vec::new();
         for i in 0..200 {
-            let miss = ((i % 7) as f64 - 3.0) * 0.25;
+            let miss = (f64::from(i % 7) - 3.0) * 0.25;
             // Optimistic sigma (0.35 px) when true errors occasionally jump to 2.5 px.
             let true_err = if i % 10 == 0 {
                 2.5
             } else {
-                miss.abs() + (i % 5) as f64 * 0.15
+                miss.abs() + f64::from(i % 5) * 0.15
             };
             obs.push((miss, 0.35, true_err));
         }

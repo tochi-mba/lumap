@@ -826,7 +826,7 @@ mod tests {
         let cfg = StepShareConfig::default();
         let samples: Vec<(f64, Vec2)> = (1..=6)
             .map(|i| {
-                let x = i as f64;
+                let x = f64::from(i);
                 (x, Vec2::new(100.0 + 1.5 * x, 50.0 - 0.5 * x))
             })
             .collect();

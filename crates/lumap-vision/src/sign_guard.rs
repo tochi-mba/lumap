@@ -733,7 +733,7 @@ mod tests {
             let mut guard = SignGuard::default();
             let mut accepted = false;
             for step in 0..10 {
-                let t = step as f64 / 30.0;
+                let t = f64::from(step) / 30.0;
                 let pose = hand(
                     Held::Open,
                     Vec2::new(260.0 + t * 240.0, 340.0),

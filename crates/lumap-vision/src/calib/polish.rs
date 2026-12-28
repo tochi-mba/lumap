@@ -552,6 +552,10 @@ mod tests {
     use crate::scan_bench::room::Rng;
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn cauchy_scale_schedule_matches_spec() {
         assert_eq!(CAUCHY_SCALES_PX, [100.0, 30.0, 10.0, 3.0]);
     }
@@ -646,6 +650,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn non_square_wall_drops_right_angle_vote() {
         let fx = 900.0;
         let fy = 900.0;

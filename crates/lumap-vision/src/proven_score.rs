@@ -257,6 +257,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn record_defaults_cleanly_and_greys_out_on_bump() {
         let legacy = ProvenRecord::default();
         assert!(!legacy.stale_after_bump);
@@ -323,7 +327,7 @@ mod tests {
     fn holdout_calibration_holds_under_doubled_error_stress() {
         let train: Vec<(f64, f64, f64)> = (0..120)
             .map(|i| {
-                let miss = ((i % 5) as f64 - 2.0) * 0.3;
+                let miss = (f64::from(i % 5) - 2.0) * 0.3;
                 let true_err = if i % 8 == 0 { 2.8 } else { miss.abs() + 0.2 };
                 (miss, 0.4, true_err)
             })

@@ -610,6 +610,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn eye_patches_always_block_stroke_drawn_across_eyes() {
         let mut canvas = FacePaintCanvas::new();
         assert!(canvas
@@ -703,6 +707,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn guard_camera_loss_and_blackout_stop_immediately_and_no_em_dashes() {
         let mut canvas = FacePaintCanvas::new();
         let face = sample_face(0.0);

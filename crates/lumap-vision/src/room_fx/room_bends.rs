@@ -703,6 +703,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn fades_over_two_seconds_and_cut_black_clears_immediately() {
         let fields = make_fields(80, 60, |x, _| x as f32 / 79.0, 0.2);
         let mut fx = RoomBends::new(&fields, RoomBendsConfig::default());

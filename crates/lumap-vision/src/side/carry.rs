@@ -361,7 +361,7 @@ mod tests {
         };
         let mut errs: Vec<f64> = (0..10)
             .map(|k| {
-                let t = k as f64 / 9.0;
+                let t = f64::from(k) / 9.0;
                 let true_proj = h_true.map(side.a.lerp(side.b, t)).unwrap();
                 carried.signed_distance(true_proj).abs()
             })
@@ -405,7 +405,7 @@ mod tests {
             panic!("expected box side to carry cleanly");
         };
         for k in 0..8 {
-            let y = 20.0 + k as f64 * 10.0;
+            let y = 20.0 + f64::from(k) * 10.0;
             let err = carried.signed_distance(Vec2::new(160.0, y * 2.0)).abs();
             assert!(err < 1.0, "box side err={err:.3} px at y={y}");
         }

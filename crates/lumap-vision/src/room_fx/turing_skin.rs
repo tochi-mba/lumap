@@ -570,7 +570,7 @@ mod tests {
             }
         }
         for step in 0..120 {
-            skin.step_sim(0.0, 0.0, step as f64 / 30.0, 1.0 / 30.0);
+            skin.step_sim(0.0, 0.0, f64::from(step) / 30.0, 1.0 / 30.0);
         }
         // Left face has active pattern; right face across step remains strictly zero.
         let left_sum: f32 = (1..36)
@@ -630,7 +630,7 @@ mod tests {
             let d = LightDrive {
                 dt: 0.1,
                 real_dt: Some(0.1),
-                t: step as f64 * 0.1,
+                t: f64::from(step) * 0.1,
                 intensity: 1.0,
                 ..LightDrive::default()
             };
@@ -656,7 +656,7 @@ mod tests {
         let mut out = Rgba::new(48, 32);
         let mut prev_lum = 0.0_f32;
         for step in 0..30 {
-            let t = step as f64 / 30.0;
+            let t = f64::from(step) / 30.0;
             let drive = LightDrive {
                 dt: 1.0 / 30.0,
                 real_dt: Some(1.0 / 30.0),
@@ -694,7 +694,7 @@ mod tests {
         skin.step_sim(0.0, 0.0, 0.0, 0.25);
         assert!(skin.fade() > 0.0 && skin.fade() < 1.0);
         for i in 1..=8 {
-            skin.step_sim(0.0, 0.0, i as f64 * 0.25, 0.25);
+            skin.step_sim(0.0, 0.0, f64::from(i) * 0.25, 0.25);
         }
         assert_eq!(skin.fade(), 1.0);
         skin.cut_black();

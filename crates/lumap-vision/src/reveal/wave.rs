@@ -124,7 +124,7 @@ fn travel(slow: &[f32], from: Vec2, w: u32, h: u32) -> Vec<f32> {
                     (y + 1 < rows).then(|| time[i + cols]),
                 );
                 let (near, other, s) = (a.min(b), a.max(b), slow[i]);
-                if near == f32::MAX {
+                if near >= f32::MAX {
                     continue;
                 }
                 let t = if other - near >= s {

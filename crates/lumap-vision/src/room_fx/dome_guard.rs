@@ -355,6 +355,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn settled_snow_follows_curved_floor_not_flat_bar() {
         let mid = DomeShape::settled_snow_height(0.0, 0.8);
         let side = DomeShape::settled_snow_height(0.7, 0.8);

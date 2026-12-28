@@ -397,6 +397,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn undoes_and_halves_then_leaves_and_marks_on_second_reject() {
         let first_in = sample_input("Shelf", 2.5, 2.3, 2.0, 0, Some("right side too dark"));
         let first = decide_surface_round(&first_in);

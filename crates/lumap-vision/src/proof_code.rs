@@ -483,8 +483,8 @@ mod tests {
         let mut polys = Vec::new();
         for row in 0..2 {
             for col in 0..3 {
-                let x = col as f64 * 85.0;
-                let y = row as f64 * 85.0;
+                let x = f64::from(col) * 85.0;
+                let y = f64::from(row) * 85.0;
                 polys.push(rect(x, y, x + 80.0, y + 80.0));
             }
         }
@@ -506,8 +506,8 @@ mod tests {
         // Seven small tiles packed within 16 px of every other tile form K7.
         let polys: Vec<Vec<Vec2>> = (0..7)
             .map(|i| {
-                let x = (i % 4) as f64 * 6.0;
-                let y = (i / 4) as f64 * 6.0;
+                let x = f64::from(i % 4) * 6.0;
+                let y = f64::from(i / 4) * 6.0;
                 rect(x, y, x + 5.0, y + 5.0)
             })
             .collect();

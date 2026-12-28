@@ -433,6 +433,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn negative_zero_and_nan_speed_never_run_backwards() {
         assert_eq!(clamp_speed(-1.0), 0.0);
         assert_eq!(clamp_speed(0.0), 0.0);
@@ -519,6 +523,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn cut_black_clears_output_and_envelopes_immediately() {
         let fields = test_fields(8, 8);
         let people = Gray::new(8, 8);

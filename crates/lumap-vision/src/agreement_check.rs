@@ -376,13 +376,13 @@ mod tests {
         let f = [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]];
         let mut good = Vec::new();
         for i in 0..80 {
-            let x = (i % 10) as f64 * 30.0;
-            let y = (i / 10) as f64 * 30.0;
+            let x = f64::from(i % 10) * 30.0;
+            let y = f64::from(i / 10) * 30.0;
             // Disparity varies with depth (not a flat wall!), yet epipolar error stays ~0.
-            let disparity = 10.0 + (i % 5) as f64 * 6.0;
+            let disparity = 10.0 + f64::from(i % 5) * 6.0;
             good.push(SharedObservation {
                 cam_a: Vec2::new(x, y),
-                cam_b: Vec2::new(x + disparity, y + ((i % 3) as f64 - 1.0) * 0.2),
+                cam_b: Vec2::new(x + disparity, y + (f64::from(i % 3) - 1.0) * 0.2),
                 mirror_hint: false,
             });
         }

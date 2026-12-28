@@ -359,9 +359,9 @@ mod tests {
             if k == 0 {
                 let mut e = 0.0;
                 for px in p.data.chunks_exact(4) {
-                    e += (f64::from(px[0]) - base as f64).powi(2);
+                    e += (f64::from(px[0]) - f64::from(base)).powi(2);
                 }
-                single_err_sq = e / (w * h) as f64;
+                single_err_sq = e / f64::from(w * h);
             }
             let shift = builder.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
             assert!(shift.kept);
@@ -375,10 +375,10 @@ mod tests {
         let mut clean_err_sq = 0.0_f64;
         for px in res.clean_rgb16.chunks_exact(3) {
             let v = f64::from(px[0]) / 65_535.0 * 255.0;
-            clean_err_sq += (v - base as f64).powi(2);
+            clean_err_sq += (v - f64::from(base)).powi(2);
         }
         let single_std = single_err_sq.sqrt();
-        let clean_std = (clean_err_sq / (w * h) as f64).sqrt();
+        let clean_std = (clean_err_sq / f64::from(w * h)).sqrt();
         assert!(
             clean_std < single_std * 0.4,
             "expected noise drop: single={single_std:.2}, clean={clean_std:.2}"
@@ -418,8 +418,8 @@ mod tests {
         let mut builder = CleanPhotoBuilder::new(w, h);
         let pattern = |shift_x: i32| {
             rgba_solid(w, h, |x, y| {
-                let fx = (x as i32 - shift_x) as f64;
-                let fy = y as f64;
+                let fx = f64::from(x as i32 - shift_x);
+                let fy = f64::from(y);
                 let sig = 120.0
                     + 50.0 * (fx * 0.13).sin() * (fy * 0.11).cos()
                     + 35.0 * ((fx * 0.07 + fy * 0.09).cos())

@@ -418,6 +418,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn empty_summary_is_not_usable_and_message_is_plain() {
         let empty = sample_packed(4, 4, false).summary();
         assert!(!empty.is_usable());

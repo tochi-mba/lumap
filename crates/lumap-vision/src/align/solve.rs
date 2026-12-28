@@ -472,7 +472,7 @@ mod tests {
             // Measure only top side (0): residual = n . (light - edge).
             let n = Vec2::new(0.0, -1.0);
             for k in 0..5 {
-                let t = 0.1 + k as f64 * 0.2;
+                let t = 0.1 + f64::from(k) * 0.2;
                 let cur = c[0].lerp(c[1], t);
                 let truth = true_corners[0].lerp(true_corners[1], t);
                 let r = n.dot((cur - truth).scale(0.5));

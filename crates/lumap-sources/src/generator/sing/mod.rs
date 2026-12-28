@@ -328,7 +328,7 @@ impl Sing {
         let sharp = self.sharp(t);
         let since = t - self.turned;
         let ring = (since > self.rings_after && self.loud > 0.02)
-            .then(|| (since - self.rings_after) as f32 * 1.1);
+            .then_some((since - self.rings_after) as f32 * 1.1);
         let gain = self.dim * (0.85 + 0.3 * self.loud);
         for i in 0..self.grains.len() {
             let g = self.grains[i];

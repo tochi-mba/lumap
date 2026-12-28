@@ -342,6 +342,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn creature_behind_shelf_cover_is_masked_out_and_in_front_draws_full() {
         let rf = fields(320, 280);
         let shelf = CoverPolygon {
@@ -365,6 +369,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn soft_light_pool_respects_radius_peak_cap_and_black_border() {
         let rf = fields(320, 320);
         let cover = build_cover_mask(&rf, &[], 0.0);
@@ -409,6 +417,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn clutter_keep_occludes_creature_even_without_polygons() {
         let mut rf = fields(64, 64);
         rf.clutter_keep = Field::from_fn(64, 64, |x, y| {

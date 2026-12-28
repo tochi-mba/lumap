@@ -506,7 +506,7 @@ mod tests {
         let b_lin = 0.08;
         let w_lin = 0.85;
         let ramp = |x: u32| -> f64 {
-            let cycle = (x % 32) as f64;
+            let cycle = f64::from(x % 32);
             let t = if cycle < 16.0 {
                 (cycle - 8.0) / 3.0
             } else {
@@ -562,6 +562,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn half_lit_curve_enforces_monotonicity_and_bounds() {
         let curve = CameraResponse::from_knots(
             [0.4, 0.2, 0.1, 0.35, 0.3, 0.55, 0.72, 0.9, 0.8],

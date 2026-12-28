@@ -257,6 +257,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn thin_three_px_bar_keeps_at_least_ninety_percent_and_never_moves_values() {
         let (w, h) = (30_u32, 30_u32);
         let mut corr = empty_corr(w, h);

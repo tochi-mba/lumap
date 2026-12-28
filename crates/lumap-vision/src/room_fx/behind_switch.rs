@@ -640,6 +640,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::float_cmp,
+        reason = "This fixture checks exact limits or preserved values."
+    )]
     fn room_light_jump_freezes_creature_and_missing_sensor_does_not_break() {
         let plate = SwitchPlate::from_pin([40.0, 30.0], 6.0, 10.0);
         let mut fx = BehindSwitch::new(80, 60, plate, SwitchSettings::default());

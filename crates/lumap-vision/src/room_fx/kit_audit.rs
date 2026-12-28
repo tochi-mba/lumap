@@ -784,7 +784,7 @@ mod tests {
     #[test]
     fn mean_flash_rate_distinguishes_calm_from_strobe() {
         let calm: Vec<f64> = (0..90)
-            .map(|i| 0.25 + 0.05 * (i as f64 * 0.1).sin())
+            .map(|i| 0.25 + 0.05 * (f64::from(i) * 0.1).sin())
             .collect();
         assert!(check_mean_flash_rate(&calm, 30, 3).passed);
 
