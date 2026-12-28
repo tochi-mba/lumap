@@ -3096,8 +3096,6 @@ The banner's words take the frame's colour
 The file is damaged
 The file is not there any more
 Tilting the controller steers the game
-When lumap was started with the show
-When you open it from inside lumap
 Yuzu
 Ziggy
 You are already connected as the owner

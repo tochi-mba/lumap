@@ -20,7 +20,8 @@ fn full_cookie_survives_guest_qr_link_and_notify_token_only_opens_notify() {
         &format!("Cookie: lumap_session={full}\r\n"),
         "",
     );
-    assert_eq!(st, 200);
+    assert_eq!(st, 303);
+    assert!(head.to_ascii_lowercase().contains("location: /?already=1"));
     assert!(
         !head
             .to_ascii_lowercase()

@@ -386,6 +386,10 @@ fn every_widget_respects_text_size_floor_on_wide_tall_and_square() {
 
 #[test]
 #[ignore = "1080p frame-time benchmark (run with --release --ignored --nocapture)"]
+#[allow(
+    clippy::print_stdout,
+    reason = "The opt-in timing test reports its measurements."
+)]
 fn frame_time_at_1080p_stays_under_8ms_for_every_widget() {
     let font = crate::banner::font();
     let live = WidgetLive::sample();
@@ -415,10 +419,6 @@ fn frame_time_at_1080p_stays_under_8ms_for_every_widget() {
             let _ = stage.paint(scene, size, font.as_ref(), peak_of(&cfg), shift);
         }
         let avg_ms = start.elapsed().as_secs_f64() * 1000.0 / f64::from(frames);
-        #[allow(
-            clippy::print_stdout,
-            reason = "The opt-in timing test reports its measurements."
-        )]
         println!("{kind:?}: {avg_ms:.2} ms/frame over {frames} frames at 1920x1080");
         assert!(
             avg_ms <= 8.0,

@@ -441,7 +441,7 @@ See [AI Companion](../interactive/companion.md).
 
 lumap says which file, and why, in a sentence. Nothing it offers changes or deletes the file.
 
-- **When lumap was started with the show** (a double-click on the file, or `lumap show`): lumap
+- When lumap was started with the show (a double-click on the file, or `lumap show`): lumap
   still opens, on the welcome page, with a card at the top that begins *Could not open*. The
   card has a button for each thing that is left: *Open the autosave from …* and *Open the
   earlier version from …* (each only when lumap has one for that file), *Choose another show*
@@ -450,7 +450,7 @@ lumap says which file, and why, in a sentence. Nothing it offers changes or dele
   of it with the earlier versions. When it cannot keep one, it does not save over the file and
   offers *Save as a copy*. Nothing goes live and no
   projector window opens until a show has opened.
-- **When you open it from inside lumap** (the Menu, the recent list, a file dropped on the
+- When you open it from inside lumap (the Menu, the recent list, a file dropped on the
   window, the playlist): a message says the same and what to do next, and the show that was
   open stays open. To be offered the autosave or an earlier version, close lumap and
   double-click the file.

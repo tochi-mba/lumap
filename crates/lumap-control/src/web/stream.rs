@@ -531,7 +531,7 @@ pub(super) fn serve(
                 request,
                 503,
                 "application/json",
-                serde_json::json!({ "error": ROOM_FULL }).to_string(),
+                serde_json::json!({ "error": ROOM_FULL, "room_full": true }).to_string(),
                 None,
                 true,
             );
