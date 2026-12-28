@@ -4,7 +4,7 @@
 //! while its darker side is under four fifths, and it counts when a quarter of the picture
 //! does it.
 
-use super::{render_sized, GeneratorSource};
+use super::{native_size, render_sized, GeneratorSource};
 use crate::{AudioPulse, Frame, FrameSource, SongPlace};
 use lumap_core::project::{GeneratorKind, PHOTOSAFE_FLASHES_PER_SECOND};
 
@@ -82,10 +82,13 @@ fn flashes(mut draw: impl FnMut(f64) -> Vec<f64>) -> usize {
     worst[worst.len() / 4]
 }
 
-/// A generator as the show runs it, drawn small.
+/// A generator as the show runs it, drawn small: an eighth of its own size, so 32 by 32 for a
+/// square one. A tall scene fills its picture that way. In a square one it would have soft
+/// sides, and what flashes in it would take up less of the picture than it does on a door.
 fn small(kind: GeneratorKind, speed: f32) -> GeneratorSource {
     let mut g = GeneratorSource::new(kind, speed, WHITE);
-    g.size = (32, 32);
+    let (w, h) = native_size(kind);
+    g.size = (w / 8, h / 8);
     g
 }
 

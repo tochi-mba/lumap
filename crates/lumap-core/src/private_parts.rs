@@ -132,6 +132,26 @@ pub fn toml_value_error_words(why: &toml::de::Error) -> String {
     toml_without_value(&clean.to_string())
 }
 
+/// Why a file that is TOML is not a show: a value of the wrong kind, and where. The value itself
+/// is not said, as it may be a token typed without its quotes or a password in the wrong place.
+#[must_use]
+pub fn misfit_words(why: &toml::de::Error) -> String {
+    let message = why.message();
+    let without = ["invalid type: ", "invalid value: ", "unknown variant "]
+        .into_iter()
+        .find_map(|what| {
+            let (value, expected) = message.strip_prefix(what)?.rsplit_once(", expected ")?;
+            // "string \"secret\"" and "integer `1234`": only the kind stays.
+            let kind = value.split(['"', '`']).next().unwrap_or_default();
+            let said = format!("{what}{kind}");
+            Some(format!("{}, expected {expected}", said.trim_end()))
+        });
+    match without {
+        Some(without) => why.to_string().replace(message, &without),
+        None => why.to_string(),
+    }
+}
+
 /// What [`Project::take_private`] took out.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct PrivateParts {
@@ -373,6 +393,45 @@ is_home_assistant = false
 enabled = true
 safety_sources = ["Smoke alarm", "Messages"]
 "#;
+
+    #[test]
+    fn a_line_that_may_be_private_is_not_quoted() {
+        let words = |text: &str| {
+            let why = toml::from_str::<toml::Table>(text).unwrap_err();
+            toml_error_words(text, &why)
+        };
+        for private in [
+            "name = \"a\"\nurl = \"http://me:secret@smith.example.org\n",
+            "name = \"a\"\nurl = \"secret.example.org\n",
+            "safety_sources = [\"secret alarm\"]\nname = \"a secret\n",
+        ] {
+            let said = words(private);
+            assert!(said.starts_with("line 2: "), "{said}");
+            assert!(!said.contains("secret"), "{said}");
+        }
+        let plain = words("name = \"a\"\nwall = [left\n");
+        assert!(plain.contains("wall = [left"), "{plain}");
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_kind_is_not_quoted() {
+        let target = "schema_version = 2\n[[smart_home.targets]]\nid = \"ha\"\n";
+        for (line, said) in [
+            (
+                "bearer_token = 48151623\n",
+                "invalid type: integer, expected",
+            ),
+            (
+                "is_home_assistant = \"48151623, expected \\\"x\"\n",
+                "invalid type: string, expected",
+            ),
+        ] {
+            let why = Project::from_toml(&format!("{target}{line}")).unwrap_err();
+            let why = why.to_string();
+            assert!(why.contains(said), "{why}");
+            assert!(!why.contains("48151623"), "{why}");
+        }
+    }
 
     #[test]
     fn an_old_show_is_read_and_written_without_what_is_private() {

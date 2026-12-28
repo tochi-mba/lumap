@@ -655,3 +655,13 @@ input.dock-slider { -webkit-appearance: none; appearance: none; background: tran
 .term-says { margin: 0 0 6px; font-size: 13px; line-height: 1.4; color: var(--text); }
 .term-says strong { color: var(--signal); font-weight: 600; }
 .term-link { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+/* A one-tap link's page (/go/<id>): the name, one big button, and what came of it. */
+.go-page { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 16px; }
+.go-card { width: 100%; max-width: 420px; text-align: center; }
+.go-card h1 { font-size: 20px; margin: 4px 0; }
+button.go-do { min-height: 96px; font-size: 20px; margin: 14px 0 10px; overflow-wrap: anywhere; }
+.go-card .empty { font-size: 14px; }
+.go-card .go-bad { color: var(--live); }
+/* The banner's own button, shown only when the room is full. */
+.net-banner button { margin-left: 8px; min-height: 32px; padding: 4px 10px; font-size: 12px; }

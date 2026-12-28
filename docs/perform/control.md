@@ -79,6 +79,16 @@ when there is none) so a control surface can follow along.
 
 To turn it off, empty the box and press the button again.
 
+**A message lumap refuses** is not silent. The status line says how many and why, for example
+*1 OSC message refused. Last: /surfce/wall/opacity is not an address lumap knows*, after what it
+said already, and the same sentence goes to the *Send changes to* address as `/lumap/error`, at
+most once a second. Sending a value that is set already is not refused.
+
+**Blackout comes first.** `/show/blackout` runs before anything else that is waiting and is
+never thrown away, however many fader values a controller is sending. Of several sent at once
+the last one counts. GO, Back, stop, pause, resume and seek do not wait behind them either, and run
+in the order they were sent.
+
 ## MIDI learn
 
 **MIDI** is the language that fader boxes, pads and keyboards speak. **MIDI learn** ties one of their controls to

@@ -56,6 +56,9 @@ pub const PAGE_SOUNDBOARD_JS: &str = include_str!("../../assets/remote-soundboar
 /// NFC Stickers & Home-Screen Shortcuts builder script, served at `/remote-shortcuts.js`.
 pub const PAGE_SHORTCUTS_JS: &str = include_str!("../../assets/remote-shortcuts.js");
 
+/// The button on a one-tap link's page (`/go/<id>`), served at `/remote-go.js`.
+pub const PAGE_GO_JS: &str = include_str!("../../assets/remote-go.js");
+
 /// Screen Cover bar, 60 Hz OS Trackpad & Couch Keyboard script, served at `/remote-trackpad.js`.
 pub const PAGE_TRACKPAD_JS: &str = include_str!("../../assets/remote-trackpad.js");
 
@@ -120,6 +123,7 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-pocket.js" => Some(("text/javascript; charset=utf-8", PAGE_POCKET_JS)),
         "/remote-sketchpad.js" => Some(("text/javascript; charset=utf-8", PAGE_SKETCHPAD_JS)),
         "/remote-soundboard.js" => Some(("text/javascript; charset=utf-8", PAGE_SOUNDBOARD_JS)),
+        "/remote-go.js" => Some(("text/javascript; charset=utf-8", PAGE_GO_JS)),
         "/remote-shortcuts.js" => Some(("text/javascript; charset=utf-8", PAGE_SHORTCUTS_JS)),
         "/remote-trackpad.js" => Some(("text/javascript; charset=utf-8", PAGE_TRACKPAD_JS)),
         "/remote-room-walk.js" => Some(("text/javascript; charset=utf-8", PAGE_ROOM_WALK_JS)),

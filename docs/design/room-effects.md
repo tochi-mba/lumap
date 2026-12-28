@@ -121,6 +121,15 @@ in the colour of its light. Several work at once.
 A controller feels a light tap when its trigger does this, and when a bolt strikes it. A trigger
 pulled on a controller nobody has located still does something: the room answers for it.
 
+*Tesla arcs* strikes now and then, it does not flicker. A bolt swells in a tenth of a second, lights
+the room's own edges near it, strikes once or twice more, fainter, along the same path, and fades
+over about half a second. *Intensity* and loud music bring strikes more often and brighter, never
+faster: the wall never flashes more than three times a second, however hard it is driven and at any
+speed. A trigger or *Big moment now* brings a strike at once; asked again within a third of a
+second, the bolt that is there gets brighter and no flash is added. Several *Tesla arcs* in one room
+strike together or take turns, so between them they keep the same limit. With *Live camera
+reaction* on, some bolts go to the top of whoever stands in the light, a raised hand first.
+
 ## Effects that play round a controller
 
 *Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,

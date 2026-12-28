@@ -304,6 +304,33 @@ fn the_strobe_flashes_slower_than_three_times_a_second() {
     }
 }
 
+/// Asserts that a show gets the tall scene `kind` as it is on a place of its own shape, and on
+/// a 16:9 wall the same pixels in the middle of a picture of the wall's shape. (It used to be
+/// given the tall picture there too, and the wall stretched it 3.2 times too wide.)
+fn assert_whole_on_a_wide_wall(kind: GeneratorKind) {
+    let (w, h) = native_size(kind);
+    let mut source = GeneratorSource::new(kind, 1.0, WHITE);
+    assert!(!source.set_shown_aspect(Some(f64::from(w) / f64::from(h))));
+    let own = source.frame(0.5).unwrap();
+    assert_eq!((own.width, own.height), (w, h), "{kind:?}");
+    assert!(source.set_shown_aspect(Some(16.0 / 9.0)), "{kind:?}");
+    let wall = source.frame(0.5).unwrap();
+    let wide = (f64::from(h) * 16.0 / 9.0).round() as u32;
+    assert_eq!((wall.width, wall.height), (wide, h), "{kind:?}");
+    assert!(ends_in_black(&wall), "{kind:?}");
+    // All but the soft border of the art, where the reflection beside it begins.
+    let from = i64::from((wide - w) / 2);
+    for y in 0..i64::from(h) {
+        for x in 20..i64::from(w) - 20 {
+            assert_eq!(
+                wall.pixel(from + x, y),
+                own.pixel(x, y),
+                "{kind:?} at {x},{y}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_scene_from_a_tall_photograph_is_drawn_tall() {
     // Each scene painted from a photograph that is not square, the photograph, and how much
@@ -349,19 +376,12 @@ fn a_scene_from_a_tall_photograph_is_drawn_tall() {
         );
         // At least the 256 pixels across it had when every scene was a square.
         assert!(w >= 224 && h >= 384, "{kind:?}: {w}x{h}");
-        // And that is the picture the show gets, wherever it is shown.
-        let mut source = GeneratorSource::new(kind, 1.0, WHITE);
-        assert!(!source.set_shown_aspect(Some(16.0 / 9.0)));
-        let frame = source.frame(0.5).unwrap();
-        assert_eq!((frame.width, frame.height), (w, h), "{kind:?}");
+        assert_whole_on_a_wide_wall(kind);
     }
     for kind in drawn_tall {
         let (w, h) = native_size(kind);
         assert!(h > w && w >= 224 && h >= 384, "{kind:?}: {w}x{h}");
-        let mut source = GeneratorSource::new(kind, 1.0, WHITE);
-        assert!(!source.set_shown_aspect(Some(16.0 / 9.0)));
-        let frame = source.frame(0.5).unwrap();
-        assert_eq!((frame.width, frame.height), (w, h), "{kind:?}");
+        assert_whole_on_a_wide_wall(kind);
     }
     // Every other generator is square until it is told where it is shown.
     let tall: Vec<GeneratorKind> = scenes.iter().map(|s| s.0).chain(drawn_tall).collect();

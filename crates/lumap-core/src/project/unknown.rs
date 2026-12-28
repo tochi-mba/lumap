@@ -25,7 +25,7 @@ enum Step {
 
 /// The parts of the show in `text` that a load and a save of this lumap would lose, in words
 /// for a sentence (``"`glow` of the surface logo, and 2 more"``). `None` when nothing is lost, or
-/// when the file does not open at all (then it is not saved over either).
+/// when the file does not open at all (`lumap-session` asks about one too new to open).
 #[must_use]
 pub fn parts_lost(text: &str) -> Option<String> {
     let doc = super::widget::repair_widget_sources(text);
