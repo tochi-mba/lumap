@@ -47,18 +47,18 @@ pub fn take_push() -> (u32, RumblePulse) {
 
 /// The lamps a source of `kind` answers to: `lamps`, and for the river also every phone that
 /// aims at its projector now, as a hand of its own colour.
-pub(crate) fn hands(lamps: Lamps, editor: &Editor, kind: &SourceKind) -> Lamps {
+pub(crate) fn hands(lamps: &Lamps, editor: &Editor, kind: &SourceKind) -> Lamps {
     let SourceKind::Room {
         projector,
         effect: RoomEffect::River,
         ..
     } = kind
     else {
-        return lamps;
+        return *lamps;
     };
     let outputs = &editor.project.outputs;
     let Some(place) = outputs.iter().position(|o| o.id == *projector) else {
-        return lamps;
+        return *lamps;
     };
     // A phone aims at a map of every projector's picture side by side.
     let across = |x: f64| x * outputs.len() as f64 - place as f64;
@@ -124,7 +124,7 @@ mod tests {
             e.project.outputs[0].id.clone(),
             e.project.outputs[1].id.clone(),
         );
-        let on = |e: &Editor, effect, p: &str| hands(Lamps::default(), e, &kind(effect, p));
+        let on = |e: &Editor, effect, p: &str| hands(&Lamps::default(), e, &kind(effect, p));
         assert!(on(&e, RoomEffect::River, &right).is_empty());
         e.apply_phone_pointer(&aim(1, true), 1.0).unwrap();
         let there = on(&e, RoomEffect::River, &right);
@@ -136,7 +136,7 @@ mod tests {
         // Lifted, it is gone; the controllers stay.
         e.apply_phone_pointer(&aim(2, false), 1.1).unwrap();
         let pad = Lamps::one([0.2, 0.2], [1.0; 3]);
-        assert_eq!(hands(pad, &e, &kind(RoomEffect::River, &right)), pad);
+        assert_eq!(hands(&pad, &e, &kind(RoomEffect::River, &right)), pad);
     }
 
     #[test]

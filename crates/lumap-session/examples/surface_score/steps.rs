@@ -12,7 +12,7 @@ use std::fmt;
 
 /// The columns of [`Row`].
 pub const HEAD: &str = " size% read% colour (read%) edges photo \
-                        +reads  first36  carried  offered   lost at";
+                        +reads first36 carried offered lost at";
 /// A step has a surface when what it holds shares this much with it.
 const HAS: f64 = 0.5;
 

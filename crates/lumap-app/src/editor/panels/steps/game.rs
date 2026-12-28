@@ -1,4 +1,4 @@
-//! Step 4, Show: the Game Mode card. Play a built-in room game ([`GameKind`])
+//! Step 4, Show: the Game Mode card. Play a built-in room game ([`GameKind`](lumap_core::arcade::GameKind))
 //! right on your mapped surfaces, or export the Complete Game Kit for Unity, Godot and other engines
 //! over Spout + OSC.
 
@@ -6,7 +6,7 @@ use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
 use super::super::{draft_field, missing, Actions, PanelState};
 use eframe::egui::{self, RichText};
-use lumap_core::arcade::{most_players, ArcadeHud, GameKind, NightMode};
+use lumap_core::arcade::{ArcadeHud, NightMode};
 use lumap_core::library::{self, Item, Kind};
 use lumap_sources::game_sfx::SfxRoute;
 
@@ -311,143 +311,6 @@ fn difficulty_row(ui: &mut egui::Ui, editor: &mut Editor) {
 
 /// The game sound effects' loudness.
 pub const SFX_VOLUME: &str = "Game sound volume";
-
-use crate::editor::panels::steps::game_launcher::CONNECT_OWN_GAME;
-/// The narrowest a game's tile is drawn.
-const TILE: f32 = 200.0;
-
-/// The Arcade launcher: a tile for each built-in game with its Play button, then one for your
-/// own game over Spout, in as many columns as the panel has room for.
-fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    let shelf_games: Vec<GameKind> = library::of(Kind::Game)
-        .filter_map(|item| match item {
-            Item::Game(kind) => Some(kind),
-            _ => None,
-        })
-        .collect();
-    let tiles: Vec<Option<GameKind>> = shelf_games
-        .iter()
-        .copied()
-        .map(Some)
-        .chain(std::iter::once(None))
-        .collect();
-    let held = editor.game.pads.pads.iter();
-    let held = held.filter(|p| p.role.player().is_some()).count();
-    // One button stands out: the first game that everybody with a controller can play.
-    let suits = |kind: &GameKind| held <= usize::from(most_players(*kind));
-    let first = shelf_games.iter().copied().find(suits);
-    if held > 1 {
-        let room = editor.room_for_players();
-        ui.label(RichText::new(format!("Room for {room} on this wall")).small())
-            .on_hover_text(
-                "How many can play on your mapped surfaces without standing on each other. \
-                 More may join: it is only a little crowded",
-            );
-    }
-    let gap = ui.spacing().item_spacing.x;
-    let room = ui.available_width();
-    let columns = ((room + gap) / (TILE + gap)).floor().max(1.0);
-    let width = (room - gap * (columns - 1.0)) / columns;
-    for row in tiles.chunks(columns as usize) {
-        ui.horizontal_top(|ui| {
-            for game in row {
-                match *game {
-                    Some(kind) => {
-                        let players = Some(for_whom(kind, held));
-                        tile(ui, width, players, kind.blurb(), |ui| {
-                            play_button(ui, editor, actions, kind, first == Some(kind));
-                        });
-                    }
-                    None => tile(
-                        ui,
-                        width,
-                        None,
-                        "Unity or another engine, drawn on your walls over Spout.",
-                        |ui| connect_button(ui, editor),
-                    ),
-                }
-            }
-        });
-    }
-}
-
-/// How many can play `kind`, and how many of the `held` controllers that are on that means.
-fn for_whom(kind: GameKind, held: usize) -> String {
-    let most = usize::from(most_players(kind));
-    let players = kind.players();
-    match held {
-        0 => players.to_string(),
-        1 => format!("{players}. Your controller plays"),
-        n if n <= most => format!("{players}. All {n} of your controllers play"),
-        n => format!("{players}. {most} of your {n} controllers at a time"),
-    }
-}
-
-/// One game in the launcher, `width` across: the button that names it, who can play it and a
-/// line about it.
-fn tile(
-    ui: &mut egui::Ui,
-    width: f32,
-    players: Option<String>,
-    blurb: &str,
-    button: impl FnOnce(&mut egui::Ui),
-) {
-    const MARGIN: i8 = 8;
-    egui::Frame::new()
-        .fill(crate::theme::RAISED)
-        .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(MARGIN))
-        .show(ui, |ui| {
-            // The frame's margins and its line are part of the tile.
-            ui.set_width((width - 2.0 * f32::from(MARGIN) - 2.0).max(40.0));
-            ui.vertical(|ui| {
-                button(ui);
-                if let Some(players) = players {
-                    ui.label(RichText::new(players).small());
-                }
-                ui.label(RichText::new(blurb).weak().small());
-            });
-        });
-}
-
-fn play_button(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    actions: &mut Actions,
-    kind: GameKind,
-    stands_out: bool,
-) {
-    let button = if stands_out {
-        crate::theme::primary_button(ui, kind.play_label())
-    } else {
-        ui.button(kind.play_label())
-    };
-    if button.on_hover_text(kind.blurb()).clicked() {
-        if editor.show_mode {
-            crate::editor::panels::golive::ask_end_show_start_game(ui.ctx(), kind);
-        } else {
-            // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
-            editor.start_room_game(kind);
-            if editor.open_outputs.is_empty() {
-                actions.open_placed_outputs = true;
-            }
-        }
-    }
-}
-
-fn connect_button(ui: &mut egui::Ui, editor: &mut Editor) {
-    let on = editor.project.game.enabled;
-    let resp = ui
-        .add_enabled(!on, egui::Button::new(CONNECT_OWN_GAME))
-        .on_hover_text("Show the picture your game sends over Spout across your surfaces")
-        .on_disabled_hover_text(
-            "Game Mode (Spout) is already on: switch it off under For game developers",
-        );
-    if resp.clicked() {
-        editor.toggle_game_mode(true);
-    }
-}
 
 /// The step the game sound's volume waits for.
 const UNMUTE: (&str, &str, &str) = (

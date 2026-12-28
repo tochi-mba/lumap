@@ -2,8 +2,8 @@
 //! current, tracking shadow backdrops, and caching camera-to-canvas maps for light painting.
 
 use super::{
-    listening, signals, snow_dome, source_size, watches_shadows, Inputs, LiveSignals, RoomSource,
-    ScanData, VisionShared,
+    keep_shadow, listening, signals, snow_dome, source_size, watches_shadows, Inputs, LiveSignals,
+    RoomSource, ScanData, VisionShared,
 };
 use crate::vision::{PaintFloor, OFF_CANVAS};
 use crate::Editor;
@@ -106,7 +106,7 @@ impl Runtime {
                     projector: p,
                     effect,
                     ..
-                } if p == projector && watches_shadows(kind) => {
+                } if p == projector && watches_shadows(kind) && !keep_shadow::steady(*effect) => {
                     Some((id.clone(), backlit(*effect)))
                 }
                 _ => None,
@@ -192,7 +192,7 @@ impl Runtime {
                 _ => None,
             };
             let signals = LiveSignals {
-                lamps: self.lamps_on(&projector),
+                lamps: crate::room_river::hands(&self.lamps_on(&projector), editor, &kind),
                 sim_pointer,
                 ..heard
             };
@@ -292,18 +292,15 @@ impl Runtime {
         let mut hands = false;
         let mut shadows = false;
         for (k, _) in self.attached.values() {
-            match k {
-                SourceKind::Paint {
-                    input: PaintInput::Light,
-                    ..
-                } => spot = true,
+            spot |= keep_shadow::torch_projector(k).is_some();
+            hands |= matches!(
+                k,
                 SourceKind::Paint {
                     input: PaintInput::Hand,
                     ..
-                } => hands = true,
-                room if watches_shadows(room) => shadows = true,
-                _ => {}
-            }
+                }
+            );
+            shadows |= watches_shadows(k);
         }
         (spot, hands, shadows)
     }
@@ -314,14 +311,7 @@ impl Runtime {
         let mut out: Vec<String> = self
             .attached
             .values()
-            .filter_map(|(k, _)| match k {
-                SourceKind::Paint {
-                    projector,
-                    input: PaintInput::Light,
-                    ..
-                } => Some(projector.clone()),
-                _ => None,
-            })
+            .filter_map(|(k, _)| keep_shadow::torch_projector(k).cloned())
             .collect();
         out.sort();
         out.dedup();

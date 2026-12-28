@@ -3098,5 +3098,3 @@ The file is not there any more
 Tilting the controller steers the game
 Yuzu
 Ziggy
-You are already connected as the owner
-The room is full - try again in a moment

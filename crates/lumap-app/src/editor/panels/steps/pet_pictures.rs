@@ -32,7 +32,7 @@ pub fn paint(painter: &egui::Painter, rect: Rect, pet: &PetConfig, moves: bool) 
         -1
     };
     let place = [rect.min.x, rect.min.y].map(|v| v.round() as i32);
-    let id = Id::new(("pet-picture", painter.layer_id(), place, pet.called()));
+    let id = Id::unique(("pet-picture", painter.layer_id(), place, pet.called()));
     let kept: Option<Kept> = ctx.data(|d| d.get_temp(id));
     let texture = match kept {
         Some(k) if k.slot == slot && k.size == size && &k.pet == pet => k.texture,
