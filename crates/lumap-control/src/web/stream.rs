@@ -430,8 +430,28 @@ pub(super) fn run_stream_guarded<W: Write>(
     }
 }
 
-/// Answers `request` with an event stream on a thread of its own, or with 503 when
-/// [`MAX_STREAMS`] are already open.
+/// What a phone past its limit is told, in the stream's own words or in the refusal's.
+pub(super) const ROOM_FULL: &str = "The room is full - try again in a moment";
+
+/// What a page that asked for an event stream gets when there is no place for it: one `full`
+/// event on a stream that ends at once. A page can read that; it cannot read a 503, which its
+/// browser only reports as a link that failed, so it would say "Reconnecting..." for ever.
+const FULL_STREAM: &str = "retry: 5000\nevent: full\ndata: {}\n\n";
+
+/// True when the request says it reads event streams, as a browser's `EventSource` does.
+fn reads_event_streams(request: &tiny_http::Request) -> bool {
+    request.headers().iter().any(|h| {
+        h.field.equiv("Accept")
+            && h.value
+                .as_str()
+                .to_ascii_lowercase()
+                .contains("text/event-stream")
+    })
+}
+
+/// Answers `request` with an event stream on a thread of its own. When the places its role
+/// may take are all taken, a page is told so in a `full` event it can read ([`FULL_STREAM`])
+/// and anything else gets a 503 that says the same.
 pub(super) fn serve(
     request: tiny_http::Request,
     hub: &Arc<Hub>,
@@ -441,13 +461,25 @@ pub(super) fn serve(
     guard: StreamGuard,
 ) {
     let Some(slot) = hub.claim(role) else {
-        super::send_http_text(
-            request,
-            503,
-            "application/json",
-            r#"{"error":"The room is full. Ask the host, or try again in a minute.","room_full":true}"#.into(),
-            None,
-        );
+        if reads_event_streams(&request) {
+            super::send_http_text_opt(
+                request,
+                200,
+                "text/event-stream",
+                FULL_STREAM.into(),
+                None,
+                true,
+            );
+        } else {
+            super::send_http_text_opt(
+                request,
+                503,
+                "application/json",
+                serde_json::json!({ "error": ROOM_FULL }).to_string(),
+                None,
+                true,
+            );
+        }
         return;
     };
     let hub = Arc::clone(hub);

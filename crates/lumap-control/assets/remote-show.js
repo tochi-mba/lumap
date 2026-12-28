@@ -272,50 +272,19 @@ function bindCues() {
   onTap($('transport-pause'), () => togglePause($('transport-pause')), 12);
   cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}, false, $('stop-show')),
     () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
-  // Require a deliberate drag (not a stray thumb tap) to seek; keyboard arrows still work.
+  // The bar shows the finger's place while it moves and seeks once, where it is let go.
+  // A tap on its track does neither: the show's place moves on a drag (`dragOnly`).
   const bar = $('transport-position');
-  let barStart = null;
-  let barDragged = false;
-  let barRestored = bar.value;
-  let suppressNextChange = false;
-  bar.addEventListener('pointerdown', ev => {
-    barStart = typeof ev.clientX === 'number' ? ev.clientX : null;
-    barDragged = false;
-    suppressNextChange = false;
-    barRestored = bar.value;
-  });
-  bar.addEventListener('pointermove', ev => {
-    if (barStart !== null && typeof ev.clientX === 'number' && Math.abs(ev.clientX - barStart) >= 10) {
-      barDragged = true;
-    }
-  });
-  bar.addEventListener('pointerup', () => {
-    if (barStart !== null && !barDragged) {
-      bar.value = barRestored;
-      suppressNextChange = true;
-      $('transport-time').textContent = formatClock(parseFloat(barRestored));
-      release('transport');
-    }
-    barStart = null;
-  });
-  bar.addEventListener('pointercancel', () => {
-    barStart = null;
-    barDragged = false;
-    suppressNextChange = false;
-  });
+  const tapped = dragOnly(bar);
   bar.addEventListener('input', () => {
-    if (barStart !== null && !barDragged) return;
+    if (tapped()) return;
     hold('transport', DRAG_HOLD_MS);
     $('transport-time').textContent = formatClock(parseFloat(bar.value));
   });
   bar.addEventListener('change', () => {
-    if (suppressNextChange || (barStart !== null && !barDragged)) {
-      suppressNextChange = false;
-      bar.value = barRestored;
-      return;
-    }
-    setParam('/cue/seek', parseFloat(bar.value));
+    const tap = tapped();
     release('transport');
+    if (!tap) setParam('/cue/seek', parseFloat(bar.value));
   });
   $('cues').addEventListener('scroll', () => {
     if (Date.now() > follow.ownUntil) follow.lookedAt = Date.now();
