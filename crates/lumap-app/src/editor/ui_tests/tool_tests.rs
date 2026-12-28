@@ -11,7 +11,7 @@ use crate::editor::panels::Actions;
 use crate::editor::scan::Kind;
 use crate::editor::Editor;
 use egui_kittest::kittest::{NodeT, Queryable};
-use lumap_core::project::{demo_project, TestPattern};
+use lumap_core::project::demo_project;
 use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::cards::Card;
 use lumap_sources::live_input::camera::FakeCamera;

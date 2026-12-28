@@ -156,7 +156,7 @@ pub struct LibraryState {
     pub more_looks: bool,
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
     pub(super) cards: HashMap<Card, egui::TextureHandle>,
-    pub(super) lights: HashMap<lumap_core::lamps::LightShape, super::lights_ui::Preview>,
+    pub(super) lights: HashMap<LightShape, super::lights_ui::Preview>,
     pub(super) widgets: HashMap<WidgetPreset, egui::TextureHandle>,
     pub(super) budget: usize,
     pub(super) paused: bool,

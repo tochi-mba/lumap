@@ -4,7 +4,7 @@
 use super::live_camera::surface_projector_box;
 use super::panels::shell::Workspace;
 use super::scan::beacon::BeaconScan;
-use super::{panels, scan, LumapApp};
+use super::{panels, LumapApp};
 use lumap_core::haptics::RumblePulse;
 use lumap_session::state::lamps::Lighting;
 use lumap_session::state::pads::{PadTarget, IDENTIFY_MS};

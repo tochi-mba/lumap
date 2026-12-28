@@ -8,6 +8,7 @@ use lumap_core::project::demo_project;
 use lumap_session::scan::session::story::{
     record_frozen_trouble, scan_warnings, FROZEN_TROUBLE_TEXT,
 };
+use std::time::Instant;
 
 #[test]
 fn frozen_stream_and_scan_warnings_render_and_do_not_tally_as_blurry() {
