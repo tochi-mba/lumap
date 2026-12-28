@@ -576,6 +576,10 @@ impl PetConfig {
 
     /// Changes the kind and keeps everything chosen. A pet still in its old kind's own colour
     /// takes the new kind's. The first Mote (no [`PetConfig::look`]) becomes a new pet.
+    #[allow(
+        clippy::float_cmp,
+        reason = "Only an untouched palette should adopt the default colour."
+    )]
     pub fn set_kind(&mut self, kind: PetKind) {
         let rgb = [self.color[0], self.color[1], self.color[2]];
         let was = self.look.as_ref().map(|l| l.kind.colour());

@@ -164,8 +164,10 @@ pub(super) fn cookie_for_index_request(
     headers: &[(String, String)],
     url: &str,
     now: u64,
-) -> Option<String> {
-    let offered = auth.query_role(url)?;
+) -> (Option<String>, Option<RemoteRole>) {
+    let Some(offered) = auth.query_role(url) else {
+        return (None, None);
+    };
     let cookie_only: Vec<(String, String)> = headers
         .iter()
         .filter(|(k, _)| k.eq_ignore_ascii_case("Cookie"))
@@ -178,13 +180,15 @@ pub(super) fn cookie_for_index_request(
             let offered_rank = auth::role_rank(offered);
             // Keep any higher role, and never replace a paired phone's 180-day cookie with a
             // same-role unremembered QR link.
-            if offered_rank < current_rank || (has_phone.is_some() && offered_rank <= current_rank)
-            {
-                return None;
+            if offered_rank < current_rank {
+                return (None, Some(current));
+            }
+            if offered == current || (has_phone.is_some() && offered_rank == current_rank) {
+                return (None, None);
             }
         }
     }
-    Some(auth.session_cookie_for(offered))
+    (Some(auth.session_cookie_for(offered)), None)
 }
 
 /// True when the request is `POST /api/notify` presenting the dedicated notify-only token header.

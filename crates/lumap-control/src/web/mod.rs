@@ -370,14 +370,32 @@ fn handle_early_static_or_upload(
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            let cookie = caller::cookie_for_index_request(
+            let (cookie, kept) = caller::cookie_for_index_request(
                 served.auth,
                 served.phones,
                 &meta.headers,
                 &meta.url,
                 unix_secs(),
             );
-            send_static(request, mime, text, cookie);
+            if let Some(role) = kept.filter(|_| matches!(path, "/" | "/index.html")) {
+                let location = if role == RemoteRole::Full {
+                    "/?already=1".to_string()
+                } else {
+                    format!("/?role={}&already=1", role.slug())
+                };
+                let mut response = tiny_http::Response::empty(303);
+                for (name, value) in [
+                    ("Location", location.as_str()),
+                    ("Cache-Control", "no-store"),
+                ] {
+                    if let Ok(header) = tiny_http::Header::from_bytes(name, value.as_bytes()) {
+                        response = response.with_header(header);
+                    }
+                }
+                let _ = request.respond(response);
+            } else {
+                send_static(request, mime, text, cookie);
+            }
             return None;
         }
         if let Some((mime, bytes)) = assets::static_binary_asset(path) {
